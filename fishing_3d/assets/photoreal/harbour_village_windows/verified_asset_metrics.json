@@ -1,0 +1,292 @@
+[
+  {
+    "sha256": "e97e6e15e720349cd37342fc0732a97ea72c30b976ad9424fcfbb1d2df57080d",
+    "bytes": 321188,
+    "bounds": [
+      [
+        -4.650000095367432,
+        0.0,
+        -3.549999952316284
+      ],
+      [
+        4.650000095367432,
+        6.4079999923706055,
+        3.549999952316284
+      ]
+    ],
+    "triangles": 3004,
+    "materials": [
+      "glass",
+      "joinery",
+      "roof",
+      "wall"
+    ],
+    "file": "corner_balcony_near.glb",
+    "rooms": 10,
+    "nominal_min_depth_m": 1.0311288833618164,
+    "nominal_frame_min_m": 0.12603998435949584,
+    "nominal_frame_max_m": 0.13432432566531538,
+    "old_shell_roof_glass_match": true
+  },
+  {
+    "sha256": "d4772c92880f302d30b0bdcaf1aeece6ab65c77de590e90b078a7ebe11955271",
+    "bytes": 131692,
+    "bounds": [
+      [
+        -4.650000095367432,
+        0.0,
+        -3.549999952316284
+      ],
+      [
+        4.650000095367432,
+        6.360000133514404,
+        3.549999952316284
+      ]
+    ],
+    "triangles": 1170,
+    "materials": [
+      "glass",
+      "joinery",
+      "roof",
+      "wall"
+    ],
+    "file": "corner_balcony_far.glb",
+    "rooms": 10,
+    "nominal_min_depth_m": 1.0553102493286133,
+    "nominal_frame_min_m": 0.12899589311545834,
+    "nominal_frame_max_m": 0.13432432566531538,
+    "old_shell_roof_glass_match": true
+  },
+  {
+    "sha256": "4c6cd7d1f098b5da3f83ccb9f5feddc5cae2e8fb7b8b01bc3905a8f0ff92a682",
+    "bytes": 255920,
+    "bounds": [
+      [
+        -4.400000095367432,
+        0.0,
+        -3.4000000953674316
+      ],
+      [
+        4.400000095367432,
+        6.505000114440918,
+        3.4000000953674316
+      ]
+    ],
+    "triangles": 2410,
+    "materials": [
+      "glass",
+      "joinery",
+      "roof",
+      "wall"
+    ],
+    "file": "stair_slab_near.glb",
+    "rooms": 7,
+    "nominal_min_depth_m": 1.0404493808746338,
+    "nominal_frame_min_m": 0.122334480549569,
+    "nominal_frame_max_m": 0.12442040554507312,
+    "old_shell_roof_glass_match": true
+  },
+  {
+    "sha256": "8992ab94df9d5f82480e6808fada42c87797e0aa388700aa5d10ff81512dcacd",
+    "bytes": 134552,
+    "bounds": [
+      [
+        -4.400000095367432,
+        0.0,
+        -3.4000000953674316
+      ],
+      [
+        4.400000095367432,
+        6.505000114440918,
+        3.4000000953674316
+      ]
+    ],
+    "triangles": 1200,
+    "materials": [
+      "glass",
+      "joinery",
+      "roof",
+      "wall"
+    ],
+    "file": "stair_slab_far.glb",
+    "rooms": 7,
+    "nominal_min_depth_m": 1.0581883192062378,
+    "nominal_frame_min_m": 0.124420166015625,
+    "nominal_frame_max_m": 0.12535953225358087,
+    "old_shell_roof_glass_match": true
+  },
+  {
+    "sha256": "42ee01bd2156dad512031eb47b9fd22c81bb4d6cd3f2ba9ea3013616b041d63e",
+    "bytes": 487088,
+    "bounds": [
+      [
+        -4.900000095367432,
+        0.0,
+        -3.700000047683716
+      ],
+      [
+        4.900000095367432,
+        8.51099967956543,
+        3.700000047683716
+      ]
+    ],
+    "triangles": 4516,
+    "materials": [
+      "glass",
+      "joinery",
+      "roof",
+      "wall"
+    ],
+    "file": "tank_roof_near.glb",
+    "rooms": 14,
+    "nominal_min_depth_m": 1.0903258323669434,
+    "nominal_frame_min_m": 0.13327598341121227,
+    "nominal_frame_max_m": 0.133463379619469,
+    "old_shell_roof_glass_match": true
+  },
+  {
+    "sha256": "89ebfc7d230d0f184933543779f4e042b85859a02513138246929f3ad4f107a1",
+    "bytes": 183316,
+    "bounds": [
+      [
+        -4.900000095367432,
+        0.0,
+        -3.700000047683716
+      ],
+      [
+        4.900000095367432,
+        8.479999542236328,
+        3.700000047683716
+      ]
+    ],
+    "triangles": 1644,
+    "materials": [
+      "glass",
+      "joinery",
+      "roof",
+      "wall"
+    ],
+    "file": "tank_roof_far.glb",
+    "rooms": 14,
+    "nominal_min_depth_m": 1.0903258323669434,
+    "nominal_frame_min_m": 0.13327598341121227,
+    "nominal_frame_max_m": 0.133463379619469,
+    "old_shell_roof_glass_match": true
+  },
+  {
+    "sha256": "86e0fcbbce74b567656c93785802fea920c1e95d347167d5cec0df3aaa56caf9",
+    "bytes": 1353120,
+    "bounds": [
+      [
+        -4.199999809265137,
+        0.0,
+        -3.299999952316284
+      ],
+      [
+        4.199999809265137,
+        4.510000228881836,
+        3.299999952316284
+      ]
+    ],
+    "triangles": 12402,
+    "materials": [
+      "glass",
+      "joinery",
+      "roof",
+      "wall"
+    ],
+    "file": "tile_courtyard_near.glb",
+    "rooms": 6,
+    "nominal_min_depth_m": 0.9312937259674072,
+    "nominal_frame_min_m": 0.11383676384221503,
+    "nominal_frame_max_m": 0.11526560764227291,
+    "old_shell_roof_glass_match": true
+  },
+  {
+    "sha256": "df9d301db292da79b8670c84927fe89683688253a95fa978bc162bd4338f9b90",
+    "bytes": 114416,
+    "bounds": [
+      [
+        -4.199999809265137,
+        0.0,
+        -3.299999952316284
+      ],
+      [
+        4.199999809265137,
+        4.355000019073486,
+        3.299999952316284
+      ]
+    ],
+    "triangles": 1030,
+    "materials": [
+      "glass",
+      "joinery",
+      "roof",
+      "wall"
+    ],
+    "file": "tile_courtyard_far.glb",
+    "rooms": 6,
+    "nominal_min_depth_m": 0.934624433517456,
+    "nominal_frame_min_m": 0.1142439833855135,
+    "nominal_frame_max_m": 0.11691105342603461,
+    "old_shell_roof_glass_match": true
+  },
+  {
+    "sha256": "471710947d57b6d5a3234b216d34028c619a7dca166cf2f55a012b814c286ce7",
+    "bytes": 362924,
+    "bounds": [
+      [
+        -3.5,
+        0.0,
+        -3.0999999046325684
+      ],
+      [
+        3.5,
+        4.275000095367432,
+        3.0999999046325684
+      ]
+    ],
+    "triangles": 3292,
+    "materials": [
+      "glass",
+      "joinery",
+      "roof",
+      "wall"
+    ],
+    "file": "tin_lean_to_near.glb",
+    "rooms": 4,
+    "nominal_min_depth_m": 0.9042104482650757,
+    "nominal_frame_min_m": 0.09473681640184588,
+    "nominal_frame_max_m": 0.09890103458978591,
+    "old_shell_roof_glass_match": true
+  },
+  {
+    "sha256": "f485dfd489a1d2effc2a8d62cefeea40c13bd84e9f27b137bec64eb964f8a718",
+    "bytes": 74816,
+    "bounds": [
+      [
+        -3.5,
+        0.0,
+        -3.0999999046325684
+      ],
+      [
+        3.5,
+        4.275000095367432,
+        3.0999999046325684
+      ]
+    ],
+    "triangles": 644,
+    "materials": [
+      "glass",
+      "joinery",
+      "roof",
+      "wall"
+    ],
+    "file": "tin_lean_to_far.glb",
+    "rooms": 4,
+    "nominal_min_depth_m": 0.9042104482650757,
+    "nominal_frame_min_m": 0.09473681640184588,
+    "nominal_frame_max_m": 0.09890103458978591,
+    "old_shell_roof_glass_match": true
+  }
+]

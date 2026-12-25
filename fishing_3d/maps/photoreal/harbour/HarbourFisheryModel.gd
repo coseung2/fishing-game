@@ -1,0 +1,239 @@
+extends RefCounted
+## Authored GLB replacement for the two front-row signature buildings only.
+## Keep the original _hall() and _village_scan() transforms, signs, RNG and
+## collision creation. This helper draws geometry, never collision bodies.
+## A false return is atomic: the caller can draw the original procedural model.
+const ROOT := "res://assets/photoreal/harbour_fishery/"
+const FINISH_SHADER := "res://maps/photoreal/harbour/HarbourFisheryFinish.gdshader"
+const GlassShader := preload("res://maps/photoreal/harbour/HarbourBuildingGlass.gdshader")
+const TAGS := ["wall", "finish", "metal", "glass", "lit"]
+const SPECS := {
+	"AuctionHall": {"file":"auction_hall.glb", "size":Vector2(18.4,7.2), "floors":1, "storey":2.91823267936707},
+	"Cooperative": {"file":"cooperative.glb", "size":Vector2(9.55829334259033,7.51927042007446), "floors":2, "storey":2.76867246627808},
+}
+
+
+class SurfaceBatch:
+	var vertices := PackedVector3Array()
+	var normals := PackedVector3Array()
+	var uvs := PackedVector2Array()
+	var colors := PackedColorArray()
+	var indices := PackedInt32Array()
+
+	# Build actual world-space triangles, exactly like legacy _fishery_put.
+	# Retain vertex colours incl alpha (lighting marker). No helper proxies.
+	func append(arrays: Array, pose: Transform3D) -> bool:
+		if pose.basis.determinant() <= .000001:
+			return false
+		if arrays[Mesh.ARRAY_VERTEX] == null or arrays[Mesh.ARRAY_NORMAL] == null or arrays[Mesh.ARRAY_COLOR] == null:
+			return false
+		var vs: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
+		var ns: PackedVector3Array = arrays[Mesh.ARRAY_NORMAL]
+		var cs: PackedColorArray = arrays[Mesh.ARRAY_COLOR]
+		var ts := PackedVector2Array()
+		if arrays[Mesh.ARRAY_TEX_UV] != null:
+			ts=arrays[Mesh.ARRAY_TEX_UV]
+		if vs.is_empty() or ns.size()!=vs.size() or cs.size()!=vs.size() or (not ts.is_empty() and ts.size()!=vs.size()):
+			return false
+		var ix := PackedInt32Array()
+		if arrays[Mesh.ARRAY_INDEX]!=null:
+			ix=arrays[Mesh.ARRAY_INDEX]
+		if ix.is_empty():
+			if vs.size()%3!=0:
+				return false
+			ix.resize(vs.size())
+			for i in ix.size(): ix[i]=i
+		if ix.size()%3!=0:
+			return false
+		for j in ix:
+			if j<0 or j>=vs.size():
+				return false
+		var normal_matrix := pose.basis.inverse().transposed()
+		var first := vertices.size()
+		for i in vs.size():
+			var v := pose*vs[i]
+			var n := (normal_matrix*ns[i]).normalized()
+			var c := cs[i]
+			if not v.is_finite() or not n.is_finite() or n.length_squared()<.98:
+				return false
+			if not is_finite(c.r) or not is_finite(c.g) or not is_finite(c.b) or not is_finite(c.a):
+				return false
+			vertices.append(v)
+			normals.append(n)
+			uvs.append(ts[i] if ts.size()==vs.size() else Vector2.ZERO)
+			colors.append(c)
+		for i in range(0,ix.size(),3):
+			var a:=vertices[first+ix[i]]
+			var b:=vertices[first+ix[i+1]]
+			var c:=vertices[first+ix[i+2]]
+			if (b-a).cross(c-a).length_squared()<=1e-15:
+				return false
+		for j in ix:
+			indices.append(first+j)
+		return true
+
+	func as_mesh()->ArrayMesh:
+		var arrays: Array=[]
+		arrays.resize(Mesh.ARRAY_MAX)
+		arrays[Mesh.ARRAY_VERTEX]=vertices
+		arrays[Mesh.ARRAY_NORMAL]=normals
+		arrays[Mesh.ARRAY_TEX_UV]=uvs
+		arrays[Mesh.ARRAY_COLOR]=colors
+		arrays[Mesh.ARRAY_INDEX]=indices
+		var mesh:=ArrayMesh.new()
+		mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES,arrays)
+		return mesh
+
+
+static func _collect(node:Node,parent_pose:Transform3D,batches:Dictionary)->bool:
+	var pose:=parent_pose
+	if node is Node3D:
+		pose=parent_pose*(node as Node3D).transform
+	if node is MeshInstance3D:
+		var mesh: ArrayMesh=(node as MeshInstance3D).mesh as ArrayMesh
+		if mesh==null:
+			return false
+		for surface in mesh.get_surface_count():
+			if mesh.surface_get_primitive_type(surface)!=Mesh.PRIMITIVE_TRIANGLES:
+				return false
+			var material:=mesh.surface_get_material(surface)
+			var tag:=material.resource_name.to_lower() if material!=null else ""
+			if not tag in TAGS:
+				tag=mesh.surface_get_name(surface).to_lower()
+			if not tag in TAGS:
+				push_warning("FisheryModel: invalid material tag "+tag)
+				return false
+			if not batches.has(tag):
+				batches[tag]=SurfaceBatch.new()
+			var b:SurfaceBatch=batches[tag]
+			if not b.append(mesh.surface_get_arrays(surface),pose):
+				push_warning("FisheryModel: invalid mesh data in "+tag)
+				return false
+	for child in node.get_children():
+		if not _collect(child,pose,batches):
+			return false
+	return true
+
+
+static func matches(kind:String,size:Vector2,floors:int,storey:float)->bool:
+	if not SPECS.has(kind):
+		return false
+	var spec:Dictionary=SPECS[kind]
+	var nominal:Vector2=spec.size
+	return size.distance_to(nominal)<.005 and floors==int(spec.floors) and absf(storey-float(spec.storey))<.005
+
+
+## Preflight both resource and actual triangles. Return batches with identity
+## world transform (world-space vertex positions); no nodes are added here.
+static func geometry(kind:String,at:Transform3D,size:Vector2,floors:int,storey:float)->Dictionary:
+	if not matches(kind,size,floors,storey):
+		push_warning("FisheryModel: "+kind+" dimensions changed; keeping baseline")
+		return {}
+	var file:=ROOT+str(SPECS[kind].file)
+	if not ResourceLoader.exists(file):
+		push_warning("FisheryModel: missing "+file+"; keeping baseline")
+		return {}
+	var scene:=load(file) as PackedScene
+	if scene==null:
+		return {}
+	var root:=scene.instantiate()
+	var batches:Dictionary={}
+	var ok:=_collect(root,at,batches)
+	root.free()
+	if not ok or batches.size()!=TAGS.size():
+		return {}
+	var tris:=0
+	for tag:String in TAGS:
+		if not batches.has(tag):
+			return {}
+		var b:SurfaceBatch=batches[tag]
+		if b.indices.is_empty():
+			return {}
+		tris+=floori(float(b.indices.size())/3.0)
+	if tris<=0 or tris>25000:
+		push_warning("FisheryModel: "+kind+" exceeds 25k triangles; keeping baseline")
+		return {}
+	return batches
+
+
+static func _material(tag:String,shader:Shader)->Material:
+	var material:=ShaderMaterial.new()
+	if tag=="glass":
+		material.shader=GlassShader
+	else:
+		material.shader=shader
+		# The authored GLBs already use the requested lower vertex brightness.
+		# Set role only; don't multiply their colours another time.
+		material.set_shader_parameter("material_role",{"wall":0,"finish":1,"metal":2,"lit":3}[tag])
+	return material
+
+
+## Add exactly one visible mesh per finish, no new physics/RNG. Legacy names
+## still start Fishery_ and vertices remain world-baked for QA ray probes.
+static func place(world:Node3D,kind:String,at:Transform3D,size:Vector2,floors:int,storey:float)->bool:
+	if not ResourceLoader.exists(FINISH_SHADER):
+		return false
+	var shader:=load(FINISH_SHADER) as Shader
+	if shader==null:
+		return false
+	var batches:=geometry(kind,at,size,floors,storey)
+	if batches.is_empty():
+		return false
+	# Check all resources before adding the first visible node.
+	var meshes:Dictionary={}
+	for tag:String in TAGS:
+		var b:SurfaceBatch=batches[tag]
+		var mesh:=b.as_mesh()
+		if mesh.get_surface_count()!=1:
+			return false
+		meshes[tag]=mesh
+	var tris:=0
+	for tag:String in TAGS:
+		var b:SurfaceBatch=batches[tag]
+		var node:=MeshInstance3D.new()
+		node.name="Fishery_"+kind+"_"+tag
+		node.mesh=meshes[tag]
+		node.material_override=_material(tag,shader)
+		node.gi_mode=GeometryInstance3D.GI_MODE_STATIC
+		node.visibility_range_end=260.0
+		world.add_child(node)
+		tris+=floori(float(b.indices.size())/3.0)
+	world.set_meta("fishery_model_"+kind,{"triangles":tris,"materials":TAGS.size(),"surfaces":TAGS.size()})
+	return true
+
+
+## Exact baseline window lattice for FisheryArchitectureTrial probes.
+## It describes actual authored apertures; the geometry trial independently
+## ray-tests every position, never creates invisible legacy meshes.
+## 'at' is the upper floor's local origin for the hall, ground for cooperative.
+static func openings(at:Transform3D,size:Vector2,floors:int,storey:float,kind:int)->Array:
+	var result:Array=[]
+	for side in 4:
+		var long:=size.x if side%2==0 else size.y
+		var deep:=(size.y if side%2==0 else size.x)*.5
+		var turn:=at*Transform3D(Basis(Vector3.UP,side*PI*.5),Vector3.ZERO)
+		var bays:=maxi(2,roundi(long/(2.65 if kind==0 else 2.35)))
+		var bay:=long/bays
+		for floor_no in floors:
+			var low:=floor_no*storey
+			for k in bays:
+				var x:=-long*.5+(k+.5)*bay
+				var wide:=minf(bay-.40,2.25)
+				var sill:=.82
+				var head:=storey-.52
+				if kind==1 and floor_no==0 and side==0:
+					sill=.06
+					head=storey-.33
+				if side%2==1 and k==0 and floor_no==0:
+					continue
+				var style:=side*19+floor_no*7+k*3+kind
+				result.append({"turn":turn,"x":x,"mid":low+(sill+head)*.5,"deep":deep,"width":wide,"height":head-sill,"lit":style%4==0,"probe_x":x-wide*.25})
+	return result
+
+
+## Original workfloor's two rear service prop envelopes, not extra physics.
+static func piloti(at:Transform3D)->Array:
+	return [
+		{"center":at*Vector3(-5.9,0.,2.48),"size":Vector3(1.65,.97,.74)},
+		{"center":at*Vector3(5.9,0.,2.52),"size":Vector3(1.62,1.08,.81)},
+	]
