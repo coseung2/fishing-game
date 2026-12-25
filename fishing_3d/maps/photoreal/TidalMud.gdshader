@@ -279,12 +279,14 @@ void fragment() {
 	float away = max(off.x, off.y);
 	if (!mirrored) {
 		// The coarser mesh leaves a hole where a finer one lies; each finer mesh
-		// meets it at the same edge so overlapping cells never fight for depth.
-		if (part < 0.5 && away < reaches.w - 0.14) discard;
-		if (part > 3.5 && part < 4.5 && away < reaches.z - 0.14) discard;
-		if (part > 2.5 && part < 3.5 && away < reaches.y - 0.14) discard;
-		if (part > 1.5 && part < 2.5 && away < reaches.x - 0.14) discard;
-		if (part > 0.9 && part < 1.5 && away < close_reach - 0.14) discard;
+		// tucks its rim under the next one out. The hole ends where that tuck
+		// starts (2 cm), so adjacent resolutions never overlap at one height and
+		// fight into a row of slivers at the seam.
+		if (part < 0.5 && away < reaches.w - 0.02) discard;
+		if (part > 3.5 && part < 4.5 && away < reaches.z - 0.02) discard;
+		if (part > 2.5 && part < 3.5 && away < reaches.y - 0.02) discard;
+		if (part > 1.5 && part < 2.5 && away < reaches.x - 0.02) discard;
+		if (part > 0.9 && part < 1.5 && away < close_reach - 0.02) discard;
 	}
 	if (part > 4.5 && max(abs(p.x), abs(p.y)) < 119.95) discard;
 	if (part > 4.5 && part < 5.5 && p.y > 20.0 && p.y < 48.0) discard; // The dike's own strip.

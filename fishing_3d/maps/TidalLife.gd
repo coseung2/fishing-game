@@ -69,6 +69,8 @@ func _bank(a: float, off: float) -> Vector3:
 	var z := clampf(a * 9.0 if absf(a) < 2.0 else a, -90.0, 12.0)
 	return Vector3(Shape.cx(z) + side * (Shape.half_width(z) + absf(off) + 2.0), .8, z)
 func _set_shoals() -> void: pass
+## The tidal flat draws no expanding target-rings on its shallow film.
+func _ring(_p: Vector3, _size: float, _strong: float, _seconds: float) -> void: pass
 func _set_skaters() -> void: pass
 func _skate(_dt: float) -> void: pass
 func _set_darters() -> void: pass
@@ -298,7 +300,7 @@ static func _bird(kind: String, flying: bool) -> ArrayMesh:
 
 ## Both wings: an arm and a pointed hand, arched, darker toward the tips.
 static func _wings(st: SurfaceTool, kind: String) -> void:
-	var span: float = BIRDS[kind].wing
+	var span: float = BIRDS[kind].wing * (0.82 if kind == 'egret' else 1.0)
 	var body: float = {'dunlin': .118, 'curlew': .320, 'egret': .520}[kind]
 	var arm := _lin({'dunlin': '6d675c', 'curlew': '806a4d', 'egret': 'dddcd6'}[kind])
 	var hand := _lin({'dunlin': '3c3833', 'curlew': '3d3226', 'egret': 'dddcd6'}[kind])

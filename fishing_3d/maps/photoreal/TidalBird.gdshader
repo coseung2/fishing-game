@@ -65,7 +65,10 @@ void fragment() {
 		float shaft = abs(fract(along) - 0.5) * 2.0;
 		float quills = smoothstep(0.30, 0.55, wing.y);
 		float bars = 0.5 + 0.5 * sin(wing.y * 38.0 + floor(along) * 2.1);
-		coat *= mix(0.72 + 0.5 * quill, (0.62 + 0.38 * shaft) * mix(1.0, 0.62 + 0.55 * bars, mottled), quills);
+		float barred = mix(0.72 + 0.5 * quill, (0.62 + 0.38 * shaft) * mix(1.0, 0.62 + 0.55 * bars, mottled), quills);
+		// White egrets keep soft grey quill lines, never dark painted bars.
+		float pale = mix(0.88 + 0.12 * shaft, 1.0, quills * 0.5);
+		coat *= mix(pale, barred, clamp(mottled, 0.0, 1.0));
 		coat = mix(coat, vec3(0.58, 0.53, 0.45) * (0.8 + 0.3 * shaft), 0.6 * mottled * (FRONT_FACING ? 0.0 : 1.0));
 	}
 	ALBEDO = coat * mix(1.0, 0.75, rain_wet);
