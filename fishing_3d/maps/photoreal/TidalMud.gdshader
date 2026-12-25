@@ -215,6 +215,28 @@ float closeup(vec2 p, float y, float slope, float px, out vec3 extra) {
 
 float land_near(float z) { return smoothstep(21.6, 22.9, z); }
 
+// The scan has no seamless wrap and its same broad blotch repeats every tile,
+// so it is read as hex tiling: a triangular lattice whose corners take three
+// copies of the scan turned 60 degrees apart, each slid by its own offset.
+// Every copy gets the ground's own pixel footprint as its gradient, never the
+// wrapped coordinate's, so turning it never changes its mip level and leaves
+// no seam along the tile edge. Returns the colour and writes the normal,
+// turned back into the ground's own x/z axes.
+const float HEX_H = 0.8660254;
+const mat2 HEX_TURN = mat2(vec2(0.891, 0.454), vec2(-0.454, 0.891));
+vec3 hex_scan(int k, vec2 q, vec2 dqx, vec2 dqy, out vec2 nout) {
+	float th = float(k) * 1.0471976 + 0.35;
+	float c = cos(th), s = sin(th);
+	mat2 R = mat2(vec2(c, s), vec2(-s, c));
+	vec2 off = k == 0 ? vec2(0.0) : (k == 1 ? vec2(0.37, 0.19) : vec2(0.71, 0.63));
+	vec2 u = R * q + off;
+	vec2 gx = R * dqx, gy = R * dqy;
+	vec3 a = textureGrad(mud_albedo, u, gx, gy).rgb;
+	vec2 n = textureGrad(mud_normal, u, gx, gy).rg * 2.0 - 1.0;
+	nout = n * R * HEX_TURN;
+	return a;
+}
+
 // Low irregular mud humps inside the pools: break a flat sheet into shallow
 // pans and bars (no regular stripes or grid).
 float pool_undulation(vec2 p) {
@@ -348,17 +370,40 @@ void fragment() {
 	vec2 rise = vec2(dFdx(mh), dFdy(mh));
 	vec2 tilt = vec2(0.0);
 	if (abs(jac) > 1e-12) tilt = -clamp(vec2(jy.y * rise.x - jx.y * rise.y, jx.x * rise.y - jy.x * rise.x) / jac, vec2(-1.4), vec2(1.4));
-	// Two lays of the scan, turned and scaled apart, one giving way to the
-	// other; close by the tiles are smaller so the grain stays sharp.
+	// The scan on a triangular lattice (hex tiling): three copies turned apart
+	// read with the ground's own footprint. Close by the tiles are smaller so
+	// the grain stays sharp.
 	float sc = mix(1.0, 3.2, cam_near);
-	vec2 pa = p * 0.62 * sc, pb = mat2(vec2(0.53, 0.85), vec2(-0.85, 0.53)) * p * 0.91 * sc + 0.37;
-	float lay_b = smoothstep(0.42, 0.58, n(p * 0.8 + 15.0) * 0.7 + n(p * 3.7) * 0.3);
-	vec2 ga = texture(mud_normal, pa).rg * 2.0 - 1.0, gb = texture(mud_normal, pb).rg * 2.0 - 1.0;
-	gb = mat2(vec2(0.53, -0.85), vec2(0.85, 0.53)) * gb;
+	float sf = 0.62 * sc;
+	vec2 hq = HEX_TURN * (p * sf);
+	vec2 hdx = HEX_TURN * (dFdx(p) * sf), hdy = HEX_TURN * (dFdy(p) * sf);
+	// Position in the triangular lattice: n = hq.y / h, m = hq.x - n / 2.
+	float hn = hq.y / HEX_H;
+	float hm = hq.x - 0.5 * hn;
+	float hi = floor(hn), hj = floor(hm);
+	float hx = hm - hj, hy = hn - hi;
+	// Barycentric weights inside the lattice triangle (the corners A=(0,0),
+	// B=(1,0), C=(0,1) or B, C and D=(1,1)). Squared so each corner's copy
+	// holds its own over more of the triangle while staying continuous.
+	float w0, w1, w2;
+	if (hx + hy < 1.0) { w0 = 1.0 - hx - hy; w1 = hx; w2 = hy; }
+	else { w0 = hx + hy - 1.0; w1 = 1.0 - hy; w2 = 1.0 - hx; }
+	w0 *= w0; w1 *= w1; w2 *= w2;
+	float wsum = 1.0 / max(w0 + w1 + w2, 1e-5);
+	w0 *= wsum; w1 *= wsum; w2 *= wsum;
+	// Corner colour c = (m + 2n) mod 3: every triangle meets all three copies.
+	int c0 = int(mod(hj + 2.0 * hi, 3.0));
+	vec3 scan_c = vec3(0.0);
+	vec2 scan_n = vec2(0.0);
+	vec2 tn;
+	scan_c += hex_scan(c0, hq, hdx, hdy, tn) * w0;
+	scan_n += tn * w0;
+	scan_c += hex_scan(int(mod(float(c0 + 1), 3.0)), hq, hdx, hdy, tn) * w1;
+	scan_n += tn * w1;
+	scan_c += hex_scan(int(mod(float(c0 + 2), 3.0)), hq, hdx, hdy, tn) * w2;
+	scan_n += tn * w2;
 	float scan = 1.0;
 	float crumb = mix(0.28, 0.82, smoothstep(0.32, 0.74, n(p * 1.5 + 33.0) + 0.30 * slope));
-	vec2 scan_n = mix(ga, gb, lay_b);
-	vec3 scan_c = mix(texture(mud_albedo, pa).rgb, texture(mud_albedo, pb).rgb, lay_b);
 	// Only steep faces (35 degrees and up) leave the xz projection: there the
 	// grain is mixed from the three world axes (top xz, x-facing zy, z-facing
 	// xy), never from a screen-derivative tangent. Gentle ground keeps p as is.
