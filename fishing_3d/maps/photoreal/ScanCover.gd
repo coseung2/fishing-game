@@ -117,6 +117,9 @@ static func forms(world, id: String) -> Array:
 		scene.free()
 		_made[id] = [out, mat]
 	if PIECES[id].has('wind') or PIECES[id].has('weed'): world.windy(_made[id][1])
+	# The material outlives the place: each place says anew how far round the
+	# player its weeds lean aside (0: they stand).
+	if PIECES[id].has('wind'): _made[id][1].set_shader_parameter('parting', float(world.get('weeds_part') if world.get('weeds_part') != null else 0.0) if id in ['shrub', 'herb'] else 0.0)
 	return _made[id][0]
 
 

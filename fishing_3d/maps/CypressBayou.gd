@@ -14,6 +14,8 @@ const BayouGround := preload('res://maps/photoreal/CypressGround.gd')
 const BayouRidges := preload('res://maps/photoreal/CypressRidges.gd')
 const LooseRoots := preload('res://maps/photoreal/CypressLooseRoots.gd')
 const BayouLife := preload('res://maps/photoreal/CypressLife.gd')
+## Metres round the player within which tall weeds lean aside (ScanCover.gd).
+var weeds_part:=1.7
 var _marina := preload('res://maps/photoreal/CypressProps.gd').new()
 var _habitat:BayouLife
 
@@ -101,7 +103,10 @@ func hear(period:String,weather_id:String,rod_tip:=Vector3.INF)->void:
 	if sun!=null:
 		sun.shadow_enabled = true
 		sun.shadow_opacity = .62 if period == 'night' else 1.0
-		sun.shadow_blur = 3.4 if period == 'night' else .72
+		sun.shadow_blur = 3.4 if period == 'night' else 1.6
+		# A sun with a width spreads each crown's shadow by too few samples: every
+		# leaf at arm's length wears a weave of dots, at any filter quality.
+		sun.light_angular_distance = 0.0
 		# Past the landing the moon's shadows only cost time: nothing shows them.
 		sun.directional_shadow_max_distance = 32.0 if period == 'night' else _shadow_far
 		# The mist takes the morning sun in shafts; the moon only silvers it.
@@ -160,7 +165,8 @@ func _photoreal_air(env:Environment,o:Dictionary):
 	# A faint far mist and soft shafts between crowns through the existing
 	# volumetric density and sun fog energy only; reflections and water stay clear.
 	env.volumetric_fog_density=maxf(env.volumetric_fog_density,.0007)
-	env.volumetric_fog_anisotropy=.64
+	# Not too much toward the sun, or it hangs a white ball in the crowns.
+	env.volumetric_fog_anisotropy=.36
 	if sun!=null: sun.light_volumetric_fog_energy=2.6
 	# WeatherLook learns this photographed sky, not the plain sky, at setup.
 	BayouRidges.sky(self,env,o)

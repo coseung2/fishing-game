@@ -511,9 +511,6 @@ static func understory(world,skin=null) -> void:
 	cover.spread(world,"fern",by.fern,14.,100.)
 	cover.spread(world,"shrub",by.shrub,15.,120.,true)
 	cover.spread(world,"herb",by.herb,12.,84.)
-	for id in ["shrub","herb"]:
-		var weed:Material=cover.skin(world,id)
-		if weed is ShaderMaterial: weed.set_shader_parameter("parting",1.7)
 	cover.spread(world,"grass",by.grass,11.,70.)
 	cover.spread(world,"branch",by.branch,14.,50.)
 	cover.spread(world,"roots",by.roots,13.,62.)

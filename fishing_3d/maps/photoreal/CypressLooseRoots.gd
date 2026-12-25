@@ -43,10 +43,12 @@ static func plant(world, stands: Dictionary, others: Array) -> void:
 	# Every foot's spot by 4 m cell, so that no root runs into a neighbour's.
 	var near := {}
 	for stand: Array in stands.values() + [others]:
+		# How far its own foot reaches over the soil: the oak's roots further.
+		var reach := 2.2 if stand == others else 1.7
 		for tree: Transform3D in stand:
 			var c := Vector2i(floori(tree.origin.x / 4.0), floori(tree.origin.z / 4.0))
 			if not near.has(c): near[c] = []
-			near[c].append(Vector2(tree.origin.x, tree.origin.z))
+			near[c].append(Vector3(tree.origin.x, tree.origin.z, reach))
 	for id: String in stands:
 		if not Trees._has_forms(id): continue
 		var girths := []
@@ -107,8 +109,9 @@ static func _branch(world, laid: Dictionary, dice: RandomNumberGenerator, own: V
 	var c := Vector2i(floori(to.x / 4.0), floori(to.y / 4.0))
 	for ox in [-1, 0, 1]:
 		for oy in [-1, 0, 1]:
-			for other: Vector2 in near.get(c + Vector2i(ox, oy), []):
-				if other != own and other.distance_to(Geometry2D.get_closest_point_to_segment(other, from, to)) < 1.6: return
+			for spot: Vector3 in near.get(c + Vector2i(ox, oy), []):
+				var other := Vector2(spot.x, spot.y)
+				if not other.is_equal_approx(own) and other.distance_to(Geometry2D.get_closest_point_to_segment(other, from, to)) < spot.z: return
 	var a3 := Vector3(from.x, world.drawn_height(from.x, from.y), from.y)
 	var b3 := Vector3(to.x, world.drawn_height(to.x, to.y), to.y)
 	# Under water one is only a dark crooked stroke.
