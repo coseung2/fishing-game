@@ -845,6 +845,11 @@ func quay():
 	if scanned:
 		_hall()
 		for x in [3.0,15.0,30.0]: scenery('street_lamp_01',Vector3(x,1.2,ROOT_Z+7.6),5.2,PI,140)
+		# The two village-street bulbs in _night_lights need their own posts and hats.
+		for lamp:Array in [[2.0,4.4,46.6],[38.5,4.2,46.4]]:
+			var lx:float=lamp[0];var lz:float=lamp[2]
+			var lb:=drawn_height(lx,lz)
+			scenery('street_lamp_01',Vector3(lx,lb,lz),(float(lamp[1])-lb)/.8885,PI,140)
 		for i in 4: Harbour.quay_things(self,Vector3([7.0,12.4,24.6,32.8][i],1.30,ROOT_Z+2.6+.5*(i%2)),610+i)
 		Harbour.dock_cart(self,Vector3(19.8,1.30,38.05))
 		preload('res://maps/photoreal/harbour/HarbourDockGear.gd').post_coil(self,Vector3(17.4,1.28,38.5))
@@ -1373,6 +1378,7 @@ func _woods()->void:
 				if m!=null and m.get_shader_parameter('tint_a')==null and m.get_shader_parameter('flare')!=null:
 					m.set_shader_parameter('night_lift',0.18)
 					m.set_shader_parameter('near_fade',1.35)
+				m.set_shader_parameter('backlight_gain',1.30)
 				if m==null or m.get_shader_parameter('tint_a')==null: continue
 				m.set_shader_parameter('tint_a',Color(leaf[1]))
 				m.set_shader_parameter('tint_b',Color(leaf[2]))
@@ -1383,6 +1389,7 @@ func _woods()->void:
 				# arm's reach of the eye dither away. Low scrub stays below eye level.
 				m.set_shader_parameter('pruned',2.35)
 				m.set_shader_parameter('near_fade',1.35)
+				m.set_shader_parameter('backlight_gain',1.30)
 	# Trunks the walker can reach now have physical bodies; far forest is wild.
 	var trunk_count:=0
 	for id:String in poses:
@@ -1395,6 +1402,7 @@ func _woods()->void:
 			trunk_count+=1
 	set_meta('forest_trunk_colliders',trunk_count)
 	preload('res://maps/photoreal/harbour/HarbourHinterland.gd').install(self,poses)
+	preload('res://maps/photoreal/harbour/HarbourHinterland.gd').forest_floor(self)
 	trees.plant(self,poses,{'broad_a':.01,'broad_b':.01,'pine_a':.01,'pine_b':.01})
 	# The tide's line on the sand: shingle, weed-dark pebbles, a few sticks.
 	var pebbles:=[[],[]]

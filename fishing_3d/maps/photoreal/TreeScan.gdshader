@@ -38,6 +38,8 @@ uniform float pruned = 0.0;
 uniform float prune_floor = 0.0;
 // r50: dither leaves away within this camera distance (0 keeps the old look).
 uniform float near_fade = 0.0;
+// Extra light through leaves inside a dense wood (1 keeps the old look).
+uniform float backlight_gain = 1.0;
 // For the trees that only cast shade: how much of the canopy stands open. The
 // gaps run along the light, through every crown in the way, so whole patches
 // of sun reach the floor (0: none).
@@ -133,7 +135,7 @@ void fragment() {
 	// The palest leaves would burn out to pink and mint in the sun.
 	base = mix(vec3(dot(base, vec3(0.3, 0.59, 0.11))), base, 0.90);
 	base /= 1.0 + 1.2 * max(dot(base, vec3(0.3, 0.59, 0.11)) - 0.13, 0.0);
-	BACKLIGHT = base * vec3(1.05, 1.1, 0.45) * green * mix(0.45, 1.0, open);
+	BACKLIGHT = base * vec3(1.05, 1.1, 0.45) * green * mix(0.45, 1.0, open) * backlight_gain;
 	ROUGHNESS = 0.74;
 	// At a low sun even a little sheen veils whole crowns in pink and mint.
 	SPECULAR = 0.12 * rain_wet;
