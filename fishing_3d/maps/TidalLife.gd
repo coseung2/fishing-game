@@ -38,6 +38,7 @@ var _crabs := []
 var _crab_mm: MultiMesh
 var _skippers := []
 var _skipper_mm: Array[MultiMesh] = []
+var _skipper_nodes: Array[MultiMeshInstance3D] = []
 var _tunes := {}
 var _next_call := {'curlew': 5.0, 'dunlin': 9.0, 'tick': 1.0}
 var _crab_turn := 0
@@ -92,6 +93,16 @@ func set_night(on: bool) -> void:
 		var m: MultiMeshInstance3D = n
 		if m.material_override is ShaderMaterial and (m.material_override as ShaderMaterial).shader.resource_path.ends_with("TidalBird.gdshader"):
 			m.visible = not on
+	# Mudskippers are diurnal; their pale flanks would read as white flecks at night.
+	for n: MultiMeshInstance3D in _skipper_nodes:
+		n.visible = not on
+	if on and world != null and world.water != null and world.water.material_override is ShaderMaterial:
+		# The creek keeps the night sky and moon path in its surface; TidalFlat's
+		# near-black night multiplier left it as a black plane.
+		var wm: ShaderMaterial = world.water.material_override
+		wm.set_shader_parameter('reflect_far', Vector3(.98, 1.10, 1.38))
+		wm.set_shader_parameter('reflect_near', Vector3(.78, .90, 1.14))
+		wm.set_shader_parameter('night_reflect', 1.0)
 
 
 # --- Sounds worked out here ------------------------------------------------------
@@ -506,6 +517,16 @@ func _set_crabs() -> void:
 		var x := Shape.cx(z) + side * (Shape.half_width(z) + .8 + absf(rng.randfn(0.0, 8.0)))
 		if absf(x) < 9.2 and z > 13.0: continue
 		if absf(x - (24.0 + z * .12)) < 1.35 and z > -34.0 and z < 24.0: continue
+		var in_berth := false
+		for k in Shape.BERTHS.size():
+			var b: Array = Shape.BERTHS[k]
+			var at := Shape.berth(k)
+			var way := Vector2(-sin(b[4]), -cos(b[4]))
+			var off := Vector2(x - at.x, z - at.y)
+			if absf(off.dot(way)) < b[5] * .62 + 1.3 and absf(off.cross(way)) < b[6] * .5 + .9:
+				in_berth = true
+				break
+		if in_berth: continue
 		if Shape.n(x * .33 + 8.0, z * .33) < .46: continue
 		var h := Shape.height(x, z)
 		if h < .10 or Shape.cut(x, z) > .03: continue
@@ -574,6 +595,7 @@ func _set_skippers() -> void:
 		o.material_override = m
 		o.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
 		_skipper_mm.append(o.multimesh)
+		_skipper_nodes.append(o)
 	scene.free()
 	for i in SKIPPERS:
 		var at := Vector3.ZERO

@@ -624,6 +624,8 @@ void fragment() {
 	vec3 night_e = vec3(0.0029, 0.0035, 0.0045) * n_mid;
 	night_e *= (1.0 - 0.30 * wet_sheet) * (1.0 - 0.55 * wband) * (1.0 - 0.8 * hole) * (1.0 - 0.45 * under) * (1.0 - 0.35 * drowned);
 	EMISSION += night_e * night_wet * (1.0 - land);
+	// Weak moon/sky sheen on damp and shallow-wet mud; dry crowns stay dark.
+	EMISSION += mix(sky_refl, low_sky * 0.60, 0.40) * (0.10 + 0.68 * fres_world) * clamp(0.48 * wet_sheet + 0.42 * wband + 0.32 * wet_base, 0.0, 0.88) * night_wet * (1.0 - wfilm) * (0.62 + 0.38 * clamp(grit, 0.45, 1.5)) * (1.0 - land) * (1.0 - drowned);
 	EMISSION += sky_refl * fres_world * refl_k * wband * mix(0.22, 1.0, smoothstep(0.030, 0.075, pdepth)) * (0.78 + 0.22 * clamp(grit, 0.45, 1.5)) * (1.0 - land) * (1.0 - drowned);
 	EMISSION += water_sky * (0.018 + 0.11 * fres_film) * (0.55 + 0.45 * clamp(grit, 0.45, 1.6)) * wet_sheet * 0.55 * night_k * (1.0 - wband) * (1.0 - land) * (1.0 - drowned);
 	EMISSION += water_sky * fres_film * rill_water * 0.11 * (1.0 - wband) * (1.0 - land) * (1.0 - drowned);
