@@ -407,9 +407,12 @@ void fragment() {
 	float pdepth = base_pd + bar + pfbm * efade;
 	float wind = smoothstep(0.52, 0.76, n(p * 0.42 + 11.0) * 0.62 + n(p * 1.35 + 5.0) * 0.38);
 	float night_k = 1.0 - 0.7 * night_wet;
-	float wband = smoothstep(-0.030, 0.012, pdepth); // shallow wet rim below the waterline
+	// Soft, wandering waterline: depth noise keeps shallow rims from cutting
+	// crisp paper shapes or a hairline along the mud.
+	float w_wob = (n(p * 2.3 + 19.0) - 0.5) * 0.016 + (n(p * 5.1 + 2.0) - 0.5) * 0.007;
+	float wband = smoothstep(-0.032, 0.014, pdepth + w_wob); // shallow wet rim below the waterline
 	// 0-6 cm: the mud shows -> 0%; the mirror grows in over 2-6 cm.
-	float wfilm = smoothstep(0.020, 0.072, pdepth);
+	float wfilm = smoothstep(0.022, 0.076, pdepth + w_wob * 0.8);
 	float refl_k = smoothstep(0.030, 0.080, pdepth);
 	float velev = clamp(dot(v, vec3(0.0, 1.0, 0.0)), 0.0, 1.0);
 	float fres_film = 0.02 + 0.98 * pow(1.0 - velev, 5.0);
