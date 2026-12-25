@@ -600,4 +600,12 @@ void fragment() {
 	// Dirt also shuts out the sky down in the corner and beside every seam.
 	AO = clamp(1.0 - 0.45 * splash - contact, 0.18, 1.0);
 	AO_LIGHT_AFFECT = 0.2;
+	// The anchor line: soaked where it meets the sea and lost in the dark a
+	// forearm further down, or the water lights it up like a tube.
+	if (rope > 0.5) {
+		float sunk = smoothstep(0.22, -0.45, world_y);
+		ALBEDO *= mix(1.0, 0.02, sunk);
+		SPECULAR *= 1.0 - sunk;
+		EMISSION *= 1.0 - sunk;
+	}
 }
