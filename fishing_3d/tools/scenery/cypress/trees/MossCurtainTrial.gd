@@ -40,7 +40,7 @@ func _test()->void:
 			var uv:PackedVector2Array=arrays[Mesh.ARRAY_TEX_UV]
 			var colors:PackedColorArray=arrays[Mesh.ARRAY_COLOR]
 			var indices:PackedInt32Array=arrays[Mesh.ARRAY_INDEX]
-			var rows:int=[5,3,2,2][lod];var cards:int=[7,6,3,3][lod]
+			var rows:int=[5,3,2,2][lod];var cards:int=[14,10,4,3][lod]
 			var ngroups:int=info.groups.size() if lod<2 else (info.groups.size()+1)/2
 			require(verts.size()==ngroups*cards*(rows+1)*3,"card inventory")
 			var minproj:=INF
@@ -64,7 +64,7 @@ func _test()->void:
 					for i in 3:
 						var radial:Vector3=verts[first+i]-c
 						radial-=axis*radial.dot(axis)
-						require(radial.length()<=float(g.radius)*.97,"top attached inside real skeleton bough")
+						require(radial.length()<=float(g.radius)*.97+.095,"top attached inside real skeleton bough")
 					var drop:float=verts[first+1].y-verts[first+rows*3+1].y
 					require(drop>=.44 and drop<=2.44,"hanging length")
 					for j in range(first,first+(rows+1)*3):

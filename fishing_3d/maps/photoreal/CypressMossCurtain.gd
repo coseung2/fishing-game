@@ -12,7 +12,7 @@ static func append(mesh:ArrayMesh,groups:Array,cells:Dictionary,level:int,materi
 	var colors:=PackedColorArray()
 	var idx:=PackedInt32Array()
 	var rows:int=[5,3,2,2][level]
-	var cards:int=[7,6,3,3][level]
+	var cards:int=[14,10,4,3][level]
 	# Far trees carry only every other clump so their total card count falls.
 	var active:Array=groups
 	if level>=2:
@@ -25,16 +25,18 @@ static func append(mesh:ArrayMesh,groups:Array,cells:Dictionary,level:int,materi
 		var r:float=g.radius
 		var rng:=RandomNumberGenerator.new()
 		rng.seed=int(g.seed)
-		for i in 7:
-			# Same per-card recipe across LODs; the later cards disappear softly
-			# only within the existing tree handoff. LOD3 keeps six azimuths and the same middle-tier silhouette.
-			var a:float=g.angle+TAU*float(i)/7.0+rng.randf_range(-.12,.12)
+		for i in 14:
+			# Same per-card recipe across LODs; near clumps stack a front and a
+			# recessed back layer, far LODs use single-layer cards.
+			var layer:int=0 if i<7 else 1
+			var a:float=g.angle+TAU*float(i%7)/7.0+rng.randf_range(-.12,.12)
 			var side:=Vector3(cos(a),0,sin(a))
 			var face:=side.cross(Vector3.UP).normalized()
 			var long:=clampf(float(g.length)*rng.randf_range(.62,1.62),.45,2.90)
-			var wide:float=clampf(g.width*rng.randf_range(.75,1.35),.20,.52)
+			var wide:float=clampf(g.width*rng.randf_range(.40,1.80),.12,.62)
 			var curl:=rng.randf_range(-.36,.36)
-			var offset:=axis*r*rng.randf_range(-.16,.16)+side*r*rng.randf_range(-.06,.06)
+			var depth:float=(rng.randf_range(.02,.07) if layer==0 else -rng.randf_range(.03,.09))
+			var offset:=axis*r*rng.randf_range(-.16,.16)+side*r*rng.randf_range(-.06,.06)+face*depth
 			var cell:Array=cells['m%d'%rng.randi_range(0,7)]
 			var flip:=rng.randf()<.5
 			if i>=cards:continue

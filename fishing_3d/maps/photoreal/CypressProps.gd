@@ -269,8 +269,8 @@ class Painter extends MultiMeshInstance3D:
 		add_child(hitch)
 		_sync()
 	static func _hitch_mesh() -> ArrayMesh:
-		# A real tube following two crossed turns around the cleat bar (axis Z)
-		# and a short tail that drops to the deck and curls over it.
+		# A real tube following two crossed turns around the cleat bar (axis Z);
+		# the hitched rope ends on the cleat with no loose tail.
 		var pts:Array=[]; var n1:=44
 		for i in n1+1:
 			var t:=float(i)/n1
@@ -278,20 +278,6 @@ class Painter extends MultiMeshInstance3D:
 			var z:=.064*sin(a)
 			var rad:=.052+.007*cos(a*2.0)
 			pts.append(Vector3(cos(a)*rad,sin(a)*rad,z))
-		var lastp:Vector3=pts[pts.size()-1]
-		# Drop beside the cleat, then lay the tail flat across the boards.
-		var touch:=Vector3(-.045,-.0955,-.015)
-		for i in range(1,8):
-			var t:=float(i)/7.0
-			var p:=lastp.lerp(touch,t)
-			p.x-=.012*sin(t*PI)
-			pts.append(p)
-		for i in range(1,20):
-			var t:=float(i)/19.0
-			var p:=Vector3(-.045,-.0955,-.015).lerp(Vector3(-.235,-.0965,-.050),t)
-			p.z+=.030*sin(t*PI*1.2)+.007*sin(t*TAU*2.0)
-			p.y=-.0955
-			pts.append(p)
 		var st:=SurfaceTool.new()
 		st.begin(Mesh.PRIMITIVE_TRIANGLES)
 		st.set_smooth_group(0)

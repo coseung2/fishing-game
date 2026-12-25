@@ -39,7 +39,7 @@ func _initialize()->void:
 				pmin=minf(pmin,total);pmax=maxf(pmax,total)
 			checks+=1
 			if pmin/pmax<.85:errors+=1
-			var rows:int=[5,3,2,2][l];var cards:int=[7,6,3,3][l]
+			var rows:int=[5,3,2,2][l];var cards:int=[14,10,4,3][l]
 			var ngroups:int=g.groups.size() if l<2 else (g.groups.size()+1)/2
 			for k in ngroups:
 				var q:Dictionary=g.groups[k*2] if l>=2 else g.groups[k];var c:=Vector3(q.centre[0],q.centre[1],q.centre[2]);var axis:=Vector3(q.axis[0],q.axis[1],q.axis[2])
@@ -49,7 +49,7 @@ func _initialize()->void:
 						var d:Vector3=v[first+j]-c
 						d-=axis*d.dot(axis)
 						checks+=1
-						if d.length()>float(q.radius)*.97:errors+=1
+						if d.length()>float(q.radius)*.97+.095:errors+=1
 					checks+=1
 					var drop:=v[first+1].y-v[first+rows*3+1].y
 					if drop<.44 or drop>2.44:errors+=1

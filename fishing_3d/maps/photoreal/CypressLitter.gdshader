@@ -26,6 +26,9 @@ void vertex() {
 	// swallowed by it.
 	float gb=ground_base(at.xz);
 	at.y = gb + 0.018 + ground_lift(at.xz, 3.0) + smoothstep(1.75,2.35,gb)*0.26 + VERTEX.y * size;
+	// Individual leaves curl up/down a little per card so drifts are not a flat carpet.
+	float ch=fract(sin(dot(MODEL_MATRIX[3].xz,vec2(12.9898,78.233)))*43758.5453);
+	at.y += (VERTEX.x*VERTEX.x + VERTEX.z*VERTEX.z) * size * mix(-0.55,0.85,ch);
 	VERTEX = (inverse(MODEL_MATRIX) * vec4(at, 1.0)).xyz;
 	open = COLOR.r;
 	own = vec2(COLOR.b, rand(floor(MODEL_MATRIX[3].xz * 9.0)));

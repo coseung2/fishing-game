@@ -125,6 +125,6 @@ void fragment() {
 	BACKLIGHT = base * nt.b * through * mix(0.45, 1.0, open) * (moss ? vec3(0.30, 0.28, 0.16) : vec3(0.82, 0.90, 0.38)) * (moss ? mix(1.0, 0.45, night) : mix(1.0, 0.30, night));
 	ROUGHNESS = mix(mix(0.76, 0.46, waxy), 0.40, rain_wet);
 	SPECULAR = moss ? 0.0 : mix(0.08 + 0.26 * waxy, 0.30, rain_wet) * open;
-	AO = moss ? mix(0.42, 1.0, open) : open;
+	AO = moss ? mix(0.42, 1.0, open) : mix(0.45, 1.0, smoothstep(0.25, 0.95, open));
 	AO_LIGHT_AFFECT = moss ? 0.9 : 0.2;
 }
