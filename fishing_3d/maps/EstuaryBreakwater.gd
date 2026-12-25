@@ -14,6 +14,7 @@ const RockKit:=preload('res://maps/RockKit.gd')
 const Harbour:=preload('res://maps/photoreal/Harbour.gd')
 const HarbourVillage:=preload('res://maps/photoreal/harbour/HarbourVillage.gd')
 const Fishery:=preload('res://maps/photoreal/harbour/HarbourFisheryArchitecture.gd')
+const FisheryModel:=preload('res://maps/photoreal/harbour/HarbourFisheryModel.gd')
 const ChannelLetters:=preload('res://maps/photoreal/harbour/HarbourChannelLetters.gd')
 const CoopEmblem:=preload('res://maps/photoreal/harbour/HarbourCoopEmblem.gd')
 const Timber:=preload('res://maps/photoreal/Timber.gd')
@@ -892,23 +893,27 @@ func _hall()->void:
 	var tools:=_house_tools()
 	var y:=1.28
 	var z:=ROOT_Z+7.4
-	for x in [9.0,13.2,17.4,21.6,25.8]:
-		for dz in [-2.9,2.9]:
-			var post:=lathe([Vector2(.24,0),Vector2(.24,3.4),Vector2(.30,3.5)],16,null)
-			draw_mesh(self,post,Vector3(x,y,z+dz),Harbour.sea_concrete(Color('76736c'),.5))
-			solid(Vector3(x,y+1.7,z+dz),Vector3(.5,3.4,.5))
-	var office_xf:=Transform3D(Basis(Vector3.UP,PI),Vector3(17.4,y+3.5,z))
-	var shell_tools:=Fishery.tools()
 	var office_rng:=RandomNumberGenerator.new();office_rng.seed=5
 	var office_storey:=office_rng.randf_range(2.75,3.05)
-	var office_openings:=Fishery.shell(shell_tools,office_xf,Vector2(18.4,7.2),1,office_storey,0)
+	var office_xf:=Transform3D(Basis(Vector3.UP,PI),Vector3(17.4,y+3.5,z))
+	var hall_xf:=Transform3D(Basis(Vector3.UP,PI),Vector3(17.4,y,z))
+	var imported:=FisheryModel.place(self,'AuctionHall',hall_xf,Vector2(18.4,7.2),1,office_storey)
+	for x in [9.0,13.2,17.4,21.6,25.8]:
+		for dz in [-2.9,2.9]:
+			if not imported:
+				var post:=lathe([Vector2(.24,0),Vector2(.24,3.4),Vector2(.30,3.5)],16,null)
+				draw_mesh(self,post,Vector3(x,y,z+dz),Harbour.sea_concrete(Color('76736c'),.5))
+			solid(Vector3(x,y+1.7,z+dz),Vector3(.5,3.4,.5))
+	var shell_tools:=Fishery.tools()
+	var office_openings:Array=FisheryModel.openings(office_xf,Vector2(18.4,7.2),1,office_storey,0) if imported else Fishery.shell(shell_tools,office_xf,Vector2(18.4,7.2),1,office_storey,0)
 	var office_sign:=Vector3(0,office_storey-.425,3.735)
 	var office_sign_size:=Vector2(9.2,.82)
-	Fishery.sign_board(shell_tools,office_xf,office_sign,office_sign_size)
+	if not imported: Fishery.sign_board(shell_tools,office_xf,office_sign,office_sign_size)
 	_channel_sign('솔바람항 위판장',office_xf,office_sign,office_sign_size,Color('06122e'))
 	_coop_mark(office_xf*Transform3D(Basis(),office_sign+Vector3(-2.70,0,.033)),.33)
-	var piloti:=Fishery.workfloor(shell_tools,Transform3D(Basis(),Vector3(17.4,1.30,z)))
-	_fishery_put(shell_tools,'AuctionHall')
+	var piloti_at:=Transform3D(Basis(),Vector3(17.4,1.30,z))
+	var piloti:Array=FisheryModel.piloti(piloti_at) if imported else Fishery.workfloor(shell_tools,piloti_at)
+	if not imported: _fishery_put(shell_tools,'AuctionHall')
 	set_meta('fishery_hall_openings',office_openings)
 	set_meta('fishery_piloti',piloti)
 	for k in 6: Timber.piece(tools.steel,Transform3D(Basis(),Vector3(28.4+k*1.0,y+1.7,z-2.6+5.2*(k%2))),Vector3(.09,3.4,.09),.01)
@@ -1102,27 +1107,30 @@ func _village_scan()->void:
 				var cooperative_tools:=Fishery.tools()
 				var local_rng:=RandomNumberGenerator.new();local_rng.seed=200+n
 				var storey:=local_rng.randf_range(2.75,3.05)
-				var openings:=Fishery.shell(cooperative_tools,house_xf,Vector2(w,d),storeys,storey,1)
+				var imported:=FisheryModel.place(self,'Cooperative',house_xf,Vector2(w,d),storeys,storey)
+				var openings:Array=FisheryModel.openings(house_xf,Vector2(w,d),storeys,storey,1) if imported else Fishery.shell(cooperative_tools,house_xf,Vector2(w,d),storeys,storey,1)
 				# Keep the entire mounted sign in front of the upper-storey slab fascia
 				# (outer face at d/2+.13). Existing bracket still enters the wall.
 				var board:=Vector3(0,storey-.425,d*.5+.12)
 				var board_size:=Vector2(minf(w*.75,6.4),.82)
-				Fishery.sign_board(cooperative_tools,house_xf,board,board_size)
+				if not imported: Fishery.sign_board(cooperative_tools,house_xf,board,board_size)
 				_channel_sign('솔바람 수협',house_xf,board,board_size,Color('183044'))
 				# The cooperative's mark: small before its name, large over the roof line.
 				_coop_mark(house_xf*Transform3D(Basis(),board+Vector3(-2.06,0,.033)),.33)
 				# In a sign box on a galvanised frame standing on the roof slab.
 				var crest:=Vector3(0,storeys*storey+1.42,d*.5-.30)
-				Timber.piece(cooperative_tools.sign,house_xf*Transform3D(Basis(),crest+Vector3(0,0,-.10)),Vector3(1.72,1.72,.30),.03)
-				for edge:float in [-.87,.87]:
-					Timber.piece(cooperative_tools.trim,house_xf*Transform3D(Basis(),crest+Vector3(edge,0,-.09)),Vector3(.07,1.81,.36),.01)
-					Timber.piece(cooperative_tools.trim,house_xf*Transform3D(Basis(),crest+Vector3(0,edge,-.09)),Vector3(1.81,.07,.36),.01)
+				if not imported:
+					Timber.piece(cooperative_tools.sign,house_xf*Transform3D(Basis(),crest+Vector3(0,0,-.10)),Vector3(1.72,1.72,.30),.03)
+					for edge:float in [-.87,.87]:
+						Timber.piece(cooperative_tools.trim,house_xf*Transform3D(Basis(),crest+Vector3(edge,0,-.09)),Vector3(.07,1.81,.36),.01)
+						Timber.piece(cooperative_tools.trim,house_xf*Transform3D(Basis(),crest+Vector3(0,edge,-.09)),Vector3(1.81,.07,.36),.01)
 				_coop_mark(house_xf*Transform3D(Basis(),crest+Vector3(0,0,.07)),.72)
-				for leg:float in [-.46,.46]:
-					Timber.piece(cooperative_tools.steel,house_xf*Transform3D(Basis(),crest+Vector3(leg,-.62,-.05)),Vector3(.06,1.7,.06),.008)
-					Timber.piece(cooperative_tools.steel,house_xf*Transform3D(Basis(Vector3.RIGHT,.62),crest+Vector3(leg,-.75,-.50)),Vector3(.05,1.45,.05),.008)
-				for rail:float in [-.42,.30]: Timber.piece(cooperative_tools.steel,house_xf*Transform3D(Basis(),crest+Vector3(0,rail,-.05)),Vector3(1.10,.05,.05),.008)
-				_fishery_put(cooperative_tools,'Cooperative')
+				if not imported:
+					for leg:float in [-.46,.46]:
+						Timber.piece(cooperative_tools.steel,house_xf*Transform3D(Basis(),crest+Vector3(leg,-.62,-.05)),Vector3(.06,1.7,.06),.008)
+						Timber.piece(cooperative_tools.steel,house_xf*Transform3D(Basis(Vector3.RIGHT,.62),crest+Vector3(leg,-.75,-.50)),Vector3(.05,1.45,.05),.008)
+					for rail:float in [-.42,.30]: Timber.piece(cooperative_tools.steel,house_xf*Transform3D(Basis(),crest+Vector3(0,rail,-.05)),Vector3(1.10,.05,.05),.008)
+					_fishery_put(cooperative_tools,'Cooperative')
 				set_meta('fishery_cooperative_openings',openings)
 			else:
 				if village_ok and row>0:
