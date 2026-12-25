@@ -12,7 +12,7 @@ const PLUMAGE := preload("res://assets/photoreal/cypress/life/EgretFlight.gdshad
 const Soles := preload("res://assets/photoreal/cypress/life/CypressSoles.gd")
 const StockSoles := preload("res://scripts/audio/SurfaceFootsteps.gd")
 const HOMES := [Vector2(-8.2,.2),Vector2(5.1,-7.8)]
-var calls := RandomNumberGenerator.new()
+var call_rng := RandomNumberGenerator.new()
 var time_to_call := [9.0,38.0]
 var calling_egret := -1
 var flights := []
@@ -23,7 +23,7 @@ var _actor: WeakRef
 var _stock: WeakRef
 var _soles: Soles
 
-static func beds() -> Dictionary:
+static func soundscape() -> Dictionary:
 	# Global shore is the barely moving lake, unlike the distinct piling
 	# close pass. Reeds carry the existing map-specific breeze, not spring peepers.
 	return {"birds":-26.0,"birds_stream":"res://maps/audio/reeds.ogg","wind":-29.0,
@@ -34,7 +34,7 @@ func install(place, flock_node:MultiMeshInstance3D, patches:Array) -> void:
 	world=place
 	world.add_child(self)
 	rng.seed=5329701 # only visual decoration
-	calls.seed=5329703 # never world._build_rng, motion_rng, game or bite RNG
+	call_rng.seed=5329703 # never world._build_rng, motion_rng, game or bite RNG
 	eg=flock_node
 	# Keep the exact flock positions, orbit RNG and bird count; replace its
 	# stock gull card wings in place with a folded-neck, closed-volume egret.
@@ -194,7 +194,7 @@ func _soundscape(dt:float) -> void:
 	if volume > -79.0:
 		if not insects.playing:
 			insects.volume_db=volume-13.0
-			insects.play(calls.randf_range(0.0,insects.stream.get_length()*.90))
+			insects.play(call_rng.randf_range(0.0,insects.stream.get_length()*.90))
 		insects.volume_db=move_toward(insects.volume_db,volume,dt*8.)
 	elif insects.playing:
 		insects.volume_db=move_toward(insects.volume_db,-67.,dt*16.)
@@ -204,21 +204,21 @@ func _soundscape(dt:float) -> void:
 		if gap_s<=0: continue
 		time_to_call[i]=minf(float(time_to_call[i]),gap_s*1.5)-dt
 		if time_to_call[i]>0: continue
-		time_to_call[i]=calls.randf_range(.72,1.50)*gap_s
+		time_to_call[i]=call_rng.randf_range(.72,1.50)*gap_s
 		var s:AudioStreamPlayer3D=_voices[i]
 		if i==0:
-			s.position=edge_at(world,calls.randf_range(1.22,1.39) if calls.randf()<.6 else calls.randf_range(1.81,2.10),-.4)+Vector3.UP*.12
-			s.stream=FROGS[calls.randi()%FROGS.size()]
-			s.volume_db=-8.0+calls.randf_range(-2.0,.4)
+			s.position=edge_at(world,call_rng.randf_range(1.22,1.39) if call_rng.randf()<.6 else call_rng.randf_range(1.81,2.10),-.4)+Vector3.UP*.12
+			s.stream=FROGS[call_rng.randi()%FROGS.size()]
+			s.volume_db=-8.0+call_rng.randf_range(-2.0,.4)
 		else:
 			# The call travels with a visible bird, not an unrelated random speaker.
 			if flights.is_empty(): continue
-			var ix:=calls.randi()%flights.size()
+			var ix:=call_rng.randi()%flights.size()
 			calling_egret=ix
 			s.position=eg.transform*(flights[ix].last as Vector3)
 			s.stream=EGRET; s.volume_db=-13.0
 		if s.position.distance_squared_to(_seen)>s.max_distance*s.max_distance: continue
-		s.pitch_scale=calls.randf_range(.986,1.016); s.play()
+		s.pitch_scale=call_rng.randf_range(.986,1.016); s.play()
 
 func _process(dt:float) -> void:
 	dt=minf(dt,.1)

@@ -83,7 +83,7 @@ func spot_at(x:float,z:float)->String:
 			if Vector2(x-t.x,z-t.z).length()<=t.y+TREE_RING: return 'sunken'
 	return 'edge' if deep>=LEDGE.x and deep<=LEDGE.y else ''
 func ambience()->Dictionary:
-	return BayouLife.beds()
+	return BayouLife.soundscape()
 func hear(period:String,weather_id:String,rod_tip:=Vector3.INF)->void:
 	super.hear(period,weather_id,rod_tip)
 	# Moonlight is a soft fill, not a hard key: crisp leaf and bough shadows
