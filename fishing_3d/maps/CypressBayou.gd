@@ -31,6 +31,10 @@ func height(x,z):
 	# The path to the bait shop has been filled up to the foot of its steps.
 	h+=.52*exp(-pow((x-11.0)/1.9,2.0)-pow((z-37.6)/1.3,2.0))
 	return h+smoothstep(2,10,s)*noise.get_noise_2d(x*.7,z*.7)*.5
+## How thick last year's leaves lie: deep drifts with bare trodden mud between.
+func _fallen(x:float,z:float)->float:
+	return smoothstep(-.34,.26,noise.get_noise_2d(x*1.1+310.0,z*1.1-170.0)+.35*noise.get_noise_2d(x*4.0-90.0,z*4.0+60.0))
+
 func ground_color(x,z)->Color:
 	var v=Vector2(x-CENTER.x,z-CENTER.z)
 	var s=v.length()-radius_at(v.angle())
@@ -51,14 +55,14 @@ func ground_color(x,z)->Color:
 		if scanned:
 			# Damp, darker band at the bank's foot.
 			var damp=1.0-smoothstep(0.0,1.4,s)
-			out=Color(out.r*(1.0-.4*damp),out.g*(1.0-.37*damp),out.b*(1.0-.36*damp),out.a)
+			out=Color(out.r*(1.0-.4*damp),out.g*(1.0-.37*damp),out.b*(1.0-.36*damp),_fallen(x,z)*smoothstep(.7,2.6,s))
 		return out
 	var land=Color('677a3c').lerp(Color('86843f'),.5+n*.5)*(.95+.08*n)
 	if scanned:
 		# Warm wet alluvium; the neutral bank scan keeps the grain with a little
 		# warm tint instead of the main scan's deep orange.
 		land=Color('f4e0cc').lerp(Color('dfcdb8'),.5+n*.5)*(.97+.06*n)
-		return Color(land.r,land.g,land.b,0.0)
+		return Color(land.r,land.g,land.b,_fallen(x,z))
 	return land
 func spawn()->Dictionary:
 	return {'position':Vector3(.4,DECK+.62,-1.6),'yaw':.18,'pitch':-.1}
@@ -93,7 +97,6 @@ func hear(period:String,weather_id:String,rod_tip:=Vector3.INF)->void:
 		sun.shadow_opacity = .62 if period == 'night' else 1.0
 		sun.shadow_blur = 3.4 if period == 'night' else .72
 		# Past the landing the moon's shadows only cost time: nothing shows them.
-		if _shadow_far <= 0.0: _shadow_far = sun.directional_shadow_max_distance
 		sun.directional_shadow_max_distance = 32.0 if period == 'night' else _shadow_far
 		# The mist takes the morning sun in shafts; the moon only silvers it.
 		sun.light_volumetric_fog_energy = .7 if period == 'night' else 2.6
@@ -111,7 +114,7 @@ func hear(period:String,weather_id:String,rod_tip:=Vector3.INF)->void:
 ## and the one on the bait shop's porch are lit from the evening on.
 var _lamps:Array[OmniLight3D]=[]
 var _lit:=0.0
-var _shadow_far:=0.0
+var _shadow_far:=72.0
 func _lamp_light(at:Vector3,full:float,reach:float)->void:
 	var o:=OmniLight3D.new()
 	o.position=at
@@ -384,11 +387,14 @@ func shoreline():
 		var y=height(x,z)
 		var turn:=_build_randf()*TAU
 		if scanned:
+			y=_seat(x,z,1.05)
 			spots.append(Vector2(x,z))
 			var own:=fposmod(sin(x*12.9898+z*78.233)*43758.5453,1.0)
 			var tall:float=float(h)*1.65*1.12
 			if own<.75:
-				var tr:=Transform3D(Basis(Vector3.UP,turn).scaled(Vector3(.98,tall/20.72,.98)),Vector3(x,y-.3,z))
+				# The bole draws in again at its very foot, made to stand under
+				# water: on land it is set down to where it is widest.
+				var tr:=Transform3D(Basis(Vector3.UP,turn).scaled(Vector3(.98,tall/20.72,.98)),Vector3(x,y-1.25*tall/20.72,z))
 				if posmod(i,2)==0: cypress_a.append(tr)
 				else: cypress_b.append(tr)
 			else:
@@ -408,6 +414,13 @@ func shoreline():
 	else:
 		crowns(oaks,Vector3(.66,.72,.5),[0,1,3])
 		_bayou_moss(moss_at)
+
+## The lowest ground round a stem's foot: set there, no side of it hangs in
+## the air on a slope.
+func _seat(x:float,z:float,r:float)->float:
+	var low:float=drawn_height(x,z)
+	for k in 8: low=minf(low,drawn_height(x+cos(k*TAU/8.0)*r,z+sin(k*TAU/8.0)*r))
+	return low
 
 ## Taller dark pines standing in the inland wood, behind the old trunk ring.
 ## Private RNG: the map's own construction stream is untouched.
@@ -446,7 +459,7 @@ func _pines(spots:PackedVector2Array)->void:
 		var wide:float=rng.randf_range(.88,1.14)
 		var yaw:float=rng.randf()*TAU
 		var id:='pine_a' if rng.randf()<.62 else 'pine_b'
-		pines[id].append(Transform3D(Basis(Vector3.UP,yaw).scaled(Vector3(wide,tall,wide)),Vector3(x,height(x,z)-.22,z)))
+		pines[id].append(Transform3D(Basis(Vector3.UP,yaw).scaled(Vector3(wide,tall,wide)),Vector3(x,_seat(x,z,.55)-.12,z)))
 	load('res://maps/photoreal/ScanTrees.gd').plant(self,pines)
 	# Cattails and sedge along the waterline, lily pads in the shallows.
 	var reeds_at=[]

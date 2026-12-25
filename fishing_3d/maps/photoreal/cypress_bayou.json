@@ -1,12 +1,12 @@
 {
   "place": "cypress_bayou",
   "ground": {
-    "main": "mud_forest",
+    "main": "forest_leaves_03",
     "alt": "brown_mud_02",
-    "uv": 0.2,
+    "uv": 0.29,
     "alt_uv": 0.16,
     "saturation": 0.78,
-    "gain": 3.4,
+    "gain": 2.35,
     "alt_gain": 0.402
   },
   "rock_variety": 7,

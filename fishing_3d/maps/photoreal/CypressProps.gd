@@ -330,13 +330,13 @@ class Painter extends MultiMeshInstance3D:
 		# far horn, back across, under the near horn, and a last crossing tucked
 		# beside the first. The end lies slack on the deck, away from the water.
 		return _smooth_path([
-			LEAD,Vector3(.037,-.052,.040),Vector3(.026,-.053,.086),Vector3(0.,-.053,.101),Vector3(-.026,-.053,.086),
-			Vector3(-.037,-.053,.040),Vector3(-.037,-.053,-.040),Vector3(-.026,-.053,-.086),Vector3(0.,-.053,-.101),Vector3(.028,-.052,-.084),
+			LEAD,Vector3(.029,-.052,.036),Vector3(.020,-.053,.073),Vector3(0.,-.053,.085),Vector3(-.020,-.053,.073),
+			Vector3(-.028,-.053,.036),Vector3(-.028,-.053,-.036),Vector3(-.020,-.053,-.073),Vector3(0.,-.053,-.085),Vector3(.022,-.052,-.074),
 			Vector3(.041,-.036,-.050),Vector3(.040,-.004,-.024),Vector3(.024,.023,-.006),Vector3(0.,.029,.010),Vector3(-.024,.023,.026),
 			Vector3(-.041,-.004,.048),Vector3(-.034,-.028,.092),Vector3(0.,-.038,.122),Vector3(.034,-.028,.096),Vector3(.041,-.004,.058),
 			Vector3(.025,.028,.036),Vector3(0.,.045,.010),Vector3(-.025,.028,-.018),Vector3(-.041,-.004,-.046),Vector3(-.034,-.028,-.094),
-			Vector3(0.,-.038,-.122),Vector3(.034,-.028,-.102),Vector3(.041,-.004,-.068),Vector3(.024,.023,-.040),Vector3(0.,.028,-.022),
-			Vector3(-.025,.022,-.004),Vector3(-.043,-.010,.010),Vector3(-.058,-.052,.022),Vector3(-.092,-.086,.038),
+			Vector3(0.,-.038,-.122),Vector3(.034,-.028,-.102),Vector3(.041,-.004,-.068),Vector3(.024,.025,-.042),Vector3(0.,.032,-.024),
+			Vector3(-.025,.026,-.006),Vector3(-.043,-.010,.010),Vector3(-.058,-.052,.022),Vector3(-.092,-.086,.038),
 			Vector3(-.160,-.087,.070),Vector3(-.235,-.087,.082),Vector3(-.310,-.087,.062),Vector3(-.370,-.087,.014),Vector3(-.398,-.087,-.050)],.010)
 	static func _hitch_mesh() -> ArrayMesh:
 		# One continuous line, as thick as the one that runs to the boat.

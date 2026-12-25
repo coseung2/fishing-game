@@ -4,7 +4,7 @@ extends RefCounted
 const Patch := preload("res://maps/photoreal/GroundPatch.gd")
 const Gate := preload("res://assets/photoreal/cypress/ground/CypressNearBank.gd")
 const HERE := "res://assets/photoreal/cypress/ground/"
-const MAIN := "cypress/ground/mud_forest"
+const MAIN := "forest_leaves_03"
 const ALT := "cypress/ground/brown_mud_02"
 const SEED := 18490703
 const BAIT_FOOT := Vector2(5.9,36.9)
@@ -250,7 +250,7 @@ static func apply(world,land:MeshInstance3D) -> Node3D:
 	soil.set_shader_parameter("wet_shine",.0)
 	soil.set_shader_parameter("foot_gain",.854)
 	soil.set_shader_parameter("alt_saturation",.55)
-	soil.set_shader_parameter("main_saturation",.55)
+	soil.set_shader_parameter("main_saturation",.74)
 	soil.set_shader_parameter("night_soil",1.0)
 	var holder := Node3D.new()
 	holder.name="CypressShoreDressing"
@@ -428,7 +428,7 @@ static func understory(world,skin=null) -> void:
 		if maxf(absf(p.x),absf(p.y))>74.0 or _hard(p,.2) or not _clear_trunks(world,p,.04): return false
 		if p.x>6.95 and p.x<15.0 and p.y>39.0 and p.y<46.5: return false # under the shop
 		var y := float(world.drawn_height(p.x,p.y))
-		if y<.02 or y>6.0: return false
+		if y<.02 or y>14.0: return false
 		var lp:=_leaf_pose(world,p,lit_rng.randf_range(small,big),lit_rng.randf()*TAU)
 		if not is_finite(lp.origin.x): return false
 		litter_poses.append(lp)
@@ -445,11 +445,12 @@ static func understory(world,skin=null) -> void:
 		if lit_rng.randf()>smoothstep(.34,.60,_lfbm(p*.37+Vector2(5.3,9.1))): continue
 		if lay.call(p,.50,1.0): laid+=1
 	laid=0
-	for site in 7000:
-		if laid>=700: break
-		var p:Vector2 = _point(world,lit_rng.randf()*TAU,3.0+27.0*lit_rng.randf())
-		if lit_rng.randf()>smoothstep(.36,.70,_lfbm(p*.19+Vector2(3.1,7.4))): continue
-		if lay.call(p,.44,.95): laid+=1
+	# Small mats up the slopes: a wide one would bridge the hollows there.
+	for site in 26000:
+		if laid>=2600: break
+		var p:Vector2 = _point(world,lit_rng.randf()*TAU,3.0+38.0*lit_rng.randf())
+		if lit_rng.randf()>smoothstep(.34,.60,_lfbm(p*.19+Vector2(3.1,7.4))): continue
+		if lay.call(p,.22,.40): laid+=1
 	# Brush, twigs and half-buried roots on the banks and slopes, thick in some
 	# places and open in others by the land's own noise, never by a viewpoint.
 	var brush := RandomNumberGenerator.new()
@@ -460,6 +461,7 @@ static func understory(world,skin=null) -> void:
 	for site in 20000:
 		var p := _point(world,brush.randf()*TAU,.25+24.0*pow(brush.randf(),1.7))
 		var pick := brush.randf()
+		if brush_n.shrub>=BRUSH_CAP.shrub and brush_n.branch>=BRUSH_CAP.branch and brush_n.roots>=BRUSH_CAP.roots: break
 		var kind := "shrub" if pick<.62 else ("branch" if pick<.92 else "roots")
 		if brush_n[kind]>=BRUSH_CAP[kind]: continue
 		if maxf(absf(p.x),absf(p.y))>74.0 or _hard(p,.4) or not _clear_trunks(world,p,.22): continue
