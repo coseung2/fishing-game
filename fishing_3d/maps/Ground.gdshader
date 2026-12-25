@@ -252,11 +252,11 @@ void fragment(){
 		float k=night*night_soil;
 		// Wet soil by the water is lifted most; dry slopes would turn to ash.
 		float dry=smoothstep(.45,1.5,wp.y);
-		ALBEDO=mix(ALBEDO,vec3(.082,.071,.058),.50*dry*k);
-		ALBEDO*=mix(1.,mix(1.75,1.10,dry),k);
+		ALBEDO=mix(ALBEDO,vec3(.098,.073,.047),.42*dry*k);
+		ALBEDO*=mix(1.,mix(1.75,1.18,dry),k);
 		SPECULAR*=mix(1.,.35,k);
 		ROUGHNESS=mix(ROUGHNESS,max(ROUGHNESS,.75),k);
 		// The moon grazes: full relief turns every clod into a black hole.
-		NORMAL_MAP_DEPTH*=mix(1.,.55,k);
+		NORMAL_MAP_DEPTH*=mix(1.,.72,k);
 	}
 }
