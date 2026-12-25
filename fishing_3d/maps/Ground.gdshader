@@ -23,6 +23,9 @@ uniform float alt_saturation=1.0;
 uniform float main_saturation=1.0;
 uniform float foot_gain=1.0;
 uniform float night_soil=0.0;
+// When 1, the night lift follows the main (wooded/grass) ground mask, so pale
+// beach sand keeps its night darkness while the forest slope stays readable.
+uniform float night_soil_w=0.0;
 // Photoreal tier only: packed AO (R) and roughness (G) of each scan.
 uniform bool use_arm=false;
 // How much of the map's ground colour tints the scans (0 grey, 1 full)
@@ -252,7 +255,8 @@ void fragment(){
 	}
 	if(night_soil>0.0){
 		float night=1.-smoothstep(.25,.75,dot(day_light,vec3(.333)));
-		float k=night*night_soil;
+		float soil_w=mix(1.,w,night_soil_w);
+		float k=night*night_soil*soil_w;
 		// Wet soil by the water is lifted most; dry slopes would turn to ash.
 		float dry=smoothstep(.45,1.5,wp.y);
 		// The moon's blue turns brown earth to ash: its own hue is held against

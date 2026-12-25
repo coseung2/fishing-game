@@ -236,7 +236,12 @@ func build():
 	_seed_construction(31337)
 	set_wind(Vector2(-.6,.8),.75)
 	terrain()
-	if scanned and _land!=null and _land.material_override is ShaderMaterial: _land.material_override.set_shader_parameter('sheen',.14)
+	if scanned and _land!=null and _land.material_override is ShaderMaterial:
+		_land.material_override.set_shader_parameter('sheen',.14)
+		# Keep the wooded slope and forest floor readable under the moon without
+		# raising the place's exposure (Ground.gdshader's own night soil lift).
+		_land.material_override.set_shader_parameter('night_soil',1.0)
+		_land.material_override.set_shader_parameter('night_soil_w',1.0)
 	breakwater()
 	tetrapods()
 	lighthouse(Vector3(0,DECK,HEAD_Z),Color('c8352d'))
@@ -1477,7 +1482,9 @@ func _woods()->void:
 			for k in mesh.get_surface_count():
 				var m:=mesh.surface_get_material(k) as ShaderMaterial
 				if m!=null and m.get_shader_parameter('tint_a')==null and m.get_shader_parameter('flare')!=null:
-					m.set_shader_parameter('night_lift',0.18)
+					# Twig bark is much paler than leaf plates; keep the thin branches
+					# from floating as chalk lines over the dark crown at night.
+					m.set_shader_parameter('night_lift',0.045)
 					m.set_shader_parameter('near_fade',1.35)
 				m.set_shader_parameter('backlight_gain',1.30)
 				if m==null or m.get_shader_parameter('tint_a')==null: continue
@@ -1485,7 +1492,7 @@ func _woods()->void:
 				m.set_shader_parameter('tint_b',Color(leaf[2]))
 				m.set_shader_parameter('gain',leaf[3])
 				m.set_shader_parameter('turning',0.0)
-				m.set_shader_parameter('night_lift',0.46)
+				m.set_shader_parameter('night_lift',0.78)
 				# Tall crowns start 2.3 m above the ground; leaf sprays within
 				# arm's reach of the eye dither away. Low scrub stays below eye level.
 				m.set_shader_parameter('pruned',2.35)

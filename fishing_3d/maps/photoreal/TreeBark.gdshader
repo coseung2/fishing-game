@@ -82,5 +82,9 @@ void fragment() {
 	ALBEDO *= mix(1.0, 0.66, rain_wet);
 	ROUGHNESS = mix(ROUGHNESS, 0.6, rain_wet);
 	float night_lift_mix = 1.0 - smoothstep(0.22, 0.70, dot(day_light, vec3(0.333333)));
-	EMISSION = bark * vec3(0.56, 0.68, 0.88) * night_lift_mix * night_lift;
+	// Twig bark is far paler than the leaf plates; at night it must sit inside
+	// the crown instead of reading as pale lines. Trunks keep their silhouette.
+	float twig = smoothstep(0.045, 0.14, COLOR.g);
+	ALBEDO *= mix(1.0, mix(1.0, 0.30, twig), night_lift_mix);
+	EMISSION = bark * vec3(0.56, 0.68, 0.88) * night_lift_mix * night_lift * mix(1.0, 0.30, twig);
 }
