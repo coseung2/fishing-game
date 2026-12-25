@@ -77,7 +77,7 @@ static func bed(x: float, z: float) -> float:
 	# The creek's bank is a sharp low step, its foot strewn with the clods of
 	# mud that have given way below it. The line wanders in and out at arm's
 	# length, never two paces the same way.
-	var sw := lerpf(.55, 1.80, smoothstep(.18, .82, n(x * .19 + 47.0, z * .19 + 13.0) * .65 + n(x * .55 + 3.0, z * .55 + 71.0) * .35))
+	var sw := lerpf(.86, 2.20, smoothstep(.18, .82, n(x * .19 + 47.0, z * .19 + 13.0) * .65 + n(x * .55 + 3.0, z * .55 + 71.0) * .35))
 	var jag := (n(x * .61 + 13.0, z * .61 + 7.0) - .5) * .28 + (n(x * 1.45 + 3.0, z * 1.45 + 11.0) - .5) * .10
 	var dj := d + jag
 	var quiet := smoothstep(sw * .28, sw * 1.6, dj)
@@ -315,7 +315,7 @@ static func _carve(raw: PackedFloat32Array, c: Dictionary) -> void:
 		var way := points[e] - a
 		var long := way.length_squared()
 		if long < 1e-6: continue
-		var wide := maxf(c.half[k], c.half[e]) * 1.9 + .15
+		var wide := maxf(c.half[k], c.half[e]) * 2.0 + .22
 		var x0 := maxi(int((minf(a.x, points[e].x) - wide - RUNS_AT.x) / RUNS_CELL), 1)
 		var x1 := mini(int((maxf(a.x, points[e].x) + wide - RUNS_AT.x) / RUNS_CELL) + 1, RUNS_WIDE - 2)
 		var z0 := maxi(int((minf(a.y, points[e].y) - wide - RUNS_AT.y) / RUNS_CELL), 1)
@@ -330,12 +330,16 @@ static func _carve(raw: PackedFloat32Array, c: Dictionary) -> void:
 				if gap > half * 1.9: continue
 				var hand := signf(way.cross(off))
 				var lean: float = c.bend[k] * hand
-				# The outside of a bend stands steep and close, the inside runs out.
-				var q := gap / (half * (1.0 + .55 * lean))
-				if half > .3: q *= 1.0 + .75 * (n(p.x * .8 + odd, p.y * .8) - .5) + .40 * (n(p.x * 2.6, p.y * 2.6 + odd) - .5)
-				if q >= 1.0: continue
-				var toe := lerpf(.38, .10, clampf(lean + .5, 0.0, 1.0))
-				var full := pow(1.0 - clampf((q - toe) / (1.0 - toe), 0.0, 1.0), .60)
+				# Gentle U: at least four 0.2 m cells across (>= 0.84 m) and a flat
+				# shoulder that meets the flat with zero slope. Narrower rills are
+				# never carved here; the shader draws them in colour and normal only.
+				var spread := half * (1.18 + .40 * lean)
+				if spread < .42: continue
+				var ragged := 1.0 + .55 * (n(p.x * .8 + odd, p.y * .8) - .5) + .30 * (n(p.x * 2.6, p.y * 2.6 + odd) - .5)
+				ragged = maxf(ragged, .42 / spread)
+				var q := gap / (spread * ragged)
+				var toe := lerpf(.30, .10, clampf(lean + .5, 0.0, 1.0))
+				var full := pow(1.0 - clampf((q - toe) / (1.0 - toe), 0.0, 1.0), 1.20)
 				# A length of lip that has slid half way down and stuck.
 				if half > .45:
 					var slid := smoothstep(.56, .70, n(p.x * .37 + 90.0, p.y * .37 + odd))
@@ -517,7 +521,7 @@ static func _soft_h(x: float, z: float) -> float:
 	rise += (n(x * .31 + 12.0, z * .31 + 7.0) - .5) * .036 * smoothstep(.1, .8, d)
 	if s < 0.0: rise += .012 * n(x * 1.7 + 3.0, z * 1.7 + 11.0) * smoothstep(0.0, .5, d)
 	var y := -.012 + rise
-	var sw := lerpf(.55, 1.80, smoothstep(.18, .82, n(x * .19 + 47.0, z * .19 + 13.0) * .65 + n(x * .55 + 3.0, z * .55 + 71.0) * .35))
+	var sw := lerpf(.86, 2.20, smoothstep(.18, .82, n(x * .19 + 47.0, z * .19 + 13.0) * .65 + n(x * .55 + 3.0, z * .55 + 71.0) * .35))
 	var jag := (n(x * .61 + 13.0, z * .61 + 7.0) - .5) * .28 + (n(x * 1.45 + 3.0, z * 1.45 + 11.0) - .5) * .10
 	var dj := d + jag
 	var quiet := smoothstep(sw * .28, sw * 1.6, dj)

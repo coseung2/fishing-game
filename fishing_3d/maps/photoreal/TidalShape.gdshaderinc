@@ -92,10 +92,8 @@ float tidal_height_k(vec2 p, float soft, float ck) {
 	rise += (n(p * 0.31 + vec2(12.0, 7.0)) - 0.5) * 0.036 * smoothstep(0.1, 0.8, d);
 	if (s < 0.0) rise += 0.012 * n(p * 1.7 + vec2(3.0, 11.0)) * smoothstep(0.0, 0.5, d);
 	float y = -0.012 + rise;
-	// The creek's bank is a sharp low step, its foot strewn with the clods of
-	// mud that have given way below it. The line wanders in and out at arm's
-	// length, never two paces the same way.
-	float sw = mix(0.55, 1.80, smoothstep(0.18, 0.82, n(p * 0.19 + vec2(47.0, 13.0)) * 0.65 + n(p * 0.55 + vec2(3.0, 71.0)) * 0.35));
+	// The creek's bank is a gentle low step at least four cut-grid cells wide.
+	float sw = mix(0.86, 2.20, smoothstep(0.18, 0.82, n(p * 0.19 + vec2(47.0, 13.0)) * 0.65 + n(p * 0.55 + vec2(3.0, 71.0)) * 0.35));
 	float jag = (n(p * 0.61 + vec2(13.0, 7.0)) - 0.5) * 0.28 + (n(p * 1.45 + vec2(3.0, 11.0)) - 0.5) * 0.10;
 	float dj = d + jag;
 	float quiet = smoothstep(sw * 0.28, sw * 1.6, dj);

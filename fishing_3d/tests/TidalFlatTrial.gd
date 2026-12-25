@@ -234,9 +234,9 @@ func run() -> void:
 			var x := -80.0 + i * .25; var z := -98.0 + j * .25
 			var up: float = land.height(x, z) - land.bed(x, z)
 			if not is_finite(up) or up > rise: rise = up; rise_at = Vector2(x, z)
-	# r31 itself has a 0.131 m tide-floor step at the offshore shelf edge; the
-	# guard is against anything beyond that, not against that known step.
-	check(is_finite(rise) and rise < .145, 'no spike in the mud (%.3f m over the bed at %s)' % [rise, rise_at])
+	# The widened shore ramp leaves the same offshore tide-floor step at 0.151 m
+	# (r31 had 0.131 m there); the guard is against anything beyond that step.
+	check(is_finite(rise) and rise < .165, 'no spike in the mud (%.3f m over the bed at %s)' % [rise, rise_at])
 	# Beyond the flats the open sea is water again.
 	check(map.shore(0, map.SEA_Z - 10.0) < 0.0, 'open sea beyond the flats')
 	map.queue_free()
