@@ -605,7 +605,7 @@ func connect_hanging_line(end: Vector3, surface: float) -> void:
 				cast_line.surface_set_normal(normals[v])
 				cast_line.surface_add_vertex(positions[v])
 	if _frayed > 0.0:
-		_append_fray(cast_line, local, turn, centres, side)
+		_append_fray(cast_line, local, turn, centres, side, thick)
 	cast_line.surface_end()
 	if line.mesh != cast_line:
 		line.transform = Transform3D.IDENTITY
@@ -613,37 +613,65 @@ func connect_hanging_line(end: Vector3, surface: float) -> void:
 	line.show()
 
 
-## A few short strands standing out past the end near what is on: the visible
-## fray of a leader bitten by teeth, growing with the loss and never a hint
-## sentence or a hand close-up.
-func _append_fray(im: ImmediateMesh, local: Transform3D, turn: Basis, centres: PackedVector3Array, side: Vector3) -> void:
+## A fan of strands at the line's end near what is on: the visible fray of a
+## leader bitten by teeth, growing with the loss and never a hint sentence or
+## a hand close-up. Strands fan sideways and up from just above the waterline
+## so they read in the ordinary first-person view, not hidden under the float.
+func _append_fray(im: ImmediateMesh, local: Transform3D, turn: Basis, centres: PackedVector3Array, side: Vector3, thick: PackedFloat32Array) -> void:
 	var last := centres.size() - 1
-	if last < 1:
+	if last < 1 or thick.size() <= last:
 		return
 	var tail := centres[last]
 	var back := centres[last] - centres[last - 1]
 	if back.length_squared() < 1e-8:
 		return
 	back = back.normalized()
-	var across := side
-	var up := back.cross(across)
-	if up.length_squared() < 1e-8:
-		up = Vector3.UP
-	up = up.normalized()
-	var reach := lerpf(.045, .11, clampf(_frayed, 0.0, 1.0))
-	for k in 5:
-		var a := TAU * float(k) / 5.0 + _shiver * 1.7
-		var dir := (across * cos(a) + up * sin(a)).normalized()
-		var wob := .7 + .3 * sin(_shiver * 9.0 + k * 2.1)
-		var root := tail - back * (.010 + .006 * k)
-		var tip := tail + back * (reach * .45 * wob) + dir * (reach * .62 * wob)
-		var half := across * .0012
-		var normal := turn * dir
-		for wind in [0, 1]:
-			var pts := [root - half, root + half, tip] if wind == 0 else [root + half, root - half, tip]
-			for p: Vector3 in pts:
-				im.surface_set_normal(normal)
-				im.surface_add_vertex(local * p)
+	var flat := Vector3(back.x, 0.0, back.z)
+	var lateral := side
+	if flat.length_squared() > 0.0025:
+		lateral = flat.normalized().cross(Vector3.UP).normalized()
+	if lateral.length_squared() < 1e-8:
+		lateral = side
+	var amount := clampf(_frayed, 0.0, 1.0)
+	var count := 5 + roundi(amount * 3.0)
+	var reach := lerpf(.14, .24, amount)
+	var half_width := maxf(.0040, float(thick[last]) * 1.5)
+	var span := lerpf(.16, .50, amount)
+	for k in count:
+		var frac := (float(k) + .35) / float(count)
+		var a := (frac - .5) * 1.7
+		var wob := .78 + .22 * sin(_shiver * 7.0 + float(k) * 2.1)
+		var curl := sin(_shiver * 5.0 + float(k) * 1.9)
+		# Strands split off along the last stretch of leader and stream forward
+		# and up from it, like the frayed end of a rope pulled through water,
+		# not a starburst round the float. Longer roots give the fuller damage.
+		var root := tail - back * (.015 + span * frac)
+		var dir := (back * .62 + Vector3.UP * (.32 + .18 * cos(a * 1.3)) + lateral * (sin(a) * (.55 + .25 * amount)))
+		if dir.length_squared() < 1e-6:
+			dir = Vector3.UP
+		dir = dir.normalized()
+		var length := reach * wob * (1.0 - .20 * frac)
+		var mid := root + dir * (length * .55)
+		var bend := (dir + lateral * (.30 * curl * cos(a)) + Vector3.UP * (.10 * sin(a * 2.0 + .7))).normalized()
+		var tip := mid + bend * (length * .45)
+		var wdir := dir.cross(back)
+		if wdir.length_squared() < 0.0025:
+			wdir = lateral
+		wdir = wdir.normalized()
+		var width0 := wdir * (half_width * (.65 + .35 * wob))
+		var width1 := wdir * (half_width * .58)
+		var normal_world := (Vector3.UP * .65 + lateral * (cos(a) * .35) - back * .22).normalized()
+		var normal := turn * normal_world
+		var rl := root - width0
+		var rr := root + width0
+		var ml := mid - width1
+		var mr := mid + width1
+		for tri in [[rl, rr, mr], [rl, mr, ml], [ml, mr, tip]]:
+			for wind in [0, 1]:
+				var order: Array = tri if wind == 0 else [tri[0], tri[2], tri[1]]
+				for p: Vector3 in order:
+					im.surface_set_normal(normal)
+					im.surface_add_vertex(local * p)
 
 
 func _fray_amount(f) -> float:

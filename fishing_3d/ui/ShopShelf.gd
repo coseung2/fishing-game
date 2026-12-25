@@ -138,7 +138,7 @@ func _build() -> void:
 	halves.add_child(box)
 	for size: int in SIZES:
 		box.add_child(_row(size, "%d호 바늘" % size, "%s, %s까지 버텨요" % [ABOUT[size], Hooks.made_for(size)], null, Pictures.key_of(&"hook", _state(size))))
-	box.add_child(_row(WIRE, "와이어 목줄", "이빨에 끊기지 않아요. 다른 고기는 덜 물어요", null, Pictures.key_of(&"leader", _leader_state())))
+	box.add_child(_row(WIRE, "와이어 목줄", "이빨에 강해요, 다른 고기는 덜 물어요", null, Pictures.key_of(&"leader", _leader_state())))
 
 
 func _column(title: String) -> VBoxContainer:

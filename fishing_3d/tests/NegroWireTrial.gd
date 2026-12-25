@@ -213,6 +213,20 @@ func _run() -> void:
 	f.state.break_limit = 100.0
 	lake.gear.update_gear(f, 1.0 / 60.0)
 	_check(lake.gear._frayed > 0.0 and lake.gear.hung_line.size() > 1 and lake.gear.line.mesh == lake.gear.cast_line, "the hanging line is drawn with the frayed end mesh")
+	var vertices_of := func() -> int:
+		return (lake.gear.cast_line.surface_get_arrays(0)[Mesh.ARRAY_VERTEX] as PackedVector3Array).size()
+	f.state.erase("fray_from")
+	lake.gear.update_gear(f, 1.0 / 60.0)
+	var plain_vertices: int = vertices_of.call()
+	f.state["fray_from"] = "teeth"
+	f.state["leader_new"] = 111.0
+	f.state["leader"] = 111.0
+	lake.gear.update_gear(f, 1.0 / 60.0)
+	var light_vertices: int = vertices_of.call()
+	f.state["leader"] = 111.0 - 27.75
+	lake.gear.update_gear(f, 1.0 / 60.0)
+	var heavy_vertices: int = vertices_of.call()
+	_check(light_vertices > plain_vertices and heavy_vertices > light_vertices, "the frayed-end mesh has more strands at heavier damage (%d -> %d -> %d)" % [plain_vertices, light_vertices, heavy_vertices])
 	f.state.erase("fray_from")
 	_check(lake.gear._fray_amount(f) == 0.0, "other leaders draw no frayed end")
 	var clip: AudioStreamWAV = TackleSounds.clip(TackleSounds.FRAY)

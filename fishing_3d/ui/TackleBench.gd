@@ -286,7 +286,9 @@ func _hint(id: StringName) -> String:
 		&"rod": return "큰 물고기를 억지로 세우면 대와 가이드가 상해요"
 		&"reel": return "줄이 빨리 풀릴수록 드래그 패드가 닳아요"
 		&"line": return "감고 풀 때마다 조금씩 쓸려요"
-		&"leader": return "바늘 크기에 맞춰 굵기가 정해져요. 버거운 물고기를 만나면 상해요"
+		&"leader":
+			if f.wire_fitted(): return "이빨에 강하고, 다른 고기는 덜 물어요"
+			return "바늘 크기에 맞춰 굵기가 정해져요. 버거운 물고기를 만나면 상해요"
 		&"hook": return "" if f.rig == "lure" else Hooks.HINTS[_hook()]
 		&"rig": return Rigs.STRING.here if _strings() else str(Rigs.info(f.rig).hint)
 		&"bait":
@@ -316,7 +318,7 @@ func _options(kind: StringName) -> Array:
 			var wire_state: Dictionary = base.duplicate()
 			wire_state["wire"] = true
 			out.append({"id": WIRE, "title": "와이어 목줄", "about": "이빨에 끊기지 않아요" if owned_wire else BUY_WHERE,
-				"extra": "다른 고기는 0.8배" if owned_wire else "관리소 300점", "state": wire_state,
+				"extra": "다른 고기는 덜 물어요" if owned_wire else "관리소 300점", "state": wire_state,
 				"owned": owned_wire, "selectable": owned_wire and _ashore() and f.rig != "lure", "chosen": fitted})
 		&"hook":
 			for size: int in Hooks.ORDER:
