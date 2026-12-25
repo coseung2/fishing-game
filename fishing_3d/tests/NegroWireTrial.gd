@@ -212,27 +212,65 @@ func _run() -> void:
 	f.state.weakest = "leader"
 	f.state.break_limit = 100.0
 	lake.gear.update_gear(f, 1.0 / 60.0)
-	_check(lake.gear._frayed > 0.0 and lake.gear.hung_line.size() > 1 and lake.gear.line.mesh == lake.gear.cast_line, "the hanging line is drawn with the frayed end mesh")
-	var vertices_of := func() -> int:
-		return (lake.gear.cast_line.surface_get_arrays(0)[Mesh.ARRAY_VERTEX] as PackedVector3Array).size()
-	f.state.erase("fray_from")
+	_check(lake.gear._frayed > 0.0 and lake.gear.hung_line.size() > 1 and lake.gear.line.mesh == lake.gear.cast_line, "the hanging line is drawn with a frayed tip above the water")
+	# The tooth wear belongs to the leader under the float, at its true place:
+	# a 36 cm leader and the existing HookRig below the float, not fur from the float.
+	f.phase = "retrieve"
+	f.rig = "float"
+	f.purse.set_wire(false)
+	f.tech = Technique.new()
+	f.start = lake.p.eye.global_position + Vector3(0, -.2, -2.0)
+	f.target = f.start
+	f.in_from = f.start
+	f.in_s = 1.0
+	f.timer = 1.0
+	f.bob = lake.p.eye.global_position + Vector3(.15, -1.0, -1.5)
 	lake.gear.update_gear(f, 1.0 / 60.0)
-	var plain_vertices: int = vertices_of.call()
-	f.state["fray_from"] = "teeth"
-	f.state["leader_new"] = 111.0
-	f.state["leader"] = 111.0
+	var leader_vertices := func() -> int:
+		if lake.gear._leader_mesh.get_surface_count() == 0:
+			return 0
+		return (lake.gear._leader_mesh.surface_get_arrays(0)[Mesh.ARRAY_VERTEX] as PackedVector3Array).size()
+	var fuzz_vertices := func() -> int:
+		if lake.gear._fuzz_mesh.get_surface_count() == 0:
+			return 0
+		return (lake.gear._fuzz_mesh.surface_get_arrays(0)[Mesh.ARRAY_VERTEX] as PackedVector3Array).size()
+	# Intact: straight leader and hook, no fuzz.
+	f.state = {"fray_from": "", "leader_new": 111.0, "leader": 111.0}
+	f.purse.set_wire(false)
 	lake.gear.update_gear(f, 1.0 / 60.0)
-	var light_vertices: int = vertices_of.call()
+	var plain_info: Dictionary = lake.gear._leader_state(f)
+	_check(lake.gear.leader_line.visible and not lake.gear.wire_line.visible and not lake.gear.leader_fuzz.visible and lake.gear._hook_rig != null and lake.gear._hook_rig.visible, "an intact float rig hangs the leader and hook under the float")
+	_check(not plain_info.broken and is_equal_approx(float(plain_info.damage), 0.0) and leader_vertices.call() > 0, "an intact leader has a clean tube and no fray")
+	# 35%: lower part slightly kinked and scuffed, hook and no lint yet.
+	f.state = {"fray_from": "teeth", "leader_new": 111.0, "leader": 111.0, "scars": true}
+	lake.gear.update_gear(f, 1.0 / 60.0)
+	var light_info: Dictionary = lake.gear._leader_state(f)
+	_check(is_equal_approx(float(light_info.damage), .35) and lake.gear._hook_rig.visible and fuzz_vertices.call() == 0, "35 percent tooth wear kinks and scuffs the leader while keeping the hook")
+	# 70%: more kink plus a few short thin lint fibers, still with the hook.
+	f.state["leader"] = 111.0 - ((.70 - .35) / .65) * 111.0 * .25
+	lake.gear.update_gear(f, 1.0 / 60.0)
+	var mid_info: Dictionary = lake.gear._leader_state(f)
+	_check(is_equal_approx(float(mid_info.damage), .70) and lake.gear._hook_rig.visible and fuzz_vertices.call() > 0, "70 percent tooth wear adds short fuzz fibers without dropping the hook")
+	# 100% (broken): no hook, only a short curled remainder.
+	f.state = {"fray_from": "teeth", "leader_new": 111.0, "leader": 0.0, "broken_part": "leader", "scars": true}
+	lake.gear.update_gear(f, 1.0 / 60.0)
+	var broken_info: Dictionary = lake.gear._leader_state(f)
+	_check(bool(broken_info.broken) and not lake.gear._hook_rig.visible and lake.gear.leader_line.visible and fuzz_vertices.call() > 0, "a broken leader shows a short curled end and no hook")
+	# Wire: straight silver leader, full hook, unaffected by tooth damage.
 	f.state["leader"] = 111.0 - 27.75
+	f.purse.set_wire(true)
 	lake.gear.update_gear(f, 1.0 / 60.0)
-	var heavy_vertices: int = vertices_of.call()
-	_check(light_vertices > plain_vertices and heavy_vertices > light_vertices, "the frayed-end mesh has more strands at heavier damage (%d -> %d -> %d)" % [plain_vertices, light_vertices, heavy_vertices])
+	var wire_info: Dictionary = lake.gear._leader_state(f)
+	_check(bool(wire_info.wire) and not wire_info.broken and is_equal_approx(float(wire_info.damage), 0.0), "the wire leader ignores tooth wear")
+	_check(lake.gear.wire_line.visible and not lake.gear.leader_line.visible and not lake.gear.leader_fuzz.visible and lake.gear._hook_rig.visible and (lake.gear._wire_mesh.surface_get_arrays(0)[Mesh.ARRAY_VERTEX] as PackedVector3Array).size() > 0, "a fitted wire draws a straight silver leader and hook")
+	f.purse.set_wire(false)
 	f.state.erase("fray_from")
-	_check(lake.gear._fray_amount(f) == 0.0, "other leaders draw no frayed end")
+	_check(lake.gear._fray_amount(f) == 0.0, "other leaders draw no tooth fray")
 	var clip: AudioStreamWAV = TackleSounds.clip(TackleSounds.FRAY)
 	_check(clip != null and clip.resource_name == "fray" and clip.data.size() > 2 * 2000, "the tooth chatter is a real short clip")
 	lake.audible = true
 	lake._next_creak = 0.0
+	f.state["tension"] = 70.0
 	f.state["fray_from"] = "teeth"
 	lake._sing()
 	_check(lake.tackle_news == TackleSounds.FRAY and lake.creak_audio.stream.resource_name == "fray", "the worn leader chatters over the line's player")
