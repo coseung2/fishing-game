@@ -58,12 +58,15 @@ func run()->void:
 	var r:=RandomNumberGenerator.new();r.seed=9014
 	var expected:=16 # original ten hall stilts and six utility poles
 	var n:=0
-	for row in 3:
+	for row in 5:
 		var x:float=-7.+row*3.
 		while x<44.:
 			var wi:=r.randf_range(6.,10.5);var d:=r.randf_range(6.,7.6)
 			var at:=Vector3(x+wi*.5,0,49.+row*9.4+r.randf_range(-.8,.8))
 			if at.x+wi*.5>46.:break
+			if row>2 and r.randf()<.34+.14*(row-3):
+				x+=wi*.8
+				continue
 			var gable:=r.randf()<.42
 			var storeys:=1 if gable else r.randi_range(2,3)
 			r.randfn(0.,.03);expected+=1;n+=1
