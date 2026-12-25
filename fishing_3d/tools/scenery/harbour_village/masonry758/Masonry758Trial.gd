@@ -179,7 +179,9 @@ func run_trial()->void:
 			ck(ids[id+"_near"]+ids[id+"_mid"]+ids[id+"_far"]>0,"unused variant "+id)
 	# The reference is recorded from the original (unmodified) kit with this exact terrain,
 	# RNG and Godot 4.8 serialization. On other engine versions replay the baseline too.
-	ck(digest(kit.placements)=="f51173bd4b36671ca4d6c323f3e425754f09557376e76b4d6ed859329f65dcc5","placement hash")
+	# r54 advances only the stair flight origins (measured lift so treads/risers clear
+	# the terrain); houses, lots, retaining walls and colliders keep their hashes.
+	ck(digest(kit.placements)=="1f57aeb0ef57c48250a076ba64c5722d677a7b64cf30e4e72b356d6fb8982567","placement hash")
 	ck(digest(lots)=="3eb0e2ec7841b6b07741235e5b9716f0ae14822046acf3f4530d15dfd915fd0f","lot hash")
 	ck(digest(w.solids)=="db01eebb05d8b39277d509c8eb850df0939b1ebbbb3649945fd2f8df3fd1c196","collision hash")
 	ck(str(rng.state)=="3860700930905367262","RNG state")

@@ -56,6 +56,12 @@ const RETAIN_DEPTH := 0.70
 const STEP_WIDTH := 1.4
 const STEP_LENGTH := 4.08
 const STEP_RISE := 1.80
+# Worn flight mesh visible faces dip 0.0558 local units below the 1.8 m rise line.
+# Lift the flight by the measured buried depth + 1 cm so treads and risers clear
+# the terrain plane; solid side skirts then hide under the slope instead.
+const STEP_BURIED := 0.0558
+const STEP_CLEARANCE := 0.010
+const STEP_BASE_OFFSET := 0.035
 
 
 class Batch:
@@ -1009,11 +1015,38 @@ func add_steps(world, x: float, z: float, wide: float, row: int, serial: int) ->
 		var z0 := z + flight * i
 		var y0 := bottom if i == 0 else middle
 		var y1 := middle if i == 0 else top
-		var scale := Vector3(wide / STEP_WIDTH, (y1-y0) / STEP_RISE, flight / STEP_LENGTH)
-		var center := Vector3(x, y0 - .035, z0 + flight * .5)
+		var scale_y := (y1 - y0) / STEP_RISE
+		var lift := STEP_BASE_OFFSET + STEP_CLEARANCE + STEP_BURIED * scale_y
+		# Subtract the old base offset: origin rises by the buried depth plus clearance.
+		# The old pose sat at y0 - .035; the corrected pose sits at y0 - .035 + lift.
+		var center := Vector3(x, y0 - STEP_BASE_OFFSET + lift, z0 + flight * .5)
+		var scale := Vector3(wide / STEP_WIDTH, scale_y, flight / STEP_LENGTH)
 		_append("worn_flight" if _masonry_kit_active else "alley_steps", "near", Transform3D(Basis(Vector3.UP,PI) * Basis.from_scale(scale), center), serial)
 		_module_count += 1
+		if world.has_method("solid_at"):
+			_stair_walk_collider(world, x, z0, z0 + flight, wide, y0, y1, scale_y, lift)
 	return true
+
+
+func _stair_walk_collider(world, x: float, z0: float, z1: float, wide: float, y0: float, y1: float, scale_y: float, lift: float) -> void:
+	# Walkable ramp along the visible tread tops; the terrain mesh stays below it.
+	var low := y0 - STEP_BASE_OFFSET + lift + .145 * scale_y
+	var high := y0 - STEP_BASE_OFFSET + lift + STEP_RISE * scale_y
+	var lead_in := float(world.height(x, z0 - .8))
+	var lead_out := float(world.height(x, z1 + .6))
+	_stair_ramp(world, x, z0 - .8, lead_in, z0, low, wide)
+	_stair_ramp(world, x, z0, low, z1, high, wide)
+	_stair_ramp(world, x, z1, high, z1 + .6, lead_out, wide)
+
+
+func _stair_ramp(world, x: float, za: float, ya: float, zb: float, yb: float, wide: float) -> void:
+	var dz := zb - za
+	var dy := yb - ya
+	var length := sqrt(dz * dz + dy * dy)
+	var angle := atan2(dy, dz)
+	var basis := Basis(Vector3.RIGHT, -angle)
+	var center := Vector3(x, (ya + yb) * .5, (za + zb) * .5) - basis.y * .10
+	world.solid_at(Transform3D(basis, center), Vector3(wide, .20, length))
 
 
 var _room758_active := false
