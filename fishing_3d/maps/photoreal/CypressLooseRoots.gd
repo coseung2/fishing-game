@@ -39,14 +39,22 @@ static func plant(world, stands: Dictionary) -> void:
 	for i in 4:
 		laid['branch_0%d' % (i + 1)] = []
 		laid['knee_0%d' % (i + 1)] = []
+	# Every foot's spot by 4 m cell, so that no root runs into a neighbour's.
+	var near := {}
+	for id: String in stands:
+		for tree: Transform3D in stands[id]:
+			var c := Vector2i(floori(tree.origin.x / 4.0), floori(tree.origin.z / 4.0))
+			if not near.has(c): near[c] = []
+			near[c].append(Vector2(tree.origin.x, tree.origin.z))
 	for id: String in stands:
 		if not Trees._has_forms(id): continue
-		var girths := [Trees.girth(id, 0), Trees.girth(id, 1), Trees.girth(id, 2)]
+		var girths := []
+		for v in Trees.form_count(id): girths.append(Trees.girth(id, v))
 		var forms := Trees.forms(id, stands[id])
 		for i in stands[id].size():
 			var tree: Transform3D = stands[id][i]
 			if Vector2(tree.origin.x, tree.origin.z).length() < float(world.walk_radius) + 6.0:
-				_foot(world, laid, dice, tree, girths[forms[i]])
+				_foot(world, laid, dice, tree, girths[forms[i]], near)
 	for t: Vector3 in world._trunks:
 		if float(world.shore(t.x, t.z)) > -5.5: _knees(world, laid, dice, Vector2(t.x, t.z))
 	for id: String in laid:
@@ -56,7 +64,7 @@ static func plant(world, stands: Dictionary) -> void:
 
 
 ## Roots run on from the ridges of the foot, where it reaches out furthest.
-static func _foot(world, laid: Dictionary, dice: RandomNumberGenerator, tree: Transform3D, girth: Array) -> void:
+static func _foot(world, laid: Dictionary, dice: RandomNumberGenerator, tree: Transform3D, girth: Array, near: Dictionary) -> void:
 	var n := Trees.GIRTH_BINS
 	var reach := PackedFloat32Array()
 	for k in n:
@@ -80,18 +88,23 @@ static func _foot(world, laid: Dictionary, dice: RandomNumberGenerator, tree: Tr
 		var a := (k + .5) * TAU / n
 		var out3 := tree.basis * Vector3(cos(a), 0, sin(a))
 		var out := Vector2(out3.x, out3.z)
-		_branch(world, laid, dice, Vector2(tree.origin.x, tree.origin.z) + out * reach[k], out.angle() + dice.randf_range(-.12, .12))
+		_branch(world, laid, dice, Vector2(tree.origin.x, tree.origin.z), Vector2(tree.origin.x, tree.origin.z) + out * reach[k], out.angle() + dice.randf_range(-.12, .12), near)
 
 
 ## The model's pivot is where its back leaves the bark at ground level; behind
 ## it a heel goes on into the wood.
-static func _branch(world, laid: Dictionary, dice: RandomNumberGenerator, bark: Vector2, a: float) -> void:
+static func _branch(world, laid: Dictionary, dice: RandomNumberGenerator, own: Vector2, bark: Vector2, a: float, near: Dictionary) -> void:
 	var kind := dice.randi_range(0, 3)
 	var size := dice.randf_range(.75, 1.2)
 	var way := Vector2.from_angle(a)
 	var from := bark - way * .14
 	var to := from + way * float(LONG[kind]) * size
 	if Ground._hard(to, .3) or Ground._hard(from, .3): return
+	var c := Vector2i(floori(to.x / 4.0), floori(to.y / 4.0))
+	for ox in [-1, 0, 1]:
+		for oy in [-1, 0, 1]:
+			for other: Vector2 in near.get(c + Vector2i(ox, oy), []):
+				if other != own and other.distance_to(Geometry2D.get_closest_point_to_segment(other, from, to)) < 1.15: return
 	var a3 := Vector3(from.x, world.drawn_height(from.x, from.y), from.y)
 	var b3 := Vector3(to.x, world.drawn_height(to.x, to.y), to.y)
 	if a3.y < -.35 or absf(a3.y - b3.y) > 1.1: return
@@ -114,7 +127,7 @@ static func _knees(world, laid: Dictionary, dice: RandomNumberGenerator, at: Vec
 	for k in dice.randi_range(9, 20):
 		var p := at + Vector2.from_angle(dice.randf() * TAU) * dice.randf_range(1.5, 4.8)
 		var y := float(world.drawn_height(p.x, p.y))
-		if y < -.42 or y > .10 or Ground._channel(p, .4): continue
+		if y < -.42 or y > -float(world.wade) - .02 or Ground._channel(p, .4): continue
 		if not Ground._clear_trunks(world, p, .3): continue
 		var kind := dice.randi_range(0, 3)
 		var tall := dice.randf_range(.7, 1.35)

@@ -128,8 +128,10 @@ func _night_water(on:bool)->void:
 	if not scanned or water==null or not water.material_override is ShaderMaterial: return
 	var m:ShaderMaterial=water.material_override
 	if _water_day.is_empty():
-		for k in ['deep','shallow','reflect_near']: _water_day[k]=m.get_shader_parameter(k)
-	var night:={'deep':Vector3(.135,.175,.205),'shallow':Vector3(.18,.22,.235),'reflect_near':Vector3(.92,1.0,1.06)}
+		# Not reflect_near: WeatherLook moves that one by the hour, and what it
+		# holds on a first arrival by night is no daytime value to return to.
+		for k in ['deep','shallow']: _water_day[k]=m.get_shader_parameter(k)
+	var night:={'deep':Vector3(.135,.175,.205),'shallow':Vector3(.18,.22,.235)}
 	for k in _water_day: m.set_shader_parameter(k,night[k] if on else _water_day[k])
 func _lamp_light(at:Vector3,full:float,reach:float)->void:
 	var o:=OmniLight3D.new()

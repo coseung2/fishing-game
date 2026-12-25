@@ -10,7 +10,8 @@ const BASAL_FORMS:=3
 # Align patch edges with the existing 20 m mirror/caster tiles, so an
 # unbroken grove does not force those passes to split into extra cells.
 const BASAL_PATCH_M:=20.0
-# Smallest/largest tip reach (local metres) authored in each oak form.
+# What sorts the oaks among their forms by planted size: the thickest take the
+# form with the narrowest foot. The roots themselves reach further, 1.5 to 2.5 m.
 const OAK_REACH:=[Vector2(1.06525,1.08810),Vector2(.97869,.99594),Vector2(.87457,.89568)]
 const SHADER:=preload('res://assets/photoreal/cypress/trees/BayouTree.gdshader')
 const LEAF:=preload('res://maps/photoreal/CypressSprayLeaf.gdshader')
@@ -180,9 +181,22 @@ static func _form_at(tr:Transform3D,id:String,available:int)->int:
 		if (mask&(1<<i))!=0:return i
 	return 2 # Unreachable: the bin plan covers each member's physical mask.
 
-## Which of the three feet each of these trees stands on.
+## How many feet a species has: the cypress on land has two more, one leaning
+## to a side and one on few thick lobes.
+static func form_count(id:String)->int:
+	if id=='water_oak' or not ResourceLoader.exists(_modeled(id,4),'PackedScene'):return BASAL_FORMS
+	return 5
+
+## Which of its feet each of these trees stands on. Neighbours draw from two,
+## another two in the next patch, so that no foot stands in a row.
 static func forms(id:String,trees:Array)->PackedInt32Array:
 	var bins:={};var out:=PackedInt32Array()
+	if form_count(id)==5:
+		for tr:Transform3D in trees:
+			var h:=absi(hash(_patch(tr)))
+			var own:=absi(hash(Vector2i(roundi(tr.origin.x*10.),roundi(tr.origin.z*10.))))
+			out.append(posmod(h+(1+(h>>5)%4)*((own>>3)&1),5))
+		return out
 	for tr:Transform3D in trees:
 		var cell:=_patch(tr)
 		bins[cell]=int(bins.get(cell,0))|(1<<_allowed(tr,id))
@@ -207,6 +221,14 @@ static func girth(id:String,form:int)->Array:
 		if k<0 or k>=20:continue
 		var a:=posmod(floori(atan2(p.z,p.x)/TAU*GIRTH_BINS),GIRTH_BINS)
 		rows[k][a]=maxf(rows[k][a],Vector2(p.x,p.z).length())
+	# Rings of the mesh stand further apart than the rows: an angle no vertex
+	# fell on takes the reach just below it, then just above.
+	for k in range(1,rows.size()):
+		for a in GIRTH_BINS:
+			if rows[k][a]==0.0:rows[k][a]=rows[k-1][a]
+	for k in range(rows.size()-2,-1,-1):
+		for a in GIRTH_BINS:
+			if rows[k][a]==0.0:rows[k][a]=rows[k+1][a]
 	return rows
 
 static func _emit(world,id:String,trees:Array,inland:=false,tone:=1.0)->void:
@@ -217,11 +239,12 @@ static func _emit(world,id:String,trees:Array,inland:=false,tone:=1.0)->void:
 	if not _has_forms(id) or not (inland or id=='water_oak'):
 		_emit_form(world,id,trees,inland,tone,-1,{})
 		return
-	var groups:=[[],[],[]]
+	var groups:=[]
+	for v in form_count(id):groups.append([])
 	var picked:=forms(id,trees)
 	for i in trees.size():groups[picked[i]].append(trees[i])
 	var palette:={}
-	for v in BASAL_FORMS:
+	for v in groups.size():
 		if not groups[v].is_empty():_emit_form(world,id,groups[v],inland,tone,v,palette)
 
 static func _geometry(src:ArrayMesh,id:String,form:int)->ArrayMesh:
@@ -300,8 +323,10 @@ static func inland(world,poses:Array,tone:=.86)->void:
 ## Nobody walks through a tree. As thick as its bark is at the waist, so that
 ## one can still step in among the buttresses.
 static func _firm(world,id:String,trees:Array)->void:
-	if not _has_forms(id):return
-	var girths:=[girth(id,0),girth(id,1),girth(id,2)]
+	# The tools that only draw a stand give it no ground to walk on.
+	if not _has_forms(id) or not 'walk_radius' in world:return
+	var girths:=[]
+	for v in form_count(id):girths.append(girth(id,v))
 	var picked:=forms(id,trees)
 	var body:=StaticBody3D.new();body.name='Boles_'+id
 	for i in trees.size():
@@ -335,7 +360,8 @@ static func inland_grove(world,id:String,poses:Array,tone:=.80)->void:
 static func far(world,id:String,near:bool,tone:=1.0)->Array:
 	# This distant woodland shares one atlas mesh per species/level. Keep
 	# that draw budget; no per-tree variant split beyond the playable shore.
-	var form:=0 if _has_forms(id) else -1
+	# The ridges stand in water too, where the bell foot is out of place.
+	var form:=0 if id=='water_oak' and _has_forms(id) else -1
 	var asset:=load(_modeled(id,0) if form==0 else DIR+id+'.glb') as PackedScene
 	if not asset:return []
 	var scene:=asset.instantiate()

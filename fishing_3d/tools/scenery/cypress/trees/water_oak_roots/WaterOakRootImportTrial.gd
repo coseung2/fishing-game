@@ -3,6 +3,9 @@ extends SceneTree
 ## Loader/ArrayMesh validation only. Not an in-game RTX visual approval.
 const DIR = "res://assets/photoreal/cypress/trees/"
 const NAMES = ["l0","l1","l2","l3","shade"]
+# The largest each form is planted, and how far its buried tips may then reach.
+const MOST = [1.4793,1.6150,1.7718]
+const REACH_M = 2.51
 var checks:=0
 var failures:=0
 func ck(value:bool, label:String)->void:
@@ -77,7 +80,7 @@ func go()->void:
                     elif normal.dot(ns[a]+ns[b]+ns[c])<=0.:reverse+=1
                 ck(flat==0 and reverse==0,"lower triangles CW, nondegenerate "+str([var_id,name_,flat,reverse]))
                 ck(nbad==0 and tbad==0,"lower normals/tangents "+str([var_id,name_,nbad,tbad]))
-                ck(bound*2.*1.35<2.972,"footprint")
+                ck(bound*MOST[var_id]<=REACH_M,"footprint "+str([var_id,name_,bound*MOST[var_id]]))
                 row.append({"lod":name_,"tris":tri(m),"base_vertices":cnt,"radius":bound,"reverse":reverse,"degenerate":flat,"tangent_bad":tbad})
         tree.free()
         report.append(row)

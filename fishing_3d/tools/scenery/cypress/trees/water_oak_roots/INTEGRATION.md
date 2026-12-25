@@ -30,7 +30,7 @@ python3 "$P/bake.py" --metrics /tmp/oak-check/bake.json
 python3 "$P/verify_oak.py" --out /tmp/oak-check/verified.json
 godot --headless --editor --path fishing_3d --import
 godot --headless --path fishing_3d -s res://tools/scenery/cypress/trees/water_oak_roots/WaterOakRootImportTrial.gd
-# seats from combined ModeledStandTrial.gd, or private archived fixture evidence/oak-seats.json:
+# seats from an archived fixture evidence/oak-seats.json:
 godot --headless --path fishing_3d -s res://tools/scenery/cypress/trees/water_oak_roots/OakGroundSampler.gd -- "$PWD/evidence/oak-seats.json" /tmp/oak-check/heightgrid.json
 python3 "$P/real_soil.py" "$ASSET" /tmp/oak-check/bake.json /tmp/oak-check/heightgrid.json /tmp/oak-check/exposure.json
 ```

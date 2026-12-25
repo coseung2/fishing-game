@@ -3,6 +3,7 @@ extends SceneTree
 ## Nobody walks through a tree in the cypress wood. Builds the place in its
 ## photoreal look, whose trees stand on land, and sends a ray at the waist into
 ## every bole within reach. The roots that run out of the feet lie on the soil.
+## Its water also returns to the day's colours after a night.
 
 var checks := 0
 var failures := 0
@@ -43,6 +44,18 @@ func run() -> void:
 		var many: MultiMesh = node.multimesh
 		roots += many.instance_count
 	check(roots > 60, "roots run out of the feet: %d" % roots)
+	# A first arrival by night: whatever the weather has set on the near
+	# reflection is the weather's to move, and the day's depths come back.
+	var water: ShaderMaterial = map.water.material_override
+	var day: Variant = water.get_shader_parameter("deep")
+	water.set_shader_parameter("reflect_near", Vector3(.79, .81, .81))
+	map._night_water(true)
+	check(water.get_shader_parameter("deep") != day, "night darkens the water")
+	check(water.get_shader_parameter("reflect_near") == Vector3(.79, .81, .81), "night leaves the weather's reflection alone")
+	water.set_shader_parameter("reflect_near", Vector3(.58, .61, .55))
+	map._night_water(false)
+	check(water.get_shader_parameter("deep") == day, "the day's depth comes back")
+	check(water.get_shader_parameter("reflect_near") == Vector3(.58, .61, .55), "the day's reflection is not put back to the night's")
 	print("BAYOU_BOLES_TRIAL: %d checks, %d failures" % [checks, failures])
 	print("  %d boles, %d roots" % [boles, roots])
 	map.queue_free()

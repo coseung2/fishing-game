@@ -69,9 +69,9 @@ def pair_iou(a,b):
     return round(min(out),4),round(float(np.mean(out)),4)
 def main():
     ap=argparse.ArgumentParser();ap.add_argument('--assets',type=Path,default=ASSETS);ap.add_argument('--report',type=Path);args=ap.parse_args()
-    rows=[measure(p) for p in sorted(args.assets.glob('*.glb'))];assert len(rows)==16
+    rows=[measure(p) for p in sorted(args.assets.glob('*.glb'))];assert len(rows) in (8,16) # the repository keeps the four knees; arches only when grown again
     pairs=[]
-    for i in range(0,16,2):
+    for i in range(0,len(rows),2):
         a,b=rows[i],rows[i+1];assert a['triangles']+b['triangles']<=1500
         v=pair_iou(args.assets/a['file'],args.assets/b['file']);pairs.append({'pair':a['file'][:-7],'lod_iou_min':v[0],'lod_iou_mean':v[1]})
     r={'models':rows,'pairs':pairs,'direction_samples_per_pair':18,'topology':'16/16 one component, closed two-manifold, Euler=2; positive volume, nondegenerate position/UV faces, outward normal agreement'}
