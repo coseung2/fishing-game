@@ -182,21 +182,44 @@ static func _form_at(tr:Transform3D,id:String,available:int)->int:
 		if (mask&(1<<i))!=0:return i
 	return 2 # Unreachable: the bin plan covers each member's physical mask.
 
-## How many feet a species has: the cypress on land has two more, one leaning
-## to a side and one on few thick lobes.
+## How many feet a species has: the cypress on land has more, among them one
+## with all its roots to a side, twin boles and a hollow old one.
+static var _counts:={}
 static func form_count(id:String)->int:
-	if id=='water_oak' or not ResourceLoader.exists(_modeled(id,4),'PackedScene'):return BASAL_FORMS
-	return 5
+	if id=='water_oak':return BASAL_FORMS
+	if not _counts.has(id):
+		var n:=BASAL_FORMS
+		while ResourceLoader.exists(_modeled(id,n),'PackedScene'):n+=1
+		_counts[id]=n
+	return _counts[id]
+
+## How often each foot comes on land. Those that run out into the soil lead;
+## the bells, thick to the waist and then drawn in, are the odd ones.
+const LAND:={'bald_fluted':[5,1,6,3,5,2,6,0,5,4,6],'bald_fork':[5,1,3,5,2,0,5,4]}
+## From this one on a foot is widest at the soil, not a metre over it.
+const SPREADING:=5
+
+## The stand with each spreading foot lifted out of the ground the bells are
+## set down into. Which foot a tree has goes by where it stands, not how high.
+static func seated(id:String,trees:Array,sunk:float)->Array:
+	var picked:=forms(id,trees);var out:=[]
+	for i in trees.size():
+		var tr:Transform3D=trees[i]
+		if picked[i]>=SPREADING:tr.origin.y+=(sunk-.30)*tr.basis.y.length()
+		out.append(tr)
+	return out
 
 ## Which of its feet each of these trees stands on. A patch holds two of
-## the five at most, so that no one foot fills the whole bank.
+## them at most, so that no one foot fills the whole bank.
 static func forms(id:String,trees:Array)->PackedInt32Array:
 	var bins:={};var out:=PackedInt32Array()
-	if form_count(id)==5:
+	var many:=form_count(id)
+	if many>BASAL_FORMS:
 		for tr:Transform3D in trees:
 			var h:=absi(hash(_patch(tr)))
 			var own:=absi(hash(Vector2i(roundi(tr.origin.x*10.),roundi(tr.origin.z*10.))))
-			out.append(posmod(h+(1+(h>>5)%4)*((own>>3)&1),5))
+			var from:Array=LAND[id]
+			out.append(mini(from[posmod(h+(1+(h>>5)%(from.size()-1))*((own>>3)&1),from.size())],many-1))
 		return out
 	for tr:Transform3D in trees:
 		var cell:=_patch(tr)

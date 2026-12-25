@@ -27,11 +27,11 @@ static func _mesh(id: String, level: int, r: Vector4) -> ArrayMesh:
 	scene.free()
 	var bark := (load(BRANCH + 'BranchRootBark.tres') as ShaderMaterial).duplicate(false) as ShaderMaterial
 	if not branch:
-		bark.set_shader_parameter('unbleached', .95)
+		bark.set_shader_parameter('unbleached', .72)
 		for map: Array in [['base_map', 'diff.jpg'], ['relief_map', 'nor.png'], ['orm_map', 'orm.png']]:
 			bark.set_shader_parameter(map[0], load(KNEE + 'knee_bark_' + map[1]))
 	bark.set_shader_parameter('ranges', r)
-	bark.set_shader_parameter('tone', .78 if branch else .62)
+	bark.set_shader_parameter('tone', .78 if branch else .52)
 	mesh.surface_set_material(0, bark)
 	return mesh
 
@@ -150,7 +150,7 @@ static func _branch(world, laid: Dictionary, dice: RandomNumberGenerator, own: V
 static func _knees(world, laid: Dictionary, dice: RandomNumberGenerator, taken: Dictionary, at: Vector2) -> void:
 	for k in dice.randi_range(12, 26):
 		var p := at + Vector2.from_angle(dice.randf() * TAU) * dice.randf_range(1.5, 6.0)
-		var size := lerpf(.5, 1.0, pow(dice.randf(), 1.5)) # mostly small, a few full grown
+		var size := lerpf(.34, 1.12, pow(dice.randf(), 1.7)) # mostly small, a few full grown
 		var turn := dice.randf() * TAU
 		var kind := dice.randi_range(0, 3)
 		var y := float(world.drawn_height(p.x, p.y))

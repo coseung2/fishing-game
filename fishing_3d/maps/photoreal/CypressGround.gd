@@ -253,6 +253,7 @@ static func apply(world,land:MeshInstance3D) -> Node3D:
 	soil.set_shader_parameter("main_saturation",.74)
 	soil.set_shader_parameter("night_soil",1.0)
 	soil.set_shader_parameter("strewn",1.0)
+	soil.set_shader_parameter("blackest",Vector3(.028,.0215,.0145))
 	var holder := Node3D.new()
 	holder.name="CypressShoreDressing"
 	world.add_child(holder)

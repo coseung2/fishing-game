@@ -407,6 +407,7 @@ blender --background --factory-startup --python tools/blender/angler_kit.py -- a
 
 - 무릎뿌리 무리 4종(3단계 LOD): 껍질은 Poly Haven "Metasequoia Bark"(Charlotte Baglioni, CC0 1.0, https://polyhaven.com/a/metasequoia_bark)를 바탕으로 만든 것입니다. 형태는 식물원과 대학의 낙우송 자료를 눈으로 참고했고, 사진은 넣지 않았습니다.
 - 바닥 잔해 5종: 잔가지, 구과, 떨어진 잎가지, 껍질. 형태와 텍스처 모두 새로 만들었습니다.
+- 육상 낙우송 밑동 3종(쏠린 뿌리, 쌍줄기, 속 빈 고목): 기존 낙우송 모델을 바탕으로 고친 것으로, 껍질은 위와 같은 Metasequoia Bark입니다.
 - 버들 2종(Salix caroliniana, S. nigra)과 부들 3종(Typha latifolia): 형태와 텍스처 모두 새로 만들었습니다.
 
 | 파일 | 바이트 | SHA-256 |
@@ -442,3 +443,6 @@ blender --background --factory-startup --python tools/blender/angler_kit.py -- a
 | cypress/shore_796/cattail/cattail_color.png | 355786 | ef3fe08e2a2f4353e035b1d4a3e27811093a785b8d9a2517cf2baafe863f2d5a |
 | cypress/shore_796/cattail/cattail_normal.png | 497033 | 020bfce4879c2367669ecb5c75278cc08be8df094b47d91e13e6fb4f175add5d |
 | cypress/shore_796/cattail/cattail_orm.png | 50733 | b334be96cf2654e7eac588dbb55cf9def209ecb2ace17f021f2b29b423607703 |
+| cypress/trees/bald_fluted_root5.glb | 5496712 | 9b81546198d343b05304565b0ccefec68ce916218963039a1007d83a9a911209 |
+| cypress/trees/bald_fluted_root6.glb | 5496776 | ea2af0b215ff81eb88ed52c2fa8d1907c67fe317eed2cd3259e0e13531d1fb05 |
+| cypress/trees/bald_fork_root5.glb | 5572204 | 4cb917bc77bc982c84684486b064976611c27ae1919a713a86dadaf6bd853f21 |

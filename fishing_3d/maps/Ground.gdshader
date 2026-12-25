@@ -26,6 +26,9 @@ uniform float night_soil=0.0;
 // The main scan is loose litter over the other: leaf by leaf it thins out,
 // the topmost staying longest, instead of ending at a line (0 off, 1 on).
 uniform float strewn=0.0;
+// Wet soil in the shade is dark, not a hole: what the blackest of it still
+// gives back.
+uniform vec3 blackest=vec3(0.);
 // Photoreal tier only: packed AO (R) and roughness (G) of each scan.
 uniform bool use_arm=false;
 // How much of the map's ground colour tints the scans (0 grey, 1 full)
@@ -215,6 +218,7 @@ void fragment(){
 		ROUGHNESS=mix(ROUGHNESS,wet_gloss,max(wet,line*.6));
 		SPECULAR=mix(SPECULAR,mix(SPECULAR,.5,wet_shine),max(wet,line*.6));
 	}
+	ALBEDO+=blackest*(1.-smoothstep(0.,.13,dot(ALBEDO,vec3(.2126,.7152,.0722))));
 	if(strand.x!=0.&&wp.x<strand.w){
 		float d=wp.z-strand.x-strand.y*sin(wp.x*strand.z);
 		float bare=(1.-w)*smoothstep(-.6,.2,d)*(1.-smoothstep(strand.w-4.,strand.w,wp.x));
