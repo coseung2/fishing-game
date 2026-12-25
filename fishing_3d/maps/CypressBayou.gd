@@ -12,6 +12,7 @@ const DECK:=.9
 const BayouTrees := preload('res://maps/photoreal/CypressTrees.gd')
 const BayouGround := preload('res://maps/photoreal/CypressGround.gd')
 const BayouRidges := preload('res://maps/photoreal/CypressRidges.gd')
+const LooseRoots := preload('res://maps/photoreal/CypressLooseRoots.gd')
 const BayouLife := preload('res://maps/photoreal/CypressLife.gd')
 var _marina := preload('res://maps/photoreal/CypressProps.gd').new()
 var _habitat:BayouLife
@@ -26,14 +27,17 @@ func shore(x,z):
 func height(x,z):
 	var v=Vector2(x-CENTER.x,z-CENTER.z)
 	var s=v.length()-radius_at(v.angle())
-	if s<0: return -(.28+minf(-s,22)*.1)+noise.get_noise_2d(x*.4,z*.4)*.18
+	# The bed leaves the bank without a step: over a sudden drop the ground's
+	# metre-wide triangles cut the waterline into teeth.
+	if s<0: return -minf(-s,22)*.1+(noise.get_noise_2d(x*.4,z*.4)*.18-.28)*smoothstep(0.0,2.2,-s)
 	var h=minf(s,6)*.07+maxf(0,s-6)*.12+maxf(0,s-30)*.25
 	# The path to the bait shop has been filled up to the foot of its steps.
 	h+=.52*exp(-pow((x-11.0)/1.9,2.0)-pow((z-37.6)/1.3,2.0))
 	return h+smoothstep(2,10,s)*noise.get_noise_2d(x*.7,z*.7)*.5
 ## How thick last year's leaves lie: deep drifts with bare trodden mud between.
 func _fallen(x:float,z:float)->float:
-	return .94*smoothstep(-.42,.34,noise.get_noise_2d(x*1.1+310.0,z*1.1-170.0)+.55*noise.get_noise_2d(x*4.6-90.0,z*4.6+60.0))
+	# Some leaves lie even where the soil is trodden bare: no hard-edged plates.
+	return lerpf(.26,.94,smoothstep(-.52,.26,noise.get_noise_2d(x*1.1+310.0,z*1.1-170.0)+.55*noise.get_noise_2d(x*4.6-90.0,z*4.6+60.0)))
 
 func ground_color(x,z)->Color:
 	var v=Vector2(x-CENTER.x,z-CENTER.z)
@@ -102,6 +106,7 @@ func hear(period:String,weather_id:String,rod_tip:=Vector3.INF)->void:
 		sun.directional_shadow_max_distance = 32.0 if period == 'night' else _shadow_far
 		# The mist takes the morning sun in shafts; the moon only silvers it.
 		sun.light_volumetric_fog_energy = .7 if period == 'night' else 2.6
+	_night_water(period=='night')
 	if _under_roof!=null: _under_roof.ambient_color_energy={'night':.05,'dusk':.22,'dawn':.26}.get(period,.42)
 	if is_instance_valid(_habitat): _habitat.hear(period,weather_id)
 	var lit:float={'night':1.0,'dusk':.35}.get(period,0.0)
@@ -117,6 +122,18 @@ func hear(period:String,weather_id:String,rod_tip:=Vector3.INF)->void:
 var _lamps:Array[OmniLight3D]=[]
 var _lit:=0.0
 var _shadow_far:=72.0
+var _water_day:={}
+## By day the tea-dark lake looks down into itself; by night nothing shows there
+## and it turned to ink at one's feet. It holds a little of the sky's blue.
+func _night_water(on:bool)->void:
+	if not scanned or water==null or not water.material_override is ShaderMaterial: return
+	var m:ShaderMaterial=water.material_override
+	if _water_day.is_empty():
+		# Not reflect_near: WeatherLook moves that one by the hour, and what it
+		# holds on a first arrival by night is no daytime value to return to.
+		for k in ['deep','shallow']: _water_day[k]=m.get_shader_parameter(k)
+	var night:={'deep':Vector3(.135,.175,.205),'shallow':Vector3(.18,.22,.235)}
+	for k in _water_day: m.set_shader_parameter(k,night[k] if on else _water_day[k])
 func _lamp_light(at:Vector3,full:float,reach:float)->void:
 	var o:=OmniLight3D.new()
 	o.position=at
@@ -230,6 +247,10 @@ func build():
 	if scanned:
 		BayouRidges.water_finish(water)
 		water.material_override.set_shader_parameter('night_spec',.16)
+		# A drowned foot just under the surface would else stand in a dull brown
+		# skirt where the mirror breaks off.
+		water.material_override.set_shader_parameter('shallow_mirror',.86)
+		water.material_override.set_shader_parameter('seen_most',.11)
 		water.material_override.set_shader_parameter('night_reflect',.74)
 		BayouRidges.build(self)
 	else: ridges(CENTER,250,-PI,PI,14,'4f5a36',.4,160,5.0)
@@ -414,6 +435,16 @@ func shoreline():
 		BayouTrees.inland_grove(self,'bald_fluted',cypress_a,.80)
 		BayouTrees.inland_grove(self,'bald_fork',cypress_b,.80)
 		_pines(spots)
+		# The flooded stand's trees that a wader can reach stop one as well.
+		var bank:=StaticBody3D.new();bank.name='Boles_bank'
+		for t:Vector3 in _trunks:
+			if shore(t.x,t.z)<-4.0: continue
+			var c:=CollisionShape3D.new();c.shape=CylinderShape3D.new()
+			c.shape.radius=t.y;c.shape.height=5.0
+			c.position=Vector3(t.x,drawn_height(t.x,t.z)+1.7,t.z)
+			bank.add_child(c)
+		add_child(bank)
+		LooseRoots.plant(self,{'bald_fluted':cypress_a,'bald_fork':cypress_b},oaks)
 	else:
 		crowns(oaks,Vector3(.66,.72,.5),[0,1,3])
 		_bayou_moss(moss_at)

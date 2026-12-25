@@ -1,0 +1,304 @@
+{
+  "models": [
+    {
+      "file": "arch_01_l0.glb",
+      "sha256": "0fc2166a04da014168b6eca5fb03be10ddef9abe9488a8b75f1a92879e303faa",
+      "triangles": 1120,
+      "volume_m3": 0.008469,
+      "size_m": [
+        0.76,
+        0.308,
+        0.2303
+      ],
+      "basal_y_m": -0.1261,
+      "crest_y_m": 0.1819,
+      "centre_underpass_m": 0.0576,
+      "tip_embed_min_8deg_m": 0.0606,
+      "min_normal_cos": 0.7301
+    },
+    {
+      "file": "arch_01_l1.glb",
+      "sha256": "8690a01fe4e3a05897765bfa1adffa9d3d83beb631ba719c2ffdfff86fd6f3bd",
+      "triangles": 360,
+      "volume_m3": 0.008111,
+      "size_m": [
+        0.76,
+        0.3024,
+        0.2275
+      ],
+      "basal_y_m": -0.125,
+      "crest_y_m": 0.1774,
+      "centre_underpass_m": 0.0552,
+      "tip_embed_min_8deg_m": 0.0606,
+      "min_normal_cos": 0.7132
+    },
+    {
+      "file": "arch_02_l0.glb",
+      "sha256": "de3792d91795f69eb7e4966ab1ac2bc204454f20ca9146d0e92fe2041faef624",
+      "triangles": 1120,
+      "volume_m3": 0.019114,
+      "size_m": [
+        1.04,
+        0.4514,
+        0.343
+      ],
+      "basal_y_m": -0.17,
+      "crest_y_m": 0.2814,
+      "centre_underpass_m": 0.1128,
+      "tip_embed_min_8deg_m": 0.0769,
+      "min_normal_cos": 0.7318
+    },
+    {
+      "file": "arch_02_l1.glb",
+      "sha256": "63ec415bb24baba531d91a16e4364f93d0bc55e6c8980da4271d5e101193f7cb",
+      "triangles": 360,
+      "volume_m3": 0.018187,
+      "size_m": [
+        1.04,
+        0.4519,
+        0.3358
+      ],
+      "basal_y_m": -0.17,
+      "crest_y_m": 0.2819,
+      "centre_underpass_m": 0.1198,
+      "tip_embed_min_8deg_m": 0.0769,
+      "min_normal_cos": 0.703
+    },
+    {
+      "file": "arch_03_l0.glb",
+      "sha256": "aeb5543e9d98a95fd8fc52e5505426e7ba2db7f84baeb3f70471daa3defe3021",
+      "triangles": 1120,
+      "volume_m3": 0.021615,
+      "size_m": [
+        1.37,
+        0.4924,
+        0.4026
+      ],
+      "basal_y_m": -0.18,
+      "crest_y_m": 0.3124,
+      "centre_underpass_m": 0.0711,
+      "tip_embed_min_8deg_m": 0.0647,
+      "min_normal_cos": 0.7421
+    },
+    {
+      "file": "arch_03_l1.glb",
+      "sha256": "730f20809bd0f913fa96ffff53304792422ca0088a35bf24b909aae0a02de6b6",
+      "triangles": 360,
+      "volume_m3": 0.020331,
+      "size_m": [
+        1.37,
+        0.4919,
+        0.3882
+      ],
+      "basal_y_m": -0.18,
+      "crest_y_m": 0.3119,
+      "centre_underpass_m": 0.0662,
+      "tip_embed_min_8deg_m": 0.0647,
+      "min_normal_cos": 0.6959
+    },
+    {
+      "file": "arch_04_l0.glb",
+      "sha256": "90d68549458c19a2b62e1a36c2e0925494878feb3e3de0d8525628f3c4818fa6",
+      "triangles": 1120,
+      "volume_m3": 0.053244,
+      "size_m": [
+        1.69,
+        0.6072,
+        0.5528
+      ],
+      "basal_y_m": -0.202,
+      "crest_y_m": 0.4052,
+      "centre_underpass_m": 0.2144,
+      "tip_embed_min_8deg_m": 0.0562,
+      "min_normal_cos": 0.7323
+    },
+    {
+      "file": "arch_04_l1.glb",
+      "sha256": "a7ebad4ffd9c5577e6733c7462cc8bafdc0a80871aa55da4ca50f95e72d853f8",
+      "triangles": 360,
+      "volume_m3": 0.050377,
+      "size_m": [
+        1.69,
+        0.6042,
+        0.5444
+      ],
+      "basal_y_m": -0.202,
+      "crest_y_m": 0.4022,
+      "centre_underpass_m": 0.2176,
+      "tip_embed_min_8deg_m": 0.0562,
+      "min_normal_cos": 0.6843
+    },
+    {
+      "file": "knee_01_l0.glb",
+      "sha256": "e52849ef830e97e878bb9dcef3446e16d4bf063b0a18dfda154fa4a75657acb8",
+      "triangles": 1144,
+      "volume_m3": 0.02827,
+      "size_m": [
+        0.4458,
+        0.51,
+        0.3102
+      ],
+      "basal_y_m": -0.17,
+      "crest_y_m": 0.34,
+      "centre_underpass_m": 0,
+      "tip_embed_min_8deg_m": 0,
+      "min_normal_cos": 0.8674
+    },
+    {
+      "file": "knee_01_l1.glb",
+      "sha256": "e77d0d465cd96827315af4b6088614e55e694aa88ebb823a6dd8419ddd874abc",
+      "triangles": 312,
+      "volume_m3": 0.026637,
+      "size_m": [
+        0.449,
+        0.51,
+        0.3035
+      ],
+      "basal_y_m": -0.17,
+      "crest_y_m": 0.34,
+      "centre_underpass_m": 0,
+      "tip_embed_min_8deg_m": 0,
+      "min_normal_cos": 0.741
+    },
+    {
+      "file": "knee_02_l0.glb",
+      "sha256": "0b76bdf5d665fd9986c8fe7d5ca9d7da737490e295e68f5c860afb8c516d001c",
+      "triangles": 1144,
+      "volume_m3": 0.026868,
+      "size_m": [
+        0.2729,
+        0.783,
+        0.361
+      ],
+      "basal_y_m": -0.203,
+      "crest_y_m": 0.58,
+      "centre_underpass_m": 0,
+      "tip_embed_min_8deg_m": 0,
+      "min_normal_cos": 0.8462
+    },
+    {
+      "file": "knee_02_l1.glb",
+      "sha256": "48acb7592b85bbfb3072cbdd49e5e50f69c8be0949e8b7403709bffbdb6ac436",
+      "triangles": 312,
+      "volume_m3": 0.025466,
+      "size_m": [
+        0.2725,
+        0.783,
+        0.3579
+      ],
+      "basal_y_m": -0.203,
+      "crest_y_m": 0.58,
+      "centre_underpass_m": 0,
+      "tip_embed_min_8deg_m": 0,
+      "min_normal_cos": 0.7472
+    },
+    {
+      "file": "knee_03_l0.glb",
+      "sha256": "94c086667d9a9e488303837db9c21220be061868e1dcb9e0fc05c5603c8c3fd4",
+      "triangles": 1144,
+      "volume_m3": 0.065331,
+      "size_m": [
+        0.5378,
+        0.8901,
+        0.3576
+      ],
+      "basal_y_m": -0.2001,
+      "crest_y_m": 0.69,
+      "centre_underpass_m": 0,
+      "tip_embed_min_8deg_m": 0,
+      "min_normal_cos": 0.4725
+    },
+    {
+      "file": "knee_03_l1.glb",
+      "sha256": "496b9c67efe3577b7ffc17908fd038289dec7c0b89dfc0cafc2c937763140f51",
+      "triangles": 312,
+      "volume_m3": 0.063395,
+      "size_m": [
+        0.5227,
+        0.8901,
+        0.3591
+      ],
+      "basal_y_m": -0.2001,
+      "crest_y_m": 0.69,
+      "centre_underpass_m": 0,
+      "tip_embed_min_8deg_m": 0,
+      "min_normal_cos": 0.4512
+    },
+    {
+      "file": "knee_04_l0.glb",
+      "sha256": "77b4e172852d2e7b52d430f523fa49df4cf6f045fe6310384648100fb12a9427",
+      "triangles": 1144,
+      "volume_m3": 0.049784,
+      "size_m": [
+        0.3981,
+        1.0836,
+        0.4231
+      ],
+      "basal_y_m": -0.2236,
+      "crest_y_m": 0.86,
+      "centre_underpass_m": 0,
+      "tip_embed_min_8deg_m": 0,
+      "min_normal_cos": 0.812
+    },
+    {
+      "file": "knee_04_l1.glb",
+      "sha256": "dca02548dc7399f3481766efb7dcb2b84949be029e76be147daacf115be2b8b2",
+      "triangles": 312,
+      "volume_m3": 0.046944,
+      "size_m": [
+        0.392,
+        1.0836,
+        0.4247
+      ],
+      "basal_y_m": -0.2236,
+      "crest_y_m": 0.86,
+      "centre_underpass_m": 0,
+      "tip_embed_min_8deg_m": 0,
+      "min_normal_cos": 0.7507
+    }
+  ],
+  "pairs": [
+    {
+      "pair": "arch_01",
+      "lod_iou_min": 0.9502,
+      "lod_iou_mean": 0.9634
+    },
+    {
+      "pair": "arch_02",
+      "lod_iou_min": 0.9546,
+      "lod_iou_mean": 0.9633
+    },
+    {
+      "pair": "arch_03",
+      "lod_iou_min": 0.9195,
+      "lod_iou_mean": 0.94
+    },
+    {
+      "pair": "arch_04",
+      "lod_iou_min": 0.9387,
+      "lod_iou_mean": 0.9538
+    },
+    {
+      "pair": "knee_01",
+      "lod_iou_min": 0.9441,
+      "lod_iou_mean": 0.9618
+    },
+    {
+      "pair": "knee_02",
+      "lod_iou_min": 0.9261,
+      "lod_iou_mean": 0.9609
+    },
+    {
+      "pair": "knee_03",
+      "lod_iou_min": 0.9311,
+      "lod_iou_mean": 0.9498
+    },
+    {
+      "pair": "knee_04",
+      "lod_iou_min": 0.9407,
+      "lod_iou_mean": 0.9575
+    }
+  ],
+  "direction_samples_per_pair": 18,
+  "topology": "16/16 one component, closed two-manifold, Euler=2; positive volume, nondegenerate position/UV faces, outward normal agreement"
+}
