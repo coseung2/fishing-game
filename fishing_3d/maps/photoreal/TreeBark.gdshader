@@ -2,6 +2,9 @@ shader_type spatial;
 global uniform float rain_wet; // 0 dry, 1 soaked: WeatherLook.gd
 global uniform vec3 day_light; // WeatherLook.gd
 uniform float night_lift = 0.0;
+// Place-set option (0 keeps the original shader; EstuaryBreakwater sets 1):
+// darken pale twig bark at night so thin branches stay inside the crown.
+uniform float twig_night_w = 0.0;
 uniform float near_fade = 0.0;
 // renderer: forward_plus
 // Photoscanned trees (tools/scenery/trees): the scan's own bark on the near
@@ -85,6 +88,7 @@ void fragment() {
 	// Twig bark is far paler than the leaf plates; at night it must sit inside
 	// the crown instead of reading as pale lines. Trunks keep their silhouette.
 	float twig = smoothstep(0.045, 0.14, COLOR.g);
-	ALBEDO *= mix(1.0, mix(1.0, 0.30, twig), night_lift_mix);
-	EMISSION = bark * vec3(0.56, 0.68, 0.88) * night_lift_mix * night_lift * mix(1.0, 0.30, twig);
+	float twig_dim = mix(1.0, mix(1.0, 0.30, twig), twig_night_w);
+	ALBEDO *= mix(1.0, twig_dim, night_lift_mix);
+	EMISSION = bark * vec3(0.56, 0.68, 0.88) * night_lift_mix * night_lift * twig_dim;
 }
