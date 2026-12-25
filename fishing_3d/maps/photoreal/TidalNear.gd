@@ -200,7 +200,6 @@ static func build(life) -> void:
 	var holes := []
 	var pellets := []
 	var shells := []
-	var strands := []
 	for spot: Array in SPOTS:
 		var yaw := deg_to_rad(float(spot[2]))
 		var fwd := Vector2(-sin(yaw), -cos(yaw))
@@ -245,15 +244,7 @@ static func build(life) -> void:
 				if not _free(life, sx, sz): continue
 				shells.append([Vector3(sx, Shape.height(sx, sz) - .004, sz), rng.randf() * TAU, rng.randf_range(.015, .030)])
 	# A few strands of weed washed up near the clusters, lying flat.
-	for st in 8:
-		var si2: int = [2, 7, 8, 8, 2, 7, 6, 3][st]
-		var sp2: Array = SPOTS[si2]
-		var syaw := deg_to_rad(float(sp2[2]))
-		var sfwd := Vector2(-sin(syaw), -cos(syaw))
-		var at2 := Vector2(float(sp2[0]), float(sp2[1])) + sfwd.rotated(deg_to_rad(rng.randf_range(-35.0, 35.0))) * rng.randf_range(1.8, 5.5)
-		if not _free(life, at2.x, at2.y): continue
-		strands.append([Vector3(at2.x, Shape.height(at2.x, at2.y) + .0005, at2.y), rng.randf() * TAU, rng.randf_range(.16, .34)])
-	var kinds := [[_hole(), holes, 'burrow', Color(.030, .028, .025), .45, .95], [_pellet(), pellets, 'pellet', Color(.27, .23, .19), .80, .90], [_shell(), shells, 'shell', Color(.58, .55, .49), 1.0, .10], [_strand(), strands, 'strand', Color(.085, .10, .05), .30, .20]]
+	var kinds := [[_hole(), holes, 'burrow', Color(.030, .028, .025), .45, .95], [_pellet(), pellets, 'pellet', Color(.27, .23, .19), .80, .90], [_shell(), shells, 'shell', Color(.58, .55, .49), 1.0, .10]]
 	for spec: Array in kinds:
 		var poses: Array = spec[1]
 		if poses.is_empty(): continue

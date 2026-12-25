@@ -378,12 +378,13 @@ void fragment() {
 	float wedge = min(min(wrel.x, RILL_SPAN.x - wrel.x), min(wrel.y, RILL_SPAN.y - wrel.y));
 	float efade = smoothstep(0.0, 4.0, wedge);
 	float pdepth = (mix(ground - 0.06, level, efade) - ground) + pfbm * efade;
+	float wind = smoothstep(0.52, 0.76, n(p * 0.42 + 11.0) * 0.62 + n(p * 1.35 + 5.0) * 0.38);
 	float night_k = 1.0 - 0.7 * night_wet;
 	float wband = smoothstep(-0.005, 0.0, pdepth); // 3-20 cm dark wet rim
 	// 0-2.5 cm: the mud shows 70% -> 0%; the mirror grows in with depth.
-	float d25 = clamp(pdepth / 0.025, 0.0, 1.0);
+	float d25 = clamp(pdepth / 0.040, 0.0, 1.0);
 	float wfilm = smoothstep(0.015, 0.040, pdepth);
-	float refl_k = clamp(pdepth / 0.040, 0.0, 1.0);
+	float refl_k = clamp(pdepth / 0.030, 0.0, 1.0);
 	float velev = clamp(dot(v, vec3(0.0, 1.0, 0.0)), 0.0, 1.0);
 	float fres_film = 0.02 + 0.98 * pow(1.0 - velev, 5.0);
 	fres_film = min(fres_film, mix(1.0, 0.25, smoothstep(0.35, 0.423, velev)));
@@ -446,8 +447,10 @@ void fragment() {
 	// shallow water showing the mud; 25 mm and deeper a mirror.
 	vec3 base_mud = mud;
 	vec3 wet_m = base_mud * 0.55;
-	float show = 0.70 * (1.0 - d25);
-	vec3 floor_m = mix(vec3(0.025, 0.022, 0.019), wet_m, show);
+	float show = 0.82 * (1.0 - d25);
+	float organ = smoothstep(0.34, 0.66, n(p * 1.1 + 31.0) * 0.62 + n(p * 3.1 + 3.0) * 0.38);
+	vec3 floor_m = mix(vec3(0.022, 0.020, 0.017), wet_m, show);
+	floor_m = mix(floor_m, vec3(0.050, 0.042, 0.030), organ * 0.82 * (1.0 - 0.35 * show));
 	vec3 pool_mud = mix(wet_m, floor_m, smoothstep(0.0, 0.004, pdepth));
 	mud = mix(mud, pool_mud, wband);
 	float rough = mix(0.86, 0.42, clamp(damp + 0.20 * (n(p * 2.3 + 60.0) - 0.5), 0.0, 1.0));
@@ -471,13 +474,24 @@ void fragment() {
 	shine = mix(shine, 0.38, wband);
 	rough = mix(rough, 0.03, wfilm);
 	shine = mix(shine, 0.32, wfilm);
+	rough = mix(rough, 0.22, wfilm * wind);
+	shine = mix(shine, 0.24, wfilm * wind);
 	// Thin wet edges far off sparkle into dots; floor their roughness.
 	float alias_w = smoothstep(0.008, 0.030, px);
 	float wet_any = clamp(rill_w + wet_base + wet_pool + wet_sheet, 0.0, 1.0);
 	rough = mix(rough, max(rough, 0.55), alias_w * wet_any);
 	vec3 water_sky = (sky_fill * 1.25 + sun_glint * 0.012) * vec3(0.55, 0.68, 0.90);
-	vec3 rdir = reflect(-v, vec3(0.0, 1.0, 0.0));
-	vec3 sky_refl = mix(sky_horizon, sky_zenith, smoothstep(0.02, 0.35, clamp(rdir.y, 0.0, 1.0))) * 0.60;
+	// Quiet wavelets (6-20 cm, slope .01-.03) shake the sky reflection; only
+	// the 1-3 m wind patches turn the mirror rough.
+	vec2 wv = vec2(sin(p.x * 52.0 + n(p * 0.9 + 3.0) * 5.0 + swell_time * 1.1), sin(p.y * 46.0 + n(p * 1.1 + 7.0) * 5.0 - swell_time * 0.9));
+	wv += 0.55 * vec2(sin((p.x + p.y) * 71.0 + n(p * 1.7 + 2.0) * 4.0), sin((p.x - p.y) * 61.0 + n(p * 1.3 + 8.0) * 4.0));
+	vec2 wslope = wv * mix(0.012, 0.030, wind) * clamp(pdepth / 0.020, 0.0, 1.0);
+	vec3 wn = normalize(vec3(-wslope.x, 1.0, -wslope.y));
+	vec3 rdir = reflect(-v, wn);
+	float sky_up = smoothstep(0.02, 0.42, clamp(rdir.y, 0.0, 1.0));
+	rdir = normalize(rdir + vec3(wv.x, wv.y * 0.55, 0.0) * mix(0.06, 0.16, wind) * clamp(pdepth / 0.020, 0.0, 1.0));
+	sky_up = smoothstep(0.02, 0.36, clamp(rdir.y, 0.0, 1.0));
+	vec3 sky_refl = mix(sky_horizon * 1.35, sky_zenith * 0.65, sky_up) * 0.75;
 	// Wet at the water's edge: the dark toe dries up the bank by degrees, matt
 	// and soft, without a polished line shining along the shore. Its width
 	// varies along the bank.
