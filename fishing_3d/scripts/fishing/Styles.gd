@@ -152,12 +152,18 @@ const STYLES := {
 		],
 	},
 	"casimbu_riffle": {
-		"title": "여울 아래 소 찌낚시",
-		"tip": "바위턱 앞 깊어지는 골에 찌를 깊게 흘려요",
+		"title": "여울 아래 자리별 낚시",
+		"tip": "여울 아래 깊은 소의 중층은 새벽과 해 질 녘에 파야라가, 물가 가장자리의 중층은 피코크배스가, 낮의 수면 가장자리는 탐바키가 노려요",
 		"rules": [
-			{"columns": ["mid"], "spots": ["edge", "dropoff"],
-				"species": {"mid_latitude_catfish": 1.6},
-				"hint": "메기가 기다리는 자리예요"},
+			{"columns": ["mid"], "spots": ["dropoff", "deep"], "times": ["dawn", "dusk"],
+				"species": {"payara": 2.4},
+				"hint": "파야라가 깊은 소에서 노려요"},
+			{"columns": ["mid"], "spots": ["edge"], "times": ["dawn", "day", "dusk"],
+				"species": {"peacock_bass": 1.8},
+				"hint": "피코크배스가 가장자리에서 잘 물어요"},
+			{"columns": ["surface"], "spots": ["edge"], "times": ["day"],
+				"species": {"tambaqui": 1.6},
+				"hint": "탐바키가 수면 가장자리에서 잘 물어요"},
 		],
 	},
 	"sanbit_reservoir": {

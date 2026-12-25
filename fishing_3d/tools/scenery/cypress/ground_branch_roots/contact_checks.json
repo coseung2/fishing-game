@@ -1,0 +1,82 @@
+[
+  {
+    "file": "branch_01_l0.glb",
+    "probes": 17743,
+    "visible": 5097,
+    "bole_overlap": 748,
+    "lift_over_2mm": 3,
+    "max_lower": 0.06982823461294174,
+    "max_distance_to_embedded_m": 0.010000000000000009,
+    "over_bole_inside": 5
+  },
+  {
+    "file": "branch_01_l1.glb",
+    "probes": 17234,
+    "visible": 4553,
+    "bole_overlap": 684,
+    "lift_over_2mm": 0,
+    "max_lower": 0.10856089740991592,
+    "max_distance_to_embedded_m": 0,
+    "over_bole_inside": 3
+  },
+  {
+    "file": "branch_02_l0.glb",
+    "probes": 31504,
+    "visible": 7336,
+    "bole_overlap": 836,
+    "lift_over_2mm": 13,
+    "max_lower": 0.10558890551328659,
+    "max_distance_to_embedded_m": 0.010000000000000009,
+    "over_bole_inside": 5
+  },
+  {
+    "file": "branch_02_l1.glb",
+    "probes": 30856,
+    "visible": 6756,
+    "bole_overlap": 776,
+    "lift_over_2mm": 31,
+    "max_lower": 0.030199427157640457,
+    "max_distance_to_embedded_m": 0.010000000000000009,
+    "over_bole_inside": 1
+  },
+  {
+    "file": "branch_03_l0.glb",
+    "probes": 31550,
+    "visible": 5942,
+    "bole_overlap": 702,
+    "lift_over_2mm": 14,
+    "max_lower": 0.019141901284456253,
+    "max_distance_to_embedded_m": 0.00906942666324609,
+    "over_bole_inside": 0
+  },
+  {
+    "file": "branch_03_l1.glb",
+    "probes": 31283,
+    "visible": 5405,
+    "bole_overlap": 663,
+    "lift_over_2mm": 29,
+    "max_lower": 0.029151124879717827,
+    "max_distance_to_embedded_m": 0.010000000000000009,
+    "over_bole_inside": 2
+  },
+  {
+    "file": "branch_04_l0.glb",
+    "probes": 38749,
+    "visible": 7260,
+    "bole_overlap": 705,
+    "lift_over_2mm": 26,
+    "max_lower": 0.05708501487970352,
+    "max_distance_to_embedded_m": 0.010000000000000009,
+    "over_bole_inside": 7
+  },
+  {
+    "file": "branch_04_l1.glb",
+    "probes": 38201,
+    "visible": 6648,
+    "bole_overlap": 654,
+    "lift_over_2mm": 40,
+    "max_lower": 0.031768325716257095,
+    "max_distance_to_embedded_m": 0.010000000000000037,
+    "over_bole_inside": 6
+  }
+]

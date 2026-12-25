@@ -67,7 +67,7 @@ const PLACES := [
 	{'id':'cypress_bayou','title':'낙우송 호수','region':'미국 남부 늪지 호수','about':'낙우송과 스패니시 모스가 드리운 남부 늪지 호수.\n낮에는 크래피와 배스가, 밤에는 메기 세 종이 물어요.','script':'res://maps/CypressBayou.gd','species':CYPRESS},
 	{'id':'fuji_lake','title':'후지산 호숫가','region':'일본 야마나시 후지오호','about':'후지산을 마주한 가을 호숫가.\n단풍이 비치는 깊은 물에 빙어가 떼 지어 다니고, 송어도 살아요.','script':'res://maps/FujiLake.gd','species':[0,2,0,0,2,2,0,0,2,0,5]},
 	{'id':'amazon_blackwater','title':'아마존 네그루강','region':'브라질 아마존 흑수 강','about':'숲이 비치는 검은 물이 흐르는 아마존 강.\n피라냐와 아로와나 같은 열대 어종이 모여요.','script':'res://maps/AmazonBlackwater.gd','species':NEGRO},
-	{'id':'casimbu_riffle','title':'카심부 여울','region':'브라질 싱구강 상류','about':'바위 턱을 넘어 맑은 물이 고이는 상류 여울.\n초록빛 소와 흰 모래톱이 어우러진 열대 청류예요.','script':'res://maps/CasimbuRiffle.gd','species':[0,0,1,0,0,0,0,0,0]},
+	{'id':'casimbu_riffle','title':'카심부 여울','region':'브라질 싱구강 상류','about':'바위 턱을 넘어 맑은 물이 고이는 상류 여울.\n초록빛 소와 흰 모래톱이 어우러진 열대 청류예요.','script':'res://maps/CasimbuRiffle.gd','species':[0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,2,0,0,2,0,4,0,1,0,2,1]},
 	{'id':'tidal_flat','title':'노을 갯골','region':'한국 서해 갯벌 하구','about':'노을이 내려앉는 서해 갯벌의 갯골.\n물때에 따라 망둑어와 숭어가 오르내려요.','script':'res://maps/TidalFlat.gd','species':TIDAL},
 	{'id':'open_sea','title':'푸른여 먼바다','region':'한국 남해 먼바다','about':'남해 먼바다의 암초 위 낚싯배.\n참치와 삼치, 갈치가 노리는 대물터예요.','script':'res://maps/OpenSea.gd','species':OFFSHORE},
 	{'id':'jeju_rocks','title':'제주 검은여 갯바위','region':'한국 제주 남쪽 현무암 갯바위','about':'제주 남쪽 현무암 곶의 갯바위.\n물살에 밑밥을 태워 벵에돔을 띄워 낚는 곳이에요.','script':'res://maps/JejuRocks.gd','species':JEJU},

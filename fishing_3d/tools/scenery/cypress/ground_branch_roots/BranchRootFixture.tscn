@@ -1,0 +1,79 @@
+[gd_scene load_steps=10 format=3]
+
+[ext_resource type="PackedScene" path="res://assets/photoreal/cypress/ground_branch_roots/branch_01_l0.glb" id="1"]
+[ext_resource type="PackedScene" path="res://assets/photoreal/cypress/ground_branch_roots/branch_02_l0.glb" id="2"]
+[ext_resource type="PackedScene" path="res://assets/photoreal/cypress/ground_branch_roots/branch_03_l0.glb" id="3"]
+[ext_resource type="PackedScene" path="res://assets/photoreal/cypress/ground_branch_roots/branch_04_l0.glb" id="4"]
+
+[ext_resource type="ShaderMaterial" path="res://assets/photoreal/cypress/ground_branch_roots/BranchRootBark.tres" id="5"]
+
+[sub_resource type="StandardMaterial3D" id="soil"]
+albedo_color = Color(0.145, 0.135, 0.105, 1)
+roughness = 1.0
+
+[sub_resource type="PlaneMesh" id="ground"]
+material = SubResource("soil")
+size = Vector2(10.0, 9.0)
+
+[sub_resource type="CylinderMesh" id="bole"]
+material = ExtResource("5")
+top_radius = 0.42
+bottom_radius = 0.42
+height = 2.0
+radial_segments = 64
+rings = 2
+
+[sub_resource type="Environment" id="env"]
+background_mode = 1
+background_color = Color(0.45, 0.50, 0.54, 1)
+ambient_light_source = 3
+ambient_light_color = Color(0.8, 0.84, 0.92, 1)
+ambient_light_energy = 0.55
+
+[node name="GroundRootFixture" type="Node3D"]
+
+[node name="Environment" type="WorldEnvironment" parent="."]
+environment = SubResource("env")
+
+[node name="Sun" type="DirectionalLight3D" parent="."]
+rotation_degrees = Vector3(-52.0, -25.0, 0)
+light_energy = 1.2
+shadow_enabled = true
+
+[node name="GroundDatumOnly" type="MeshInstance3D" parent="."]
+mesh = SubResource("ground")
+
+[node name="Camera" type="Camera3D" parent="."]
+position = Vector3(4.0, 6.7, 7.5)
+rotation_degrees = Vector3(-38, 28, 0)
+projection = 1
+size = 11.0
+current = true
+
+[node name="Root01" parent="." instance=ExtResource("1")]
+position = Vector3(-3.4, 0, -2.0)
+
+[node name="BoleGauge01" type="MeshInstance3D" parent="."]
+position = Vector3(-3.82, 0.96, -2.0)
+mesh = SubResource("bole")
+
+[node name="Root02" parent="." instance=ExtResource("2")]
+position = Vector3(0.6, 0, -2.0)
+
+[node name="BoleGauge02" type="MeshInstance3D" parent="."]
+position = Vector3(0.18, 0.96, -2.0)
+mesh = SubResource("bole")
+
+[node name="Root03" parent="." instance=ExtResource("3")]
+position = Vector3(-3.4, 0, 1.3)
+
+[node name="BoleGauge03" type="MeshInstance3D" parent="."]
+position = Vector3(-3.82, 0.96, 1.3)
+mesh = SubResource("bole")
+
+[node name="Root04" parent="." instance=ExtResource("4")]
+position = Vector3(0.6, 0, 1.3)
+
+[node name="BoleGauge04" type="MeshInstance3D" parent="."]
+position = Vector3(0.18, 0.96, 1.3)
+mesh = SubResource("bole")
