@@ -33,3 +33,4 @@ fishing_3d/maps/baked/*.bin filter=lfs diff=lfs merge=lfs -text
 fishing_3d/assets/photoreal/harbour_village/*.glb filter=lfs diff=lfs merge=lfs -text
 fishing_3d/assets/photoreal/harbour_fishery/*.glb filter=lfs diff=lfs merge=lfs -text
 fishing_3d/assets/photoreal/harbour_parapet/*.glb filter=lfs diff=lfs merge=lfs -text
+fishing_3d/assets/photoreal/harbour_village_windows/*.glb filter=lfs diff=lfs merge=lfs -text

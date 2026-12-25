@@ -11,6 +11,7 @@ extends RefCounted
 
 const GlassShader := preload("res://maps/photoreal/harbour/HarbourBuildingGlass.gdshader")
 const ROOT := "res://assets/photoreal/harbour_village/"
+const WINDOW_ROOT := "res://assets/photoreal/harbour_village_windows/"
 const FINISH_SHADER := "res://maps/photoreal/harbour/HarbourVillageFinish.gdshader"
 const HOUSE_IDS := ["tile_courtyard", "tin_lean_to", "stair_slab", "corner_balcony", "tank_roof"]
 const MODULE_IDS := ["stone_retaining", "cast_retaining", "alley_steps"]
@@ -135,6 +136,7 @@ var _far_count := 0
 var _style_history: Array[Dictionary] = []
 var _lights_warm := 0
 var _lights_cool := 0
+var _window_kit_active := false
 
 
 ## Validate all files BEFORE changing any placement. A false result lets the
@@ -148,7 +150,19 @@ func prepare() -> bool:
 	_finish_shader = load(FINISH_SHADER) as Shader
 	if _finish_shader == null:
 		return false
-	for id: String in HOUSE_IDS + MODULE_IDS:
+	for id: String in HOUSE_IDS:
+		for lod: String in ["near", "far"]:
+			if not _load_asset(id, lod, true):
+				_assets.clear()
+				break
+		if _assets.is_empty():
+			break
+	_window_kit_active = _assets.size() == HOUSE_IDS.size() * 2
+	if not _window_kit_active:
+		_assets.clear()
+		push_warning("HarbourVillage: complete marked window kit unavailable; retaining original houses")
+	var required_ids: Array = MODULE_IDS if _window_kit_active else HOUSE_IDS + MODULE_IDS
+	for id: String in required_ids:
 		for lod: String in ["near", "far"]:
 			if not _load_asset(id, lod):
 				push_warning("HarbourVillage: missing/invalid %s_%s; using baseline village" % [id, lod])
@@ -158,9 +172,9 @@ func prepare() -> bool:
 	return true
 
 
-func _load_asset(id: String, lod: String) -> bool:
+func _load_asset(id: String, lod: String, window_kit := false) -> bool:
 	var key := id + "_" + lod
-	var path := ROOT + key + ".glb"
+	var path := (WINDOW_ROOT if window_kit else ROOT) + key + ".glb"
 	if not ResourceLoader.exists(path):
 		return false
 	var scene := load(path) as PackedScene
@@ -217,7 +231,11 @@ func _load_asset(id: String, lod: String) -> bool:
 					wall_ref = total / float(cols.size())
 	var room_groups: Array = []
 	if HOUSE_SIZE.has(id):
-		room_groups = _window_groups(slices)
+		var marker := _marked_window_groups(slices)
+		if not marker["ok"] or (window_kit and not marker["present"]):
+			push_warning("HarbourVillage: invalid explicit room markers in " + key)
+			return false
+		room_groups = marker["groups"] if marker["present"] else _window_groups(slices)
 	_assets[key] = {"slices": slices, "height": bounds.end.y, "bounds": bounds, "triangles": triangles, "roof_ref": roof_ref, "wall_ref": wall_ref, "room_groups": room_groups}
 	return true
 
@@ -233,7 +251,71 @@ func _tri_indices(arrays: Array) -> PackedInt32Array:
 	return ix
 
 
-## Room backs are the dark joinery quads 0.30 m behind a glass pane. The GLB
+## Explicit room-back vertices are authored in TEXCOORD_1 by the window kit:
+## U=(zero-based stable room id+1)/256, V=.375 (or .625 after V-flip).
+## Every other vertex has UV2=(0,0); only the single joinery surface may
+## contain markers. Imported UV2 avoids glTF COLOR alpha stripping. The
+## marker is consumed before batching, leaving the existing .25/.75 alpha
+## lighting and roof alpha-zero paint contract unchanged.
+func _marked_window_groups(slices: Array) -> Dictionary:
+	var groups: Dictionary = {}
+	var marked_surface_count := 0
+	for slice: Dictionary in slices:
+		var arrays: Array = slice["arrays"]
+		if arrays[Mesh.ARRAY_TEX_UV2] == null:
+			continue
+		var uv2: PackedVector2Array = arrays[Mesh.ARRAY_TEX_UV2]
+		var vs: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
+		if uv2.size() != vs.size():
+			return {"ok": false, "present": true, "groups": []}
+		var owner: Dictionary = {}
+		for i in uv2.size():
+			var uv := uv2[i]
+			# A GLB exporter or importer can invert V. Both marker heights
+			# are unambiguous, and the U encodes the unchanged room id.
+			if absf(uv.y - .375) > .001 and absf(uv.y - .625) > .001:
+				continue
+			var encoded := roundi(uv.x * 256.0)
+			if slice["tag"] != "joinery" or encoded < 1 or encoded > 255 or absf(uv.x * 256.0 - encoded) > .01:
+				return {"ok": false, "present": true, "groups": []}
+			var id := encoded - 1
+			if not groups.has(id):
+				groups[id] = []
+			(groups[id] as Array).append(i)
+			owner[i] = id
+		if owner.is_empty():
+			continue
+		marked_surface_count += 1
+		if marked_surface_count > 1:
+			return {"ok": false, "present": true, "groups": []}
+		# No shared vertices or mixed IDs on a triangle: emission is
+		# intentionally confined to the authored opaque back wall.
+		var ix := _tri_indices(arrays)
+		var used: Dictionary = {}
+		for k in range(0, ix.size(), 3):
+			var a: int = int(owner.get(ix[k], -1))
+			var b: int = int(owner.get(ix[k + 1], -1))
+			var c: int = int(owner.get(ix[k + 2], -1))
+			if a == -1 and b == -1 and c == -1:
+				continue
+			if a != b or b != c:
+				return {"ok": false, "present": true, "groups": []}
+			used[ix[k]] = true
+			used[ix[k + 1]] = true
+			used[ix[k + 2]] = true
+		if used.size() != owner.size():
+			return {"ok": false, "present": true, "groups": []}
+	if groups.is_empty():
+		return {"ok": true, "present": false, "groups": []}
+	var ordered: Array = []
+	for id in groups.size():
+		if not groups.has(id) or (groups[id] as Array).size() < 3:
+			return {"ok": false, "present": true, "groups": []}
+		ordered.append(groups[id])
+	return {"ok": true, "present": true, "groups": ordered}
+
+
+## Legacy room backs are the dark joinery quads 0.30 m behind a glass pane. The GLB
 ## stores VEC3 colours, so their original alpha marker was lost; recover the
 ## window groups from geometry once per asset, then choose lights per house.
 func _window_groups(slices: Array) -> Array:
@@ -654,7 +736,6 @@ func _material(key: String) -> Material:
 	if key == "glass":
 		var glass := ShaderMaterial.new()
 		glass.shader = GlassShader
-		glass.set_shader_parameter("backing", 1.0)
 		material = glass
 	else:
 		var finish := ShaderMaterial.new()
@@ -696,6 +777,7 @@ func finish(world: Node3D) -> Dictionary:
 		"houses": _house_count, "near": _near_count, "far": _far_count,
 		"modules": _module_count, "surfaces": calls, "triangles": triangles,
 		"lights_warm": _lights_warm, "lights_cool": _lights_cool,
+		"window_kit_active": _window_kit_active,
 	}
 	world.set_meta("harbour_village_batch_stats", stats)
 	return stats
