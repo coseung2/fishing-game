@@ -18,6 +18,9 @@ uniform float main_scale=.25;
 uniform float alt_scale=.3;
 #endif
 uniform float alt_gain=1.8;
+uniform float alt_saturation=1.0;
+uniform float main_saturation=1.0;
+uniform float foot_gain=1.0;
 // Photoreal tier only: packed AO (R) and roughness (G) of each scan.
 uniform bool use_arm=false;
 // How much of the map's ground colour tints the scans (0 grey, 1 full)
@@ -114,12 +117,14 @@ void fragment(){
 		float stone=texture(alt_height,b).r;
 		w=ground_mix(COLOR.a,stone);
 		hollow=mix(.5,1.1,smoothstep(.08,.6,mix(stone,texture(main_height,a).r,w)));
-		float under=texture(ground_feet,wp.xz/feet_width+.5).g;
-		hollow*=1.-.40*under*under-.05*under;
+		float under=clamp(texture(ground_feet,wp.xz/feet_width+.5).g*foot_gain,0.,1.);
+		hollow*=1.-.5*under*under-.1*under;
 	}
 #endif
 	vec3 m=ground_scan(main_albedo,main_scale,side).rgb;
+	m=mix(vec3(dot(m,vec3(.2126,.7152,.0722))),m,main_saturation);
 	vec3 s=ground_scan(alt_albedo,alt_scale,side).rgb*alt_gain;
+	s=mix(vec3(dot(s,vec3(.2126,.7152,.0722))),s,alt_saturation);
 	vec3 tint=COLOR.rgb;
 #if CURRENT_RENDERER != RENDERER_COMPATIBILITY
 	// Vertex colours are authored as sRGB; Compatibility uses them as they

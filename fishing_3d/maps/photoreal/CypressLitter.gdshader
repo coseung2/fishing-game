@@ -51,7 +51,7 @@ void fragment() {
 	float ps=fract(pick*5.0); int pi=int(floor(ps));
 	vec3 lc=pi==0?mix(t0,t1,fract(ps)):pi==1?mix(t1,t2,fract(ps)):pi==2?mix(t2,t3,fract(ps)):pi==3?mix(t3,t4,fract(ps)):t4;
 	// 15% red-brown leaves; the rest low-saturation dark brown.
-	if (fract(pick*7.31)<.15) lc=mix(lc,vec3(.115,.060,.033),.90);
+	if (fract(pick*7.31)<.08) lc=mix(lc,vec3(.066,.039,.024),.92);
 	vec3 base=lc*(.94+.26*light);
 	base *= mix(0.88,1.10,fract(pick*13.3));
 	// Large blotched bare patches on the west bank let 25-45% of the soil show.

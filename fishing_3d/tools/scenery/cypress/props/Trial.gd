@@ -177,6 +177,17 @@ func check_waterfront(tier:bool) -> void:
 	ck(f.size()==1 and f[0].pos.is_equal_approx(Vector3(6.2,.21,1.2)) and absf(f[0].rot.y-.08)<.00001 and absf(f[0].k-.7)<.00001,'original floating contract')
 	var line=w.get_node('Caddo_Mooring')
 	ck(line.multimesh.instance_count==10 and line.bollard.is_equal_approx(Vector3(4.38,d+.095,-.6)),'10 catenary pieces to cleat')
+	var hp:Array=Kit.Painter._hitch_centerline()
+	var hstep:=0.0
+	for i in range(1,hp.size()):
+		hstep=maxf(hstep,(hp[i] as Vector3).distance_to(hp[i-1]))
+	ck(hp.size()>50 and hstep<=.03,'hitch is one continuous centerline (step %.4f m)'%hstep)
+	var hend:=0
+	for i in hp.size():
+		var prev_ok:=i>0 and (hp[i] as Vector3).distance_to(hp[i-1])<=.03
+		var next_ok:=i+1<hp.size() and (hp[i] as Vector3).distance_to(hp[i+1])<=.03
+		if (prev_ok and not next_ok) or (not prev_ok and next_ok): hend+=1
+	ck(hend==2 and (hp[0] as Vector3).distance_to(hp[hp.size()-1])>.02,'hitch has exactly two endpoints')
 	var boat:Node3D=f[0].node
 	var old_eye:Vector3=line.last_eye
 	boat.position.y+=.08

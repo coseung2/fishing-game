@@ -84,7 +84,16 @@ void fragment() {
 	// Moss uses wider mip coverage compensation, particularly beyond 40m;
 	// its lower frayed third thins out to separate hanging threads.
 	bool moss = tissue == 2 && !green;
-	if (moss) ALPHA *= mix(1.0, 0.52, smoothstep(0.35, 1.0, COLOR.g + 0.30 * (fract(COLOR.b * 57.3) - 0.5)));
+	if (moss) {
+		ALPHA *= mix(1.0, 0.52, smoothstep(0.35, 1.0, COLOR.g + 0.30 * (fract(COLOR.b * 57.3) - 0.5)));
+		// Edges break into fine vertical thread bundles, sparser down the drape.
+		float sf=sin(UV.x*83.0+sin(UV.y*15.0+COLOR.b*6.0)*2.2)*.5+.5;
+		float strands=smoothstep(.40,.72,sf);
+		float down=smoothstep(.25,1.,COLOR.g);
+		ALPHA *= mix(1.,strands,mix(.30,.94,down));
+		float edge=abs(UV.x-.5)*2.;
+		ALPHA *= mix(1.,strands,smoothstep(.52,1.,edge)*.92);
+	}
 	ALPHA_SCISSOR_THRESHOLD = moss ? 0.34 : 0.4;
 	ALPHA_ANTIALIASING_EDGE = 0.3;
 	ALPHA_TEXTURE_COORDINATE = UV * vec2(textureSize(base_map, 0));
@@ -100,7 +109,7 @@ void fragment() {
 	NORMAL = normalize(mix(NORMAL, sky_up, 0.5 * smoothstep(0.35, -0.5, dot(NORMAL, sky_up))));
 	NORMAL_MAP = vec3(nt.rg, 0.5 + 0.5 * sqrt(max(0.0, 1.0 - dot(slope, slope))));
 	NORMAL_MAP_DEPTH = moss ? 0.35 : 0.6;
-	ALBEDO = base * mix(0.62, 1.0, smoothstep(0.1, 0.8, open)) * mix(1.0, 0.8, rain_wet);
+	ALBEDO = base * mix(0.55, 1.0, smoothstep(0.20, 0.85, open)) * mix(1.0, 0.8, rain_wet);
 	// Moss keeps its grey-green reading even when the canopy behind it is in shade.
 	float lit=dot(day_light,vec3(0.333));
 	float night=1.0-smoothstep(0.25,0.75,lit);
@@ -111,7 +120,7 @@ void fragment() {
 		float lum=dot(base, vec3(0.3, 0.59, 0.11));
 		vec3 grey=mix(vec3(lum), base, 0.40);
 		// (Most of its light is the blue of the sky: a straw tint keeps it grey-green.)
-		ALBEDO = min(grey * vec3(0.80, 0.735, 0.47) * mix(0.55, 1.0, open) * mix(0.72, 1.18, fract(COLOR.b * 23.7)) * mix(1.0, 0.84, rain_wet), vec3(0.21));
+		ALBEDO = min(grey * vec3(0.80, 0.735, 0.47) * mix(0.55, 1.0, smoothstep(0.25, 0.85, open)) * mix(0.72, 1.18, fract(COLOR.b * 23.7)) * mix(1.0, 0.84, rain_wet), vec3(0.21));
 		float nl=dot(ALBEDO, vec3(0.3, 0.59, 0.11));
 		ALBEDO = mix(vec3(nl), ALBEDO, mix(1.0, 0.40, night)) * mix(1.0, 0.70, night);
 	}
@@ -125,6 +134,6 @@ void fragment() {
 	BACKLIGHT = base * nt.b * through * mix(0.45, 1.0, open) * (moss ? vec3(0.30, 0.28, 0.16) : vec3(0.82, 0.90, 0.38)) * (moss ? mix(1.0, 0.45, night) : mix(1.0, 0.30, night));
 	ROUGHNESS = mix(mix(0.76, 0.46, waxy), 0.40, rain_wet);
 	SPECULAR = moss ? 0.0 : mix(0.08 + 0.26 * waxy, 0.30, rain_wet) * open;
-	AO = moss ? mix(0.42, 1.0, open) : mix(0.45, 1.0, smoothstep(0.25, 0.95, open));
+	AO = mix(0.55, 1.0, smoothstep(0.25, 0.85, open));
 	AO_LIGHT_AFFECT = moss ? 0.9 : 0.2;
 }
