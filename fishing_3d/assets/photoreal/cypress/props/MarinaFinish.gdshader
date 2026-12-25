@@ -87,6 +87,22 @@ void fragment() {
         base *= 1.+.06*(mnoise(vec2(along*.33+brow*9.7,brow*4.3))*2.-1.);
         base *= .80+.20*smoothstep(0.,1.25,wh);
         float below_seam=smoothstep(.930,.955,rwh)*(1.-smoothstep(.985,1.,rwh));
+        // Old paint lets go board by board: along the lower lip where rain
+        // hangs, most near the ground, showing greyed wood with a thin lifted
+        // edge. Each board has its own share, so it never reads as a stain.
+        float own_wear=mhash(vec2(brow*3.1,floor(along/2.4+mhash(vec2(brow,7.))*3.)));
+        float low=1.-smoothstep(.1,2.1,wh);
+        float lip=1.-smoothstep(.0,.55,rwh);
+        float flake=mfbm(vec2(along*2.6+brow*17.3,rwh*1.5+brow*5.1))*.62+mfbm(vec2(along*11.+brow*3.7,rwh*5.+brow))*.38;
+        float hold=.752-.115*low-.075*lip-.085*own_wear;
+        float soft=max(.012,fwidth(flake));
+        float peel=smoothstep(hold,hold+soft,flake);
+        float lifted=smoothstep(hold-.030-soft,hold-.004,flake)*(1.-peel);
+        vec3 grey_wood=mix(vec3(lum),bare,.45)*vec3(.98,.97,.94)*1.12;
+        base=mix(base*(1.-.10*lifted),grey_wood,peel*.90);
+        // Splashed soil and a little algae on the lowest two boards.
+        float splash=(1.-smoothstep(.02,.42,wh+.16*(mnoise(vec2(along*1.9,2.))-.5)));
+        base=mix(base,base*vec3(.62,.63,.50),splash*.75);
         base *= 1.-.20*below_seam;
     }
     ALBEDO = base*mix(vec3(1.),vec3(.68,.72,.60),max(wet,damp*.4));
