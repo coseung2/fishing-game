@@ -33,9 +33,12 @@ void fragment(){
     // Uneven chloride staining/moss; darker than the old washed-out shell.
     float wet=smoothstep(.49,.84,drip*.76+broad*.24)*vertical*(material_role==0?.72:.31);
     float salt=smoothstep(.62,.91,drip+broad*.10)*vertical*.27;
+    float night=1.-smoothstep(.20,.72,dot(day_light,vec3(.333333)));
     vec3 base=max(COLOR.rgb,vec3(.006))*(.88+.17*broad+(fine-.5)*.07*detail);
     vec3 stain=base*vec3(.58,.69,.57);
     ALBEDO=mix(mix(base,stain,wet),base*vec3(.82,.84,.75),salt);
+    // Night lamp bounce keeps the new pale concrete from reading cold blue.
+    ALBEDO*=mix(vec3(1.),vec3(1.22,.93,.68),night*.90);
     float metal=material_role==2?.30:(material_role==1?.055:0.);
     METALLIC=metal*(.77+.21*broad);
     ROUGHNESS=clamp((material_role==2?.60:.83)+(fine-.5)*.08*detail+(drip-.5)*.20,.43,.97);
@@ -46,9 +49,9 @@ void fragment(){
     vec3 grad=vec3(gx,gy,gz);
     NORMAL=normalize((VIEW_MATRIX*vec4(normalize(n-(grad-n*dot(n,grad))*.15*detail),0.)).xyz);
     if(material_role==3){
-        // Real backing geometry behind glazing; no emissive opaque window faces.
-        float night=1.-smoothstep(.20,.72,dot(day_light,vec3(.333333)));
-        EMISSION=vec3(.58,.48,.32)*(.045+night*.79);
+        // Real backing geometry behind glazing; warm and dim so it reads as
+        // a lit room behind glass instead of a flat white glowing plate.
+        EMISSION=vec3(.66,.35,.12)*(.035+night*.62);
         ROUGHNESS=.69;
     }
 }
