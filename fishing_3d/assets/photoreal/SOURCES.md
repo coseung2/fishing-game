@@ -366,3 +366,29 @@ Sources and provenance: [trees scan](cypress/trees/scan.json), [ground](../../to
 | cypress/trees/oak_near_color.webp | 192124 | fe30348cbf420c7e9ad678749678d86a99e9b1a3c9b3f0d97a858b69f53d26fd |
 | cypress/trees/oak_near_nt.webp | 338356 | a24440cd0fbb4e61d9bcd203548066e5f7fc7aed4ca68927bfa06e46aaaf089f |
 | cypress/trees/water_oak.glb | 4491556 | 85e2995c8d840b6813a6b9a527751953bb3424126ef4dff3a3c4b7a7f6115dce |
+
+## 연안 어선 (`boats/`)
+
+직접 제작(2026-12-25). Blender 5.2.1에서 `tools/blender/harbour_skiff.py`로 모델과 마모 맵(R 가려짐, G 닳은 모서리)을 만든다. 외부 모델·텍스처는 쓰지 않았다. 형태는 `docs/references/estuary_breakwater.md`의 E 사진을 참고했고 상표는 넣지 않았다. 작업 순서는 Blender Agent Skills(EL4CTEO, MIT, 04fbfe6f)의 hardsurface 문서를 참고했다(코드는 쓰지 않음).
+
+```
+blender --background --factory-startup --python tools/blender/harbour_skiff.py -- assets/photoreal/boats/harbour_skiff.glb wear.png
+# wear.png은 WebP(품질 92)로 바꿔 harbour_skiff_wear.webp로 둔다.
+```
+
+## 화강암 갯바위 (`boulders/`)
+
+Poly Haven `namaqualand_boulder_04`·`_06`(CC0, 원본은 위 표의 2K). `tools/blender/granite_boulders.py`로 UV를 유지한 채 5,200·4,200 삼각형으로 줄이고, `tools/blender/granite_maps.py`로 맵을 1K WebP로 줄였다. 화강암 색, 젖은 띠, 해조는 `HarbourGranite.gdshader`가 입힌다.
+
+## 낚시꾼의 짐 (`angler/`)
+
+직접 제작(2026-12-25). Blender 5.2.1에서 `tools/blender/angler_kit.py`로 아이스박스, 밑밥통, 낚싯대 가방, 천 의자, 보온병, 수건과 마모 맵을 만든다. 외부 모델·텍스처·상표 없음. 공용 도형과 마모 굽기는 `tools/blender/shapes.py`에 있고 `harbour_skiff.py`도 쓴다.
+
+```
+blender --background --factory-startup --python tools/blender/angler_kit.py -- assets/photoreal/angler/angler_kit.glb wear.png
+# wear.png은 WebP(품질 92)로 바꿔 angler_kit_wear.webp로 둔다.
+```
+
+## 테트라포드 (`boulders/harbour_tetrapod.glb`)
+
+직접 제작(2026-12-25). Blender 5.2.1에서 `tools/blender/tetrapod.py`로 2톤급 테트라포드 네 종을 가까운 것(6,400)과 먼 것(900 삼각형)으로 만든다. 가려짐과 깨진 자리는 꼭짓점 색에 있다. 외부 모델·텍스처 없음.

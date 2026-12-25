@@ -31,6 +31,7 @@ func run() -> void:
 			eye.position.y = -eye.position.y
 			eye.rotation.x = -eye.rotation.x
 		await process_frame
+		# The game's canvas is stretched: a ray is asked for in its units, not in pixels.
 		var at := asked.get_slice(':', 1).split(',')
 		var from := eye.global_position
 		var way := eye.project_ray_normal(Vector2(float(at[0]), float(at[1])) * root.get_visible_rect().size / Vector2(1920, 1080))

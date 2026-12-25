@@ -5,10 +5,18 @@ extends 'res://maps/MapBase.gd'
 ## moored fishing boats, and a sand beach with coastal pines runs off to the
 ## west. Swell, gulls, a boat working in and out, and surf on the beach.
 
+const Skiff=preload('res://maps/photoreal/harbour/HarbourSkiff.gd')
 const DECK:=2.0
 const ROOT_Z:=34.0
 const HEAD_Z:=-56.0
 const EAST_X:=40.0
+const RockKit:=preload('res://maps/RockKit.gd')
+const Harbour:=preload('res://maps/photoreal/Harbour.gd')
+const Fishery:=preload('res://maps/photoreal/harbour/HarbourFisheryArchitecture.gd')
+const ChannelLetters:=preload('res://maps/photoreal/harbour/HarbourChannelLetters.gd')
+const CoopEmblem:=preload('res://maps/photoreal/harbour/HarbourCoopEmblem.gd')
+const Timber:=preload('res://maps/photoreal/Timber.gd')
+const Mesher:=preload('res://assets/AquariumMeshes.gd')
 
 func _init():
 	super()
@@ -31,22 +39,31 @@ func height(x,z):
 	var river=absf(x-54.0)-5.5-1.5*sin(z*.05)
 	if d<0:
 		var depth=.35+minf(-d,40)*.16+noise.get_noise_2d(x*.3,z*.3)*.3
-		if x>3 and x<EAST_X-2 and z>-32: depth=minf(depth,3.4)
+		# Dredged to 3.4 m in the basin, falling away over the bar outside it.
+		if x>3 and x<EAST_X-2: depth=lerpf(depth,minf(depth,3.4),smoothstep(-52.0,-24.0,z))
 		return -depth
-	if river<0 and z<120:
+	if river<0:
 		return -(.25+minf(-river,4)*.3)
 	var bank=minf(d,river)
 	# The village terrace behind the quay, rising at its back into the hill.
 	var east:float
 	if x<EAST_X+6:
-		east=1.2+maxf(0,z-58)*.12+maxf(0,z-72)*.5
+		# Behind the quay street the lanes climb, so each row looks over the last.
+		east=1.2+maxf(0,z-54)*.43
 	else:
-		east=1.2+maxf(0,bank-3)*.22+maxf(0,z-72)*.5
+		east=1.2+maxf(0,bank-3)*.18+maxf(0,z-72)*.24*smoothstep(2.0,34.0,river)
 	# Beach, dunes, then the pine-covered hillside, eased into the terrace.
-	var west=minf(bank,6)*.11+maxf(0,bank-6)*.32+maxf(0,bank-22)*.6
+	var west=minf(bank,6)*.11+maxf(0,bank-6)*.25+maxf(0,bank-22)*.22
 	west+=smoothstep(4,14,bank)*noise.get_noise_2d(x*.9,z*.9)*.7
+	if scanned and x<-8.0:
+		# The swash has thrown up a berm with cusps along it; above it the dry
+		# sand lies trodden and blown.
+		var crest:float=4.3+.75*sin(x*.33)
+		var side:float=bank-crest
+		west+=smoothstep(-8.0,-14.0,x)*(.17*exp(-side*side*(1.4 if side<0.0 else .35))+.09*smoothstep(1.0,4.0,bank)*noise.get_noise_2d(x*5.0,z*5.0))
 	var h=lerpf(west,east,smoothstep(-22.0,-4.0,x))
-	h+=maxf(0,z-80)*(.7+.4*noise.get_noise_2d(x*.2,z*.2))
+	# The stream comes down a valley that opens toward the harbour.
+	h+=maxf(0,z-84)*(.17+.42*noise.get_noise_2d(x*.35,z*.35))*smoothstep(2.0,40.0,river)
 	return minf(h,55)
 func ground_color(x,z)->Color:
 	# Alpha 0 is sand and gravel, alpha 1 the grassy, wooded ground.
@@ -55,17 +72,28 @@ func ground_color(x,z)->Color:
 	var grass=Color('e4e8cf').lerp(Color('b8c29c'),smoothstep(20,44,d+maxf(0,z-80)))*(.94+.1*n)
 	if d<0:
 		var c=Color('c9bc9c').lerp(Color('8f8a76'),clampf(-d/14,0,1))
+		if scanned: c=c.lerp(Color('4d5450'),.62 if x>2.0 and x<EAST_X else .45*smoothstep(2.0,12.0,-d))
 		return Color(c.r,c.g,c.b,0)
 	var sand:Color
 	var to_grass:float
 	if x<-4:
 		sand=Color('ead9b4').lerp(Color('dccaa3'),.5+n*.5)
+		if scanned:
+			var region:=smoothstep(-115.,-103.,x)*(1.-smoothstep(-15.,-7.,x))
+			# Granite sand, paler and greyer than river sand, in broad drifts.
+			sand=Color('d9d2c2').lerp(Color('b9b2a3'),clampf(.5+1.1*noise.get_noise_2d(x*.55+40.,z*.9),0.,1.))
+			var wet_top:=2.50+1.3*noise.get_noise_2d(x*1.1,17.)+.5*noise.get_noise_2d(x*4.,31.)
+			var wet:=region*(1.-smoothstep(wet_top*.55,wet_top,d))
+			sand=sand.lerp(sand*Color(.52,.50,.47),wet)
 		to_grass=smoothstep(9,15,d)
 	else:
 		sand=Color('b4b0a6')*(.95+.06*n)
-		to_grass=smoothstep(72,80,z)
+		to_grass=smoothstep(56,66,z)*.9+.1*smoothstep(72,80,z)
 	var river=absf(x-54)-7.0
 	if river<4: to_grass=minf(to_grass,smoothstep(0,4,river))
+	if scanned:
+		grass=grass.lerp(Color('5f6b45'),.75).darkened(.12*n) # Needles, moss and shade under the wood.
+		if x>-10.0: grass=grass.lerp(Color('4a5233'),.8*smoothstep(70.0,84.0,z))
 	var c=sand.lerp(grass,to_grass)
 	return Color(c.r,c.g,c.b,to_grass)
 func spawn()->Dictionary:
@@ -90,6 +118,7 @@ func build():
 	_seed_construction(31337)
 	set_wind(Vector2(-.6,.8),.75)
 	terrain()
+	if scanned and _land!=null and _land.material_override is ShaderMaterial: _land.material_override.set_shader_parameter('sheen',.14)
 	breakwater()
 	tetrapods()
 	lighthouse(Vector3(0,DECK,HEAD_Z),Color('c8352d'))
@@ -102,16 +131,42 @@ func build():
 		'cloud_light':Vector3(.98,.98,.97),'cloud_dark':Vector3(.66,.72,.8),'cover':Vector2(.32,.7),
 		'ambient':Color('c9dbe8'),'ambient_energy':.86,
 		'fog':.0042,'fog_color':Color('a9c0d2'),'sun_scatter':.08,
-		'sun_angle':Vector3(-38,-118,0),'sun_color':Color('fff1dc'),'sun_energy':1.2,
-		'deep':Vector3(.02,.13,.22),'shallow':Vector3(.05,.27,.32),
+		'sun_angle':Vector3(-42,153,0) if scanned else Vector3(-38,-118,0),'sun_color':Color('fff1dc'),'sun_energy':1.2,
+		'deep':Vector3(.02,.13,.22),'shallow':Vector3(.055,.165,.165) if scanned else Vector3(.05,.27,.32),
 		'reflect_far':Vector3(.72,.84,.95),'reflect_near':Vector3(.62,.78,.88),
+		'shelter':Vector4(0.0,EAST_X,-34.0,ROOT_Z+4.0),'run_to':Vector2(.62,.78),
 		'swell':.13,'murk':.85,'water_size':900.0,
 		'tonemap':Environment.TONE_MAPPER_FILMIC,'exposure':1.1,'white':6.0,'bloom':.18,
 		'mirror_far':2000.0,
 	})
-	ridges(Vector3(0,0,0),330,PI*.55,PI*1.45,70,'5d7064',.6,140,3.0)
-	ridges(Vector3(0,0,0),250,PI*.62,PI*1.3,38,'4f6355',.5,120,9.0)
+	if scanned and water!=null and water.material_override is ShaderMaterial:
+		# Coastal water loses its blue as well as its red: pale sand and stone
+		# under a metre of it go olive and dim, never turquoise.
+		water.material_override.set_shader_parameter('absorb',Vector3(.62,.235,.25))
+		# The beach's own sand (Ground.gdshader, strand), along zs().
+		for soil:MeshInstance3D in find_children('*','MeshInstance3D',true,false):
+			var m:=soil.material_override as ShaderMaterial
+			if m!=null and m.shader!=null and m.shader.resource_path.ends_with('/Ground.gdshader'): m.set_shader_parameter('strand',Vector4(37.0,2.4,.06,-4.0))
+		# The swell breaks on the armour and laps the walls.
+		var froth:=Image.create_from_data(SURF_W,SURF_D,false,Image.FORMAT_R8,keep('surf',_surf_map))
+		water.material_override.set_shader_parameter('surf_map',ImageTexture.create_from_image(froth))
+		water.material_override.set_shader_parameter('surf_at',Vector4(SURF_X,SURF_Z,SURF_W*SURF_STEP,SURF_D*SURF_STEP))
+		water.material_override.set_shader_parameter('surf_far',SURF_FAR)
+	if scanned:
+		# The coast range: long wooded spurs, bluer the further back.
+		var island:=preload('res://maps/photoreal/Columns.gd')
+		for hill:Array in [[-250,250,190,64,71],[-120,330,210,82,72],[60,340,230,96,73],[230,280,200,70,74],[340,190,150,46,75],[-360,180,170,48,76],[-40,620,420,190,77],[330,560,380,160,78],[-420,480,360,150,79]]:
+			var ridge:MeshInstance3D=island.island(self,Vector3(hill[0],-8,hill[1]),hill[2],hill[3],hill[4],0.0)
+			# Wooded, not mown, and paler and bluer with every spur further back.
+			var off:=smoothstep(180.0,700.0,Vector2(hill[0],hill[1]).length())
+			var cloth:=ridge.material_override as StandardMaterial3D
+			if cloth==null: cloth=ridge.mesh.surface_get_material(0) as StandardMaterial3D
+			if cloth!=null: cloth.albedo_color=Color(2.05,1.95,2.95).lerp(Color(3.3,3.5,6.9),off)
+	else:
+		ridges(Vector3(0,0,0),330,PI*.55,PI*1.45,70,'5d7064',.6,140,3.0)
+		ridges(Vector3(0,0,0),250,PI*.62,PI*1.3,38,'4f6355',.5,120,9.0)
 	life()
+	_night_lights()
 	waterside_kit()
 	_lay_beach_grass()
 	Props.release()
@@ -213,6 +268,55 @@ func kit_clear(x:float,z:float,_margin:float)->bool:
 	if x>=DUNE_FROM and x<=DUNE_TO: return z>=SURF_TOP
 	return z>=BANK_FROM and z<=BANK_TO and absf(x-STREAM_X)<12.0
 
+## Photoreal tier: the breakwater cast in lengths over the old slabs, which keep
+## only their colliders; the sea wall with its step, the painted kerb and the
+## tyres on the harbour side, and a pipe rail on base plates.
+func _breakwater_scan()->void:
+	var body:=Harbour.cast_concrete(Color('5d5b56'))
+	var cap:=Harbour.cast_concrete(Color('6a6862'),.38)
+	var deck:=Harbour.cast_concrete(Color('625f59'),.34)
+	var far:=ROOT_Z+.6
+	var tool:=Mesher.surface()
+	Harbour.cast(tool,Vector3(0,-8.0,0),5.4,9.72,HEAD_Z-2.0,far,7.5,11,.05)
+	var wall:=Timber.put(self,tool,body)
+	wall.name="SolbaramCastSeawall"
+	if scanned:preload("res://maps/photoreal/harbour/HarbourConcreteWear.gd").encrust(self,[[wall.mesh,[wall.transform]]])
+	tool=Mesher.surface()
+	Harbour.cast(tool,Vector3(.42,DECK-.30,0),4.62,.312,HEAD_Z-2.0,far,3.75,12,.018,true,{},DECK)
+	deck.set_shader_parameter('traces',1.0)
+	for k in PITCHES.size(): deck.set_shader_parameter('pitch_%d'%k,Vector4(PITCHES[k].x,PITCHES[k].y,PITCHES[k].z,k*7.3))
+	Timber.put(self,tool,deck).name='SolbaramWalkDeck'
+	tool=Mesher.surface()
+	Harbour.cast(tool,Vector3(-2.25,DECK-.30,0),.92,1.52,HEAD_Z-2.0,far,7.5,13,.06)
+	Harbour.cast(tool,Vector3(-1.62,DECK-.02,0),.42,.40,HEAD_Z-2.0,far,7.5,14,.04)
+	cap.set_shader_parameter('forms',1.0)
+	Timber.put(self,tool,cap)
+	var rail:=Mesher.surface()
+	var z:=ROOT_Z-2.0
+	var k:=0
+	while z>HEAD_Z+4.0:
+		var lean:=.02*sin(z*3.1)
+		Timber.piece(rail,Transform3D(Basis(),Vector3(2.55,DECK+.022,z)),Vector3(.16,.018,.16),.004)
+		Timber.pole(rail,PackedVector3Array([Vector3(2.55,DECK,z),Vector3(2.55+lean,DECK+1.02,z)]),.030,.030,k,10,.0)
+		z-=2.5
+		k+=1
+	for y in [.55,1.02]:
+		var path:=PackedVector3Array()
+		var at:=ROOT_Z-2.0
+		while at>HEAD_Z+4.0:
+			path.append(Vector3(2.55+.02*sin(at*3.1)*(y/1.02),DECK+y,at))
+			at-=1.25
+		Timber.pole(rail,path,.024,.024,3,10,.0)
+	var rail_material:=Harbour.rail_wear(self,DECK,ROOT_Z-2.0)
+	Timber.put(self,rail,rail_material).name='HarbourMainRail'
+	preload('res://maps/photoreal/harbour/HarbourRailWeld.gd').add(self,rail_material,DECK,ROOT_Z-2.0,HEAD_Z+4.0)
+	var hang:=[]
+	var tz:=ROOT_Z-5.0
+	while tz>HEAD_Z+6.0:
+		hang.append(Transform3D(Basis(Vector3.UP,PI*.5),Vector3(2.72,DECK,tz)))
+		tz-=4.6+1.4*sin(tz)
+	Harbour.tyres(self,hang,paint('6f6a58',.95))
+
 func breakwater():
 	var concrete=surface('concrete_wall_004',.35,Color('d5d2ca'))
 	var deck=surface('concrete_floor_worn_001',.3,Color('cfcac0'))
@@ -220,15 +324,14 @@ func breakwater():
 	var length=ROOT_Z-HEAD_Z+2
 	var mid=(ROOT_Z+HEAD_Z)*.5-1
 	# The body down to the seabed, the walkable deck and the sea-side parapet.
-	slab(Transform3D(Basis(),Vector3(0,(DECK-6)*.5,mid)),Vector3(5.4,DECK+6,length),concrete,false)
-	slab(Transform3D(Basis(),Vector3(.4,DECK-.1,mid)),Vector3(4.6,.2,length),deck)
 	if scanned:
-		# The body and deck boxes share their top face at DECK, so the scanned
-		# deck only shows without depth fighting under a hair-thin cover.
-		var top=BoxMesh.new()
-		top.size=Vector3(4.6,.022,length)
-		draw_mesh(self,top,Vector3(.4,DECK+.011,mid),deck)
-	slab(Transform3D(Basis(),Vector3(-2.25,DECK+.55,mid)),Vector3(.9,1.3,length),concrete)
+		_breakwater_scan()
+		solid(Vector3(.4,DECK-.1,mid),Vector3(4.6,.2,length))
+		solid(Vector3(-2.25,DECK+.55,mid),Vector3(.9,1.3,length))
+	else:
+		slab(Transform3D(Basis(),Vector3(0,(DECK-6)*.5,mid)),Vector3(5.4,DECK+6,length),concrete,false)
+		slab(Transform3D(Basis(),Vector3(.4,DECK-.1,mid)),Vector3(4.6,.2,length),deck)
+		slab(Transform3D(Basis(),Vector3(-2.25,DECK+.55,mid)),Vector3(.9,1.3,length),concrete)
 	# Fit the walkable top from the quay to the end of the deck. The
 	# old 0.6 m seam let a capsule fall under the deck on its way up.
 	var deck_top:=Vector3(.4,DECK,ROOT_Z)
@@ -249,25 +352,43 @@ func breakwater():
 	while z>HEAD_Z+4:
 		rails.append(Transform3D(Basis(),Vector3(2.55,DECK+.5,z)))
 		z-=2.5
-	batch(post,rails,paint('e3c329',.5,.2))
+	if not scanned: batch(post,rails,paint('e3c329',.5,.2))
 	var bar=BoxMesh.new()
 	bar.size=Vector3(.05,.05,ROOT_Z-HEAD_Z-6)
 	for y in [.55,1.0]:
-		draw_mesh(self,bar,Vector3(2.55,DECK+y,(ROOT_Z+HEAD_Z)*.5+.5),paint('e3c329',.5,.2))
+		if not scanned: draw_mesh(self,bar,Vector3(2.55,DECK+y,(ROOT_Z+HEAD_Z)*.5+.5),paint('e3c329',.5,.2))
 	solid(Vector3(2.65,DECK+.6,(ROOT_Z+HEAD_Z)*.5+.5),Vector3(.12,1.2,ROOT_Z-HEAD_Z-6))
 	for zz in [-6.0,-30.0]:
 		var bollard=lathe([Vector2(.22,0),Vector2(.2,.45),Vector2(.28,.52),Vector2(.28,.6),Vector2(0,.62)],14,paint('2d2f31',.5,.4))
 		draw_mesh(self,bollard,Vector3(1.6,DECK,zz),null)
 		solid(Vector3(1.6,DECK+.3,zz),Vector3(.5,.6,.5))
 	# Anglers' things left along the deck.
-	prop('ice_box',Vector3(1.7,DECK,-14.2),.3)
-	prop('fold_chair',Vector3(1.4,DECK,-18.0),-1.2)
-	prop('rod_pod',Vector3(2.1,DECK,-17.0),-1.57)
-	prop('bucket',Vector3(.4,DECK,-15.3))
+	if scanned and Angler.ready(): _pitches()
+	else:
+		prop('ice_box',Vector3(1.7,DECK,-14.2),.3)
+		prop('fold_chair',Vector3(1.4,DECK,-18.0),-1.2)
+		if not scanned: prop('rod_pod',Vector3(2.1,DECK,-17.0),-1.57)
+		prop('bucket',Vector3(.4,DECK,-15.3))
 	scenery('rubber_boots',Vector3(-.6,DECK,-13.4),.36,.6)
 	scenery('plastic_crate_01',Vector3(-1.1,DECK,-24),.6,.2)
 	scenery('lifebuoy',Vector3(-1.75,DECK+1.1,-9.0),.75,PI/2)
 	prop('sign_warning',Vector3(1.9,DECK,ROOT_Z-3),PI)
+
+const Angler:=preload('res://maps/photoreal/harbour/HarbourAngler.gd')
+## Where people have been throwing groundbait from: x, z, and how far it lies.
+const PITCHES:=[Vector3(1.95,-18.6,1.1),Vector3(2.0,-43.6,1.2),Vector3(1.9,3.4,.9),Vector3(-1.0,-31.5,.8)]
+## Two anglers' pitches along the rail: one sat at, one with its things set down.
+func _pitches()->void:
+	Angler.put(self,'stool',Vector3(1.42,DECK,-18.0),-1.35,1.0)
+	Angler.put(self,'ice_box',Vector3(1.55,DECK,-19.15),1.32,2.0)
+	Angler.put(self,'bait_box',Vector3(2.10,DECK,-18.55),.35,3.0)
+	Angler.put(self,'rod_case',Vector3(-.95,DECK,-19.3),.07,4.0)
+	Angler.put(self,'flask',Vector3(1.78,DECK,-17.72),.4,5.0)
+	Angler.put(self,'bait_box',Vector3(2.05,DECK,-43.4),-.25,7.0,{'eva':'31343a','scoop':'c0b9a4'})
+	Angler.put(self,'ice_box',Vector3(1.50,DECK,-44.3),1.75,8.0,{'lid':'8f9390','shell':'54666f'})
+	Angler.put(self,'rod_case',Vector3(1.72,DECK,-41.9),.16,9.0,{'cloth':'23291f'})
+	Angler.put(self,'towel_bunched',Vector3(2.55+.02*sin(-42.6*3.1),DECK+1.02,-42.6),PI,10.0,{'towel':'6d8288'})
+	for box:Vector3 in [Vector3(1.55,.17,-19.15),Vector3(1.50,.17,-44.3)]: solid(Vector3(box.x,DECK+box.y,box.z),Vector3(.36,.34,.50))
 
 ## Four-legged concrete armour units stacked along the sea side.
 func tetrapod_mesh()->ArrayMesh:
@@ -292,6 +413,25 @@ func tetrapod_mesh()->ArrayMesh:
 	st.generate_normals()
 	return st.commit()
 func tetrapods():
+	if scanned:
+		# Crest, face, waterline and two courses under the swell.
+		var rows:=[[.35,1.05],[2.7,.10],[5.0,-1.35],[7.1,-3.0]]
+		var poses:=Harbour.armour(-ROOT_Z+7.0,-HEAD_Z+3.0,func(a:float)->Array: return [Vector3(-3.6,0,-a),Vector3(-1,0,0)],rows,1.62,41)
+		poses.append_array(Harbour.armour(0.0,13.5,func(a:float)->Array:
+			var t:=a/13.5*PI*1.12-PI*.62
+			var out:=Vector3(sin(t),0,-cos(t))
+			return [Vector3(0,0,HEAD_Z-1.6)+out*Vector3(3.4,0,2.6),out],rows,1.62,42))
+		# None stands so tall that one worn end shows over the parapet like a bun.
+		for i in poses.size():
+			var tip:=-INF
+			for way:Vector3 in preload('res://maps/photoreal/harbour/HarbourTetra.gd').DIRECTIONS: tip=maxf(tip,(poses[i]*way).y+.30*poses[i].basis.get_scale().x)
+			if tip>DECK+.82: poses[i].origin.y-=tip-DECK-.82
+		_note_armour(poses)
+		var shapes:=[[],[],[]]
+		for i in poses.size(): shapes[i%3].append(poses[i])
+		for k in 3:
+			preload('res://maps/photoreal/harbour/HarbourTetra.gd').batch_variants(self,shapes[k],Color(['77756d','686962','858179'][k]),60+k,'HarbourTetraWest_'+str(k))
+		return
 	var poses=[]
 	var z=ROOT_Z-1
 	while z>HEAD_Z-6:
@@ -307,7 +447,52 @@ func tetrapods():
 		poses.append(Transform3D(Basis.from_euler(Vector3(_build_randf()*TAU,_build_randf()*TAU,_build_randf()*TAU)),Vector3(sin(a)*r,_build_randf_range(-.6,1.2),HEAD_Z-2-cos(a)*r*.7)))
 	batch(tetrapod_mesh(),poses,surface('concrete_wall_004',.45,Color('c7c3b9')))
 
+## Where the armour's legs cut the water: x, z and how thick.
+var _awash:Array[Vector3]=[]
+func _note_armour(units:Array)->void:
+	for unit:Transform3D in units:
+		for way:Vector3 in preload('res://maps/photoreal/harbour/HarbourTetra.gd').DIRECTIONS:
+			for t:float in [0.0,.25,.5,.75,1.0]:
+				var p:=unit*(way*t)
+				if p.y>-.12 and p.y<.42: _awash.append(Vector3(p.x,p.z,lerpf(.62,.42,t)*(1.0-absf(p.y)*.9)))
+
+const SURF_STEP:=.25
+const SURF_X:=-16.0
+const SURF_Z:=-74.0
+const SURF_W:=272
+const SURF_D:=440
+const SURF_FAR:=6.0
+## How far each quarter metre of the sea is from what breaks it, up to
+## SURF_FAR (WaterReal.gdshader, surf_map). The basin behind the breakwaters is
+## quiet: its walls count as further off than they are.
+func _surf_map()->PackedByteArray:
+	var far:=PackedFloat32Array()
+	far.resize(SURF_W*SURF_D);far.fill(SURF_FAR)
+	var span:=ceili(4.0/SURF_STEP)
+	for r:Vector3 in _awash:
+		var ci:=roundi((r.x-SURF_X)/SURF_STEP);var cj:=roundi((r.y-SURF_Z)/SURF_STEP)
+		for j in range(maxi(0,cj-span),mini(SURF_D,cj+span+1)):
+			for i in range(maxi(0,ci-span),mini(SURF_W,ci+span+1)):
+				var d:=Vector2(SURF_X+(i+.5)*SURF_STEP-r.x,SURF_Z+(j+.5)*SURF_STEP-r.y).length()-r.z
+				if d<far[j*SURF_W+i]: far[j*SURF_W+i]=maxf(d,0.0)
+	var out:=PackedByteArray();out.resize(far.size())
+	for j in SURF_D:
+		for i in SURF_W:
+			var x:=SURF_X+(i+.5)*SURF_STEP;var z:=SURF_Z+(j+.5)*SURF_STEP
+			var d:float=far[j*SURF_W+i]
+			for wall:Rect2 in [Rect2(-2.7,HEAD_Z-2.0,5.4,ROOT_Z-HEAD_Z+2.6),Rect2(EAST_X-2.2,-30.0,4.4,ROOT_Z+30.4)]:
+				var off:=Vector2(maxf(maxf(wall.position.x-x,x-wall.end.x),0.0),maxf(maxf(wall.position.y-z,z-wall.end.y),0.0)).length()
+				d=minf(d,off+.35)
+			if x>2.4 and x<EAST_X-1.9: d+=2.1*smoothstep(-38.0,-26.0,z)
+			out[j*SURF_W+i]=clampi(roundi(d/SURF_FAR*255.0),0,255)
+	return out
+
 func lighthouse(at:Vector3,body:Color):
+	if scanned:
+		solid(at+Vector3(0,.6,0),Vector3(3.6,1.2,3.6))
+		solid(at+Vector3(0,5,0),Vector3(2.2,8,2.2))
+		_beacons.append(Harbour.light(self,at,8.4,preload('res://maps/photoreal/harbour/HarbourLightPaint.gd').material(at,Color('8e1509') if body.r>body.g*2.0 else Color('b9b7b1')),preload('res://maps/photoreal/harbour/HarbourLightPaint.gd').material(at,Color('b9b7b1')),Harbour.sea_concrete(Color('6a6862'),.4),paint('6d7378',.5,.6),glow('ffb39a' if body.r>body.g*2.0 else 'b6ffd2',2.6)))
+		return
 	var paint_body=paint(body.to_html(false),.55)
 	var white=paint('f2efe8',.5)
 	var plinth=CylinderMesh.new()
@@ -355,13 +540,140 @@ func lighthouse(at:Vector3,body:Color):
 var _beacons=[]
 func _process(dt):
 	super(dt)
-	# The harbour light flashes every four seconds, as Korean port lights do.
-	var on=fmod(_clock,4.0)<.6
-	for b in _beacons: b.visible=on
+	# The harbour lights turn four seconds about, dark for little over one, the
+	# lamp taking a breath to come up and to die. The red answers the green, so
+	# the harbour mouth always shows one of them.
+	for k in _beacons.size():
+		var beat:=fmod(_clock+2.0*k,4.0)
+		var lit:=smoothstep(0.0,.22,beat)*(1.0-smoothstep(2.55,2.85,beat))
+		_beacons[k].visible=lit>.05
+		if k>=_beacon_lamps.size(): continue
+		var on:=_lamps>0.0 and lit>.02
+		var lamp:=_beacon_lamps[k]
+		lamp.visible=on
+		lamp.light_energy=_lamps*lit*float(lamp.get_meta('full'))
+		_halos[k].visible=on
+		(_halos[k].material_override as ShaderMaterial).set_shader_parameter('power',_lamps*lit)
+	if _fleet!=null and _lamps>0.0: _fleet.position.y=.35*sin(_clock*.7)
+
+# --- After dark ---------------------------------------------------------------
+var _lamps:=0.0
+var _lights:Array[OmniLight3D]=[]
+var _beacon_lamps:Array[OmniLight3D]=[]
+var _halos:Array[MeshInstance3D]=[]
+var _bulbs:StandardMaterial3D
+var _fleet:Node3D
+
+func hear(period:String,weather_id:String,rod_tip:=Vector3.INF)->void:
+	super.hear(period,weather_id,rod_tip)
+	var lit:float={'night':1.0,'dusk':.55,'dawn':.35}.get(period,0.0)
+	if not is_equal_approx(lit,_lamps): _show_lamps(lit)
+
+func _show_lamps(lit:float)->void:
+	_lamps=lit
+	for lamp in _lights:
+		lamp.visible=lit>0.0
+		lamp.light_energy=lit*float(lamp.get_meta('full'))
+	if _bulbs!=null: _bulbs.emission_energy_multiplier=9.0*lit
+	if _fleet!=null: _fleet.visible=lit>0.0
+
+## A lamp that is dark till the evening, and the bulb it shines from.
+func _lamp(at:Vector3,colour:Color,full:float,reach:float,bulb:=0.0)->OmniLight3D:
+	var o:=OmniLight3D.new()
+	o.position=at;o.light_color=colour;o.omni_range=reach;o.omni_attenuation=1.25
+	o.light_size=.25;o.visible=false;o.set_meta('full',full)
+	add_child(o)
+	if bulb>0.0:
+		if _bulbs==null:
+			_bulbs=StandardMaterial3D.new()
+			_bulbs.albedo_color=Color(.20,.19,.165);_bulbs.roughness=.30
+			_bulbs.emission_enabled=true;_bulbs.emission=Color('ffc888');_bulbs.emission_energy_multiplier=0.0
+		var orb:=SphereMesh.new()
+		orb.radius=bulb;orb.height=bulb*2.0;orb.radial_segments=16;orb.rings=8
+		draw_mesh(self,orb,at,_bulbs).cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	return o
+
+## The port's lights: the red and the green on the breakwater heads, sodium
+## lamps along the quay, tubes under the auction hall, a lamp left on aboard,
+## and out on the horizon the squid boats, lit like a street.
+func _night_lights()->void:
+	if not scanned: return
+	for x:float in [3.0,15.0,30.0]: _lights.append(_lamp(Vector3(x,1.2+4.62,ROOT_Z+7.6),Color('ffb765'),5.5,19.0,.11))
+	for x:float in [11.0,17.4,23.8]: _lights.append(_lamp(Vector3(x,4.35,ROOT_Z+7.2),Color('dcebe4'),2.2,9.5))
+	for at:Vector3 in [Vector3(10.6,3.0,ROOT_Z-2.05),Vector3(21.4,2.6,ROOT_Z-5.35)]: _lights.append(_lamp(at,Color('ffd9a0'),1.6,8.0,.05))
+	for at:Vector3 in [Vector3(2.0,4.4,46.6),Vector3(38.5,4.2,46.4)]: _lights.append(_lamp(at,Color('ffcf96'),2.4,11.0,.07))
+	# Low lamps let into the parapet, to walk home by.
+	var fitting:=Mesher.surface()
+	for z:float in [24.0,8.0,-8.0,-24.0,-40.0]:
+		var foot:=Vector3(-1.79,DECK+.86,z)
+		Timber.piece(fitting,Transform3D(Basis(),foot+Vector3(.03,.055,0)),Vector3(.13,.025,.30),.008)
+		Timber.piece(fitting,Transform3D(Basis(),foot+Vector3(-.005,0,0)),Vector3(.03,.15,.27),.008)
+		_lights.append(_lamp(foot+Vector3(.045,-.005,0),Color('ffc27a'),1.5,8.5,.038))
+	Timber.put(self,fitting,paint('6d7378',.5,.6)).name='ParapetLamps'
+	for light:Array in [[Vector3(0,DECK+10.62,HEAD_Z),Color('ff3a26')],[Vector3(EAST_X-.3,DECK+10.62,-31),Color('38ff9a')]]:
+		var o:=_lamp(light[0]+Vector3(0,.0,0),light[1],9.0,46.0)
+		_beacon_lamps.append(o)
+		var glare:=QuadMesh.new();glare.size=Vector2(7.5,7.5)
+		var m:=ShaderMaterial.new()
+		m.shader=preload('res://maps/photoreal/harbour/HarbourLampHalo.gdshader')
+		m.set_shader_parameter('colour',light[1])
+		var halo:MeshInstance3D=draw_mesh(self,glare,light[0],m)
+		halo.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF;halo.visible=false
+		_halos.append(halo)
+	_fleet=Node3D.new();_fleet.name='SquidFleet';_fleet.visible=false
+	add_child(_fleet)
+	var string:=MultiMesh.new()
+	string.transform_format=MultiMesh.TRANSFORM_3D
+	var globe:=SphereMesh.new();globe.radius=.62;globe.height=1.24;globe.radial_segments=8;globe.rings=4
+	string.mesh=globe
+	var rng:=RandomNumberGenerator.new();rng.seed=5521
+	var poses:Array[Transform3D]=[]
+	for boat in 11:
+		var ground:float=[-.86,-.80,-.71,-.30,-.24,.02,.33,.37,.44,.78,1.02][boat]
+		var way:=ground+rng.randf_range(-.025,.025)
+		var off:=lerpf(215.0,395.0,pow(rng.randf(),.55))
+		var hull:=Vector3(sin(way)*off,0,-cos(way)*off)
+		var turn:=Basis(Vector3.UP,-way+rng.randf_range(-.7,.7))
+		var lamps:=rng.randi_range(4,10)
+		var apart:=rng.randf_range(.85,1.55)
+		var up:=rng.randf_range(3.6,5.2)
+		for k in lamps:
+			if rng.randf()<.10: continue # a bulb out
+			var t:=k-(lamps-1)*.5
+			poses.append(Transform3D(Basis().scaled(Vector3.ONE*rng.randf_range(.34,.72)),hull+turn*Vector3(t*apart,up-.03*t*t+rng.randf_range(-.08,.08),0)))
+		poses.append(Transform3D(Basis().scaled(Vector3.ONE*.30),hull+turn*Vector3(-lamps*.5*apart,up+2.2,0)))
+	string.instance_count=poses.size()
+	for k in poses.size(): string.set_instance_transform(k,poses[k])
+	var glare:=StandardMaterial3D.new()
+	glare.shading_mode=BaseMaterial3D.SHADING_MODE_UNSHADED
+	glare.albedo_color=Color(1.0,.93,.80)*5.0
+	glare.disable_fog=true
+	var row:=MultiMeshInstance3D.new()
+	row.multimesh=string;row.material_override=glare;row.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	_fleet.add_child(row)
+	_show_lamps(_lamps)
 
 func east_breakwater():
 	var concrete=surface('concrete_wall_004',.35,Color('d5d2ca'))
 	var length=ROOT_Z+30.0
+	if scanned:
+		var tool:=Mesher.surface()
+		Harbour.cast(tool,Vector3(EAST_X,-8.0,0),4.4,9.96,-30.0,ROOT_Z+.4,7.5,21,.05)
+		Harbour.cast(tool,Vector3(EAST_X+1.75,DECK-.05,0),.8,1.15,-28.5,ROOT_Z+.4,7.5,22,.05)
+		var east_wall_material:=Harbour.cast_concrete(Color('625f59'),.38)
+		east_wall_material.set_shader_parameter('inner_wall_fill',1.0)
+		var east_wall:=Timber.put(self,tool,east_wall_material)
+		east_wall.name='SolbaramCastEastWall'
+		solid(Vector3(EAST_X,(DECK-6)*.5,(ROOT_Z-30)*.5),Vector3(4.4,DECK+6,length))
+		lighthouse(Vector3(EAST_X-.3,DECK,-31),Color('f2efe8'))
+		var units:=Harbour.armour(-ROOT_Z+2.0,34.0,func(a:float)->Array: return [Vector3(EAST_X+3.4,0,-a),Vector3(1,0,0)],[[.3,1.0],[2.2,.3],[4.1,-1.1],[5.8,-2.6]],1.5,43)
+		units.append_array(Harbour.armour(0.0,10.0,func(a:float)->Array:
+			var t:=a/10.0*PI*1.1-PI*.5
+			var out:=Vector3(sin(t),0,-cos(t))
+			return [Vector3(EAST_X,0,-32.0)+out*Vector3(3.0,0,2.4),out],[[.3,.9],[2.2,-.3],[4.0,-1.8]],1.5,44))
+		_note_armour(units)
+		preload('res://maps/photoreal/harbour/HarbourTetra.gd').batch_variants(self,units,Color('777670'),63,'HarbourTetraEast')
+		return
 	slab(Transform3D(Basis(),Vector3(EAST_X,(DECK-6)*.5,(ROOT_Z-30)*.5)),Vector3(4.4,DECK+6,length),concrete)
 	lighthouse(Vector3(EAST_X,DECK,-31),Color('f2efe8'))
 	var poses=[]
@@ -375,27 +687,44 @@ func east_breakwater():
 func quay():
 	var concrete=surface('concrete_wall_004',.35,Color('cbc7bd'))
 	var floor_mat=surface('concrete_floor_worn_001',.3,Color('c6c1b5'))
-	if scanned: floor_mat=surface('concrete_floor_worn_001',.3,Color('f2eee6'))
+	if scanned: floor_mat=Harbour.sea_concrete(Color('6d6a63'),.36)
 	# Quay wall and apron in front of the village.
-	slab(Transform3D(Basis(),Vector3(EAST_X*.5,-1.6,ROOT_Z+.6)),Vector3(EAST_X+4,5.6,1.2),concrete,false)
-	slab(Transform3D(Basis(),Vector3(EAST_X*.5,1.24,ROOT_Z+4)),Vector3(EAST_X+4,.12,8),floor_mat,false)
+	if scanned: _quay_scan()
+	else: slab(Transform3D(Basis(),Vector3(EAST_X*.5,-1.6,ROOT_Z+.6)),Vector3(EAST_X+4,5.6,1.2),concrete,false)
+	var apron:MeshInstance3D=slab(Transform3D(Basis(),Vector3(EAST_X*.5,1.24,ROOT_Z+4)),Vector3(EAST_X+4,.12,8),floor_mat,false)
 	# Moored boats along the quay, each riding the swell on its own.
 	var trims=['2f5f9e','b23a2e','2f8a6e','2f5f9e','c78a1b']
 	for i in 5:
-		var b=boat('fishing',trims[i])
+		# Most of a small harbour's fleet is open outboard boats; one is decked.
+		var b=(Skiff.build(self,i) if i!=4 and Skiff.ready() else Harbour.boat(self,trims[i],70+i)) if scanned else boat('fishing',trims[i])
 		b.position=Vector3(8+i*6.6,0,ROOT_Z-3.4)
+		# Real lengths: three along the wall, two rafted outside them.
+		if scanned: b.position=Vector3([9.2,20.6,31.8,10.4,22.0][i],0,ROOT_Z-(2.05 if i<3 else 5.35))
 		b.rotation.y=PI*.5+(i%2)*PI
 		float_on_water(b,1.0)
 	# A small boat that works out of the harbour and back.
-	var worker=boat('fishing','2f5f9e')
+	var worker=Harbour.boat(self,'2f5f9e',79) if scanned else boat('fishing','2f5f9e')
 	sail(worker,[Vector3(24,0,8),Vector3(22,0,-22),Vector3(16,0,-48),Vector3(-8,0,-78),Vector3(-48,0,-82),Vector3(-62,0,-58),Vector3(-34,0,-66),Vector3(8,0,-64),Vector3(26,0,-40),Vector3(30,0,-12)],3.4,.2)
 	emitter('res://maps/audio/engine.ogg',Vector3(0,1,1.5),5,-2.0,120,worker)
 	# Things on the quay: crates, nets, bollards, a fish-market shed and lamps.
 	for x in [6.0,13.0,20.0,27.0,34.0]:
-		var bollard=lathe([Vector2(.2,0),Vector2(.18,.4),Vector2(.26,.47),Vector2(.26,.55),Vector2(0,.57)],14,paint('2d2f31',.5,.4))
+		var bollard=lathe([Vector2(.34,-.02),Vector2(.34,.11),Vector2(.2,.15),Vector2(.18,.4),Vector2(.26,.47),Vector2(.26,.55),Vector2(0,.57)],14,paint('2d2f31',.5,.4))
 		draw_mesh(self,bollard,Vector3(x,1.2,ROOT_Z+.9),null)
-	for i in 9:
+	for i in (0 if scanned else 9):
 		scenery(['plastic_crate_01','wooden_crate_01','old_tyre','metal_jerrycan'][i%4],Vector3(5+i*3.7,1.2,ROOT_Z+2.4+_build_randf()*1.5),_build_randf_range(.5,.9),_build_randf()*TAU,90)
+	if scanned:
+		_hall()
+		for x in [3.0,15.0,30.0]: scenery('street_lamp_01',Vector3(x,1.2,ROOT_Z+7.6),5.2,PI,140)
+		for i in 4: Harbour.quay_things(self,Vector3([7.0,12.4,24.6,32.8][i],1.30,ROOT_Z+2.6+.5*(i%2)),610+i)
+		Harbour.dock_cart(self,Vector3(19.8,1.30,38.05))
+		preload('res://maps/photoreal/harbour/HarbourDockGear.gd').post_coil(self,Vector3(17.4,1.28,38.5))
+		apron.name='SolbaramQuayApron'
+		apron.material_override=preload('res://maps/photoreal/harbour/HarbourQuayMarks.gd').material(Vector2(20.34,38.15))
+		preload('res://maps/photoreal/harbour/HarbourQuayCivil.gd').add(apron)
+		var lines:=Mesher.surface()
+		for tie:Array in [[5.2,6.0],[13.0,13.0],[16.6,13.1],[24.4,27.0],[27.8,27.1],[35.6,34.0]]: Harbour.rope(lines,Vector3(tie[0],1.05,ROOT_Z-1.7),Vector3(tie[1],1.66,ROOT_Z+.9),.14,.016)
+		Timber.put(self,lines,paint('8d8258',.95),Transform3D.IDENTITY,90.0)
+		return
 	var shed_roof=surface('corrugated_iron_02',.5,Color('4c79a8'))
 	if scanned: shed_roof=surface('corrugated_iron_02',.5,Color('84b0e0'))
 	var steel=paint('6d7378',.5,.6)
@@ -408,7 +737,266 @@ func quay():
 		scenery('street_lamp_01',Vector3(x,1.2,ROOT_Z+7.6),5.2,PI,140)
 	scenery('modular_electricity_poles',Vector3(36,1.2,ROOT_Z+10),8.5,0,160)
 
+## The quay's edge: cast wall, painted kerb, tyres, and the drip-stained face.
+func _quay_scan()->void:
+	var wall:=Mesher.surface()
+	# Cast along x: built along z and turned.
+	Harbour.cast(wall,Vector3(0,-6.0,0),1.3,7.2,-2.4,EAST_X+2.4,6.0,31,.05)
+	Timber.put(self,wall,Harbour.cast_concrete(Color('5c5a55')),Transform3D(Basis(Vector3.UP,PI*.5),Vector3(0,0,ROOT_Z+.62)))
+	Harbour.kerbs(self,Vector3(3.4,1.27,ROOT_Z+.22),Vector3(1,0,0),EAST_X-6.0,32,paint('e3c329',.5,.2),paint('2d2f31',.5,.4))
+	var hang:=[]
+	for i in 15: hang.append(Transform3D(Basis(Vector3.UP,PI),Vector3(4.2+i*2.35+.3*sin(i*2.0),1.24,ROOT_Z-.03)))
+	Harbour.tyres(self,hang,paint('6f6a58',.95))
+
+## The auction hall: an open ground floor on round columns, the office storey
+## over it, and the blue roof of the sorting floor beside it.
+func _hall()->void:
+	var tools:=_house_tools()
+	var y:=1.28
+	var z:=ROOT_Z+7.4
+	for x in [9.0,13.2,17.4,21.6,25.8]:
+		for dz in [-2.9,2.9]:
+			var post:=lathe([Vector2(.24,0),Vector2(.24,3.4),Vector2(.30,3.5)],16,null)
+			draw_mesh(self,post,Vector3(x,y,z+dz),Harbour.sea_concrete(Color('76736c'),.5))
+			solid(Vector3(x,y+1.7,z+dz),Vector3(.5,3.4,.5))
+	var office_xf:=Transform3D(Basis(Vector3.UP,PI),Vector3(17.4,y+3.5,z))
+	var shell_tools:=Fishery.tools()
+	var office_rng:=RandomNumberGenerator.new();office_rng.seed=5
+	var office_storey:=office_rng.randf_range(2.75,3.05)
+	var office_openings:=Fishery.shell(shell_tools,office_xf,Vector2(18.4,7.2),1,office_storey,0)
+	var office_sign:=Vector3(0,office_storey-.425,3.735)
+	var office_sign_size:=Vector2(9.2,.82)
+	Fishery.sign_board(shell_tools,office_xf,office_sign,office_sign_size)
+	_channel_sign('솔바람항 위판장',office_xf,office_sign,office_sign_size,Color('06122e'))
+	_coop_mark(office_xf*Transform3D(Basis(),office_sign+Vector3(-2.70,0,.033)),.33)
+	var piloti:=Fishery.workfloor(shell_tools,Transform3D(Basis(),Vector3(17.4,1.30,z)))
+	_fishery_put(shell_tools,'AuctionHall')
+	set_meta('fishery_hall_openings',office_openings)
+	set_meta('fishery_piloti',piloti)
+	for k in 6: Timber.piece(tools.steel,Transform3D(Basis(),Vector3(28.4+k*1.0,y+1.7,z-2.6+5.2*(k%2))),Vector3(.09,3.4,.09),.01)
+	Timber.piece(tools.roof,Transform3D(Basis(Vector3.RIGHT,.07),Vector3(31.0,y+3.5,z)),Vector3(6.6,.06,7.4),.01)
+	for k in 21: Timber.piece(tools.roof,Transform3D(Basis(Vector3.RIGHT,.07),Vector3(27.8+k*.32,y+3.55,z)),Vector3(.05,.04,7.4),.012)
+	_house_put(tools,Harbour.wall(Color('86898a')),surface('corrugated_iron_02',.6,Color('7fa9d8')))
+
+func _sign(text:String,at:Vector3,high:float,ink:Color,yaw:=PI)->void:
+	var l:=Label3D.new()
+	l.text=text
+	var bold:=FontVariation.new()
+	bold.base_font=preload('res://Gowun.ttf')
+	bold.variation_embolden=.8
+	l.font=bold
+	l.font_size=96
+	l.pixel_size=high/96.0
+	l.modulate=ink
+	l.outline_size=0
+	l.shaded=true
+	l.double_sided=false
+	l.rotation.y=yaw
+	l.position=at
+	add_child(l)
+
+## Solid channel lettering, depth-tested on the actual sign plate, never
+## billboarded. Scale by actual glyph geometry, not font em/line-box height.
+func _channel_sign(text:String,at:Transform3D,center:Vector3,size:Vector2,ink:Color)->void:
+	var letters:=ChannelLetters.build(text)
+	if letters==null:return
+	var front:=center+Vector3(0,0,.0345)
+	var material:=StandardMaterial3D.new()
+	material.albedo_color=ink
+	material.roughness=.69
+	var instance:=MeshInstance3D.new()
+	instance.name='Fishery_ChannelLetters'
+	instance.mesh=letters
+	instance.material_override=material
+	instance.transform=at*Transform3D(Basis(),front)
+	instance.set_meta('channel_text',text)
+	instance.set_meta('channel_board',at*Transform3D(Basis(),center))
+	instance.set_meta('channel_size',size)
+	add_child(instance)
+
+func _coop_mark(at:Transform3D,radius:float)->void:
+	var mark:=MeshInstance3D.new()
+	mark.name='Fishery_CoopMark'
+	mark.mesh=CoopEmblem.build()
+	var paint_:=StandardMaterial3D.new()
+	paint_.vertex_color_use_as_albedo=true
+	paint_.vertex_color_is_srgb=true
+	paint_.albedo_color=Color(.74,.74,.74) # weathered enamel under a strong sun
+	paint_.roughness=.52
+	mark.material_override=paint_
+	mark.transform=at*Transform3D(Basis().scaled(Vector3(radius,radius,.55)),Vector3.ZERO)
+	add_child(mark)
+
+func _house_tools()->Dictionary:
+	var out:={}
+	for id in ['wall','trim','glass','roof','steel','seal','shutter','pipe','frame','oxide','arch_band','arch_glass','arch_curtain','arch_lit','arch_stain','arch_tank']: out[id]=Mesher.surface()
+	return out
+func _house_put(tools:Dictionary,wall:Material,roof:Material)->void:
+	var by:={'wall':wall,'trim':paint('b5b2aa',.5),'glass':preload('res://maps/photoreal/harbour/HarbourFacade.gd').glazing(),'roof':roof,'steel':paint('6d7378',.5,.6),'seal':paint('252a2a',.88),'shutter':Timber.finish('green_metal_rust',.55,Color('8a9991'),.79),'pipe':paint('a9a89f',.76,.08),'frame':preload('res://maps/photoreal/harbour/HarbourFacade.gd').frame_material(),'oxide':Timber.finish('rusty_metal_02',.9,Color('75614c'),.85)}
+	var glass:=ShaderMaterial.new()
+	glass.shader=preload('res://maps/photoreal/harbour/HarbourBuildingGlass.gdshader')
+	var stain:=ShaderMaterial.new()
+	stain.shader=preload('res://maps/photoreal/harbour/HarbourBuildingStain.gdshader')
+	var curtain:=StandardMaterial3D.new()
+	curtain.vertex_color_use_as_albedo=true;curtain.roughness=.85
+	var lit:=StandardMaterial3D.new()
+	lit.vertex_color_use_as_albedo=true;lit.roughness=.85
+	lit.emission_enabled=true;lit.emission=Color('e7d3aa');lit.emission_energy_multiplier=.30
+	var band:=Harbour.plaster(Color('9d998e'),1.2)
+	var tank:=Timber.finish('green_metal_rust',.6,Color('6d8279'),.62)
+	by.merge({'arch_band':band,'arch_glass':glass,'arch_curtain':curtain,'arch_lit':lit,'arch_stain':stain,'arch_tank':tank})
+	for id:String in tools:
+		var arrays:Array=tools[id].commit_to_arrays()
+		if arrays.is_empty() or arrays[Mesh.ARRAY_VERTEX]==null or arrays[Mesh.ARRAY_VERTEX].is_empty():continue
+		Timber.put(self,tools[id],by[id],Transform3D.IDENTITY,260.0).name='HarbourFacade_'+id+'_'+str(get_child_count())
+
+func _fishery_put(tools:Dictionary,kind:String)->void:
+	var glass:=ShaderMaterial.new()
+	glass.shader=preload('res://maps/photoreal/harbour/HarbourBuildingGlass.gdshader')
+	var lamp:=StandardMaterial3D.new();lamp.vertex_color_use_as_albedo=true;lamp.roughness=.68
+	lamp.emission_enabled=true;lamp.emission=Color('e5efe8');lamp.emission_energy_multiplier=.55
+	var inside:=StandardMaterial3D.new();inside.vertex_color_use_as_albedo=true;inside.roughness=.91
+	inside.albedo_color=Color('c1bdb4')
+	var soffit:=ShaderMaterial.new()
+	soffit.shader=preload('res://maps/photoreal/harbour/HarbourSoffit.gdshader')
+	soffit.set_shader_parameter('centre',Vector2(17.4,ROOT_Z+7.4))
+	var water:=StandardMaterial3D.new();water.albedo_color=Color(.10,.25,.23,.64)
+	water.transparency=BaseMaterial3D.TRANSPARENCY_ALPHA;water.roughness=.12;water.metallic_specular=.75
+	var by:Dictionary={
+		'wall':Harbour.plaster(Color('bcb8ab'),.8),
+		'tile':Timber.finish('concrete_wall_006',.72,Color('aeb8b2'),.76),
+		'trim':Harbour.plaster(Color('4d7f9e'),.5),
+		'glass':glass,'frame':paint('868c8a',.45,.25),'seal':paint('333b3d',.92),
+		'roof':surface('corrugated_iron_02',.6,Color('7fa9d8')),
+		'steel':Timber.finish('rusty_metal_02',.45,Color('778180'),.67),
+		'pipe':paint('969f9c',.62,.25),'stainless':paint('b7c1be',.28,.54),
+		'interior':soffit if kind=='AuctionHall' else inside,'lit':lamp,'tank':Timber.finish('green_metal_rust',.6,Color('527973'),.68),
+		'water':water,'sign':paint('e5ebe6',.55),'shutter':paint('9bada8',.75),'oxide':Timber.finish('rusty_metal_02',.6,Color('79634d'),.85)}
+	for id:String in tools:
+		var ar:Array=tools[id].commit_to_arrays()
+		if ar.is_empty() or ar[Mesh.ARRAY_VERTEX]==null or ar[Mesh.ARRAY_VERTEX].is_empty():continue
+		Timber.put(self,tools[id],by[id],Transform3D.IDENTITY,260.0).name='Fishery_'+kind+'_'+id
+
+func _village_board(tools:Dictionary,at:Transform3D,size:Vector2,serial:int,turn:float)->void:
+	var names:=["어구 수리","얼음·미끼","선용품","수산물"]
+	var text:String=names[(serial/2)%names.size()]
+	var width:=minf(size.x*.48,2.65)
+	var z:=size.y*.5+.045
+	Timber.piece(tools.steel,at*Transform3D(Basis(),Vector3(0,2.48,z)),Vector3(width+.12,.33,.09),.008)
+	Timber.piece(tools.trim,at*Transform3D(Basis(),Vector3(0,2.48,z+.05)),Vector3(width,.27,.018),.004)
+	_sign(text,at*Vector3(0,2.48,z+.064),.18,Color('183044'),turn)
+
+## A house on the slope stands on a yard held up by a wall: the wall, its
+## coping, and a low parapet with a gap for the steps.
+func _yard(tool:SurfaceTool,at:Vector3,w:float,d:float)->void:
+	var front:=at.z-d*.5-1.9
+	var low:=minf(height(at.x-w*.5,front),height(at.x+w*.5,front))-.5
+	var high:=at.y+.04-low
+	Timber.piece(tool,Transform3D(Basis(),Vector3(at.x,low+high*.5,front+1.05)),Vector3(w+.9,high,2.1),.03)
+	Timber.piece(tool,Transform3D(Basis(),Vector3(at.x,at.y+.09,front+.09)),Vector3(w+1.0,.12,.30),.02)
+	Timber.piece(tool,Transform3D(Basis(),Vector3(at.x-w*.16,at.y+.42,front+.10)),Vector3(w*.62,.60,.13),.02)
+	solid(Vector3(at.x,low+high*.5,front+1.05),Vector3(w+.9,high,2.1))
+	# The side walls run back into the hill beside the house.
+	for side:float in [-1.0,1.0]:
+		Timber.piece(tool,Transform3D(Basis(),Vector3(at.x+side*(w*.5+.36),at.y+.55,at.z)),Vector3(.18,2.6,d+1.2),.02)
+
+## A lane of concrete steps between two houses, from one row to the next.
+func _steps(tool:SurfaceTool,x:float,z:float,wide:float)->void:
+	for k in 22:
+		var at_z:=z+k*.43
+		Timber.piece(tool,Transform3D(Basis(),Vector3(x,height(x,at_z)-.10,at_z)),Vector3(wide,.40,.46),.015)
+
+## The village: three rows up the slope, most of them flat-roofed and two or
+## three storeys, some old houses under coloured metal roofs.
+func _village_scan()->void:
+	var rng:=RandomNumberGenerator.new()
+	rng.seed=9014
+	# Painted once and long since faded: cream, sea green, ochre, blue, and one
+	# never painted at all.
+	var walls:=['ece4d0','b9cdc2','d9b98a','a9bccb','a39f95']
+	var roofs:=['5f86b4','b8694c','4f8b7b','8d5a52']
+	var masonry:=Mesher.surface()
+	var lanes:=Mesher.surface()
+	var sets:=[]
+	for i in 5: sets.append(_house_tools())
+	var n:=0
+	var cooperative_done:=false
+	_lots.clear()
+	for row in 5:
+		var x:=-7.0+row*3.0
+		var last_end:=INF
+		while x<EAST_X+4.0:
+			var w:=rng.randf_range(6.0,10.5)
+			var d:=rng.randf_range(6.0,7.6)
+			var at:=Vector3(x+w*.5,0,49.0+row*9.4+rng.randf_range(-.8,.8))
+			if at.x+w*.5>EAST_X+6.0: break
+			at.y=height(at.x,at.z-d*.5)
+			# Up the hill the houses thin out among gardens and trees.
+			if row>2 and rng.randf()<.34+.14*(row-3):
+				x+=w*.8
+				continue
+			_lots.append(Rect2(at.x-w*.5-1.4,at.z-d*.5-2.2,w+2.8,d+3.4))
+			var gable:=rng.randf()<.42
+			var storeys:=1 if gable else rng.randi_range(2,3)
+			# Up the lanes stand the low old houses; the tall ones face the quay.
+			if row>1: storeys=mini(storeys,2 if row==2 else 1+n%2)
+			var turn:=PI+rng.randfn(0.0,.03)
+			if row>0: _yard(masonry,at,w,d)
+			if row>0 and at.x-w*.5-last_end>1.0 and at.x-w*.5-last_end<9.0: _steps(lanes,(at.x-w*.5+last_end)*.5,at.z-d*.5-2.4,minf(at.x-w*.5-last_end-.35,1.7))
+			last_end=at.x+w*.5
+			var house_xf:=Transform3D(Basis(Vector3.UP,turn),at)
+			if row==0 and not gable and not cooperative_done:
+				cooperative_done=true
+				var cooperative_tools:=Fishery.tools()
+				var local_rng:=RandomNumberGenerator.new();local_rng.seed=200+n
+				var storey:=local_rng.randf_range(2.75,3.05)
+				var openings:=Fishery.shell(cooperative_tools,house_xf,Vector2(w,d),storeys,storey,1)
+				# Keep the entire mounted sign in front of the upper-storey slab fascia
+				# (outer face at d/2+.13). Existing bracket still enters the wall.
+				var board:=Vector3(0,storey-.425,d*.5+.12)
+				var board_size:=Vector2(minf(w*.75,6.4),.82)
+				Fishery.sign_board(cooperative_tools,house_xf,board,board_size)
+				_channel_sign('솔바람 수협',house_xf,board,board_size,Color('183044'))
+				# The cooperative's mark: small before its name, large over the roof line.
+				_coop_mark(house_xf*Transform3D(Basis(),board+Vector3(-2.06,0,.033)),.33)
+				# In a sign box on a galvanised frame standing on the roof slab.
+				var crest:=Vector3(0,storeys*storey+1.42,d*.5-.30)
+				Timber.piece(cooperative_tools.sign,house_xf*Transform3D(Basis(),crest+Vector3(0,0,-.10)),Vector3(1.72,1.72,.30),.03)
+				for edge:float in [-.87,.87]:
+					Timber.piece(cooperative_tools.trim,house_xf*Transform3D(Basis(),crest+Vector3(edge,0,-.09)),Vector3(.07,1.81,.36),.01)
+					Timber.piece(cooperative_tools.trim,house_xf*Transform3D(Basis(),crest+Vector3(0,edge,-.09)),Vector3(1.81,.07,.36),.01)
+				_coop_mark(house_xf*Transform3D(Basis(),crest+Vector3(0,0,.07)),.72)
+				for leg:float in [-.46,.46]:
+					Timber.piece(cooperative_tools.steel,house_xf*Transform3D(Basis(),crest+Vector3(leg,-.62,-.05)),Vector3(.06,1.7,.06),.008)
+					Timber.piece(cooperative_tools.steel,house_xf*Transform3D(Basis(Vector3.RIGHT,.62),crest+Vector3(leg,-.75,-.50)),Vector3(.05,1.45,.05),.008)
+				for rail:float in [-.42,.30]: Timber.piece(cooperative_tools.steel,house_xf*Transform3D(Basis(),crest+Vector3(0,rail,-.05)),Vector3(1.10,.05,.05),.008)
+				_fishery_put(cooperative_tools,'Cooperative')
+				set_meta('fishery_cooperative_openings',openings)
+			else:
+				Harbour.house(sets[n%5],house_xf,Vector2(w,d),storeys,gable,200+n)
+				if row==0 and n%2==0:
+					_village_board(sets[n%5],house_xf,Vector2(w,d),n,turn)
+			solid(at+Vector3(0,storeys*1.5,0),Vector3(w,storeys*3.0+1.0,d))
+			x+=w+rng.randf_range(1.2,3.4)
+			n+=1
+	Timber.put(self,masonry,RockKitScan.stone_material(Color("8b877c"),-60.0,.0,.0,'concrete_wall_007',.8)).name='VillageYards'
+	Timber.put(self,lanes,Harbour.wall(Color('8f8c84'),.75)).name='VillageLanes'
+	for i in 5: _house_put(sets[i],Harbour.plaster(Color(walls[i]).darkened(.20)),surface('corrugated_iron_02',.6,Color(roofs[i%4])))
+	var posts:=Mesher.surface()
+	var wires:=Mesher.surface()
+	for i in 6:
+		var at:=Vector3(-6+i*9,height(-6+i*9,45.6),45.6)
+		var to:=Vector3(-6+(i+1)*9,height(-6+(i+1)*9,45.6),45.6) if i<5 else Vector3.INF
+		Harbour.pole(self,posts,wires,at,PI*.5,8.6,to,i)
+		solid(at+Vector3(0,2,0),Vector3(.35,4,.35))
+	Timber.put(self,posts,Harbour.wall(Color('5d5b56'),.6))
+	Timber.put(self,wires,paint('2d2f31',.5,.4))
+
 func village():
+	if scanned:
+		_village_scan()
+		_gardens()
+		return
 	# Low concrete houses with coloured metal roofs, as on the east coast.
 	var walls=['efece4','e8e2d2','dfe6e8','f1e9dc','e6e1d7']
 	var roofs=['3f6f9f','c0612f','2f7d6a','8a2f2f','3f6f9f','5f8a3a']
@@ -435,6 +1023,20 @@ func village():
 	for i in 6:
 		scenery('modular_electricity_poles',Vector3(-6+i*9,height(-6+i*9,44.5),44.5),8.5,0,150)
 
+## Persimmons, fig and hedge that people have let grow between their walls.
+func _gardens()->void:
+	var rng:=RandomNumberGenerator.new();rng.seed=60117
+	for lot:Rect2 in _lots:
+		if lot.position.y<44.0: continue
+		for corner:Vector2 in [Vector2(lot.position.x-.1,lot.position.y+.5),Vector2(lot.end.x+.1,lot.position.y+.9),Vector2(lot.position.x-.2,lot.end.y-.4),Vector2(lot.end.x+.2,lot.end.y-.6)]:
+			if rng.randf()<.38: continue
+			var clear:=true
+			for other:Rect2 in _lots:
+				if other!=lot and other.grow(-.9).has_point(corner): clear=false
+			if not clear: continue
+			var id:String=['shrub_01','shrub_02','shrub_03','shrub_04'][rng.randi()%4]
+			scenery(id,Vector3(corner.x,height(corner.x,corner.y),corner.y),rng.randf_range(1.5,3.4),rng.randf()*TAU,130.0)
+
 func beach():
 	# Surf rolls up the sand west of the breakwater.
 	var strip=PlaneMesh.new()
@@ -454,14 +1056,15 @@ func beach():
 		if bank<11: continue
 		var h=_build_randf_range(7,13)
 		pines.append(Transform3D(Basis(Vector3.UP,_build_randf()*TAU).scaled(Vector3.ONE*h),Vector3(x,height(x,z)-.3,z)))
-	crowns(pines,Vector3(.62,.74,.66),[1,2])
+	if not scanned: crowns(pines,Vector3(.62,.74,.66),[1,2])
 	var hill=[]
 	for i in 2400:
 		var x=_build_randf_range(-20,148)
 		var z=_build_randf_range(74,148)
 		if absf(x-54)<10 and z<118: continue
 		hill.append(Transform3D(Basis(Vector3.UP,_build_randf()*TAU).scaled(Vector3.ONE*_build_randf_range(8,14)),Vector3(x,height(x,z)-.3,z)))
-	crowns(hill,Vector3(.6,.74,.62))
+	if scanned: _woods()
+	else: crowns(hill,Vector3(.6,.74,.62))
 	var grass=[]
 	for i in 2600:
 		var x=_build_randf_range(-115,-8)
@@ -469,9 +1072,20 @@ func beach():
 		var z=zs(x)+bank
 		grass.append(Transform3D(Basis(Vector3.UP,_build_randf()*TAU)*Basis(Vector3.RIGHT,_build_randf()*.6).scaled(Vector3.ONE*_build_randf_range(.25,.6)),Vector3(x,height(x,z)+.1,z)))
 	_beach_grass(grass,['8d9455','cfc98a',.02,1.3])
+	var stone_occupied:Array=[]
 	for i in 10:
 		var x=_build_randf_range(-100,-14)
-		scenery(['coast_rocks_01','rock_07','rock_09'][i%3],Vector3(x,-.2,zs(x)-_build_randf_range(1,6)),_build_randf_range(1.5,3.5),_build_randf()*TAU,140)
+		var off:=_build_randf_range(1,6)
+		var wide:=_build_randf_range(1.5,3.5)
+		var turned:=_build_randf()*TAU
+		if scanned:
+			# The original ten anchor draws are unchanged; the local seed
+			# scatters irregular wet boulders in cross-shore clusters.
+			preload('res://maps/photoreal/harbour/HarbourBeachStrata.gd').cluster(self,x,off,wide,turned,i,stone_occupied)
+		else: scenery(['coast_rocks_01','rock_07','rock_09'][i%3],Vector3(x,-.2,zs(x)-off),wide,turned,140)
+	if scanned:
+		preload('res://maps/photoreal/harbour/HarbourBeachStrata.gd').crest_groups(self,stone_occupied)
+		preload('res://maps/photoreal/harbour/HarbourWrack.gd').lay(self)
 	# Reeds along the stream mouth.
 	var mouth=[]
 	for i in 900:
@@ -480,6 +1094,80 @@ func beach():
 		var x=54+side*(5.5+1.5*sin(z*.05)+_build_randf_range(-.3,1.8))
 		mouth.append(Transform3D(Basis(Vector3.UP,_build_randf()*TAU)*Basis(Vector3.RIGHT,_build_randf()*.4).scaled(Vector3.ONE*_build_randf_range(.6,1.4)),Vector3(x,height(x,z)+.4,z)))
 	_beach_grass(mouth,['7b8a4a','c2bd7c',.026,1.0])
+
+## The coast pines behind the dunes and the mixed wood on the hill, thinner and
+## coarser the further off they stand.
+## The ground the village's houses stand on (x, z), kept clear of trees.
+var _lots:Array[Rect2]=[]
+func _built_on(x:float,z:float)->bool:
+	for lot in _lots:
+		if lot.has_point(Vector2(x,z)): return true
+	return false
+
+func _woods()->void:
+	var rng:=RandomNumberGenerator.new()
+	rng.seed=9021
+	var poses:={'pine_a':[],'pine_b':[],'broad_a':[],'broad_b':[]}
+	for i in 1500:
+		var x:=rng.randf_range(-146.0,-8.0)
+		var bank:=rng.randf_range(11.0,100.0)
+		var z:=zs(x)+bank
+		if z>146.0 or rng.randf()>lerpf(1.0,.25,smoothstep(14.0,60.0,bank)): continue
+		if rng.randf()>lerpf(1.0,.35,smoothstep(60.0,140.0,absf(x))): continue
+		var tall:=rng.randf_range(7.5,12.5)
+		var lean:=Basis(Vector3(rng.randf_range(.4,1.0),0,rng.randf_range(-.4,.4)).normalized(),rng.randf_range(.02,.16))
+		poses['pine_a' if rng.randf()<.55 else 'pine_b'].append(Transform3D(lean*Basis(Vector3.UP,rng.randf()*TAU).scaled(Vector3(tall*1.2,tall,tall*1.2)),Vector3(x,drawn_height(x,z)-.25,z)))
+	# The hill's wood in stands: pine on the ridges and the poor sandy side, oak
+	# and hornbeam in the hollows, old crowns over young ones, gaps between.
+	for i in 2100:
+		var x:=rng.randf_range(-24.0,147.0)
+		var z:=rng.randf_range(58.0,147.0)
+		if absf(x-STREAM_X)<9.0 and z<118.0: continue
+		if x<EAST_X+8.0 and z<104.0 and rng.randf()>.42+.4*smoothstep(88.0,104.0,z): continue
+		if x>=EAST_X+8.0 and z<70.0 and rng.randf()>smoothstep(52.0,70.0,z): continue
+		if _built_on(x,z): continue
+		var stand:=noise.get_noise_2d(x*.9+300.0,z*.9)
+		if noise.get_noise_2d(x*2.6,z*2.6+90.0)<-.34: continue
+		var tall:=lerpf(4.5,13.5,pow(rng.randf(),1.35))*(1.0+.35*stand)
+		if x<EAST_X+8.0 and z<96.0: tall=minf(tall,rng.randf_range(3.0,5.5))
+		var pine:=rng.randf()<smoothstep(-.18,.20,stand+.12*(rng.randf()-.5))
+		var wide:=tall*rng.randf_range(1.0,1.45)
+		var id:=('pine_a' if rng.randf()<.6 else 'pine_b') if pine else ('broad_a' if rng.randf()<.5 else 'broad_b')
+		var lean:=Basis(Vector3(rng.randf()-.5,0,rng.randf()-.5).normalized(),rng.randf_range(0.0,.10))
+		poses[id].append(Transform3D(lean*Basis(Vector3.UP,rng.randf()*TAU).scaled(Vector3(wide,tall,wide)),Vector3(x,drawn_height(x,z)-.3,z)))
+	# Azalea, oak scrub and saplings under and between them, thickest along the
+	# wood's edge, so no bare bank shows between the trunks.
+	for i in 5600:
+		var x:=rng.randf_range(-120.0,146.0)
+		var z:=rng.randf_range(48.0,140.0)
+		if x>-10.0 and x<EAST_X+8.0 and (z<70.0 or _built_on(x,z)): continue
+		if absf(x-STREAM_X)<9.0 or z-zs(x)<16.0: continue
+		if x>EAST_X+8.0 and z<54.0: continue
+		var tall:=rng.randf_range(.7,3.2)*(1.0+.4*noise.get_noise_2d(x*3.0,z*3.0))
+		poses['broad_a' if i%2 else 'broad_b'].append(Transform3D(Basis(Vector3.UP,rng.randf()*TAU).scaled(Vector3(tall*1.8,tall,tall*1.8)),Vector3(x,drawn_height(x,z)-.12*tall,z)))
+	# Sea wind and salt: a duller, darker green than the lake's trees. (The odd
+	# turning value keeps this place's leaves apart from the shared ones.)
+	var trees=load('res://maps/photoreal/ScanTrees.gd')
+	for leaf:Array in [['broad_a','aeb88a','7f9a6a',.86],['broad_b','b8b482','8c9a62',.86],['pine_a','b4c89a','8fae86',1.30],['pine_b','bccd9c','96b086',1.30]]:
+		for mesh:ArrayMesh in trees.meshes(self,leaf[0],.01):
+			for k in mesh.get_surface_count():
+				var m:=mesh.surface_get_material(k) as ShaderMaterial
+				if m==null or m.get_shader_parameter('tint_a')==null: continue
+				m.set_shader_parameter('tint_a',Color(leaf[1]))
+				m.set_shader_parameter('tint_b',Color(leaf[2]))
+				m.set_shader_parameter('gain',leaf[3])
+				m.set_shader_parameter('turning',0.0)
+	trees.plant(self,poses,{'broad_a':.01,'broad_b':.01,'pine_a':.01,'pine_b':.01})
+	# The tide's line on the sand: shingle, weed-dark pebbles, a few sticks.
+	var pebbles:=[[],[]]
+	for i in 9000:
+		var x:=rng.randf_range(-70.0,-4.5)
+		var d:=2.2+rng.randfn(0.0,.55)+.7*sin(x*.23) if i%3 else rng.randf_range(.4,9.0)
+		var size:=.014+.085*pow(rng.randf(),3.4)
+		# Shingle lies in drifts the swash has sorted, with bare sand between.
+		if rng.randf()>smoothstep(-.08,.30,noise.get_noise_2d(x*5.5+60.0,d*13.0)): continue
+		pebbles[i%2].append(Transform3D(Basis(Vector3(rng.randf()-.5,rng.randf(),rng.randf()-.5).normalized(),rng.randf()*TAU).scaled(Vector3(size*1.3,size*.7,size)),Vector3(x,drawn_height(x,zs(x)+d)+size*.1,zs(x)+d)))
+	for k in 2: batch(RockKit.rock(730+k,.10,.04,2,true),pebbles[k],Harbour.wall(Color('3a3733') if k else Color('6f675a'),.2)).visibility_range_end=45.0
 
 ## Roll the original grass transforms in beach() so other construction
 ## (rocks, boats, wildlife) retains exactly the same random sequence.

@@ -1,0 +1,16 @@
+# Solbaram harbour rail r14 candidate (prep on ffa7f559)
+## Scope
+* Private shader only: `fishing_3d/maps/photoreal/harbour/HarbourRailWear.gdshader` (rail-wear.patch), unchanged uniforms/material call, no shared shaders/resources or LFS.
+* Optional real weld geometry `HarbourRailWeld.gd` in same harbour folder; `rail-hook.patch` changes only the existing one rail material assignment in `EstuaryBreakwater.gd` to retain exact original visual rail and add a separate same-material mesh. Original walk/cast, collider, positions, pipe sizes, and RNG untouched. Confirm latest Local source has identical rail dimensions before applying; this is a private prep candidate, not pushed.
+* Existing source creates 34 posts z32..−50.5 at 2.5 m increments, radius .030 m, each on .16×.018×.16 baseplate; original rails radius .024 m, two heights .55/1.02 above deck. No prior actual weld bead geometry, only broad shader mask.
+## Material
+Intact enamel uses nominal .62 linear gain (prior ~.87–1.07), faded/chalked roughness .65–.84, no metallic plastic sparkle. Damage anchored actual joint/base/underside, centimeter patch fields and millimeter flakes, dark primer between intact paint and rusty scan; 0.18 mm coating-edge derivative bump, fine noise faded by pixel footprint, no transparency/displacement. Probe nominal geometry: post span primer/oxide0%, rail span 2.44%/.043%, base62.9%/35.4%, joint71.8%/38.2%; median intact roughness .745/.746, actual modeled pigment gain .545–.653. This is a CPU approximated nominal sample, not screen capture. Godot4.6.1 headless dummy shader resource/uniform parse PASS, GPU compilation and RTX A/B not performed.
+## Weld fixture / geometry
+Recreate exact original Timber.pole and Timber.piece geometry only as measurement (same seed and path; no global RNG). Triangle–triangle intersections, not guessed torus or rings, and true upper plate contact. Connected curves, arc-length samples <=7.5mm, resampled actual overlap, radius2.5mm with subtle .35mm bead modulation, separately closed/capped tubes. No added colliders, no original rail mutations.
+Godot4.6.1 source fixture final: 34 posts, 102 joints, 151 weld paths (108 closed curves, remaining capped), 52,528 tris. Undirected edge degree2 all, opposite directed winding, degenerate/normal errors0; each separate bead local-coordinate positive volume, min 8.6469e−10 m³. 3,283 actual resampled center points max post distance4.17µm / plate-or-hand-rail16.93µm, max chord midpoint gap1.594mm < 2.5mm bead radius, no detached curve. Cold cloud generation5.541s (not RTX or map entry; use existing place bake flow). No claim visual approval; check local 1:1 close crop and daylight same camera, and p95/VRAM after official bake.
+
+Dedicated regression fixture (exact Godot 4.6.1):
+```
+godot --headless --path fishing_3d --script res://tools/scenery/harbour/RailWearTrial.gd
+```
+Final isolated exact-source run: **85,582/85,582 checks passed**, geometry build 3.228s in this run. Includes six shader uniform checks, 102/102 joins, closed/winding edges, per-bead positive volume, 3,283 exact intersection samples and chord-contact checks. The earlier 5.541s raw contact fixture and 3.228s dedicated run are cloud CPU observations, not RTX timings.

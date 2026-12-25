@@ -72,6 +72,19 @@ uniform vec3 absorb = vec3(0.42, 0.075, 0.06);
 // How far the refraction bends the scene behind the water, in screen units.
 uniform float refraction = 0.035;
 // How far the ripples bend the mirror image, in screen units.
+// A sea's own waves instead of the pond's: one tile of a wind sea's spectrum
+// (SeaWaves.gd) laid at six sizes, `sea` how much of it runs here, and the
+// slopes too fine to draw kept as roughness (as SeaWaterReal.gdshader does).
+// Rock the sea breaks on: how far it is to the nearest that stands dry, 0 to
+// surf_far metres, over surf_at (x, z, width, depth). Width 0: no such map.
+uniform sampler2D surf_map : filter_linear, repeat_disable, hint_default_white;
+uniform vec4 surf_at = vec4(0.0);
+uniform float surf_far = 6.0;
+uniform sampler2D waves : filter_linear_mipmap_anisotropic, repeat_enable, hint_default_black;
+uniform float sea = 0.0;
+uniform vec2 run_to = vec2(0.24, 0.97);
+// Water behind a breakwater: x from, x to, z from, z to; the sea stays out.
+uniform vec4 shelter = vec4(0.0);
 uniform float mirror_wobble = 0.028;
 uniform float roughness = 0.06;
 // Sunlight focused by the ripples into a moving net of bright lines on the
@@ -229,6 +242,36 @@ vec2 rain_gradient(vec2 x, float px) {
 	return g * (1.0 - smoothstep(0.010, 0.05, px));
 }
 
+// The tile drawn larger than its own cells: joined by straight lines, their
+// slopes showed as a plaid in the sun's path. Four taps make a smooth curve.
+vec3 smooth_waves(vec2 q) {
+	vec2 at = q * 256.0 - 0.5;
+	vec2 f = fract(at);
+	at -= f;
+	vec2 w0 = (1.0 - f) * (1.0 - f) * (1.0 - f) / 6.0;
+	vec2 w1 = (4.0 - 6.0 * f * f + 3.0 * f * f * f) / 6.0;
+	vec2 w3 = f * f * f / 6.0;
+	vec2 w2 = 1.0 - w0 - w1 - w3;
+	vec2 near = w0 + w1;
+	vec2 a = (at - 0.5 + w1 / near) / 256.0;
+	vec2 b = (at + 1.5 + w3 / (1.0 - near)) / 256.0;
+	return mix(mix(textureLod(waves, b, 0.0).rgb, textureLod(waves, vec2(a.x, b.y), 0.0).rgb, near.x),
+		mix(textureLod(waves, vec2(b.x, a.y), 0.0).rgb, textureLod(waves, a, 0.0).rgb, near.x), near.y);
+}
+
+// One laying of the sea's tile (SeaWaterReal.gdshader): `size` metres across,
+// turned from the wind, running at `pace` m/s and standing `tall`. Adds its
+// slope to xy and what of the slope is too fine to see to z.
+void lay(inout vec3 sum, float px, vec2 x, float size, float turn, float pace, float tall) {
+	float c = cos(turn), s = sin(turn);
+	vec2 along = vec2(run_to.x * c - run_to.y * s, run_to.x * s + run_to.y * c);
+	vec2 side = vec2(-along.y, along.x);
+	vec2 q = vec2(dot(x, along) - pace * TIME, dot(x, side)) / size + turn * 3.7;
+	vec3 t = px * 256.0 < size * 0.9 ? smooth_waves(q) : texture(waves, q, -0.8).rgb;
+	sum.xy += (along * t.r + side * t.g) * tall;
+	sum.z += max(t.b - dot(t.rg, t.rg), 0.0) * tall * tall;
+}
+
 void vertex() {
 	wp = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
 	if (swell > 0.0) {
@@ -240,6 +283,7 @@ void vertex() {
 
 void fragment() {
 	vec3 deep_c = lin(deep) * daylight;
+	float scum = 0.0;
 	vec3 shallow_c = lin(shallow) * daylight;
 	vec3 from_eye = wp - CAMERA_POSITION_WORLD;
 	float eye_distance = length(from_eye);
@@ -251,7 +295,36 @@ void fragment() {
 
 	vec2 grad;
 	float ruffled = 0.0;
-	if (lake > 0.0) {
+	float unseen = 0.0;
+	if (sea > 0.0) {
+		float puff = n(wp.xz * 0.021 - run_to * TIME * 0.05) * 0.6 + n(wp.xz * 0.067 - run_to * TIME * 0.11 + 9.0) * 0.4;
+		float ruffle = mix(0.62, 1.28, smoothstep(0.30, 0.72, puff));
+		float inside = shelter.y > shelter.x ? smoothstep(-3.0, 5.0, wp.x - shelter.x) * smoothstep(-3.0, 5.0, shelter.y - wp.x) * smoothstep(-8.0, 14.0, wp.z - shelter.z) * smoothstep(-3.0, 5.0, shelter.w - wp.z) : 0.0;
+		float open = mix(1.0, 0.16, inside);
+		// Behind the walls the water stands: silt and weed bloom make it a dull
+		// green, in drifts, and paler along the quays.
+		float drifts = 0.72 + 0.56 * n(wp.xz * 0.045 + vec2(3.0, TIME * 0.01)) + 0.18 * (n(wp.xz * 0.19) - 0.5);
+		deep_c = mix(deep_c, vec3(0.030, 0.052, 0.040) * drifts * daylight, inside * 0.88);
+		shallow_c = mix(shallow_c, vec3(0.060, 0.092, 0.062) * drifts * daylight, inside * 0.80);
+		// Air comes down over the walls in puffs: dark ruffled paws, and between
+		// them water lying like oil.
+		vec2 slid_by = wp.xz - run_to * TIME * 0.16;
+		slid_by += 5.0 * (vec2(n(wp.xz * 0.06 + 11.0), n(wp.xz * 0.06 + 37.0)) - 0.5);
+		float paw_at = n(slid_by * vec2(0.060, 0.105)) * 0.62 + n(slid_by * vec2(0.17, 0.29) + 5.0) * 0.28 + n(slid_by * 0.71) * 0.10;
+		float paw = mix(1.0, mix(0.22, 1.55, smoothstep(0.40, 0.60, paw_at)), inside);
+		// Froth and dust gather along the slicks' edges in broken lines.
+		float line = 1.0 - smoothstep(0.0, 0.020, abs(paw_at - 0.425 - 0.02 * n(wp.xz * 0.9)));
+		scum = inside * line * smoothstep(0.50, 0.78, n(wp.xz * 1.9 + 3.0) * 0.45 + n(wp.xz * 7.3) * 0.35 + n(wp.xz * 23.0) * 0.20) * smoothstep(0.42, 0.62, n(wp.xz * 0.11 + 70.0));
+		vec3 sum = vec3(0.0);
+		lay(sum, px, wp.xz, 71.0, 0.10, 3.4, 0.040 * open);
+		lay(sum, px, wp.xz, 47.0, -0.52, 2.8, 0.030 * open);
+		lay(sum, px, wp.xz, 18.3, 0.55, 1.75, 0.047 * open);
+		lay(sum, px, wp.xz, 11.7, -0.72, 1.35, 0.047 * ruffle * open);
+		lay(sum, px, wp.xz, 4.9, 0.85, 0.90, 0.088 * ruffle * paw * mix(1.0, 0.34, inside));
+		lay(sum, px, wp.xz, 1.43, -1.05, 0.50, 0.118 * ruffle * ruffle * paw * mix(1.0, 0.50, inside));
+		grad = sum.xy * sea;
+		unseen = sum.z * sea * sea;
+	} else if (lake > 0.0) {
 		vec3 calm = lake_gradient(drift, px);
 		grad = calm.xy * lake;
 		ruffled = calm.z;
@@ -429,7 +502,9 @@ void fragment() {
 	// Beer-Lambert along the path through the water, toward the water's own
 	// colour: shallow tint near the top, deep tint as the light runs out.
 	vec3 sigma = absorb * mix(3.0, 1.0, clamp(murk, 0.0, 1.0)) / max(clarity, 0.08);
-	vec3 trans = exp(-sigma * thick_r);
+	// In the sea what lies deep is also lit through all the water over it.
+	float lit_through = sea > 0.0 ? 1.15 * max(-view_dir.y, 0.0) * thick_r : 0.0;
+	vec3 trans = exp(-sigma * (thick_r + lit_through));
 	float body_t = 1.0 - exp(-thick_r * 0.35 / max(clarity, 0.08));
 	vec3 water_c = mix(shallow_c, deep_c, body_t);
 	vec3 under = behind * trans + water_c * (1.0 - trans);
@@ -503,7 +578,35 @@ void fragment() {
 	}
 	// No mirror right at the waterline, where the plane meets the ground.
 	float edge = smoothstep(0.0, 0.06, thick);
-	vec3 color = mix(under, refl, fresnel * edge);
+	vec3 color;
+	if (sea > 0.0) {
+		// Six faces across the spread of slopes too fine to draw, each with its
+		// own Fresnel and its own way out to the sky.
+		float spread = sqrt(unseen * 0.5);
+		vec2 back = -normalize(view_dir.xz + vec2(1e-5));
+		vec3 thrown = vec3(0.0);
+		float share = 0.0;
+		float weight = 0.0;
+		const float AT[6] = float[](-1.15, -0.45, 0.15, 0.75, 1.40, 2.10);
+		const float HOW[6] = float[](0.52, 0.90, 0.99, 0.75, 0.375, 0.11);
+		for (int i = 0; i < 6; i++) {
+			vec2 g = grad - back * AT[i] * spread;
+			vec3 face = normalize(vec3(-g.x, 1.0, -g.y));
+			float seen = dot(face, -view_dir);
+			float w = HOW[i] * max(seen, 0.004);
+			float f = WATER_F0 + (1.0 - WATER_F0) * pow(1.0 - clamp(seen, 0.0, 1.0), 5.0);
+			vec3 out_way = reflect(view_dir, face);
+			out_way.y = abs(out_way.y);
+			vec4 v = VIEW_MATRIX * vec4(out_way.x, -out_way.y, out_way.z, 0.0);
+			vec4 clip = PROJECTION_MATRIX * vec4(v.xy, min(v.z, -0.12), 1.0);
+			vec2 uv = clip.xy / clip.w * 0.5 + 0.5;
+			thrown += lin(texture(surface, clamp(vec2(uv.x, 1.0 - uv.y), vec2(0.003), vec2(0.997))).rgb) * w * f;
+			share += w * f;
+			weight += w;
+		}
+		thrown *= mix(reflect_far, reflect_near, near_water) / weight;
+		color = mix(under, under * (1.0 - share / weight) + thrown, edge);
+	} else color = mix(under, refl, fresnel * edge);
 
 	// Foam laps where the water thins to nothing, breaking up with noise,
 	// and a darker wet line just inside it, lit by the scene's light. With
@@ -513,8 +616,47 @@ void fragment() {
 	float breakup = smoothstep(0.35, 0.75, n(drift * 2.6 + vec2(TIME * 0.3, 0.0)) * 0.7 + n(drift * 7.1 - TIME * 0.2) * 0.3);
 	float band = 1.0 - smoothstep(0.01, 0.12 + 0.1 * lap + 0.08 * rising, thick);
 	if (lake > 0.0) breakup *= smoothstep(0.52, 0.8, n(wp.xz * 1.3 + 40.0));
+	// A sea that breaks on rock (shore_foam above 1): the white water reaches
+	// out over the drowned ledges, in lace that opens and closes, not a rim.
+	if (shore_foam > 1.0) {
+		vec2 torn = wp.xz + 0.22 * vec2(n(wp.xz * 2.1 + TIME * 0.23), n(wp.xz * 2.3 - TIME * 0.19));
+		float lace = n(torn * 5.5 + TIME * 0.12) * 0.42 + n(torn * 13.0 - TIME * 0.21) * 0.33 + n(torn * 31.0 + TIME * 0.35) * 0.25;
+		float reach = 0.22 + 0.85 * smoothstep(0.35, 0.8, n(wp.xz * 0.45 + TIME * 0.11)) * (0.5 + 0.5 * lap);
+		float shallow_here = 1.0 - smoothstep(0.02, reach, thick);
+		band = shallow_here;
+		breakup = smoothstep(0.60 - 0.16 * shallow_here, 0.80 - 0.14 * shallow_here, lace) * 0.42;
+	}
 	float foam = band * breakup * lap * shore_foam * 2.0 * (swash > 0.0 ? 0.75 + 0.6 * rising : 1.0);
+	if (surf_at.z > 0.0) {
+		vec2 on = (wp.xz - surf_at.xy) / surf_at.zw;
+		float off = on.x > 0.0 && on.y > 0.0 && on.x < 1.0 && on.y < 1.0 ? texture(surf_map, on).r * surf_far : surf_far;
+		// Each swell comes in at its own time along the shore, breaks white on
+		// the rock, and drains off it in a net of froth that thins and drifts.
+		float late = n(wp.xz * 0.11 + 4.0) * 7.0 + n(wp.xz * 0.31) * 2.0;
+		float beat = fract(TIME * 0.135 + late * 0.159);
+		float hit = smoothstep(0.0, 0.10, beat) * (1.0 - smoothstep(0.10, 0.85, beat));
+		float weight = 0.5 + 0.5 * smoothstep(0.30, 0.65, n(wp.xz * 0.19 + 60.0));
+		float reach = mix(0.7, 3.4, smoothstep(0.0, 0.40, beat) * (1.0 - 0.35 * beat)) * weight;
+		vec2 slid = wp.xz + grad * 0.35 + 0.16 * vec2(n(wp.xz * 1.7 + TIME * 0.31), n(wp.xz * 1.9 - TIME * 0.27));
+		// Bubbles drawn together into threads round clear holes, down to a hand
+		// wide, and lying thinner and thinner outward.
+		vec2 bent = slid + 0.30 * vec2(n(slid * 2.1), n(slid * 2.1 + 19.0));
+		float net = (1.0 - abs(2.0 * n(bent * 1.9) - 1.0)) * 0.42 + (1.0 - abs(2.0 * n(bent * 4.7 + 7.0 - TIME * 0.07) - 1.0)) * 0.34 + (1.0 - abs(2.0 * n(bent * 11.0 + TIME * 0.12) - 1.0)) * 0.24;
+		float in_reach = 1.0 - smoothstep(0.0, max(reach, 0.05), off);
+		// Never quite gone from the line where rock and water meet.
+		float thick_foam = max(in_reach * mix(in_reach, 1.0, 0.4) * (0.45 + 0.55 * hit), 0.85 * (1.0 - smoothstep(0.1, 0.9 * weight + 0.2, off)));
+		float froth = smoothstep(mix(0.93, 0.26, thick_foam), mix(1.05, 0.56, thick_foam), net) * smoothstep(0.0, 0.10, thick_foam);
+		float fizz = 0.55 + 0.45 * smoothstep(0.25, 0.70, n(wp.xz * 37.0 + TIME * 0.6) * 0.6 + n(wp.xz * 83.0) * 0.4);
+		// Too far to see its threads: their share of white.
+		// But torn into rags still, or it lies round a far rock like a beach.
+		float rags = smoothstep(0.40, 0.66, n(slid * 0.62 + TIME * 0.05) * 0.6 + n(slid * 1.55 - TIME * 0.08) * 0.4);
+		froth = mix(froth, thick_foam * thick_foam * 0.95 * rags, smoothstep(0.02, 0.10, px));
+		foam = max(foam, froth * mix(fizz, 0.8, smoothstep(0.006, 0.03, px)) * (0.55 + 0.45 * thick_foam));
+		// And the water it has beaten air into stays pale round it.
+		color = mix(color, vec3(0.30, 0.46, 0.46) * scene_light, 0.42 * thick_foam * mix(1.0, 0.25 + 0.75 * rags, smoothstep(0.02, 0.10, px)));
+	}
 	color = mix(color, vec3(0.82, 0.84, 0.82) * scene_light, clamp(foam, 0.0, 0.85));
+	color = mix(color, vec3(0.50, 0.50, 0.44) * scene_light, scum * 0.55);
 	if (running > 0.0) {
 		// White water: torn streaks lying along the current where it is quick
 		// and thin, and a few flecks carried on down.
@@ -557,6 +699,6 @@ void fragment() {
 	// Moving water breaks the sun up instead of holding it in one spot.
 	float night_glint = 1.0 - smoothstep(0.25, 0.75, dot(day_light, vec3(0.333)));
 	SPECULAR = mix(0.5, 0.012, clamp(running, 0.0, 1.0)) * (1.0 - clamp(foam, 0.0, 1.0)) * edge * mix(1.0, night_spec, night_glint);
-	ROUGHNESS = roughness + 0.25 * clamp(foam, 0.0, 1.0);
+	ROUGHNESS = (sea > 0.0 ? clamp(sqrt(sqrt(unseen + pow(roughness, 4.0))), 0.0, 1.0) : roughness) + 0.25 * clamp(foam, 0.0, 1.0);
 	ALPHA = 1.0;
 }

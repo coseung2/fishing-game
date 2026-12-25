@@ -16,6 +16,9 @@ uniform float edge = 0.3;
 // Sky light the droplets scatter on their own: without it mist in the shade
 // of a valley reads as a dark grey smudge rather than pale air.
 uniform float glow = 0.5;
+// How torn the layer is: its top rises and sinks and it opens in gaps from
+// place to place (0 keeps an even sheet).
+uniform float ragged = 0.0;
 
 float h3(vec3 p) {
 	p = fract(p * 0.1031);
@@ -53,6 +56,13 @@ void fog() {
 	// Fades in off the bottom face (no hard layer on the water surface, which
 	// the transparent water would show as a pale sheet) and thins upward.
 	float height = smoothstep(0.0, 0.3, UVW.y) * mix(1.0, 1.0 - smoothstep(0.25, 1.0, UVW.y), pool);
+	if (ragged > 0.0) {
+		vec2 q = WORLD_POSITION.xz * 0.115 + drift.xz * TIME * 0.6;
+		float lie = n3(vec3(q, 3.0)) * 0.62 + n3(vec3(q * 2.7 + 5.0, TIME * 0.03)) * 0.38;
+		float top = mix(1.0, smoothstep(0.30, 0.78, lie) * 1.15, ragged);
+		height = smoothstep(0.0, 0.10, UVW.y) * (1.0 - smoothstep(top * 0.25, max(top, 0.02), UVW.y));
+		height *= mix(1.0, smoothstep(0.34, 0.60, lie), ragged);
+	}
 	DENSITY = density * wisps * inside * height;
 	ALBEDO = tint;
 	EMISSION = tint * glow * day_light;
