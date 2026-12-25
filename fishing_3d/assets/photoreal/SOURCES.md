@@ -392,3 +392,13 @@ blender --background --factory-startup --python tools/blender/angler_kit.py -- a
 ## 테트라포드 (`boulders/harbour_tetrapod.glb`)
 
 직접 제작(2026-12-25). Blender 5.2.1에서 `tools/blender/tetrapod.py`로 2톤급 테트라포드 네 종을 가까운 것(6,400)과 먼 것(900 삼각형)으로 만든다. 가려짐과 깨진 자리는 꼭짓점 색에 있다. 외부 모델·텍스처 없음.
+
+## 갯벌 목선 (`nature/tidal_wooden_skiff.glb`)
+
+닷츠 직접 제작(2026-12-26, r34). `tools/scenery/make_tidal_skiff.py`로 삼각형 13,126 / 8,416 / 4,196단계와 1536×2048 아틀라스 3장(Albedo·Normal·AO/roughness/metallic)을 GLB에 넣는다. 외형은 서해 갯벌에 남은 평저 작업 목선을 독자 설계한 것이며 실물 복제·상표·문자·외부 사진은 쓰지 않았다. 스캔 재질은 기존 Poly Haven CC0 `rough_wood`(diff·OpenGL normal·ARM)와 `wood_peeling_paint_weathered`(도료 침식 마스크용 diffuse)이고 새 외부 자산은 없다. 출처와 이용 표기는 README의 Poly Haven 출처와 `fishing_3d/Credits.txt`를 따른다.
+
+## 갯벌 갑문 문짝 (`tidal_sluice/leaf.glb`)
+
+닷츠 직접 제작(2026-12-26, r34). `tools/scenery/tidal/make_sluice_leaf.py`가 실제 H단면 보강재와 삼각 지지판, 3등급 문짝(8,712 / 5,184 / 1,228 삼각형)을 만든다. 외부 모델·로고·신규 텍스처 없음. 녹·용접·물때 마감은 `TidalLeafFinish.gdshader`가 기존 Poly Haven CC0 `rusty_metal_02` 2K Albedo/Normal/ARM(위 표의 2K)으로 입힌다. 형태 참고는 `tools/scenery/tidal/SLUICE.md`와 `SLUICE_R34.md`에 적은 공개 배수문 사진 링크이며 사진을 텍스처로 쓰지 않았다.
+
+
