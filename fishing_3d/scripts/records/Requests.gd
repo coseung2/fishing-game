@@ -20,18 +20,19 @@ const Feeding = preload("res://scripts/fishing/Feeding.gd")
 const BookHints = preload("res://scripts/records/BookHints.gd")
 const Weathers = preload("res://scripts/fishing/Weathers.gd")
 
-## In the order they are shown. Keys: species (a catalog id), and at most one
-## of place (caught there), field + value (learned under that condition),
+## In the order they are shown. Keys: species (a catalog id), and any of
+## place (caught there), field + value (learned under that condition),
 ## size (a SizeClass key, caught at least that big), or kinds alone (this many
 ## kinds of fish caught), or home + count alone (a figure of the reservoir's
-## household, HomeWater, that has come to this many). species + place may ask
-## for a count too: so many of them there among the log's latest catches.
+## household, HomeWater, that has come to this many). Every condition written
+## on a request must hold for the same catch; a count request asks for that
+## many among the log's latest catches.
 const LIST := [
 	{"id": "crucian_first", "title": "붕어 한 마리 낚기", "species": "crucian_carp"},
 	{"id": "kinds_5", "title": "물고기 5종 낚기", "kinds": 5},
 	{"id": "shiri_mist", "title": "물안개 계곡에서 쉬리 낚기", "species": "shiri", "place": "mist_valley"},
 	{"id": "carp_bottom", "title": "바닥 채비로 중위도 잉어 낚기", "species": "mid_latitude_carp", "field": "rig", "value": "bottom"},
-	{"id": "mandarin_dropoff", "title": "깊어지는 골에서 쏘가리 낚기", "species": "mandarin_fish", "field": "spot", "value": "dropoff"},
+	{"id": "mandarin_dropoff", "title": "솔개 강굽이 둑 밑에서 쏘가리 낚기", "species": "mandarin_fish", "place": "solgae_bend", "field": "spot", "value": "undercut"},
 	{"id": "bass_breakwater", "title": "솔바람항 방파제에서 중위도 농어 낚기", "species": "mid_latitude_bass", "place": "estuary_breakwater"},
 	{"id": "crucian_big", "title": "붕어 대물 낚기", "species": "crucian_carp", "size": "big"},
 	{"id": "goby_flood", "title": "들물에 문절망둑 낚기", "species": "munjeolmangduk", "field": "tide", "value": "flood"},
@@ -42,6 +43,11 @@ const LIST := [
 	{"id": "home_10", "title": "산빛 저수지 식구 10마리로 늘리기", "home": "most", "count": 10},
 	{"id": "smelt_30", "title": "후지산 호숫가에서 빙어 30마리 낚기", "species": "bingeo", "place": "fuji_lake", "count": 30},
 	{"id": "channel_night", "title": "낙우송 호수에서 밤에 채널메기 낚기", "species": "channel_catfish", "field": "time", "value": "night"},
+	{"id": "busiri_open_sea", "title": "푸른여 먼바다에서 부시리 낚기", "species": "busiri", "place": "open_sea"},
+	{"id": "bengedom_shallow", "title": "제주 검은여 갯바위에서 얕은 찌로 벵에돔 낚기", "species": "bengedom", "place": "jeju_rocks", "field": "rig", "value": "float_shallow"},
+	{"id": "gamseongdom_high", "title": "제주 검은여 갯바위에서 만조에 감성돔 낚기", "species": "gamseongdom", "place": "jeju_rocks", "field": "tide", "value": "high"},
+	{"id": "sancheoneo_dusk", "title": "물안개 계곡에서 해 질 녘 산천어 낚기", "species": "sancheoneo", "place": "mist_valley", "field": "time", "value": "dusk"},
+	{"id": "peacock_trophy", "title": "네그루강에서 트로피 피코크배스 낚기", "species": "peacock_bass", "place": "amazon_blackwater", "size": "trophy"},
 ]
 
 ## A size request asks at least this size; smaller keys are not size requests.
@@ -99,6 +105,8 @@ static func done(book: CatchLog, catalog: Array, request: Dictionary) -> bool:
 	var top := book.best(fish)
 	if top.is_empty():
 		return false
+	if _condition_count(request) > 1:
+		return _done_together(book, catalog, request)
 	if request.has("place"):
 		return book.places_for(fish).has(str(request.place))
 	if request.has("field"):
@@ -109,6 +117,48 @@ static func done(book: CatchLog, catalog: Array, request: Dictionary) -> bool:
 		var cm := size_cm(catalog, request)
 		return cm > 0.0 and snappedf(float(top.cm), .1) >= cm
 	return true
+
+
+## How many of place, field and size a request names.
+static func _condition_count(request: Dictionary) -> int:
+	var count := 0
+	for key in ["place", "field", "size"]:
+		if request.has(key):
+			count += 1
+	return count
+
+
+## A request that names more than one condition needs one catch that met all
+## of them. The log keeps every condition of the latest catches in full
+## (CatchLog.recent), which is where the conjunction is read; the longest at
+## a place is kept for good, so place + size is read from there once the catch
+## has left the recent list. A paid request stays done after its catch does.
+static func _done_together(book: CatchLog, catalog: Array, request: Dictionary) -> bool:
+	var id := str(request.get("id", ""))
+	if book.purse != null and id in book.purse.paid:
+		return true
+	var fish := str(request.get("species", ""))
+	var cm := 0.0
+	if request.has("size"):
+		cm = size_cm(catalog, request)
+		if cm <= 0.0:
+			return false
+	var place := str(request.get("place", ""))
+	var field := str(request.get("field", ""))
+	var value := str(request.get("value", ""))
+	for entry: Dictionary in book.recent():
+		if str(entry.get("species", "")) != fish:
+			continue
+		if request.has("place") and str(entry.get("place", "")) != place:
+			continue
+		if request.has("field") and str(entry.get(field, "")) != value:
+			continue
+		if request.has("size") and snappedf(float(entry.get("cm", 0.0)), .1) < cm:
+			continue
+		return true
+	if request.has("place") and request.has("size") and not request.has("field"):
+		return snappedf(book.best_at(place, fish), .1) >= cm
+	return false
 
 
 ## The ids of the requests the log shows done.

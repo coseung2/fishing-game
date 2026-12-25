@@ -57,11 +57,7 @@ func _run() -> void:
 		_check(CatchLog.is_word(id) and not ids.has(id), "request ids are distinct words: %s" % id)
 		ids[id] = true
 		_check(not str(request.get("title", "")).is_empty(), "%s has a title" % id)
-		var asks := 0
-		for key in ["place", "field", "size"]:
-			if request.has(key):
-				asks += 1
-		_check(asks <= 1 and request.has("field") == request.has("value"), "%s asks one condition at most" % id)
+		_check(request.has("field") == request.has("value"), "%s asks its condition with a value" % id)
 		if request.has("kinds"):
 			_check(not request.has("species") and int(request.kinds) > 0 and int(request.kinds) <= catalog.size(), "%s counts kinds the catalog has" % id)
 			continue
@@ -217,10 +213,10 @@ func _run() -> void:
 	_check(Requests.lines(book, catalog)[1] == "물고기 5종 낚기 (3/5종)", "the kinds request shows its count")
 	book.add({"species": "mandarin_fish", "cm": 25.0, "place": "solgae_bend", "spot": "edge", "rig": "float_deep", "bait": "minnow"})
 	_check(not Requests.done(book, catalog, Requests.find("mandarin_dropoff")), "a mandarin fish at the edge does not count")
-	book.add({"species": "mandarin_fish", "cm": 24.0, "place": "solgae_bend", "spot": "dropoff", "rig": "bottom", "bait": "minnow"})
+	book.add({"species": "mandarin_fish", "cm": 24.0, "place": "solgae_bend", "spot": "undercut", "rig": "bottom", "bait": "minnow"})
 	book.add({"species": "mid_latitude_bass", "cm": 30.0, "place": "estuary_breakwater", "spot": "dropoff", "rig": "lure", "bait": "lure"})
 	var news := Requests.news(before, book, catalog)
-	_check(news == "의뢰 완료: 물고기 5종 낚기, 깊어지는 골에서 쏘가리 낚기, 솔바람항 방파제에서 중위도 농어 낚기", "one news line names every request just finished in list order: %s" % news)
+	_check(news == "의뢰 완료: 물고기 5종 낚기, 솔개 강굽이 둑 밑에서 쏘가리 낚기, 솔바람항 방파제에서 중위도 농어 낚기", "one news line names every request just finished in list order: %s" % news)
 	book.add({"species": "munjeolmangduk", "cm": 12.0, "place": "tidal_flat", "rig": "bottom", "bait": "worm", "tide": "ebb"})
 	_check(not Requests.done(book, catalog, Requests.find("goby_flood")), "a goby on the ebb does not count")
 	before = Requests.done_ids(book, catalog)
@@ -236,7 +232,7 @@ func _run() -> void:
 	_check(Requests.news(before, book, catalog) == "의뢰 완료: 밤에 중위도 메기 낚기, 새벽에 누치 낚기", "time requests finish: %s" % Requests.news(before, book, catalog))
 	var shown := Requests.lines(book, catalog)
 	_check(shown[0] == "완료: 붕어 한 마리 낚기" and shown[10] == "물고기 10종 낚기 (8/10종)" and shown[12] == "산빛 저수지 식구 10마리로 늘리기 (0/10마리)" and shown[13] == "후지산 호숫가에서 빙어 30마리 낚기 (0/30마리)", "the list marks done requests and counts the rest: %s" % str(shown))
-	_check(Requests.done_ids(book, catalog).size() == Requests.LIST.size() - 5, "all but ten kinds, the household's two and the two lakes' own are done")
+	_check(Requests.done_ids(book, catalog).size() == Requests.LIST.size() - 10, "all but ten kinds, the household's two, the two lakes' own and the five new place requests are done")
 	# Those two are read from the reservoir's household beside the log.
 	before = Requests.done_ids(book, catalog)
 	book.home = HomeWater.new()
@@ -251,7 +247,7 @@ func _run() -> void:
 
 	page.show_requests(book, catalog)
 	var full_page := page.shown()
-	_check(full_page[0] == "조과 일지: 의뢰 %d/%d 완료" % [Requests.LIST.size() - 5, Requests.LIST.size()] and full_page.slice(1) == Requests.lines(book, catalog), "the requests page counts the done ones: %s" % full_page[0])
+	_check(full_page[0] == "조과 일지: 의뢰 %d/%d 완료" % [Requests.LIST.size() - 10, Requests.LIST.size()] and full_page.slice(1) == Requests.lines(book, catalog), "the requests page counts the done ones: %s" % full_page[0])
 	page.free()
 	actor.free()
 	var dir := DirAccess.open(folder)
