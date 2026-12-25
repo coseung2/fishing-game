@@ -250,7 +250,7 @@ static func _grow(ix: int, iz: int, cx: float, cz: float, tiles: Dictionary) -> 
 			var sx := cx + cos(sa) * sr
 			var sz := cz + sin(sa) * sr
 			if not _particle_ok(sx, sz): continue
-			_put(tiles, 2, Vector3(sx, Shape.height(sx, sz) - .004, sz), rng.randf() * TAU, rng.randf_range(.015, .030))
+			_put(tiles, 2, Vector3(sx, Shape.height(sx, sz) - .007, sz), rng.randf() * TAU, rng.randf_range(.011, .018))
 			break
 
 
@@ -267,8 +267,8 @@ static func build(life) -> void:
 	if tiles.is_empty(): return
 	var meshes: Array = [_hole(), _pellet(), _shell()]
 	var names := ['burrow', 'pellet', 'shell']
-	var tints := [Color(.030, .028, .025), Color(.27, .23, .19), Color(.58, .55, .49)]
-	var wets := [.95, .90, .10]
+	var tints := [Color(.030, .028, .025), Color(.27, .23, .19), Color(.27, .255, .225)]
+	var wets := [.95, .90, .35]
 	for kind in 3:
 		var mesh: ArrayMesh = meshes[kind]
 		var mat := _mat(tints[kind], wets[kind])

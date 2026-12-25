@@ -279,8 +279,8 @@ func _tell()->void:
 	_mud.set_shader_parameter('sun_glint',(day_light+moon_light*.5*(1.0-.75*_hour.dark))*2.6)
 	_mud.set_shader_parameter('sky_fill',Vector3(.34,.36,.46).lerp(Vector3(.40,.46,.56),_hour.noon)*(1.0-.93*_hour.dark)*now.sky + Vector3(.42,.50,.64)*_hour.dark*1.75)
 	_mud.set_shader_parameter('night_wet',_hour.dark)
-	_mud.set_shader_parameter('sky_horizon',(Vector3(1.0,.62,.34).lerp(Vector3(.76,.84,.92),_hour.noon)*(1.0-_hour.dark)+Vector3(.12,.16,.24)*_hour.dark)*now.sky)
-	_mud.set_shader_parameter('sky_zenith',(Vector3(.26,.34,.58).lerp(Vector3(.34,.50,.80),_hour.noon)*(1.0-_hour.dark)+Vector3(.05,.07,.12)*_hour.dark)*now.sky)
+	_mud.set_shader_parameter('sky_horizon', Vector3(1.0,.62,.34).lerp(Vector3(.76,.84,.92),_hour.noon)*(1.0-_hour.dark)*now.sky + Vector3(.10,.14,.22)*_hour.dark)
+	_mud.set_shader_parameter('sky_zenith', Vector3(.26,.34,.58).lerp(Vector3(.34,.50,.80),_hour.noon)*(1.0-_hour.dark)*now.sky + Vector3(.035,.050,.085)*_hour.dark)
 	# Silt throws back the light it gets: at night that is little, and blue.
 	var lit:Dictionary=look.air
 	for k in ['deep','shallow']:
@@ -363,20 +363,27 @@ func kit_keep(piece:String,at:Vector2,scale:float)->bool:
 	_kit_used[cell]=used+area
 	return true
 ## Only on the stretch, clear of where the angler stands and of the apron.
-## The close look's foreground at the west bank head, and the piece of that
-## bank the marsh and crabs looks cross, stay clear of tall kit stalks that
-## would read as bare rods or fallen blades: [x, z, radius] and [x0, z0, x1, z1].
-const KIT_NEAR_CLEAR := Vector3(-11.0, 2.0, 2.4)
-const KIT_WEST_CLEAR := Rect2(-60.0, 5.0, 52.0, 10.0)
+## Tall stalks follow the ground itself: firm low mud beside the marsh, off
+## dense seepweed, steep slumped banks and the driest crowns.
 func kit_clear(x:float,z:float,margin:float)->bool:
 	if z<KIT_FROM or z>KIT_TO: return false
 	# On mud the tide has left, not on the shelf under water or down a runnel.
-	if height(x,z)<.06 or Shape.cut(x,z)>.04: return false
+	var h: float = Shape.height(x,z)
+	if h<.075 or h>.215 or Shape.cut(x,z)>.03: return false
+	if Shape.marsh(x,z)>.28: return false
+	# Nothing tall on a steep bank face or standing in a hollow that holds water.
+	var dx := absf(float(Shape.height(x+.6,z))-float(Shape.height(x-.6,z)))
+	var dz := absf(float(Shape.height(x,z+.6))-float(Shape.height(x,z-.6)))
+	if dx>.15 or dz>.15: return false
+	if Shape.pool_field.size()>0 and _pool_above(x,z)>.012: return false
 	var stand:Dictionary=spawn()
 	if Vector2(x-stand.position.x,z-stand.position.z).length()<KIT_ROOM+margin: return false
-	if Vector2(x-KIT_NEAR_CLEAR.x,z-KIT_NEAR_CLEAR.y).length()<KIT_NEAR_CLEAR.z: return false
-	if KIT_WEST_CLEAR.has_point(Vector2(x,z)): return false
 	return not (absf(x)<3.6+margin and z>FRONT-.5-margin)
+## How far the nearest water sits above the ground at (x,z), zero when dry.
+func _pool_above(x:float,z:float)->float:
+	var i := clampi(int((x-Shape.RILL_AT.x)/.10),0,1039)
+	var j := clampi(int((z-Shape.RILL_AT.y)/.10),0,779)
+	return Shape.pool_field[j*1040+i]-Shape.ground_field[j*1040+i]
 
 ## What lives here (TidalLife.gd), gulls over the flats and mullet rolling in
 ## the creek.

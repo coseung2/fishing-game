@@ -499,14 +499,18 @@ func _set_crabs() -> void:
 	var tries := 0
 	while _crabs.size() < CRABS and tries < 9000:
 		tries += 1
-		# Most live along the banks by the sluice and the walk, where they are seen.
+		# Terrain rule: crabs colony on firm mud and seepweed fringes along the
+		# tide line, wherever the ground makes room, never by view or walk.
 		var side := -1.0 if rng.randf() < .5 else 1.0
-		var z := rng.randf_range(-46.0, 17.0) if rng.randf() < .8 else rng.randf_range(-90.0, -46.0)
-		var x := Shape.cx(z) + side * (Shape.half_width(z) + 1.2 + absf(rng.randfn(0.0, 7.0)))
-		if absf(x) < 4.4 and z > 13.0: continue
+		var z := rng.randf_range(-86.0, 18.0)
+		var x := Shape.cx(z) + side * (Shape.half_width(z) + .8 + absf(rng.randfn(0.0, 8.0)))
+		if x * x + z * z > 58.0 * 58.0: continue
+		if absf(x) < 9.2 and z > 13.0: continue
+		if absf(x - (24.0 + z * .12)) < 1.35 and z > -34.0 and z < 24.0: continue
 		if Shape.n(x * .33 + 8.0, z * .33) < .46: continue
-		var home := Vector3(x, Shape.height(x, z) - .012, z)
-		if home.y < .10: continue
+		var h := Shape.height(x, z)
+		if h < .10 or Shape.cut(x, z) > .03: continue
+		var home := Vector3(x, h - .012, z)
 		_crabs.append({'home': home, 'at': home, 'yaw': rng.randf() * TAU, 'goal': home, 'wait': rng.randf() * 4.0, 'in': 0.0, 'step': 0.0, 'go': 0.0, 'size': rng.randf_range(.040, .064), 'hide': 0.0})
 	_crab_mm.visible_instance_count = _crabs.size()
 
