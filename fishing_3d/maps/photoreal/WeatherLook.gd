@@ -151,6 +151,9 @@ static func state(period: String, weather: String, base_period := 'day') -> Dict
 const AWAY := .6
 ## How high the midday sun stands over a place built in a low one, in degrees.
 const NOON := 58.0
+## And how much of its strength it keeps there: level ground takes nearly twice
+## the light from a sun so high, and boards and dry leaves bleached.
+const NOON_SUN := .66
 static func _since(h: Dictionary, b: Dictionary, deep := false) -> Dictionary:
 	if b == HOURS.day: return h
 	var out := h.duplicate()
@@ -234,7 +237,7 @@ func _noon(light: Color, dark: float, blue := .95) -> Color:
 func _apply(sky: bool) -> void:
 	var sun: DirectionalLight3D = world.sun
 	var dark_n := 1.0 - smoothstep(.10, .45, now.sky)
-	sun.light_energy = _base.sun * now.sun * lerpf(1.0, _base.get('night_sun', 1.0), dark_n)
+	sun.light_energy = _base.sun * now.sun * lerpf(1.0, _base.get('night_sun', 1.0), dark_n) * lerpf(1.0, NOON_SUN, now.noon)
 	sun.light_color = _noon(_base.warm * now.warm, dark_n)
 	sun.rotation_degrees = _light_turn()
 	# So much air more than a clear day's, the same in every place.
