@@ -400,3 +400,49 @@ blender --background --factory-startup --python tools/blender/angler_kit.py -- a
 ## harbour_village (솔바람항 언덕 마을)
 
 집 다섯 종, 축대 두 종, 골목 계단의 근거리·원거리 GLB 16개. 닷츠 2가 2026-12-25 `tools/scenery/harbour_village/make_harbour_village.py`(Blender 4.3.2, 고정 시드)로 직접 만들었다. 외부 모델과 텍스처를 쓰지 않았다. 받은 ZIP `solbaram-hillside-village_770422b1_v1.zip`의 SHA-256은 `bf2a083601853ee942048b6d83d8d005e8708e4947b3452e30d6c0b12eb3ce62`다. 받은 뒤 `HarbourVillageFinish.gdshader`의 밝기와 물때만 로컬에서 고쳤다.
+
+## 낙우송 호수의 무릎뿌리 무리, 바닥 잔해, 버들과 부들 (2026-12-26)
+
+닷츠(Dots)가 이 게임을 위해 만든 원본 모델입니다. 맵의 규칙대로 놓는 코드는 CypressLooseRoots.gd, CypressDebris.gd, CypressGround.gd에 있습니다.
+
+- 무릎뿌리 무리 4종(3단계 LOD): 껍질은 Poly Haven "Metasequoia Bark"(Charlotte Baglioni, CC0 1.0, https://polyhaven.com/a/metasequoia_bark)를 바탕으로 만든 것입니다. 형태는 식물원과 대학의 낙우송 자료를 눈으로 참고했고, 사진은 넣지 않았습니다.
+- 바닥 잔해 5종: 잔가지, 구과, 떨어진 잎가지, 껍질. 형태와 텍스처 모두 새로 만들었습니다.
+- 육상 낙우송 밑동 3종(쏠린 뿌리, 쌍줄기, 속 빈 고목): 기존 낙우송 모델을 바탕으로 고친 것으로, 껍질은 위와 같은 Metasequoia Bark입니다.
+- 버들 2종(Salix caroliniana, S. nigra)과 부들 3종(Typha latifolia): 형태와 텍스처 모두 새로 만들었습니다.
+
+| 파일 | 바이트 | SHA-256 |
+|---|---|---|
+| cypress/knee_clusters/knee_bark_diff.jpg | 119690 | 67ab240a601b021353024813873ec80e7189e77d5fbe49f89926db6865a60059 |
+| cypress/knee_clusters/knee_bark_nor.png | 643654 | cd42e61bb696ff55c7742d4760136960595c820fb81c14250f991325c7a5b58e |
+| cypress/knee_clusters/knee_bark_orm.png | 290453 | 87a6d049bd3ab0a8fb94b54bb756aed892e30eaf5666067826704e63e1c87dfb |
+| cypress/knee_clusters/knee_cluster_01_l0.glb | 87756 | ff8de4545915b5f99fb0b8c03373322df152beb7eb0a138d573db57280cd5780 |
+| cypress/knee_clusters/knee_cluster_01_l1.glb | 34188 | 0e388aac53fddcfb90f688430e1539671fe8c29cee53241eb9c62691ab443da5 |
+| cypress/knee_clusters/knee_cluster_01_l2.glb | 14880 | 2dafe980c302f9e316e80ec80ff217888971ffe5ad9bcc21df7dff8e0a32b542 |
+| cypress/knee_clusters/knee_cluster_02_l0.glb | 114960 | 20aedc58b52e1973c506c71b7f22c1fe8841e0f50db414d6938aacc1ae42c90b |
+| cypress/knee_clusters/knee_cluster_02_l1.glb | 43932 | 3da5e3611c1f8afa70d4a42860fc55377f1bd23faedd0e87217ed20f9d0e321b |
+| cypress/knee_clusters/knee_cluster_02_l2.glb | 19100 | 3a128b702df59ae1b3c7770fe46b8ee5482a40f3b97bf14d5c8f3fc1b10be507 |
+| cypress/knee_clusters/knee_cluster_03_l0.glb | 127184 | 05e709699189f574fd0d37c961571b895bee94139b56a008d33a413bf30a2506 |
+| cypress/knee_clusters/knee_cluster_03_l1.glb | 48972 | 9894dbb6ca1e4a1809e3f1bc80a0c0b827a5a1f580485c28596283e01a08eca7 |
+| cypress/knee_clusters/knee_cluster_03_l2.glb | 20864 | 7d0fa45247af068f39e18301288c4c4f5f79f037d59c47f031deba19d728f9c2 |
+| cypress/knee_clusters/knee_cluster_04_l0.glb | 151792 | 8376ebb0145c5f37e4bc26bf8c8a6fcbd8f80206491f2d31c50bb583c99c14a8 |
+| cypress/knee_clusters/knee_cluster_04_l1.glb | 57992 | 446795da7e6eba2d8528b92f8160c20f5af842ec525fb92f320bf7e75f9addae |
+| cypress/knee_clusters/knee_cluster_04_l2.glb | 24092 | 9d75287f26ca8b16e89ac30c5bfaf6e2c468cacd0e3a187c7eb0a7ea7e461902 |
+| cypress/ground/litter_3d/TaxodiumFall_01_CrookedTwigs.glb | 123952 | 20cc9195261a35dd5b2bfc1704b6359e4941afa88d18a3da6570338c11f9e47c |
+| cypress/ground/litter_3d/TaxodiumFall_02_ConeFall.glb | 152584 | 69c4dd27a02f2bfe751a5b3a7112a322551d1ce0f742fd1029344ceda206f734 |
+| cypress/ground/litter_3d/TaxodiumFall_03_FeatherBranchlets.glb | 152060 | 05ffd4f0b91b92df74b4e9a33b178cef7954ae5060e73d8faba1e601d1e1bef3 |
+| cypress/ground/litter_3d/TaxodiumFall_04_BarkPeelings.glb | 121720 | 81231cb6cc2d9635a08cbc0b286c5dd7df4b101f16f53f88a83411b2020ffb2a |
+| cypress/ground/litter_3d/TaxodiumFall_05_DriftMix.glb | 142372 | 65ebe6ce9ab552bd27f14c881dfa75d7288e7aa8c3ee993b4567f78b30522378 |
+| cypress/ground/litter_3d/taxodium_fall_basecolor.png | 652754 | 46ce5f888548eb35f1863abe1b18efecdd69843c4fbaeba40c96faf7c1f73697 |
+| cypress/ground/litter_3d/taxodium_fall_normal.png | 780110 | 6dfbec527bc737b07a5fd73d876018c7d04f18bb155315a1a294d856f1b8ada7 |
+| cypress/ground/litter_3d/taxodium_fall_orm.png | 335920 | e6420fb0c6ebd06d6f74e1a1a9836ce847b998448e7bb3818d7b4d666ad883c3 |
+| cypress/shore_796/willow/willow.glb | 1100180 | a357d65b54cdc57891d8b81ac28f996543d91af05bb3823e7f54773449172e2d |
+| cypress/shore_796/willow/willow_color.png | 299189 | 3dd983f05c4dacda68420e9577f5e50a2d5822fda5ffdcd93ca7e649fb6a3817 |
+| cypress/shore_796/willow/willow_normal.png | 349856 | 6bf170f4b18a4a5781a4b3ca51212bde721b28e78bedcbded146a1b78b5607cc |
+| cypress/shore_796/willow/willow_orm.png | 47575 | 8c942894889c5225944b88af2c6e91faf254119571026793d8adf8422e0a09c9 |
+| cypress/shore_796/cattail/cattail.glb | 541180 | fafa7e9b39ffb48ef1b43ecaaf7dc69b49bddadd11e58555719ed38a47cf8bf0 |
+| cypress/shore_796/cattail/cattail_color.png | 355786 | ef3fe08e2a2f4353e035b1d4a3e27811093a785b8d9a2517cf2baafe863f2d5a |
+| cypress/shore_796/cattail/cattail_normal.png | 497033 | 020bfce4879c2367669ecb5c75278cc08be8df094b47d91e13e6fb4f175add5d |
+| cypress/shore_796/cattail/cattail_orm.png | 50733 | b334be96cf2654e7eac588dbb55cf9def209ecb2ace17f021f2b29b423607703 |
+| cypress/trees/bald_fluted_root5.glb | 5496712 | 9b81546198d343b05304565b0ccefec68ce916218963039a1007d83a9a911209 |
+| cypress/trees/bald_fluted_root6.glb | 5496776 | ea2af0b215ff81eb88ed52c2fa8d1907c67fe317eed2cd3259e0e13531d1fb05 |
+| cypress/trees/bald_fork_root5.glb | 5572204 | 4cb917bc77bc982c84684486b064976611c27ae1919a713a86dadaf6bd853f21 |
