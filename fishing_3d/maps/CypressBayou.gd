@@ -14,6 +14,8 @@ const BayouGround := preload('res://maps/photoreal/CypressGround.gd')
 const BayouRidges := preload('res://maps/photoreal/CypressRidges.gd')
 const LooseRoots := preload('res://maps/photoreal/CypressLooseRoots.gd')
 const BayouLife := preload('res://maps/photoreal/CypressLife.gd')
+## Metres round the player within which tall weeds lean aside (ScanCover.gd).
+var weeds_part:=1.7
 var _marina := preload('res://maps/photoreal/CypressProps.gd').new()
 var _habitat:BayouLife
 
@@ -101,11 +103,15 @@ func hear(period:String,weather_id:String,rod_tip:=Vector3.INF)->void:
 	if sun!=null:
 		sun.shadow_enabled = true
 		sun.shadow_opacity = .62 if period == 'night' else 1.0
-		sun.shadow_blur = 3.4 if period == 'night' else .72
+		sun.shadow_blur = 3.4 if period == 'night' else 1.6
+		# A sun with a width spreads each crown's shadow by too few samples: every
+		# leaf at arm's length wears a weave of dots, at any filter quality.
+		sun.light_angular_distance = 0.0
 		# Past the landing the moon's shadows only cost time: nothing shows them.
 		sun.directional_shadow_max_distance = 32.0 if period == 'night' else _shadow_far
 		# The mist takes the morning sun in shafts; the moon only silvers it.
-		sun.light_volumetric_fog_energy = .7 if period == 'night' else 2.6
+		# At midday it stands high: the same strength made a grey wall of the hill.
+		sun.light_volumetric_fog_energy = {'night': .7, 'day': .8}.get(period, 1.7)
 	_night_water(period=='night')
 	if _under_roof!=null: _under_roof.ambient_color_energy={'night':.05,'dusk':.22,'dawn':.26}.get(period,.42)
 	if is_instance_valid(_habitat): _habitat.hear(period,weather_id)
@@ -156,12 +162,16 @@ func _photoreal_air(env:Environment,o:Dictionary):
 	# A thousand crowns over crowns: at 8192 filling the sun's shadow maps took
 	# longer than the wood itself, and dappled leaf shade shows no difference.
 	_shadow_atlas=4096
-	if sun!=null: sun.shadow_blur=.72
+	# As hear() keeps them, for a place looked at before its first hour.
+	if sun!=null:
+		sun.shadow_blur=1.6
+		sun.light_angular_distance=0.0
 	# A faint far mist and soft shafts between crowns through the existing
 	# volumetric density and sun fog energy only; reflections and water stay clear.
 	env.volumetric_fog_density=maxf(env.volumetric_fog_density,.0007)
-	env.volumetric_fog_anisotropy=.64
-	if sun!=null: sun.light_volumetric_fog_energy=2.6
+	# Not too much toward the sun, or it hangs a white ball in the crowns.
+	env.volumetric_fog_anisotropy=.36
+	if sun!=null: sun.light_volumetric_fog_energy=1.7
 	# WeatherLook learns this photographed sky, not the plain sky, at setup.
 	BayouRidges.sky(self,env,o)
 	# Under a closed canopy the light comes from few places: what is roofed,
@@ -250,7 +260,7 @@ func build():
 		# A drowned foot just under the surface would else stand in a dull brown
 		# skirt where the mirror breaks off.
 		water.material_override.set_shader_parameter('shallow_mirror',.86)
-		water.material_override.set_shader_parameter('seen_most',.11)
+		water.material_override.set_shader_parameter('seen_most',.035)
 		water.material_override.set_shader_parameter('night_reflect',.74)
 		BayouRidges.build(self)
 	else: ridges(CENTER,250,-PI,PI,14,'4f5a36',.4,160,5.0)
@@ -432,6 +442,8 @@ func shoreline():
 				if not scanned: moss_at.append(Transform3D(Basis(Vector3.UP,mturn).scaled(Vector3(1,size_y,1)),Vector3(x+dx,y+h*.45,z+dz)))
 	if scanned:
 		BayouTrees.inland(self,oaks,.58)
+		cypress_a=BayouTrees.seated(self,'bald_fluted',cypress_a,1.25)
+		cypress_b=BayouTrees.seated(self,'bald_fork',cypress_b,1.25)
 		BayouTrees.inland_grove(self,'bald_fluted',cypress_a,.80)
 		BayouTrees.inland_grove(self,'bald_fork',cypress_b,.80)
 		_pines(spots)

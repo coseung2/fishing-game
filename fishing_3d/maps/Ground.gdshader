@@ -23,6 +23,12 @@ uniform float alt_saturation=1.0;
 uniform float main_saturation=1.0;
 uniform float foot_gain=1.0;
 uniform float night_soil=0.0;
+// The main scan is loose litter over the other: leaf by leaf it thins out,
+// the topmost staying longest, instead of ending at a line (0 off, 1 on).
+uniform float strewn=0.0;
+// Wet soil in the shade is dark, not a hole: what the blackest of it still
+// gives back.
+uniform vec3 blackest=vec3(0.);
 // Photoreal tier only: packed AO (R) and roughness (G) of each scan.
 uniform bool use_arm=false;
 // How much of the map's ground colour tints the scans (0 grey, 1 full)
@@ -159,7 +165,20 @@ void fragment(){
 	if(lift.x+lift.y>0.){
 		float stone=texture(alt_height,b).r;
 		w=ground_mix(COLOR.a,stone);
-		hollow=mix(.5,1.1,smoothstep(.08,.6,mix(stone,texture(main_height,a).r,w)));
+		float leaf_h=texture(main_height,a).r;
+		hollow=mix(.5,1.1,smoothstep(.08,.6,mix(stone,leaf_h,w)));
+		if(strewn>0.){
+			// How far a leaf lies above those round it, against how many lie here.
+			float up=leaf_h-textureLod(main_height,a,5.).r;
+			float bar=.078-(COLOR.a-.26)*.26;
+			float one=smoothstep(bar-.016,bar+.016,up);
+			float shade=smoothstep(bar-.055,bar,up)*(1.-one);
+			float blur=smoothstep(2.,9.,length(fwidth(a))*1024.);
+			float few=smoothstep(.04,.26,COLOR.a);
+			one=mix(one,COLOR.a*COLOR.a*.95,blur)*few;
+			w=mix(w,one,strewn);
+			hollow=mix(hollow,mix(mix(.62,1.08,smoothstep(.1,.6,stone)),1.06,one)*(1.-.34*shade*(1.-blur)*few),strewn);
+		}
 		float under=clamp(texture(ground_feet,wp.xz/feet_width+.5).g*foot_gain,0.,1.);
 		hollow*=1.-.5*under*under-.1*under;
 	}
@@ -199,6 +218,7 @@ void fragment(){
 		ROUGHNESS=mix(ROUGHNESS,wet_gloss,max(wet,line*.6));
 		SPECULAR=mix(SPECULAR,mix(SPECULAR,.5,wet_shine),max(wet,line*.6));
 	}
+	ALBEDO+=blackest*(1.-smoothstep(0.,.13,dot(ALBEDO,vec3(.2126,.7152,.0722))));
 	if(strand.x!=0.&&wp.x<strand.w){
 		float d=wp.z-strand.x-strand.y*sin(wp.x*strand.z);
 		float bare=(1.-w)*smoothstep(-.6,.2,d)*(1.-smoothstep(strand.w-4.,strand.w,wp.x));
