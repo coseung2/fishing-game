@@ -13,6 +13,7 @@ const EAST_X:=40.0
 const RockKit:=preload('res://maps/RockKit.gd')
 const Harbour:=preload('res://maps/photoreal/Harbour.gd')
 const HarbourVillage:=preload('res://maps/photoreal/harbour/HarbourVillage.gd')
+const HarbourParapet:=preload('res://maps/photoreal/harbour/HarbourParapet.gd')
 const Fishery:=preload('res://maps/photoreal/harbour/HarbourFisheryArchitecture.gd')
 const FisheryModel:=preload('res://maps/photoreal/harbour/HarbourFisheryModel.gd')
 const ChannelLetters:=preload('res://maps/photoreal/harbour/HarbourChannelLetters.gd')
@@ -336,7 +337,19 @@ func _breakwater_scan()->void:
 	deck_node.name='SolbaramWalkDeck'
 	deck_node.layers|=8
 	tool=Mesher.surface()
-	Harbour.cast(tool,Vector3(-2.25,DECK-.30,0),.92,1.52,HEAD_Z-2.0,far,7.5,13,.06)
+	# Exact old rounded-cast report retains every block pose, jitter and gap.
+	# The unmodified original mesh remains the atomic fallback if import fails.
+	var parapet_report:Dictionary={'blocks':[],'fillers':[]}
+	Harbour.cast(tool,Vector3(-2.25,DECK-.30,0),.92,1.52,HEAD_Z-2.0,far,7.5,13,.06,true,parapet_report)
+	if HarbourParapet.place(self,parapet_report.blocks,cap):
+		# Only the main parapet changes its drawn geometry. Keep the original
+		# recessed backing pieces between modules and the landward toe below.
+		tool=Mesher.surface()
+		var wear:=preload('res://maps/photoreal/harbour/HarbourConcreteWear.gd')
+		for i in range(1,parapet_report.blocks.size()):
+			var before:Dictionary=parapet_report.blocks[i-1]
+			var next:Dictionary=parapet_report.blocks[i]
+			wear.joint_fill(tool,Vector3(-2.25,DECK-.30+1.52*.5,float(next.start)),.92,1.52,before.pose,next.pose)
 	Harbour.cast(tool,Vector3(-1.62,DECK-.02,0),.42,.40,HEAD_Z-2.0,far,7.5,14,.04)
 	cap.set_shader_parameter('forms',1.0)
 	var cap_node:=Timber.put(self,tool,cap)
