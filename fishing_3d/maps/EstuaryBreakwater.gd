@@ -37,9 +37,9 @@ func on_breakwater(x:float,z:float)->bool:
 ## East of the quay the coast is natural sand again: ease the terrace into the
 ## sea over a shallow shelf instead of a vertical 1.2 m step at zs().
 func _east_natural(x:float)->float:
-	# East of the quay and west of its wall's end, the shore is natural sand;
-	# only the quay front behind the concrete wall stays a vertical terrace.
-	return maxf(smoothstep(EAST_X+1.0,EAST_X+7.0,x),1.0-smoothstep(-4.0,-1.0,x))
+	# East of the quay the shore is natural sand; the quay front behind the
+	# concrete wall stays a vertical terrace.
+	return smoothstep(EAST_X+1.0,EAST_X+7.0,x)
 const TRAIL_PTS:=[Vector2(-36.0,42.5),Vector2(-29.0,45.5),Vector2(-23.0,51.0),Vector2(-18.0,57.5),Vector2(-13.0,62.0),Vector2(-8.0,62.5),Vector2(-3.0,60.5)]
 func _trail_distance(x:float,z:float)->float:
 	var p:=Vector2(x,z);var best:=INF
@@ -59,7 +59,8 @@ func height(x,z):
 		var depth=.35+minf(-d,40)*.16+noise.get_noise_2d(x*.3,z*.3)*.3
 		# Dredged to 3.4 m in the basin, falling away over the bar outside it.
 		if x>3 and x<EAST_X-2: depth=lerpf(depth,minf(depth,3.4),smoothstep(-52.0,-24.0,z))
-		var nat:=_east_natural(x)
+		# West of the quay the natural beach also keeps its shallow shelf.
+		var nat:=maxf(_east_natural(x),1.0-smoothstep(-4.0,-1.0,x))
 		if nat>.0:
 			var off:float=-float(d)
 			var shelf:float=.02+.12*off+.20*float(smoothstep(1.5,7.0,off))
@@ -342,14 +343,14 @@ func _breakwater_scan()->void:
 	var parapet_report:Dictionary={'blocks':[],'fillers':[]}
 	Harbour.cast(tool,Vector3(-2.25,DECK-.30,0),.92,1.52,HEAD_Z-2.0,far,7.5,13,.06,true,parapet_report)
 	if HarbourParapet.place(self,parapet_report.blocks,cap):
-		# Only the main parapet changes its drawn geometry. Keep the original
-		# recessed backing pieces between modules and the landward toe below.
+		# Only the imported visible skin is levelled. Back every true 18mm
+		# joint 50mm inside the rendered top/side; body, toe and colliders stay.
 		tool=Mesher.surface()
 		var wear:=preload('res://maps/photoreal/harbour/HarbourConcreteWear.gd')
 		for i in range(1,parapet_report.blocks.size()):
 			var before:Dictionary=parapet_report.blocks[i-1]
 			var next:Dictionary=parapet_report.blocks[i]
-			wear.joint_fill(tool,Vector3(-2.25,DECK-.30+1.52*.5,float(next.start)),.92,1.52,before.pose,next.pose)
+			wear.joint_fill(tool,Vector3(-2.25,DECK-.30+1.52*.5,float(next.start)),HarbourParapet.BACKER_WIDTH,HarbourParapet.BACKER_HEIGHT,HarbourParapet.render_pose(before),HarbourParapet.render_pose(next))
 	Harbour.cast(tool,Vector3(-1.62,DECK-.02,0),.42,.40,HEAD_Z-2.0,far,7.5,14,.04)
 	cap.set_shader_parameter('forms',1.0)
 	var cap_node:=Timber.put(self,tool,cap)
@@ -1358,7 +1359,7 @@ func _woods()->void:
 	for ck:Vector2i in colonies:
 		if int(colonies[ck])<3: continue
 		var cx:=(ck.x+.5)*4.2;var cz:=(ck.y+.5)*4.2
-		if _trail_distance(cx,cz)<2.4: continue
+		if _trail_distance(cx,cz)<2.75: continue
 		solid(Vector3(cx,drawn_height(cx,cz)+.55,cz),Vector3(3.8,1.1,3.8))
 		blocked_colonies+=1
 	set_meta('forest_path_report',{'low':low_n,'tall':tall_n,'tall_colonies':colonies.size(),'blocked_colonies':blocked_colonies,'trail_width':1.6})
