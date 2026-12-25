@@ -155,8 +155,8 @@ func build():
 		water.material_override.set_shader_parameter('surf_far',SURF_FAR)
 		_water_mat=water.material_override as ShaderMaterial
 		if _water_mat!=null:
-			_water_day={'deep':_water_mat.get_shader_parameter('deep'),'shallow':_water_mat.get_shader_parameter('shallow'),'wobble':_water_mat.get_shader_parameter('mirror_wobble')}
-			_water_mat.set_shader_parameter('night_spec',.55)
+			_water_day={'deep':_water_mat.get_shader_parameter('deep'),'shallow':_water_mat.get_shader_parameter('shallow'),'wobble':_water_mat.get_shader_parameter('mirror_wobble'),'shelter':_water_mat.get_shader_parameter('shelter')}
+			_water_mat.set_shader_parameter('night_spec',1.0)
 	if scanned:
 		# The coast range: long wooded spurs, bluer the further back.
 		var island:=preload('res://maps/photoreal/Columns.gd')
@@ -285,7 +285,7 @@ func _breakwater_scan()->void:
 	Harbour.cast(tool,Vector3(0,-8.0,0),5.4,9.72,HEAD_Z-2.0,far,7.5,11,.05)
 	var wall:=Timber.put(self,tool,body)
 	wall.name="SolbaramCastSeawall"
-	wall.layers|=2
+	wall.layers|=8
 	if scanned:preload("res://maps/photoreal/harbour/HarbourConcreteWear.gd").encrust(self,[[wall.mesh,[wall.transform]]])
 	tool=Mesher.surface()
 	Harbour.cast(tool,Vector3(.42,DECK-.30,0),4.62,.312,HEAD_Z-2.0,far,3.75,12,.018,true,{},DECK)
@@ -293,14 +293,14 @@ func _breakwater_scan()->void:
 	for k in PITCHES.size(): deck.set_shader_parameter('pitch_%d'%k,Vector4(PITCHES[k].x,PITCHES[k].y,PITCHES[k].z,k*7.3))
 	var deck_node:=Timber.put(self,tool,deck)
 	deck_node.name='SolbaramWalkDeck'
-	deck_node.layers|=2
+	deck_node.layers|=8
 	tool=Mesher.surface()
 	Harbour.cast(tool,Vector3(-2.25,DECK-.30,0),.92,1.52,HEAD_Z-2.0,far,7.5,13,.06)
 	Harbour.cast(tool,Vector3(-1.62,DECK-.02,0),.42,.40,HEAD_Z-2.0,far,7.5,14,.04)
 	cap.set_shader_parameter('forms',1.0)
 	var cap_node:=Timber.put(self,tool,cap)
 	cap_node.name='SolbaramParapetCap'
-	cap_node.layers|=2
+	cap_node.layers|=8
 	var rail:=Mesher.surface()
 	var z:=ROOT_Z-2.0
 	var k:=0
@@ -441,6 +441,7 @@ func tetrapods():
 		for i in poses.size(): shapes[i%3].append(poses[i])
 		for k in 3:
 			preload('res://maps/photoreal/harbour/HarbourTetra.gd').batch_variants(self,shapes[k],Color(['77756d','686962','858179'][k]),60+k,'HarbourTetraWest_'+str(k))
+		_mark_beacon_armour('HarbourTetraWest_',Vector2(0.0,HEAD_Z),13.0)
 		return
 	var poses=[]
 	var z=ROOT_Z-1
@@ -580,6 +581,7 @@ var _beacon_lamps:Array[OmniLight3D]=[]
 var _halos:Array[MeshInstance3D]=[]
 var _bulbs:StandardMaterial3D
 var _fleet:Node3D
+var _lit_mats:Array[StandardMaterial3D]=[]
 var _shadow_far:=0.0
 var _light_period:=''
 var _water_mat:ShaderMaterial
@@ -594,8 +596,8 @@ func hear(period:String,weather_id:String,rod_tip:=Vector3.INF)->void:
 		sun.shadow_enabled=true
 		sun.shadow_opacity=1.0
 		sun.shadow_blur=.85 if period=='night' else 1.05
-		sun.directional_shadow_max_distance=28.0 if period=='night' else _shadow_far
-		RenderingServer.directional_shadow_atlas_set_size(4096 if period=='night' else 8192,true)
+		sun.directional_shadow_max_distance=22.0 if period=='night' else _shadow_far
+		RenderingServer.directional_shadow_atlas_set_size(2048 if period=='night' else 8192,true)
 	var lit:float={'night':1.0,'dusk':.55,'dawn':.35}.get(period,0.0)
 	if not is_equal_approx(lit,_lamps):
 		_show_lamps(lit)
@@ -610,19 +612,26 @@ func hear(period:String,weather_id:String,rod_tip:=Vector3.INF)->void:
 func _apply_water_night()->void:
 	if _water_mat==null: return
 	if _lamps>.9:
-		_water_mat.set_shader_parameter('deep',Vector3(.05,.125,.23))
-		_water_mat.set_shader_parameter('shallow',Vector3(.06,.14,.16))
-		_water_mat.set_shader_parameter('reflect_far',Vector3(2.15,2.25,2.4))
-		_water_mat.set_shader_parameter('reflect_near',Vector3(1.85,1.95,2.1))
+		_water_mat.set_shader_parameter('deep',Vector3(.135,.155,.17))
+		_water_mat.set_shader_parameter('shallow',Vector3(.145,.16,.17))
+		_water_mat.set_shader_parameter('reflect_far',Vector3(2.4,2.45,2.5))
+		_water_mat.set_shader_parameter('reflect_near',Vector3(.45,.50,.55))
 		_water_mat.set_shader_parameter('mirror_wobble',.012)
-		_water_mat.set_shader_parameter('daylight',.5)
+		_water_mat.set_shader_parameter('daylight',.45)
+		# At night the basin loses its painted green drifts and follows the open
+		# sea colours, lifted by reflected quay and village light.
+		_water_mat.set_shader_parameter('shelter',Vector4.ZERO)
 	else:
 		_water_mat.set_shader_parameter('deep',_water_day.get('deep',Vector3(.007,.052,.1)))
 		_water_mat.set_shader_parameter('shallow',_water_day.get('shallow',Vector3(.005,.021,.029)))
 		_water_mat.set_shader_parameter('mirror_wobble',_water_day.get('wobble',.028))
+		_water_mat.set_shader_parameter('shelter',_water_day.get('shelter',Vector4(0.0,EAST_X,-34.0,ROOT_Z+4.0)))
 
 func _show_lamps(lit:float)->void:
 	_lamps=lit
+	for m:StandardMaterial3D in _lit_mats:
+		m.emission=Color('e5efe8').lerp(Color('ffc888'),lit)
+		m.emission_energy_multiplier=lerpf(.55,1.1,lit)
 	for lamp in _lights:
 		lamp.visible=lit>0.0
 		lamp.light_energy=lit*float(lamp.get_meta('full'))
@@ -653,7 +662,7 @@ func _lamp(at:Vector3,colour:Color,full:float,reach:float,bulb:=0.0,falloff:=1.2
 func _night_lights()->void:
 	if not scanned: return
 	for x:float in [3.0,15.0,30.0]: _lights.append(_lamp(Vector3(x,1.2+4.62,ROOT_Z+7.6),Color('ffb765'),5.5,19.0,.11))
-	for x:float in [11.0,17.4,23.8]: _lights.append(_lamp(Vector3(x,4.35,ROOT_Z+7.2),Color('dcebe4'),2.2,9.5))
+	for x:float in [11.0,17.4,23.8]: _lights.append(_lamp(Vector3(x,4.35,ROOT_Z+7.2),Color('ffb765'),9.0,11.0))
 	for at:Vector3 in [Vector3(10.6,3.0,ROOT_Z-2.05),Vector3(21.4,2.6,ROOT_Z-5.35)]: _lights.append(_lamp(at,Color('ffd9a0'),1.6,8.0,.05))
 	for at:Vector3 in [Vector3(2.0,4.4,46.6),Vector3(38.5,4.2,46.4)]: _lights.append(_lamp(at,Color('ffcf96'),2.4,11.0,.07))
 	# Low lamps let into the parapet, to walk home by.
@@ -662,10 +671,10 @@ func _night_lights()->void:
 		var foot:=Vector3(-1.79,DECK+.86,z)
 		Timber.piece(fitting,Transform3D(Basis(),foot+Vector3(.03,.055,0)),Vector3(.13,.025,.30),.008)
 		Timber.piece(fitting,Transform3D(Basis(),foot+Vector3(-.005,0,0)),Vector3(.03,.15,.27),.008)
-		_lights.append(_lamp(foot+Vector3(.045,-.005,0),Color('ffd6ae'),1.6,22.0,.038,.85,2))
+		_lights.append(_lamp(foot+Vector3(.045,-.005,0),Color('ffc98f'),2.0,10.0,.038,1.30,8))
 	Timber.put(self,fitting,paint('6d7378',.5,.6)).name='ParapetLamps'
 	for light:Array in [[Vector3(0,DECK+10.62,HEAD_Z),Color('ff3a26')],[Vector3(EAST_X-.3,DECK+10.62,-31),Color('38ff9a')]]:
-		var o:=_lamp(light[0]+Vector3(0,.0,0),light[1],7.0,15.0)
+		var o:=_lamp(light[0]+Vector3(0,.0,0),light[1],9.0,46.0,0.0,1.25,6)
 		_beacon_lamps.append(o)
 		var glare:=QuadMesh.new();glare.size=Vector2(7.5,7.5)
 		var m:=ShaderMaterial.new()
@@ -707,6 +716,15 @@ func _night_lights()->void:
 	_fleet.add_child(row)
 	_show_lamps(_lamps)
 
+## Armour units close to a lighthouse head receive its beacon lamp; farther
+## tetrapods keep only moon/sky light, so no orange wash reaches the deck or
+## the mid-breakwater view.
+func _mark_beacon_armour(prefix:String,centre:Vector2,radius:float)->void:
+	for n:MultiMeshInstance3D in find_children(prefix+'*','MultiMeshInstance3D',true,false):
+		var bb:AABB=n.multimesh.get_aabb()
+		var q:=Vector2(clampf(centre.x,bb.position.x,bb.end.x),clampf(centre.y,bb.position.z,bb.end.z))
+		if q.distance_to(centre)<=radius:n.layers|=4
+
 func east_breakwater():
 	var concrete=surface('concrete_wall_004',.35,Color('d5d2ca'))
 	var length=ROOT_Z+30.0
@@ -727,6 +745,7 @@ func east_breakwater():
 			return [Vector3(EAST_X,0,-32.0)+out*Vector3(3.0,0,2.4),out],[[.3,.9],[2.2,-.3],[4.0,-1.8]],1.5,44))
 		_note_armour(units)
 		preload('res://maps/photoreal/harbour/HarbourTetra.gd').batch_variants(self,units,Color('777670'),63,'HarbourTetraEast')
+		_mark_beacon_armour('HarbourTetraEast',Vector2(EAST_X-.3,-31.0),13.0)
 		return
 	slab(Transform3D(Basis(),Vector3(EAST_X,(DECK-6)*.5,(ROOT_Z-30)*.5)),Vector3(4.4,DECK+6,length),concrete)
 	lighthouse(Vector3(EAST_X,DECK,-31),Color('f2efe8'))
@@ -909,6 +928,7 @@ func _fishery_put(tools:Dictionary,kind:String)->void:
 	glass.shader=preload('res://maps/photoreal/harbour/HarbourBuildingGlass.gdshader')
 	var lamp:=StandardMaterial3D.new();lamp.vertex_color_use_as_albedo=true;lamp.roughness=.68
 	lamp.emission_enabled=true;lamp.emission=Color('e5efe8');lamp.emission_energy_multiplier=.55
+	_lit_mats.append(lamp)
 	var inside:=StandardMaterial3D.new();inside.vertex_color_use_as_albedo=true;inside.roughness=.91
 	inside.albedo_color=Color('c1bdb4')
 	var soffit:=ShaderMaterial.new()
@@ -1232,11 +1252,14 @@ func _woods()->void:
 		for mesh:ArrayMesh in trees.meshes(self,leaf[0],.01):
 			for k in mesh.get_surface_count():
 				var m:=mesh.surface_get_material(k) as ShaderMaterial
+				if m!=null and m.get_shader_parameter('tint_a')==null and m.get_shader_parameter('flare')!=null:
+					m.set_shader_parameter('night_lift',0.18)
 				if m==null or m.get_shader_parameter('tint_a')==null: continue
 				m.set_shader_parameter('tint_a',Color(leaf[1]))
 				m.set_shader_parameter('tint_b',Color(leaf[2]))
 				m.set_shader_parameter('gain',leaf[3])
 				m.set_shader_parameter('turning',0.0)
+				m.set_shader_parameter('night_lift',0.38)
 	preload('res://maps/photoreal/harbour/HarbourHinterland.gd').install(self,poses)
 	trees.plant(self,poses,{'broad_a':.01,'broad_b':.01,'pine_a':.01,'pine_b':.01})
 	# The tide's line on the sand: shingle, weed-dark pebbles, a few sticks.
