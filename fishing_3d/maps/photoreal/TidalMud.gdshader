@@ -248,7 +248,8 @@ void vertex() {
 			// pixel, or the mesh itself would kink and its normals stipple.
 			if (part < 2.5) y += lumps(wp.xz, bare);
 			float reach = part < 0.9 ? close_reach : part < 1.5 ? reaches.x : (part < 2.5 ? reaches.y : (part < 3.5 ? reaches.z : reaches.w));
-			if (max(off.x, off.y) <= reach - 0.02) {
+			if (max(off.x, off.y) > reach - 0.02) y -= 0.06;
+			else {
 				// Standing water is flat: the mesh is filled up to it. Left to its bed,
 				// a runnel's steep sides showed as facets and the creek's own surface
 				// came up through the deep ones in pale scraps.
@@ -276,14 +277,13 @@ void fragment() {
 	vec2 off = abs(p - eye_at);
 	float away = max(off.x, off.y);
 	if (!mirrored) {
-		// The coarser mesh leaves a hole exactly where the finer one ends; both
-		// use the same height there, so no dropped rim or overlapping grid can
-		// cut a sawtooth row at the seam.
-		if (part < 0.5 && away < reaches.w) discard;
-		if (part > 3.5 && part < 4.5 && away < reaches.z) discard;
-		if (part > 2.5 && part < 3.5 && away < reaches.y) discard;
-		if (part > 1.5 && part < 2.5 && away < reaches.x) discard;
-		if (part > 0.9 && part < 1.5 && away < close_reach) discard;
+		// The coarser mesh leaves a hole where a finer one lies; each finer mesh
+		// meets it at the same edge so overlapping cells never fight for depth.
+		if (part < 0.5 && away < reaches.w - 0.14) discard;
+		if (part > 3.5 && part < 4.5 && away < reaches.z - 0.14) discard;
+		if (part > 2.5 && part < 3.5 && away < reaches.y - 0.14) discard;
+		if (part > 1.5 && part < 2.5 && away < reaches.x - 0.14) discard;
+		if (part > 0.9 && part < 1.5 && away < close_reach - 0.14) discard;
 	}
 	if (part > 4.5 && max(abs(p.x), abs(p.y)) < 119.95) discard;
 	if (part > 4.5 && part < 5.5 && p.y > 20.0 && p.y < 48.0) discard; // The dike's own strip.
@@ -326,8 +326,10 @@ void fragment() {
 		float gq = n(p * 92.0 + vec2(3.0, 7.0)) * 0.55 + n(mat2(vec2(0.6, 0.8), vec2(-0.8, 0.6)) * p * 168.0 + 11.0) * 0.45;
 		n_grain = smoothstep(0.57, 0.76, gq) * cam_near * (1.0 - smoothstep(0.0035, 0.0085, px));
 		float cq = abs(n(p * 4.7 + vec2(31.0, 7.0)) - 0.5) + abs(n(p * 12.5 + vec2(3.0, 17.0)) - 0.5) * 0.32;
-		n_crack = (1.0 - smoothstep(0.010, 0.034, cq)) * cam_near * (1.0 - smoothstep(0.0030, 0.0070, px));
-		small += n_wave - n_grain * 0.0012 - n_crack * 0.0008;
+		// Hairline cracks come in broken patches, not a comb of parallel slivers.
+		float crack_patch = smoothstep(0.30, 0.64, n(p * 1.13 + vec2(71.0, 5.0))) * (0.55 + 0.45 * n(p * 3.7 + 19.0));
+		n_crack = (1.0 - smoothstep(0.010, 0.034, cq)) * crack_patch * cam_near * (1.0 - smoothstep(0.0030, 0.0070, px));
+		small += n_wave;
 	}
 	float hole = extra.x;
 	float rill_raw = rill_at(p, px);
@@ -461,7 +463,7 @@ void fragment() {
 	float beds = n(vec2(y0 * 34.0, p.x * 0.7 + p.y * 0.2) + 3.0);
 	mud = mix(mud, wet_mud * (0.80 + 0.45 * beds) * (0.8 + 0.4 * patchy), 0.10 * steep);
 	// Pellet heaps dry paler; a burrow is dark inside, its rim pale and pressed.
-	mud *= 1.0 - 0.42 * n_crack * dry_skin * (1.0 - film);
+	mud *= 1.0 - 0.30 * n_crack * dry_skin * (1.0 - film);
 	mud = mix(mud, dry_mud * 1.10, 0.10 * n_grain * (1.0 - film));
 	mud = mix(mud, dry_mud * 0.80, 0.06 * n_grain * (1.0 - film) * (0.4 + 0.6 * (1.0 - damp)));
 	mud = mix(mud, dry_mud * (0.80 + 0.30 * n(p * 61.0)), 0.09 * extra.z * (1.0 - film));
