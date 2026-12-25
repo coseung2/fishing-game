@@ -244,6 +244,39 @@ float closeup(vec2 p, float y, float slope, float px, out vec3 extra) {
 
 float land_near(float z) { return smoothstep(21.6, 22.9, z); }
 
+// Three wader track lines: pressed into the mud (4-7 mm), three toes per
+// print, stride 12 cm, alternating feet.
+float foot_line(vec2 p, vec2 base, vec2 dir) {
+	vec2 rel = p - base;
+	float u = dot(rel, dir);
+	if (u < .04 || u > 1.92) return 0.0;
+	float v = dot(rel, vec2(-dir.y, dir.x));
+	float s0 = floor(u / .12);
+	float best = 1.0;
+	for (int ds = -1; ds <= 1; ds++) {
+		float s = s0 + float(ds);
+		if (s < 0.0) continue;
+		float side = mod(s, 2.0) < .5 ? .055 : -.055;
+		vec2 lp = vec2(u - (s + .5) * .12, v - side);
+		if (abs(lp.x) > .06 || abs(lp.y) > .075) continue;
+		for (int k = -1; k <= 1; k++) {
+			float a = float(k) * .55;
+			vec2 td = vec2(cos(a), sin(a));
+			vec2 q = lp - vec2(-.012, 0.0);
+			float t = clamp(dot(q, td), 0.0, .036);
+			best = min(best, length(q - td * t));
+		}
+	}
+	return 1.0 - smoothstep(.0030, .0070, best);
+}
+float footprints(vec2 p) {
+	float m = 0.0;
+	m = max(m, foot_line(p, vec2(-11.5, 3.7), normalize(vec2(-.407, -.914))));
+	m = max(m, foot_line(p, vec2(-13.2, 1.0), normalize(vec2(-.500, -.866))));
+	m = max(m, foot_line(p, vec2(-23.2, -30.4), normalize(vec2(.342, -.940))));
+	return m;
+}
+
 void vertex() {
 	wp = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
 	edge_d = tidal_shore(wp.xz);
@@ -314,6 +347,8 @@ void fragment() {
 	// Worked out once: the slope of the broad relief is read off the
 	// neighbouring pixels instead of working each one out twice more.
 	float small = closeup(p, y0, slope, px, extra);
+	float fp = footprints(p);
+	small -= fp * 0.0055;
 	// Within six metres of the eye: tiny wavelets 1 to 3 cm apart, loose
 	// 3 to 8 mm mud grains, and hairline cracks where the skin is drying.
 	float cam_near = 1.0 - smoothstep(4.2, 6.0, eye_distance);
@@ -374,11 +409,14 @@ void fragment() {
 	float level = texture(pool_map, puv).r;
 	float ground = texture(ground_map, puv).r;
 	float pfbm = (n(p * 1.9 + vec2(7.0, 3.0)) - 0.5) * 0.007 + (n(p * 5.1 + vec2(2.0, 11.0)) - 0.5) * 0.003;
-	float pdepth = level - ground + pfbm;
-	float night_k = 1.0 - 0.5 * night_wet;
-	float wband = smoothstep(-0.020, 0.0, pdepth); // -20..0 mm dark wet rim and above
-	float wfilm = smoothstep(0.006, 0.025, pdepth); // 6..25 mm shallow water, then mirror
-	float refl_k = clamp(pdepth / 0.025, 0.0, 1.0);
+	vec2 wrel = p - RILL_AT;
+	float wedge = min(min(wrel.x, RILL_SPAN.x - wrel.x), min(wrel.y, RILL_SPAN.y - wrel.y));
+	float efade = smoothstep(0.0, 4.0, wedge);
+	float pdepth = (mix(ground - 0.06, level, efade) - ground) + pfbm * efade;
+	float night_k = 1.0 - 0.7 * night_wet;
+	float wband = smoothstep(-0.012, 0.0, pdepth); // -12..0 mm dark wet rim and above
+	float wfilm = smoothstep(0.006, 0.030, pdepth); // 0-3 cm shows the mud, then mirror
+	float refl_k = clamp(pdepth / 0.030, 0.0, 1.0);
 	float fres_film = 0.02 + 0.98 * pow(1.0 - clamp(dot(v, vec3(0.0, 1.0, 0.0)), 0.0, 1.0), 5.0);
 	// Burrow mouths inside water are filled by the water.
 	hole *= 1.0 - smoothstep(-0.004, 0.002, pdepth);
@@ -405,6 +443,7 @@ void fragment() {
 	damp = max(damp, wet_base);
 	damp = mix(damp, damp * 0.52, dry_skin * (1.0 - rain_wet) * smoothstep(0.18, 0.65, y0));
 	vec3 mud = mix(dry_mud * 1.08, wet_mud * 0.96, clamp(0.05 + 0.95 * damp, 0.0, 1.0));
+	mud *= 1.0 - 0.15 * fp;
 	mud *= (0.88 + 0.26 * patchy) * mix(1.0, clamp(grit, 0.42, 1.75), 0.45 + 0.30 * crumb);
 	mud = mix(mud, diatoms * (0.75 + 0.4 * patchy), 0.14 * smoothstep(0.52, 0.72, n(p * 0.17 + 80.0)) * (1.0 - film));
 	// A quarter to a third of the flat still glistens: thin wet sheets with a

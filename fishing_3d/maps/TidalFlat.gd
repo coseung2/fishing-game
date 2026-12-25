@@ -213,31 +213,37 @@ func _night_lamps()->void:
 	add_child(_night_lights)
 	var rng:=RandomNumberGenerator.new(); rng.seed=22871
 	var globe:=SphereMesh.new(); globe.radius=1.0; globe.height=2.0; globe.radial_segments=10; globe.rings=5
-	var spots:Array=[Vector2(-52.0,-154.0),Vector2(-36.0,-158.0),Vector2(-21.0,-151.0),Vector2(-6.0,-160.0),Vector2(11.0,-155.0),Vector2(27.0,-159.0),Vector2(43.0,-152.0),Vector2(58.0,-157.0),Vector2(-68.0,-150.0)]
-	for i in spots.size():
-		var at:Vector2=spots[i]
-		var warm:=i%3!=1
-		var col:=Color('ffb765') if warm else Color('ffe9cc')
-		var rad:=rng.randf_range(.18,.30)
-		var bulb:=MeshInstance3D.new(); bulb.mesh=globe
-		var bm:=StandardMaterial3D.new(); bm.shading_mode=BaseMaterial3D.SHADING_MODE_UNSHADED
-		bm.albedo_color=col*3.8; bm.disable_fog=true
-		bulb.material_override=bm
-		bulb.position=Vector3(at.x,2.0+rng.randf_range(.0,.9),at.y)
-		bulb.scale=Vector3.ONE*rad
-		bulb.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		_night_lights.add_child(bulb)
-		# Reflection on the water: a thin weak streak toward the near shore.
-		var refl:=QuadMesh.new(); refl.size=Vector2(rad*2.2,rng.randf_range(14.0,26.0))
-		var rm:=StandardMaterial3D.new(); rm.shading_mode=BaseMaterial3D.SHADING_MODE_UNSHADED
-		rm.albedo_color=Color(col.r,col.g,col.b,.16); rm.transparency=BaseMaterial3D.TRANSPARENCY_ALPHA
-		rm.blend_mode=BaseMaterial3D.BLEND_MODE_ADD; rm.disable_fog=true; rm.cull_mode=BaseMaterial3D.CULL_DISABLED
-		refl.material=rm
-		var mi:=MeshInstance3D.new(); mi.mesh=refl
-		mi.rotation.x=-PI*.5
-		mi.position=Vector3(at.x,.06,at.y+refl.size.y*.5+1.0)
-		mi.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		_night_lights.add_child(mi)
+	# Three hamlets on the far shore, two or three lamps each, at different
+	# heights and brightness, with long weak reflections down the water.
+	var groups:Array=[[Vector2(-45.0,-154.0),3],[Vector2(-4.0,-158.0),2],[Vector2(40.0,-153.0),3]]
+	var li:=0
+	for g:Array in groups:
+		var centre:Vector2=g[0]
+		for k in int(g[1]):
+			li+=1
+			var at:Vector2=centre+Vector2((k-0.5*(int(g[1])-1))*5.4+rng.randf_range(-1.2,1.2),rng.randf_range(-3.0,3.0))
+			var warm:=li%3!=2
+			var col:=Color('ffb765') if warm else Color('ffe9cc')
+			var rad:=rng.randf_range(.18,.32)
+			var bright:=rng.randf_range(2.4,4.8)
+			var bulb:=MeshInstance3D.new(); bulb.mesh=globe
+			var bm:=StandardMaterial3D.new(); bm.shading_mode=BaseMaterial3D.SHADING_MODE_UNSHADED
+			bm.albedo_color=col*bright; bm.disable_fog=true
+			bulb.material_override=bm
+			bulb.position=Vector3(at.x,1.9+rng.randf_range(.0,2.2),at.y)
+			bulb.scale=Vector3.ONE*rad
+			bulb.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			_night_lights.add_child(bulb)
+			var refl:=QuadMesh.new(); refl.size=Vector2(rad*3.4,rng.randf_range(28.0,46.0))
+			var rm:=StandardMaterial3D.new(); rm.shading_mode=BaseMaterial3D.SHADING_MODE_UNSHADED
+			rm.albedo_color=Color(col.r,col.g,col.b,.28); rm.transparency=BaseMaterial3D.TRANSPARENCY_ALPHA
+			rm.blend_mode=BaseMaterial3D.BLEND_MODE_ADD; rm.disable_fog=true; rm.cull_mode=BaseMaterial3D.CULL_DISABLED
+			refl.material=rm
+			var mi:=MeshInstance3D.new(); mi.mesh=refl
+			mi.rotation.x=-PI*.5
+			mi.position=Vector3(at.x,.06,at.y+refl.size.y*.5+1.0)
+			mi.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			_night_lights.add_child(mi)
 	# A warm lamp left on aboard the big boat.
 	var berth:Vector2=Shape.berth(0)
 	var by:=Shape.height(berth.x,berth.y)+2.25
@@ -271,7 +277,7 @@ func _tell()->void:
 	var light:Vector3=day_light+moon_light
 	_mud.set_shader_parameter('sun_to',to)
 	_mud.set_shader_parameter('sun_glint',(day_light+moon_light*.5)*2.6)
-	_mud.set_shader_parameter('sky_fill',(Vector3(.34,.36,.46).lerp(Vector3(.40,.46,.56),_hour.noon)*(1.0-.93*_hour.dark)+Vector3(.26,.32,.43)*_hour.dark)*now.sky)
+	_mud.set_shader_parameter('sky_fill',(Vector3(.34,.36,.46).lerp(Vector3(.40,.46,.56),_hour.noon)*(1.0-.93*_hour.dark)+Vector3(.42,.50,.64)*_hour.dark)*now.sky)
 	_mud.set_shader_parameter('night_wet',_hour.dark)
 	_mud.set_shader_parameter('sky_horizon',(Vector3(1.0,.62,.34).lerp(Vector3(.76,.84,.92),_hour.noon)*(1.0-_hour.dark)+Vector3(.12,.16,.24)*_hour.dark)*now.sky)
 	_mud.set_shader_parameter('sky_zenith',(Vector3(.26,.34,.58).lerp(Vector3(.34,.50,.80),_hour.noon)*(1.0-_hour.dark)+Vector3(.05,.07,.12)*_hour.dark)*now.sky)
@@ -285,7 +291,7 @@ func _tell()->void:
 	# At night the creek still shows the clouded sky weakly outside the moonpath.
 	for k in ['reflect_far','reflect_near']:
 		var rc:Vector3=_shader_value(lit.get(k,Vector3(.86,.93,.94)))
-		water.material_override.set_shader_parameter(k,rc.lerp(Vector3(.17,.20,.28),_hour.dark))
+		water.material_override.set_shader_parameter(k,rc.lerp(Vector3(.20,.24,.33),_hour.dark))
 	if _night_lights!=null: _night_lights.visible=_hour.dark>.05
 	if _boat_lamp!=null: _boat_lamp.light_energy=_hour.dark*3.2
 	if living!=null and living.has_method('set_night'): living.set_night(_hour.dark>.5)

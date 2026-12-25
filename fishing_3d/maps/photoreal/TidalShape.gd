@@ -874,7 +874,7 @@ static func rills_made() -> Array:
 			var q: Vector2 = pts[i]
 			var A: float = vals[i]
 			var down := smoothstep(8.0, 140.0, A)
-			var aw := clampf(.15 + 1.25 * down, .15, 1.4)
+			var aw := clampf(lerpf(.20, 2.10, down), .20, 2.10)
 			var ad := clampf(.06 + .085 * pow(down, .55), .055, .15)
 			var t0 := _rill_thr(q.x, q.y)
 			ad *= smoothstep(t0 * .7, t0 * 1.7, A)
@@ -887,7 +887,13 @@ static func rills_made() -> Array:
 				var d1: Vector2 = (pts[i + 1] as Vector2) - (pts[i] as Vector2)
 				if d0.length() > 1e-4 and d1.length() > 1e-4:
 					turn = clampf(d0.normalized().cross(d1.normalized()) * 2.4, -.45, .45)
-			wp.append(q); ww.append(clampf(aw, .15, 1.4)); wd.append(maxf(ad, 0.0)); wt.append(turn)
+			# Bend the centre line with a world fbm (3-8 m, 25-60 m wavelength).
+			var amp := 3.0 + 5.0 * n(q.y * .021 + 7.0, q.x * .021 + 13.0)
+			var wang := n(q.x * .035 + 11.0, q.y * .035 + 5.0) * TAU
+			var wq := q + Vector2(cos(wang), sin(wang)) * amp
+			wq.x = clampf(wq.x, RILL_AT.x + 2.0, RILL_AT.x + RILL_SPAN.x - 2.0)
+			wq.y = clampf(wq.y, RILL_AT.y + 2.0, RILL_AT.y + RILL_SPAN.y - 2.0)
+			wp.append(wq); ww.append(clampf(aw, .18, 2.7)); wd.append(maxf(ad, 0.0)); wt.append(turn)
 		for i in pts.size() - 1:
 			var a0: Vector2 = wp[i]
 			var b0: Vector2 = wp[i + 1]
@@ -895,8 +901,9 @@ static func rills_made() -> Array:
 			var w0 := ww[i]; var w1 := ww[i + 1]
 			var d0v := wd[i]; var d1v := wd[i + 1]
 			if maxf(d0v, d1v) < .0015: continue
-			var mn := Vector2(minf(a0.x, b0.x), minf(a0.y, b0.y)) - Vector2(.48, .48)
-			var mx := Vector2(maxf(a0.x, b0.x), maxf(a0.y, b0.y)) + Vector2(.48, .48)
+			var ext := maxf(w0, w1) * .5 * 1.25 + .25
+			var mn := Vector2(minf(a0.x, b0.x), minf(a0.y, b0.y)) - Vector2(ext, ext)
+			var mx := Vector2(maxf(a0.x, b0.x), maxf(a0.y, b0.y)) + Vector2(ext, ext)
 			var i0 := maxi(int((mn.x - RILL_AT.x) / RILL_CELL), 0)
 			var i1 := mini(int((mx.x - RILL_AT.x) / RILL_CELL), w - 1)
 			var j0 := maxi(int((mn.y - RILL_AT.y) / RILL_CELL), 0)

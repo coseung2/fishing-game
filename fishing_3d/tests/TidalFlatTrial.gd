@@ -1,5 +1,5 @@
 extends SceneTree
-## CI: Tidal flat: 26 checks, 0 failures
+## CI: Tidal flat: 27 checks, 0 failures
 ## Source-checkout regression, after importing the project:
 ## godot --headless --audio-driver Dummy --path fishing_3d --script res://tests/TidalFlatTrial.gd
 ## The creek down the middle of the mudflat takes a float all the way out,
@@ -104,6 +104,69 @@ func run() -> void:
 				worst_pf = maxf(worst_pf, d2)
 				if d2 > 0.012: bad_pf += 1
 	check(bad_pf == 0, 'pool level field continuous (worst %.4f m, %d steps > 1.2 cm)' % [worst_pf, bad_pf])
+
+	# No straight water edge 12 m or longer (max deviation under 15 cm): the
+	# window fade and bent rill lines must leave only bent or short edges.
+	var gf: PackedFloat32Array = Shape.ground_field
+	var wm := PackedByteArray(); wm.resize(pw * ph)
+	var bnd := PackedByteArray(); bnd.resize(pw * ph)
+	for j in ph:
+		for i in pw:
+			var wx := (i + .5) * .1; var wz := (j + .5) * .1
+			var ed := minf(minf(wx, Shape.RILL_SPAN.x - wx), minf(wz, Shape.RILL_SPAN.y - wz))
+			if ed <= 4.0: continue
+			if pf[j * pw + i] - gf[j * pw + i] > 0.0: wm[j * pw + i] = 1
+	for j in ph:
+		for i in pw:
+			if wm[j * pw + i] == 0: continue
+			var edge := false
+			for d in 4:
+				var ni := i + (1 if d == 0 else (-1 if d == 1 else 0))
+				var nj := j + (1 if d == 2 else (-1 if d == 3 else 0))
+				if ni < 0 or nj < 0 or ni >= pw or nj >= ph or wm[nj * pw + ni] == 0: edge = true
+			if edge: bnd[j * pw + i] = 1
+	var seen := PackedByteArray(); seen.resize(pw * ph)
+	var straight := 0
+	var worst_line := 0.0
+	var qx := PackedInt32Array(); qx.resize(pw * ph)
+	for j0 in ph:
+		for i0 in pw:
+			var s0 := j0 * pw + i0
+			if bnd[s0] == 0 or seen[s0] == 1: continue
+			var qh := 0; var qt := 0
+			qx[qt] = s0; qt += 1; seen[s0] = 1
+			var comp := PackedVector2Array()
+			while qh < qt:
+				var c := qx[qh]; qh += 1
+				var ci := c % pw; var cj := c / pw
+				comp.append(Vector2(ci * .1, cj * .1))
+				for oy in range(-1, 2):
+					for ox in range(-1, 2):
+						if ox == 0 and oy == 0: continue
+						var nx := ci + ox; var ny := cj + oy
+						if nx < 0 or ny < 0 or nx >= pw or ny >= ph: continue
+						var ni := ny * pw + nx
+						if bnd[ni] == 1 and seen[ni] == 0:
+							seen[ni] = 1; qx[qt] = ni; qt += 1
+			if comp.size() < 40: continue
+			var mean := Vector2.ZERO
+			for p: Vector2 in comp: mean += p
+			mean /= comp.size()
+			var sxx := 0.0; var syy := 0.0; var sxy := 0.0
+			for p: Vector2 in comp:
+				var d := p - mean
+				sxx += d.x * d.x; syy += d.y * d.y; sxy += d.x * d.y
+			var ang := .5 * atan2(2.0 * sxy, sxx - syy)
+			var ax := Vector2(cos(ang), sin(ang)); var ay := Vector2(-ax.y, ax.x)
+			var lo := 1e9; var hi := -1e9; var dev := 0.0
+			for p: Vector2 in comp:
+				var d := p - mean
+				var u := d.dot(ax); var v := absf(d.dot(ay))
+				lo = minf(lo, u); hi = maxf(hi, u); dev = maxf(dev, v)
+			if hi - lo >= 12.0 and dev <= .15:
+				straight += 1
+				worst_line = maxf(worst_line, hi - lo)
+	check(straight == 0, 'no straight water edge 12 m or longer (%d straight, worst %.1f m)' % [straight, worst_line])
 	# Beyond the flats the open sea is water again.
 	check(map.shore(0, map.SEA_Z - 10.0) < 0.0, 'open sea beyond the flats')
 	map.queue_free()

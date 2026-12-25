@@ -19,5 +19,5 @@ void fragment() {
 	float grain = fract(sin(dot(floor(FRAGCOORD.xy * 0.7), vec2(12.9898, 78.233))) * 43758.5);
 	ALBEDO = c * (0.92 + 0.16 * grain);
 	ROUGHNESS = mix(0.98, 0.86, wet);
-	SPECULAR = 0.05;
+	SPECULAR = mix(0.05, 0.0, smoothstep(0.5, 1.0, wet));
 }
