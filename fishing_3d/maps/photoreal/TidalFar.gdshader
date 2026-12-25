@@ -28,9 +28,12 @@ void fragment() {
 	vec3 near_c = mix(vec3(0.042, 0.055, 0.058), vec3(0.128, 0.142, 0.156), wood);
 	near_c *= 0.72 + 0.56 * canopy;
 	near_c *= (0.55 + 0.85 * lit) * energy;
-	near_c = mix(near_c, near_c * vec3(1.5, 1.7, 1.3), noon);
+	// Broad day: a softer, cooler green for the wooded ridges (not a bright
+	// yellow-green), and clearer air so the near hills keep their body instead
+	// of washing into the pale day sky.
+	near_c = mix(near_c, near_c * vec3(1.22, 1.38, 1.16), noon);
 	near_c *= mix(1.0, 0.25, dark);
-	float share = mix(air.x, air.y, clamp(wp.y / crest, 0.0, 1.0));
+	float share = mix(air.x, air.y, clamp(wp.y / crest, 0.0, 1.0)) * mix(1.0, 0.42, noon);
 	ALBEDO = mix(near_c, behind, share);
 	// Rain and sea fog take them back into the sky altogether.
 	ALPHA = 1.0 - smoothstep(0.0, 0.92, far_air.w);

@@ -23,12 +23,21 @@ const FRONT:=17.0
 const APRON_TOP:=1.1
 ## The dike crest behind the apron.
 const DIKE_TOP:=3.2
+## By day the lamp rises with the painted sun and whitens, the sky fill on the
+## mud drops to a neutral fill, and the sky's ambient light is held down so
+## the warm sun, not blue sky light, gives the mud its grey-brown colour.
+const DAY_SUN_UP:=33.0
+const DAY_SUN_COLOUR:=Color(0.99, 0.94, 0.86)
+const DAY_AMBIENT:=0.55
+const DAY_SKY_AMBIENT:=0.42
+const DAY_FILL:=Vector3(0.13, 0.125, 0.115)
 ## The lamp's bearing. The sun is painted on the same bearing, lower: a lamp
 ## as low as an evening sun would lose every shadow that ties things down.
 const SUN_YAW:=230.0
 
 func _init():
 	super()
+	process_priority=1 # after WeatherLook, so the day lamp and sky fill are set last
 	walk_radius=60.0
 	# The hills across the bay stand far past the usual view.
 	view_far=5200.0
@@ -98,6 +107,10 @@ func build():
 		'tonemap':Environment.TONE_MAPPER_FILMIC,'exposure':1.02,'white':5.0,'bloom':.3,'bloom_threshold':.9,
 		'mirror_far':5200.0,
 	})
+	_env=env
+	_sun_base=sun.light_color
+	_fill_energy=env.ambient_light_energy
+	_sky_contribution=env.ambient_light_sky_contribution
 	if scanned: _evening(env)
 	life()
 	if scanned: _night_lamps()
@@ -137,6 +150,10 @@ func terrain():
 
 var _mud:ShaderMaterial
 var _sky:ShaderMaterial
+var _env:Environment
+var _sun_base:=Color.WHITE
+var _fill_energy:=0.0
+var _sky_contribution:=0.0
 var _far:Array[ShaderMaterial]=[]
 var _hour:={'noon':0.0,'dark':0.0}
 var _goal:={'noon':0.0,'dark':0.0}
@@ -277,7 +294,23 @@ func _tell()->void:
 	var light:Vector3=day_light+moon_light
 	_mud.set_shader_parameter('sun_to',to)
 	_mud.set_shader_parameter('sun_glint',(day_light+moon_light*.5*(1.0-.75*_hour.dark))*2.6)
-	_mud.set_shader_parameter('sky_fill',Vector3(.34,.36,.46).lerp(Vector3(.40,.46,.56),_hour.noon)*(1.0-.93*_hour.dark)*now.sky + Vector3(.42,.50,.64)*_hour.dark*1.75)
+	_mud.set_shader_parameter('sky_fill',Vector3(.34,.36,.46).lerp(DAY_FILL,_hour.noon)*(1.0-.93*_hour.dark)*now.sky + Vector3(.42,.50,.64)*_hour.dark*1.75)
+	# By day the lamp rises with the painted sun and whitens, and the blue sky
+	# ambient is held back, so direct daylight rather than sky fill colours the
+	# mud grey-brown. (WeatherLook is left as it is; this map only overrides its
+	# own lamp and environment for the day.)
+	if _hour.noon>0.0:
+		var turn:Vector3=sun.rotation_degrees
+		turn.x=-lerpf(9.5,DAY_SUN_UP,_hour.noon)
+		sun.rotation_degrees=turn
+		sun.light_color=Color(_sun_base*now.warm).lerp(DAY_SUN_COLOUR,_hour.noon)
+	if _env!=null:
+		# More of the ambient comes from the warm ground colour and less from
+		# the blue sky by day; at dusk the place's own 0.9 sky share stands.
+		_env.ambient_light_sky_contribution=lerpf(_sky_contribution,DAY_SKY_AMBIENT,_hour.noon)
+		if _hour.noon>0.0:
+			var fill:float=float(_fill_energy)*float(now.sky)*lerpf(.55,1.0,minf(1.0,float(now.sun)))*lerpf(1.0,1.0/maxf(float(now.dome),.1),_env.ambient_light_sky_contribution)
+			_env.ambient_light_energy=fill*lerpf(1.0,DAY_AMBIENT,_hour.noon)
 	_mud.set_shader_parameter('night_wet',_hour.dark)
 	_mud.set_shader_parameter('sky_horizon', Vector3(1.0,.62,.34).lerp(Vector3(.76,.84,.92),_hour.noon)*(1.0-_hour.dark)*now.sky + Vector3(.10,.14,.22)*_hour.dark)
 	_mud.set_shader_parameter('sky_zenith', Vector3(.26,.34,.58).lerp(Vector3(.34,.50,.80),_hour.noon)*(1.0-_hour.dark)*now.sky + Vector3(.035,.050,.085)*_hour.dark)
