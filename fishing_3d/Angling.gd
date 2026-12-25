@@ -185,6 +185,7 @@ var alarm:='bell'
 var drops:=false
 const LaidCast:=preload('res://scripts/fishing/LaidCast.gd')
 const Spots=preload('res://scripts/fishing/Spots.gd')
+const SightFish=preload('res://scripts/fishing/SightFish.gd')
 const Styles=preload('res://scripts/fishing/Styles.gd')
 const Groundbait=preload('res://scripts/fishing/Groundbait.gd')
 const CatchLog=preload('res://scripts/records/CatchLog.gd')
@@ -218,6 +219,13 @@ var _bite_traits:=Spots.merge_traits(Spots.merge_traits(Spots.merge_traits(Spots
 ## What the water is like where this cast lands (Spots), read when the cast
 ## is thrown. Empty at places without spots and in open water.
 var spot_conditions:={}
+## Sight casting (Casimbu): the map's living fish and what this cast read at
+## the splash. Null where the map offers no such feature.
+var _sight_cast_state=null
+var _sight_ahead_uid:=-1
+var _sight_ahead_species:=''
+var _sight_ahead_left:=0.0
+var _sight_cast_alarm:=false
 ## The boil condition under a trolling lure when a fish took it (Camp.troll_boil):
 ## kept to the strike so a great-flock fish is measured where it was taken.
 var troll_boil:={}
@@ -641,6 +649,11 @@ func cancel(msg=''):
 	_tug_hud()
 	cast_depth_m=0.0
 	spot_conditions={}
+	_sight_cast_state=null
+	_sight_ahead_uid=-1
+	_sight_ahead_species=''
+	_sight_ahead_left=0.0
+	_sight_cast_alarm=false
 	troll_boil={}
 	gathered=0.0
 	chum_read={}
@@ -807,7 +820,12 @@ func click(pressed,player,world):
 				bed_height=bed
 		cast_depth_m=-bed_height
 		_tug_cast_m=Vector2(target.x-start.x,target.z-start.z).length()
-		spot_conditions=Spots.conditions(world,target,Time.get_ticks_msec())
+		_sight_cast_state=Spots.sight_state(world)
+		_sight_ahead_uid=-1
+		_sight_ahead_species=''
+		_sight_ahead_left=0.0
+		_sight_cast_alarm=false
+		spot_conditions=Spots.conditions(world,target,Time.get_ticks_msec(),str(bite_conditions.get('weather','clear')))
 		_read_schools(world,target)
 		_cast_spotted=Spots.enabled(world)
 		_spot_place=str(world.get('place_id'))
@@ -876,6 +894,45 @@ func _lure_target(from:Vector3,dir:Vector3,world)->Vector3:
 		short-=.4
 	return from+dir*far
 
+## Whether the fish judged ahead at the splash is still calm and within the
+## 8 s window; it drops out when it is startled or the time is up.
+func _sight_ahead_ok() -> bool:
+	if _sight_ahead_species=='' or _sight_ahead_left<=0.0: return false
+	if _sight_cast_state!=null and _sight_ahead_uid>=0 and not _sight_cast_state.ahead_alive(_sight_ahead_uid): return false
+	return true
+
+## Puts the remembered "ahead" on a fresh spot_conditions. A rain-soaked
+## clearwater cast weighs it x2.8 instead of x4 through the same table.
+func _apply_sight_ahead() -> void:
+	if _sight_ahead_ok():
+		spot_conditions['ahead']=_sight_ahead_species
+		if str(bite_conditions.get('weather',''))=='rain': spot_conditions['ahead_rain']=_sight_ahead_species
+	else:
+		spot_conditions.erase('ahead')
+		spot_conditions.erase('ahead_rain')
+
+func _species_row(id:String)->int:
+	if not catalog is Array: return -1
+	for i in catalog.size():
+		if catalog[i] is Dictionary and str(catalog[i].get('species_id',''))==id: return i
+	return -1
+
+## What sight casting does to a lure at `at`: a cast-alarmed fish slows the
+## take to x.3 within its zone, a calm fish judged ahead and within 3 m raises
+## it x1.5 and is the one that takes. Off a sight-casting map the multiplier
+## stays 1 and nobody is forced.
+func _sight_lure(at: Vector3) -> Dictionary:
+	var out := {"mult": 1.0, "take": -1}
+	var sight=_sight_cast_state
+	if sight==null: return out
+	out.mult=float(out.mult)*float(sight.cast_penalty(at))
+	if _sight_ahead_ok():
+		var ahead_row:=_species_row(_sight_ahead_species)
+		if ahead_row>=0 and 'lure' in catalog[ahead_row].get('baits',[]) and sight.ahead_within(_sight_ahead_uid,at,3.0):
+			out.mult=float(out.mult)*1.5
+			out.take=ahead_row
+	return out
+
 ## The lure's part of a step in the water: true once a fish has it.
 func _work_lure(dt:float,player,world)->bool:
 	var fast: bool=not player.wait_for_keys and Input.is_physical_key_pressed(KEY_SHIFT)
@@ -888,17 +945,24 @@ func _work_lure(dt:float,player,world)->bool:
 		chance*=float(world.lie_at(bob.x,bob.z))
 		# Every pass teaches them a little.
 		world.disturb(bob.x,bob.z,.022*dt)
+	var sight_lure:=_sight_lure(Vector3(bob.x,0,bob.z))
+	chance*=float(sight_lure.mult)
+	var ahead_take:=int(sight_lure.take)
 	var sea: Dictionary={} if boils==null else boils.worked(_sea_at(world,bob),str(Rigs.info(_cast_rig).column),str(bite_conditions.get('time','day')))
 	if boils!=null: chance*=Boils.eager(sea)
 	if randf()>=chance: return false
-	spot_conditions=Spots.conditions(world,bob,Time.get_ticks_msec())
+	spot_conditions=Spots.conditions(world,bob,Time.get_ticks_msec(),str(bite_conditions.get('weather','clear')))
 	spot_conditions.merge(sea,true)
+	_apply_sight_ahead()
 	# Only a fish that hunts comes after a lure; the rest let it go by.
 	var drawn:=-1
-	for look in 40:
-		drawn=_draw_species(_cast_bait,_cast_rig)
-		if drawn>=0 and 'lure' in catalog[drawn].baits: break
-		drawn=-1
+	if ahead_take>=0:
+		drawn=ahead_take
+	else:
+		for look in 40:
+			drawn=_draw_species(_cast_bait,_cast_rig)
+			if drawn>=0 and 'lure' in catalog[drawn].baits: break
+			drawn=-1
 	# It has looked, and may not care for how the lure is worked or the hour.
 	if drawn<0: return false
 	# With no hunter about, one that is elsewhere seldom comes after all.
@@ -971,6 +1035,7 @@ func _let_be(world)->void:
 		# The smelt may have gone on, or come, while the float lay there.
 		if schools.smelt!=null and world!=null: _read_schools(world,target)
 		_hush(_next_visit())
+		_apply_sight_ahead()
 		var drawn:=_draw_species(_cast_bait,_cast_rig)
 		if drawn>=0: index=drawn
 		_tell_bite(_startled+1)
@@ -1183,6 +1248,11 @@ func _size_reward() -> bool:
 func tick(dt,player,tip=null,world=null):
 	wind_scale=_wind_rate(player) if phase=='fight' or (phase=='wait' and spin!=null) else 1.0
 	hands_full=maxf(0.0,hands_full-dt)
+	if _sight_ahead_left>0.0:
+		_sight_ahead_left=maxf(0.0,_sight_ahead_left-dt)
+		if _sight_ahead_left<=0.0:
+			spot_conditions.erase('ahead')
+			spot_conditions.erase('ahead_rain')
 	timer+=dt
 	# A bite waits until the rod is in the hand.
 	if phase=='bite' and hands_full>0.0: timer=0.0
@@ -1198,6 +1268,20 @@ func tick(dt,player,tip=null,world=null):
 				_spent=''
 				robbed=false
 				_settling=Vector3.ZERO
+				# Sight casting is judged as the rig touches the water, before
+				# the species is drawn or the wait is rolled.
+				_sight_cast_alarm=false
+				if _sight_cast_state!=null and world!=null:
+					var sight_weather:=str(bite_conditions.get('weather','clear'))
+					spot_conditions=Spots.conditions(world,target,Time.get_ticks_msec(),sight_weather)
+					var sight:Dictionary=_sight_cast_state.landing(target)
+					if not Array(sight.get('alarmed',[])).is_empty(): _sight_cast_alarm=true
+					var ahead:=str(sight.get('ahead',''))
+					if ahead!='':
+						_sight_ahead_species=ahead
+						_sight_ahead_uid=int(sight.get('ahead_uid',-1))
+						_sight_ahead_left=SightFish.AHEAD_S
+						_apply_sight_ahead()
 				# A working shop decides bait; otherwise B and N choose it for free.
 				var bait_name: String=_cast_loadout['bait'] if _managed_cast and not _free_bait else chosen_bait()
 				var bite_bait:=_bite_bait(bait_name)
@@ -1213,6 +1297,7 @@ func tick(dt,player,tip=null,world=null):
 					ground.feed(target,float(Baits.CHUM.get(bite_bait,1.0)))
 				elif Chum.FLOWING.has(_spot_place) and _cast_rig!='lure': _chum_in(bait_name)
 				timer=-_wait_for_bite()
+				if _sight_cast_alarm and _cast_rig!='lure': timer/=.3
 				if boils!=null: spot_conditions.merge(boils.landed(_sea_at(world,target),_sea_at(world,start),str(Rigs.info(_cast_rig).column),_cast_rig=='lure',str(bite_conditions.get('time','day'))),true)
 				var drawn:=_draw_species(bite_bait,_cast_rig)
 				if drawn<0:
@@ -1627,6 +1712,8 @@ func _landed_at_bank()->void:
 	var entry:=_catch_entry(index,hooked_cm)
 	var cm:float=hooked_cm
 	var row:int=index
+	if _sight_cast_state!=null and not entry.is_empty():
+		_sight_cast_state.took(str(entry.get('species','')),target)
 	cancel()
 	_landed_entry=entry
 	_strung_entries=[]

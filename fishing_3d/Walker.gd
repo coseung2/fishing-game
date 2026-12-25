@@ -10,6 +10,8 @@ const WALK_WATER_LIMIT := -.04
 ## upper helm (UpperHelm's eye anchor).
 const EYE_HEIGHT := 1.59
 var eye_height := EYE_HEIGHT
+## Crouched with C (or on a seat): places that listen to steps read this.
+var low := false
 ## How deep the place lets the angler wade (m); water drags at the legs.
 var wade := .04
 const SUBMERGED_STALL_TIME := .15
@@ -123,5 +125,6 @@ func step(dt, can_walk, stance = null):
 		if planted: apply_floor_snap()
 	if footsteps.enabled: footsteps.travel(self, old, dir, grounded, dt)
 	if is_on_floor(): stride += position.distance_to(old)*2.7
+	low = seated or Input.is_key_pressed(KEY_C)
 	eye.position.y = lerpf(eye.position.y,(1.14 if seated else (1.12 if Input.is_key_pressed(KEY_C) else eye_height))+sin(stride)*.026,dt*11)
 	eye.fov = lerpf(eye.fov,39 if zoom else 68,dt*10)

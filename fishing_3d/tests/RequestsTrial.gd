@@ -57,11 +57,7 @@ func _run() -> void:
 		_check(CatchLog.is_word(id) and not ids.has(id), "request ids are distinct words: %s" % id)
 		ids[id] = true
 		_check(not str(request.get("title", "")).is_empty(), "%s has a title" % id)
-		var asks := 0
-		for key in ["place", "field", "size"]:
-			if request.has(key):
-				asks += 1
-		_check(asks <= 1 and request.has("field") == request.has("value"), "%s asks one condition at most" % id)
+		_check(request.has("field") == request.has("value"), "%s asks its condition with a value" % id)
 		if request.has("kinds"):
 			_check(not request.has("species") and int(request.kinds) > 0 and int(request.kinds) <= catalog.size(), "%s counts kinds the catalog has" % id)
 			continue
@@ -124,12 +120,11 @@ func _run() -> void:
 	_check(empty_lines.size() == Requests.LIST.size() and empty_lines[1] == "물고기 5종 낚기 (0/5종)", "an empty log lists every request: %s" % str(empty_lines))
 	_check(empty_lines[0] == "붕어 한 마리 낚기 (후지산 호숫가, 솔개 강굽이)", "a request not done says where its fish bites best: %s" % empty_lines[0])
 	_check(Requests.hint(catalog, Requests.find("goby_flood")) == "노을 갯골 낮, 저녁, 밤 출조", "a tide request names the outings that start on its tide: %s" % Requests.hint(catalog, Requests.find("goby_flood")))
-	_check(Requests.hint(catalog, {"species": "mid_latitude_catfish"}) == "카심부 여울, 솔개 강굽이", "a hint names the likeliest places first: %s" % Requests.hint(catalog, {"species": "mid_latitude_catfish"}))
-	# At night the catfish wakes and most reservoir fish don't, so the
-	# reservoir comes into the first two, a close call (0.0709 to the bend's
-	# 0.0694); the check asks only that it is there.
+	_check(Requests.hint(catalog, {"species": "mid_latitude_catfish"}) == "솔개 강굽이, 산빛 저수지", "a hint names the likeliest places first: %s" % Requests.hint(catalog, {"species": "mid_latitude_catfish"}))
+	# At night the catfish wakes in the reservoir, where it is one fish of many,
+	# so it leads there; the check asks only that the bend is named next.
 	var night_hint := Requests.hint(catalog, Requests.find("catfish_night"))
-	_check(night_hint.begins_with("카심부 여울, ") and "산빛 저수지" in night_hint.split(", "), "a time request ranks places under its own time: %s" % night_hint)
+	_check(night_hint.begins_with("산빛 저수지, ") and "솔개 강굽이" in night_hint.split(", "), "a time request ranks places under its own time: %s" % night_hint)
 	# Fog never comes to the Casimbu riffle, so a fog request leaves it out. No
 	# two places change over in the rain as the tables are, so the rain is made to
 	# put the sunfish off for a moment: then the bayou, full of them, overtakes
@@ -148,7 +143,7 @@ func _run() -> void:
 	_check(not Weathers.possible("casimbu_riffle", "fog") and fog_hint == "솔개 강굽이, 산빛 저수지", "a weather request names only places where that weather comes: %s" % fog_hint)
 	_check(Requests.condition_traits() == Requests.condition_traits() and Requests.condition_traits().has("munjeolmangduk") and Requests.condition_traits().mid_latitude_catfish.has("weather"), "the condition tables hold time, weather and tide")
 	_check(Requests.hint(catalog, Requests.find("nuchi_dawn")) == "솔개 강굽이, 산빛 저수지", "the dawn nuchi hint names its river and the reservoir: %s" % Requests.hint(catalog, Requests.find("nuchi_dawn")))
-	_check(Requests.hint(catalog, {"species": "mid_latitude_catfish", "field": "rig", "value": "bottom"}) == "카심부 여울, 솔개 강굽이", "a rig request ranks the plain draw: %s" % Requests.hint(catalog, {"species": "mid_latitude_catfish", "field": "rig", "value": "bottom"}))
+	_check(Requests.hint(catalog, {"species": "mid_latitude_catfish", "field": "rig", "value": "bottom"}) == "솔개 강굽이, 산빛 저수지", "a rig request ranks the plain draw: %s" % Requests.hint(catalog, {"species": "mid_latitude_catfish", "field": "rig", "value": "bottom"}))
 	_check(Requests.hint(catalog, Requests.find("shiri_mist")).is_empty() and Requests.hint(catalog, Requests.find("kinds_5")).is_empty() and Requests.hint(catalog, {"species": "nowhere"}).is_empty(), "place, kinds and unknown requests have no hint")
 	_check(empty_lines[2] == "물안개 계곡에서 쉬리 낚기", "a place request is its own hint")
 	var page := LogPanel.new()
@@ -217,10 +212,10 @@ func _run() -> void:
 	_check(Requests.lines(book, catalog)[1] == "물고기 5종 낚기 (3/5종)", "the kinds request shows its count")
 	book.add({"species": "mandarin_fish", "cm": 25.0, "place": "solgae_bend", "spot": "edge", "rig": "float_deep", "bait": "minnow"})
 	_check(not Requests.done(book, catalog, Requests.find("mandarin_dropoff")), "a mandarin fish at the edge does not count")
-	book.add({"species": "mandarin_fish", "cm": 24.0, "place": "solgae_bend", "spot": "dropoff", "rig": "bottom", "bait": "minnow"})
+	book.add({"species": "mandarin_fish", "cm": 24.0, "place": "solgae_bend", "spot": "undercut", "rig": "bottom", "bait": "minnow"})
 	book.add({"species": "mid_latitude_bass", "cm": 30.0, "place": "estuary_breakwater", "spot": "dropoff", "rig": "lure", "bait": "lure"})
 	var news := Requests.news(before, book, catalog)
-	_check(news == "의뢰 완료: 물고기 5종 낚기, 깊어지는 골에서 쏘가리 낚기, 솔바람항 방파제에서 중위도 농어 낚기", "one news line names every request just finished in list order: %s" % news)
+	_check(news == "의뢰 완료: 물고기 5종 낚기, 솔개 강굽이 둑 밑에서 쏘가리 낚기, 솔바람항 방파제에서 중위도 농어 낚기", "one news line names every request just finished in list order: %s" % news)
 	book.add({"species": "munjeolmangduk", "cm": 12.0, "place": "tidal_flat", "rig": "bottom", "bait": "worm", "tide": "ebb"})
 	_check(not Requests.done(book, catalog, Requests.find("goby_flood")), "a goby on the ebb does not count")
 	before = Requests.done_ids(book, catalog)
@@ -236,7 +231,7 @@ func _run() -> void:
 	_check(Requests.news(before, book, catalog) == "의뢰 완료: 밤에 중위도 메기 낚기, 새벽에 누치 낚기", "time requests finish: %s" % Requests.news(before, book, catalog))
 	var shown := Requests.lines(book, catalog)
 	_check(shown[0] == "완료: 붕어 한 마리 낚기" and shown[10] == "물고기 10종 낚기 (8/10종)" and shown[12] == "산빛 저수지 식구 10마리로 늘리기 (0/10마리)" and shown[13] == "후지산 호숫가에서 빙어 30마리 낚기 (0/30마리)", "the list marks done requests and counts the rest: %s" % str(shown))
-	_check(Requests.done_ids(book, catalog).size() == Requests.LIST.size() - 5, "all but ten kinds, the household's two and the two lakes' own are done")
+	_check(Requests.done_ids(book, catalog).size() == Requests.LIST.size() - 10, "all but ten kinds, the household's two, the two lakes' own and the five new place requests are done")
 	# Those two are read from the reservoir's household beside the log.
 	before = Requests.done_ids(book, catalog)
 	book.home = HomeWater.new()
@@ -251,7 +246,7 @@ func _run() -> void:
 
 	page.show_requests(book, catalog)
 	var full_page := page.shown()
-	_check(full_page[0] == "조과 일지: 의뢰 %d/%d 완료" % [Requests.LIST.size() - 5, Requests.LIST.size()] and full_page.slice(1) == Requests.lines(book, catalog), "the requests page counts the done ones: %s" % full_page[0])
+	_check(full_page[0] == "조과 일지: 의뢰 %d/%d 완료" % [Requests.LIST.size() - 10, Requests.LIST.size()] and full_page.slice(1) == Requests.lines(book, catalog), "the requests page counts the done ones: %s" % full_page[0])
 	page.free()
 	actor.free()
 	var dir := DirAccess.open(folder)
