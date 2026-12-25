@@ -98,7 +98,7 @@ func run() -> void:
 							var key := Vector2i(floori(p.x / CELL), floori(p.z / CELL))
 							if not buckets.has(key):
 								buckets[key] = []
-							(buckets[key] as Array).append(p)
+							(buckets[key] as Array).append(Vector4(p.x, p.y, p.z, float(mat.get_shader_parameter('near_fade')) if mat.get_shader_parameter('near_fade') != null else 0.0))
 							leaves += 1
 					j += STRIDE
 	var covered := 0
@@ -113,8 +113,10 @@ func run() -> void:
 				var k := Vector2i(cx + ox, cz + oz)
 				if not buckets.has(k):
 					continue
-				for q: Vector3 in buckets[k]:
+				for q: Vector4 in buckets[k]:
 					if q.y >= eye_lo and q.y <= eye_hi and Vector2(q.x - p.x, q.z - p.z).length_squared() <= 1.44:
+						if q.w > 0.0 and Vector3(q.x, q.y, q.z).distance_to(Vector3(p.x, p.y + 1.65, p.z)) < q.w:
+							continue
 						hit = true
 						break
 				if hit:

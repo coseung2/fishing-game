@@ -1372,6 +1372,7 @@ func _woods()->void:
 				var m:=mesh.surface_get_material(k) as ShaderMaterial
 				if m!=null and m.get_shader_parameter('tint_a')==null and m.get_shader_parameter('flare')!=null:
 					m.set_shader_parameter('night_lift',0.18)
+					m.set_shader_parameter('near_fade',1.35)
 				if m==null or m.get_shader_parameter('tint_a')==null: continue
 				m.set_shader_parameter('tint_a',Color(leaf[1]))
 				m.set_shader_parameter('tint_b',Color(leaf[2]))
@@ -1381,8 +1382,7 @@ func _woods()->void:
 				# Tall crowns start 2.3 m above the ground; leaf sprays within
 				# arm's reach of the eye dither away. Low scrub stays below eye level.
 				m.set_shader_parameter('pruned',2.35)
-				m.set_shader_parameter('prune_floor',3.8)
-				m.set_shader_parameter('near_fade',0.9)
+				m.set_shader_parameter('near_fade',1.35)
 	# Trunks the walker can reach now have physical bodies; far forest is wild.
 	var trunk_count:=0
 	for id:String in poses:

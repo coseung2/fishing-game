@@ -2,6 +2,7 @@ shader_type spatial;
 global uniform float rain_wet; // 0 dry, 1 soaked: WeatherLook.gd
 global uniform vec3 day_light; // WeatherLook.gd
 uniform float night_lift = 0.0;
+uniform float near_fade = 0.0;
 // renderer: forward_plus
 // Photoscanned trees (tools/scenery/trees): the scan's own bark on the near
 // mesh, moving with the sprays of TreeScan.gdshader.
@@ -20,6 +21,7 @@ uniform sampler2D plate_colour : source_color, filter_linear_mipmap_anisotropic,
 uniform sampler2D plate_relief : hint_normal, filter_linear_mipmap_anisotropic, repeat_enable;
 varying vec3 grown;
 varying vec3 side;
+varying vec3 bark_wp;
 
 void vertex() {
 	if (flare > 0.0) {
@@ -42,9 +44,16 @@ void vertex() {
 	vec3 at = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
 	float bough = wind_bough(at, COLOR.b, root, TIME) * COLOR.g * 0.055 * min(1.0, tall * 0.2);
 	VERTEX += inverse(mat3(MODEL_MATRIX)) * vec3(push.x, bough - dot(push, push) * 0.4, push.y);
+	bark_wp = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
 }
 
 void fragment() {
+	if (near_fade > 0.0) {
+		float fd = length(CAMERA_POSITION_WORLD - bark_wp);
+		float fade = smoothstep(near_fade * 0.72, near_fade, fd);
+		float dither = fract(52.9829189 * fract(dot(FRAGCOORD.xy, vec2(0.06711056, 0.00583715))));
+		if (dither > fade) discard;
+	}
 	vec3 bark = texture(colour, UV).rgb;
 	vec3 bump = texture(relief, UV).rgb;
 	float old = plated * (1.0 - smoothstep(0.05, 0.13, COLOR.g));
