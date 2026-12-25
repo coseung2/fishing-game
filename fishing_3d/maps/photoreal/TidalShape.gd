@@ -560,6 +560,7 @@ static func flat_n_made() -> Array:
 
 static var rills: Image
 static var pools: Image
+static var pool_field := PackedFloat32Array()
 static var rill_stats := {}
 static var pool_levels := PackedFloat32Array()
 
@@ -568,6 +569,7 @@ static func lay_rills(made: Array) -> void:
 	if made.size() < 3: return
 	rills = Image.create_from_data(int(made[1]), int(made[2]), false, Image.FORMAT_RGB8, made[0])
 	if made.size() >= 6:
+		pool_field = (made[3] as PackedByteArray).to_float32_array()
 		pools = Image.create_from_data(int(made[4]), int(made[5]), false, Image.FORMAT_RF, made[3])
 		# Half float filters linearly on every GPU; 32-bit float does not.
 		pools.convert(Image.FORMAT_RH)

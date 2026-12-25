@@ -87,7 +87,7 @@ func run() -> void:
 		worst_pool = maxf(worst_pool, absf((lv - hi0) - .016))
 	check(pool_n >= 100 and worst_pool <= 0.001, 'each pool holds one baked level over its drawn ground (%d pools, worst %.4f m)' % [pool_n, worst_pool])
 	# The baked level field must be continuous: no neighbour step over 1.2 cm.
-	var pf: PackedFloat32Array = Shape.pools.get_data().to_float32_array()
+	var pf: PackedFloat32Array = Shape.pool_field
 	var pw: int = Shape.pools.get_width()
 	var ph: int = Shape.pools.get_height()
 	var bad_pf := 0
