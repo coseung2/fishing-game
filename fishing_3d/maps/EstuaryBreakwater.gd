@@ -1377,8 +1377,22 @@ func _woods()->void:
 				m.set_shader_parameter('gain',leaf[3])
 				m.set_shader_parameter('turning',0.0)
 				m.set_shader_parameter('night_lift',0.46)
-				# Tall crowns start above eye height; low understory (<4 m) is untouched by pruned.
+				# Tall crowns start 2.3 m above the ground; leaf sprays within
+				# arm's reach of the eye dither away. Low scrub stays below eye level.
 				m.set_shader_parameter('pruned',2.35)
+				m.set_shader_parameter('prune_floor',3.8)
+				m.set_shader_parameter('near_fade',0.9)
+	# Trunks the walker can reach now have physical bodies; far forest is wild.
+	var trunk_count:=0
+	for id:String in poses:
+		for t:Transform3D in poses[id]:
+			var tall_t:=t.basis.y.length()
+			if tall_t<3.0: continue
+			var px:=t.origin.x;var pz:=t.origin.z
+			if px<-55.0 or px>48.0 or pz<35.0 or pz>96.0: continue
+			solid(Vector3(px,t.origin.y+tall_t*.42,pz),Vector3(.62,minf(tall_t*.8,4.2),.62))
+			trunk_count+=1
+	set_meta('forest_trunk_colliders',trunk_count)
 	preload('res://maps/photoreal/harbour/HarbourHinterland.gd').install(self,poses)
 	trees.plant(self,poses,{'broad_a':.01,'broad_b':.01,'pine_a':.01,'pine_b':.01})
 	# The tide's line on the sand: shingle, weed-dark pebbles, a few sticks.

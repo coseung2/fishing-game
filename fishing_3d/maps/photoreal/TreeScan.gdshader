@@ -34,6 +34,10 @@ uniform bool mirror_only = false;
 // Tall trees in a stand drop their lowest boughs for want of light: metres of
 // bare trunk under the crown (0 leaves the scan as it is).
 uniform float pruned = 0.0;
+// r50: prune all tall trees from a height above ground, independent of size.
+uniform float prune_floor = 0.0;
+// r50: dither leaves away within this camera distance (0 keeps the old look).
+uniform float near_fade = 0.0;
 // For the trees that only cast shade: how much of the canopy stands open. The
 // gaps run along the light, through every crown in the way, so whole patches
 // of sun reach the floor (0: none).
@@ -46,6 +50,7 @@ varying float rise;
 varying flat float hollow;
 varying float lift;
 varying vec3 sky_up;
+varying vec3 leaf_wp;
 
 float rand(vec2 p) { return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }
 
@@ -59,7 +64,8 @@ float patchy(vec2 p) {
 void vertex() {
 	vec3 root = MODEL_MATRIX[3].xyz;
 	own = vec2(rand(floor(root.xz * 7.0)), rand(floor(root.zx * 5.0) + 3.7));
-	lift = VERTEX.y * length(MODEL_MATRIX[1].xyz) - pruned * smoothstep(4.0, 8.0, piece_height * length(MODEL_MATRIX[1].xyz)) * (0.7 + 0.6 * own.y);
+	float scale_y = length(MODEL_MATRIX[1].xyz);
+	lift = VERTEX.y * scale_y - (pruned * smoothstep(4.0, 8.0, piece_height * scale_y) + prune_floor * smoothstep(2.5, 4.0, piece_height * scale_y)) * (0.7 + 0.6 * own.y);
 	sky_up = (VIEW_MATRIX * vec4(0.0, 1.0, 0.0, 0.0)).xyz;
 	float along = clamp(VERTEX.y / piece_height, 0.0, 1.0);
 	float tall = piece_height * length(MODEL_MATRIX[1].xyz);
@@ -80,6 +86,7 @@ void vertex() {
 		sky = patchy(lit_at * 0.33) * 0.6 + patchy(lit_at * 1.1 + 31.0) * 0.4;
 	}
 	if (mirror_only && CAMERA_POSITION_WORLD.y > 0.0) VERTEX = vec3(0.0);
+	leaf_wp = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
 }
 
 void fragment() {
@@ -94,6 +101,12 @@ void fragment() {
 	vec2 dy = dFdy(UV * size);
 	float mip = max(0.0, 0.5 * log2(max(dot(dx, dx), dot(dy, dy))) - 0.8);
 	ALPHA = c.a * (1.0 + mip * 0.2);
+	if (near_fade > 0.0) {
+		float fd = length(CAMERA_POSITION_WORLD - leaf_wp);
+		float fade = smoothstep(near_fade * 0.72, near_fade, fd);
+		float dither = fract(52.9829189 * fract(dot(FRAGCOORD.xy, vec2(0.06711056, 0.00583715))));
+		if (dither > fade) discard;
+	}
 	if (pruned > 0.0) ALPHA *= smoothstep(-0.5, 0.35, lift + (COLOR.b - 0.5) * 1.6);
 	ALPHA_SCISSOR_THRESHOLD = 0.4;
 	// The cut's own edge spread over the samples, or a far wood crawls.
