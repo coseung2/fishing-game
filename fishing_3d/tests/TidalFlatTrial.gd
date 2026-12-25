@@ -1,5 +1,5 @@
 extends SceneTree
-## CI: Tidal flat: 24 checks, 0 failures
+## CI: Tidal flat: 25 checks, 0 failures
 ## Source-checkout regression, after importing the project:
 ## godot --headless --audio-driver Dummy --path fishing_3d --script res://tests/TidalFlatTrial.gd
 ## The creek down the middle of the mudflat takes a float all the way out,
@@ -56,6 +56,7 @@ func run() -> void:
 	# texture the shader gets, agrees with cut(): no narrow-rill disagreement.
 	var Shape = preload('res://maps/photoreal/TidalShape.gd')
 	if Shape.runs == null: Shape.lay(Shape.work_out(true))
+	if Shape.pool_levels.is_empty(): Shape.lay_rills(Shape.rills_made())
 	var cworst := 0.0
 	for i in 60:
 		var sx := -40.0 + fposmod(float(i) * 13.7, 80.0)
@@ -77,6 +78,14 @@ func run() -> void:
 		var lip := (c0 * smoothstep(.012, .160, c0 + torn) if c0 > 0.0 else c0) * smoothstep(.25, 1.8, Shape.shore(sx, sz))
 		cworst = maxf(cworst, absf(lip - Shape.cut(sx, sz)))
 	check(cworst <= 0.006, 'shader-style bicubic cut read matches cut() (max %.4f m)' % cworst)
+	# Every pool has one baked level taken from the drawn ground (no flow noise).
+	var worst_pool := 0.0
+	var pool_n: int = Shape.pool_levels.size() / 4
+	for i in pool_n:
+		var lv: float = Shape.pool_levels[i * 4 + 2]
+		var hi0: float = Shape.pool_levels[i * 4 + 3]
+		worst_pool = maxf(worst_pool, absf((lv - hi0) - .016))
+	check(pool_n >= 200 and worst_pool <= 0.001, 'each pool holds one baked level over its drawn ground (%d pools, worst %.4f m)' % [pool_n, worst_pool])
 	# Beyond the flats the open sea is water again.
 	check(map.shore(0, map.SEA_Z - 10.0) < 0.0, 'open sea beyond the flats')
 	map.queue_free()

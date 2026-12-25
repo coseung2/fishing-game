@@ -537,6 +537,7 @@ static func flat_n_made() -> Array:
 
 static var rills: Image
 static var rill_stats := {}
+static var pool_levels := PackedFloat32Array()
 
 
 static func lay_rills(made: Array) -> void:
@@ -703,6 +704,22 @@ static func rills_made() -> Array:
 		for idx in N:
 			if shore(xs[idx], zs[idx]) > .25 and out[idx] == 0 and acc[idx] >= _rill_thr(xs[idx], zs[idx]) * sc:
 				rmask[idx] = 1
+		# Carry every rill downstream to the outlet, so rising thresholds never
+		# cut a branch off inland as a broken stretch.
+		for idx in N:
+			if rmask[idx] == 0: continue
+			var q: int = idx
+			var guard := 0
+			while q >= 0 and guard < 4000:
+				guard += 1
+				if rmask[q] == 1:
+					var nxt := recv[q]
+					if nxt < 0 or out[nxt] == 1: break
+					q = nxt
+					continue
+				rmask[q] = 1
+				var nx2 := recv[q]
+				q = nx2
 		comp.fill(-1)
 		var comps := []
 		var stack := PackedInt32Array(); stack.resize(N)
@@ -873,6 +890,7 @@ static func rills_made() -> Array:
 	var pcomp := PackedInt32Array(); pcomp.resize(N); pcomp.fill(-1)
 	var pool_area := 0.0
 	var pool_n := 0
+	pool_levels = PackedFloat32Array()
 	var stack := PackedInt32Array(); stack.resize(N)
 	for idx in N:
 		if pcomp[idx] >= 0 or fill[idx] < .007: continue
@@ -900,9 +918,20 @@ static func rills_made() -> Array:
 		for c in cells: pcomp[c] = idx
 		pool_area += area
 		pool_n += 1
-		var lv := 9999.0
+		# One level per pool, from the ground that is actually drawn (no _billow):
+		# a shallow rim 1.6 cm over the highest cell of the hollow.
+		var hi := -999.0
+		var cxsum := 0.0
+		var czsum := 0.0
 		for c in cells:
-			lv = minf(lv, lev[c])
+			var ccx: int = int(c) % FW
+			var ccz: int = int(c) / FW
+			var hx := RILL_AT.x + (ccx + .5) * FLOW_CELL
+			var hz := RILL_AT.y + (ccz + .5) * FLOW_CELL
+			hi = maxf(hi, height(hx, hz))
+			cxsum += hx; czsum += hz
+		var lv := hi + .016
+		pool_levels.append_array([cxsum / cells.size(), czsum / cells.size(), lv, hi])
 		var encg := int(clampf((lv + .12) / .60 * 255.0, 0.0, 255.0))
 		var x0 := 1e9
 		var x1 := -1e9

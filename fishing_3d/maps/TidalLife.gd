@@ -11,6 +11,7 @@ extends "res://maps/LakeLife.gd"
 const Shape := preload('res://maps/photoreal/TidalShape.gd')
 const Works := preload('res://maps/photoreal/TidalWorks.gd')
 const Wetland := preload('res://maps/photoreal/Wetland.gd')
+const Near := preload('res://maps/photoreal/TidalNear.gd')
 const RATE := 22050
 
 ## Where each party feeds, and where it goes when put up: [x offset from the
@@ -82,6 +83,7 @@ func setup(place) -> void:
 	_set_birds()
 	_set_crabs()
 	_set_skippers()
+	Near.build(self)
 
 
 ## After dark the day birds are down: nothing white stands out on the flats.

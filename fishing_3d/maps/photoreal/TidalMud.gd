@@ -6,7 +6,7 @@ extends Node3D
 ## The patch right under the eye, where every hole and pellet is really there.
 const CLOSE := [4.0, 256]
 ## [width in metres, cells across] from the finest out.
-const RINGS := [[9.6, 240], [25.6, 320], [64.0, 320], [140.8, 352]]
+const RINGS := [[9.6, 288], [25.6, 400], [64.0, 384], [140.8, 384]]
 const SNAP := .8
 const Shape := preload('res://maps/photoreal/TidalShape.gd')
 

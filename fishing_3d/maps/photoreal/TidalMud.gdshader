@@ -320,7 +320,7 @@ void fragment() {
 		float rmask = smoothstep(0.38, 0.78, n(p * 0.62 + 9.0)) * (1.0 - slope);
 		float w1 = sin(dot(bq, vec2(0.83, 0.56)) * 250.0 + n(p * 1.3) * 13.0);
 		float w2 = sin(dot(bq, vec2(-0.45, 0.89)) * 360.0 + n(p * 2.1 + 5.0) * 11.0);
-		float n_wave = (w1 * 0.55 + w2 * 0.45) * 0.00065 * rmask * cam_near * (1.0 - smoothstep(0.0025, 0.0065, px));
+		float n_wave = 0.0;
 		float gq = n(p * 92.0 + vec2(3.0, 7.0)) * 0.55 + n(mat2(vec2(0.6, 0.8), vec2(-0.8, 0.6)) * p * 168.0 + 11.0) * 0.45;
 		n_grain = smoothstep(0.57, 0.76, gq) * cam_near * (1.0 - smoothstep(0.0035, 0.0085, px));
 		float cq = abs(n(p * 4.7 + vec2(31.0, 7.0)) - 0.5) + abs(n(p * 12.5 + vec2(3.0, 17.0)) - 0.5) * 0.32;
@@ -370,9 +370,11 @@ void fragment() {
 	vec3 pk = pool_at(p, px);
 	float deep = pk.g * 0.60 - 0.12 - 0.004 - top;
 	float warp = (n(p * 2.7 + 3.0) - 0.5) * 0.26 + (n(p * 6.3 + 11.0) - 0.5) * 0.10;
-	float pmask = smoothstep(0.08, 0.34, pk.b + warp);
-	float pool_flat = 1.0 - smoothstep(0.06, 0.14, 1.0 - macro.y);
-	float aa = clamp(px * 0.55, 0.0012, 0.012);
+	float pm = pk.b + warp;
+	float pfw = max(fwidth(pm), 0.02);
+	float pmask = smoothstep(0.10 - pfw, 0.36 + pfw, pm);
+	float pool_flat = 1.0;
+	float aa = clamp(px * 0.45, 0.0012, 0.008);
 	float film = smoothstep(-aa, aa, deep) * pmask * pool_flat * (1.0 - hole * step(deep, 0.0));
 	// Under the creek nothing shines: the water over it does that.
 	float drowned = 1.0 - smoothstep(-0.008, 0.004, y0);
@@ -381,7 +383,7 @@ void fragment() {
 	// matte stain spreading out into the flat.
 	float seep = 0.0;
 	float wp_a = clamp(px * 0.7, 0.004, 0.05);
-	float wet_pool = smoothstep(-0.15 - wp_a, -0.05, deep) * (1.0 - smoothstep(-0.006, 0.003 + wp_a, deep)) * pmask * pool_flat;
+	float wet_pool = smoothstep(-0.12 - wp_a, -0.05, deep) * (1.0 - smoothstep(-0.006, 0.003 + wp_a, deep)) * pmask * pool_flat;
 	// The film thins to nothing at its rim: bottom shows through there, and it
 	// takes the sky's colour more strongly at a grazing angle.
 	float film_alpha = film * mix(0.72, 1.0, smoothstep(0.004, 0.030, deep));
@@ -427,6 +429,7 @@ void fragment() {
 	// Gullies deeper than 5 cm hold a thin ribbon of water over the middle
 	// half of their bed; their walls are wet slumped mud, no raised pale rim.
 	float rill_water = smoothstep(0.045, 0.058, rill) * (1.0 - land) * (1.0 - 0.35 * smoothstep(0.015, 0.050, px));
+	mud = mix(mud, wet_mud * 0.45, 0.50 * wet_pool * (1.0 - film));
 	mud *= 1.0 - 0.22 * rill_w * (1.0 - film);
 	mud = mix(mud, wet_mud * 0.55, 0.48 * rill_w * (1.0 - film));
 	// Under and between the seepweed, and the whole patch from far away.
@@ -437,6 +440,9 @@ void fragment() {
 	float rough = mix(0.86, 0.42, clamp(damp + 0.20 * (n(p * 2.3 + 60.0) - 0.5), 0.0, 1.0));
 	rough = mix(rough, 0.85, extra.z * 0.7);
 	float shine = mix(0.08, 0.34, damp);
+	// Thin wet edges far off would sparkle into dots; raise their roughness.
+	float alias_w = smoothstep(0.010, 0.035, px);
+	rough = mix(rough, max(rough, 0.85), alias_w * clamp(rill_w + wet_base + wet_pool * 0.7, 0.0, 1.0));
 	vec3 up = normalize(macro + vec3(tilt.x + rgrad.x, 0.0, tilt.y + rgrad.y));
 	// The film lies dead level and hides the relief under it.
 	float still = (n(p * 5.0 + 0.4 * swell_time * vec2(0.3, 0.1)) - 0.5) * 0.003;
@@ -452,12 +458,11 @@ void fragment() {
 	// Pools mirror the sky along the reflected view ray: orange at the
 	// horizon, blue-grey overhead, at 0.6 of the earlier flat sky constant.
 	vec3 rdir = reflect(-v, vec3(0.0, 1.0, 0.0));
-	vec3 sky_refl = mix(sky_horizon, sky_zenith, smoothstep(0.0, 0.55, clamp(rdir.y, 0.0, 1.0))) * 0.60;
-	// Close pools are true PBR mirrors; farther pools hand the reflection to the
-	// sky-colour emission below, so the bright environment sky never turns them
-	// into white plates.
-	rough = mix(rough, mix(0.03, 0.90, smoothstep(0.005, 0.020, px)), film);
-	shine = mix(shine, 0.06, film);
+	vec3 sky_refl = mix(sky_horizon, sky_zenith, smoothstep(0.02, 0.35, clamp(rdir.y, 0.0, 1.0))) * 0.60;
+	// Pools are true mirrors: level normal, roughness .03, and the sky colour
+	// along the reflected ray (horizon orange, overhead blue-grey) at .6.
+	rough = mix(rough, 0.03, film);
+	shine = mix(shine, 0.30, film);
 	float ws_r = mix(0.30, 0.15, n(p * 0.41 + 7.0));
 	rough = mix(rough, ws_r, wet_sheet * (1.0 - film) * 0.92);
 	shine = mix(shine, 0.55, wet_sheet * (1.0 - film) * 0.80);
@@ -521,8 +526,8 @@ void fragment() {
 	// A runnel's shaded wall is lit by the open sky over it and by the bright
 	// mud across from it, which the ambient light alone leaves out.
 	EMISSION = mud * sky_fill * (0.35 + 0.65 * steep) * (1.0 - 0.8 * hole) * (1.0 - 0.9 * film_alpha) * (1.0 - land);
-	EMISSION += sky_refl * (0.10 + 0.90 * fres_film) * film_alpha * (1.0 - land) * (1.0 - drowned);
+	EMISSION += sky_refl * (0.15 + 0.85 * fres_film) * film_alpha * (1.0 - land) * (1.0 - drowned);
 	EMISSION += water_sky * (0.05 + 0.10 * fres_film) * wet_sheet * 0.62 * (1.0 - film_alpha) * (1.0 - land) * (1.0 - drowned);
 	EMISSION += water_sky * fres_film * rill_water * 0.11 * (1.0 - film_alpha) * (1.0 - land) * (1.0 - drowned);
-	EMISSION += sun_glint * min(lobe * fresnel * seen, 14.0) * (1.0 - land) * (1.0 - 0.8 * marsh) * (1.0 - drowned) * (1.0 - 0.7 * under) * (1.0 - 0.9 * film);
+	EMISSION += sun_glint * min(lobe * fresnel * seen, 14.0) * (1.0 - land) * (1.0 - 0.8 * marsh) * (1.0 - drowned) * (1.0 - 0.7 * under) * (1.0 - 0.95 * film);
 }

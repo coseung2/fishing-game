@@ -51,6 +51,13 @@ static func _plant(kind: int, leaves: int, fat: float, sides: int, stems_scale :
 	var foot := Wetland._lin(reds[0])
 	var body := Wetland._lin(reds[1])
 	var tip := Wetland._lin(reds[2])
+	# Gravel-dull by a third: less saturated than the crimson autumn stand.
+	var fg := (foot.r + foot.g + foot.b) / 3.0
+	var bg := (body.r + body.g + body.b) / 3.0
+	var tg := (tip.r + tip.g + tip.b) / 3.0
+	foot = foot.lerp(Color(fg, fg, fg), .35)
+	body = body.lerp(Color(bg, bg, bg), .35)
+	tip = tip.lerp(Color(tg, tg, tg), .35)
 	for s in maxi(int(round(float(habit[0]) * stems_scale)), 4):
 		var a := s * 2.4 + rng.randf_range(-.7, .7)
 		var out := Vector3(cos(a), 0, sin(a))
@@ -105,6 +112,11 @@ static func _seepweed(w) -> void:
 				var pick := rng.randf()
 				var m := Shape.marsh(x, z)
 				if m <= 0.0 or not _root(x, z): continue
+				# Only on the dry crowns: the higher third of the marsh ground.
+				var h0 := Shape.height(x, z)
+				if h0 < .145 or Shape.cut(x, z) > .025: continue
+				var lown := (Shape.height(x + 2.2, z) + Shape.height(x - 2.2, z) + Shape.height(x, z + 2.2) + Shape.height(x, z - 2.2)) * .25
+				if h0 - lown < .006: continue
 				# Patches a few metres wide, thickening to shoulder to shoulder
 				# inside and breaking up into seedlings at the edges and strays.
 				var stand := Shape.n(x * .12 + 7.0, z * .12 + 3.0) * .42 + Shape.n(x * .37 + 21.0, z * .37 + 11.0) * .30 + Shape.n(x * 1.25 + 3.0, z * 1.25) * .20 + Shape.n(x * 2.3 + 11.0, z * 2.3 + 5.0) * .08
