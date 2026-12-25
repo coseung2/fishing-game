@@ -118,9 +118,10 @@ func cover_cue(at:Vector3, strength:float, dt:float)->void:
 		var base:Vector3=_trunk_rot[_cover_sway_at]
 		if is_instance_valid(node):
 			var t:=_clock
-			node.rotation=Vector3(base.x+sin(t*6.3)*.018*k,base.y,base.z+sin(t*8.7+1.1)*.035*k)
+			node.rotation=Vector3(base.x+sin(t*6.3)*.030*k,base.y,base.z+sin(t*8.7+1.1)*.065*k)
 	# Water sheeting against the trunk and the fish: touch rings where the
-	# two meet, but not every frame.
+	# two meet, but not every frame. The push is broad enough to read at
+	# casting distance in the ordinary first-person view.
 	_cover_ripple_wait-=dt
 	if _cover_ripple_wait<=0.0:
 		_cover_ripple_wait=.35
@@ -128,8 +129,8 @@ func cover_cue(at:Vector3, strength:float, dt:float)->void:
 		if _cover_sway_at>=0 and _cover_sway_at<_trunks.size():
 			var tree:=_trunks[_cover_sway_at]
 			p=Vector3(tree.x,0.0,tree.z).lerp(p,.45)
-		touch_water(p,.32*k)
-		_ring_at(p,.55+.30*k)
+		touch_water(p,.55*k)
+		_ring_at(p,1.05+.35*k)
 
 func _rest_cover_tree()->void:
 	if _cover_sway_at<0 or _cover_sway_at>=_trunk_nodes.size(): return

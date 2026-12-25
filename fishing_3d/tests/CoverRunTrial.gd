@@ -6,9 +6,11 @@ extends SceneTree
 ## the real Technique and FightModel in the Amazon lake: fixed tension 50
 ## parts the leader near 2.2 s with only leader wear, 80 outlasts the window,
 ## auto-assist holding survives all six species/rig pairs, releasing both
-## loses, far/adult/other fish have no window, and the scraping/trunk/lean
-## cues play. Finally 100 simulated fights for weak, middle and strong rigs
-## are printed without tuning to a target (no target exists in the spec).
+## loses, far/adult/other fish or the first-fish lesson have no window, and
+## the scraping/trunk/lean cues play. Finally 100 simulated fights each for
+## weak, middle and strong rigs are printed for three input habits: holding
+## the button, letting go near the red tension zone, and the same reaction
+## 0.5 s late, without tuning to a target (no target exists in the spec).
 const CoverRun := preload("res://scripts/fishing/CoverRun.gd")
 const SizeClass := preload("res://scripts/data/SizeClass.gd")
 const Technique := preload("res://Technique.gd")
@@ -204,9 +206,18 @@ func _real() -> void:
 	map.cover_cue(near_pt, 0.0, DT)
 	_check(map._cover_sway_at == -1 and map._trunk_nodes[sway_idx].rotation == map._trunk_rot[sway_idx], "strength 0 restores the trunk exactly")
 
+	# The first-fish teaching keeps the drowned-forest window off, as the
+	# teeth rule does; the same strike arms it once the lesson is done.
+	var peacock_cm := _cm_for("peacock_bass", .99)
+	lake._landed_once = false
+	_check(lake.needs_lesson(), "a fresh visit is still in the first-fish lesson")
+	var taught_armed := _strike("peacock_bass", peacock_cm, "float", 102.0)
+	_check(not taught_armed and not f.cover.active and f.wear_slot == -1, "the drowned-forest window stays off during the first-fish lesson")
+	lake._landed_once = true
+	_check(not lake.needs_lesson(), "after the lesson the next strike is not held back")
+
 	# 1. Tree within 6 m, trophy peacock, tension fixed at 50: the leader parts
 	# near 2.2 s (1.2 s grace + 1.0 s slack) and only the leader wears.
-	var peacock_cm := _cm_for("peacock_bass", .99)
 	var slot: int = f.hand_slot()
 	_check(_strike("peacock_bass", peacock_cm, "float", 102.0), "a trophy peacock at a trunk arms the window")
 	_check(f.cover.distance <= 6.0 and f.cover.pull.length() > .99, "the window records its distance and tree direction")
@@ -297,7 +308,15 @@ func _real() -> void:
 	lake.audible = false
 
 
-func _simulate(label: String, rig: String, line: float, hook: int, wire := false) -> void:
+## The HUD marks the tension bar's danger zone from 82% of the line limit
+## (Hud.DANGER). The novice lets go just before it, at 80%, and presses again
+## once the bar has eased to 62%. The delayed hand reads the bar 0.5 s late
+## (30 ticks at 60 Hz). These are input habits only; rule numbers are unchanged.
+const NOVICE_RELEASE := .80
+const NOVICE_RESUME := .62
+const REACTION_TICKS := 30
+
+func _simulate(label: String, rig: String, line: float, hook: int, wire := false, policy := "hold") -> void:
 	var trials := 100
 	var survived := 0
 	var bank := 0
@@ -308,9 +327,25 @@ func _simulate(label: String, rig: String, line: float, hook: int, wire := false
 	for i in trials:
 		_strike("peacock_bass", _cm_for("peacock_bass", .99), rig, line, true, wire, hook)
 		var t := 0.0
+		var holding := true
+		var seen: Array[float] = []
 		while t < 45.0 and f.phase == "fight":
-			f.held = true
+			if policy == "hold":
+				f.held = true
+			else:
+				var ratio: float = float(f.state.get("tension", 0.0)) / maxf(f.line_limit(), 1.0)
+				if policy == "red_late":
+					seen.append(ratio)
+					if seen.size() > REACTION_TICKS:
+						ratio = seen[0]
+						seen.pop_front()
+				if ratio >= NOVICE_RELEASE:
+					holding = false
+				elif ratio <= NOVICE_RESUME:
+					holding = true
+				f.held = holding
 			f.pulling = false
+			f.bail_open = false
 			f.tick(DT, lake.p, lake.gear.tip.global_position, lake.w)
 			t += DT
 			if f.cover.snapped:
@@ -326,15 +361,18 @@ func _simulate(label: String, rig: String, line: float, hook: int, wire := false
 			other_break += 1
 		else:
 			timeout += 1
-	print("COVER_SIM %-6s line=%.0f hook=%d rig=%-6s: escape %d/100, bank %d/100, tree_snap %d, other_break %d, timeout %d, avg %.1fs"
-		% [label, line, hook, rig, survived, bank, snapped, other_break, timeout, total_t / float(trials)])
-	_check(snapped + bank + other_break + timeout == 100, "%s simulation counts all 100 fights" % label)
+	print("COVER_SIM %-6s %-9s line=%.0f hook=%d rig=%-6s: escape %d/100, bank %d/100, tree_snap %d, other_break %d, timeout %d, avg %.1fs"
+		% [label, policy, line, hook, rig, survived, bank, snapped, other_break, timeout, total_t / float(trials)])
+	_check(snapped + bank + other_break + timeout == 100, "%s %s simulation counts all 100 fights" % [label, policy])
 
 
 func _report_sims() -> void:
 	# The current ladder has two lines (102, 108) and hook sizes; wire does
 	# not stop the forest rule. These three sets are the weak, middle and
-	# best-equipped float rod available now, not invented tiers.
-	_simulate("weak", "float", 102.0, 5, false)
-	_simulate("mid", "float", 108.0, 7, false)
-	_simulate("strong", "float", 108.0, 12, true)
+	# best-equipped float rod available now, not invented tiers. Each set is
+	# run with the buttons held, with the near-red release habit, and with the
+	# same habit reacting 0.5 s late.
+	for policy in ["hold", "red_guard", "red_late"]:
+		_simulate("weak", "float", 102.0, 5, false, policy)
+		_simulate("mid", "float", 108.0, 7, false, policy)
+		_simulate("strong", "float", 108.0, 12, true, policy)

@@ -49,9 +49,10 @@ func _on_strike(_distance: float) -> void:
 		cover_distance = float(map.call('cover_near', rod.target))
 		if map.has_method('cover_dir'):
 			toward = map.call('cover_dir', rod.target)
-	if rod.cover.begin(has_cover, str(row.get('species_id', '')), tier, cover_distance, toward):
+	var teaching: bool = lake.needs_lesson()
+	if not teaching and rod.cover.begin(has_cover, str(row.get('species_id', '')), tier, cover_distance, toward):
 		rod.wear_slot = rod.hand_slot()
-	if lake.needs_lesson():
+	if teaching:
 		return
 	var rare: bool = rod.catalog[rod.index].get('rarity', '') == 'rare'
 	rod.tech.pressure = mini(3, maxi(0, tier - Size.ADULT) + int(rare))
