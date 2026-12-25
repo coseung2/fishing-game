@@ -289,3 +289,7 @@ https://github.com/dxu/water-shader-lab
 
 ## 테트라포드 실제 거푸집·기포·골재·수중 생물 부착 (r50, 2026-12-26)
 기존 자체 제작 PR293 weathered 메시를 `tools/blender/tetrapod_cast_surface.py`·`validate_cast_surface.py`(Blender 4.3.2 고정 시드)로 변형. 새 외부 바이너리·사진·스캔·상표 없음. Poly Haven `concrete_wall_007`(CC0, https://polyhaven.com/a/concrete_wall_007) 게임 스캔 참조 유지. `docs/references/estuary_breakwater.md` 참고 기록(사진 미포함).
+
+
+## Solbaram hillside masonry (Masonry758, 2026-12-26)
+자체 제작 절차 지오메트리. 외부 모델·사진·텍스처 없음. 참고 기록: Mobius6 Jumunjin Lighthouse 006 / Harbor 005 / Beach 015, CC BY-SA 4.0 (사진 미포함).
