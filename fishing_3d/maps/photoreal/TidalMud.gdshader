@@ -328,7 +328,7 @@ void fragment() {
 		n_grain = smoothstep(0.57, 0.76, gq) * cam_near * (1.0 - smoothstep(0.0035, 0.0085, px));
 		float cq = abs(n(p * 4.7 + vec2(31.0, 7.0)) - 0.5) + abs(n(p * 12.5 + vec2(3.0, 17.0)) - 0.5) * 0.32;
 		n_crack = (1.0 - smoothstep(0.010, 0.034, cq)) * cam_near * (1.0 - smoothstep(0.0030, 0.0070, px));
-		small += n_wave - n_grain * 0.0012;
+		small += n_wave - n_grain * 0.0012 - n_crack * 0.0008;
 	}
 	float hole = extra.x;
 	float rill_raw = rill_at(p, px);
@@ -454,7 +454,7 @@ void fragment() {
 	float beds = n(vec2(y0 * 34.0, p.x * 0.7 + p.y * 0.2) + 3.0);
 	mud = mix(mud, wet_mud * (0.80 + 0.45 * beds) * (0.8 + 0.4 * patchy), 0.10 * steep);
 	// Pellet heaps dry paler; a burrow is dark inside, its rim pale and pressed.
-	mud *= 1.0 - 0.30 * n_crack * dry_skin * (1.0 - film);
+	mud *= 1.0 - 0.42 * n_crack * dry_skin * (1.0 - film);
 	mud = mix(mud, dry_mud * 1.10, 0.10 * n_grain * (1.0 - film));
 	mud = mix(mud, dry_mud * 0.80, 0.06 * n_grain * (1.0 - film) * (0.4 + 0.6 * (1.0 - damp)));
 	mud = mix(mud, dry_mud * (0.80 + 0.30 * n(p * 61.0)), 0.09 * extra.z * (1.0 - film));

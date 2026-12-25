@@ -240,9 +240,9 @@ static func _grow(ix: int, iz: int, cx: float, cz: float, tiles: Dictionary) -> 
 			var ps := rng.randf_range(.0020, .0040)
 			_put(tiles, 1, Vector3(px, hy + ps * .55, pz), rng.randf() * TAU, ps)
 	var sh := 0
-	if rng.randf() < .30: sh += 1
-	if tide > .45 and rng.randf() < .70: sh += rng.randi_range(1, 2)
-	sh = mini(sh, 4)
+	if rng.randf() < .34: sh += 1
+	if tide > .40 and rng.randf() < .74: sh += rng.randi_range(1, 2)
+	sh = mini(sh, 5)
 	for s in sh:
 		for attempt in 12:
 			var sa := rng.randf() * TAU
