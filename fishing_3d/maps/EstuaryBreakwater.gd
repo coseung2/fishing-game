@@ -12,6 +12,7 @@ const HEAD_Z:=-56.0
 const EAST_X:=40.0
 const RockKit:=preload('res://maps/RockKit.gd')
 const Harbour:=preload('res://maps/photoreal/Harbour.gd')
+const HarbourVillage:=preload('res://maps/photoreal/harbour/HarbourVillage.gd')
 const Fishery:=preload('res://maps/photoreal/harbour/HarbourFisheryArchitecture.gd')
 const ChannelLetters:=preload('res://maps/photoreal/harbour/HarbourChannelLetters.gd')
 const CoopEmblem:=preload('res://maps/photoreal/harbour/HarbourCoopEmblem.gd')
@@ -919,6 +920,9 @@ func _village_scan()->void:
 	var lanes:=Mesher.surface()
 	var sets:=[]
 	for i in 5: sets.append(_house_tools())
+	# Only the uphill houses use this kit. A missing import retains the baseline.
+	var hillside:=HarbourVillage.new()
+	var village_ok:=hillside.prepare()
 	var n:=0
 	var cooperative_done:=false
 	_lots.clear()
@@ -941,10 +945,20 @@ func _village_scan()->void:
 			# Up the lanes stand the low old houses; the tall ones face the quay.
 			if row>1: storeys=mini(storeys,2 if row==2 else 1+n%2)
 			var turn:=PI+rng.randfn(0.0,.03)
-			if row>0: _yard(masonry,at,w,d)
-			if row>0 and at.x-w*.5-last_end>1.0 and at.x-w*.5-last_end<9.0: _steps(lanes,(at.x-w*.5+last_end)*.5,at.z-d*.5-2.4,minf(at.x-w*.5-last_end-.35,1.7))
+			var house_at:=at
+			if village_ok and row>0: house_at=hillside.pad_position(self,at,w,d)
+			if row>0:
+				if not village_ok or not hillside.add_yard(self,house_at,w,d,row,n):
+					_yard(masonry,at,w,d)
+			if row>0 and at.x-w*.5-last_end>1.0 and at.x-w*.5-last_end<9.0:
+				var lane_x:float=(at.x-w*.5+last_end)*.5
+				var lane_z:float=at.z-d*.5-2.4
+				var lane_width:=minf(at.x-w*.5-last_end-.35,1.7)
+				if not village_ok or not hillside.add_steps(self,lane_x,lane_z,lane_width,row,n):
+					_steps(lanes,lane_x,lane_z,lane_width)
 			last_end=at.x+w*.5
-			var house_xf:=Transform3D(Basis(Vector3.UP,turn),at)
+			var house_xf:=Transform3D(Basis(Vector3.UP,turn),house_at)
+			var custom_house:=false
 			if row==0 and not gable and not cooperative_done:
 				cooperative_done=true
 				var cooperative_tools:=Fishery.tools()
@@ -973,14 +987,27 @@ func _village_scan()->void:
 				_fishery_put(cooperative_tools,'Cooperative')
 				set_meta('fishery_cooperative_openings',openings)
 			else:
-				Harbour.house(sets[n%5],house_xf,Vector2(w,d),storeys,gable,200+n)
+				if village_ok and row>0:
+					custom_house=hillside.add_house(house_xf,Vector2(w,d),row,n,gable,storeys)
+				if not custom_house:
+					Harbour.house(sets[n%5],house_xf,Vector2(w,d),storeys,gable,200+n)
 				if row==0 and n%2==0:
 					_village_board(sets[n%5],house_xf,Vector2(w,d),n,turn)
-			solid(at+Vector3(0,storeys*1.5,0),Vector3(w,storeys*3.0+1.0,d))
+			if custom_house:
+				var roof_y:=house_at.y+hillside.house_height(row,n,gable,storeys)
+				var body_h:=maxf(.5,roof_y-at.y)
+				solid(Vector3(at.x,at.y+body_h*.5,at.z),Vector3(w,body_h,d))
+			else:
+				solid(at+Vector3(0,storeys*1.5,0),Vector3(w,storeys*3.0+1.0,d))
 			x+=w+rng.randf_range(1.2,3.4)
 			n+=1
-	Timber.put(self,masonry,RockKitScan.stone_material(Color("8b877c"),-60.0,.0,.0,'concrete_wall_007',.8)).name='VillageYards'
-	Timber.put(self,lanes,Harbour.wall(Color('8f8c84'),.75)).name='VillageLanes'
+	if village_ok: print("HARBOUR_VILLAGE ",hillside.finish(self))
+	var yard_arrays:Array=masonry.commit_to_arrays()
+	if not yard_arrays.is_empty() and yard_arrays[Mesh.ARRAY_VERTEX]!=null and not yard_arrays[Mesh.ARRAY_VERTEX].is_empty():
+		Timber.put(self,masonry,RockKitScan.stone_material(Color("8b877c"),-60.0,.0,.0,'concrete_wall_007',.8)).name='VillageYards'
+	var lane_arrays:Array=lanes.commit_to_arrays()
+	if not lane_arrays.is_empty() and lane_arrays[Mesh.ARRAY_VERTEX]!=null and not lane_arrays[Mesh.ARRAY_VERTEX].is_empty():
+		Timber.put(self,lanes,Harbour.wall(Color('8f8c84'),.75)).name='VillageLanes'
 	for i in 5: _house_put(sets[i],Harbour.plaster(Color(walls[i]).darkened(.20)),surface('corrugated_iron_02',.6,Color(roofs[i%4])))
 	var posts:=Mesher.surface()
 	var wires:=Mesher.surface()

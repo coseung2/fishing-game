@@ -1,0 +1,59 @@
+shader_type spatial;
+render_mode cull_back, diffuse_burley, specular_schlick_ggx;
+// Vertex-colored mineral, painted sheet, joinery and hardware; not for glazing.
+// World-space pattern, scaled in metres. Works with geometry merged into a batch.
+// No screen reads, no texture uploads, no second render pass.
+global uniform vec3 day_light;
+uniform float metal_mix : hint_range(0., 1.) = 0.15;
+varying vec3 wp;
+varying vec3 wn;
+float h3(vec3 p) {
+	p = fract(p * vec3(.1031, .1030, .0973));
+	p += dot(p, p.yxz + 33.33);
+	return fract((p.x + p.y) * p.z);
+}
+float val(vec3 p) {
+	vec3 c = floor(p), f = fract(p);
+	f = f*f*(3.0-2.0*f);
+	return mix(mix(mix(h3(c),h3(c+vec3(1,0,0)),f.x),
+				   mix(h3(c+vec3(0,1,0)),h3(c+vec3(1,1,0)),f.x),f.y),
+			   mix(mix(h3(c+vec3(0,0,1)),h3(c+vec3(1,0,1)),f.x),
+				   mix(h3(c+vec3(0,1,1)),h3(c+vec3(1,1,1)),f.x),f.y),f.z);
+}
+void vertex() {
+	wp = (MODEL_MATRIX * vec4(VERTEX,1.)).xyz;
+	wn = normalize(MODEL_NORMAL_MATRIX * NORMAL);
+}
+void fragment() {
+	vec3 n = normalize(wn);
+	float fp = max(length(dFdx(wp)), length(dFdy(wp)));
+	float near_mask = 1.0-smoothstep(.006,.045,fp);
+	float broad = val(wp*.73+vec3(4.8,9.2,1.7));
+	float streak = val(wp*vec3(3.1,.30,2.9)+vec3(2.,11.,5.));
+	float grain = val(wp*27.0+vec3(1.,.6,13.));
+	float salt = smoothstep(.63,.86,streak+.08*(broad-.5))*(1.0-abs(n.y));
+	float tone = .90 + .15*broad + (grain-.5)*.075*near_mask;
+	// The harbour's sun is strong: at their painted values the walls burnt out
+	// beside the front row (HarbourPlaster.gdshader keeps to the same half).
+	vec3 finish = max(COLOR.rgb,vec3(.008)) * tone * mix(.34,.56,broad);
+	// Rain draws dirt down the upright faces and leaves moss at the joints.
+	float upright = 1.0-smoothstep(.35,.75,abs(n.y));
+	float tongue = val(vec3(wp.x*2.3,wp.y*.22,wp.z*2.3)+17.)*.65 + val(vec3(wp.x*6.7,wp.y*.5,wp.z*6.7)+5.)*.35;
+	finish *= mix(vec3(1.),vec3(.40,.39,.34),smoothstep(.42,.72,tongue)*upright*.80);
+	finish = mix(finish,finish*vec3(.62,.70,.48),smoothstep(.55,.75,val(wp*vec3(1.1,1.6,1.1)+41.))*upright*.55);
+	ALBEDO = mix(finish, mix(finish*vec3(.80,.80,.74),vec3(.12,.122,.11),.12),salt*.37);
+	// Only selected room backs carry alpha=.32. The transparent glass is separate.
+	float night = 1.0 - smoothstep(.22,.70,dot(day_light,vec3(.333333)));
+	float occupied = 1.0 - step(.55,COLOR.a);
+	EMISSION = vec3(.29,.20,.105)*night*occupied;
+	ROUGHNESS = clamp(.77 + (streak-.5)*.17 + near_mask*(grain-.5)*.08 - metal_mix*.23,.39,.95);
+	METALLIC = metal_mix*(.70+.26*broad);
+	SPECULAR = .32 + .19*metal_mix;
+	// Metric finite differences: subtle grazing highlights; near mask prevents distant shimmer.
+	float gx = val((wp+vec3(.009,0.,0.))*27.+vec3(1.,.6,13.))-grain;
+	float gy = val((wp+vec3(0.,.009,0.))*27.+vec3(1.,.6,13.))-grain;
+	float gz = val((wp+vec3(0.,0.,.009))*27.+vec3(1.,.6,13.))-grain;
+	vec3 grad = vec3(gx,gy,gz);
+	vec3 perturbed = normalize(n - (grad - n*dot(n,grad))*.135*near_mask);
+	NORMAL = normalize((VIEW_MATRIX * vec4(perturbed,0.)).xyz);
+}

@@ -337,3 +337,7 @@ blender --background --factory-startup --python tools/blender/angler_kit.py -- a
 ## 테트라포드 (`boulders/harbour_tetrapod.glb`)
 
 직접 제작(2026-12-25). Blender 5.2.1에서 `tools/blender/tetrapod.py`로 2톤급 테트라포드 네 종을 가까운 것(6,400)과 먼 것(900 삼각형)으로 만든다. 가려짐과 깨진 자리는 꼭짓점 색에 있다. 외부 모델·텍스처 없음.
+
+## harbour_village (솔바람항 언덕 마을)
+
+집 다섯 종, 축대 두 종, 골목 계단의 근거리·원거리 GLB 16개. 닷츠 2가 2026-12-25 `tools/scenery/harbour_village/make_harbour_village.py`(Blender 4.3.2, 고정 시드)로 직접 만들었다. 외부 모델과 텍스처를 쓰지 않았다. 받은 ZIP `solbaram-hillside-village_770422b1_v1.zip`의 SHA-256은 `bf2a083601853ee942048b6d83d8d005e8708e4947b3452e30d6c0b12eb3ce62`다. 받은 뒤 `HarbourVillageFinish.gdshader`의 밝기와 물때만 로컬에서 고쳤다.
