@@ -9,7 +9,7 @@ Blender X = Godot x, Blender Y = -Godot z (bow is +Y), Z = up, the still waterli
 Materials are only names: Godot dresses each one (HarbourSkiff.gd). The wear map holds
 R how open a place is to the sky (AO), G worn edges, B unused.
 """
-import bpy, bmesh, math, random, sys
+import bpy, bmesh, math, os, random, sys
 from mathutils import Vector, Matrix, Euler
 
 args = sys.argv[sys.argv.index('--') + 1:]
@@ -17,60 +17,8 @@ OUT, WEAR = args[0], args[1]
 bpy.ops.wm.read_factory_settings(use_empty=True)
 rng = random.Random(4107)
 L, B, DECK = 9.0, 1.32, .34
-MATS = {}
-
-def mat(name):
-    if name not in MATS: MATS[name] = bpy.data.materials.new(name)
-    return MATS[name]
-
-def add(name, bm, m, smooth=38, bevel=0.0, seg=2):
-    bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
-    me = bpy.data.meshes.new(name); bm.to_mesh(me); bm.free()
-    o = bpy.data.objects.new(name, me); bpy.context.collection.objects.link(o)
-    for k in (m if isinstance(m, list) else [m]): me.materials.append(mat(k))
-    if bevel:
-        b = o.modifiers.new('b', 'BEVEL'); b.width = bevel; b.segments = seg; b.limit_method = 'ANGLE'; b.angle_limit = math.radians(40)
-    bpy.context.view_layer.objects.active = o
-    for p in me.polygons: p.use_smooth = True
-    me.set_sharp_from_angle(angle=math.radians(smooth))
-    if bevel:
-        w = o.modifiers.new('w', 'WEIGHTED_NORMAL'); w.keep_sharp = True
-    return o
-
-def rbox(name, at, size, m, bevel=.012, seg=2, rot=(0, 0, 0)):
-    bm = bmesh.new(); bmesh.ops.create_cube(bm, size=1.0)
-    M = Matrix.Translation(at) @ Euler(rot).to_matrix().to_4x4() @ Matrix.Diagonal((*size, 1))
-    bmesh.ops.transform(bm, matrix=M, verts=bm.verts)
-    return add(name, bm, m, 38, bevel, seg)
-
-def loft(name, rings, m, caps=True, closed=True, smooth=40):
-    bm = bmesh.new(); vs = [[bm.verts.new(p) for p in r] for r in rings]; n = len(rings[0])
-    for a, b in zip(vs, vs[1:]):
-        for j in range(n if closed else n - 1):
-            q = (j + 1) % n
-            bm.faces.new((a[j], a[q], b[q], b[j]))
-    if caps: bm.faces.new(vs[0]); bm.faces.new(vs[-1])
-    return add(name, bm, m, smooth)
-
-def tube(name, path, r, m, sides=8, closed=False):
-    path = [Vector(p) for p in path]; rings = []; up = Vector((0, 0, 1))
-    for i, p in enumerate(path):
-        a = path[i - 1] if i or closed else p; b = path[(i + 1) % len(path)] if i < len(path) - 1 or closed else p
-        d = (b - a).normalized()
-        x = d.cross(up); x = x.normalized() if x.length > .05 else Vector((1, 0, 0)); y = x.cross(d).normalized()
-        rings.append([p + x * math.cos(k * math.tau / sides) * r + y * math.sin(k * math.tau / sides) * r for k in range(sides)])
-    if closed: rings.append(rings[0])
-    return loft(name, rings, m, not closed)
-
-def oval(cx, cy, z, w, d, n=24, e=3.2):
-    out = []
-    for k in range(n):
-        a = k * math.tau / n; c, s = math.cos(a), math.sin(a)
-        out.append(Vector((cx + w * .5 * math.copysign(abs(c) ** (2 / e), c), cy + d * .5 * math.copysign(abs(s) ** (2 / e), s), z)))
-    return out
-
-def ss(a, b, x):
-    x = max(0, min(1, (x - a) / (b - a))); return x * x * (3 - 2 * x)
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from shapes import *
 
 # ---- The hull: one skin from the keel out, over the capping and down inside.
 def half(t): return B * (.90 + .10 * ss(0, .35, t)) * (1 - .965 * max(0, (t - .46) / .54) ** 2.5)
@@ -228,10 +176,15 @@ def ellipsoid(name, at, r, long, rot, m, seg=11, ring=7):
     bmesh.ops.transform(bm, matrix=Matrix.Translation(at) @ rot @ Matrix.Diagonal((r, r, long, 1)), verts=bm.verts)
     return add(name, bm, m, 80)
 for s in (-1, 1):
-    y = -L / 2 + .06; cord = []
+    y = -L / 2 + .06; cord = []; left = rng.randint(4, 9)
     while y < 2.75:
         t = (y + L / 2) / L; sag = .012 * math.sin(y * 9.1 + s) + rng.uniform(-.012, .012); step = rng.uniform(.198, .222); fat = rng.choice((.92, .97, 1, 1, 1.04, 1.12)); swing = rng.gauss(0, .10); sag -= abs(rng.gauss(0, .012))
         p = Vector((s * (half(t) + .128), y, sheer(t) - .085 + sag)); q = Vector((s * (half(t + step / L) + .128), y + step, sheer(t + step / L) - .085))
+        left -= 1
+        if left < 0:  # A bare length of cord where floats were lost, or never were.
+            cord.append(p + Vector((-s * .05, 0, -.035 + rng.uniform(-.015, .01)))); y += step
+            if left < -rng.randint(1, 5): left = rng.randint(3, 10)
+            continue
         if rng.random() > .05: ellipsoid('float', p, .076 * fat, .100 * rng.uniform(.93, 1.02), (q - p).to_track_quat('Z', 'Y').to_matrix().to_4x4() @ Euler((swing, rng.gauss(0, .08), 0)).to_matrix().to_4x4(), 'float')
         cord.append(p); y += step + (rng.uniform(.03, .16) if rng.random() < .10 else 0)
     cord.append(cord[-1] + Vector((-s * .10, .22, .10))); tube('float_cord', cord, .010, 'rope', 5)
@@ -268,26 +221,9 @@ for q in range(4):
 # ---- One mesh, unwrapped, with its shelter and its worn edges baked.
 bpy.ops.object.select_all(action='SELECT'); bpy.context.view_layer.objects.active = bpy.data.objects['hull']
 bpy.ops.object.convert(target='MESH'); bpy.ops.object.join(); boat = bpy.context.object; boat.name = 'harbour_skiff'
-bpy.ops.object.mode_set(mode='EDIT'); bpy.ops.mesh.select_all(action='SELECT')
-bpy.ops.uv.smart_project(angle_limit=math.radians(62), island_margin=.0015, area_weight=.4)
-bpy.ops.object.mode_set(mode='OBJECT')
 tris = sum(len(p.vertices) - 2 for p in boat.data.polygons)
-img = bpy.data.images.new('wear', 2048, 2048, alpha=False, float_buffer=False); img.colorspace_settings.name = 'Non-Color'
-for m in boat.data.materials:
-    m.use_nodes = True; T = m.node_tree; T.nodes.clear(); nn = T.nodes.new; ln = T.links.new
-    ao = nn('ShaderNodeAmbientOcclusion'); ao.samples = 12; ao.inputs['Distance'].default_value = .55
-    bev = nn('ShaderNodeBevel'); bev.samples = 8; bev.inputs['Radius'].default_value = .014
-    geo = nn('ShaderNodeNewGeometry'); dot = nn('ShaderNodeVectorMath'); dot.operation = 'DOT_PRODUCT'
-    ln(bev.outputs['Normal'], dot.inputs[0]); ln(geo.outputs['Normal'], dot.inputs[1])
-    mr = nn('ShaderNodeMapRange'); mr.inputs['From Min'].default_value = .995; mr.inputs['From Max'].default_value = .82; ln(dot.outputs['Value'], mr.inputs['Value'])
-    com = nn('ShaderNodeCombineColor'); ln(ao.outputs['AO'], com.inputs[0]); ln(mr.outputs['Result'], com.inputs[1])
-    em = nn('ShaderNodeEmission'); ln(com.outputs[0], em.inputs['Color']); o = nn('ShaderNodeOutputMaterial'); ln(em.outputs[0], o.inputs[0])
-    tx = nn('ShaderNodeTexImage'); tx.image = img; T.nodes.active = tx
-sc = bpy.context.scene; sc.render.engine = 'CYCLES'; sc.cycles.device = 'CPU'; sc.cycles.samples = 24; sc.view_settings.view_transform = 'Standard'
-sc.render.bake.margin = 6
-bpy.ops.object.bake(type='EMIT'); img.filepath_raw = WEAR; img.file_format = 'PNG'; img.save()
+img = bake_wear(boat, WEAR, 2048, .55, .014); sc = bpy.context.scene
 print('SKIFF tris', tris, 'materials', [m.name for m in boat.data.materials], 'size', [round(v, 2) for v in boat.dimensions])
-for m in boat.data.materials: m.node_tree.nodes.clear()
 bpy.ops.export_scene.gltf(filepath=OUT, export_format='GLB', export_apply=True, export_yup=True, export_tangents=False)
 if len(args) > 2:
     cols = {'hull': (.62, .62, .59), 'cap': (.30, .09, .06), 'inside': (.05, .25, .55), 'console': (.62, .63, .60), 'seal': (.02, .02, .02), 'glass': (.02, .03, .04), 'steel': (.4, .4, .4), 'motor': (.32, .36, .42), 'float': (.62, .33, .03), 'rope': (.45, .42, .33), 'beacon': (.6, .03, .02)}

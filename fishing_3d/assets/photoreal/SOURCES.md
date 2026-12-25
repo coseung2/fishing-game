@@ -324,3 +324,12 @@ blender --background --factory-startup --python tools/blender/harbour_skiff.py -
 ## 화강암 갯바위 (`boulders/`)
 
 Poly Haven `namaqualand_boulder_04`·`_06`(CC0, 원본은 위 표의 2K). `tools/blender/granite_boulders.py`로 UV를 유지한 채 5,200·4,200 삼각형으로 줄이고, `tools/blender/granite_maps.py`로 맵을 1K WebP로 줄였다. 화강암 색, 젖은 띠, 해조는 `HarbourGranite.gdshader`가 입힌다.
+
+## 낚시꾼의 짐 (`angler/`)
+
+직접 제작(2026-12-25). Blender 5.2.1에서 `tools/blender/angler_kit.py`로 아이스박스, 밑밥통, 낚싯대 가방, 천 의자, 보온병, 수건과 마모 맵을 만든다. 외부 모델·텍스처·상표 없음. 공용 도형과 마모 굽기는 `tools/blender/shapes.py`에 있고 `harbour_skiff.py`도 쓴다.
+
+```
+blender --background --factory-startup --python tools/blender/angler_kit.py -- assets/photoreal/angler/angler_kit.glb wear.png
+# wear.png은 WebP(품질 92)로 바꿔 angler_kit_wear.webp로 둔다.
+```

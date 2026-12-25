@@ -287,13 +287,13 @@ static func kerbs(world: Node3D, from: Vector3, way: Vector3, run: float, seed_v
 	for k in 2:
 		var m := ShaderMaterial.new()
 		m.shader = load('res://maps/photoreal/harbour/HarbourSkiff.gdshader')
-		m.set_shader_parameter('paint', Color('86601a') if k == 0 else Color('1d1e1f'))
+		m.set_shader_parameter('paint', Color('7a5a20') if k == 0 else Color('1d1e1f'))
 		m.set_shader_parameter('under', Color('86827a'))
 		m.set_shader_parameter('gloss', .80)
 		m.set_shader_parameter('bump', .007)
 		m.set_shader_parameter('told', 1.0)
-		m.set_shader_parameter('chip', .95)
-		m.set_shader_parameter('dirt', 1.5)
+		m.set_shader_parameter('chip', 1.35)
+		m.set_shader_parameter('dirt', 2.1)
 		var stains: Dictionary = preload('res://maps/Fidelity.gd').scan('concrete_wall_006')
 		if not stains.is_empty(): m.set_shader_parameter('stains', stains.albedo)
 		Timber.put(world, tools[k], m, Transform3D.IDENTITY, 140.0)
@@ -302,7 +302,7 @@ static func kerbs(world: Node3D, from: Vector3, way: Vector3, run: float, seed_v
 ## One kerb block, its length along z, standing on y = 0. The vertex colour
 ## tells the paint how open the place is (r) and how worn its edge (g).
 static func _kerb(tool: SurfaceTool, pose: Transform3D, long: float, wide: float, high: float) -> void:
-	const ROLL := .17
+	const ROLL := .035
 	var side := [[-.5, 0.0, .15, .1], [-.5, .10, .6, .0], [-.47, .80, 1.0, .1], [-.44, .93, 1.0, .42], [-.38, 1.0, 1.0, .34], [-.30, 1.0, 1.0, .05], [0.0, 1.0, 1.0, .10], [.30, 1.0, 1.0, .05], [.38, 1.0, 1.0, .34], [.44, .93, 1.0, .42], [.47, .80, 1.0, .1], [.5, .10, .6, .0], [.5, 0.0, .15, .1]]
 	var steps := PackedFloat32Array()
 	for k in 7: steps.append(ROLL * (1.0 - cos(k / 6.0 * PI * .5)))
@@ -311,9 +311,9 @@ static func _kerb(tool: SurfaceTool, pose: Transform3D, long: float, wide: float
 	var rows := []
 	for d in steps:
 		var into := minf(d, long - d)
-		var up := high * (.16 + .84 * sqrt(maxf(0.0, 1.0 - pow(1.0 - minf(1.0, into / ROLL), 2.0))))
+		var up := high * (.84 + .16 * sqrt(maxf(0.0, 1.0 - pow(1.0 - minf(1.0, into / ROLL), 2.0))))
 		var row := []
-		for q: Array in side: row.append([Vector3(q[0] * wide, q[1] * up, d - long * .5), q[2], maxf(q[3], .36 * (1.0 - smoothstep(.0, .11, into)))])
+		for q: Array in side: row.append([Vector3(q[0] * wide, q[1] * up, d - long * .5), q[2], maxf(q[3], .52 * (1.0 - smoothstep(.0, .10, into)))])
 		rows.append(row)
 	var one := Mesher.surface()
 	var tri := func(a: Array, b: Array, c: Array) -> void:
@@ -325,6 +325,7 @@ static func _kerb(tool: SurfaceTool, pose: Transform3D, long: float, wide: float
 		for i in side.size() - 1:
 			var a: Array = rows[j][i]; var b: Array = rows[j][i + 1]; var c: Array = rows[j + 1][i + 1]; var e: Array = rows[j + 1][i]
 			tri.call(a, b, c); tri.call(a, c, e)
+	one.set_smooth_group(-1) # The struck ends are flat.
 	for end in [0, rows.size() - 1]:
 		for i in range(1, side.size() - 1):
 			if end == 0: tri.call(rows[end][0], rows[end][i + 1], rows[end][i])

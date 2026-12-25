@@ -55,6 +55,12 @@ func height(x,z):
 	# Beach, dunes, then the pine-covered hillside, eased into the terrace.
 	var west=minf(bank,6)*.11+maxf(0,bank-6)*.25+maxf(0,bank-22)*.22
 	west+=smoothstep(4,14,bank)*noise.get_noise_2d(x*.9,z*.9)*.7
+	if scanned and x<-8.0:
+		# The swash has thrown up a berm with cusps along it; above it the dry
+		# sand lies trodden and blown.
+		var crest:float=4.3+.75*sin(x*.33)
+		var side:float=bank-crest
+		west+=smoothstep(-8.0,-14.0,x)*(.17*exp(-side*side*(1.4 if side<0.0 else .35))+.09*smoothstep(1.0,4.0,bank)*noise.get_noise_2d(x*5.0,z*5.0))
 	var h=lerpf(west,east,smoothstep(-22.0,-4.0,x))
 	# The stream comes down a valley that opens toward the harbour.
 	h+=maxf(0,z-84)*(.17+.42*noise.get_noise_2d(x*.35,z*.35))*smoothstep(2.0,40.0,river)
@@ -126,7 +132,7 @@ func build():
 		'ambient':Color('c9dbe8'),'ambient_energy':.86,
 		'fog':.0042,'fog_color':Color('a9c0d2'),'sun_scatter':.08,
 		'sun_angle':Vector3(-42,153,0) if scanned else Vector3(-38,-118,0),'sun_color':Color('fff1dc'),'sun_energy':1.2,
-		'deep':Vector3(.02,.13,.22),'shallow':Vector3(.05,.27,.32),
+		'deep':Vector3(.02,.13,.22),'shallow':Vector3(.055,.165,.165) if scanned else Vector3(.05,.27,.32),
 		'reflect_far':Vector3(.72,.84,.95),'reflect_near':Vector3(.62,.78,.88),
 		'shelter':Vector4(0.0,EAST_X,-34.0,ROOT_Z+4.0),'run_to':Vector2(.62,.78),
 		'swell':.13,'murk':.85,'water_size':900.0,
@@ -273,10 +279,13 @@ func _breakwater_scan()->void:
 	if scanned:preload("res://maps/photoreal/harbour/HarbourConcreteWear.gd").encrust(self,[[wall.mesh,[wall.transform]]])
 	tool=Mesher.surface()
 	Harbour.cast(tool,Vector3(.42,DECK-.30,0),4.62,.312,HEAD_Z-2.0,far,3.75,12,.018,true,{},DECK)
+	deck.set_shader_parameter('traces',1.0)
+	for k in PITCHES.size(): deck.set_shader_parameter('pitch_%d'%k,Vector4(PITCHES[k].x,PITCHES[k].y,PITCHES[k].z,k*7.3))
 	Timber.put(self,tool,deck).name='SolbaramWalkDeck'
 	tool=Mesher.surface()
 	Harbour.cast(tool,Vector3(-2.25,DECK-.30,0),.92,1.52,HEAD_Z-2.0,far,7.5,13,.06)
 	Harbour.cast(tool,Vector3(-1.62,DECK-.02,0),.42,.40,HEAD_Z-2.0,far,7.5,14,.04)
+	cap.set_shader_parameter('forms',1.0)
 	Timber.put(self,tool,cap)
 	var rail:=Mesher.surface()
 	var z:=ROOT_Z-2.0
@@ -350,14 +359,33 @@ func breakwater():
 		draw_mesh(self,bollard,Vector3(1.6,DECK,zz),null)
 		solid(Vector3(1.6,DECK+.3,zz),Vector3(.5,.6,.5))
 	# Anglers' things left along the deck.
-	prop('ice_box',Vector3(1.7,DECK,-14.2),.3)
-	prop('fold_chair',Vector3(1.4,DECK,-18.0),-1.2)
-	if not scanned: prop('rod_pod',Vector3(2.1,DECK,-17.0),-1.57)
-	prop('bucket',Vector3(.4,DECK,-15.3))
+	if scanned and Angler.ready(): _pitches()
+	else:
+		prop('ice_box',Vector3(1.7,DECK,-14.2),.3)
+		prop('fold_chair',Vector3(1.4,DECK,-18.0),-1.2)
+		if not scanned: prop('rod_pod',Vector3(2.1,DECK,-17.0),-1.57)
+		prop('bucket',Vector3(.4,DECK,-15.3))
 	scenery('rubber_boots',Vector3(-.6,DECK,-13.4),.36,.6)
 	scenery('plastic_crate_01',Vector3(-1.1,DECK,-24),.6,.2)
 	scenery('lifebuoy',Vector3(-1.75,DECK+1.1,-9.0),.75,PI/2)
 	prop('sign_warning',Vector3(1.9,DECK,ROOT_Z-3),PI)
+
+const Angler:=preload('res://maps/photoreal/harbour/HarbourAngler.gd')
+## Where people have been throwing groundbait from: x, z, and how far it lies.
+const PITCHES:=[Vector3(1.95,-18.6,1.1),Vector3(2.0,-43.6,1.2),Vector3(1.9,3.4,.9),Vector3(-1.0,-31.5,.8)]
+## Two anglers' pitches along the rail: one sat at, one with its things set down.
+func _pitches()->void:
+	Angler.put(self,'stool',Vector3(1.42,DECK,-18.0),-1.35,1.0)
+	Angler.put(self,'ice_box',Vector3(1.55,DECK,-19.15),1.32,2.0)
+	Angler.put(self,'bait_box',Vector3(2.10,DECK,-18.55),.35,3.0)
+	Angler.put(self,'rod_case',Vector3(-.95,DECK,-19.3),.07,4.0)
+	Angler.put(self,'flask',Vector3(1.78,DECK,-17.72),.4,5.0)
+	Angler.put(self,'towel',Vector3(2.55+.02*sin(-17.6*3.1),DECK+1.02,-17.6),0.0,6.0)
+	Angler.put(self,'bait_box',Vector3(2.05,DECK,-43.4),-.25,7.0,{'eva':'31343a','scoop':'c0b9a4'})
+	Angler.put(self,'ice_box',Vector3(1.50,DECK,-44.3),1.75,8.0,{'lid':'8f9390','shell':'54666f'})
+	Angler.put(self,'rod_case',Vector3(1.72,DECK,-41.9),.16,9.0,{'cloth':'23291f'})
+	Angler.put(self,'towel',Vector3(2.55+.02*sin(-42.6*3.1),DECK+1.02,-42.6),PI,10.0,{'towel':'6d8288'})
+	for box:Vector3 in [Vector3(1.55,.17,-19.15),Vector3(1.50,.17,-44.3)]: solid(Vector3(box.x,DECK+box.y,box.z),Vector3(.36,.34,.50))
 
 ## Four-legged concrete armour units stacked along the sea side.
 func tetrapod_mesh()->ArrayMesh:
@@ -390,6 +418,11 @@ func tetrapods():
 			var t:=a/13.5*PI*1.12-PI*.62
 			var out:=Vector3(sin(t),0,-cos(t))
 			return [Vector3(0,0,HEAD_Z-1.6)+out*Vector3(3.4,0,2.6),out],rows,1.62,42))
+		# None stands so tall that one worn end shows over the parapet like a bun.
+		for i in poses.size():
+			var tip:=-INF
+			for way:Vector3 in preload('res://maps/photoreal/harbour/HarbourTetra.gd').DIRECTIONS: tip=maxf(tip,(poses[i]*way).y+.30*poses[i].basis.get_scale().x)
+			if tip>DECK+.82: poses[i].origin.y-=tip-DECK-.82
 		_note_armour(poses)
 		var shapes:=[[],[],[]]
 		for i in poses.size(): shapes[i%3].append(poses[i])
@@ -550,7 +583,7 @@ func _lamp(at:Vector3,colour:Color,full:float,reach:float,bulb:=0.0)->OmniLight3
 	if bulb>0.0:
 		if _bulbs==null:
 			_bulbs=StandardMaterial3D.new()
-			_bulbs.albedo_color=Color(.72,.70,.64);_bulbs.roughness=.35
+			_bulbs.albedo_color=Color(.20,.19,.165);_bulbs.roughness=.30
 			_bulbs.emission_enabled=true;_bulbs.emission=Color('ffc888');_bulbs.emission_energy_multiplier=0.0
 		var orb:=SphereMesh.new()
 		orb.radius=bulb;orb.height=bulb*2.0;orb.radial_segments=16;orb.rings=8
@@ -1032,7 +1065,9 @@ func beach():
 			# scatters irregular wet boulders in cross-shore clusters.
 			preload('res://maps/photoreal/harbour/HarbourBeachStrata.gd').cluster(self,x,off,wide,turned,i,stone_occupied)
 		else: scenery(['coast_rocks_01','rock_07','rock_09'][i%3],Vector3(x,-.2,zs(x)-off),wide,turned,140)
-	if scanned:preload('res://maps/photoreal/harbour/HarbourBeachStrata.gd').crest_groups(self,stone_occupied)
+	if scanned:
+		preload('res://maps/photoreal/harbour/HarbourBeachStrata.gd').crest_groups(self,stone_occupied)
+		preload('res://maps/photoreal/harbour/HarbourWrack.gd').lay(self)
 	# Reeds along the stream mouth.
 	var mouth=[]
 	for i in 900:

@@ -32,10 +32,10 @@ void fragment(){
 	float damp=1.-smoothstep(.34,.70,y);
 	float black=damp*(1.-under);
 	c=mix(c,c*vec3(.30,.295,.27),damp*.92);
-	c*=mix(1.,.38,under); // Drowned stone keeps its dark under clear water.
+	c*=mix(1.,.14,under); // Drowned stone keeps its dark under clear water.
 	c=mix(c,vec3(.022,.024,.018),black*smoothstep(.42,.62,fine+.2*big)*.65);
 	float weed=under*smoothstep(.38,.60,fbm(at*4.2+7.))*smoothstep(-.35,.35,wn.y);
-	c=mix(c,vec3(.050,.066,.022)*(.6+.8*fine),weed*.85);
+	c=mix(c,vec3(.016,.019,.008)*(.6+.8*fine),weed*.85);
 	// Barnacles in crusts along the top of the wet.
 	float crust=(1.-smoothstep(.0,.16,abs(y-.46)))*smoothstep(.50,.66,fbm(at*5.+21.));
 	vec2 g=wp.xz*46.+wp.y*31.;
