@@ -1,6 +1,9 @@
 // Shared wind for the newer places. MapBase.wind_gust() in GDScript is the
 // same function, so flags, boats and grass agree on when a gust arrives.
 // gust = 0 turns all of it off (the reservoir's legacy sway stays as it was).
+// Every name inside a function here starts with w_ where a shader might have a
+// uniform of it: Godot gives a local or an argument the uniform's value when
+// their names are the same (tests/ShaderNamesTrial.gd).
 uniform float gust = 0.0;
 uniform vec2 wind_dir = vec2(0.8, 0.6);
 float w_hash(float x) { return fract(sin(x * 127.1) * 43758.5453); }
@@ -13,13 +16,13 @@ float wind_gust(vec3 wp, float t) {
 }
 // Horizontal push in metres for a fully bent tip. Each plant gets its own
 // flutter phase from where it stands, and flutters faster in a gust.
-vec2 wind_push(vec3 wp, float t, float stiffness) {
+vec2 wind_push(vec3 wp, float t, float w_stiffness) {
 	float g = wind_gust(wp, t);
 	float phase = w_hash(floor(wp.x * 3.0) + floor(wp.z * 3.0) * 57.0) * 6.283;
 	// A gust makes it flutter harder, never faster: a frequency that followed
 	// g would be multiplied by the whole time played, and jitter within minutes.
-	float flutter = sin(t * 2.9 + phase) * (0.25 + 0.35 * g) + sin(t * 4.3 + phase * 2.0) * 0.08 * g;
-	return normalize(wind_dir) * gust * (0.2 + g) * (1.0 + flutter) / stiffness;
+	float w_flutter = sin(t * 2.9 + phase) * (0.25 + 0.35 * g) + sin(t * 4.3 + phase * 2.0) * 0.08 * g;
+	return normalize(wind_dir) * gust * (0.2 + g) * (1.0 + w_flutter) / w_stiffness;
 }
 
 // --- One plant's own answer to the wind ---------------------------------------
@@ -45,7 +48,7 @@ float wind_patch(vec2 at, float t) {
 }
 // tall: the whole plant's height in metres, the same at every vertex (a beat
 // that changed along the stem would shear it apart as time runs). Metres of push for a fully bent tip, like wind_push().
-vec2 wind_sway(vec3 root, float tall, float t, float stiffness) {
+vec2 wind_sway(vec3 root, float tall, float t, float w_stiffness) {
 	vec4 own = wind_own(root.xz);
 	float late = t - 0.1 - own.x * 2.4;
 	float g = wind_gust(root, late) * (0.45 + 1.1 * wind_patch(root.xz, late));
@@ -56,17 +59,17 @@ vec2 wind_sway(vec3 root, float tall, float t, float stiffness) {
 	float turn = (own.w - 0.5) * 1.1;
 	vec2 w = normalize(wind_dir);
 	vec2 dir = vec2(w.x * cos(turn) - w.y * sin(turn), w.x * sin(turn) + w.y * cos(turn));
-	float lean = 0.14 + g * (0.85 + 0.95 * ring) + 0.17 * ring;
-	return (dir * lean + vec2(-dir.y, dir.x) * across * (0.10 + 0.62 * g)) * mix(0.62, 1.45, fract(own.x + own.w)) * gust / stiffness;
+	float w_lean = 0.14 + g * (0.85 + 0.95 * ring) + 0.17 * ring;
+	return (dir * w_lean + vec2(-dir.y, dir.x) * across * (0.10 + 0.62 * g)) * mix(0.62, 1.45, fract(own.x + own.w)) * gust / w_stiffness;
 }
 // A tall weed gives way to whoever stands in it: rooted within `reach` metres
 // of the eye (seen from above) it leans off, its head the most, and so nothing
 // hangs a hand's breadth before the face. h: metres over its root.
-vec3 make_way(vec3 root, vec3 eye, float h, float reach) {
-	vec2 off = root.xz - eye.xz;
+vec3 make_way(vec3 root, vec3 w_eye, float h, float w_reach) {
+	vec2 off = root.xz - w_eye.xz;
 	float d = length(off);
-	if (reach <= 0.0 || d >= reach) return vec3(0.0);
-	float give = (reach - d) * smoothstep(0.0, 1.5, h) * 1.1;
+	if (w_reach <= 0.0 || d >= w_reach) return vec3(0.0);
+	float give = (w_reach - d) * smoothstep(0.0, 1.5, h) * 1.1;
 	return vec3(off / max(d, 0.05) * give, -give * give * 0.45).xzy;
 }
 // A bough's rise and fall: every one on its own beat (id: its own number).
