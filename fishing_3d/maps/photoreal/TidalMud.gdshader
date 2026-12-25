@@ -52,6 +52,10 @@ uniform sampler2D ground_map : hint_default_black, filter_linear, repeat_disable
 uniform sampler2D flat_n_map : hint_default_black, filter_linear_mipmap, repeat_disable;
 // 0 the terrain, 0.75 the patch under the eye, 1 to 4 the meshes round the eye, 5 the flats far out.
 instance uniform float part = 0.0;
+// How far the hour has gone from evening to broad day (0 dusk .. 1 day): by
+// day the open sky is bright, so wet faces keep their sky reflection only as
+// the view rakes across them (TidalFlat._tell).
+uniform float day_k = 0.0;
 
 varying vec3 wp;
 varying vec3 form;
@@ -187,18 +191,35 @@ float ripples(vec2 p, float y, float slope, float px) {
 	return (crest * crest - 0.4) * 0.0032 * rippled * mix(0.45, 1.0, n(p * 1.9 + 12.0)) * fade;
 }
 
+// Clods and small mud banks 14 to 55 cm across, thrown up in patches and on
+// the banks: the roughness between the broad lumps and the fine grain, so the
+// mud stays broken from a pace out to where the scan's own grain mips away.
+// f1..f3 fade each octave (by pixel footprint in the fragment, by cell size
+// in the mesh).
+float clods(vec2 p, float slope, float f1, float f2, float f3) {
+	float patch = smoothstep(0.24, 0.68, n(p * 0.61 + 23.0) * 0.58 + n(p * 1.43 + 7.0) * 0.42);
+	float rough = max(patch, 0.50 * slope);
+	vec2 q = mat2(vec2(0.80, 0.60), vec2(-0.60, 0.80)) * p;
+	float a = n(p * 1.85 + vec2(11.0, 4.0)) - 0.5;
+	float b = n(q * 3.7 + vec2(3.0, 29.0) + n(p * 1.1) * 0.8) - 0.5;
+	float c = n(mat2(vec2(0.45, 0.89), vec2(-0.89, 0.45)) * p * 7.3 + vec2(17.0, 5.0) + n(q * 2.6) * 1.1) - 0.5;
+	return (a * 0.032 * f1 + b * 0.020 * f2 + c * 0.010 * f3) * rough;
+}
+
 // What the ebb and the crabs write on the mud, metres up or down.
 // slope: 0 flat .. 1 bank.
 float relief(vec2 p, float y, float slope, float px, out float soft_h) {
 	float r = lumps(p, y) + ripples(p, y, slope, px);
-	float fine = 1.0 - smoothstep(0.010, 0.040, px);
+	r += clods(p, slope, 1.0 - smoothstep(0.020, 0.060, px), 1.0 - smoothstep(0.011, 0.032, px), 1.0 - smoothstep(0.006, 0.017, px));
+	float fine = 1.0 - smoothstep(0.005, 0.024, px);
 	if (fine > 0.0) {
 		// Torn and slumped on the banks, smooth and rough by turns elsewhere.
 		float coarse = smoothstep(0.35, 0.75, n(p * 0.7 + 33.0));
-		// Each octave turned against the last, so none lines up with a grid.
+		// Each octave turned against the last, so none lines up with a grid,
+		// and each fades out before its wavelength comes down to a few pixels.
 		vec2 q = mat2(vec2(0.80, 0.60), vec2(-0.60, 0.80)) * p;
-		r += (n(q * 8.3 + n(p * 3.0) * 1.7) - 0.5) * mix(0.002, 0.009, max(coarse, slope)) * fine;
-		r += (n(mat2(vec2(0.45, 0.89), vec2(-0.89, 0.45)) * p * 18.0 + n(q * 7.0) * 1.9) - 0.5) * mix(0.0004, 0.0032, max(coarse, slope)) * fine;
+		r += (n(q * 8.3 + n(p * 3.0) * 1.7) - 0.5) * mix(0.002, 0.009, max(coarse, slope)) * (1.0 - smoothstep(0.009, 0.024, px));
+		r += (n(mat2(vec2(0.45, 0.89), vec2(-0.89, 0.45)) * p * 18.0 + n(q * 7.0) * 1.9) - 0.5) * mix(0.0004, 0.0032, max(coarse, slope)) * (1.0 - smoothstep(0.0045, 0.0115, px));
 	}
 	soft_h = r;
 	return r;
@@ -268,7 +289,8 @@ void vertex() {
 			// Cells are about 1.5 cm: only the broad lumps go into the
 			// ground mesh; ripples, rills, holes and grain are drawn per
 			// pixel, or the mesh itself would kink and its normals stipple.
-			if (part < 2.5) y += lumps(wp.xz, bare);
+			if (part < 2.5) y += lumps(wp.xz, bare) + clods(wp.xz, 0.0, 1.0, 1.0, 1.0);
+			else if (part < 3.5) y += clods(wp.xz, 0.0, 1.0, 0.0, 0.0);
 			float reach = part < 0.9 ? close_reach : part < 1.5 ? reaches.x : (part < 2.5 ? reaches.y : (part < 3.5 ? reaches.z : reaches.w));
 			if (max(off.x, off.y) > reach - 0.02) y -= 0.06;
 			else {
@@ -335,6 +357,14 @@ void fragment() {
 	// Worked out once: the slope of the broad relief is read off the
 	// neighbouring pixels instead of working each one out twice more.
 	float small = closeup(p, y0, slope, px, extra);
+	// Mid-distance grain: 2 to 5 cm crumbs of mud, in a small height that the
+	// normal reads, so the ground keeps the near grain between the scan's mip
+	// fade and the clods, and fades before a wavelength turns into dots.
+	float mid_px = 1.0 - smoothstep(0.006, 0.015, px);
+	if (mid_px > 0.0) {
+		vec2 mq = mat2(vec2(0.80, 0.60), vec2(-0.60, 0.80)) * p;
+		small += ((n(p * 21.0 + vec2(9.0, 2.0)) - 0.5) * 0.0018 + (n(mq * 44.0 + vec2(3.0, 17.0) + n(p * 5.0) * 0.7) - 0.5) * 0.0009) * mid_px;
+	}
 	// Within six metres of the eye: tiny wavelets 1 to 3 cm apart, loose
 	// 3 to 8 mm mud grains, and hairline cracks where the skin is drying.
 	float cam_near = 1.0 - smoothstep(4.2, 6.0, eye_distance);
@@ -373,7 +403,7 @@ void fragment() {
 	// The scan on a triangular lattice (hex tiling): three copies turned apart
 	// read with the ground's own footprint. Close by the tiles are smaller so
 	// the grain stays sharp.
-	float sc = mix(1.0, 3.2, cam_near);
+	float sc = mix(1.0, 3.0, 1.0 - smoothstep(14.0, 36.0, eye_distance));
 	float sf = 0.62 * sc;
 	vec2 hq = HEX_TURN * (p * sf);
 	vec2 hdx = HEX_TURN * (dFdx(p) * sf), hdy = HEX_TURN * (dFdy(p) * sf);
@@ -499,8 +529,13 @@ void fragment() {
 	mud = mix(mud, mud * mix(0.90, 0.70, sheet_var), wet_sheet * 0.50);
 	// Fine albedo grain that stays sharp past the scan's mip fade, so damp
 	// flats and shallow beds between the lumps never turn into smooth ribbons.
-	float fine_grain = 0.86 + 0.22 * n(p * 17.0 + 31.0) + 0.14 * n(p * 43.0 + 7.0) + 0.06 * n(p * 97.0 + 13.0);
+	// (Each octave gives way before it drops under a few pixels, or the grain
+	// would turn into a sparkle of aliased dots at middle distance.)
+	float fine_grain = 1.0 + 0.22 * (n(p * 17.0 + 31.0) - 0.5) * (1.0 - smoothstep(0.014, 0.038, px)) + 0.14 * (n(p * 43.0 + 7.0) - 0.5) * (1.0 - smoothstep(0.007, 0.018, px)) + 0.06 * (n(p * 97.0 + 13.0) - 0.5) * (1.0 - smoothstep(0.003, 0.008, px));
 	mud *= fine_grain;
+	float mid_a = (n(p * 21.0 + vec2(9.0, 2.0)) - 0.5) * (1.0 - smoothstep(0.008, 0.020, px));
+	float mid_b = (n(mat2(vec2(0.80, 0.60), vec2(-0.60, 0.80)) * p * 44.0 + vec2(3.0, 17.0)) - 0.5) * (1.0 - smoothstep(0.004, 0.010, px));
+	mud *= 1.0 + 0.18 * mid_a + 0.12 * mid_b;
 	// Crests dry first and pale; hollows keep the dark.
 	mud *= 1.0 + clamp(m0 * 16.0, -0.22, 0.20) * (1.0 - smoothstep(0.02, 0.10, px));
 	// Freshly torn mud on a bank's face is greyer, in faint beds as it was laid.
@@ -610,6 +645,10 @@ void fragment() {
 	mud *= 1.0 - 0.20 * wet_base * (1.0 - land);
 	rough = mix(rough, mix(0.34, 0.58, night_wet), wet_base * 0.65);
 	shine = mix(shine, mix(0.46, 0.20, night_wet) * night_k, wet_base * 0.75);
+	// By day the open sky is bright: wet faces give its blue-grey back only as
+	// the view rakes across them; looked down on, they keep their own colour.
+	float day_graze = smoothstep(0.42, 0.92, 1.0 - clamp(v.y, 0.0, 1.0));
+	shine *= mix(1.0, mix(0.10, 1.0, day_graze), day_k * clamp(wet_base + wet_sheet + wband + wfilm + 0.6 * rill_w, 0.0, 1.0));
 	if (swash > 0.0) {
 		vec2 last = swash_last(p, swell_time);
 		float now = swash_rest + swash * swash_height(p, swell_time);

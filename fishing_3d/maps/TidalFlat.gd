@@ -312,6 +312,7 @@ func _tell()->void:
 			var fill:float=float(_fill_energy)*float(now.sky)*lerpf(.55,1.0,minf(1.0,float(now.sun)))*lerpf(1.0,1.0/maxf(float(now.dome),.1),_env.ambient_light_sky_contribution)
 			_env.ambient_light_energy=fill*lerpf(1.0,DAY_AMBIENT,_hour.noon)
 	_mud.set_shader_parameter('night_wet',_hour.dark)
+	_mud.set_shader_parameter('day_k',_hour.noon)
 	_mud.set_shader_parameter('sky_horizon', Vector3(1.0,.62,.34).lerp(Vector3(.76,.84,.92),_hour.noon)*(1.0-_hour.dark)*now.sky + Vector3(.10,.14,.22)*_hour.dark)
 	_mud.set_shader_parameter('sky_zenith', Vector3(.26,.34,.58).lerp(Vector3(.34,.50,.80),_hour.noon)*(1.0-_hour.dark)*now.sky + Vector3(.035,.050,.085)*_hour.dark)
 	# Silt throws back the light it gets: at night that is little, and blue.
