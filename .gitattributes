@@ -31,3 +31,4 @@ fishing_3d/assets/photoreal/boulders/*.glb filter=lfs diff=lfs merge=lfs -text
 fishing_3d/assets/photoreal/angler/*.glb filter=lfs diff=lfs merge=lfs -text
 fishing_3d/maps/baked/*.bin filter=lfs diff=lfs merge=lfs -text
 fishing_3d/assets/photoreal/harbour_village/*.glb filter=lfs diff=lfs merge=lfs -text
+fishing_3d/assets/photoreal/harbour_village_windows/*.glb filter=lfs diff=lfs merge=lfs -text
