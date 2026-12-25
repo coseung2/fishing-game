@@ -140,15 +140,21 @@ var _skies: Array[ShaderMaterial] = []
 var _sky: Sky
 var _report := ""
 var _frame := 0
+var _began := Time.get_ticks_msec()
+var _compiled := 0
 
 
 func _process(_delta: float) -> bool:
 	_frame += 1
+	# The first frames compile, the rest only draw: which of them is slow.
+	if _frame == 4: _compiled = Time.get_ticks_msec()
 	# Show each sky shader for a couple of frames so it compiles too.
 	var index := int(_frame / 2.0) - 1
 	if index >= 0 and index < _skies.size():
 		_sky.sky_material = _skies[index]
 	if _frame >= FRAMES + 2 * _skies.size():
+		print("SHADER_CHECK_TIME to frame 4 %.0f s, the other %d frames %.0f s" % [
+			(_compiled - _began) / 1000.0, _frame - 4, (Time.get_ticks_msec() - _compiled) / 1000.0])
 		print(_report)
 		quit(0)
 	return false

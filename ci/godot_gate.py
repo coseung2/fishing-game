@@ -347,7 +347,10 @@ def verify(work, shaders=False, look=None):
         plain.write_text("[rendering]\ntextures/default_filters/anisotropic_filtering_level=0\n", encoding="utf-8")
         total = shader_files(project)
         run("--rendering-method", "forward_plus", "--rendering-driver", "vulkan",
-            "--script", "tools/ShaderCheck.gd", display=True, limit=700,
+            "--script", "tools/ShaderCheck.gd", display=True,
+            # About 4.8 s a shader on the runner (128 took 614 s): the limit
+            # grows with them, so a new place does not run it out.
+            limit=120 + 7 * total,
             marker=rf"(?m)^SHADER_CHECK forward_plus drawn={total} skipped=0 files={total}$")
         if look:
             look.mkdir(parents=True, exist_ok=True)
