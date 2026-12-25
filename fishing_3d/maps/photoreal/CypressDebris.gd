@@ -33,7 +33,7 @@ static func lay(world, skin) -> void:
 	mat.set_shader_parameter('base_map', load(DIR + 'taxodium_fall_basecolor.png'))
 	mat.set_shader_parameter('relief_map', load(DIR + 'taxodium_fall_normal.png'))
 	mat.set_shader_parameter('orm_map', load(DIR + 'taxodium_fall_orm.png'))
-	mat.set_shader_parameter('far', FAR)
+	mat.set_shader_parameter('gone', FAR)
 	if skin != null: skin.dress(mat)
 	var meshes := {}
 	for kind: String in KINDS:

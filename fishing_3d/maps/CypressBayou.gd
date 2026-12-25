@@ -442,8 +442,8 @@ func shoreline():
 				if not scanned: moss_at.append(Transform3D(Basis(Vector3.UP,mturn).scaled(Vector3(1,size_y,1)),Vector3(x+dx,y+h*.45,z+dz)))
 	if scanned:
 		BayouTrees.inland(self,oaks,.58)
-		cypress_a=BayouTrees.seated('bald_fluted',cypress_a,1.25)
-		cypress_b=BayouTrees.seated('bald_fork',cypress_b,1.25)
+		cypress_a=BayouTrees.seated(self,'bald_fluted',cypress_a,1.25)
+		cypress_b=BayouTrees.seated(self,'bald_fork',cypress_b,1.25)
 		BayouTrees.inland_grove(self,'bald_fluted',cypress_a,.80)
 		BayouTrees.inland_grove(self,'bald_fork',cypress_b,.80)
 		_pines(spots)

@@ -307,7 +307,8 @@ static func apply(world,land:MeshInstance3D) -> Node3D:
 				var t:Transform3D=d[key][j]
 				var aside:=Vector2.from_angle(j*2.39996)*(.26+.16*fposmod(j*.381966,1.0))
 				var y:=float(world.drawn_height(t.origin.x+aside.x,t.origin.z+aside.y))
-				if y<-.61 or y>.28: continue
+				var by_it:=Vector2(t.origin.x,t.origin.z)+aside
+				if y<-.61 or y>.28 or _hard(by_it,.3) or not _clear_trunks(world,by_it,.25): continue
 				d[key].append(Transform3D(t.basis.rotated(Vector3.UP,j*1.7).scaled(Vector3.ONE*(.78+.3*fposmod(j*.7549,1.0))),Vector3(t.origin.x+aside.x,y-.011,t.origin.z+aside.y)))
 			_batch(holder,key,d[key],models[key],reed,RANGES[i],true)
 			continue

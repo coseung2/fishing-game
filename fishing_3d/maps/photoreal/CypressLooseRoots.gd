@@ -1,9 +1,9 @@
 extends RefCounted
 ## Roots that show round the bayou's trees: branching ones that leave the feet
-## of the cypresses on land and sink into the soil, and knees standing in the
-## shallow edge. Laid by the trees and the ground alone, over the whole map.
-## Drawn only: a root's back is a few centimetres high and the knees stand where
-## nobody can wade.
+## of the cypresses on land and sink into the soil, and knees standing at the
+## water's edge. Laid by the trees and the ground alone, over the whole map. The
+## roots are only drawn, their backs a few centimetres high; a group of knees
+## on ground that can be walked stops a boot.
 ## Roots by grow_branch_roots.py (tools/scenery/cypress); knees: knee_clusters.
 
 const Trees := preload('res://maps/photoreal/CypressTrees.gd')
@@ -48,8 +48,8 @@ static func plant(world, stands: Dictionary, others: Array) -> void:
 	# Every foot's spot by 4 m cell, so that no root runs into a neighbour's.
 	var near := {}
 	for stand: Array in stands.values() + [others]:
-		# How far its own foot reaches over the soil: the oak's roots further.
-		var reach := 2.2 if stand == others else 1.7
+		# How far the widest of its feet reaches over the soil.
+		var reach := 2.5 if is_same(stand, others) else 1.95
 		for tree: Transform3D in stand:
 			var c := Vector2i(floori(tree.origin.x / 4.0), floori(tree.origin.z / 4.0))
 			if not near.has(c): near[c] = []
@@ -162,9 +162,9 @@ static func _knees(world, laid: Dictionary, dice: RandomNumberGenerator, taken: 
 		# On soil that can be walked it stops a boot.
 		if y < -float(world.wade) - .02: continue
 		var stump := CylinderShape3D.new()
-		stump.radius = .19 * size
-		stump.height = .7 * size
+		stump.radius = .45 * size
+		stump.height = .9 * size
 		var shape := CollisionShape3D.new()
 		shape.shape = stump
-		shape.position = Vector3(p.x, y + .3 * size, p.y)
+		shape.position = Vector3(p.x, y + .4 * size, p.y)
 		world.get_node('Knees_bank').add_child(shape)

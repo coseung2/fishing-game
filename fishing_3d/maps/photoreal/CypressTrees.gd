@@ -201,11 +201,15 @@ const SPREADING:=5
 
 ## The stand with each spreading foot lifted out of the ground the bells are
 ## set down into. Which foot a tree has goes by where it stands, not how high.
-static func seated(id:String,trees:Array,sunk:float)->Array:
+static func seated(world,id:String,trees:Array,sunk:float)->Array:
 	var picked:=forms(id,trees);var out:=[]
 	for i in trees.size():
 		var tr:Transform3D=trees[i]
-		if picked[i]>=SPREADING:tr.origin.y+=(sunk-.30)*tr.basis.y.length()
+		if picked[i]>=SPREADING:
+			# Down to where the lowest of its roots still goes into the slope.
+			var at:float=world.drawn_height(tr.origin.x,tr.origin.z);var low:=at
+			for k in 8:low=minf(low,world.drawn_height(tr.origin.x+cos(k*TAU/8.)*1.7,tr.origin.z+sin(k*TAU/8.)*1.7))
+			tr.origin.y+=maxf((sunk-.30)*tr.basis.y.length()-(at-low),0.0)
 		out.append(tr)
 	return out
 
