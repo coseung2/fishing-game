@@ -380,3 +380,12 @@ RTX 4070, 1920×1080 Forward+, 낮. 다른 Godot 작업이 없을 때 `look.ps1`
 가장 무거운 곳은 bank(p95 23.97)와 crabs(p95 23.95)다.
 
 `TidalShape.gd`는 `maps/Baked.gd`의 `ALSO`로 갯벌 열쇠에 들어간다. 지형 코드를 고치고 굽지 않으면 `BakedPlacesTrial`이 실패한다.
+
+## 26. r30: 낮은 뻘 둔덕·근경 무리·남은 오류(2026-12-25)
+
+- **흰 단색 웅덩이**: 물이 고인 자리의 수면 높이(`level`)를 그대로 칠해 웅덩이와 넓은 실골 물판이 한 장의 평평한 단색 판으로 보였다. `TidalMud.gdshader`의 `pool_undulation(p)`이 저주파 값잡음 세 겹(0.57/1.43/2.85 m⁻¹)으로 불규칙한 낮은 뻘 둔덕을 만들고 수면을 최대 34 cm 낮춘다(둔덕만 있어 물이 새로 고이지는 않는다). 좁은 실골은 `rd`로 지키고, 넓은 실골 물판은 mip 4로 넓게 읽어 함께 나눈다. 정점 채움도 같은 함수를 써 `max(y, stands_at)`까지만 채우고 고정 1.2 cm 바닥을 없앴다. 픽셀 수심 `pdepth`는 마른 흙(`base_pd ≤ -1.2 cm`)에서 함수를 건너뛰어 비용을 줄였고, 반사 문턱은 `smoothstep(.020,.055,pdepth)`·바닥 `0.055 * smoothstep(.012,.040,pdepth)`로 깊이에 따라 꺼지게 해 creek 물 위 흰 선을 없앴다.
+- **빈 근경**: r29의 근경 산포는 셰이더 `closeup()`이 점을 흩뿌리는 방식이라 외딴 검은 구멍처럼 보였고, 실제 MultiMesh 무리는 2~4개가 3~7 m에 흩어져 birds/crabs/bank의 아래쪽(400,700)–(1900,1080)이 비어 있었다. `closeup()` 산포를 끄고 `TidalNear.build`가 시점마다 2~3개 무리만 남기게 했다. 시점별 거리·각도 범위로 아래쪽 화면 안에만 놓는다: near 0.56–0.67 m(무리 폭 0.2배, 조개 0.42배), bank 1.10–1.95 m, birds 2.20–3.20 m, crabs 1.10–1.78 m(오른쪽 마른 귀). 다른 시점 카메라 1.2 m 안에는 두지 않는다. 무리마다 구멍 10–16개, 구멍당 펠릿 50–80개, 조개 2–3개이며 물에 잠긴 자리(`pool_field - ground_field > -0.006`)는 피한다.
+- **남은 오류**: near의 외딴 검은 구멍은 `closeup()` 제거로, spawn의 검은 틈은 고정 1.2 cm 정점 바닥 제거로, creek의 흰 선은 깊이에 따른 반사 문턱·바닥으로 각각 사라졌다.
+- **프레임 시간**: r29m과 같은 카메라 16시점에서 중앙값·p95 모두 +1 ms를 넘지 않았다(최대 변화: left 중앙값 +0.90 ms, spawn p95 +0.70 ms). 대부분 빨라졌다: near −1.41/−1.54, crabs −1.59/−1.93, marsh −1.86/−4.08, walk p95 −1.49 ms. 밤 spawn r30n은 r29mn과 같은 33.3 평균 밝기다.
+- `TidalShape.gd`는 고치지 않았으므로 굽기 열쇠와 구운 파일은 `abbfc84f` 그대로다.
+- 시험: `TidalFlatTrial` 통과, 전체 `PASS 90 of 94`(실패 4개는 Linux 전용 CastGestureTrial·DirectFightTrial·SpinningBailTrial·SurfaceFootstepsTrial).

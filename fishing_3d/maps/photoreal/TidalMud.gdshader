@@ -207,36 +207,29 @@ float relief(vec2 p, float y, float slope, float px, out float soft_h) {
 // And what lies on it that only shows close by: burrows, the pellets thrown
 // out of them, bits of shell. `extra`: x a hole, y broken shell, z spoil.
 float closeup(vec2 p, float y, float slope, float px, out vec3 extra) {
+	// Scattered shader burrows and pellets read as stickers; the readable
+	// clusters are real MultiMesh groups in TidalNear instead.
 	extra = vec3(0.0);
-	float r = 0.0;
-	float close = 1.0 - smoothstep(0.0036, 0.0105, px);
-	if (close > 0.0 && y > -0.02) {
-		// Crabs keep together: some ground is riddled and some has none.
-		float crowd = smoothstep(0.36, 0.70, n(p * 0.47 + 14.0) * 0.7 + n(p * 1.7 + 2.0) * 0.3);
-		// Dark mouths 1 to 3 cm across, elliptical and bitten out of round.
-		vec3 big = burrows(p, 7.0, vec2(0.0045, 0.014), 0.16 + 0.55 * crowd, 13.0);
-		vec3 mid = burrows(p, 12.0, vec2(0.0025, 0.008), 0.12 + 0.42 * crowd, 131.0);
-		float hole = max(big.x, mid.x * 0.9);
-		r -= (big.x * 0.004 + mid.x * 0.0025) * close;
-		// No raised ring: a dark bite, and the crab's pellets heaped beside it.
-		float halo = exp(-max(big.y, 0.0) / 0.035) * (1.0 - big.x) * step(big.y, 1.4);
-		// Crabs heap their pellets in little piles here and there, and by their
-		// holes, never over the hole itself.
-		float heap = smoothstep(0.50, 0.80, n(p * 1.45 + 51.0) * 0.55 + n(p * 0.62 + 9.0) * 0.30 + 0.15 * crowd + 0.24 * halo);
-		heap *= smoothstep(0.02, 0.10, y) * (1.0 - 0.85 * slope) * (1.0 - big.x);
-		float balls = max(pellet_layer(p, 75.0, heap, 211.0), pellet_layer(mat2(vec2(0.8, 0.6), vec2(-0.6, 0.8)) * p + 3.0, 47.0, heap * 0.9, 307.0));
-		// Far enough the pellets alias into rows of dots: only the closest mud
-		// keeps them.
-		balls *= 1.0 - smoothstep(0.0028, 0.0055, px);
-		r += balls * close;
-		extra.x = hole * close;
-		extra.y = 0.0;
-		extra.z = step(0.0003, balls) * close;
-	}
-	return r;
+	return 0.0;
 }
 
 float land_near(float z) { return smoothstep(21.6, 22.9, z); }
+
+// Low irregular mud humps inside the pools: break a flat sheet into shallow
+// pans and bars (no regular stripes or grid).
+float pool_undulation(vec2 p) {
+	// Leave the rills (deep R) untouched so the creek's branches stay joined.
+	vec2 uv = clamp((p - RILL_AT) / RILL_SPAN, vec2(0.0), vec2(1.0));
+	float rd = textureLod(rills_map, uv, 0.0).r * 0.20;
+	float broad = smoothstep(0.018, 0.045, textureLod(rills_map, uv, 4.0).r * 0.20);
+	float rw = max(1.0 - smoothstep(0.010, 0.035, rd), broad);
+	float a = n(p * vec2(0.57, 0.61) + vec2(17.0, 4.0));
+	float b = n(p * vec2(1.43, 1.27) + vec2(3.0, 29.0));
+	float c = n(p * vec2(2.85, 2.41) + vec2(41.0, 11.0));
+	// Low irregular mud bars: only lower the sheet, never flood the banks.
+	float bar = smoothstep(0.26, 0.64, a * 0.62 + b * 0.28 + c * 0.10);
+	return -bar * 0.34 * rw;
+}
 
 void vertex() {
 	wp = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
@@ -264,9 +257,10 @@ void vertex() {
 				vec2 at = (wp.xz - RILL_AT) / RILL_SPAN;
 				vec2 in_by = min(wp.xz - RILL_AT, RILL_AT + RILL_SPAN - wp.xz);
 				if (min(in_by.x, in_by.y) > 4.0) {
-					float stands_at = textureLod(pool_map, at, 0.0).r;
-					// Never under the creek's own sheet, which would show through in scraps.
-					y = mix(y, max(y, max(stands_at, 0.012)), smoothstep(0.5, 1.5, edge_d));
+					float stands_at = textureLod(pool_map, at, 0.0).r + pool_undulation(wp.xz);
+					// Fill only up to the pool level itself; a fixed floor would
+					// raise the whole shore into a lip above the creek sheet.
+					y = mix(y, max(y, stands_at), smoothstep(0.5, 1.5, edge_d));
 				}
 			}
 		}
@@ -383,13 +377,17 @@ void fragment() {
 	vec2 wrel = p - RILL_AT;
 	float wedge = min(min(wrel.x, RILL_SPAN.x - wrel.x), min(wrel.y, RILL_SPAN.y - wrel.y));
 	float efade = smoothstep(0.0, 4.0, wedge);
-	float pdepth = (mix(ground - 0.06, level, efade) - ground) + pfbm * efade;
+	float base_pd = (mix(ground - 0.06, level, efade) - ground);
+	// Bars only matter where there is water (or its wet rim) to break up;
+	// dry mud never raises pdepth, so skip the noise there.
+	float bar = base_pd > -0.012 ? pool_undulation(p) : 0.0;
+	float pdepth = base_pd + bar + pfbm * efade;
 	float wind = smoothstep(0.52, 0.76, n(p * 0.42 + 11.0) * 0.62 + n(p * 1.35 + 5.0) * 0.38);
 	float night_k = 1.0 - 0.7 * night_wet;
 	float wband = smoothstep(-0.005, 0.0, pdepth); // 3-20 cm dark wet rim
 	// 0-4 cm: the mud shows 82% -> 0%; the mirror grows in over 1.5-4 cm.
 	float wfilm = smoothstep(0.015, 0.040, pdepth);
-	float refl_k = clamp(pdepth / 0.030, 0.0, 1.0);
+	float refl_k = smoothstep(0.020, 0.055, pdepth);
 	float velev = clamp(dot(v, vec3(0.0, 1.0, 0.0)), 0.0, 1.0);
 	float fres_film = 0.02 + 0.98 * pow(1.0 - velev, 5.0);
 	fres_film = min(fres_film, mix(1.0, 0.25, smoothstep(0.35, 0.423, velev)));
@@ -567,7 +565,7 @@ void fragment() {
 	// it; only aslant does the mirror take that away.
 	float mirrored_k = smoothstep(0.03, 0.30, fres_film);
 	EMISSION = mud * sky_fill * (0.35 + 0.65 * steep) * (1.0 - 0.8 * hole) * (1.0 - 0.9 * wband * mirrored_k) * (1.0 + 2.2 * night_wet * (1.0 - nwet)) * (1.0 - 0.95 * nwet) * (1.0 - land);
-	EMISSION += sky_refl * max(fres_film, 0.055) * refl_k * wband * (1.0 - land) * (1.0 - drowned);
+	EMISSION += sky_refl * max(fres_film, 0.055 * smoothstep(0.012, 0.040, pdepth)) * refl_k * wband * (1.0 - land) * (1.0 - drowned);
 	EMISSION += water_sky * (0.05 + 0.10 * fres_film) * wet_sheet * 0.62 * night_k * (1.0 - wband) * (1.0 - land) * (1.0 - drowned);
 	EMISSION += water_sky * fres_film * rill_water * 0.11 * (1.0 - wband) * (1.0 - land) * (1.0 - drowned);
 	EMISSION += sun_glint * min(lobe * fresnel * seen, 14.0) * (1.0 - land) * (1.0 - 0.8 * marsh) * (1.0 - drowned) * (1.0 - 0.7 * under) * (1.0 - wband * mix(0.45, 0.95, max(mirrored_k, wfilm))) * mix(1.0, night_k, 0.7);
