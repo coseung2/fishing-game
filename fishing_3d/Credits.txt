@@ -293,3 +293,6 @@ https://github.com/dxu/water-shader-lab
 
 ## Solbaram hillside masonry (Masonry758, 2026-12-26)
 자체 제작 절차 지오메트리. 외부 모델·사진·텍스처 없음. 참고 기록: Mobius6 Jumunjin Lighthouse 006 / Harbor 005 / Beach 015, CC BY-SA 4.0 (사진 미포함).
+
+## Solbaram deep windows (Window758, 2026-12-26)
+자체 제작 절차 지오메트리·셰이더. 주택 5종×near/far와 창 인서트 3종×near/far, 실내 계약 JSON을 `tools/scenery/harbour_village/window758/build_window758.py`(Blender 4.3.2, 고정 시드)로 생성했다. 기존 주택 외형·실내 원본은 이 저장소의 `tools/scenery/harbour_village/make_harbour_village_windows.py`와 `assets/photoreal/harbour_village_windows/`다. 외부 모델·사진 텍스처·상표·온라인 생성 이미지는 없다. 환경 참고 사진(미포함, 사진 픽셀·크롭·파생물 미사용): Mobius6, “Jumunjin Harbor 20220501 005.jpg” (2022-05-01), Wikimedia Commons, CC BY-SA 4.0, https://commons.wikimedia.org/wiki/File:Jumunjin_Harbor_20220501_005.jpg ; Mobius6, “Jumunjin Harbor 20220501 003.jpg” (2022-05-01), CC BY-SA 4.0, https://commons.wikimedia.org/wiki/File:Jumunjin_Harbor_20220501_003.jpg ; https://creativecommons.org/licenses/by-sa/4.0/ . 설명 이미지 한글 표기는 Noto Sans CJK (Google / Noto project, SIL Open Font License 1.1; 글꼴 파일 미포함). 검증 도구: Godot 4.8 Linux headless, Python, Pillow.

@@ -1,0 +1,17 @@
+corner_balcony_far.glb triangles= 1434 rooms= 10 A/B= True
+corner_balcony_near.glb triangles= 6478 rooms= 10 A/B= True
+stair_slab_far.glb triangles= 1370 rooms= 7 A/B= True
+stair_slab_near.glb triangles= 4680 rooms= 7 A/B= True
+tank_roof_far.glb triangles= 1988 rooms= 14 A/B= True
+tank_roof_near.glb triangles= 9020 rooms= 14 A/B= True
+tile_courtyard_far.glb triangles= 1166 rooms= 6 A/B= True
+tile_courtyard_near.glb triangles= 14240 rooms= 6 A/B= True
+tin_lean_to_far.glb triangles= 760 rooms= 4 A/B= True
+tin_lean_to_near.glb triangles= 4746 rooms= 4 A/B= True
+linen_tasklamp_far.glb triangles= 92 rooms= 1 A/B= False
+linen_tasklamp_near.glb triangles= 440 rooms= 1 A/B= False
+pantry_sconce_far.glb triangles= 100 rooms= 1 A/B= False
+pantry_sconce_near.glb triangles= 520 rooms= 1 A/B= False
+reed_pendant_far.glb triangles= 84 rooms= 1 A/B= False
+reed_pendant_near.glb triangles= 390 rooms= 1 A/B= False
+PASS: 16 actual GLBs, closed marker identities per triangle, physical fixture per room, finite valid triangles + near/far budgets and intact exterior where baseline supplied.

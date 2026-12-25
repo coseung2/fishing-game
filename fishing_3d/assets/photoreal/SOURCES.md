@@ -408,3 +408,6 @@ blender --background --factory-startup --python tools/blender/angler_kit.py -- a
 
 ## Solbaram hillside masonry (Masonry758, 2026-12-26)
 자체 제작 절차 지오메트리. 외부 모델·사진·텍스처 없음. 참고 기록: Mobius6 Jumunjin Lighthouse 006 / Harbor 005 / Beach 015, CC BY-SA 4.0 (사진 미포함).
+
+## Solbaram deep windows (Window758, 2026-12-26)
+`harbour_village_windows/` 주택 10 GLB(near/far)와 `window_contract.json`, `harbour_window_inserts_758/` 인서트 6 GLB와 실내 셰이더 2종. `tools/scenery/harbour_village/window758/`의 `build_window758.py`(Blender 4.3.2, 고정 시드)가 절차적으로 재생성하며 오프라인 재생성 17개 파일이 SHA-256까지 일치한다. 기존 주택 원본은 이 저장소의 `harbour_village_windows/`와 `make_harbour_village_windows.py`다. 외부 모델·사진·텍스처·상표 없음. 참고 사진은 `Credits.txt`에 적은 Mobius6의 Jumunjin Harbor 사진 2장(CC BY-SA 4.0, 미포함)뿐이다. 받은 ZIP의 기준 커밋은 `af2d0042d1df3c517a487d1c5098ff5b7b24876f`이고 `SHA256SUMS.txt`로 검증했다.

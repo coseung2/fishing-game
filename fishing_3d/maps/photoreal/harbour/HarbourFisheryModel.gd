@@ -22,7 +22,7 @@ class SurfaceBatch:
 
 	# Build actual world-space triangles, exactly like legacy _fishery_put.
 	# Retain vertex colours incl alpha (lighting marker). No helper proxies.
-	func append(arrays: Array, pose: Transform3D) -> bool:
+	func append(arrays: Array, pose: Transform3D, skip: Callable = Callable(), tag: String = "") -> bool:
 		if pose.basis.determinant() <= .000001:
 			return false
 		if arrays[Mesh.ARRAY_VERTEX] == null or arrays[Mesh.ARRAY_NORMAL] == null or arrays[Mesh.ARRAY_COLOR] == null:
@@ -68,8 +68,12 @@ class SurfaceBatch:
 			var c:=vertices[first+ix[i+2]]
 			if (b-a).cross(c-a).length_squared()<=1e-15:
 				return false
-		for j in ix:
-			indices.append(first+j)
+			# Optional owner hook: omit old panes/backs where a deep-room window replaces them.
+			if skip.is_valid() and bool(skip.call(tag,(a+b+c)/3.)):
+				continue
+			indices.append(first+ix[i])
+			indices.append(first+ix[i+1])
+			indices.append(first+ix[i+2])
 		return true
 
 	func as_mesh()->ArrayMesh:
@@ -85,7 +89,7 @@ class SurfaceBatch:
 		return mesh
 
 
-static func _collect(node:Node,parent_pose:Transform3D,batches:Dictionary)->bool:
+static func _collect(node:Node,parent_pose:Transform3D,batches:Dictionary,skip:Callable=Callable())->bool:
 	var pose:=parent_pose
 	if node is Node3D:
 		pose=parent_pose*(node as Node3D).transform
@@ -106,11 +110,11 @@ static func _collect(node:Node,parent_pose:Transform3D,batches:Dictionary)->bool
 			if not batches.has(tag):
 				batches[tag]=SurfaceBatch.new()
 			var b:SurfaceBatch=batches[tag]
-			if not b.append(mesh.surface_get_arrays(surface),pose):
+			if not b.append(mesh.surface_get_arrays(surface),pose,skip,tag):
 				push_warning("FisheryModel: invalid mesh data in "+tag)
 				return false
 	for child in node.get_children():
-		if not _collect(child,pose,batches):
+		if not _collect(child,pose,batches,skip):
 			return false
 	return true
 
@@ -125,7 +129,7 @@ static func matches(kind:String,size:Vector2,floors:int,storey:float)->bool:
 
 ## Preflight both resource and actual triangles. Return batches with identity
 ## world transform (world-space vertex positions); no nodes are added here.
-static func geometry(kind:String,at:Transform3D,size:Vector2,floors:int,storey:float)->Dictionary:
+static func geometry(kind:String,at:Transform3D,size:Vector2,floors:int,storey:float,skip:Callable=Callable())->Dictionary:
 	if not matches(kind,size,floors,storey):
 		push_warning("FisheryModel: "+kind+" dimensions changed; keeping baseline")
 		return {}
@@ -138,7 +142,7 @@ static func geometry(kind:String,at:Transform3D,size:Vector2,floors:int,storey:f
 		return {}
 	var root:=scene.instantiate()
 	var batches:Dictionary={}
-	var ok:=_collect(root,at,batches)
+	var ok:=_collect(root,at,batches,skip)
 	root.free()
 	if not ok or batches.size()!=TAGS.size():
 		return {}
@@ -156,6 +160,47 @@ static func geometry(kind:String,at:Transform3D,size:Vector2,floors:int,storey:f
 	return batches
 
 
+## Read-only preflight for callers that prepare a window replacement plan
+## before place(). True when the footprint matches and the GLB is imported.
+static func can_place(kind:String,size:Vector2,floors:int,storey:float)->bool:
+	if not matches(kind,size,floors,storey):
+		return false
+	return ResourceLoader.exists(ROOT+str(SPECS[kind].file))
+
+
+## Old glazing, frames, blinds and opaque backing cards inside the listed
+## openings (from openings()) are dropped so a deep-room insert can take over.
+## Wall masonry, sills outside the opening and every other surface stay.
+static func strip_filter(strip:Array)->Callable:
+	var turns:Array=[]
+	for d:Dictionary in strip:
+		var tf:Transform3D=d["turn"]
+		turns.append([tf.affine_inverse(),d])
+	return func(tag:String,p:Vector3)->bool:
+		for e:Array in turns:
+			var inv:Transform3D=e[0]
+			var d:Dictionary=e[1]
+			var q:Vector3=inv*p
+			var deep:=float(d["deep"])
+			var z:=q.z-deep
+			var x0:=float(d["x"])-float(d["width"])*.5
+			var x1:=float(d["x"])+float(d["width"])*.5
+			var y0:=float(d["mid"])-float(d["height"])*.5
+			var y1:=float(d["mid"])+float(d["height"])*.5
+			if q.x<x0-.08 or q.x>x1+.08 or q.y<y0-.10 or q.y>y1+.03:
+				continue
+			if tag=="glass":
+				if z>-.18 and z<-.115:return true
+			elif tag=="metal":
+				if z>-.27 and z<-.10:return true
+			elif tag=="lit" or tag=="finish":
+				var inner:=q.x>x0-.02 and q.x<x1+.02 and q.y>y0-.02 and q.y<y1+.02
+				if inner and z>-.72 and z<-.64:return true
+				if inner and tag=="finish" and z>-.44 and z<-.32:return true
+				if tag=="finish" and z>-.10 and z<.10 and q.x>x0-.07 and q.x<x1+.07 and q.y>y0-.09 and q.y<y0+.02:return true
+		return false
+
+
 static func _material(tag:String,shader:Shader)->Material:
 	var material:=ShaderMaterial.new()
 	if tag=="glass":
@@ -170,13 +215,15 @@ static func _material(tag:String,shader:Shader)->Material:
 
 ## Add exactly one visible mesh per finish, no new physics/RNG. Legacy names
 ## still start Fishery_ and vertices remain world-baked for QA ray probes.
-static func place(world:Node3D,kind:String,at:Transform3D,size:Vector2,floors:int,storey:float)->bool:
+## strip: optional openings (from openings()) whose old panes/backs to omit.
+static func place(world:Node3D,kind:String,at:Transform3D,size:Vector2,floors:int,storey:float,strip:Array=[])->bool:
 	if not ResourceLoader.exists(FINISH_SHADER):
 		return false
 	var shader:=load(FINISH_SHADER) as Shader
 	if shader==null:
 		return false
-	var batches:=geometry(kind,at,size,floors,storey)
+	var skip:=strip_filter(strip) if not strip.is_empty() else Callable()
+	var batches:=geometry(kind,at,size,floors,storey,skip)
 	if batches.is_empty():
 		return false
 	# Check all resources before adding the first visible node.
@@ -227,7 +274,10 @@ static func openings(at:Transform3D,size:Vector2,floors:int,storey:float,kind:in
 				if side%2==1 and k==0 and floor_no==0:
 					continue
 				var style:=side*19+floor_no*7+k*3+kind
-				result.append({"turn":turn,"x":x,"mid":low+(sill+head)*.5,"deep":deep,"width":wide,"height":head-sill,"lit":style%4==0,"probe_x":x-wide*.25})
+				var mode:="window"
+				if kind==1 and floor_no==0 and side==0:
+					mode="shop"
+				result.append({"turn":turn,"x":x,"mid":low+(sill+head)*.5,"deep":deep,"width":wide,"height":head-sill,"lit":style%4==0,"probe_x":x-wide*.25,"side":side,"floor":floor_no,"bay":k,"style":style,"mode":mode})
 	return result
 
 

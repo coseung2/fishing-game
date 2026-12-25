@@ -13,6 +13,10 @@ const GlassShader := preload("res://maps/photoreal/harbour/HarbourBuildingGlass.
 const ROOT := "res://assets/photoreal/harbour_village/"
 const WINDOW_ROOT := "res://assets/photoreal/harbour_village_windows/"
 const FINISH_SHADER := "res://maps/photoreal/harbour/HarbourVillageFinish.gdshader"
+const WINDOW758_ROOT := "res://assets/photoreal/harbour_window_inserts_758/"
+const WINDOW758_JOINERY := WINDOW758_ROOT + "HarbourRoomJoinery758.gdshader"
+const WINDOW758_GLASS := WINDOW758_ROOT + "HarbourRoomGlass758.gdshader"
+const WINDOW758_STYLES := ["linen_tasklamp", "pantry_sconce", "reed_pendant"]
 const HOUSE_IDS := ["tile_courtyard", "tin_lean_to", "stair_slab", "corner_balcony", "tank_roof"]
 const MODULE_IDS := ["stone_retaining", "cast_retaining", "alley_steps"]
 const HOUSE_SIZE := {
@@ -52,6 +56,8 @@ class Batch:
 	var uvs := PackedVector2Array()
 	var colors := PackedColorArray()
 	var indices := PackedInt32Array()
+	# Only the joinery batch needs UV2 for the per-fragment lamp field.
+	var room_field := PackedVector2Array()
 
 	# Preserve indexed geometry and linear vertex colours. The inverse transpose
 	# is needed: lot width/depth and retaining height scale independently.
@@ -68,6 +74,9 @@ class Batch:
 		var ix := PackedInt32Array()
 		if arrays[Mesh.ARRAY_INDEX] != null:
 			ix = arrays[Mesh.ARRAY_INDEX]
+		var window_meta := PackedVector2Array()
+		if arrays[Mesh.ARRAY_TEX_UV2] != null:
+			window_meta = arrays[Mesh.ARRAY_TEX_UV2]
 		var first := vertices.size()
 		var count := vs.size()
 		var normal_matrix := pose.basis.inverse().transposed()
@@ -78,8 +87,22 @@ class Batch:
 		var paint: Color = roof.get("paint", Color(-1., -1., -1., -1.))
 		var accent: Color = roof.get("accent", Color(-1., -1., -1., -1.))
 		var ref_lum: float = maxf(float(roof.get("ref", .1)), .001)
+		if not room_field.is_empty():
+			room_field.resize(first + count)
+		var metric_delta: Array[Vector3] = []
+		if window_meta.size() == count:
+			for axis: Vector3 in [Vector3.RIGHT, Vector3.LEFT, Vector3.BACK, Vector3.FORWARD]:
+				var w_axis := pose.basis * axis
+				metric_delta.append(w_axis.normalized() * (.10 * (w_axis.length() - 1.0)))
 		for i in count:
 			var wp: Vector3 = pose * vs[i]
+			if not metric_delta.is_empty():
+				var m := window_meta[i]
+				# Frame/pane faces only: 10 cm from the facade even after nonuniform lot scale.
+				if absf(absf(m.y - .5) - .3125) < .001:
+					var code := roundi(m.x * 4.0 - .5)
+					if code >= 0 and code < 4 and absf((float(code) + .5) * .25 - m.x) < .001:
+						wp += metric_delta[code]
 			vertices[first + i] = wp
 			normals[first + i] = (normal_matrix * ns[i]).normalized()
 			uvs[first + i] = Vector2(wp.x - pose.origin.x, wp.y - pose.origin.y) if wall_detail else ts[i]
@@ -104,6 +127,43 @@ class Batch:
 					var cc := colors[first + vi]
 					cc.a = a
 					colors[first + vi] = cc
+		if not room_groups.is_empty() and window_meta.size() == count:
+			# Supplemental marked surfaces belong to a closed room. The historical
+			# TEXCOORD_1 back marker (.375/.625), its order and alpha .25/.75 stay intact.
+			var receivers: Array = []
+			var emitters: Array = []
+			for gi in room_groups.size():
+				receivers.append([])
+				emitters.append([])
+			for i in count:
+				var m := window_meta[i]
+				if absf(absf(m.y - .5) - .21875) >= .001:
+					continue
+				var gi := roundi(m.x * 256.0) - 1
+				if gi < 0 or gi >= room_groups.size():
+					continue
+				(receivers[gi] as Array).append(i)
+				if absf(ts[i].x - 32.) < .01:
+					(emitters[gi] as Array).append(i)
+			for gi in mini(room_groups.size(), window_states.size()):
+				var state := int(window_states[gi])
+				var bulbs: Array = emitters[gi]
+				if state <= 0 or bulbs.is_empty():
+					continue # Old GLBs keep their original illumination.
+				if room_field.size() != first + count:
+					room_field.resize(first + count)
+				var lamp := Vector3.ZERO
+				for vi: int in bulbs:
+					lamp += vertices[first + vi]
+				lamp /= float(bulbs.size())
+				# Interpolating a vertex-to-fixed-source vector across a triangle gives
+				# its exact per-fragment metric vector, not a four-corner illumination bake.
+				var surfaces: Array = (receivers[gi] as Array) + (room_groups[gi] as Array)
+				for vi: int in surfaces:
+					var ray := lamp - vertices[first + vi]
+					uvs[first + vi] = Vector2(ray.x, ray.y)
+					var code := state + (2 if absf(ts[vi].x - 32.) < .01 else 0)
+					room_field[first + vi] = Vector2(ray.z, float(code))
 		var offset := indices.size()
 		if ix.is_empty():
 			indices.resize(offset + count)
@@ -120,6 +180,8 @@ class Batch:
 		arrays[Mesh.ARRAY_VERTEX] = vertices
 		arrays[Mesh.ARRAY_NORMAL] = normals
 		arrays[Mesh.ARRAY_TEX_UV] = uvs
+		if not room_field.is_empty():
+			arrays[Mesh.ARRAY_TEX_UV2] = room_field
 		arrays[Mesh.ARRAY_COLOR] = colors
 		arrays[Mesh.ARRAY_INDEX] = indices
 		var result := ArrayMesh.new()
@@ -162,7 +224,7 @@ func prepare() -> bool:
 				break
 		if _assets.is_empty():
 			break
-	_window_kit_active = _assets.size() == HOUSE_IDS.size() * 2
+	_window_kit_active = _assets.size() == HOUSE_IDS.size() * 2 and _window758_set_ok()
 	if not _window_kit_active:
 		_assets.clear()
 		push_warning("HarbourVillage: complete marked window kit unavailable; retaining original houses")
@@ -788,17 +850,122 @@ func add_steps(world, x: float, z: float, wide: float, row: int, serial: int) ->
 	return true
 
 
+var _room758_active := false
+
+
+## One replacement set or none. The old marked deep-window kit remains valid on its own;
+## a mixed old/new set, missing room shader or bad new room falls back to the original
+## whole-house set through prepare's existing all-or-none path. No mixed night lighting.
+func _window758_set_ok() -> bool:
+	_room758_active = false
+	var upgraded := 0
+	var invalid := false
+	for id: String in HOUSE_IDS:
+		for lod: String in ["near", "far"]:
+			var e: Dictionary = _assets[id + "_" + lod]
+			var has_extra := false
+			var has_metric := false
+			var fixtures: Dictionary = {}
+			for slice: Dictionary in e["slices"]:
+				var ar: Array = slice["arrays"]
+				if ar[Mesh.ARRAY_TEX_UV2] == null:
+					continue
+				var meta: PackedVector2Array = ar[Mesh.ARRAY_TEX_UV2]
+				var uv: PackedVector2Array = ar[Mesh.ARRAY_TEX_UV]
+				for vi in meta.size():
+					if absf(absf(meta[vi].y - .5) - .3125) < .001:
+						has_metric = true
+					if absf(absf(meta[vi].y - .5) - .21875) >= .001:
+						continue
+					has_extra = true
+					if String(slice["tag"]) != "joinery":
+						invalid = true
+					var gi := roundi(meta[vi].x*256.) - 1
+					if gi < 0 or gi >= (e["room_groups"] as Array).size():
+						invalid = true
+					if absf(uv[vi].x - 32.) < .01:
+						fixtures[gi] = true
+			if has_extra or has_metric:
+				upgraded += 1
+				if not has_extra or not has_metric or fixtures.size() != (e["room_groups"] as Array).size():
+					invalid = true
+	if upgraded == 0:
+		return true
+	if invalid or upgraded != HOUSE_IDS.size()*2 or not ResourceLoader.exists(WINDOW758_JOINERY) or not ResourceLoader.exists(WINDOW758_GLASS):
+		return false
+	var finish := load(WINDOW758_JOINERY) as Shader
+	var pane := load(WINDOW758_GLASS) as Shader
+	if finish == null or pane == null:
+		return false
+	_room758_active = true
+	return true
+
+
+
+var _window_insert_cache758: Dictionary = {}
+
+
+## Optional non-hillside owner hook. Omit unless its old pane/room is REMOVED and the
+## facade has a physical aperture. wall_pose origin=exterior sill centre, +local Z outward.
+## Never touches row0, layout, collision, or another worker's scene automatically.
+func add_window_insert_758(wall_pose: Transform3D, aperture: Vector2, style: int, light_state: int = 1, far: bool = false) -> bool:
+	if not _ready or _finished or not _room758_active or style < 0 or style >= 3 or aperture.x <= .1 or aperture.y <= .1:
+		return false
+	if light_state < 0 or light_state > 2:
+		return false
+	var key: String = WINDOW758_STYLES[style] + ("_far" if far else "_near")
+	if not _window_insert_cache758.has(key):
+		var path := WINDOW758_ROOT + key + ".glb"
+		if not ResourceLoader.exists(path):
+			return false
+		var scene := load(path) as PackedScene
+		if scene == null:
+			return false
+		var node := scene.instantiate()
+		var slices: Array[Dictionary] = []
+		var ok := _collect(node, Transform3D.IDENTITY, slices)
+		node.free()
+		var groups := _marked_window_groups(slices)
+		if not ok or not groups["ok"] or not groups["present"] or (groups["groups"] as Array).size() != 1:
+			return false
+		_window_insert_cache758[key] = {"slices":slices,"groups":groups["groups"]}
+	var spec: Dictionary = _window_insert_cache758[key]
+	var fitted := wall_pose * Transform3D(Basis.from_scale(Vector3(aperture.x / 1.40, aperture.y / 1.20, 1.0)), Vector3.ZERO)
+	for slice: Dictionary in spec["slices"]:
+		var tag := String(slice["tag"])
+		var t: Transform3D = fitted * (slice["pose"] as Transform3D)
+		if tag == "glass":
+			_bucket("glass").append(slice["arrays"], t)
+		elif tag == "joinery":
+			_bucket("joinery").append(slice["arrays"], t, {}, spec["groups"], [light_state])
+		else:
+			_bucket("joinery").append(slice["arrays"], t) # mineral reveal on the removable insert
+	return true
+
+
+## Owner preflight for add_window_insert_758: the room window set is live and
+## every standalone insert mesh this LOD needs is present. Callers strip old
+## panes/cards only after this returns true.
+func window758_ready(far: bool = false) -> bool:
+	if not _ready or not _room758_active:
+		return false
+	for style: String in WINDOW758_STYLES:
+		if not ResourceLoader.exists(WINDOW758_ROOT + style + ("_far" if far else "_near") + ".glb"):
+			return false
+	return true
+
+
 func _material(key: String) -> Material:
 	if _material_cache.has(key):
 		return _material_cache[key]
 	var material: Material
 	if key == "glass":
 		var glass := ShaderMaterial.new()
-		glass.shader = GlassShader
+		glass.shader = (load(WINDOW758_GLASS) as Shader) if _room758_active else GlassShader
 		material = glass
 	else:
 		var finish := ShaderMaterial.new()
-		finish.shader = _finish_shader
+		finish.shader = (load(WINDOW758_JOINERY) as Shader) if key == "joinery" and _room758_active else _finish_shader
 		finish.set_shader_parameter("metal_mix", .28 if key == "joinery" else (0.0 if key == "wall" else .15))
 		if key == "wall":
 			finish.set_shader_parameter("wall_mix", 1.0)

@@ -25,6 +25,80 @@ func _init():
 	super()
 	walk_radius=100.0
 
+# Shared hillside kit instance: prepared before the auction hall so owners
+# outside rows 1..4 (row 0 houses, hall office, cooperative) can append deep
+# room windows to the same four batches before finish().
+var _hillside_instance: HarbourVillage = null
+var _row_window_proposals := 0
+var _row_window_inserted := 0
+
+func _hillside_kit() -> HarbourVillage:
+	if _hillside_instance==null:
+		_hillside_instance=HarbourVillage.new()
+		_hillside_instance.prepare()
+	return _hillside_instance
+
+## World AABB of a deep-room window's interior volume (add_window_insert_758
+## scales its 1.40 x 1.20 m module to the aperture; room walls reach ~1.03 m in).
+static func _window_room_box(wall_pose:Transform3D,aperture:Vector2)->AABB:
+	var sx:=aperture.x*.537+.02
+	var box:=AABB(wall_pose*Vector3(-sx,-.02,-1.04),Vector3.ZERO)
+	for x:float in [-sx,sx]:
+		for y:float in [-.02,aperture.y+.02]:
+			for z:float in [-1.04,-.02]:
+				box=box.expand(wall_pose*Vector3(x,y,z))
+	return box
+
+func _row_window_insert(wall_pose:Transform3D,aperture:Vector2,style:int,seed_value:int,side:int,floor_no:int,bay_no:int,hillside,rooms:Array)->bool:
+	_row_window_proposals+=1
+	var box:=_window_room_box(wall_pose,aperture)
+	for other:AABB in rooms:
+		if box.intersects(other): return false
+	var h:=posmod(seed_value*31+side*17+floor_no*13+bay_no*7,10)
+	var state:=1 if h<2 else (2 if h==2 else 0)
+	if not hillside.add_window_insert_758(wall_pose,aperture,style%3,state,false): return false
+	rooms.append(box)
+	_row_window_inserted+=1
+	return true
+
+## Regular windows of the two front-row fishery buildings. A deep room that
+## would interpenetrate an accepted neighbour room (corner bays of walls that
+## meet) keeps its old window instead of showing a partition inside a room.
+func _fishery_window_plan(openings:Array,kind:int)->Dictionary:
+	var strip:Array=[]
+	var inserts:Array=[]
+	var rooms:Array=[]
+	for op:Dictionary in openings:
+		if op.mode!="window": continue
+		var tf:Transform3D=op.turn
+		var aperture:=Vector2(float(op.width),float(op.height))
+		var wall_pose:=tf*Transform3D(Basis(),Vector3(float(op.x),float(op.mid)-aperture.y*.5,float(op.deep)))
+		var box:=_window_room_box(wall_pose,aperture)
+		var clear:=true
+		for other:AABB in rooms:
+			if box.intersects(other):
+				clear=false
+				break
+		if not clear: continue
+		var gstyle:=int(op.style)
+		var style:=posmod(gstyle+int(op.side)*2+int(op.bay),3)
+		var state:=0
+		if gstyle%4==0: state=1 if posmod(gstyle+int(op.side)+int(op.floor),2)==0 else 2
+		rooms.append(box)
+		strip.append(op)
+		inserts.append({'pose':wall_pose,'aperture':aperture,'style':style,'state':state,'far':false,'kind':kind,'side':int(op.side),'floor':int(op.floor),'bay':int(op.bay)})
+	return {'strip':strip,'inserts':inserts}
+
+func _add_window_inserts(hillside,inserts:Array)->void:
+	if inserts.is_empty(): return
+	var count:=0
+	for ins:Dictionary in inserts:
+		if hillside.add_window_insert_758(ins.pose,ins.aperture,int(ins.style),int(ins.state),bool(ins.far)):
+			count+=1
+		else:
+			push_warning("EstuaryBreakwater: deep window insert failed for kind %d side %d floor %d bay %d" % [int(ins.kind),int(ins.side),int(ins.floor),int(ins.bay)])
+	print("DEEP_WINDOWS kind ",int(inserts[0].kind)," inserted ",count," of ",inserts.size())
+
 ## The shoreline's z: a curving sand beach in the west, straight quay walls
 ## in front of the village.
 func zs(x:float)->float:
@@ -916,7 +990,18 @@ func _hall()->void:
 	var office_storey:=office_rng.randf_range(2.75,3.05)
 	var office_xf:=Transform3D(Basis(Vector3.UP,PI),Vector3(17.4,y+3.5,z))
 	var hall_xf:=Transform3D(Basis(Vector3.UP,PI),Vector3(17.4,y,z))
-	var imported:=FisheryModel.place(self,'AuctionHall',hall_xf,Vector2(18.4,7.2),1,office_storey)
+	var hillside: HarbourVillage = _hillside_kit()
+	var model_ready:=FisheryModel.can_place('AuctionHall',Vector2(18.4,7.2),1,office_storey)
+	var office_openings:Array=FisheryModel.openings(office_xf,Vector2(18.4,7.2),1,office_storey,0) if model_ready else []
+	var office_strip:Array=[]
+	var office_inserts:Array=[]
+	if model_ready and hillside.window758_ready():
+		var plan:Dictionary=_fishery_window_plan(office_openings,0)
+		office_strip=plan.strip
+		office_inserts=plan.inserts
+	var imported:=FisheryModel.place(self,'AuctionHall',hall_xf,Vector2(18.4,7.2),1,office_storey,office_strip)
+	if imported:
+		_add_window_inserts(hillside,office_inserts)
 	for x in [9.0,13.2,17.4,21.6,25.8]:
 		for dz in [-2.9,2.9]:
 			if not imported:
@@ -924,7 +1009,7 @@ func _hall()->void:
 				draw_mesh(self,post,Vector3(x,y,z+dz),Harbour.sea_concrete(Color('76736c'),.5))
 			solid(Vector3(x,y+1.7,z+dz),Vector3(.5,3.4,.5))
 	var shell_tools:=Fishery.tools()
-	var office_openings:Array=FisheryModel.openings(office_xf,Vector2(18.4,7.2),1,office_storey,0) if imported else Fishery.shell(shell_tools,office_xf,Vector2(18.4,7.2),1,office_storey,0)
+	if not imported: office_openings=Fishery.shell(shell_tools,office_xf,Vector2(18.4,7.2),1,office_storey,0)
 	var office_sign:=Vector3(0,office_storey-.425,3.735)
 	var office_sign_size:=Vector2(9.2,.82)
 	if not imported: Fishery.sign_board(shell_tools,office_xf,office_sign,office_sign_size)
@@ -1083,8 +1168,8 @@ func _village_scan()->void:
 	var sets:=[]
 	for i in 5: sets.append(_house_tools())
 	# Only the uphill houses use this kit. A missing import retains the baseline.
-	var hillside:=HarbourVillage.new()
-	var village_ok:=hillside.prepare()
+	var hillside: HarbourVillage = _hillside_kit()
+	var village_ok: bool = hillside.prepare()
 	var n:=0
 	var cooperative_done:=false
 	_lots.clear()
@@ -1126,8 +1211,19 @@ func _village_scan()->void:
 				var cooperative_tools:=Fishery.tools()
 				var local_rng:=RandomNumberGenerator.new();local_rng.seed=200+n
 				var storey:=local_rng.randf_range(2.75,3.05)
-				var imported:=FisheryModel.place(self,'Cooperative',house_xf,Vector2(w,d),storeys,storey)
-				var openings:Array=FisheryModel.openings(house_xf,Vector2(w,d),storeys,storey,1) if imported else Fishery.shell(cooperative_tools,house_xf,Vector2(w,d),storeys,storey,1)
+				var model_ready:=FisheryModel.can_place('Cooperative',Vector2(w,d),storeys,storey)
+				var openings:Array=FisheryModel.openings(house_xf,Vector2(w,d),storeys,storey,1) if model_ready else []
+				var coop_strip:Array=[]
+				var coop_inserts:Array=[]
+				if model_ready and village_ok and hillside.window758_ready():
+					var plan:Dictionary=_fishery_window_plan(openings,1)
+					coop_strip=plan.strip
+					coop_inserts=plan.inserts
+				var imported:=FisheryModel.place(self,'Cooperative',house_xf,Vector2(w,d),storeys,storey,coop_strip)
+				if imported:
+					_add_window_inserts(hillside,coop_inserts)
+				else:
+					openings=Fishery.shell(cooperative_tools,house_xf,Vector2(w,d),storeys,storey,1)
 				# Keep the entire mounted sign in front of the upper-storey slab fascia
 				# (outer face at d/2+.13). Existing bracket still enters the wall.
 				var board:=Vector3(0,storey-.425,d*.5+.12)
@@ -1155,7 +1251,10 @@ func _village_scan()->void:
 				if village_ok and row>0:
 					custom_house=hillside.add_house(house_xf,Vector2(w,d),row,n,gable,storeys)
 				if not custom_house:
-					Harbour.house(sets[n%5],house_xf,Vector2(w,d),storeys,gable,200+n)
+					var row_hook:=Callable()
+					if village_ok and row==0 and hillside.window758_ready():
+						row_hook=Callable(self,"_row_window_insert").bind(hillside,[])
+					Harbour.house(sets[n%5],house_xf,Vector2(w,d),storeys,gable,200+n,row_hook)
 				if row==0 and n%2==0:
 					_village_board(sets[n%5],house_xf,Vector2(w,d),n,turn)
 			if custom_house:
@@ -1166,6 +1265,8 @@ func _village_scan()->void:
 				solid(at+Vector3(0,storeys*1.5,0),Vector3(w,storeys*3.0+1.0,d))
 			x+=w+rng.randf_range(1.2,3.4)
 			n+=1
+	if _row_window_proposals>0:
+		print("DEEP_WINDOWS kind 2 inserted ",_row_window_inserted," of ",_row_window_proposals)
 	if village_ok: print("HARBOUR_VILLAGE ",hillside.finish(self))
 	var yard_arrays:Array=masonry.commit_to_arrays()
 	if not yard_arrays.is_empty() and yard_arrays[Mesh.ARRAY_VERTEX]!=null and not yard_arrays[Mesh.ARRAY_VERTEX].is_empty():

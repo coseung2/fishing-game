@@ -1,0 +1,472 @@
+{
+  "corner_balcony_far.glb": {
+    "bounds_m": [
+      [
+        -4.650000095367432,
+        0.0,
+        -3.549999952316284
+      ],
+      [
+        4.650000095367432,
+        6.360000133514404,
+        3.549999952316284
+      ]
+    ],
+    "bytes": 160732,
+    "exact_nonwindow_triangles": {
+      "joinery": 216,
+      "roof": 110,
+      "wall": 210
+    },
+    "old_sha256": "d4772c92880f302d30b0bdcaf1aeece6ab65c77de590e90b078a7ebe11955271",
+    "old_triangles": 1170,
+    "roles_triangles": {
+      "back": 20,
+      "emitter": 200,
+      "metric": 370,
+      "plain": 576,
+      "receiver": 268
+    },
+    "rooms": 10,
+    "sha256": "3217c16ac709a3d50bd04b4e3746e0040b34cc8a658a0794c37d2dd3aaf444ec",
+    "triangles": 1434
+  },
+  "corner_balcony_near.glb": {
+    "bounds_m": [
+      [
+        -4.650000095367432,
+        0.0,
+        -3.549999952316284
+      ],
+      [
+        4.650000095367432,
+        6.4079999923706055,
+        3.549999952316284
+      ]
+    ],
+    "bytes": 680764,
+    "exact_nonwindow_triangles": {
+      "joinery": 824,
+      "roof": 802,
+      "wall": 290
+    },
+    "old_sha256": "e97e6e15e720349cd37342fc0732a97ea72c30b976ad9424fcfbb1d2df57080d",
+    "old_triangles": 3004,
+    "roles_triangles": {
+      "back": 20,
+      "emitter": 554,
+      "metric": 788,
+      "plain": 2016,
+      "receiver": 3100
+    },
+    "rooms": 10,
+    "sha256": "d642b32cdb924d631ee08aafe6d229e94beff7782d14714bf51aad7e20f4794a",
+    "triangles": 6478
+  },
+  "linen_tasklamp_far.glb": {
+    "bounds_m": [
+      [
+        -0.699999988079071,
+        0.0,
+        -1.024999976158142
+      ],
+      [
+        0.699999988079071,
+        1.2000000476837158,
+        -0.0
+      ]
+    ],
+    "bytes": 13660,
+    "roles_triangles": {
+      "back": 2,
+      "emitter": 20,
+      "metric": 36,
+      "plain": 8,
+      "receiver": 26
+    },
+    "rooms": 1,
+    "sha256": "c1d9c06771b789223fba9e6b8351dfa2fdff53812782c93ccb1875971417cc72",
+    "triangles": 92
+  },
+  "linen_tasklamp_near.glb": {
+    "bounds_m": [
+      [
+        -0.7519999742507935,
+        -0.04500000178813934,
+        -1.024999976158142
+      ],
+      [
+        0.7519999742507935,
+        1.2000000476837158,
+        0.10199999809265137
+      ]
+    ],
+    "bytes": 50492,
+    "roles_triangles": {
+      "back": 2,
+      "emitter": 44,
+      "metric": 80,
+      "plain": 18,
+      "receiver": 296
+    },
+    "rooms": 1,
+    "sha256": "69e71404ef31e0bcdf3f82775f1daca7d2f3cfc6330b99c6000ab58c060754df",
+    "triangles": 440
+  },
+  "pantry_sconce_far.glb": {
+    "bounds_m": [
+      [
+        -0.699999988079071,
+        0.0,
+        -1.024999976158142
+      ],
+      [
+        0.699999988079071,
+        1.2000000476837158,
+        -0.0
+      ]
+    ],
+    "bytes": 14540,
+    "roles_triangles": {
+      "back": 2,
+      "emitter": 20,
+      "metric": 36,
+      "plain": 8,
+      "receiver": 34
+    },
+    "rooms": 1,
+    "sha256": "2a7b1c720d3b7e4f3214638216d27cf80306ea42c9fef389b4c286a297bbc480",
+    "triangles": 100
+  },
+  "pantry_sconce_near.glb": {
+    "bounds_m": [
+      [
+        -0.7519999742507935,
+        -0.04500000178813934,
+        -1.024999976158142
+      ],
+      [
+        0.7519999742507935,
+        1.2000000476837158,
+        0.10199999809265137
+      ]
+    ],
+    "bytes": 58044,
+    "roles_triangles": {
+      "back": 2,
+      "emitter": 68,
+      "metric": 68,
+      "plain": 18,
+      "receiver": 364
+    },
+    "rooms": 1,
+    "sha256": "a66d9e6cf97fc3c22870b2e5b538d004ca554ac26677cc0bbb23a56c3f813c41",
+    "triangles": 520
+  },
+  "reed_pendant_far.glb": {
+    "bounds_m": [
+      [
+        -0.699999988079071,
+        0.0,
+        -1.024999976158142
+      ],
+      [
+        0.699999988079071,
+        1.2000000476837158,
+        -0.0
+      ]
+    ],
+    "bytes": 12772,
+    "roles_triangles": {
+      "back": 2,
+      "emitter": 20,
+      "metric": 36,
+      "plain": 8,
+      "receiver": 18
+    },
+    "rooms": 1,
+    "sha256": "5c53d4350636bd48aa477bacf3b4656e458f231d3dce09ff5f83c0affa94336d",
+    "triangles": 84
+  },
+  "reed_pendant_near.glb": {
+    "bounds_m": [
+      [
+        -0.7519999742507935,
+        -0.04500000178813934,
+        -1.024999976158142
+      ],
+      [
+        0.7519999742507935,
+        1.2000000476837158,
+        0.10199999809265137
+      ]
+    ],
+    "bytes": 44676,
+    "roles_triangles": {
+      "back": 2,
+      "emitter": 50,
+      "metric": 68,
+      "plain": 18,
+      "receiver": 252
+    },
+    "rooms": 1,
+    "sha256": "a5d454708d9e85a7add4482c3f6a58abeee89241a569d05858fa7376478c4759",
+    "triangles": 390
+  },
+  "stair_slab_far.glb": {
+    "bounds_m": [
+      [
+        -4.400000095367432,
+        0.0,
+        -3.4000000953674316
+      ],
+      [
+        4.400000095367432,
+        6.505000114440918,
+        3.4000000953674316
+      ]
+    ],
+    "bytes": 153252,
+    "exact_nonwindow_triangles": {
+      "joinery": 394,
+      "roof": 150,
+      "wall": 204
+    },
+    "old_sha256": "8992ab94df9d5f82480e6808fada42c87797e0aa388700aa5d10ff81512dcacd",
+    "old_triangles": 1200,
+    "roles_triangles": {
+      "back": 14,
+      "emitter": 140,
+      "metric": 262,
+      "plain": 780,
+      "receiver": 174
+    },
+    "rooms": 7,
+    "sha256": "a2c373d3eb3de22aa85e677e809ac2a82e2318738266f060032457f11042e590",
+    "triangles": 1370
+  },
+  "stair_slab_near.glb": {
+    "bounds_m": [
+      [
+        -4.400000095367432,
+        0.0,
+        -3.4000000953674316
+      ],
+      [
+        4.400000095367432,
+        6.505000114440918,
+        3.4000000953674316
+      ]
+    ],
+    "bytes": 492100,
+    "exact_nonwindow_triangles": {
+      "joinery": 1030,
+      "roof": 332,
+      "wall": 268
+    },
+    "old_sha256": "4c6cd7d1f098b5da3f83ccb9f5feddc5cae2e8fb7b8b01bc3905a8f0ff92a682",
+    "old_triangles": 2410,
+    "roles_triangles": {
+      "back": 14,
+      "emitter": 344,
+      "metric": 560,
+      "plain": 1710,
+      "receiver": 2052
+    },
+    "rooms": 7,
+    "sha256": "723cfb0a000ce13e967315ea4fb445089e00ad4966696901b5f8dcf066690c7c",
+    "triangles": 4680
+  },
+  "tank_roof_far.glb": {
+    "bounds_m": [
+      [
+        -4.900000095367432,
+        0.0,
+        -3.700000047683716
+      ],
+      [
+        4.900000095367432,
+        8.479999542236328,
+        3.700000047683716
+      ]
+    ],
+    "bytes": 221160,
+    "exact_nonwindow_triangles": {
+      "joinery": 208,
+      "roof": 324,
+      "wall": 286
+    },
+    "old_sha256": "89ebfc7d230d0f184933543779f4e042b85859a02513138246929f3ad4f107a1",
+    "old_triangles": 1644,
+    "roles_triangles": {
+      "back": 28,
+      "emitter": 280,
+      "metric": 474,
+      "plain": 874,
+      "receiver": 332
+    },
+    "rooms": 14,
+    "sha256": "f13161fc32ea19209d749f74c06eae1136a063f12808641d3f49d11c3ad11430",
+    "triangles": 1988
+  },
+  "tank_roof_near.glb": {
+    "bounds_m": [
+      [
+        -4.900000095367432,
+        0.0,
+        -3.700000047683716
+      ],
+      [
+        4.900000095367432,
+        8.51099967956543,
+        3.700000047683716
+      ]
+    ],
+    "bytes": 954880,
+    "exact_nonwindow_triangles": {
+      "joinery": 842,
+      "roof": 1952,
+      "wall": 366
+    },
+    "old_sha256": "42ee01bd2156dad512031eb47b9fd22c81bb4d6cd3f2ba9ea3013616b041d63e",
+    "old_triangles": 4516,
+    "roles_triangles": {
+      "back": 28,
+      "emitter": 700,
+      "metric": 976,
+      "plain": 3300,
+      "receiver": 4016
+    },
+    "rooms": 14,
+    "sha256": "1fa68bca413284cee67157451646a2b4edd03de4c84b25ac99ea8031f8139781",
+    "triangles": 9020
+  },
+  "tile_courtyard_far.glb": {
+    "bounds_m": [
+      [
+        -4.199999809265137,
+        0.0,
+        -3.299999952316284
+      ],
+      [
+        4.199999809265137,
+        4.355000019073486,
+        3.299999952316284
+      ]
+    ],
+    "bytes": 129380,
+    "exact_nonwindow_triangles": {
+      "joinery": 304,
+      "roof": 248,
+      "wall": 120
+    },
+    "old_sha256": "df9d301db292da79b8670c84927fe89683688253a95fa978bc162bd4338f9b90",
+    "old_triangles": 1030,
+    "roles_triangles": {
+      "back": 12,
+      "emitter": 120,
+      "metric": 206,
+      "plain": 696,
+      "receiver": 132
+    },
+    "rooms": 6,
+    "sha256": "fe250d5ed4cf50fb91b5bc2dd7ddafb34f94efa0fce306f44a140827b43488f6",
+    "triangles": 1166
+  },
+  "tile_courtyard_near.glb": {
+    "bounds_m": [
+      [
+        -4.199999809265137,
+        0.0,
+        -3.299999952316284
+      ],
+      [
+        4.199999809265137,
+        4.510000228881836,
+        3.299999952316284
+      ]
+    ],
+    "bytes": 1544384,
+    "exact_nonwindow_triangles": {
+      "joinery": 1278,
+      "roof": 10412,
+      "wall": 120
+    },
+    "old_sha256": "86e0fcbbce74b567656c93785802fea920c1e95d347167d5cec0df3aaa56caf9",
+    "old_triangles": 12402,
+    "roles_triangles": {
+      "back": 12,
+      "emitter": 282,
+      "metric": 408,
+      "plain": 11894,
+      "receiver": 1644
+    },
+    "rooms": 6,
+    "sha256": "326c46eda6c8785bf442180835d8e1603500b5a8df7a4df170ba50179ef264dc",
+    "triangles": 14240
+  },
+  "tin_lean_to_far.glb": {
+    "bounds_m": [
+      [
+        -3.5,
+        0.0,
+        -3.0999999046325684
+      ],
+      [
+        3.5,
+        4.275000095367432,
+        3.0999999046325684
+      ]
+    ],
+    "bytes": 87580,
+    "exact_nonwindow_triangles": {
+      "joinery": 88,
+      "roof": 230,
+      "wall": 92
+    },
+    "old_sha256": "f485dfd489a1d2effc2a8d62cefeea40c13bd84e9f27b137bec64eb964f8a718",
+    "old_triangles": 644,
+    "roles_triangles": {
+      "back": 8,
+      "emitter": 80,
+      "metric": 134,
+      "plain": 426,
+      "receiver": 112
+    },
+    "rooms": 4,
+    "sha256": "8c89b6e4a8610023cc1afbda77822dcd2c3bea335149209d0e8364c6d6764de2",
+    "triangles": 760
+  },
+  "tin_lean_to_near.glb": {
+    "bounds_m": [
+      [
+        -3.5,
+        0.0,
+        -3.0999999046325684
+      ],
+      [
+        3.5,
+        4.275000095367432,
+        3.0999999046325684
+      ]
+    ],
+    "bytes": 513404,
+    "exact_nonwindow_triangles": {
+      "joinery": 352,
+      "roof": 2472,
+      "wall": 92
+    },
+    "old_sha256": "471710947d57b6d5a3234b216d34028c619a7dca166cf2f55a012b814c286ce7",
+    "old_triangles": 3292,
+    "roles_triangles": {
+      "back": 8,
+      "emitter": 230,
+      "metric": 260,
+      "plain": 2972,
+      "receiver": 1276
+    },
+    "rooms": 4,
+    "sha256": "bae2b758e07c3a55b851f1606a547f83d35067c89c51c628d7856e823fd14ba5",
+    "triangles": 4746
+  }
+}

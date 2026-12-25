@@ -35,3 +35,4 @@ fishing_3d/assets/photoreal/harbour_village_masonry/*.glb filter=lfs diff=lfs me
 fishing_3d/assets/photoreal/harbour_fishery/*.glb filter=lfs diff=lfs merge=lfs -text
 fishing_3d/assets/photoreal/harbour_parapet/*.glb filter=lfs diff=lfs merge=lfs -text
 fishing_3d/assets/photoreal/harbour_village_windows/*.glb filter=lfs diff=lfs merge=lfs -text
+fishing_3d/assets/photoreal/harbour_window_inserts_758/*.glb filter=lfs diff=lfs merge=lfs -text
