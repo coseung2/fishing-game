@@ -197,7 +197,7 @@ static func skin(height:Callable,keep:Callable,from:Vector2,to:Vector2,step:=.25
 			var ok:=true
 			for q in c: ok=ok and float(keep.call(q.x,q.y))>=.5
 			if not ok: continue
-			for k in [0,2,1,0,3,2]:
+			for k in [0,1,2,0,2,3]:
 				var q:Vector2=c[k]
 				st.set_uv(q)
 				st.add_vertex(Vector3(q.x,float(height.call(q.x,q.y))+lift,q.y))

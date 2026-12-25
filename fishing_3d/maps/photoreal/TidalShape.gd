@@ -90,11 +90,11 @@ static func bed(x: float, z: float) -> float:
 	var band := smoothstep(.03, .22, dj) * (1.0 - smoothstep(.35, 1.5, dj))
 	y += (.032 + .055 * n(x * 3.7 + 9.0, z * 3.7 + 31.0)) * smoothstep(.48, .72, n(x * 1.7 + 13.0, z * 1.7 + 57.0) * .62 + n(x * 4.3 + 3.0, z * 4.3 + 4.0) * .38) * band
 	y -= .030 * smoothstep(.52, .76, n(x * .71 + 57.0, z * .71 + 23.0) * .60 + n(x * 2.2 + 7.0, z * 2.2) * .40) * band
-	# Slumped clods along the waterline, scattered over the wet band.
+	# Slumped clods 5 to 40 cm across, in clusters along the waterline.
 	var shore_band := smoothstep(-.15, .03, d) * (1.0 - smoothstep(.45, 1.65, d))
-	var clod := smoothstep(.46, .66, n(x * .95 + 13.0, z * .95 + 7.0) * .62 + n(x * 2.4 + 5.0, z * 2.4 + 11.0) * .38)
-	y += ((n(x * 1.35 + 17.0, z * 1.35 + 29.0) - .5) * .12 + (n(x * 3.6 + 11.0, z * 3.6 + 7.0) - .5) * .06) * clod * shore_band
-	y -= .018 * smoothstep(.55, .78, n(x * 1.6 + 3.0, z * 1.6 + 19.0)) * shore_band
+	var cluster := smoothstep(.38, .62, n(x * .47 + 31.0, z * .47 + 17.0) * .65 + n(x * 1.3 + 7.0, z * 1.3 + 11.0) * .35)
+	var clod := smoothstep(.44, .68, n(x * 1.15 + 13.0, z * 1.15 + 7.0) * .55 + n(x * 3.6 + 5.0, z * 3.6 + 11.0) * .45)
+	y += ((n(x * 2.8 + 17.0, z * 2.8 + 29.0) - .5) * .14 + (n(x * 6.4 + 11.0, z * 6.4 + 7.0) - .5) * .06) * clod * cluster * shore_band
 	# Shallow pans that the ebb leaves full.
 	y -= .016 * smoothstep(.66, .84, n(x * .15 + 110.0, z * .19 + 23.0) * .75 + n(x * .62 + 5.0, z * .62 + 90.0) * .25) * smoothstep(3.0, 6.0, d) * (1.0 - smoothstep(19.0, 21.0, z))
 	var lift := lerpf(.045, .085, n(x * .17 + 5.0, z * .17 + 71.0))
@@ -496,6 +496,45 @@ const RILL_AT := Vector2(-52.0, -46.0)
 const RILL_SPAN := Vector2(104.0, 78.0)
 const RILL_CELL := .05
 const FLOW_CELL := .25
+static var flat_n: Image
+
+
+static func lay_flat_n(made: Array) -> void:
+	if made.size() < 3: return
+	flat_n = Image.create_from_data(int(made[1]), int(made[2]), false, Image.FORMAT_RGB8, made[0])
+
+
+static func _base_h(x: float, z: float) -> float:
+	var b := bed(x, z)
+	var fl := lerpf(-.112, .092, smoothstep(.35, .9, shore(x, z)))
+	return maxf(b, fl) if b - fl <= 1e-4 else b
+
+
+## Smooth base-height gradient for the broad shading normal (no runnel cut):
+## R x slope / 4 + .5, G z slope / 4 + .5. Baked once, read with one tap.
+static func flat_n_made() -> Array:
+	const FW := 416
+	const FH := 312
+	const CELL := .25
+	var buf := PackedByteArray()
+	buf.resize(FW * FH * 3)
+	buf.fill(128)
+	for j in FH:
+		for i in FW:
+			var idx := j * FW + i
+			if i < 2 or j < 2 or i >= FW - 2 or j >= FH - 2:
+				buf[idx * 3] = 128; buf[idx * 3 + 1] = 128; buf[idx * 3 + 2] = 255
+				continue
+			var x := RILL_AT.x + (i + .5) * CELL
+			var z := RILL_AT.y + (j + .5) * CELL
+			var gx := (_base_h(x + .25, z) - _base_h(x - .25, z)) / .5
+			var gz := (_base_h(x, z + .25) - _base_h(x, z - .25)) / .5
+			buf[idx * 3] = int(clampf(gx / 4.0 + .5, 0.0, 1.0) * 255.0)
+			buf[idx * 3 + 1] = int(clampf(gz / 4.0 + .5, 0.0, 1.0) * 255.0)
+			buf[idx * 3 + 2] = 255
+	return [buf, FW, FH]
+
+
 static var rills: Image
 static var rill_stats := {}
 
@@ -544,8 +583,8 @@ static func _billow(x: float, z: float) -> float:
 
 static func _rill_thr(x: float, z: float) -> float:
 	var d := shore(x, z)
-	var t := lerpf(12.0, 26.0, smoothstep(20.0, 50.0, d))
-	if marsh(x, z) > .3: t *= 1.8
+	var t := lerpf(10.0, 22.0, smoothstep(20.0, 50.0, d))
+	if marsh(x, z) > .3: t *= 1.5
 	return t
 
 
@@ -715,7 +754,7 @@ static func rills_made() -> Array:
 						ln += 1
 						if out[q] == 1: break
 						q = recv[q]
-					if ln >= 3: sources += 1
+					if ln >= 2: sources += 1
 			if sources < 3: continue
 			comps.append([maxa, idx, cells])
 		comps.sort_custom(func(a, b): return a[0] > b[0])
@@ -781,13 +820,13 @@ static func rills_made() -> Array:
 		for i in pts.size():
 			var q: Vector2 = pts[i]
 			var A: float = vals[i]
-			var down := smoothstep(12.0, 260.0, A)
-			var aw := clampf(.25 + .65 * down, .25, .9)
-			var ad := clampf(.045 + .085 * down, .04, .13)
+			var down := smoothstep(8.0, 140.0, A)
+			var aw := clampf(.15 + 1.25 * down, .15, 1.4)
+			var ad := clampf(.06 + .085 * pow(down, .55), .055, .15)
 			var t0 := _rill_thr(q.x, q.y)
-			ad *= smoothstep(t0 * .6, t0 * 1.6, A)
+			ad *= smoothstep(t0 * .7, t0 * 1.7, A)
 			var along := s + float(i) * .01
-			aw *= .84 + .32 * n(along * .7 + seed, 7.1)
+			aw *= .86 + .28 * n(along * .7 + seed, 7.1)
 			ad *= .84 + .32 * n(along * 1.1 + seed, 3.7)
 			var turn := 0.0
 			if i > 0 and i < pts.size() - 1:
@@ -795,7 +834,7 @@ static func rills_made() -> Array:
 				var d1: Vector2 = (pts[i + 1] as Vector2) - (pts[i] as Vector2)
 				if d0.length() > 1e-4 and d1.length() > 1e-4:
 					turn = clampf(d0.normalized().cross(d1.normalized()) * 2.4, -.45, .45)
-			wp.append(q); ww.append(clampf(aw, .25, .9)); wd.append(maxf(ad, 0.0)); wt.append(turn)
+			wp.append(q); ww.append(clampf(aw, .15, 1.4)); wd.append(maxf(ad, 0.0)); wt.append(turn)
 		for i in pts.size() - 1:
 			var a0: Vector2 = wp[i]
 			var b0: Vector2 = wp[i + 1]

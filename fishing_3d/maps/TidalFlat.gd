@@ -119,6 +119,7 @@ func terrain():
 	if scanned:
 		Shape.lay(keep('runnels',func()->Array: return Shape.work_out(true)))
 		Shape.lay_rills(keep('rills',func()->Array: return Shape.rills_made()))
+		Shape.lay_flat_n(keep('flat_n',func()->Array: return Shape.flat_n_made()))
 	noise.seed=5210
 	noise.frequency=.05
 	var land:MeshInstance3D=ground(400 if scanned else 200,.6 if scanned else 1.2,preload('res://assets/materials/brown_mud_leaves_01_diff.webp'),preload('res://assets/materials/brown_mud_leaves_01_nor.webp'),.22,.45,
@@ -219,7 +220,9 @@ func _tell()->void:
 	var light:Vector3=day_light+moon_light
 	_mud.set_shader_parameter('sun_to',to)
 	_mud.set_shader_parameter('sun_glint',(day_light+moon_light*.5)*2.6)
-	_mud.set_shader_parameter('sky_fill',(Vector3(.34,.36,.46).lerp(Vector3(.40,.46,.56),_hour.noon)*(1.0-.93*_hour.dark)+Vector3(.10,.13,.20)*_hour.dark)*now.sky)
+	_mud.set_shader_parameter('sky_fill',(Vector3(.34,.36,.46).lerp(Vector3(.40,.46,.56),_hour.noon)*(1.0-.93*_hour.dark)+Vector3(.15,.19,.28)*_hour.dark)*now.sky)
+	_mud.set_shader_parameter('sky_horizon',(Vector3(1.0,.62,.34).lerp(Vector3(.76,.84,.92),_hour.noon)*(1.0-_hour.dark)+Vector3(.12,.16,.24)*_hour.dark)*now.sky)
+	_mud.set_shader_parameter('sky_zenith',(Vector3(.26,.34,.58).lerp(Vector3(.34,.50,.80),_hour.noon)*(1.0-_hour.dark)+Vector3(.05,.07,.12)*_hour.dark)*now.sky)
 	# Silt throws back the light it gets: at night that is little, and blue.
 	var lit:Dictionary=look.air
 	for k in ['deep','shallow']:

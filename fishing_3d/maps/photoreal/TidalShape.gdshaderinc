@@ -49,13 +49,19 @@ float tidal_cut(vec2 p, float soft) {
 	vec2 f = tc - b;
 	vec4 wx = vec4((1.0 - f.x) * (1.0 - f.x) * (1.0 - f.x), 3.0 * f.x * f.x * f.x - 6.0 * f.x * f.x + 4.0, -3.0 * f.x * f.x * f.x + 3.0 * f.x * f.x + 3.0 * f.x + 1.0, f.x * f.x * f.x) / 6.0;
 	vec4 wy = vec4((1.0 - f.y) * (1.0 - f.y) * (1.0 - f.y), 3.0 * f.y * f.y * f.y - 6.0 * f.y * f.y + 4.0, -3.0 * f.y * f.y * f.y + 3.0 * f.y * f.y + 3.0 * f.y + 1.0, f.y * f.y * f.y) / 6.0;
-	float cut0 = 0.0;
-	for (int j = 0; j < 4; j++) {
-		for (int i = 0; i < 4; i++) {
-			vec2 u = (b + vec2(float(i) - 1.0, float(j) - 1.0) + 0.5) / RUNS_CELLS;
-			cut0 += wx[i] * wy[j] * textureLod(runs, clamp(u, vec2(0.001), vec2(0.999)), 0.0).r;
-		}
-	}
+	// The 4x4 B-spline as 4 bilinear taps (two weighted pairs per axis).
+	float sx0 = wx.x + wx.y, sx1 = wx.z + wx.w;
+	float sy0 = wy.x + wy.y, sy1 = wy.z + wy.w;
+	float qx0 = b.x - 1.0 + wx.y / max(sx0, 1e-5);
+	float qx1 = b.x + 1.0 + wx.w / max(sx1, 1e-5);
+	float qy0 = b.y - 1.0 + wy.y / max(sy0, 1e-5);
+	float qy1 = b.y + 1.0 + wy.w / max(sy1, 1e-5);
+	vec2 c00 = clamp((vec2(qx0, qy0) + 0.5) / RUNS_CELLS, vec2(0.001), vec2(0.999));
+	vec2 c01 = clamp((vec2(qx0, qy1) + 0.5) / RUNS_CELLS, vec2(0.001), vec2(0.999));
+	vec2 c10 = clamp((vec2(qx1, qy0) + 0.5) / RUNS_CELLS, vec2(0.001), vec2(0.999));
+	vec2 c11 = clamp((vec2(qx1, qy1) + 0.5) / RUNS_CELLS, vec2(0.001), vec2(0.999));
+	float cut0 = sx0 * sy0 * textureLod(runs, c00, 0.0).r + sx0 * sy1 * textureLod(runs, c01, 0.0).r
+		+ sx1 * sy0 * textureLod(runs, c10, 0.0).r + sx1 * sy1 * textureLod(runs, c11, 0.0).r;
 	return tidal_lip(cut0, p, soft) * smoothstep(0.25, 1.8, tidal_shore(p));
 }
 
@@ -102,11 +108,11 @@ float tidal_height_k(vec2 p, float soft, float ck) {
 	float band = smoothstep(0.03, 0.22, dj) * (1.0 - smoothstep(0.35, 1.5, dj));
 	y += (0.032 + 0.055 * n(p * 3.7 + vec2(9.0, 31.0))) * smoothstep(0.48, 0.72, n(p * 1.7 + vec2(13.0, 57.0)) * 0.62 + n(p * 4.3 + vec2(3.0, 4.0)) * 0.38) * band;
 	y -= 0.030 * smoothstep(0.52, 0.76, n(p * 0.71 + vec2(57.0, 23.0)) * 0.60 + n(p * 2.2 + vec2(7.0, 0.0)) * 0.40) * band;
-	// Slumped clods along the waterline, scattered over the wet band.
+	// Slumped clods 5 to 40 cm across, in clusters along the waterline.
 	float shore_band = smoothstep(-0.15, 0.03, d) * (1.0 - smoothstep(0.45, 1.65, d));
-	float clod = smoothstep(0.46, 0.66, n(p * 0.95 + vec2(13.0, 7.0)) * 0.62 + n(p * 2.4 + vec2(5.0, 11.0)) * 0.38);
-	y += ((n(p * 1.35 + vec2(17.0, 29.0)) - 0.5) * 0.12 + (n(p * 3.6 + vec2(11.0, 7.0)) - 0.5) * 0.06) * clod * shore_band;
-	y -= 0.018 * smoothstep(0.55, 0.78, n(p * 1.6 + vec2(3.0, 19.0))) * shore_band;
+	float cluster = smoothstep(0.38, 0.62, n(p * 0.47 + vec2(31.0, 17.0)) * 0.65 + n(p * 1.3 + vec2(7.0, 11.0)) * 0.35);
+	float clod = smoothstep(0.44, 0.68, n(p * 1.15 + vec2(13.0, 7.0)) * 0.55 + n(p * 3.6 + vec2(5.0, 11.0)) * 0.45);
+	y += ((n(p * 2.8 + vec2(17.0, 29.0)) - 0.5) * 0.14 + (n(p *6.4 + vec2(11.0, 7.0)) - 0.5) * 0.06) * clod * cluster * shore_band;
 	y -= 0.016 * smoothstep(0.66, 0.84, n(p * vec2(0.15, 0.19) + vec2(110.0, 23.0)) * 0.75 + n(p * 0.62 + vec2(5.0, 90.0)) * 0.25) * smoothstep(3.0, 6.0, d) * (1.0 - smoothstep(19.0, 21.0, p.y));
 	float lift = mix(0.045, 0.085, n(p * 0.17 + vec2(5.0, 71.0)));
 	// Nothing outside a cut runnel lies below the tide: the flat's lowest mud

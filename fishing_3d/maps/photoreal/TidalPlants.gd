@@ -107,20 +107,23 @@ static func _seepweed(w) -> void:
 				if m <= 0.0 or not _root(x, z): continue
 				# Patches a few metres wide, thickening to shoulder to shoulder
 				# inside and breaking up into seedlings at the edges and strays.
-				var stand := Shape.n(x * .12 + 7.0, z * .12 + 3.0) * .44 + Shape.n(x * .37 + 21.0, z * .37 + 11.0) * .30 + Shape.n(x * 1.25 + 3.0, z * 1.25) * .26
+				var stand := Shape.n(x * .12 + 7.0, z * .12 + 3.0) * .42 + Shape.n(x * .37 + 21.0, z * .37 + 11.0) * .30 + Shape.n(x * 1.25 + 3.0, z * 1.25) * .20 + Shape.n(x * 2.3 + 11.0, z * 2.3 + 5.0) * .08
 				stand += .09 * (m - .6)
-				var core := smoothstep(.40, .49, stand)
-				var fringe := smoothstep(.33, .40, stand) * (1.0 - core)
-				if dice > core * .60 + fringe * .22 + .002: continue
+				# A ragged edge: core, a thin fringe, then scattered strays 3 to 6 m out.
+				var core := smoothstep(.43, .52, stand)
+				var fringe := smoothstep(.34, .43, stand) * (1.0 - core)
+				var strays := smoothstep(.27, .34, stand) * (1.0 - smoothstep(.34, .41, stand))
+				if dice > core * .52 + fringe * .24 + strays * .11 + .0015: continue
 				var age := Shape.n(x * .27 + 19.0, z * .27 + 3.0)
 				var size := lerpf(.55, 1.05, luck) * lerpf(.75, 1.45, age) if luck > .42 else lerpf(.14, .42, luck / .42)
-				if core < .3 and pick < .8: size *= lerpf(.28, .60, luck)
+				if core < .3 and pick < .8: size *= lerpf(.30, .65, luck)
+				if strays > fringe and pick < .85: size = lerpf(.18, .52, luck)
 				if core >= .3 and luck > .97: size = 1.75
-				# Four kinds in broad drifts: magenta most, then brown-red, then yellow-green.
-				var zone := Shape.n(x * .10 + 5.0, z * .10 + 9.0) * .72 + Shape.n(x * .43 + 2.0, z * .43 + 7.0) * .28
+				# Four kinds mixed in finer drifts: magenta, brown-red and yellow-green.
+				var zone := Shape.n(x * .17 + 5.0, z * .17 + 9.0) * .60 + Shape.n(x * .61 + 2.0, z * .61 + 7.0) * .40
 				var kind := 0
-				if zone < .413: kind = 0 if Shape.n(x * .31 + 1.0, z * .31) < .5 else 1
-				elif zone < .56: kind = 2
+				if zone < .38: kind = 0 if Shape.n(x * .51 + 1.0, z * .51) < .5 else 1
+				elif zone < .50: kind = 2
 				else: kind = 3
 				out.append_array([x, Shape.height(x, z) - .030 * minf(size, 1.0), z, turn, size, kind])
 		return out)

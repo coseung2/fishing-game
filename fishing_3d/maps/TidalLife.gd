@@ -438,7 +438,7 @@ func _feed(p: Dictionary, b: Dictionary, spec: Dictionary, dt: float) -> void:
 	if b.go > .05:
 		b.at += Vector3(-sin(b.yaw), 0, -cos(b.yaw)) * spec.pace * b.go * dt
 		b.step += dt * spec.pace / spec.stride * 1.6 * b.go
-	b.at.y = Shape.height(b.at.x, b.at.z) - .003
+	b.at.y = Shape.height(b.at.x, b.at.z) - .012
 
 
 # --- Crabs and mudskippers ------------------------------------------------------------
@@ -503,7 +503,7 @@ func _set_crabs() -> void:
 		var x := Shape.cx(z) + side * (Shape.half_width(z) + 1.2 + absf(rng.randfn(0.0, 7.0)))
 		if absf(x) < 4.4 and z > 13.0: continue
 		if Shape.n(x * .33 + 8.0, z * .33) < .46: continue
-		var home := Vector3(x, Shape.height(x, z), z)
+		var home := Vector3(x, Shape.height(x, z) - .012, z)
 		if home.y < .10: continue
 		_crabs.append({'home': home, 'at': home, 'yaw': rng.randf() * TAU, 'goal': home, 'wait': rng.randf() * 4.0, 'in': 0.0, 'step': 0.0, 'go': 0.0, 'size': rng.randf_range(.040, .064), 'hide': 0.0})
 	_crab_mm.visible_instance_count = _crabs.size()
@@ -542,10 +542,10 @@ func _keep_crabs(dt: float) -> void:
 			c.yaw = lerp_angle(c.yaw, want, minf(1.0, dt * 9.0))
 			var pace := .95 if hurry else .10
 			c.at += to / left * minf(left, pace * dt)
-			c.at.y = Shape.height(c.at.x, c.at.z)
+			c.at.y = Shape.height(c.at.x, c.at.z) - .012
 			c.step += dt * (46.0 if hurry else 13.0)
 		c.go = lerpf(c.go, 1.0 if left > .012 else .0, minf(1.0, dt * 10.0))
-		_crab_mm.set_instance_transform(i, Transform3D(Basis(Vector3.UP, c.yaw).scaled(Vector3.ONE * c.size), c.at - Vector3.UP * (.004 + c.in * c.size * 1.1)))
+		_crab_mm.set_instance_transform(i, Transform3D(Basis(Vector3.UP, c.yaw).scaled(Vector3.ONE * c.size), c.at - Vector3.UP * (.014 + c.in * c.size * 1.1)))
 		_crab_mm.set_instance_custom_data(i, Color(0, fposmod(c.step, TAU), c.go, fposmod(i * .377, 1.0)))
 
 
@@ -576,7 +576,7 @@ func _set_skippers() -> void:
 			var side := -1.0 if rng.randf() < .5 else 1.0
 			var z := rng.randf_range(-30.0, 15.0)
 			at = Vector3(Shape.cx(z) + side * (Shape.half_width(z) + rng.randf_range(.45, 3.2)), 0, z)
-			at.y = Shape.height(at.x, at.z)
+			at.y = Shape.height(at.x, at.z) - .010
 			if at.y > .0 and at.y < .34: break
 		_skippers.append({'at': at, 'yaw': rng.randf() * TAU, 'wait': rng.randf() * 6.0, 'left': 0.0, 'v': 0.0, 'hop': 0.0, 'size': rng.randf_range(.11, .165), 'gone': 0.0, 'home': at, 'drawn': false})
 
@@ -618,7 +618,7 @@ func _keep_skippers(dt: float) -> void:
 			s.hop += dt * (15.0 if s.v > 1.0 else 9.0)
 			s.at += Vector3(cos(s.yaw), 0, -sin(s.yaw)) * go
 			wag = sin(s.hop * 1.6) * .22
-			var bed := Shape.height(s.at.x, s.at.z)
+			var bed := Shape.height(s.at.x, s.at.z) - .010
 			if bed < -.02 and s.gone > 0.0:
 				_ring(Vector3(s.at.x, 0, s.at.z), .5, .7, 1.4)
 				s.left = 0.0

@@ -28,7 +28,7 @@ func run() -> void:
 		await process_frame
 		var at := asked.get_slice(':', 1).split(',')
 		var from := eye.global_position
-		var way := eye.project_ray_normal(Vector2(float(at[0]), float(at[1])) * Vector2(root.size) / Vector2(1920, 1080))
+		var way := eye.project_ray_normal(Vector2(float(at[0]), float(at[1])) * root.get_visible_rect().size / Vector2(1920, 1080))
 		var found := []
 		for n: Node in map.find_children('*', 'GeometryInstance3D', true, false):
 			if not n.is_visible_in_tree(): continue
