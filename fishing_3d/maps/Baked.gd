@@ -15,6 +15,9 @@ const KEYS := DIR + 'keys.json'
 const SHARED := ['res://maps/MapBase.gd', 'res://maps/photoreal/GroundPatch.gd', 'res://maps/photoreal/ScanDress.gd', 'res://maps/photoreal/ScanHills.gd',
 	'res://maps/photoreal/ScanTrees.gd']
 
+## And what one place alone is worked out from, beside its own script and look.
+const ALSO := {'tidal_flat': ['res://maps/photoreal/TidalShape.gd']}
+
 ## Set by the tool: parts are kept for writing instead of read.
 static var recording := false
 
@@ -30,7 +33,7 @@ static func path_of(id: String) -> String:
 ## do not count: they differ between checkouts.
 static func key_of(id: String, script_path: String) -> String:
 	var all := ''
-	for path: String in SHARED + [script_path, 'res://maps/photoreal/%s.json' % id]:
+	for path: String in SHARED + [script_path, 'res://maps/photoreal/%s.json' % id] + ALSO.get(id, []):
 		if FileAccess.file_exists(path): all += FileAccess.get_file_as_string(path).replace('\r\n', '\n')
 	return all.sha256_text()
 
