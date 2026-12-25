@@ -466,26 +466,29 @@ void fragment() {
 	float still = (n(p * 5.0 + 0.4 * swell_time * vec2(0.3, 0.1)) - 0.5) * 0.003;
 	vec3 flat_up = normalize(vec3(still, 1.0, still * 0.6));
 	vec3 world_n = normalize(mix(up, flat_up, wfilm));
-	float ws_r = mix(0.30, 0.15, n(p * 0.41 + 7.0));
-	rough = mix(rough, ws_r, wet_sheet * (1.0 - wband) * 0.92);
-	shine = mix(shine, 0.55, wet_sheet * (1.0 - wband) * 0.80);
-	rough = mix(rough, 0.38, rill_water * (1.0 - wband));
-	shine = mix(shine, 0.16, rill_water * (1.0 - wband) * 0.65);
+	rough = mix(rough, mix(mix(0.30, 0.15, n(p * 0.41 + 7.0)), 0.70, night_wet), wet_sheet * (1.0 - wband) * 0.92);
+	shine = mix(shine, mix(0.55, 0.13, night_wet), wet_sheet * (1.0 - wband) * 0.80);
+	rough = mix(rough, mix(0.38, 0.65, night_wet), rill_water * (1.0 - wband));
+	shine = mix(shine, mix(0.16, 0.10, night_wet), rill_water * (1.0 - wband) * 0.65);
 	mud = mix(mud, water_dark, rill_water * (1.0 - wband) * 0.72);
 	rough = mix(rough, 0.66, rill_w * (1.0 - wband));
 	shine = mix(shine, 0.20, rill_w * (1.0 - wband) * 0.6);
 	// Wet zones from pool depth: wet mud rough .35; shallow turning to mirror .03.
-	rough = mix(rough, 0.35, wband);
-	shine = mix(shine, 0.38, wband);
-	rough = mix(rough, 0.03, wfilm);
-	shine = mix(shine, 0.32, wfilm);
-	rough = mix(rough, 0.22, wfilm * wind);
-	shine = mix(shine, 0.24, wfilm * wind);
+	// At night the mirror is left to the faint sky term below, so PBR does not
+	// turn every puddle into a white plate.
+	rough = mix(rough, mix(0.35, 0.58, night_wet), wband);
+	shine = mix(shine, mix(0.38, 0.12, night_wet), wband);
+	rough = mix(rough, mix(0.03, 0.60, night_wet), wfilm);
+	shine = mix(shine, mix(0.32, 0.04, night_wet), wfilm);
+	rough = mix(rough, mix(0.22, 0.48, night_wet), wfilm * wind);
+	shine = mix(shine, mix(0.24, 0.10, night_wet), wfilm * wind);
 	// Thin wet edges far off sparkle into dots; floor their roughness.
 	float alias_w = smoothstep(0.008, 0.030, px);
 	float wet_any = clamp(rill_w + wet_base + wet_pool + wet_sheet, 0.0, 1.0);
 	rough = mix(rough, max(rough, 0.55), alias_w * wet_any);
-	vec3 water_sky = (sky_fill * 1.25 + sun_glint * 0.012) * vec3(0.55, 0.68, 0.90);
+	vec3 water_sky_d = (sky_fill * 1.25 + sun_glint * 0.012) * vec3(0.55, 0.68, 0.90);
+	// At night the sheet shows a dim grey-blue sky rather than a bright blue plate.
+	vec3 water_sky = mix(water_sky_d, vec3(dot(water_sky_d, vec3(0.3, 0.59, 0.11))) * vec3(0.84, 0.94, 1.08) * 0.22, night_wet);
 	// Quiet wavelets (6-20 cm, slope .01-.03) shake the sky reflection; only
 	// the 1-3 m wind patches turn the mirror rough.
 	vec2 drift_w = vec2(swell_time * 0.045, swell_time * 0.03);
@@ -503,7 +506,9 @@ void fragment() {
 	// other quarter gives back its dusk, blue-grey and half as light.
 	float sunward = 0.5 + 0.5 * dot(normalize(rdir.xz + vec2(1e-5)), normalize(sun_to.xz + vec2(1e-5)));
 	vec3 low_sky = mix(sky_horizon * vec3(0.50, 0.55, 0.68), sky_horizon * 1.05, smoothstep(0.45, 1.0, sunward));
-	vec3 sky_refl = mix(low_sky, sky_zenith * 0.65, sky_up) * 0.75;
+	vec3 sky_refl_d = mix(low_sky, sky_zenith * 0.65, sky_up) * 0.75;
+	// Night pools hold a faint cool sky, with less blue than the day's dusk.
+	vec3 sky_refl = mix(sky_refl_d, vec3(dot(sky_refl_d, vec3(0.3, 0.59, 0.11))) * vec3(0.82, 0.92, 1.08) * 0.34, night_wet * 0.80);
 	// Thin water over mud is never a clean mirror: scum, algal film and the bed
 	// itself take the shine off in patches, most toward the edges.
 	float dull = smoothstep(0.40, 0.66, n(p * 0.80 + 17.0) * 0.55 + n(p * vec2(2.3, 3.4) + 41.0) * 0.30 + n(p * 9.0) * 0.15);
@@ -512,8 +517,8 @@ void fragment() {
 	// and soft, without a polished line shining along the shore. Its width
 	// varies along the bank.
 	mud *= 1.0 - 0.20 * wet_base * (1.0 - land);
-	rough = mix(rough, 0.34, wet_base * 0.65);
-	shine = mix(shine, 0.46 * night_k, wet_base * 0.75);
+	rough = mix(rough, mix(0.34, 0.58, night_wet), wet_base * 0.65);
+	shine = mix(shine, mix(0.46, 0.20, night_wet) * night_k, wet_base * 0.75);
 	if (swash > 0.0) {
 		vec2 last = swash_last(p, swell_time);
 		float now = swash_rest + swash * swash_height(p, swell_time);
@@ -544,6 +549,11 @@ void fragment() {
 	rough = mix(rough, 1.0, drowned);
 	shine *= 1.0 - drowned;
 	world_n = normalize(mix(world_n, vec3(0.0, 1.0, 0.0), 0.55 * drowned));
+	// Night: dry and wet mud share one cool grey; only damp and grain differ a little.
+	float night_l = dot(mud, vec3(0.3, 0.59, 0.11));
+	float night_tex = clamp(night_l / 0.11, 0.55, 1.35);
+	vec3 night_alb = vec3(0.048, 0.056, 0.070) * mix(1.06, 0.88, clamp(damp, 0.0, 1.0));
+	mud = mix(mud, night_alb, night_wet * 0.86 * (1.0 - land));
 	ALBEDO = mud;
 	ROUGHNESS = rough;
 	SPECULAR = shine;
@@ -564,7 +574,13 @@ void fragment() {
 	// Looked down on, a pool shows its bed, lit by the same sky as the mud round
 	// it; only aslant does the mirror take that away.
 	float mirrored_k = smoothstep(0.03, 0.30, fres_film);
-	EMISSION = mud * sky_fill * (0.35 + 0.65 * steep) * (1.0 - 0.8 * hole) * (1.0 - 0.9 * wband * mirrored_k) * (1.0 + 2.2 * night_wet * (1.0 - nwet)) * (1.0 - 0.95 * nwet) * (1.0 - land);
+	// Day sky light only; the night's shared ground light is added below instead
+	// of the dry-mud 3.2x boost that turned the open flat into a snowfield.
+	EMISSION = mud * sky_fill * (0.35 + 0.65 * steep) * (1.0 - 0.8 * hole) * (1.0 - 0.9 * wband * mirrored_k) * (1.0 + 2.2 * night_wet * (1.0 - nwet)) * (1.0 - 0.95 * nwet) * (1.0 - land) * (1.0 - night_wet);
+	float n_mid = mix(0.72, 1.22, night_tex) * (0.86 + 0.28 * patchy);
+	vec3 night_e = vec3(0.0029, 0.0035, 0.0045) * n_mid;
+	night_e *= (1.0 - 0.30 * wet_sheet) * (1.0 - 0.55 * wband) * (1.0 - 0.8 * hole) * (1.0 - 0.45 * under) * (1.0 - 0.35 * drowned);
+	EMISSION += night_e * night_wet * (1.0 - land);
 	EMISSION += sky_refl * max(fres_film, 0.055 * smoothstep(0.012, 0.040, pdepth)) * refl_k * wband * (1.0 - land) * (1.0 - drowned);
 	EMISSION += water_sky * (0.05 + 0.10 * fres_film) * wet_sheet * 0.62 * night_k * (1.0 - wband) * (1.0 - land) * (1.0 - drowned);
 	EMISSION += water_sky * fres_film * rill_water * 0.11 * (1.0 - wband) * (1.0 - land) * (1.0 - drowned);
