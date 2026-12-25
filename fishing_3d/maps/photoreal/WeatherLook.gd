@@ -136,6 +136,8 @@ static func state(period: String, weather: String, base_period := 'day') -> Dict
 	var s: Dictionary = SKIES.get(weather, SKIES.clear)
 	var out := {'sun': h.sun * s.sun, 'sky': h.sky * s.sky, 'warm': h.warm, 'tint': h.tint, 'glow': h.glow * s.glow, 'air': h.air, 'yaw': h.yaw,
 		'exposure': h.exposure, 'dome': h.dome, 'colour': h.colour, 'moon': 1.0 if period == 'night' else 0.0,
+		# A place built in the evening's thick air has less of it at noon.
+		'thin': minf(h.get('thin', 1.0), 1.0),
 		# Fog and low cloud hide them all: the card they are on is not in the fog.
 		'stars': h.stars * (1.0 - smoothstep(0.0, .5, s.deck)), 'fog': maxf(h.fog, 1.0) * s.fog if s.fog < 30.0 else s.fog * (1.0 + .08 * h.fog)}
 	for k in ['deck', 'haze_sky', 'wind', 'wet', 'rain']: out[k] = s[k]
@@ -156,6 +158,7 @@ static func _since(h: Dictionary, b: Dictionary, deep := false) -> Dictionary:
 	for k in ['warm', 'tint', 'air']: out[k] = Color(pow(h[k].r / b[k].r, AWAY), pow(h[k].g / b[k].g, AWAY), pow(h[k].b / b[k].b, AWAY))
 	out.glow = Color(maxf(0.0, h.glow.r - b.glow.r), maxf(0.0, h.glow.g - b.glow.g), maxf(0.0, h.glow.b - b.glow.b))
 	out.yaw = h.yaw - b.yaw
+	out.thin = h.fog / b.fog
 	return out
 
 
@@ -208,17 +211,30 @@ func _light_turn() -> Vector3:
 	return Vector3(lerpf(turn.x, over.x, k), turn.y + rad_to_deg(angle_difference(deg_to_rad(turn.y), deg_to_rad(over.y))) * k, turn.z * (1.0 - k))
 
 
+## Taking the evening's red out of a place built at sunset leaves its noon blue
+## wherever its own sun was never as red as HOURS has it, and paler than the
+## place was made. So by day its light is no bluer than sunlight (its air than
+## cool: a share of the red), nor brighter in any colour than white.
+func _noon(light: Color, dark: float, blue := .95) -> Color:
+	if _made_at == 'day': return light
+	var free := lerpf(1.0, 4.0, dark)
+	light.b = minf(light.b, light.r * blue * free)
+	light.g = minf(light.g, light.r * lerpf(blue, 1.0, .5) * free)
+	var most := maxf(light.r, maxf(light.g, light.b))
+	return Color(light.r, light.g, light.b) / maxf(most, 1.0)
+
+
 ## sky: also redraw the sky, whose light on everything has to be gathered
 ## again; a few times a second is plenty while it changes.
 func _apply(sky: bool) -> void:
 	var sun: DirectionalLight3D = world.sun
 	var dark_n := 1.0 - smoothstep(.10, .45, now.sky)
 	sun.light_energy = _base.sun * now.sun * lerpf(1.0, _base.get('night_sun', 1.0), dark_n)
-	sun.light_color = _base.warm * now.warm
+	sun.light_color = _noon(_base.warm * now.warm, dark_n)
 	sun.rotation_degrees = _light_turn()
 	# So much air more than a clear day's, the same in every place.
-	env.fog_density = _base.fog + minf(_base.fog, AIR) * (now.fog - 1.0)
-	env.fog_light_color = _base.air * now.air * lerpf(1.0, .72, now.rain)
+	env.fog_density = _base.fog * now.thin + minf(_base.fog, AIR) * (now.fog - 1.0)
+	env.fog_light_color = _noon(_base.air * now.air, dark_n, 1.08) * lerpf(1.0, .72, now.rain)
 	env.fog_sky_affect = lerpf(_base.haze_sky, 1.0, now.haze_sky)
 	env.tonemap_exposure = _base.exposure * now.exposure * lerpf(1.0, _base.get('night_exposure', 1.0), dark_n)
 	env.ambient_light_energy = _base.bounce * now.sky * lerpf(.55, 1.0, minf(1.0, now.sun))
