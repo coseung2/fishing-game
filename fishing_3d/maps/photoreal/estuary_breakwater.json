@@ -170,6 +170,9 @@
     }
   },
   "air": {
+    "night": 15.0,
+    "night_sun": 0.75,
+    "night_exposure": 1.0,
     "vfog": 0.0,
     "fog": 0.001,
     "haze": 0.15,

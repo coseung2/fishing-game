@@ -49,7 +49,7 @@ void fragment() {
 	float night = 1.0 - smoothstep(.22,.70,dot(day_light,vec3(.333333)));
 	vec3 albedo = mix(finish, mix(finish*vec3(.80,.80,.74),vec3(.12,.122,.11),.12),salt*.37);
 	// The hill walls should not glow pale blue under moonlit ambient.
-	albedo *= mix(1.0, .16, night*wall_mix);
+	albedo *= mix(1.0, .38, night*wall_mix);
 	ALBEDO = albedo;
 	// Selected room backs carry alpha .25 (warm bulb) or .75 (cool fluorescent).
 	// The transparent glass is separate. About one window in three is lit.

@@ -153,6 +153,10 @@ func build():
 		water.material_override.set_shader_parameter('surf_map',ImageTexture.create_from_image(froth))
 		water.material_override.set_shader_parameter('surf_at',Vector4(SURF_X,SURF_Z,SURF_W*SURF_STEP,SURF_D*SURF_STEP))
 		water.material_override.set_shader_parameter('surf_far',SURF_FAR)
+		_water_mat=water.material_override as ShaderMaterial
+		if _water_mat!=null:
+			_water_day={'deep':_water_mat.get_shader_parameter('deep'),'shallow':_water_mat.get_shader_parameter('shallow'),'wobble':_water_mat.get_shader_parameter('mirror_wobble')}
+			_water_mat.set_shader_parameter('night_spec',.55)
 	if scanned:
 		# The coast range: long wooded spurs, bluer the further back.
 		var island:=preload('res://maps/photoreal/Columns.gd')
@@ -281,17 +285,22 @@ func _breakwater_scan()->void:
 	Harbour.cast(tool,Vector3(0,-8.0,0),5.4,9.72,HEAD_Z-2.0,far,7.5,11,.05)
 	var wall:=Timber.put(self,tool,body)
 	wall.name="SolbaramCastSeawall"
+	wall.layers|=2
 	if scanned:preload("res://maps/photoreal/harbour/HarbourConcreteWear.gd").encrust(self,[[wall.mesh,[wall.transform]]])
 	tool=Mesher.surface()
 	Harbour.cast(tool,Vector3(.42,DECK-.30,0),4.62,.312,HEAD_Z-2.0,far,3.75,12,.018,true,{},DECK)
 	deck.set_shader_parameter('traces',1.0)
 	for k in PITCHES.size(): deck.set_shader_parameter('pitch_%d'%k,Vector4(PITCHES[k].x,PITCHES[k].y,PITCHES[k].z,k*7.3))
-	Timber.put(self,tool,deck).name='SolbaramWalkDeck'
+	var deck_node:=Timber.put(self,tool,deck)
+	deck_node.name='SolbaramWalkDeck'
+	deck_node.layers|=2
 	tool=Mesher.surface()
 	Harbour.cast(tool,Vector3(-2.25,DECK-.30,0),.92,1.52,HEAD_Z-2.0,far,7.5,13,.06)
 	Harbour.cast(tool,Vector3(-1.62,DECK-.02,0),.42,.40,HEAD_Z-2.0,far,7.5,14,.04)
 	cap.set_shader_parameter('forms',1.0)
-	Timber.put(self,tool,cap)
+	var cap_node:=Timber.put(self,tool,cap)
+	cap_node.name='SolbaramParapetCap'
+	cap_node.layers|=2
 	var rail:=Mesher.surface()
 	var z:=ROOT_Z-2.0
 	var k:=0
@@ -541,6 +550,13 @@ func lighthouse(at:Vector3,body:Color):
 var _beacons=[]
 func _process(dt):
 	super(dt)
+	# WeatherLook rewrites its own water uniforms while a change is easing;
+	# put the place's night water back once it settles.
+	if skies!=null and skies.now!=skies.goal:
+		_water_done=false
+	elif not _water_done:
+		_apply_water_night()
+		_water_done=true
 	# The harbour lights turn four seconds about, dark for little over one, the
 	# lamp taking a breath to come up and to die. The red answers the green, so
 	# the harbour mouth always shows one of them.
@@ -564,11 +580,46 @@ var _beacon_lamps:Array[OmniLight3D]=[]
 var _halos:Array[MeshInstance3D]=[]
 var _bulbs:StandardMaterial3D
 var _fleet:Node3D
+var _shadow_far:=0.0
+var _light_period:=''
+var _water_mat:ShaderMaterial
+var _water_day:={}
+var _water_done:=false
 
 func hear(period:String,weather_id:String,rod_tip:=Vector3.INF)->void:
 	super.hear(period,weather_id,rod_tip)
+	if period!=_light_period and sun!=null:
+		_light_period=period
+		if _shadow_far<=0.0: _shadow_far=sun.directional_shadow_max_distance
+		sun.shadow_enabled=true
+		sun.shadow_opacity=1.0
+		sun.shadow_blur=.85 if period=='night' else 1.05
+		sun.directional_shadow_max_distance=28.0 if period=='night' else _shadow_far
+		RenderingServer.directional_shadow_atlas_set_size(4096 if period=='night' else 8192,true)
 	var lit:float={'night':1.0,'dusk':.55,'dawn':.35}.get(period,0.0)
-	if not is_equal_approx(lit,_lamps): _show_lamps(lit)
+	if not is_equal_approx(lit,_lamps):
+		_show_lamps(lit)
+		_water_done=false
+	if not _water_done:
+		_apply_water_night()
+		_water_done=true
+
+## The harbour basin and the sea keep their own night colours: the sky's
+## reflection is lifted, the sheltered water stays a readable green, and the
+## village and quay lights stretch across it instead of sinking into black.
+func _apply_water_night()->void:
+	if _water_mat==null: return
+	if _lamps>.9:
+		_water_mat.set_shader_parameter('deep',Vector3(.05,.125,.23))
+		_water_mat.set_shader_parameter('shallow',Vector3(.06,.14,.16))
+		_water_mat.set_shader_parameter('reflect_far',Vector3(2.15,2.25,2.4))
+		_water_mat.set_shader_parameter('reflect_near',Vector3(1.85,1.95,2.1))
+		_water_mat.set_shader_parameter('mirror_wobble',.012)
+		_water_mat.set_shader_parameter('daylight',.5)
+	else:
+		_water_mat.set_shader_parameter('deep',_water_day.get('deep',Vector3(.007,.052,.1)))
+		_water_mat.set_shader_parameter('shallow',_water_day.get('shallow',Vector3(.005,.021,.029)))
+		_water_mat.set_shader_parameter('mirror_wobble',_water_day.get('wobble',.028))
 
 func _show_lamps(lit:float)->void:
 	_lamps=lit
@@ -579,10 +630,12 @@ func _show_lamps(lit:float)->void:
 	if _fleet!=null: _fleet.visible=lit>0.0
 
 ## A lamp that is dark till the evening, and the bulb it shines from.
-func _lamp(at:Vector3,colour:Color,full:float,reach:float,bulb:=0.0)->OmniLight3D:
+func _lamp(at:Vector3,colour:Color,full:float,reach:float,bulb:=0.0,falloff:=1.25,mask:=-1)->OmniLight3D:
 	var o:=OmniLight3D.new()
-	o.position=at;o.light_color=colour;o.omni_range=reach;o.omni_attenuation=1.25
-	o.light_size=.25;o.visible=false;o.set_meta('full',full)
+	o.position=at;o.light_color=colour;o.omni_range=reach;o.omni_attenuation=falloff
+	o.light_size=.25
+	if mask>=0: o.light_cull_mask=mask
+	o.visible=false;o.set_meta('full',full)
 	add_child(o)
 	if bulb>0.0:
 		if _bulbs==null:
@@ -609,10 +662,10 @@ func _night_lights()->void:
 		var foot:=Vector3(-1.79,DECK+.86,z)
 		Timber.piece(fitting,Transform3D(Basis(),foot+Vector3(.03,.055,0)),Vector3(.13,.025,.30),.008)
 		Timber.piece(fitting,Transform3D(Basis(),foot+Vector3(-.005,0,0)),Vector3(.03,.15,.27),.008)
-		_lights.append(_lamp(foot+Vector3(.045,-.005,0),Color('ffc27a'),1.5,8.5,.038))
+		_lights.append(_lamp(foot+Vector3(.045,-.005,0),Color('ffd6ae'),1.6,22.0,.038,.85,2))
 	Timber.put(self,fitting,paint('6d7378',.5,.6)).name='ParapetLamps'
 	for light:Array in [[Vector3(0,DECK+10.62,HEAD_Z),Color('ff3a26')],[Vector3(EAST_X-.3,DECK+10.62,-31),Color('38ff9a')]]:
-		var o:=_lamp(light[0]+Vector3(0,.0,0),light[1],9.0,46.0)
+		var o:=_lamp(light[0]+Vector3(0,.0,0),light[1],7.0,15.0)
 		_beacon_lamps.append(o)
 		var glare:=QuadMesh.new();glare.size=Vector2(7.5,7.5)
 		var m:=ShaderMaterial.new()
