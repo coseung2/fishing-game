@@ -90,6 +90,9 @@ func cast_blocked(target:Vector3)->bool:
 func ambience()->Dictionary:
 	return {'birds':-15.0,'wind':-29.0,'shore':-12.0,
 		'birds_stream':'res://maps/audio/jungle.ogg','shore_stream':'res://maps/audio/lapping.ogg'}
+## This place's teeth-and-wire rule is on; every other map leaves it off.
+func teeth_enabled()->bool:
+	return true
 
 var _trunks:PackedVector3Array=PackedVector3Array()
 

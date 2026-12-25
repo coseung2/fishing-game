@@ -1,0 +1,231 @@
+extends SceneTree
+## CI: (?m)^NEGRO_WIRE_TRIAL: [1-9]\d* checks, 0 failures$
+## Blackwater teeth and the wire leader: purchase with existing points and
+## shelf, old purse files unchanged, the wire condition on the blackwater's
+## bite odds and wait only, teeth fray without wire (including lure) and not
+## with it, the fray time at the spec's 1.4 over, and the non-text signs
+## (frayed line end, bite chatter, tip tremble) that carry the damage.
+## No save overwrite, no new catalog rows, no hint sentence added.
+const Purse := preload("res://scripts/shop/Purse.gd")
+const Teeth := preload("res://scripts/fishing/Teeth.gd")
+const TackleSounds := preload("res://scripts/audio/TackleSounds.gd")
+const MapCatalog := preload("res://maps/MapCatalog.gd")
+const Technique := preload("res://Technique.gd")
+const Shelf := preload("res://ui/ShopShelf.gd")
+
+var checks := 0
+var failures := 0
+var lake
+
+
+func _initialize() -> void:
+	_run.call_deferred()
+
+
+func _check(ok: bool, name: String) -> void:
+	checks += 1
+	if not ok:
+		failures += 1
+		push_error("NEGRO_WIRE_FAIL: " + name)
+
+
+func _row(catalog: Array, id: String) -> int:
+	for i in catalog.size():
+		if str(catalog[i].get("species_id", "")) == id:
+			return i
+	return -1
+
+
+func _write(path: String, data: Dictionary) -> void:
+	var f := FileAccess.open(path, FileAccess.WRITE)
+	f.store_string(JSON.stringify(data))
+	f.close()
+
+
+func _strike(id: String, cm: float, wire: bool, rig := "float", place := "amazon_blackwater") -> Dictionary:
+	var f = lake.f
+	f.cancel()
+	f.tug = null
+	f.phase = "fight"
+	f._spot_place = place
+	f._cast_rig = rig
+	f.rig = rig
+	f.index = _row(f.catalog, id)
+	f.hooked_cm = cm
+	f.hook_size = 5
+	f.tech = Technique.new()
+	f.state = {}
+	f.wear_slot = -1
+	f.bail_open = false
+	f.equipment.rows[0].fill(0.0)
+	f.purse.set_wire(wire)
+	f.struck.emit(30.0)
+	return f.state
+
+
+func _run() -> void:
+	var folder := DirAccess.create_temp("negro-wire-XXXXXX")
+	var root_dir := folder.get_current_dir()
+	lake = load("res://Lake.tscn").instantiate()
+	lake.save_path = root_dir.path_join("save.json")
+	lake.aquarium_save_path = root_dir.path_join("decor.json")
+	lake._shop_profile_dir = root_dir
+	root.add_child(lake)
+	await process_frame
+	lake.menu("play")
+	lake.pointer.mode = "drag"
+	lake.set_physics_process(false)
+	lake._landed_once = true
+	for call: Dictionary in lake.f.landed.get_connections(): lake.f.landed.disconnect(call.callable)
+
+	# --- Old purse files read unchanged; the wire is bought for 300 once. ---
+	var old_path := root_dir.path_join("old.purse-v1.json")
+	_write(old_path, {"version": 1, "points": 350, "bait": {}, "hooks": [5], "paid": [], "settled": {}})
+	var old := Purse.new(old_path)
+	_check(not old.locked and not old.has_wire() and not old.wire_fitted() and old.points == 350, "an old purse reads without a wire")
+	_check(not old._data().has("wire") and not old._data().has("wire_on"), "an old purse keeps its old keys")
+	_check(Purse.WIRE_PRICE == 300 and old.buy_wire() == "" and old.points == 50 and old.has_wire() and old.wire_fitted(), "the wire costs 300 and is fitted when bought")
+	_check(old._data().wire == true and old._data().wire_on == true and old.buy_wire() == "이미 있어요" and old.points == 50, "it is bought once and its two booleans are kept")
+	var loaded := Purse.new(old_path)
+	_check(loaded.has_wire() and loaded.wire_fitted() and loaded.points == 50, "the wire survives a reload")
+	_check(loaded.set_wire(false) and not loaded.wire_fitted() and Purse.new(old_path).has_wire() and not Purse.new(old_path).wire_fitted(), "leaving the wire off is saved")
+	_check(loaded.set_wire(true) and loaded.wire_fitted(), "and fitting it again is saved")
+	var poor_path := root_dir.path_join("poor.purse-v1.json")
+	_write(poor_path, {"version": 1, "points": 299, "bait": {}, "hooks": [5], "paid": [], "settled": {}})
+	var poor := Purse.new(poor_path)
+	_check(poor.buy_wire() == "1점이 모자라요" and not poor.has_wire() and poor.points == 299, "299 points cannot buy it")
+	var bad_path := root_dir.path_join("bad-wire.purse-v1.json")
+	_write(bad_path, {"version": 1, "points": 1, "bait": {}, "hooks": [5], "paid": [], "settled": {}, "wire": false, "wire_on": true})
+	_check(Purse._read(bad_path).is_empty(), "a fitted wire without ownership is not a purse")
+
+	# --- The lodge shelf sells it in the hooks-and-leaders column. ---
+	var shelf := Shelf.new()
+	root.add_child(shelf)
+	await process_frame
+	var shop_purse := Purse.new(root_dir.path_join("shelf.purse-v1.json"))
+	shop_purse.earn(350)
+	shelf.open(shop_purse, 5)
+	_check(shelf._rows.has("wire") and shelf._rows["wire"].buy.visible and shop_purse.points == 350, "the shelf shows the wire at 300")
+	shelf.buy("wire")
+	_check(shop_purse.has_wire() and shop_purse.points == 50 and shop_purse.wire_fitted(), "buying on the shelf spends the purse's points")
+	_check(shelf._rows["wire"].had.text == "쓰는 중" and not shelf._rows["wire"].buy.visible, "the shelf marks it as fitted")
+	shelf.queue_free()
+	await process_frame
+
+	# --- Wire odds only on the blackwater, and only while fitted. ---
+	var f = lake.f
+	f.purse = loaded
+	f.species_weights = MapCatalog.NEGRO
+	f._spot_place = "amazon_blackwater"
+	f._cast_rig = "float"
+	f.rig = "float"
+	f._cast_bait = "worm"
+	f.spot_conditions = {}
+	f.bite_conditions = {"time": "day", "weather": "clear"}
+	f.gathered = 0.0
+	f.chum_read = {}
+	f.purse.set_wire(true)
+	var no_wire: Array = f._species_odds("worm", "float", false, false)
+	var with_wire: Array = f._species_odds("worm", "float", false, true)
+	var peacock := _row(f.catalog, "peacock_bass")
+	var piranha := _row(f.catalog, "red_piranha")
+	_check(is_equal_approx(float(with_wire[peacock]) / maxf(float(no_wire[peacock]), 1e-9), .8), "the wire cuts a peacock bass's odds to 0.8")
+	_check(is_equal_approx(float(with_wire[piranha]) / maxf(float(no_wire[piranha]), 1e-9), 1.0), "a piranha's odds stay as they were")
+	var wait_scale: float = f._wire_wait_scale()
+	var before_sum := 0.0
+	var after_sum := 0.0
+	for i in no_wire.size():
+		before_sum += float(no_wire[i])
+		after_sum += float(with_wire[i])
+	_check(wait_scale > 1.0 and is_equal_approx(wait_scale, before_sum / after_sum), "the wire stretches the wait by before sum over after sum: %.4f" % wait_scale)
+	_check(f._wire_condition() == {"wire": "on"}, "the wire condition is put on the blackwater")
+	f.purse.set_wire(false)
+	_check(f._wire_condition().is_empty() and is_equal_approx(f._wire_wait_scale(), 1.0), "leaving the wire off restores old odds and wait")
+	f.purse.set_wire(true)
+	f._spot_place = "sanbit_reservoir"
+	_check(f._wire_condition().is_empty() and is_equal_approx(f._wire_wait_scale(), 1.0), "other maps never get the wire condition")
+	f._spot_place = "amazon_blackwater"
+	f.purse.set_wire(false)
+	# The bench offers both leaders once owned, and the plain one can be chosen.
+	var opts: Array = lake.tackle_bench._options(&"leader")
+	_check(opts.size() == 2 and opts[0].id == "leader" and opts[1].id == "wire" and opts[1].owned and not opts[1].chosen, "the tackle page offers the wire once owned")
+	_check(f.set_wire(true) and lake.tackle_bench._options(&"leader")[1].chosen, "the tackle page marks the fitted wire")
+
+	# --- Teeth fray: red piranha on the blackwater, no wire -> fray 2.8 a s. ---
+	f.purse.set_wire(false)
+	var p_ps := _strike("red_piranha", 20.0, false)
+	_check(p_ps.get("fray", 0.0) > 0.0 and p_ps.get("fray_from", "") == "teeth" and p_ps.get("scars", false) == true, "a hooked red piranha marks the leader as tooth-worn")
+	_check(is_equal_approx(float(p_ps.fray), 2.0 * 1.4) and is_equal_approx(float(p_ps.leader_new), 111.0), "the first bite starts at 1.4 over, x2.8 a second")
+	var lure_state := _strike("red_piranha", 20.0, false, "lure")
+	_check(lure_state.get("fray_from", "") == "teeth" and lure_state.get("fray", 0.0) > 0.0, "a lure hook is frayed by the same teeth")
+	var bass_state := _strike("peacock_bass", 45.0, false)
+	_check(not bass_state.has("fray_from") and bass_state.get("fray", 0.0) == 0.0, "a peacock bass without teeth does not fray the leader")
+	var wire_state := _strike("red_piranha", 20.0, true)
+	_check(not wire_state.has("fray_from") and wire_state.get("fray", 0.0) == 0.0 and not wire_state.get("scars", false), "a fitted wire stops the piranha's teeth")
+	var other_state := _strike("red_piranha", 20.0, false, "lure", "sanbit_reservoir")
+	_check(not other_state.has("fray_from"), "the teeth rule is off on other maps")
+
+	# The spec's 1.4 table: tension 78 parts a fresh 111 leader in 20-24 s;
+	# below 45 it is spared. The same test drives Angling._fray directly.
+	f.state = {"tension": 78.0, "fray": 2.0 * 1.4, "fray_from": "teeth", "leader_new": 111.0,
+		"leader": 111.0, "break_limit": 106.4, "weakest": "line", "scars": true, "whole": 106.4}
+	var dt := 1.0 / 60.0
+	var t := 0.0
+	while float(f.state.leader) > 78.0 and t < 60.0:
+		f._fray(dt)
+		t += dt
+	_check(t >= 20.0 and t <= 24.0, "at tension 78 the tooth-worn leader reaches the break in 20-24 s: %.2f s" % t)
+	f.state.tension = 45.0
+	f.state.leader = 111.0
+	f.state.break_limit = 106.4
+	f.state.weakest = "line"
+	for i in 3600:
+		f._fray(dt)
+	_check(is_equal_approx(float(f.state.leader), 111.0), "at 45 and below the teeth spare the leader for a minute")
+	f.state.fray = 0.0
+	f.state.tension = 78.0
+	f.state.leader = 111.0
+	f._fray(60.0)
+	_check(is_equal_approx(float(f.state.leader), 111.0), "no fray rate means no loss")
+
+	# Saving the worn leader: the existing wear slot keeps the loss.
+	f.state = {"tension": 60.0, "fray": 2.8, "fray_from": "teeth", "leader_new": 111.0,
+		"leader": 80.0, "scars": true, "whole": 106.4}
+	var slot: int = f.hand_slot()
+	f.wear_slot = slot
+	f.equipment.rows[slot].fill(0.0)
+	f.save_wear()
+	_check(slot >= 0 and f.equipment.rows[slot][2] > 0.0, "the tooth-worn leader is saved in the existing leader wear slot")
+
+	# --- Non-text signs: frayed end, chatter, tip tremble. ---
+	f.phase = "fight"
+	f.state = {"tension": 70.0, "fray": 2.8, "fray_from": "teeth", "leader_new": 111.0,
+		"leader": 100.0, "scars": true, "whole": 106.4, "fish_side": 0.0, "distance": 20.0}
+	f.tech = Technique.new()
+	var amount: float = lake.gear._fray_amount(f)
+	_check(amount >= .35 and amount <= 1.0 and is_equal_approx(amount, Teeth.fray_amount(f.state)), "the tackle draws the frayed end for a tooth-worn leader: %.2f" % amount)
+	f.rig = "float"
+	f.start = lake.p.eye.global_position
+	f.bob = f.start + Vector3(0, -.4, -7.0)
+	f.target = f.bob
+	f.state.distance = 20.0
+	f.state.weakest = "leader"
+	f.state.break_limit = 100.0
+	lake.gear.update_gear(f, 1.0 / 60.0)
+	_check(lake.gear._frayed > 0.0 and lake.gear.hung_line.size() > 1 and lake.gear.line.mesh == lake.gear.cast_line, "the hanging line is drawn with the frayed end mesh")
+	f.state.erase("fray_from")
+	_check(lake.gear._fray_amount(f) == 0.0, "other leaders draw no frayed end")
+	var clip: AudioStreamWAV = TackleSounds.clip(TackleSounds.FRAY)
+	_check(clip != null and clip.resource_name == "fray" and clip.data.size() > 2 * 2000, "the tooth chatter is a real short clip")
+	lake.audible = true
+	lake._next_creak = 0.0
+	f.state["fray_from"] = "teeth"
+	lake._sing()
+	_check(lake.tackle_news == TackleSounds.FRAY and lake.creak_audio.stream.resource_name == "fray", "the worn leader chatters over the line's player")
+	f.phase = "idle"
+	f.cancel()
+
+	lake.queue_free()
+	await process_frame
+	print("NEGRO_WIRE_TRIAL: %d checks, %d failures" % [checks, failures])
+	quit(0 if failures == 0 else 1)

@@ -11,6 +11,7 @@ extends RefCounted
 ## - TAP: a fish's knock on a lure, come up the line and the rod to the hand.
 ## - RUN: line pouring off the open spool after a cast, slower and slower.
 ## - CREAK: line and leader singing near what they can take.
+## - FRAY: a dry, gritty chatter as toothed fish catch and let go of the leader.
 ## - TAKE: the same when it has it, and its weight comes on.
 ## - WELL: the taut line humming once, for a strike in time, a turned fish or a
 ##   pump that brought its line in.
@@ -30,6 +31,7 @@ const TAP := &"tap"
 const TAKE := &"take"
 const RUN := &"run"
 const CREAK := &"creak"
+const FRAY := &"fray"
 const WELL := &"well"
 ## Metres of line per ratchet click while winding, and per drag click while
 ## a fish takes line.
@@ -48,6 +50,7 @@ const SHAPE := {
 	TAKE: [0.6, 0.30],
 	RUN: [0.34, 2.53],
 	CREAK: [0.36, 0.34],
+	FRAY: [0.34, 0.26],
 	WELL: [0.3, 0.26],
 }
 
@@ -157,6 +160,12 @@ static func clip(kind: StringName) -> AudioStreamWAV:
 				var catching := .55 + .45 * signf(sin(TAU * 31.0 * t + 2.0 * sin(TAU * 7.0 * t)))
 				low = lerpf(low, noise, .30)
 				wave = (sin(TAU * rise) + .45 * sin(TAU * rise * 2.02) + .22 * sin(TAU * rise * 3.05) + .5 * low) * catching * pow(sin(PI * u), .7)
+			FRAY:
+				# Teeth catching and letting a dry leader: a gritty quick chatter
+				# that dies away with the strand.
+				var chatter := .45 + .55 * signf(sin(TAU * 24.0 * t + 1.4 * sin(TAU * 5.0 * t)))
+				low = lerpf(low, noise, .55)
+				wave = (.28 * sin(TAU * (1680.0 + 240.0 * sin(TAU * 29.0 * t)) * t) + .72 * low * chatter) * exp(-t * 4.5) * pow(1.0 - u, .55)
 			WELL:
 				# Plucked once: a soft note and the fifth over it, gone at once.
 				wave = minf(1.0, t * 140.0) * exp(-t * 15.0) * (sin(TAU * 587.0 * t) + 0.45 * sin(TAU * 880.5 * t) * exp(-t * 9.0) + 0.15 * sin(TAU * 1174.0 * t) * exp(-t * 30.0))

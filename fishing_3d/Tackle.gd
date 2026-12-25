@@ -1,4 +1,5 @@
 extends Node3D
+const Teeth := preload('res://scripts/fishing/Teeth.gd')
 var reel := preload('res://assets/SpinningReel.gd').new()
 var pieces=[]
 var rod=Node3D.new()
@@ -68,6 +69,8 @@ var nod := 0.0
 var slack := 1.0
 var strain := 0.0
 var _shiver := 0.0
+## How much of the tooth-frayed line end is drawn, 0 when none (Teeth).
+var _frayed := 0.0
 ## The slack line's lowest hang, by its length and at most (m).
 const HANG := Vector2(.085, 1.5)
 const LINE_SECTIONS := 18
@@ -246,6 +249,7 @@ func _swing(f) -> float:
 	return ring * might * (1.0 - smoothstep(.40, .68, after))
 
 func update_gear(f, dt := 0.0):
+	_frayed = _fray_amount(f)
 	reel.set_bail(f.bail_open, dt)
 	var crank_dt:float=dt*float(f.get('wind_scale') if f.get('wind_scale')!=null else 1.0)
 	if dt > 0 and f.phase in ['fight','land'] and f.tech.winding and not f.bail_open:
@@ -323,8 +327,11 @@ func update_gear(f, dt := 0.0):
 	for i in pieces.size():
 		var angle=-bend*pow(i/11.,1.85)
 		if curve.size()==17: angle=_native_pitch(curve,roundi(i*15.0/11.0))-root_pitch
-		# About to part, the tip shivers with the line.
+		# About to part, the tip shivers with the line; a tooth-frayed leader
+		# keeps its own smaller tremble even short of that limit.
 		if strain>0.0 and i>5: angle+=strain*.022*(i-5)/6.0*sin(_shiver*88.0+i*.7)
+		if _frayed>0.0 and i>5:
+			angle+=_frayed*.028*(i-5)/6.0*(sin(_shiver*71.0+i*1.1)+.45*sin(_shiver*113.0+i*.4))
 		var segment=Vector3(0,sin(angle),-cos(angle))*.18
 		pieces[i].position=cursor+segment*.5
 		pieces[i].rotation.x=-PI/2+angle
@@ -597,11 +604,56 @@ func connect_hanging_line(end: Vector3, surface: float) -> void:
 			for v in [a, b + CAST_LINE_SIDES, b, a, a + CAST_LINE_SIDES, b + CAST_LINE_SIDES]:
 				cast_line.surface_set_normal(normals[v])
 				cast_line.surface_add_vertex(positions[v])
+	if _frayed > 0.0:
+		_append_fray(cast_line, local, turn, centres, side)
 	cast_line.surface_end()
 	if line.mesh != cast_line:
 		line.transform = Transform3D.IDENTITY
 		line.mesh = cast_line
 	line.show()
+
+
+## A few short strands standing out past the end near what is on: the visible
+## fray of a leader bitten by teeth, growing with the loss and never a hint
+## sentence or a hand close-up.
+func _append_fray(im: ImmediateMesh, local: Transform3D, turn: Basis, centres: PackedVector3Array, side: Vector3) -> void:
+	var last := centres.size() - 1
+	if last < 1:
+		return
+	var tail := centres[last]
+	var back := centres[last] - centres[last - 1]
+	if back.length_squared() < 1e-8:
+		return
+	back = back.normalized()
+	var across := side
+	var up := back.cross(across)
+	if up.length_squared() < 1e-8:
+		up = Vector3.UP
+	up = up.normalized()
+	var reach := lerpf(.045, .11, clampf(_frayed, 0.0, 1.0))
+	for k in 5:
+		var a := TAU * float(k) / 5.0 + _shiver * 1.7
+		var dir := (across * cos(a) + up * sin(a)).normalized()
+		var wob := .7 + .3 * sin(_shiver * 9.0 + k * 2.1)
+		var root := tail - back * (.010 + .006 * k)
+		var tip := tail + back * (reach * .45 * wob) + dir * (reach * .62 * wob)
+		var half := across * .0012
+		var normal := turn * dir
+		for wind in [0, 1]:
+			var pts := [root - half, root + half, tip] if wind == 0 else [root + half, root - half, tip]
+			for p: Vector3 in pts:
+				im.surface_set_normal(normal)
+				im.surface_add_vertex(local * p)
+
+
+func _fray_amount(f) -> float:
+	if f == null:
+		return 0.0
+	var phase: String = str(f.get('phase') if f.get('phase') != null else '')
+	if phase not in ['fight', 'land']:
+		return 0.0
+	var st: Variant = f.get('state')
+	return Teeth.fray_amount(st) if st is Dictionary else 0.0
 
 ## The line's sections laid from one end to the other over the points it bends
 ## at, each of them kept, however many they are.

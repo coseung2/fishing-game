@@ -2,6 +2,7 @@ extends Node3D
 const SanbitReservoir=preload('res://Reservoir.gd')
 var w=SanbitReservoir.new()
 const MapCatalog=preload('res://maps/MapCatalog.gd')
+const Teeth=preload('res://scripts/fishing/Teeth.gd')
 const MapPicker=preload('res://maps/MapPicker.gd')
 ## The place being fished. It is not saved: every visit starts at the reservoir.
 var map_id:=MapCatalog.DEFAULT
@@ -2117,16 +2118,23 @@ func _play_tackle(kind:StringName) -> void:
 var _next_creak:=0.0
 func _sing() -> void:
 	if not f.state.has('tension'): return
+	var gnaw:bool=(str(f.state.get(Teeth.CAUSE_FIELD,''))==Teeth.FRAY_FROM
+		and float(f.state.get('leader',1e9))<float(f.state.get('leader_new',0.0)))
 	var view:Vector2=f.strain_view()
 	var near:float=smoothstep(.74,1.0,view.x/maxf(view.y,.01))
 	var now:float=Time.get_ticks_msec()*.001
-	if near<=0.0 or now<_next_creak: return
-	_next_creak=now+lerpf(.62,.20,near)
-	tackle_news=TackleSounds.CREAK
-	creak_audio.stream=tackle_clip(TackleSounds.CREAK)
+	if (near<=0.0 and not gnaw) or now<_next_creak: return
+	_next_creak=now+(.28 if gnaw else lerpf(.62,.20,near))
+	var kind:StringName=TackleSounds.FRAY if gnaw else TackleSounds.CREAK
+	tackle_news=kind
+	creak_audio.stream=tackle_clip(kind)
 	if not audible: return
-	creak_audio.pitch_scale=lerpf(.86,1.5,near)
-	creak_audio.volume_db=lerpf(-22.0,-8.0,near)
+	if gnaw:
+		creak_audio.pitch_scale=1.0+.07*sin(now*13.0)
+		creak_audio.volume_db=-15.0
+	else:
+		creak_audio.pitch_scale=lerpf(.86,1.5,near)
+		creak_audio.volume_db=lerpf(-22.0,-8.0,near)
 	creak_audio.play()
 
 ## The line running off the spool, from the float's letting go to the water:
