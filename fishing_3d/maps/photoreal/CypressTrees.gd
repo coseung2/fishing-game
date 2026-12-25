@@ -6,6 +6,12 @@ extends RefCounted
 const MOSS_CURTAIN:=preload('res://maps/photoreal/CypressMossCurtain.gd')
 const ROOTS:=preload('res://maps/photoreal/CypressRootShapes.gd')
 const DIR:='res://assets/photoreal/cypress/trees/'
+const BASAL_FORMS:=3
+# Align patch edges with the existing 20 m mirror/caster tiles, so an
+# unbroken grove does not force those passes to split into extra cells.
+const BASAL_PATCH_M:=20.0
+# Smallest/largest tip reach (local metres) authored in each oak form.
+const OAK_REACH:=[Vector2(1.06525,1.08810),Vector2(.97869,.99594),Vector2(.87457,.89568)]
 const SHADER:=preload('res://assets/photoreal/cypress/trees/BayouTree.gdshader')
 const LEAF:=preload('res://maps/photoreal/CypressSprayLeaf.gdshader')
 const CASTER:=preload('res://maps/photoreal/SprayShade.gdshader')
@@ -46,10 +52,11 @@ static func _leaf(world,id:String,moss:bool,level:int,high:float,r:Vector4,mirro
 		mat.set_shader_parameter('waxy',spec.waxy)
 	return world.windy(mat)
 
-static func _bark(world,id:String,high:float,r:Vector4,mirror:bool,tone:=1.0)->ShaderMaterial:
+static func _bark(world,id:String,high:float,r:Vector4,mirror:bool,tone:=1.0,modeled:=false)->ShaderMaterial:
 	var mat:=ShaderMaterial.new()
 	mat.shader=SHADER
 	mat.set_shader_parameter('water_stem',id!='water_oak')
+	mat.set_shader_parameter('modeled_bole',modeled)
 	mat.set_shader_parameter('mirror_only',mirror)
 	mat.set_shader_parameter('model_height',high)
 	mat.set_shader_parameter('ranges',r)
@@ -60,12 +67,17 @@ static func _bark(world,id:String,high:float,r:Vector4,mirror:bool,tone:=1.0)->S
 	mat.set_shader_parameter('orm_map',load(prefix+'_arm.webp'))
 	return world.windy(mat)
 
-static func _finish(world,src:ArrayMesh,id:String,level:int,high:float,r:Vector4,mirror:bool,tone:=1.0)->ArrayMesh:
+static func _finish(world,src:ArrayMesh,id:String,level:int,high:float,r:Vector4,mirror:bool,tone:=1.0,modeled:=false,palette:Dictionary={})->ArrayMesh:
 	var m:=src.duplicate(false) as ArrayMesh
 	for s in m.get_surface_count():
 		var orig:=m.surface_get_material(s)
 		var key:=orig.resource_name.to_lower() if orig else 'bark'
-		m.surface_set_material(s,_bark(world,id,high,r,mirror,tone) if key.begins_with('bark') else _leaf(world,id,key.begins_with('beard'),level,high,r,mirror,tone))
+		# All three forms share the same leaf/wood finish for a given pass.
+		# Scope this pool to one stand so wind updates don't triple in number.
+		var slot:=[key,level,mirror,high]
+		if not palette.has(slot):
+			palette[slot]=_bark(world,id,high,r,mirror,tone,modeled) if key.begins_with('bark') else _leaf(world,id,key.begins_with('beard'),level,high,r,mirror,tone)
+		m.surface_set_material(s,palette[slot])
 	# Original bark and leaf surfaces are untouched. Replace only beard cards
 	# from the separate, compact moss anchor bake; the old GLB stays intact.
 	if m.get_surface_count()==3 and _book.has('moss_curtain') and _book.moss_curtain.hosts.has(id):
@@ -120,9 +132,79 @@ static func _batch(world,label:String,mmesh:ArrayMesh,trees:Array,r:Vector4,tile
 ## enough to serve the lake's mirror too, which takes the third mesh for the
 ## trees close by. One shadow pass,
 ## from a mesh of its own.
+static func _modeled(id:String,form:int)->String:
+	return DIR+id+'_root'+str(form)+'.glb'
+
+## The asset family is atomic per species. An installation with just the oak
+## pack (or no packs) keeps the old, correctly deformed Taxodium trees.
+static func _has_forms(id:String)->bool:
+	for v in BASAL_FORMS:
+		if not ResourceLoader.exists(_modeled(id,v),'PackedScene'):return false
+	return true
+
+static func _patch(tr:Transform3D)->Vector2i:
+	return Vector2i(floori(tr.origin.x/BASAL_PATCH_M),floori(tr.origin.z/BASAL_PATCH_M))
+
+static func _allowed(tr:Transform3D,id:String)->int:
+	# A bit per shape, determined from the existing physical planting scale.
+	var sx:=tr.basis.x.length();var sz:=tr.basis.z.length()
+	var scale_xz:=maxf(sx,sz)
+	if id=='water_oak':
+		var mask:=0
+		for i in BASAL_FORMS:
+			var reach:Vector2=OAK_REACH[i]
+			if minf(sx,sz)*reach.x>=1.0 and scale_xz*reach.y<=1.6:mask|=1<<i
+		if mask!=0:return mask
+		return 1 if scale_xz<1.0 else 4
+	return 4 if scale_xz>1.77 else (6 if scale_xz>1.42 else 7)
+
+static func _patch_options(set_bits:int,offset:int)->int:
+	# At most seven different constraint masks can occur in a bin. Pick the
+	# fewest forms covering its trees; hash only breaks ties between valid
+	# local plans. No extra transforms, LOD changes or camera-dependent rules.
+	for width in [1,2]:
+		for j in BASAL_FORMS:
+			var one:=1<<((offset+j)%BASAL_FORMS)
+			var candidate:=one if int(width)==1 else (7^one)
+			var covers:=true
+			for need in range(1,8):
+				if (set_bits&(1<<need))!=0 and (need&candidate)==0:covers=false;break
+			if covers:return candidate
+	return 7
+
+static func _form_at(tr:Transform3D,id:String,available:int)->int:
+	var offset:=posmod(hash(_patch(tr)),BASAL_FORMS)
+	var mask:=_allowed(tr,id)&available
+	for j in BASAL_FORMS:
+		var i:=(offset+j)%BASAL_FORMS
+		if (mask&(1<<i))!=0:return i
+	return 2 # Unreachable: the bin plan covers each member's physical mask.
+
 static func _emit(world,id:String,trees:Array,inland:=false,tone:=1.0)->void:
 	if trees.is_empty():return
-	var asset:=load(DIR+id+'.glb') as PackedScene
+	if not _has_forms(id):
+		_emit_form(world,id,trees,inland,tone,-1,{})
+		return
+	var groups:=[[],[],[]];var bins:={}
+	for tr:Transform3D in trees:
+		var cell:=_patch(tr)
+		bins[cell]=int(bins.get(cell,0))|(1<<_allowed(tr,id))
+	for cell:Vector2i in bins:
+		bins[cell]=_patch_options(bins[cell],posmod(hash(cell),BASAL_FORMS))
+	for tr:Transform3D in trees:groups[_form_at(tr,id,bins[_patch(tr)])].append(tr)
+	var palette:={}
+	for v in BASAL_FORMS:
+		if not groups[v].is_empty():_emit_form(world,id,groups[v],inland,tone,v,palette)
+
+static func _geometry(src:ArrayMesh,id:String,form:int)->ArrayMesh:
+	# A modeled bole has already been shaped within its diameter limit. The
+	# old 1.10m runtime squeeze must never touch it or its shadow silhouette.
+	return src if form>=0 else ROOTS.tree(src,id)
+
+static func _emit_form(world,id:String,trees:Array,inland:bool,tone:float,form:int,palette:Dictionary)->void:
+	if trees.is_empty():return
+	var key:=id if form<0 else id+'_root'+str(form)
+	var asset:=load(DIR+key+'.glb') as PackedScene
 	assert(asset!=null, 'Missing Caddo model: '+id)
 	if not asset:return
 	var scene:=asset.instantiate()
@@ -131,18 +213,21 @@ static func _emit(world,id:String,trees:Array,inland:=false,tone:=1.0)->void:
 		var out:=scene.find_child('l%d'%i,true,false) as MeshInstance3D
 		assert(out!=null && out.mesh is ArrayMesh,'Missing Caddo LOD: '+id+str(i))
 		if out==null or not out.mesh is ArrayMesh:scene.free();return
-		raw.append(ROOTS.tree(out.mesh,id))
+		raw.append(_geometry(out.mesh,id,form))
 	var high:=raw[0].get_aabb().end.y
 	for lv in 4:
-		_batch(world,id+'_l'+str(lv),_finish(world,raw[lv],id,lv,high,LEVELS[lv],false,tone),trees,LEVELS[lv],[9.,11.,16.,24.][lv],EYE if lv<2 else BOTH,OFF,inland)
+		_batch(world,key+'_l'+str(lv),_finish(world,raw[lv],id,lv,high,LEVELS[lv],false,tone,form>=0,palette),trees,LEVELS[lv],[9.,11.,16.,24.][lv],EYE if lv<2 else BOTH,OFF,inland)
 	var near:=Vector4(-1,1,LEVELS[2].x,LEVELS[2].y)
-	_batch(world,id+'_mirror',_finish(world,raw[2],id,2,high,near,true,tone),trees,near,20.,BOTH,OFF,inland)
-	var caster:=ROOTS.tree((scene.find_child('shade',true,false) as MeshInstance3D).mesh,id).duplicate(false) as ArrayMesh
-	var dark:=ShaderMaterial.new()
-	dark.shader=CASTER
-	dark.set_shader_parameter('model_height',high)
-	caster.surface_set_material(0,world.windy(dark))
-	_batch(world,id+'_shade',caster,trees,Vector4(-1,1,72,3),20.,EYE,SHADE,inland)
+	_batch(world,key+'_mirror',_finish(world,raw[2],id,2,high,near,true,tone,form>=0,palette),trees,near,20.,BOTH,OFF,inland)
+	var caster:=_geometry((scene.find_child('shade',true,false) as MeshInstance3D).mesh,id,form).duplicate(false) as ArrayMesh
+	var shade_slot:=['shade',high]
+	if not palette.has(shade_slot):
+		var dark:=ShaderMaterial.new()
+		dark.shader=CASTER
+		dark.set_shader_parameter('model_height',high)
+		palette[shade_slot]=world.windy(dark)
+	caster.surface_set_material(0,palette[shade_slot])
+	_batch(world,key+'_shade',caster,trees,Vector4(-1,1,72,3),20.,EYE,SHADE,inland)
 	scene.free()
 
 static func wet(world,poses:Array,knees:Array)->void:
@@ -191,12 +276,15 @@ static func inland_grove(world,id:String,poses:Array,tone:=.80)->void:
 ## One far mesh for a wood nobody walks in (CypressRidges): drawn at any
 ## distance, without its moss. [mesh, height]
 static func far(world,id:String,near:bool,tone:=1.0)->Array:
-	var asset:=load(DIR+id+'.glb') as PackedScene
+	# This distant woodland shares one atlas mesh per species/level. Keep
+	# that draw budget; no per-tree variant split beyond the playable shore.
+	var form:=0 if _has_forms(id) else -1
+	var asset:=load(_modeled(id,0) if form==0 else DIR+id+'.glb') as PackedScene
 	if not asset:return []
 	var scene:=asset.instantiate()
 	var high:float=(scene.find_child('l0',true,false) as MeshInstance3D).mesh.get_aabb().end.y
 	var level:=2 if near else 3
-	var full:=_finish(world,ROOTS.tree((scene.find_child('l%d'%level,true,false) as MeshInstance3D).mesh,id),id,level,high,Vector4(-1,1,-1,1),false,tone)
+	var full:=_finish(world,_geometry((scene.find_child('l%d'%level,true,false) as MeshInstance3D).mesh,id,form),id,level,high,Vector4(-1,1,-1,1),false,tone,form>=0)
 	scene.free()
 	full.surface_remove(2)
 	return [full,high]

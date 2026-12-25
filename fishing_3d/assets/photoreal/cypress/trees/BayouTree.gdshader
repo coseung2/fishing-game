@@ -10,6 +10,9 @@ uniform sampler2D base_map : source_color, repeat_enable, filter_linear_mipmap_a
 uniform sampler2D relief_map : repeat_enable, filter_linear_mipmap_anisotropic;
 uniform sampler2D orm_map : repeat_enable, filter_linear_mipmap_anisotropic;
 uniform bool water_stem = true;
+// New closed root geometry already carries its fissures and footprint.
+// Keep the old vertex swell only for the original coarse boles.
+uniform bool modeled_bole = false;
 uniform bool mirror_only = false;
 uniform float model_height = 20.0;
 // start metres, blend half-width, end metres, blend half-width. -1 = unbounded.
@@ -43,7 +46,7 @@ void vertex() {
         // Asymmetric buttress walls and deep flutes low on the wet bole. The
         // old regular cone is pulled in between uneven radiating fins, so the
         // foot reads as a broken stand of walls rather than a turned cone.
-        if (model_height>5.0) {
+        if (model_height>5.0 && !modeled_bole) {
             // Broad, rounded, uneven buttress shoulders over the original
             // flared foot: low bulges shift around the bole with height, never
             // pinching the base into a regular cone or spiking sharp fins.
