@@ -27,6 +27,17 @@ func inspect(w:Node,kind:String,openings:Array)->void:
 	var glass:=faces(w,prefix+'glass')
 	var frame:=faces(w,prefix+'frame')
 	var lit:=faces(w,prefix+'lit');var interior:=faces(w,prefix+'interior')
+	# Authored models group actual geometry in five finishes. Do not manufacture
+	# old procedural faces or weaken window-depth probes.
+	var new_model:=w.has_meta("fishery_model_"+kind)
+	var extra_opaque:=PackedVector3Array()
+	if new_model:
+		frame=faces(w,prefix+'metal')
+		seal=frame
+		interior=faces(w,prefix+'finish')
+		extra_opaque=interior+lit
+		var stats:Dictionary=w.get_meta("fishery_model_"+kind)
+		ck(stats.triangles<=25000 and stats.materials<=5,"authored architecture budget "+kind)
 	var lit_count:=0;var recess_min:=INF;var recess_max:=-INF;var depth_min:=INF
 	for d:Dictionary in openings:
 		var tf:Transform3D=d.turn;var deep:float=d.deep
@@ -40,6 +51,7 @@ func inspect(w:Node,kind:String,openings:Array)->void:
 		recess_min=minf(recess_min,rg);recess_max=maxf(recess_max,rg)
 		ck(rg>.137 and rg<.16,'glass physical recess '+kind)
 		ck(wg>.32 and sg>.30 and fg>.30,'true clear masonry opening and no backing seal '+kind)
+		if new_model: ck(first(extra_opaque,o,dir)>.32,'authored finish also leaves opening clear '+kind)
 		var inside:=first(lit if d.lit else interior,o,dir)
 		ck(inside>.67 and inside<.80,'interior panel genuinely behind pane '+kind)
 		depth_min=minf(depth_min,inside)

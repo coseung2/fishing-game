@@ -33,7 +33,7 @@ const PLACES := {
 	"cypress_bayou": {CLEAR: 5, OVERCAST: 3, RAIN: 4, FOG: 2},
 	"fuji_lake": {CLEAR: 5, OVERCAST: 2, RAIN: 2, FOG: 3},
 	"amazon_blackwater": {CLEAR: 2, OVERCAST: 3, RAIN: 6, FOG: 1},
-	"casimbu_riffle": {CLEAR: 6, OVERCAST: 2, RAIN: 2, FOG: 0},
+	"casimbu_riffle": {CLEAR: 9, OVERCAST: 2, RAIN: 1, FOG: 0},
 	"tidal_flat": {CLEAR: 4, OVERCAST: 4, RAIN: 2, FOG: 2},
 	"open_sea": {CLEAR: 6, OVERCAST: 2, RAIN: 5, FOG: 1},
 	"jeju_rocks": {CLEAR: 4, OVERCAST: 3, RAIN: 4, FOG: 1},

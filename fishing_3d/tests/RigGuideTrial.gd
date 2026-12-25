@@ -126,10 +126,11 @@ func _run() -> void:
 	_check(RigGuide.line(catalog, sanbit, Rigs.DEFAULT, traits, "") == "", "Sanbit's plain float with no bait names no fish")
 	_check(RigGuide.line(catalog, [], Rigs.DEFAULT, traits, "") == "", "no place list: the plain float names no fish")
 
-	# The riffle has one bottom fish: the deep float keeps its odds, the shallow float lowers them.
+	# The riffle's middle-water fish come up on the deep float, its surface
+	# fish on the shallow float, and the plain float names the likeliest one.
 	var riffle: Array = MapCatalog.find("casimbu_riffle").species
-	_check(RigGuide.line(catalog, riffle, "float_deep", traits, "worm") == "", "the riffle's deep float keeps its own words")
-	_check(RigGuide.line(catalog, riffle, "float_shallow", traits, "worm") == RigGuide.FEW, "the riffle's shallow float says few fish suit it")
+	_check(RigGuide.line(catalog, riffle, "float_deep", traits, "worm") == "여기선 피코크배스, 레드피라냐, 파야라가 잘 물어요", "the riffle's deep float names its middle-water fish")
+	_check(RigGuide.line(catalog, riffle, "float_shallow", traits, "worm") == "여기선 탐바키, 아이마라가 잘 물어요", "the riffle's shallow float names its surface fish")
 	_check(RigGuide.line(catalog, riffle, Rigs.DEFAULT, traits, "worm").ends_with("많이 물어요"), "the riffle's plain float names its fish")
 
 	# The card speaks for the bait chosen, and the change itself says nothing.

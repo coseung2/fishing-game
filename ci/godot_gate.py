@@ -264,6 +264,16 @@ LOOK_PLACES = (("sanbit_reservoir", "sanbit_kit"), ("fuji_lake", "fuji_kit"), ("
 # The virtual screen for every Godot run; it fits tools/fish/preview.gd's
 # 2000x1000 contact sheet, so grow it with the sheet.
 SCREEN = "2048x1152x24"
+# The window ShaderCheck.gd gets, instead of the project's 1280x720 base.
+# It sets no size of its own, so the window is the project's base viewport
+# (16:9), and only the camera fits the quads in view: the camera is placed
+# from the vertical field of view alone, so the same 16:9 view at 640x360
+# keeps every quad and the one canvas tile on screen (stretch "canvas_items"
+# keeps the 2D canvas 1280x720 units whatever the window), with a quarter of
+# the pixels for the software renderer to fill. The look sheets are left out:
+# each sets its own viewport (2000x1000, 2000x2000, ...) because the PNG is
+# what is reviewed, and fish/preview.gd sizes its own window to 2000x1000.
+SHADER_RESOLUTION = "640x360"
 # The places whose maps/photoreal look gives their shore a swash and wet rim
 # (a "kit", or a "shore" without one), checked built whole by
 # tools/scenery/shore_swash_preview.gd. Found the way that script finds them,
@@ -283,13 +293,52 @@ def kit_asks(place):
     return bool(kit.get("cover")), int((kit.get("rocks") or {}).get("count", 0)) > 0 or bool(kit.get("wood"))
 
 
+def gate_env(work):
+    """The environment for the gate's Godot runs: a throwaway HOME and user
+    data under the work folder, and Mesa's shader cache folder where the
+    caller named one (MESA_SHADER_CACHE_DIR), kept outside that HOME so the
+    software renderer's compiled shaders carry over to the next run."""
+    env = {"HOME": str(work), "XDG_DATA_HOME": str(work / "data"),
+           "PATH": os.defpath, "LANG": "C.UTF-8"}
+    mesa_cache = os.environ.get("MESA_SHADER_CACHE_DIR")
+    if mesa_cache:
+        Path(mesa_cache).mkdir(parents=True, exist_ok=True)
+        env["MESA_SHADER_CACHE_DIR"] = mesa_cache
+    return env
+
+
+def restore_import_cache(work, cache):
+    """Start the work copy with the .godot import cache carried from an
+    earlier run (--import-cache). Godot still checks every imported file
+    against its source's hash, so a cache from another commit only saves
+    re-importing the files that did not change."""
+    if not cache.is_dir() or not any(cache.iterdir()):
+        print(f"Import cache {cache}: nothing carried over yet", flush=True)
+        return
+    shutil.copytree(cache, work / "fishing_3d/.godot", dirs_exist_ok=True)
+    print(f"Import cache {cache}: restored", flush=True)
+
+
+def keep_import_cache(work, cache):
+    """Write the .godot this run imported back to the cache folder for the
+    next run. Entries an older tree left behind are harmless: Godot ignores
+    them and re-imports by the source file's own hash."""
+    source = work / "fishing_3d/.godot"
+    if not source.is_dir():
+        return
+    cache.mkdir(parents=True, exist_ok=True)
+    shutil.copytree(source, cache, dirs_exist_ok=True)
+    print(f"Import cache {cache}: kept", flush=True)
+
+
 def runner(work, default_env):
     """A function that runs Godot from the project folder and fails the gate
     on a nonzero exit, any "ERROR:" line or a missing marker; it returns the
-    log without colour codes."""
+    log without colour codes. A line matching show (a regex, or a list) is
+    printed when it is there, without being required for the gate."""
     project = work / "fishing_3d"
 
-    def run(*args, marker=None, limit=180, env=None, display=False):
+    def run(*args, marker=None, limit=180, env=None, display=False, show=None):
         env = default_env if env is None else env
         print("Godot", *args, flush=True)
         # The trials run headless; the shader check needs a real renderer, so
@@ -320,16 +369,23 @@ def runner(work, default_env):
             raise SystemExit(f"Godot gate failed (exit {result.returncode}, missing {missing!r})")
         for m in markers:
             print(re.search(m, log).group())
+        for pattern in ([show] if isinstance(show, str) else show or []):
+            note = re.search(pattern, log)
+            if note:
+                print(note.group())
         return log
 
     return run
 
 
-def verify(work, shaders=False, look=None):
+def verify(work, shaders=False, look=None, only=None):
+    """The gate. only=None runs all of it; only="tests" runs just the boot,
+    the gated trials and the aquarium notice; only="shaders-export" runs just
+    the shader check, the look sheets and the Windows export, so CI can run
+    the two halves as two jobs side by side."""
     project = work / "fishing_3d"
     trials = select_checks(project)
-    env = {"HOME": str(work), "XDG_DATA_HOME": str(work / "data"),
-           "PATH": os.defpath, "LANG": "C.UTF-8"}
+    env = gate_env(work)
 
     run = runner(work, env)
 
@@ -337,21 +393,28 @@ def verify(work, shaders=False, look=None):
     # anisotropic filtering takes up to four times as many samples there. The
     # sheets do not need it; the exported game keeps its own setting.
     plain = project / "override.cfg"
+    tests = only in (None, "tests")
+    visuals = only in (None, "shaders-export")
     run("--version", marker=r"4\.6\.1\.stable\.official\.14d19694e")
     run("--import", limit=600)
-    run("--quit-after", "5")  # configured main scene, not a test wrapper
-    for name, marker in trials.items():
-        run("--script", f"tests/{name}.gd", marker=marker)
-    if shaders:
+    if tests:
+        run("--quit-after", "5")  # configured main scene, not a test wrapper
+        for name, marker in trials.items():
+            run("--script", f"tests/{name}.gd", marker=marker)
+    if visuals and shaders:
         # Every shader compiled and drawn on Forward+, the game's renderer.
         plain.write_text("[rendering]\ntextures/default_filters/anisotropic_filtering_level=0\n", encoding="utf-8")
         total = shader_files(project)
         run("--rendering-method", "forward_plus", "--rendering-driver", "vulkan",
+            "--resolution", SHADER_RESOLUTION,
             "--script", "tools/ShaderCheck.gd", display=True,
-            # About 4.8 s a shader on the runner (128 took 614 s): the limit
+            # About 7.4 s a shader on the runner (139 took 1027 s): the limit
             # grows with them, so a new place does not run it out.
-            limit=120 + 7 * total,
-            marker=rf"(?m)^SHADER_CHECK forward_plus drawn={total} skipped=0 files={total}$")
+            limit=120 + 8 * total,
+            marker=rf"(?m)^SHADER_CHECK forward_plus drawn={total} skipped=0 files={total}$",
+            # How the time splits between compiling and drawing, so a run
+            # shows where a slow check spends it.
+            show=r"(?m)^SHADER_CHECK_TIME .+$")
         if look:
             look.mkdir(parents=True, exist_ok=True)
             for fish in LOOK_FISH:
@@ -398,27 +461,28 @@ def verify(work, shaders=False, look=None):
                         *([r"(?m)^SHORE_SURF estuary_breakwater on the swell$"]
                           if "estuary_breakwater" in SHORE_PLACES else []),
                         rf"(?m)^SHORE_SWASH {len(SHORE_PLACES)} places OK$"])
-    if not (project / DECOR_NOTICE).is_file():
-        raise SystemExit(f"Missing aquarium backup notice test: {DECOR_NOTICE}")
-    notice_home = work / "aquarium-read-only-qa-gate"
-    for phase, checks in (("seed", 58), ("reopen", 54)):
-        run("--script", DECOR_NOTICE, "--", phase, notice_home / "godot/app_userdata/Evening Angler",
-            marker=rf"(?m)^AQUARIUM_DECOR_BACKUP_NOTICE {phase} pid=\d+ checks={checks} failures=0 ",
-            env={**env, "XDG_DATA_HOME": str(notice_home)})
+    if tests:
+        if not (project / DECOR_NOTICE).is_file():
+            raise SystemExit(f"Missing aquarium backup notice test: {DECOR_NOTICE}")
+        notice_home = work / "aquarium-read-only-qa-gate"
+        for phase, checks in (("seed", 58), ("reopen", 54)):
+            run("--script", DECOR_NOTICE, "--", phase, notice_home / "godot/app_userdata/Evening Angler",
+                marker=rf"(?m)^AQUARIUM_DECOR_BACKUP_NOTICE {phase} pid=\d+ checks={checks} failures=0 ",
+                env={**env, "XDG_DATA_HOME": str(notice_home)})
 
-
-    # The release preset, as players get it: an .exe with its .pck beside it.
-    plain.unlink(missing_ok=True)
-    desktop = work / "windows"
-    desktop.mkdir()
-    run("--export-release", PRESET, desktop / "EveningAngler.exe", limit=600)
-    for name, magic in (("EveningAngler.exe", b"MZ"), ("EveningAngler.pck", b"GDPC")):
-        artifact = desktop / name
-        with artifact.open("rb") as stream:
-            if not artifact.stat().st_size or stream.read(len(magic)) != magic:
-                raise SystemExit(f"Missing or invalid Windows output: {name}")
-        print(name, artifact.stat().st_size, "bytes")
-    print("Windows export passed; nothing deployed or uploaded.")
+    if visuals:
+        # The release preset, as players get it: an .exe with its .pck beside it.
+        plain.unlink(missing_ok=True)
+        desktop = work / "windows"
+        desktop.mkdir()
+        run("--export-release", PRESET, desktop / "EveningAngler.exe", limit=600)
+        for name, magic in (("EveningAngler.exe", b"MZ"), ("EveningAngler.pck", b"GDPC")):
+            artifact = desktop / name
+            with artifact.open("rb") as stream:
+                if not artifact.stat().st_size or stream.read(len(magic)) != magic:
+                    raise SystemExit(f"Missing or invalid Windows output: {name}")
+            print(name, artifact.stat().st_size, "bytes")
+        print("Windows export passed; nothing deployed or uploaded.")
 
 
 # The tug fight experiment (Angling.tug_mode) filmed in the real lake with
@@ -438,9 +502,7 @@ def fight_videos(work, out, only=()):
     if not cases:
         raise SystemExit(f"No fight case among {only}")
     project = work / "fishing_3d"
-    env = {"HOME": str(work), "XDG_DATA_HOME": str(work / "data"),
-           "PATH": os.defpath, "LANG": "C.UTF-8"}
-    run = runner(work, env)
+    run = runner(work, gate_env(work))
     run("--version", marker=r"4\.6\.1\.stable\.official\.14d19694e")
     run("--import", limit=600)
     out.mkdir(parents=True, exist_ok=True)
@@ -472,6 +534,11 @@ def main():
                         help="With --shaders, also save the fish, nature kit and placed kit sheets as PNG files in DIR")
     parser.add_argument("--shaders", action="store_true",
                         help="Also compile every shader on Forward+ and draw the look sheets (needs xvfb-run and Mesa)")
+    parser.add_argument("--only", choices=("tests", "shaders-export"),
+                        help="Run only one half of the gate: tests (boot and the gated trials) or "
+                             "shaders-export (shader check, look sheets and Windows export; give --shaders too)")
+    parser.add_argument("--import-cache", type=Path, metavar="DIR",
+                        help="Start from the .godot import cache in DIR and write the run's refreshed .godot back there")
     parser.add_argument("--fight-video", type=Path, metavar="DIR",
                         help="Only film the tug fight cases into DIR (needs xvfb-run and Mesa; ffmpeg makes MP4)")
     parser.add_argument("--fight-case", action="append", default=[], choices=[c for c, _ in FIGHT_CASES],
@@ -479,21 +546,34 @@ def main():
     args = parser.parse_args()
     if args.look and not args.shaders:
         parser.error("--look needs --shaders")
+    if args.only == "shaders-export" and not args.shaders:
+        parser.error("--only shaders-export needs --shaders")
+    if args.only == "tests" and (args.shaders or args.look):
+        parser.error("--only tests compiles no shaders and draws no look sheets; drop --shaders and --look")
+    if args.only and args.fight_video:
+        parser.error("--only does not apply to --fight-video")
     if args.fight_case and not args.fight_video:
         parser.error("--fight-case needs --fight-video")
+    cache = args.import_cache.resolve() if args.import_cache else None
     with tempfile.TemporaryDirectory(prefix="fishing-gate-") as tmp:
         work = Path(tmp)
         copy_project(work)
-        if args.fight_video:
-            install(work, args.archives, templates=False)
-            fight_videos(work, args.fight_video.resolve(), tuple(args.fight_case))
-            return
-        # Seconds, before the engine download: the swell's and the swash's two
-        # copies agree.
-        swell_twins(work / "fishing_3d")
-        swash_twins(work / "fishing_3d")
-        install(work, args.archives)
-        verify(work, args.shaders, args.look.resolve() if args.look else None)
+        if cache is not None:
+            restore_import_cache(work, cache)
+        try:
+            if args.fight_video:
+                install(work, args.archives, templates=False)
+                fight_videos(work, args.fight_video.resolve(), tuple(args.fight_case))
+                return
+            # Seconds, before the engine download: the swell's and the swash's two
+            # copies agree.
+            swell_twins(work / "fishing_3d")
+            swash_twins(work / "fishing_3d")
+            install(work, args.archives)
+            verify(work, args.shaders, args.look.resolve() if args.look else None, args.only)
+        finally:
+            if cache is not None:
+                keep_import_cache(work, cache)
 
 
 if __name__ == "__main__":

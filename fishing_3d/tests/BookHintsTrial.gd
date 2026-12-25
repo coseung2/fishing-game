@@ -63,7 +63,7 @@ func run() -> void:
 	var common_carp := row_of(catalog, "mid_latitude_carp")
 	check(BookHints.line(catalog, common_carp) == "장소 후지산 호숫가, 솔개 강굽이 외 2곳  시간 새벽, 저녁", "the common carp leads with Fuji, where it is a fifth of the draw: %s" % BookHints.line(catalog, common_carp))
 	var catfish := row_of(catalog, "mid_latitude_catfish")
-	check(BookHints.line(catalog, catfish) == "장소 카심부 여울, 솔개 강굽이 외 1곳  시간 새벽, 저녁, 밤", "the catfish leads with the riffle, where it is the only fish: %s" % BookHints.line(catalog, catfish))
+	check(BookHints.line(catalog, catfish) == "장소 솔개 강굽이, 산빛 저수지  시간 새벽, 저녁, 밤", "the catfish leads with the bend: %s" % BookHints.line(catalog, catfish))
 	var bluegill := row_of(catalog, "bluegill")
 	check(BookHints.places_for(catalog, bluegill).size() > 1 and BookHints.places_for(catalog, bluegill)[0] == "후지산 호숫가", "the bluegill leads with Fuji: %s" % str(BookHints.places_for(catalog, bluegill)))
 	var bingeo := row_of(catalog, "bingeo")
