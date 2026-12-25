@@ -1047,6 +1047,29 @@ func _stair_ramp(world, x: float, za: float, ya: float, zb: float, yb: float, wi
 	var basis := Basis(Vector3.RIGHT, -angle)
 	var center := Vector3(x, (ya + yb) * .5, (za + zb) * .5) - basis.y * .10
 	world.solid_at(Transform3D(basis, center), Vector3(wide, .20, length))
+	# Side aprons: a short slope from each ramp edge down to the surrounding
+	# ground so a walker can step onto the stairs from the side without
+	# catching on the 7-24 cm side of the ramp box.
+	var body := StaticBody3D.new()
+	var cs := CollisionShape3D.new()
+	var shape := ConcavePolygonShape3D.new()
+	shape.backface_collision = true
+	var faces := PackedVector3Array()
+	for side: float in [-1.0, 1.0]:
+		var ix := x + side * (wide * .5 - .12)
+		var ox := x + side * (wide * .5 + .45)
+		var ia := Vector3(ix, ya, za)
+		var ib := Vector3(ix, yb, zb)
+		var oa := Vector3(ox, float(world.height(ox, za)), za)
+		var ob := Vector3(ox, float(world.height(ox, zb)), zb)
+		if side > 0.0:
+			faces.append_array([ia, ib, ob, ia, ob, oa])
+		else:
+			faces.append_array([ia, ob, ib, ia, oa, ob])
+	shape.set_faces(faces)
+	cs.shape = shape
+	body.add_child(cs)
+	world.add_child(body)
 
 
 var _room758_active := false
