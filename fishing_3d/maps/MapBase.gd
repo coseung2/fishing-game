@@ -301,6 +301,7 @@ func finish_material(hex, rough := .7, metal := 0.0):
 	m.set_shader_parameter('finish_roughness', rough)
 	m.set_shader_parameter('finish_metal', metal)
 	m.set_shader_parameter('finish_kind', kind)
+	m.set_shader_parameter('dusting', float(look.get('dusting', 1.0)))
 	return m
 
 func material(hex):
@@ -673,6 +674,12 @@ func weather(o:Dictionary):
 	if o.get('swell',0.0)>0.0: _swell_mats.append(m)
 	for k in ['deep','shallow','reflect_far','reflect_near','flow','swell','murk','clarity','shore_fade','shore_foam','meniscus','mirror_wobble','wave_strength']:
 		if o.has(k): m.set_shader_parameter(k,_shader_value(o[k]))
+	if real and float(o.get('sea',0.0))>0.0:
+		var spectrum=load('res://maps/photoreal/SeaWaves.gd')
+		m.set_shader_parameter('waves',spectrum.texture(keep('waves',spectrum.tile)))
+		m.set_shader_parameter('sea',float(o.sea))
+		m.set_shader_parameter('run_to',o.get('run_to',wind_dir))
+		if o.has('shelter'): m.set_shader_parameter('shelter',o.shelter)
 	# Sunlight netted on the shallow bed, where the place's waterside kit asks.
 	if real and look.get('kit') is Dictionary:
 		m.set_shader_parameter('caustics',float(look.kit.get('caustics',0.0)))
@@ -1360,12 +1367,12 @@ func flock(center:Vector3,radius:float,count:int,size:=1.0,color:=Color('ececea'
 	var mm=MultiMesh.new()
 	mm.transform_format=MultiMesh.TRANSFORM_3D
 	mm.use_custom_data=true
-	mm.mesh=st.commit()
+	mm.mesh=preload('res://maps/photoreal/Bird.gd').mesh() if scanned else st.commit()
 	mm.instance_count=count
 	unseen(mm)
 	var node=MultiMeshInstance3D.new()
 	node.multimesh=mm
-	node.material_override=shaded('res://maps/Gull.gdshader',{'color':color,'tips':tips,'beat_rate':beat_rate})
+	node.material_override=shaded('res://maps/Gull.gdshader',{'color':color,'tips':tips,'beat_rate':beat_rate,'modelled':1.0 if scanned else 0.0})
 	node.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	node.custom_aabb=AABB(Vector3(-radius*2,-10,-radius*2),Vector3(radius*4,40,radius*4))
 	node.position=center
@@ -2185,6 +2192,8 @@ func doorway(_x:float,_z:float,_wide:float)->bool:
 	return false
 ## How much deeper a tree stands than the ground at its middle: a trunk on a
 ## steep slope has its lower side in the soil too.
+## Of a tree this tall, how many times that.
+func sunk_by(_tall:float)->float: return 1.0
 func sunk_foot(_x:float,_z:float)->float:
 	return 0.0
 ## 0 to 1: a bar of open gravel, bare of soil and nearly of plants.

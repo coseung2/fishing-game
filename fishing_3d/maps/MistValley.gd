@@ -46,6 +46,7 @@ func height(x,z):
 	var pad=1-smoothstep(4.5,8,Vector2(x-20,z-4).length())
 	return lerpf(minf(h,42),1.6,pad)+up
 func ground_color(x,z)->Color:
+	if dress!=null: return dress.colour(x,z)
 	var d=shore(x,z)
 	var n=noise.get_noise_2d(x*3,z*3)
 	if scanned:
@@ -86,7 +87,11 @@ func build():
 	footbridge()
 	pavilion()
 	riverbed()
+	if dress!=null: preload('res://maps/photoreal/mist/MistGraniteLandform.gd').prepare(self)
 	woods()
+	if dress!=null: preload('res://maps/photoreal/mist/MistPlantSeat.gd').finish(self)
+	if dress!=null: preload('res://maps/photoreal/mist/MistGraniteLandform.gd').build(self)
+	if dress!=null: preload('res://maps/photoreal/mist/MistLedgeRoots.gd').build(self)
 	var air={
 		'horizon':Vector3(.80,.84,.83),'zenith':Vector3(.42,.56,.66),
 		'cloud_light':Vector3(.9,.91,.89),'cloud_dark':Vector3(.6,.66,.7),'cover':Vector2(.2,.62),
@@ -105,9 +110,21 @@ func build():
 		air['ambient']=Color('b9c8cc')
 		air['ambient_energy']=.78
 		air['fog_color']=Color('c3cfd1')
-		air['sun_color']=Color('fff0d8')
+		air['sun_color']=Color('ffe3bb')
 		air['sun_energy']=1.05
 	weather(air)
+	if dress!=null:
+		_shadow_atlas=4096
+		_view_msaa=Viewport.MSAA_2X
+		skies.env.ssr_enabled=false
+		# Still water throws the low sun back as a lamp; the mist takes most of it.
+		sun.light_specular=.15
+		var m:ShaderMaterial=water.material_override
+		m.set_shader_parameter('lake',1.0)
+		m.set_shader_parameter('refraction',.018)
+		# Clear mountain water over brown stone: green only where it is deep.
+		m.set_shader_parameter('absorb',Vector3(.25,.175,.31))
+		_run_water(m)
 	mist()
 	life()
 	Props.release()
@@ -118,10 +135,69 @@ func terrain():
 	noise.seed=5521
 	noise.frequency=.05
 	stone_scan='mossy_rock'
+	if scanned and dress==null: dress=preload('res://maps/photoreal/MistWaterPlates.gd').Dress.new(self)
+	if dress!=null and dress.lay(200,'forest_leaves_03','dry_river_pebbles',.36,.62,Vector2(.07,.055)): return
 	if scan_ground(200,1.0,'forest_leaves_02','dry_river_pebbles',.3,.32)==null:
 		ground(200,1.0,preload('res://nature/forest_floorDiffuse.webp'),preload('res://nature/forest_floornor_gl.webp'))
 
+## The rock the stream comes over and the water on it: a bedded face across the
+## valley's head, sheets that leave the lip in tongues, and the white water and
+## spray where they land.
+func _cascade()->void:
+	var x:=cx(FALL_Z)
+	# One narrow fall down the rock, not the whole stream's width.
+	var w:=5.4
+	var BankFace:=load('res://maps/photoreal/BankFace.gd')
+	var foot:=[]
+	var high:=PackedFloat32Array()
+	var reach:=hw(FALL_Z)+10.0
+	for i in 49:
+		var u:=i/48.0*2.0-1.0
+		var at:=Vector2(x+u*reach,FALL_Z+3.1+3.0*u*u*u*u)
+		var out:=Vector2(u*.45*absf(u),-1.0).normalized()
+		foot.append([at,out])
+		var open:=1.0-smoothstep(w*.5-.6,w*.5+1.6,absf(u*reach))
+		var ground:=float(height(at.x+out.x*6.0,at.y+out.y*6.0))
+		high.append(lerpf(clampf(ground+.5,1.2,LEDGE+3.4),LEDGE-1.5,open)*lerpf(1.0,.55,smoothstep(.82,1.0,absf(u))))
+	var face:MeshInstance3D=BankFace.build(self,'falls','rock',foot,high,4.2,63)
+	face.create_trimesh_collision()
+	var Cliff:=preload('res://maps/photoreal/mist/MistWaterfallCliff.gd')
+	var cliff:Dictionary=Cliff.build(self,face,x,FALL_Z,foot,high)
+	var cover=load('res://maps/photoreal/ScanCover.gd')
+	var fallen:Dictionary=BankFace.crag(foot,high,64)
+	for id:String in fallen: cover.spread(self,id,fallen[id],60.0,190.0,true,.5)
+	# What roots on its ledges, away from the water.
+	var rng:=RandomNumberGenerator.new()
+	rng.seed=6401
+	var by:={'grass':[],'fern':[],'shrub':[]}
+	for held:Array in BankFace.ledges(face,.03):
+		var at:Vector3=held[0]
+		if absf(at.x-x)<w*.5+1.5 and at.y<LEDGE+1.2: continue
+		var pick:=rng.randf()
+		var id:='fern' if pick<.5 else ('grass' if pick<.84 else 'shrub')
+		var up:=Vector3.UP.lerp(held[1],.35).normalized()
+		by[id].append(Transform3D((Basis(Quaternion(Vector3.UP,up))*Basis(Vector3.UP,rng.randf()*TAU)).scaled(Vector3.ONE*rng.randf_range(.7,1.25)*(.6 if id=='shrub' else 1.0)),at-up*.03))
+	for id:String in by:
+		if not by[id].is_empty(): cover.spread(self,id,by[id],24.0,110.0,id!='grass')
+	# The stream above.
+	var upper:=PlaneMesh.new()
+	upper.size=Vector2(w,60)
+	var stream=shaded('res://maps/Stream.gdshader',{'speed':.35,'foam':.15,'opacity':.96,'stretch':Vector2(10,14),'water_color':Color('1f322c')})
+	draw_mesh(self,upper,Vector3(x,LEDGE-.17,FALL_Z-32.3),stream).cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	# Narrow main cascade and two secondary runnels over the new mass.
+	var feet:PackedVector3Array=Cliff.water(self,cliff.grid,x,FALL_Z,LEDGE)
+	# Where it comes down the pool boils, and strings of bubbles run out of it.
+	for i in feet.size():
+		var big:=3.6 if i==0 else 1.8
+		_foam(Vector3(feet[i].x,.034+.004*i,feet[i].z+big*.30),Vector2(big*1.15,big),.78,.8,.95)
+		_foam(Vector3(feet[i].x+.3*i,.026+.004*i,feet[i].z+big*1.15),Vector2(big*1.5,big*2.3),.36,.55,.8)
+	load('res://maps/photoreal/MistVolumes.gd').add(self,Vector3(x,2.2,FALL_Z+4.8),Vector3(w+3.5,5.0,7.0),
+		{'density':.52,'scale':.45,'drift':Vector3(.03,.45,.12),'tint':Color('eef4f2'),'pool':.75,'edge':.6,'glow':.6},true)
+
 func falls():
+	if dress!=null:
+		_cascade()
+		return
 	var x=cx(FALL_Z)
 	var w=hw(FALL_Z)*2+1.5
 	# Upper stream above the ledge.
@@ -148,7 +224,7 @@ func falls():
 		# Kept off the water surface (a volume through it darkens and blotches
 		# the transparent water below the falls).
 		load('res://maps/photoreal/MistVolumes.gd').add(self, Vector3(x, 4.3, FALL_Z + 3.5), Vector3(w + 3.0, 6.0, 6.0),
-			{'density': .55, 'scale': .35, 'drift': Vector3(.03, .45, .05), 'tint': Color('eef4f2'), 'pool': .55, 'edge': .55, 'glow': .8}, true)
+			{'density': .22, 'scale': .35, 'drift': Vector3(.03, .45, .05), 'tint': Color('eef4f2'), 'pool': .55, 'edge': .55, 'glow': .8}, true)
 	for i in (0 if scanned else 3):
 		var veil=QuadMesh.new()
 		veil.size=Vector2(w+4,6)
@@ -171,6 +247,17 @@ func falls():
 
 func spawn_rock():
 	# A broad, flat granite shelf the angler fishes from.
+	if dress!=null:
+		var Timber:=load('res://maps/photoreal/Timber.gd')
+		var worn:Material=Fidelity.wet_scan_material('mossy_rock',.42,Color('c9c0cc'),0.0,.22)
+		if worn==null: worn=stone(Color('c2beb2'))
+		draw_mesh(self,Timber.outcrop(Vector3(5.4,1.5,4.7),5,.80),Vector3(14.3,-.90,-6.4),worn)
+		draw_mesh(self,Timber.outcrop(Vector3(3.0,1.2,3.2),11,.74),Vector3(12.3,-.82,-5.0),worn)
+		solid_at(Transform3D(Basis(Vector3.UP,.3),Vector3(14.4,.28,-6.4)),Vector3(4.2,.64,3.6))
+		solid_at(Transform3D(Basis(Vector3.UP,-.2),Vector3(12.5,.18,-5.3)),Vector3(2.4,.4,2.6))
+		prop('tackle_box',Vector3(15.3,.6,-7.4),.4)
+		scenery('fishermans_hat',Vector3(15.4,.6,-7.0),.31,1.2)
+		return
 	var granite=stone(Color('c2beb2'))
 	slab(Transform3D(Basis(Vector3.UP,.3),Vector3(14.4,.28,-6.4)),Vector3(4.2,.64,3.6),granite)
 	slab(Transform3D(Basis(Vector3.UP,-.2).rotated(Vector3.FORWARD,.06),Vector3(12.5,.2,-5.3)),Vector3(2.4,.4,2.6),granite)
@@ -193,7 +280,8 @@ func footbridge():
 	var span=x1-x0
 	var mid=(x0+x1)*.5
 	var plank=material('80543b')
-	for i in int(span/.26):
+	if dress!=null: _log_bridge(x0,x1,deck_y)
+	for i in (0 if dress!=null else int(span/.26)):
 		box(Vector3(x0+.13+i*.26,deck_y,z),Vector3(.24,.08,1.6),PLANKS[i%4])
 	solid(Vector3(mid,deck_y-.06,z),Vector3(span,.2,1.6))
 	for side in [-1,1]:
@@ -208,7 +296,12 @@ func footbridge():
 		var east:=run.normalized()*float(-side)
 		var up:=Vector3.BACK.cross(east)
 		var b:=Basis(east,up,Vector3.BACK)
-		slab(Transform3D(b,(bank_top+bridge_top)*.5-up*.05),Vector3(run.length()+.30,.10,1.6),plank)
+		var ramp:=Transform3D(b,(bank_top+bridge_top)*.5-up*.05)
+		if dress!=null: solid_at(ramp,Vector3(run.length()+.30,.10,1.6))
+		else: slab(ramp,Vector3(run.length()+.30,.10,1.6),plank)
+	for side in ([-1,1] if dress!=null else []):
+		solid(Vector3(mid,deck_y+.55,z+side*.82),Vector3(span,1.1,.08))
+	if dress!=null: return
 	# Posts, rails and the stringers under the deck.
 	for k in int(span/2.2)+1:
 		var px=x0+k*span/int(span/2.2)
@@ -221,12 +314,66 @@ func footbridge():
 		solid(Vector3(mid,deck_y+.55,z+side*.82),Vector3(span,1.1,.08))
 		box(Vector3(mid,deck_y-.12,z+side*.6),Vector3(span,.18,.14),'432e27')
 
+## The footbridge the village keeps up: three logs across on trestles of peeled
+## poles, split planks nailed over them, and a pole rail on each side.
+func _log_bridge(x0:float,x1:float,deck_y:float)->void:
+	var Timber:=load('res://maps/photoreal/Timber.gd')
+	var rng:=RandomNumberGenerator.new()
+	rng.seed=2404
+	var z:=BRIDGE_Z
+	var poles:SurfaceTool=Timber.Mesher.surface()
+	var boards:SurfaceTool=Timber.Mesher.surface()
+	for off:float in [-.58,0.0,.58]:
+		Timber.pole(poles,PackedVector3Array([Vector3(x0-.4,deck_y-.17,z+off),Vector3((x0+x1)*.5,deck_y-.19,z+off),Vector3(x1+.4,deck_y-.17,z+off)]),.13,.105,int(off*10.0)+31)
+	var spans:=int((x1-x0)/2.4)+1
+	for k in spans+1:
+		var px:=lerpf(x0+.1,x1-.1,k/float(spans))
+		Timber.pole(poles,PackedVector3Array([Vector3(px,deck_y-.32,z-.95),Vector3(px,deck_y-.31,z+.95)]),.085,.075,k+50)
+		for side:float in [-1.0,1.0]:
+			# Splayed legs into the bed, and the rail's stile above.
+			var bed:=float(height(px,z+side*1.05))-.4
+			Timber.pole(poles,PackedVector3Array([Vector3(px+rng.randfn(0.0,.03),bed,z+side*1.06),Vector3(px,deck_y-.26,z+side*.70)]),.10,.08,k*3+70+int(side))
+			Timber.pole(poles,PackedVector3Array([Vector3(px+.09,deck_y-.34,z+side*.80),Vector3(px+.09+rng.randfn(0.0,.015),deck_y+1.02+rng.randf_range(-.02,.05),z+side*.84)]),.052,.042,k*5+90+int(side))
+	for side:float in [-1.0,1.0]:
+		var line:=PackedVector3Array()
+		var low:=PackedVector3Array()
+		for k in spans+1:
+			var px:=lerpf(x0-.1,x1+.2,k/float(spans))
+			line.append(Vector3(px,deck_y+.96+rng.randf_range(-.02,.02),z+side*.80))
+			low.append(Vector3(px,deck_y+.52+rng.randf_range(-.025,.025),z+side*.80))
+		Timber.pole(poles,line,.045,.040,int(side)+7)
+		Timber.pole(poles,low,.036,.032,int(side)+17)
+	var ends:=[[x0,x1,deck_y,deck_y]]
+	for side in [-1,1]:
+		var gx:float=x0-2.6 if side<0 else x1+2.6
+		var gy:float=drawn_height(gx,z)
+		ends.append([gx,x0,gy,deck_y] if side<0 else [x1,gx,deck_y,gy])
+	for row:Array in ends:
+		var tilt:=atan2(row[3]-row[2],row[1]-row[0])
+		var long:=Vector2(row[1]-row[0],row[3]-row[2]).length()
+		var at:=0.0
+		while at<long-.05:
+			var wide:=rng.randf_range(.15,.25)
+			var px:=Vector3(row[0],row[2],z)+Vector3(cos(tilt),sin(tilt),0)*(at+wide*.5)
+			var b:=Basis(Vector3.BACK,tilt+rng.randfn(0.0,.012))*Basis(Vector3.UP,rng.randfn(0.0,.014))
+			Timber.piece(boards,Transform3D(b,px+Vector3(0,.012+rng.randf_range(-.006,.006),rng.randfn(0.0,.025))),Vector3(wide-.014,.055,1.62+rng.randf_range(-.06,.08)),.010)
+			at+=wide
+		if row!=ends[0]:
+			for off:float in [-.5,.5]:
+				Timber.pole(poles,PackedVector3Array([Vector3(row[0],row[2]-.12,z+off),Vector3(row[1],row[3]-.12,z+off)]),.09,.085,int(off*4.0)+int(row[0])+200)
+	Timber.put(self,poles,Timber.finish('rough_wood',.6,Color('9a8d7c'),.95))
+	Timber.put(self,boards,Timber.finish('weathered_planks',.5,Color('b5aca0'),.95))
+
 func pavilion():
 	# 정자: granite plinth, eight red-brown posts and a tiled hip roof.
 	var c=Vector3(20,1.6,4)
 	var granite=stone(Color('b2ada2'))
-	slab(Transform3D(Basis(),c+Vector3(0,.35,0)),Vector3(5,.7,5),granite)
-	for i in 3: slab(Transform3D(Basis(),Vector3(c.x-2.6-i*.34,c.y+.58-i*.23,c.z)),Vector3(.36,.24,1.8),granite)
+	if dress!=null:
+		preload('res://maps/photoreal/MistPavilionStone.gd').build(self,c,Fidelity.scan_material('seaside_rock',.55,Color.WHITE))
+		solid_at(Transform3D(Basis(),c+Vector3(0,.35,0)),Vector3(5,.7,5))
+		for i in 3: solid(Vector3(c.x-2.6-i*.34,c.y+.58-i*.23,c.z),Vector3(.36,.24,1.8))
+	for i in (0 if dress!=null else 1): slab(Transform3D(Basis(),c+Vector3(0,.35,0)),Vector3(5,.7,5),granite)
+	for i in (0 if dress!=null else 3): slab(Transform3D(Basis(),Vector3(c.x-2.6-i*.34,c.y+.58-i*.23,c.z)),Vector3(.36,.24,1.8),granite)
 	# Round the stair collision over the nose of each tread so normal
 	# walking climbs it; the granite treads and landing are unchanged.
 	var foot_x: float=c.x-3.96
@@ -237,6 +384,22 @@ func pavilion():
 	var up:=Vector3.BACK.cross(east)
 	solid_at(Transform3D(Basis(east,up,Vector3.BACK),(stair_foot+stair_top)*.5-up*.06),Vector3(run.length(),.12,1.76))
 	var floor_y=c.y+.76
+	if dress!=null:
+		load('res://maps/photoreal/Timber.gd').pavilion(self,c,floor_y,1.8,3.05)
+		for px in [-1.8,1.8]:
+			for pz in [-1.8,1.8]: solid(Vector3(c.x+px,floor_y+1.25,c.z+pz),Vector3(.28,2.5,.28))
+		solid(Vector3(c.x,floor_y+3.4,c.z),Vector3(5.4,1.4,5.4))
+	else: _plain_pavilion(c,floor_y)
+	var lamp=OmniLight3D.new()
+	lamp.position=Vector3(c.x,floor_y+2.1,c.z)
+	lamp.light_color=Color('ffc684')
+	lamp.light_energy=.35
+	lamp.omni_range=5
+	add_child(lamp)
+	scenery('wooden_lantern_01',Vector3(c.x+1.2,floor_y,c.z+1.2),.46)
+
+## The same without the scans, for the headless trials.
+func _plain_pavilion(c:Vector3,floor_y:float)->void:
 	for i in 16: box(Vector3(c.x-2+i*.25,floor_y,c.z),Vector3(.24,.07,4),PLANKS[i%4])
 	var red=paint('8a3324',.6)
 	for px in [-1.8,1.8]:
@@ -267,16 +430,10 @@ func pavilion():
 			slab(Transform3D(corner,Vector3(c.x+cx_*2.7,floor_y+2.85,c.z+cz*2.7)),Vector3(.5,.16,1.6),tiles,false)
 	box(Vector3(c.x,floor_y+4.35,c.z),Vector3(1.6,.22,.4),'3d3b38')
 	solid(Vector3(c.x,floor_y+3.4,c.z),Vector3(5.4,1.4,5.4))
-	var lamp=OmniLight3D.new()
-	lamp.position=Vector3(c.x,floor_y+2.1,c.z)
-	lamp.light_color=Color('ffc684')
-	lamp.light_energy=.35
-	lamp.omni_range=5
-	add_child(lamp)
-	scenery('wooden_lantern_01',Vector3(c.x+1.2,floor_y,c.z+1.2),.46)
 
 func riverbed():
 	# Pebble bars and mid-stream rocks, then riffles and driftwood downstream.
+	if dress!=null: return # The water's own shader breaks white (_breaks).
 	var stones=[]
 	for i in 2600:
 		var z=_build_randf_range(-32,95)
@@ -313,6 +470,13 @@ func riverbed():
 		var size=_build_randf_range(1.2,3.2)
 		_bank_rocks.append(Vector3(x,size,z))
 		scenery(['rock_moss_set_01','rock_moss_set_02','boulder_01','rock_07','rock_09'][i%5],Vector3(x,height(x,z)-.15,z),size,_build_randf()*TAU)
+
+## Broken water lying on the stream (RiffleFoam): middle, metres across and along.
+func _foam(at:Vector3,size:Vector2,cover:float,speed:float,opacity:float)->void:
+	var plane:=PlaneMesh.new()
+	plane.size=size
+	var o:MeshInstance3D=draw_mesh(self,plane,at,shaded('res://maps/photoreal/RiffleFoam.gdshader',{'cover':cover,'speed':speed,'opacity':opacity}))
+	o.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 
 func _riffle(z:float):
 	# Photoreal tier riffle: three narrow braided ribbons that follow the
@@ -357,8 +521,7 @@ func _riffle_ribbon(z:float,off:float,wscale:float,half:float,salt:float):
 				st.set_uv(v[1])
 				st.add_vertex(v[0])
 	st.generate_normals()
-	var o=draw_mesh(self,st.commit(),Vector3.ZERO,shaded('res://maps/Stream.gdshader',{
-		'speed':.95,'foam':.28,'opacity':.28,'stretch':Vector2(5.0,2.0),'body':.18,'fade_y':1.0}))
+	var o=draw_mesh(self,st.commit(),Vector3.ZERO,shaded('res://maps/photoreal/RiffleFoam.gdshader',{'cover':.40,'speed':1.0,'opacity':.75}))
 	o.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	o.extra_cull_margin=.5
 
@@ -412,7 +575,47 @@ func _undergrowth():
 	for f in ferns:
 		scenery('fern_02',f[0],f[2],f[1],64.0)
 
+## The wood on the valley's sides: pines and firs on the ridges, oaks, maples
+## and ash by the water, each with its solid trunk where one can walk to it.
+func _tree_spots()->Array:
+	var local:=RandomNumberGenerator.new()
+	local.seed=70421
+	var groups:=[[],[],[],[]]
+	for i in 3900:
+		var x:=local.randf_range(-97.0,97.0)
+		var z:=local.randf_range(-97.0,97.0)
+		var h:=local.randf_range(6.0,14.0)
+		var turn:=local.randf()*TAU
+		var pick:=local.randf()
+		var d:float=shore(x,z)
+		if d<3.4 or not kit_clear(x,z,1.2) and d<16.0: continue
+		if z<FALL_Z+9.0 and d<5.0: continue
+		if d<9.0 and trail(x,z,d)<2.2: continue
+		if Vector2(x-8.5,z+22.5).length()<3.4: continue # Room to stand before the falls.
+		if on_boulder(x,z): continue # A stem on a stone stood in the air.
+		# Open under the falls' spray and round the glades, close above.
+		if noise.get_noise_2d(x*.9+80.0,z*.9)<lerpf(.05,-.62,smoothstep(7.0,16.0,d)): continue
+		var up:=smoothstep(14.0,34.0,d)
+		var kind:=1 if pick<lerpf(.52,.34,up) else (3 if pick<lerpf(.74,.46,up) else (0 if pick<.80 else 2))
+		# On a slope the downhill side of the foot has farther to reach.
+		var at:=Vector3(x,height(x,z)-.35,z)
+		groups[kind].append(Transform3D(Basis(Vector3.UP,turn).scaled(Vector3.ONE*h),at))
+		if d<24.0 and absf(z)<80.0: solid(at+Vector3.UP*2.0,Vector3(.34,5,.34))
+	return groups
+
 func woods():
+	if dress!=null:
+		dress.wood(_tree_spots())
+		waterside_kit()
+		var Plates:=preload('res://maps/photoreal/MistWaterPlates.gd')
+		var plate_before:Dictionary=Plates.snapshot(self)
+		dress.cover()
+		_slopes()
+		var granite:Material=Fidelity.wet_scan_material('seaside_rock',.52,Color.WHITE,0.,.22)
+		if granite is ShaderMaterial: granite.set_shader_parameter('canopy',.8)
+		Plates.replace(self,plate_before,granite,dress.plate_sources)
+		dress.turn(0.0)
+		return
 	var poses=[]
 	var plants=['fern_02','grass_medium_01','grass_medium_02','shrub_02','shrub_03','nettle_plant','weed_plant_02']
 	var local=RandomNumberGenerator.new()
@@ -464,6 +667,145 @@ func woods():
 		# and oaks on the banks (maps/photoreal/mist_valley.json).
 		waterside_kit()
 
+## Early summer has closed over the slopes: ferns, brambles and saplings in
+## beds of three to seven, thick under the wood and thin on the steepest ground.
+func _slopes()->void:
+	var Cover:=load('res://maps/photoreal/mist/MistPlantSeat.gd')
+	var local:=RandomNumberGenerator.new()
+	local.seed=71993
+	var beds:={'fern':[],'shrub':[],'grass':[],'herb':[]}
+	for i in 7500:
+		var x:=local.randf_range(-92.0,92.0)
+		var z:=local.randf_range(-92.0,92.0)
+		var d:float=shore(x,z)
+		if d<3.2 or d>62.0 or trail(x,z,d)<1.9 or not kit_clear(x,z,1.0) or on_boulder(x,z): continue
+		if Vector2(x-14.3,z+6.4).length()<4.0: continue
+		var pick:=local.randf()
+		var own:=noise.get_noise_2d(x*1.6+210.0,z*1.6)
+		var id:='fern' if own+pick*.7<.30 else ('shrub' if pick>.46 else ('herb' if pick>.24 else 'grass'))
+		if d>30.0 and id!='shrub': id='shrub' if pick<.6 else 'fern'
+		if i>=4000 and (d>30.0 or id=='shrub'): id='fern' if d>14.0 else 'grass'
+		if i>=4000 and d>44.0: continue
+		for k in local.randi_range(3,7 if id!='shrub' else 4):
+			var at:=Vector2(x,z)+Vector2(local.randfn(0.0,.75),local.randfn(0.0,.75))
+			if shore(at.x,at.y)<2.6 or trail(at.x,at.y,d)<1.4 or on_boulder(at.x,at.y): continue
+			var size:=local.randf_range(.5,1.6)*float({'fern':1.15,'shrub':.95,'grass':.8,'herb':.9}[id])
+			beds[id].append(Transform3D(Basis(Vector3.UP,local.randf()*TAU).scaled(Vector3(size*local.randf_range(.9,1.2),size,size*local.randf_range(.9,1.2))),Vector3(at.x,float(drawn_height(at.x,at.y))-.05,at.y)))
+	# Low green over what would be bare earth beside the way and round the terrace.
+	for i in 14000:
+		var x:=local.randf_range(-40.0,46.0)
+		var z:=local.randf_range(-46.0,62.0)
+		if i>=5200:
+			# Closest where one stands and looks.
+			var off:=Vector2.from_angle(local.randf()*TAU)*15.0*sqrt(local.randf())
+			x=ANGLER_ROCK.x+off.x
+			z=ANGLER_ROCK.y-4.0+off.y
+		var d:float=shore(x,z)
+		if d<1.7 or d>24.0 or trail(x,z,d)<.32+.25*noise.get_noise_2d(x*4.0,z*4.0) or open_gravel(x,z)>.45 or yard(x,z)<.35 or on_boulder(x,z): continue
+		if Vector2(x-14.3,z+6.4).length()<2.4 or absf(z-BRIDGE_Z)<1.1 and d<4.0: continue
+		# In drifts, with earth and stones left between, and what grows by the
+		# water not what grows under the trees.
+		var drift:=noise.get_noise_2d(x*2.7+31.0,z*2.7-12.0)
+		if drift<-.10+.30*local.randf(): continue
+		var pick:=local.randf()
+		var id:='grass' if pick<.52 else ('herb' if pick<.74 else ('fern' if drift>.16 or d>7.0 else 'grass'))
+		if d>5.0 and pick>.93: id='shrub'
+		var size:=local.randf_range(.45,1.1)
+		beds[id].append(Transform3D(Basis(Vector3.UP,local.randf()*TAU).scaled(Vector3.ONE*size),Vector3(x,float(drawn_height(x,z))-.04,z)))
+	Cover.spread(self,'fern',beds.fern,13.0,72.0)
+	Cover.spread(self,'shrub',beds.shrub,14.0,110.0,true)
+	Cover.spread(self,'grass',beds.grass,11.0,48.0)
+	Cover.spread(self,'herb',beds.herb,11.0,44.0)
+
+# --- What the dresser asks ------------------------------------------------------
+
+## A trodden way along the east bank, from the falls' foot past the rock, the
+## pavilion and the bridge and on down the valley.
+func trail(x:float,z:float,_d:float)->float:
+	if z<-24.0 or x<cx(z): return INF
+	var line:=cx(z)+hw(z)+4.6+.9*sin(z*.21)+3.2*exp(-pow((z-3.0)/7.0,2.0))*-.25
+	return absf(x-line)
+func kit_path(x:float,z:float)->bool:
+	return trail(x,z,0.0)<1.2
+## A thick old stem reaches farther out over the slope than a sapling.
+func sunk_by(tall:float)->float: return clampf(tall/8.0,.5,2.1)
+func sunk_foot(x:float,z:float)->float:
+	var steep:=Vector2(height(x+1.0,z)-height(x-1.0,z),height(x,z+1.0)-height(x,z-1.0)).length()*.5
+	return minf(.10+maxf(steep-.05,0.0)*1.15,1.1)
+## Gravel bars inside the bends.
+func open_gravel(x:float,z:float)->float:
+	var side:=signf(x-cx(z))
+	var bend:=(cx(z+6.0)+cx(z-6.0)-2.0*cx(z))*side
+	return smoothstep(.10,.55,bend)*(1.0-smoothstep(1.6,4.2,float(shore(x,z))+noise.get_noise_2d(x*3.1+60.0,z*3.1)*2.0))
+func yard(x:float,z:float)->float:
+	return maxf(absf(x-TERRACE.x),absf(z-TERRACE.y))-2.6
+func doorway(x:float,z:float,wide:float)->bool:
+	return x<TERRACE.x-2.4 and x>TERRACE.x-6.0 and absf(z-TERRACE.y)<wide
+func paved(x:float,z:float)->bool:
+	if Vector2(x,z).distance_to(ANGLER_ROCK)<2.3 or on_boulder(x,z): return true
+	return absf(z-BRIDGE_Z)<1.0 and absf(x-cx(BRIDGE_Z))<hw(BRIDGE_Z)+4.8
+func walls()->Array:
+	var c:=TERRACE
+	return [[c+Vector2(-2.5,-2.5),c+Vector2(2.5,-2.5),Vector2(0,-1)],[c+Vector2(2.5,-2.5),c+Vector2(2.5,2.5),Vector2(1,0)],[c+Vector2(2.5,2.5),c+Vector2(-2.5,2.5),Vector2(0,1)],[c+Vector2(-2.5,2.5),c+Vector2(-2.5,-2.5),Vector2(-1,0)]]
+func feet()->void:
+	_soil.foot(TERRACE,Vector2(2.5,2.5),0.0,.1,.7,.8,.95)
+func across(x:float,z:float)->bool:
+	return x<cx(z)
+func keeps_view(x:float,z:float,d:float)->bool:
+	return d<7.0 and (Vector2(x,z).distance_to(ANGLER_ROCK)<9.0 or open_gravel(x,z)>.3)
+func near_stance(x:float,z:float)->bool:
+	return Vector2(x,z).distance_to(ANGLER_ROCK)<10.0 or open_gravel(x,z)>.2 or trail(x,z,0.0)<2.0
+func toward_water(x:float,z:float)->Vector3:
+	return Vector3(signf(cx(z)-x),0,.15).normalized()
+## An angle round the water stands for a share of the way down one bank and
+## back up the other.
+func round_shore(a:float,target:float)->Vector3:
+	var u:=fposmod(a/TAU,1.0)*2.0
+	var side:=1.0 if u<1.0 else -1.0
+	var z:=lerpf(FALL_Z+7.0,92.0,u if u<1.0 else 2.0-u)
+	var x:=cx(z)+side*(hw(z)+target-2.0)
+	for i in 40:
+		if float(shore(x,z))>=target: break
+		x+=side*.15
+	return Vector3(x,0,z)
+func landmarks()->Array:
+	return [.15,.45,.8,1.2,1.6,2.1,2.7,3.3,3.8,4.3,4.8,5.3,5.8,6.1]
+## Whether one of the set boulders covers a point: nothing grows through it.
+var _covered:={}
+func on_boulder(x:float,z:float)->bool:
+	if dress==null: return false
+	if _covered.is_empty():
+		for s:Array in set_boulders():
+			var r:float=s[3]*.72
+			for i in range(floori((s[1]-r)*2.0),ceili((s[1]+r)*2.0)+1):
+				for j in range(floori((s[2]-r)*2.0),ceili((s[2]+r)*2.0)+1):
+					if Vector2(i*.5-s[1],j*.5-s[2]).length()<r+.2: _covered[Vector2i(i,j)]=true
+	return _covered.has(Vector2i(roundi(x*2.0),roundi(z*2.0)))
+
+## Great stones in the stream: at the foot of the falls, down the pool's lip
+## and in the runs.
+func set_boulders()->Array:
+	var rng:=RandomNumberGenerator.new()
+	rng.seed=5113
+	var out:=[]
+	for i in 11:
+		var x:=cx(FALL_Z+5.0)+(i-5)*1.7+rng.randfn(0.0,.5)
+		out.append(['moss_a' if i%3!=1 else 'grey_a',x,FALL_Z+5.0+rng.randf_range(-1.0,2.6),rng.randf_range(.7,1.5),.3])
+	# Rock coming through the soil of the slopes, singly and in shelves.
+	for i in 44:
+		var z:=rng.randf_range(-24.0,78.0)
+		var side:=1.0 if i%5<3 else -1.0
+		var x:=cx(z)+side*(hw(z)+rng.randf_range(6.5,19.0))
+		if not kit_clear(x,z,2.6) or trail(x,z,0.0)<2.4 or Vector2(x-8.5,z+22.5).length()<4.5: continue
+		out.append([['moss_a','grey_a','grey_b'][i%3],x,z,rng.randf_range(.7,1.7),.76+.18*sunk_foot(x,z)])
+		if i%2==0: out.append([['moss_b','grey_b'][i%4/2],x+rng.randf_range(-1.8,1.8),z+rng.randf_range(-1.8,1.8),rng.randf_range(.35,.8),.62+.16*sunk_foot(x,z)])
+	for i in 46:
+		var z:=rng.randf_range(6.0,92.0)
+		if absf(z-BRIDGE_Z)<3.0: continue
+		var x:=cx(z)+rng.randf_range(-.85,.85)*hw(z)
+		out.append([['grey_b','grey_a','grey_b','grey_a'][i%4],x,z,rng.randf_range(.35,1.05),.4])
+	return out
+
 ## The nature kit along the stream below the falls: a point a little way up
 ## or down the valley, on either bank, about the distance wanted from the
 ## water (the banks' ragged edge moves it a little either way).
@@ -480,8 +822,9 @@ func kit_spot(rng:RandomNumberGenerator,band:String,d_from:float,d_to:float)->Ve
 ## at the foot of the falls, and only on the ground that is built.
 func kit_clear(x:float,z:float,margin:float)->bool:
 	if absf(x)>GROUND_HALF-5.0-margin or absf(z)>GROUND_HALF-5.0-margin: return false
-	if z<FALL_Z+9.0+margin: return false
+	if z<FALL_Z+9.0+margin and (dress==null or float(shore(x,z))<6.0+margin): return false
 	if absf(z-BRIDGE_Z)<3.4+margin and absf(x-cx(BRIDGE_Z))<hw(BRIDGE_Z)+6.0+margin: return false
+	if margin<=.3 and on_boulder(x,z): return false
 	var at:=Vector2(x,z)
 	return at.distance_to(ANGLER_ROCK)>4.8+margin and at.distance_to(TERRACE)>8.0+margin
 func kit_rock_ok(at:Vector3,tall:float)->bool:
@@ -495,6 +838,67 @@ func kit_tree_ok(at:Vector2)->bool:
 			for c in _crown_cells.get(cell+Vector2i(dx,dz),[]):
 				if at.distance_to(c)<1.5: return false
 	return true
+
+## Which way the stream runs and how fast, for the water's shader: quick where it
+## is narrow and shallow, nearly still in the pool, slack along the banks.
+func _run_water(m:ShaderMaterial)->void:
+	const HALF:=104
+	const ROW:=HALF*2+1
+	var map:=Image.create_empty(ROW,ROW,false,Image.FORMAT_RGF)
+	for j in ROW:
+		var z:=float(j-HALF)
+		var way:=Vector2((cx(z+1.0)-cx(z-1.0))*.5,1.0).normalized()
+		var deep:=.45+1.9*exp(-pow((z+10.0)/12.0,2.0))+.25*(.5+.5*sin(z*.21))
+		var speed:=clampf(3.4/(hw(z)*deep),.05,.72)
+		for i in ROW:
+			var across:=clampf(absf(float(i-HALF)-cx(z))/hw(z),0.0,1.4)
+			var v:=way*speed*maxf(.10,1.35*(1.0-across*across*.85))
+			map.set_pixel(i,j,Color(v.x,v.y,0))
+	# Boiling under the fall.
+	for j in range(int(FALL_Z)+HALF+2,int(FALL_Z)+HALF+10):
+		for i in range(roundi(cx(FALL_Z))+HALF-4,roundi(cx(FALL_Z))+HALF+5): map.set_pixel(i,j,Color(0,.9,0))
+	m.set_shader_parameter('run_map',ImageTexture.create_from_image(map))
+	m.set_shader_parameter('run_width',float(ROW))
+	m.set_shader_parameter('running',1.0)
+	m.set_shader_parameter('break_map',ImageTexture.create_from_image(_breaks(map,HALF)))
+
+## White water: a cushion before each stone that breaks the stream, a line off
+## its shoulders and a torn tail; and the boil where the fall lands.
+func _breaks(run:Image,half:int)->Image:
+	const FINE:=4
+	var row:=(half*2+1)*FINE
+	var map:=Image.create_empty(row,row,false,Image.FORMAT_L8)
+	for s:Array in set_boulders():
+		var r:float=s[3]*.62
+		var c:=run.get_pixel(clampi(roundi(s[1])+half,0,half*2),clampi(roundi(s[2])+half,0,half*2))
+		var v:=Vector2(c.r,c.g)
+		var speed:=smoothstep(.14,.85,v.length())
+		if speed<.05: continue
+		var way:=v.normalized()
+		var reach:=int(r*5.5*FINE)
+		var middle:=Vector2i(roundi((s[1]+half+.5)*FINE),roundi((s[2]+half+.5)*FINE))
+		for j in range(-reach,reach+1):
+			for i in range(-reach,reach+1):
+				var q:=middle+Vector2i(i,j)
+				if q.x<0 or q.y<0 or q.x>=row or q.y>=row: continue
+				var off:=Vector2(i,j)/(FINE*r)
+				var a:=off.dot(way)
+				var b:=absf(off.dot(way.orthogonal()))
+				var white:=.85*exp(-pow(a+1.0,2.0)/.10-b*b/.7)
+				if a>-.7:
+					white=maxf(white,.9*exp(-pow(b-1.0-maxf(a,0.0)*.16,2.0)/.045)*exp(-maxf(a,0.0)/1.9))
+					white=maxf(white,.95*smoothstep(.6,1.1,a)*exp(-b*b/.5)*exp(-maxf(a-1.0,0.0)/1.5))
+				white*=speed
+				if white>map.get_pixelv(q).r: map.set_pixelv(q,Color(white,0,0))
+	# The water comes down some 3.4 m out from FALL_Z: whitest there.
+	var foot:=Vector2(cx(FALL_Z),FALL_Z+3.6)
+	for j in range(-6*FINE,9*FINE):
+		for i in range(-7*FINE,7*FINE):
+			var at:=Vector2(i,j)/float(FINE)
+			var q:=Vector2i(roundi((foot.x+half+.5)*FINE)+i,roundi((foot.y+half+.5)*FINE)+j)
+			var white:=exp(-pow(at.x/3.4,4.0)-pow((at.y-.3)/(1.9 if at.y<.3 else 3.6),2.0))*(.95+.5*noise.get_noise_2d(at.x*9.0,at.y*9.0))
+			if q.x>=0 and q.y>=0 and q.x<row and q.y<row and white>map.get_pixelv(q).r: map.set_pixelv(q,Color(clampf(white,0,1),0,0))
+	return map
 
 func mist():
 	if scanned:
@@ -527,21 +931,48 @@ func _photoreal_mist():
 		# A layer hovering about a metre over the water: mist down on the
 		# surface whitens the transparent water next to the bank, a hard
 		# line along the shore.
-		volumes.add(self, Vector3(cx(z), 2.2, z), Vector3(maxf(hw(z)*2.0+6.0, 14.0), 2.6, 22),
-			{'density': .14, 'scale': .07, 'drift': Vector3(.05, 0, .09), 'pool': .85, 'glow': .55, 'edge': .45})
+		volumes.add(self, Vector3(cx(z), 1.25, z), Vector3(maxf(hw(z)*2.0+3.0, 12.0), 2.6, 30),
+			{'density': .022, 'scale': .30, 'drift': Vector3(.05, .02, .09), 'glow': .40, 'edge': .8, 'ragged': 1.0})
 	for i in 5:
 		var z=-70+i*35
 		volumes.add(self, Vector3(cx(z), 15+i%2*5, z), Vector3(150, 10, 40),
-			{'density': .06, 'scale': .025, 'drift': Vector3(.03, 0, .015), 'tint': Color('dfe5e3'), 'pool': .3, 'edge': .45, 'glow': .6})
+			{'density': .020, 'ragged': .8, 'scale': .05, 'drift': Vector3(.03, 0, .015), 'tint': Color('dfe5e3'), 'pool': .3, 'edge': .45, 'glow': .6})
 
 ## Things that move on their own: leaves off the slopes, dust in the light,
 ## a pair of grey herons working the river and trout rising in the pools.
+## An angle round the water (round_shore) nearest a point.
+func bearing(x:float,z:float)->float:
+	var u:=clampf((z-FALL_Z-7.0)/(92.0-FALL_Z-7.0),0.0,1.0)
+	return PI*(u if x>=cx(z) else 2.0-u)
+
+var living
+func hear(period:String,weather_id:String,rod_tip:=Vector3.INF)->void:
+	super.hear(period,weather_id,rod_tip)
+	if living!=null:
+		living.hear(period,weather_id)
+		living.rod_tip=rod_tip
+
+func heard(period:String,weather_id:String)->PackedStringArray:
+	return living.heard(period,weather_id) if living!=null else PackedStringArray()
+
+## Minnows, skaters, darters, frogs and the wood's birds (maps/StreamLife.gd).
+func _wildlife()->void:
+	living=preload('res://maps/StreamLife.gd').new()
+	for z:float in [-15.0,-9.5,-2.0,4.0,12.0,18.5,29.0,40.0]:
+		living.slack.append(Vector2(cx(z)+hw(z)-1.3,z))
+	for z:float in [-12.0,2.0,22.0]: living.slack.append(Vector2(cx(z)-hw(z)+1.5,z))
+	living.hunt=Vector3(cx(-6.0)+3.0,0,-6.0)
+	for a:float in [.55,.62,.70,.80,.95,1.05]: living.perches.append(round_shore(a,.3)+Vector3.UP*.55)
+	for k in 5: living.perches.append(Vector3(cx(BRIDGE_Z)+hw(BRIDGE_Z)-k*2.1,2.03,BRIDGE_Z-.80))
+	living.setup(self)
+
 func life():
+	_wildlife()
 	for side in [-1.0,1.0]:
-		drift('leaves',Vector3(cx(10)+side*(hw(10)+6),3.5,10),Vector3(9,1.5,26),60,{
-			'color_a':Color('8c7a2a'),'color_b':Color('c49a3a'),'fall_height':9.0,'fall_speed':.45,'size':.055})
+		drift('leaves',Vector3(cx(10)+side*(hw(10)+6),3.5,10),Vector3(9,1.5,26),14,{
+			'color_a':Color('6f8a3a'),'color_b':Color('93a04a'),'fall_height':9.0,'fall_speed':.45,'size':.034})
 	drift('motes',Vector3(27,5,-14),Vector3(6,3.5,14),70,{'blink':0.0,'color':Color('fff2cf'),'size':.022,'wander':.7,'rise':.6,'strength':.55})
-	flock(Vector3(cx(30),15,30),22,2,1.9,Color('b9bec2'),Color('3b3f45'),2.4)
+	if dress==null: flock(Vector3(cx(30),15,30),22,2,1.9,Color('b9bec2'),Color('3b3f45'),2.4)
 	fish_rises(scan_rise_spots(80,2.5,-.45),9.0,.3,Color('6d7462'))
 	# The falls roar from upstream; each riffle chatters as you pass it.
 	emitter('res://maps/audio/waterfall.ogg',Vector3(cx(FALL_Z),2.5,FALL_Z+2),18,3.0,140)

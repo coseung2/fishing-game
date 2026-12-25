@@ -444,19 +444,56 @@ static func bucket():
 	tube(n,top,.09,.011,.011,finish('2b2d2e',.6),Vector3(0,0,PI/2))
 	return n
 
+## A folding camp chair: two bent side tubes crossed at a rivet, feet joined by
+## runners, padded arms, and canvas that sags between the tubes it is sewn round.
 static func fold_chair():
 	var n=Node3D.new()
 	var steel=finish('2b2d2e',.4,.6)
 	var cloth=finish('1f3557',.92)
-	for x in [-.2,.2]:
-		for z in [-.18,.18]: tube(n,Vector3(x,.23,z),.46,.012,.012,steel)
-		tube(n,Vector3(x,.53,0),.2,.012,.012,steel)
-		tube(n,Vector3(x,.6,0),.4,.012,.012,steel,Vector3(PI/2,0,0))
-		tube(n,Vector3(x,.7,.2),.5,.012,.012,steel,Vector3(-.16,0,0))
-	tube(n,Vector3(0,.72,.24),.42,.012,.012,steel,Vector3(0,0,PI/2))
-	box(n,Vector3(0,.46,0),Vector3(.42,.02,.38),cloth)
-	box(n,Vector3(0,.72,.225),Vector3(.42,.4,.02),cloth,Vector3(-.16,0,0))
+	for x in [-.25,.25]:
+		# From the front foot back and up to the top of the backrest.
+		bar(n,_bend([Vector3(x,.012,-.25),Vector3(x,.43,.15),Vector3(x,.60,.235),Vector3(x,.90,.335)]),.0115,steel,12)
+		# From the back foot forward, up to the front of the arm.
+		bar(n,_bend([Vector3(x*1.05,.012,.27),Vector3(x*1.05,.43,-.19),Vector3(x*1.05,.60,-.235),Vector3(x*1.05,.655,-.20)]),.0115,steel,12)
+		bar(n,_bend([Vector3(x*1.05,.655,-.21),Vector3(x*1.05,.668,-.02),Vector3(x*1.03,.665,.245)]),.0105,steel,12)
+		bar(n,_bend([Vector3(x*1.05,.660,-.20),Vector3(x*1.05,.676,-.05),Vector3(x*1.05,.674,.10)]),.0195,cloth,14)
+		tube(n,Vector3(x*1.025,.228,-.02),.045,.009,.009,steel,Vector3(0,0,PI/2))
+	for foot in [Vector3(0,.016,-.25),Vector3(0,.016,.27)]: bar(n,[foot-Vector3(.265,0,0),foot+Vector3(.265,0,0)],.0115,steel,12)
+	for at in [Vector3(0,.43,.15),Vector3(0,.43,-.19)]: bar(n,[at-Vector3(.255,0,0),at+Vector3(.255,0,0)],.0115,steel,12)
+	# Seat: down in the middle under years of sitting; back: out behind.
+	canvas(n,func(u,v): return Vector3(lerpf(-.243,.243,u),.446-.045*4.0*u*(1.0-u)*(1.0-.5*absf(v*2.0-1.0))-.012*sin(PI*v),lerpf(-.205,.165,v)),cloth)
+	canvas(n,func(u,v): return Vector3(lerpf(-.252,.252,u),lerpf(.55,.885,v),lerpf(.212,.330,v)+.034*4.0*u*(1.0-u)*(.6+.4*sin(PI*v))),cloth)
+	# The hems, sewn round the tubes.
+	for x in [-.25,.25]: bar(n,[Vector3(x,.60,.235),Vector3(x,.885,.330)],.0155,cloth,12)
+	for z in [-.19,.15]: bar(n,[Vector3(-.235,.432,z),Vector3(.235,.432,z)],.0155,cloth,12)
 	return n
+
+## Points eased round the corners of a bent tube.
+static func _bend(points:Array)->Array:
+	var out=[points[0]]
+	for i in range(1,points.size()-1):
+		var a:Vector3=points[i].move_toward(points[i-1],minf(.05,points[i].distance_to(points[i-1])*.45))
+		var b:Vector3=points[i].move_toward(points[i+1],minf(.05,points[i].distance_to(points[i+1])*.45))
+		for k in 7: out.append(a.lerp(points[i],k/6.0).lerp(points[i].lerp(b,k/6.0),k/6.0))
+	out.append(points[-1])
+	return out
+
+## A sheet of cloth over at(u,v), u and v from 0 to 1, seen from both sides.
+static func canvas(parent,at:Callable,mat):
+	var st=SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	for side in 2:
+		st.set_smooth_group(side)
+		for i in 14:
+			for j in 10:
+				for q in ([[0,0],[1,1],[1,0],[0,0],[0,1],[1,1]] if side==0 else [[0,0],[1,0],[1,1],[0,0],[1,1],[0,1]]):
+					var u=(i+q[0])/14.0
+					var v=(j+q[1])/10.0
+					st.set_uv(Vector2(u,v))
+					st.add_vertex(at.call(u,v)-Vector3(0,.0025*side,-.0025*side))
+	st.generate_normals()
+	st.index()
+	return part(parent,st.commit(),Vector3.ZERO,mat)
 
 ## Marker float: a rounded red hull with a white band, a mast and a small
 ## top mark.
