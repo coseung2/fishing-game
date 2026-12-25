@@ -115,7 +115,7 @@ func _floor(w, centre: Vector3, size: Vector3) -> void:
 func _lifebuoy(w, at: Vector3) -> Node3D:
 	var root:=Node3D.new()
 	root.name='Caddo_lifebuoy'
-	root.position=at+Vector3(0.,.435,0.)
+	root.position=at
 	root.rotation.y=PI*.5
 	var node:=MeshInstance3D.new()
 	node.name='mesh'

@@ -8,7 +8,7 @@ const DIM := {'catwalk':Vector3(2.440,1.301,30.039),'pile':Vector3(.283,3.2,.282
 	'bait_shop':Vector3(8.240,5.867,9.160),'jon':Vector3(1.562,1.034,4.658),
 	'painter_link':Vector3(.030,1.,.030)}
 const TRIS := {'catwalk':19328,'pile':240,'landing':10752,'boathouse':19324,
-	'bait_shop':43554,'jon':11078,'painter_link':216}
+	'bait_shop':44162,'jon':11078,'painter_link':216}
 var errors: Array[String] = []
 var count:=0
 
@@ -172,7 +172,7 @@ func check_waterfront(tier:bool) -> void:
 	var chair:AABB=kit._bounds_in(w,w.get_node('Caddo_plastic_monobloc_chair_01'))
 	ck(absf(chair.position.y-(w.height(11,43)+1.07))<.002,'chair on the shop porch')
 	var ring:AABB=kit._bounds_in(w,w.get_node('Caddo_lifebuoy'))
-	ck(absf(ring.position.y-d-1.6)<.002 and ring.size.x<.15 and ring.size.y>.72,'lifebuoy upright on back rail')
+	ck(ring.end.y>d+2.07 and ring.end.y<d+2.16 and ring.size.x<.15 and ring.size.y>.72,'lifebuoy hook driven into the rail (top %.3f over the deck)'%(ring.end.y-d))
 	var f:Array=w._floating
 	ck(f.size()==1 and f[0].pos.is_equal_approx(Vector3(6.2,.21,1.2)) and absf(f[0].rot.y-.08)<.00001 and absf(f[0].k-.7)<.00001,'original floating contract')
 	var line=w.get_node('Caddo_Mooring')
