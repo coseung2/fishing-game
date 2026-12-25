@@ -245,6 +245,8 @@ static func place(world:Node3D,blocks:Array,cap_material:ShaderMaterial)->bool:
 			node.visibility_range_begin_margin=0.
 			node.visibility_range_end_margin=0.
 			node.visibility_range_fade_mode=GeometryInstance3D.VISIBILITY_RANGE_FADE_DISABLED
+			# Breakwater parapet belongs to the wall-lamp layer, as the old cap did.
+			node.layers|=8
 			world.add_child(node)
 	world.set_meta("solbaram_parapet_models",{"blocks":placement_report,"all_near_triangles":near_total,"all_far_triangles":far_total,"lod_distance":NEAR_DISTANCE})
 	return true

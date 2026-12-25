@@ -136,5 +136,7 @@ void fragment() {
 	ALBEDO *= mix(1.0, 0.82, rain_wet);
 	ROUGHNESS = mix(ROUGHNESS, 0.42, rain_wet);
 	float night_lift_mix = 1.0 - smoothstep(0.22, 0.70, dot(day_light, vec3(0.333333)));
-	EMISSION = base * vec3(0.56, 0.68, 0.88) * night_lift_mix * night_lift;
+	// Lift the outer and upper leaves; the hollow inside the crown stays dark.
+	float lift_mask = smoothstep(0.24, 0.86, open * 0.72 + rise * 0.52 + (COLOR.g - 0.5) * 0.18);
+	EMISSION = base * vec3(0.56, 0.68, 0.88) * night_lift_mix * night_lift * (0.20 + 0.80 * lift_mask);
 }

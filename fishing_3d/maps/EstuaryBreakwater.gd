@@ -1376,7 +1376,7 @@ func _woods()->void:
 				m.set_shader_parameter('tint_b',Color(leaf[2]))
 				m.set_shader_parameter('gain',leaf[3])
 				m.set_shader_parameter('turning',0.0)
-				m.set_shader_parameter('night_lift',0.38)
+				m.set_shader_parameter('night_lift',0.46)
 				# Tall crowns start above eye height; low understory (<4 m) is untouched by pruned.
 				m.set_shader_parameter('pruned',2.35)
 	preload('res://maps/photoreal/harbour/HarbourHinterland.gd').install(self,poses)
