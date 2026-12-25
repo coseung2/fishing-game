@@ -97,8 +97,8 @@ float strand_fbm(vec2 p){
 float strand_relief(vec2 p,float d,float near_eye){
 	float dry=smoothstep(4.2,6.0,d);
 	float h=dry*(.030*(strand_fbm(p*1.9)-.5)+.020*(strand_fbm(p*4.6+17.)-.5)*near_eye);
-	float bend=p.x*2.+p.y*9.+3.2*strand_fbm(p*.8+31.);
-	h+=dry*near_eye*.0045*sin(bend*4.4)*smoothstep(.50,.66,strand_fbm(p*.33+50.));
+	float bend=p.x*2.+p.y*8.+7.*strand_fbm(p*.62+31.)+2.4*strand_fbm(p*2.3+12.);
+	h+=dry*near_eye*.0034*sin(bend*4.4)*smoothstep(.50,.70,strand_fbm(p*.41+50.))*smoothstep(.30,.62,strand_fbm(p*1.7+23.));
 	for(int k=0;k<2;k++){
 		float line=5.1+.9*float(k)+.7*sin(p.x*.21+float(k)*2.)+.35*sin(p.x*.57);
 		float step_=.70+.06*float(k);
@@ -201,7 +201,7 @@ void fragment(){
 			// Granite sand is grey and buff, coarser and darker in drifts.
 			float grey=dot(ALBEDO,vec3(.3,.59,.11));
 			float drift=strand_fbm(wp.xz*vec2(.22,.6)+9.);
-			ALBEDO=mix(ALBEDO,vec3(grey)*vec3(1.13,1.01,.84),.62*bare);
+			ALBEDO=mix(ALBEDO,vec3(grey)*vec3(1.17,1.01,.80),.48*bare);
 			ALBEDO*=mix(1.,mix(.72,1.08,smoothstep(.30,.66,drift)),bare);
 			// Packed smooth and dark by the last laps, drying up toward the berm; each
 			// lap's reach drawn by a thread of grit.

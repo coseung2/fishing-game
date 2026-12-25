@@ -47,6 +47,19 @@ static func wall(tint: Color, dirt := .62) -> ShaderMaterial:
 	return m
 
 
+## Painted render on a house wall (HarbourPlaster.gdshader).
+static func plaster(tint: Color, worn := 1.0) -> ShaderMaterial:
+	var m := ShaderMaterial.new()
+	m.shader = preload('res://maps/photoreal/harbour/HarbourPlaster.gdshader')
+	m.set_shader_parameter('paint', tint)
+	m.set_shader_parameter('worn', worn)
+	var s: Dictionary = preload('res://maps/Fidelity.gd').scan('concrete_wall_007')
+	if not s.is_empty():
+		m.set_shader_parameter('grain_scan', s.albedo)
+		m.set_shader_parameter('grain_normal', s.normal)
+	return m
+
+
 ## The main breakwater rail retains intact yellow coating between genuine
 ## welded posts and wet feet. The original rusty metal scan is still used
 ## for exposed oxide, roughness and normals, without tinting all pigment.

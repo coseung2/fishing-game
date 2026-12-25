@@ -842,7 +842,7 @@ func _house_put(tools:Dictionary,wall:Material,roof:Material)->void:
 	var lit:=StandardMaterial3D.new()
 	lit.vertex_color_use_as_albedo=true;lit.roughness=.85
 	lit.emission_enabled=true;lit.emission=Color('e7d3aa');lit.emission_energy_multiplier=.30
-	var band:=Harbour.wall(Color('b3b0a6'),.72)
+	var band:=Harbour.plaster(Color('9d998e'),1.2)
 	var tank:=Timber.finish('green_metal_rust',.6,Color('6d8279'),.62)
 	by.merge({'arch_band':band,'arch_glass':glass,'arch_curtain':curtain,'arch_lit':lit,'arch_stain':stain,'arch_tank':tank})
 	for id:String in tools:
@@ -863,9 +863,9 @@ func _fishery_put(tools:Dictionary,kind:String)->void:
 	var water:=StandardMaterial3D.new();water.albedo_color=Color(.10,.25,.23,.64)
 	water.transparency=BaseMaterial3D.TRANSPARENCY_ALPHA;water.roughness=.12;water.metallic_specular=.75
 	var by:Dictionary={
-		'wall':Harbour.wall(Color('918f85'),.42),
+		'wall':Harbour.plaster(Color('bcb8ab'),.8),
 		'tile':Timber.finish('concrete_wall_006',.72,Color('aeb8b2'),.76),
-		'trim':Harbour.wall(Color('5886a1'),.20),
+		'trim':Harbour.plaster(Color('4d7f9e'),.5),
 		'glass':glass,'frame':paint('868c8a',.45,.25),'seal':paint('333b3d',.92),
 		'roof':surface('corrugated_iron_02',.6,Color('7fa9d8')),
 		'steel':Timber.finish('rusty_metal_02',.45,Color('778180'),.67),
@@ -981,7 +981,7 @@ func _village_scan()->void:
 			n+=1
 	Timber.put(self,masonry,RockKitScan.stone_material(Color("8b877c"),-60.0,.0,.0,'concrete_wall_007',.8)).name='VillageYards'
 	Timber.put(self,lanes,Harbour.wall(Color('8f8c84'),.75)).name='VillageLanes'
-	for i in 5: _house_put(sets[i],Harbour.wall(Color(walls[i]).darkened(.36)),surface('corrugated_iron_02',.6,Color(roofs[i%4])))
+	for i in 5: _house_put(sets[i],Harbour.plaster(Color(walls[i]).darkened(.20)),surface('corrugated_iron_02',.6,Color(roofs[i%4])))
 	var posts:=Mesher.surface()
 	var wires:=Mesher.surface()
 	for i in 6:
