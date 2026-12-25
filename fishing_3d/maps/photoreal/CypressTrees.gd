@@ -24,7 +24,7 @@ const SHADE:=GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY
 ## half width of the dissolve.
 const LEVELS:Array[Vector4]=[Vector4(-1,1,22,1.4),Vector4(22,1.4,54,3),Vector4(54,3,100,6),Vector4(100,6,-1,1)]
 const LEAVES:={
-	'cypress':{'tint':['ffffff','e6f0d0'],'gain':1.0,'through':1.0,'waxy':0.0,'moss':Vector2(.5,1.0)},
+	'cypress':{'tint':['e2efe0','cfe2c0'],'gain':.86,'through':.62,'waxy':0.0,'moss':Vector2(.5,1.0)},
 	'oak':{'tint':['ffffff','dfe8cf'],'gain':1.0,'through':.75,'waxy':.5,'moss':Vector2(-.6,.9)},
 }
 static var _book:Dictionary={}
