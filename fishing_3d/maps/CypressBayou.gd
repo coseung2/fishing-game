@@ -93,6 +93,7 @@ func hear(period:String,weather_id:String,rod_tip:=Vector3.INF)->void:
 		sun.shadow_opacity = 0.0 if period == 'night' else 1.0
 		# The mist takes the morning sun in shafts; the moon only silvers it.
 		sun.light_volumetric_fog_energy = .7 if period == 'night' else 2.6
+	if _under_roof!=null: _under_roof.ambient_color_energy={'night':.05,'dusk':.22,'dawn':.26}.get(period,.42)
 	if is_instance_valid(_habitat): _habitat.hear(period,weather_id)
 	var lit:float={'night':1.0,'dusk':.35}.get(period,0.0)
 	if is_equal_approx(lit,_lit): return
@@ -141,14 +142,34 @@ func _photoreal_air(env:Environment,o:Dictionary):
 	env.ssao_intensity=2.6
 	env.ssao_radius=1.25
 	env.ssao_light_affect=.35
-	# Morning mist lies on the open water well off the landing, knee deep and torn.
+	# Morning mist lies on the open water well off the landing, knee deep: a few
+	# separate banks of it, thick in the middle, with clear water between them.
 	if get_node_or_null('BayouMist')==null:
 		var mist:=Node3D.new()
 		mist.name='BayouMist'
 		add_child(mist)
-		for lie:Array in [[Vector3(-14,.62,-52),Vector3(84,1.25,44)],[Vector3(-66,.62,-6),Vector3(52,1.25,60)],[Vector3(58,.62,-14),Vector3(46,1.25,60)]]:
-			load('res://maps/photoreal/MistVolumes.gd').add(mist,lie[0],lie[1],{'density':.030,'scale':.07,'pool':.95,'edge':.95,'glow':.28,'drift':Vector3(.012,0,.006)})
+		var local:=RandomNumberGenerator.new()
+		local.seed=7713
+		for bank:Array in [[-20.,-47.,30.,13.],[9.,-61.,34.,12.],[34.,-38.,22.,10.],[-47.,-26.,20.,17.],[-58.,6.,17.,22.],[52.,-9.,18.,20.],[-31.,-70.,26.,12.]]:
+			load('res://maps/photoreal/MistVolumes.gd').add(mist,Vector3(bank[0],.55,bank[1]),Vector3(bank[2],local.randf_range(1.3,2.1),bank[3]),{'density':local.randf_range(.055,.10),'scale':.11,'pool':.85,'edge':1.0,'glow':.24,'drift':Vector3(.012,0,.006)},true)
+	# Under the landing's roof the sky is not overhead: what light there is comes
+	# in low from the water and the wood round it.
+	if _under_roof==null:
+		_under_roof=ReflectionProbe.new()
+		_under_roof.name='BayouUnderRoof'
+		_under_roof.position=Vector3(0,DECK+2.55,3.7)
+		_under_roof.size=Vector3(10.6,4.0,7.4)
+		_under_roof.blend_distance=.9
+		_under_roof.interior=true
+		_under_roof.ambient_mode=ReflectionProbe.AMBIENT_COLOR
+		_under_roof.ambient_color=Color('a9a488')
+		_under_roof.ambient_color_energy=.42
+		_under_roof.intensity=.55
+		_under_roof.max_distance=60.0
+		_under_roof.update_mode=ReflectionProbe.UPDATE_ONCE
+		add_child(_under_roof)
 
+var _under_roof:ReflectionProbe
 var _trunks:PackedVector3Array=PackedVector3Array()
 
 func build():
