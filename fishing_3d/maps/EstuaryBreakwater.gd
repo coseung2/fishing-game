@@ -13,6 +13,7 @@ const RockKit:=preload('res://maps/RockKit.gd')
 const Harbour:=preload('res://maps/photoreal/Harbour.gd')
 const Fishery:=preload('res://maps/photoreal/harbour/HarbourFisheryArchitecture.gd')
 const ChannelLetters:=preload('res://maps/photoreal/harbour/HarbourChannelLetters.gd')
+const CoopEmblem:=preload('res://maps/photoreal/harbour/HarbourCoopEmblem.gd')
 const Timber:=preload('res://maps/photoreal/Timber.gd')
 const Mesher:=preload('res://assets/AquariumMeshes.gd')
 
@@ -566,6 +567,7 @@ func _hall()->void:
 	var office_sign_size:=Vector2(9.2,.82)
 	Fishery.sign_board(shell_tools,office_xf,office_sign,office_sign_size)
 	_channel_sign('솔바람항 위판장',office_xf,office_sign,office_sign_size,Color('06122e'))
+	_coop_mark(office_xf*Transform3D(Basis(),office_sign+Vector3(-2.70,0,.033)),.33)
 	var piloti:=Fishery.workfloor(shell_tools,Transform3D(Basis(),Vector3(17.4,1.30,z)))
 	_fishery_put(shell_tools,'AuctionHall')
 	set_meta('fishery_hall_openings',office_openings)
@@ -610,6 +612,19 @@ func _channel_sign(text:String,at:Transform3D,center:Vector3,size:Vector2,ink:Co
 	instance.set_meta('channel_board',at*Transform3D(Basis(),center))
 	instance.set_meta('channel_size',size)
 	add_child(instance)
+
+func _coop_mark(at:Transform3D,radius:float)->void:
+	var mark:=MeshInstance3D.new()
+	mark.name='Fishery_CoopMark'
+	mark.mesh=CoopEmblem.build()
+	var paint_:=StandardMaterial3D.new()
+	paint_.vertex_color_use_as_albedo=true
+	paint_.vertex_color_is_srgb=true
+	paint_.albedo_color=Color(.74,.74,.74) # weathered enamel under a strong sun
+	paint_.roughness=.52
+	mark.material_override=paint_
+	mark.transform=at*Transform3D(Basis().scaled(Vector3(radius,radius,.55)),Vector3.ZERO)
+	add_child(mark)
 
 func _house_tools()->Dictionary:
 	var out:={}
@@ -711,6 +726,9 @@ func _village_scan()->void:
 				var board_size:=Vector2(minf(w*.75,6.4),.82)
 				Fishery.sign_board(cooperative_tools,house_xf,board,board_size)
 				_channel_sign('솔바람 수협',house_xf,board,board_size,Color('183044'))
+				# The cooperative's mark: small before its name, large over the roof line.
+				_coop_mark(house_xf*Transform3D(Basis(),board+Vector3(-2.06,0,.033)),.33)
+				_coop_mark(house_xf*Transform3D(Basis(),Vector3(0,storeys*storey+1.02,d*.5+.05)),.72)
 				_fishery_put(cooperative_tools,'Cooperative')
 				set_meta('fishery_cooperative_openings',openings)
 			else:
