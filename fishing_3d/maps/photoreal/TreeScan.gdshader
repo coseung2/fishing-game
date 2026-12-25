@@ -44,6 +44,8 @@ uniform float backlight_gain = 1.0;
 // gaps run along the light, through every crown in the way, so whole patches
 // of sun reach the floor (0: none).
 uniform float gaps = 0.0;
+// How bright the stems are beside the leaves.
+uniform float stem = 1.0;
 varying float sky;
 varying flat vec2 own;
 // 1 for trees that stand in a wood.
@@ -122,7 +124,7 @@ void fragment() {
 		ALPHA *= max(1.0 - smoothstep(1.0 - gaps - 0.03, 1.0 - gaps + 0.03, sky), 1.0 - smoothstep(0.03, 0.10, COLOR.g));
 	}
 	float green = smoothstep(-0.012, 0.02, base.g - max(base.b, base.r * 0.9));
-	base *= mix(vec3(1.0), mix(tint_a, tint_b, own.x) * gain, green);
+	base *= mix(vec3(stem), mix(tint_a, tint_b, own.x) * gain, green);
 	base = mix(base, dot(base, vec3(0.3, 0.59, 0.11)) * vec3(1.22, 1.04, 0.36), season * green);
 	if (turning > 0.0) {
 		// The top and the outside of a crown turn first.

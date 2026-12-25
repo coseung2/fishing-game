@@ -61,6 +61,21 @@ const RISE := {"surface": 2.0, "mid": 1.5, "bottom": 1.0}
 ## Kinds that lie in midwater but come up for flies: at a rise they are read
 ## as fish of this column, with its column and rise factors.
 const RISE_AS := {"sancheoneo": "surface"}
+## Sight casting (Casimbu): a fish ahead of a cast weighs this much for 8 s;
+## in rain it is 2.8 rather than 4. A rise with no visible fish still keeps
+## its own near bonus, and a cast 1.2-4.5 m above (upstream of) the rise adds
+## x1.3. Rain keeps the bonus part above 1.0 at seven tenths: the 4 becomes
+## 2.8, the 1.3 becomes 1.21, and a 2.0 rise becomes 1.7.
+const SIGHT_KIND := "sight_cast"
+const AHEAD_FACTOR := 4.0
+const AHEAD_RAIN := .7
+const RISE_RAIN_KEEP := .7
+const RISE_ABOVE := 1.3
+const RISE_ABOVE_RAIN := 1.0 + (RISE_ABOVE - 1.0) * RISE_RAIN_KEEP
+const RISE_ABOVE_WINDOW := Vector2(1.2, 4.5)
+const RISE_ABOVE_SIDE := 1.5
+## Inclusive edges survive float rounding in Vector3 arithmetic.
+const EDGE := .0001
 
 
 static func enabled(world: Object) -> bool:
@@ -121,27 +136,72 @@ static func with_rise_column(conditions: Dictionary) -> Dictionary:
 	return out
 
 
+## The map's living fish state when it offers sight casting (a map that names
+## features kind "sight_cast" and exposes sight_state()), else null. A map
+## without the feature is never asked for its state.
+static func sight_state(world: Object) -> Object:
+	if world == null or not world.has_method("fishing_features") or not world.has_method("sight_state"):
+		return null
+	var features: Variant = world.call("fishing_features")
+	if not features is Dictionary or str((features as Dictionary).get("kind", "")) != SIGHT_KIND:
+		return null
+	var state: Variant = world.call("sight_state")
+	return state if state != null and state is Object else null
+
+
 ## Bite conditions for a cast landing at `at`. Empty where spots are off, and
-## open water without a rise adds nothing.
-static func conditions(world: Object, at: Vector3, now_msec: int) -> Dictionary:
+## open water without a rise adds nothing. `weather` is the outing's weather:
+## only the sight-casting rise bonuses change in rain.
+static func conditions(world: Object, at: Vector3, now_msec: int, weather := "clear") -> Dictionary:
 	if not enabled(world):
 		return {}
 	var out := {}
 	var id := classify(world, at)
 	if id != OPEN:
 		out["spot"] = id
-	if rise_near(world, at, now_msec):
+	var near := rise_near(world, at, now_msec)
+	if near:
 		out["rise"] = "near"
+	if sight_state(world) == null:
+		return out
+	var wet := weather == "rain"
+	if near and wet:
+		out["rise_rain"] = "near"
+	var list: Variant = world.get("rises")
+	if list is Array:
+		for one in list:
+			if not one is Dictionary:
+				continue
+			var entry: Dictionary = one
+			if not entry.has("at"):
+				continue
+			var stamp := int(entry.get("msec", -RISE_MSEC - 1))
+			var age := now_msec - stamp
+			if age < 0 or age > RISE_MSEC:
+				continue
+			var p: Vector3 = entry.at
+			var forward := p.z - at.z
+			if forward >= RISE_ABOVE_WINDOW.x - EDGE and forward <= RISE_ABOVE_WINDOW.y + EDGE \
+					and absf(p.x - at.x) <= RISE_ABOVE_SIDE + EDGE:
+				out["rise_above"] = "rain" if wet else "clear"
+				break
 	return out
 
 
-## species_id -> {"spot": table, "rise": table, "rise_column": table} for BiteModel.
+## species_id -> {"spot": table, "rise": table, "rise_column": table,
+## "ahead": table, "ahead_rain": table, "rise_rain": table,
+## "rise_above": table} for BiteModel. The ahead and rain tables are only
+## read when a sight-casting map puts those conditions in spot_conditions.
 static func bite_traits() -> Dictionary:
 	var out := {}
 	for species_id in Rigs.FEEDS:
 		var column: String = Rigs.FEEDS[species_id]
 		var at_rise: String = RISE_AS.get(species_id, column)
-		var own: Dictionary = {"spot": BY_COLUMN[column].duplicate(), "rise": {"near": RISE[at_rise]}}
+		var rise_factor: float = RISE[at_rise]
+		var own: Dictionary = {"spot": BY_COLUMN[column].duplicate(), "rise": {"near": rise_factor},
+			"ahead": {species_id: AHEAD_FACTOR}, "ahead_rain": {species_id: AHEAD_RAIN},
+			"rise_above": {"clear": RISE_ABOVE, "rain": RISE_ABOVE_RAIN},
+			"rise_rain": {"near": (1.0 + (rise_factor - 1.0) * RISE_RAIN_KEEP) / rise_factor}}
 		if at_rise != column:
 			var shift := {}
 			for at in Rigs.COLUMNS:

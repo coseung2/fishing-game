@@ -198,6 +198,44 @@ func _run() -> void:
 	_check(old.pay_requests(PackedStringArray(["crucian_first", "kinds_5", "mandarin_dropoff"])) == 0, "the old paid requests are not paid again")
 	_check(old.pay_requests(PackedStringArray(["busiri_open_sea"])) == 80 and old.points == 203, "a new request can still be paid on an old purse")
 	_check(Purse.new(old_save).paid.size() == OLD_IDS.size() + 1, "the old purse writes back with the new payment")
+	var old_done := _book("old_done")
+	old_done.purse = old
+	var all_old_done := true
+	for id in OLD_IDS:
+		if not _done(old_done, id):
+			all_old_done = false
+	_check(all_old_done, "the old purse's fifteen paid requests all show done on an empty log")
+
+	# A paid multi-condition request stays done even when the log is empty
+	# (the purse is read before the catch log).
+	var paid_only := _book("paid_only")
+	paid_only.purse = Purse.new(folder.path_join("paid_only.purse-v1.json"))
+	paid_only.purse.pay_requests(PackedStringArray(["mandarin_dropoff"]))
+	_check(_done(paid_only, "mandarin_dropoff"), "a paid mandarin request shows done on an empty log")
+
+	# The conjunction reads the latest 200 catches: the 200th holds it, the
+	# 201st pushes the qualified catch out. Paid keeps it done; place + size
+	# still falls back to the place's best record.
+	var edge := _book("edge")
+	_fed(edge, [{"species": "bengedom", "cm": 25.0, "place": "jeju_rocks", "rig": "float_shallow"}])
+	for i in 199:
+		edge.add({"species": "shiri", "cm": 10.0, "place": "mist_valley"})
+	_check(_done(edge, "bengedom_shallow"), "a qualified catch still in the latest 200 counts at the 200th")
+	edge.add({"species": "shiri", "cm": 10.0, "place": "mist_valley"})
+	_check(not _done(edge, "bengedom_shallow"), "the 201st catch pushes the qualified catch out")
+	var edge_paid := _book("edge_paid")
+	_fed(edge_paid, [{"species": "bengedom", "cm": 25.0, "place": "jeju_rocks", "rig": "float_shallow"}])
+	var edge_purse := Purse.new(folder.path_join("edge_paid.purse-v1.json"))
+	_check(edge_purse.pay_requests(PackedStringArray(["bengedom_shallow"])) == 60, "the qualified catch pays its request")
+	edge_paid.purse = edge_purse
+	for i in 200:
+		edge_paid.add({"species": "shiri", "cm": 10.0, "place": "mist_valley"})
+	_check(_done(edge_paid, "bengedom_shallow"), "a paid request stays done after 200 later catches")
+	var fallback := _book("fallback")
+	_fed(fallback, [{"species": "peacock_bass", "cm": trophy_cm, "place": "amazon_blackwater"}])
+	for i in 200:
+		fallback.add({"species": "shiri", "cm": 10.0, "place": "mist_valley"})
+	_check(_done(fallback, "peacock_trophy"), "place + size falls back to the place's best record after 200 catches")
 
 	var dir := DirAccess.open(folder)
 	if dir != null:
