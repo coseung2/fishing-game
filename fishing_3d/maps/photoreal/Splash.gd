@@ -108,6 +108,7 @@ func burst(at: Vector3, force := 1.0, share := 1.0, foam := true) -> void:
 	look.set_shader_parameter("age", 0.0)
 	look.set_shader_parameter("swell", _swell())
 	look.set_shader_parameter("swell_time", _swell_clock())
+	look.set_shader_parameter("sea_offset", _sea_offset())
 	patch.visible = true
 	_ages[i] = 0.0
 
@@ -136,11 +137,15 @@ func _throw(i: int, at: Vector3, force: float, share: float, on_water: bool) -> 
 		falls.append([leave + flight, there, clampf(f, .15, 1.0)])
 	var drops := _drops[i]
 	drops.position = Vector3.ZERO
+	# The drops fly in world coordinates (local_coords is off); `at` may be in
+	# the shifted sea's own coordinates when this splash hangs under OpenSea's
+	# sea_root, so hand the shader the world point it starts from.
+	var from_world: Vector3 = to_global(at) if is_inside_tree() else at
 	drops.visibility_aabb = AABB(at - Vector3(2.5, 1, 2.5), Vector3(5, 4, 5))
 	var mat := drops.process_material as ShaderMaterial
 	mat.set_shader_parameter("given", big)
-	mat.set_shader_parameter("from", at)
-	mat.set_shader_parameter("water_y", at.y - .01 if on_water else -99.0)
+	mat.set_shader_parameter("from", from_world)
+	mat.set_shader_parameter("water_y", from_world.y - .01 if on_water else -99.0)
 	mat.set_shader_parameter("loose", 0.0 if on_water else 1.0)
 	var numbers := {"base": base, "up": up, "out_": run, "feed": feed, "seed": seed_value, "lean": lean}
 	for key: String in numbers: mat.set_shader_parameter(key, numbers[key])
@@ -155,8 +160,15 @@ func _throw(i: int, at: Vector3, force: float, share: float, on_water: bool) -> 
 	numbers.up = up * .74
 	numbers.age = 0.0
 	for key: String in numbers: film.set_shader_parameter(key, numbers[key])
-	var map = get_parent()
-	if map != null and map.get("_live") != null: map._live.expect(falls.slice(0, mini(ceili(DROPS_ALL * drops.amount_ratio), BIG)))
+	var map := _map()
+	if map != null and map.get("_live") != null:
+		# LiveWater keeps its grid in world coordinates, so move the drops it
+		# will ring the water with out of the splash's own frame.
+		var world_falls := []
+		for fall: Array in falls.slice(0, mini(ceili(DROPS_ALL * drops.amount_ratio), BIG)):
+			var p: Vector3 = to_global(fall[1]) if is_inside_tree() else fall[1]
+			world_falls.append([fall[0], Vector3(p.x, 0.0, p.z), fall[2]])
+		map._live.expect(world_falls)
 
 
 ## The same parts drawn once at `at`, wherever that is.
@@ -185,8 +197,20 @@ func _process(delta: float) -> void:
 		var look := _foams[i].material_override as ShaderMaterial
 		look.set_shader_parameter("age", _ages[i] / FOAM_LIFE)
 		look.set_shader_parameter("swell_time", clock)
+		look.set_shader_parameter("sea_offset", _sea_offset())
 		if _ages[i] >= FOAM_LIFE:
 			_foams[i].visible = false
+
+
+## The place this splash belongs to: the map itself, or the sea that shifts
+## past the boat under it (OpenSea).
+func _map() -> Node:
+	var node := get_parent()
+	while node != null:
+		if node.has_method("swell_at"):
+			return node
+		node = node.get_parent()
+	return null
 
 
 ## Height of the water at x, z: the sea swell where the place has one, else 0.
@@ -194,15 +218,16 @@ func _process(delta: float) -> void:
 ## follows too (MapBase sets its swell_time), so the drops start on the
 ## surface as it is drawn now.
 func _water_y(x: float, z: float) -> float:
-	var map = get_parent()
-	if map != null and map.has_method("swell_at"):
-		return map.swell_at(x, z)
-	return 0.0
+	var map := _map()
+	if map == null:
+		return 0.0
+	var at := to_global(Vector3(x, 0.0, z)) if is_inside_tree() else Vector3(x, 0.0, z)
+	return map.swell_at(at.x, at.z)
 
 
 ## The place's swell clock (0 where there is none), for the foam's swell_time.
 func _swell_clock() -> float:
-	var map = get_parent()
+	var map := _map()
 	if map != null and map.has_method("swell_clock"):
 		return map.swell_clock()
 	return 0.0
@@ -210,10 +235,18 @@ func _swell_clock() -> float:
 
 ## The place's swell, for the foam to ride (0 on still water).
 func _swell() -> float:
-	var map = get_parent()
+	var map := _map()
 	if map != null and "swell" in map:
 		return float(map.swell)
 	return 0.0
+
+
+## The sea's own coordinates against the world's, for the foam's swell.
+func _sea_offset() -> Vector2:
+	var map := _map()
+	if map != null and map.has_method("sea_shift"):
+		return map.sea_shift()
+	return Vector2.ZERO
 
 
 ## A strip closed into a ring: UV.x round it, UV.y up it.

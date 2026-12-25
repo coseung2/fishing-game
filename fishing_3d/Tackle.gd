@@ -348,7 +348,8 @@ func update_gear(f, dt := 0.0):
 		# A float lifts on each ring that goes under it.
 		elif f.phase in ['wait', 'bite'] and world.has_method('ripple_at'): surface += clampf(world.ripple_at(f.bob), -.04, .04)
 		var spin = f.get('spin')
-		var spun: bool = spin != null or (f.phase in ['flight', 'fight', 'land'] and f.get('rig') == 'lure' and f.casts_lure())
+		var dragged: bool = f.get('dragged') == true
+		var spun: bool = spin != null or dragged or (f.phase in ['flight', 'fight', 'land'] and f.get('rig') == 'lure' and f.casts_lure())
 		_float.visible = not spun
 		lure.visible = spun and f.phase not in ['fight', 'land']
 		if spun: lure.swim(spin.heading if spin != null else (f.target - f.start), spin.turned if spin != null else f.timer * 30.0, spin.life if spin != null else .3)

@@ -40,7 +40,7 @@ func run() -> void:
 				for i in (many.visible_instance_count if many.visible_instance_count >= 0 else many.instance_count):
 					_meet(found, n, many.mesh, n.global_transform * many.get_instance_transform(i), i, from, way)
 		found.sort_custom(func(p: Array, q: Array) -> bool: return p[0] < q[0])
-		print('WHAT %s' % asked)
+		print('WHAT %s visible=%s' % [asked, root.get_visible_rect().size])
 		for one: Array in found.slice(0, 4): print('WHAT   %.2f m  %s  at %s  %s' % [one[0], one[1], one[2], one[3]])
 	quit(0)
 

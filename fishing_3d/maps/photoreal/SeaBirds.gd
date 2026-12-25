@@ -1,10 +1,11 @@
 extends Node3D
-## Birds off the south coast in late August. Streaked shearwaters go by low
-## over the swell on stiff wings, tipping from one side to the other as they
-## ride the air off the waves; a few black-tailed gulls, done with nesting,
-## wheel over the reef head and look in on the boat. Each bird's way is a
-## function of the time alone, so it always faces where it is going and leans
-## into its turns.
+## Birds off the south coast in late August. A few black-tailed gulls, done
+## with nesting, wheel over the reef head and look in on the boat: their way is
+## a function of the time alone, and says nothing of fish. The brown ones do:
+## streaked shearwaters fly by what the sea is doing (watch, Boils.gd). With
+## nothing up they go round wide and high; over a school they gather and wheel;
+## when it feeds they come down to it and plunge; when it is gone they sit on
+## the water. To a great flock others come in from far off.
 
 const Mesher := preload('res://assets/AquariumMeshes.gd')
 
@@ -17,16 +18,47 @@ const KINDS := {
 		'back': Color(.115, .10, .09), 'head': Color(.50, .48, .45), 'under': Color(.80, .79, .77), 'tip': Color(.05, .045, .04), 'bill': Color(.40, .38, .35), 'tail': Color(.07, .06, .055)},
 }
 
+## One small face of a feathered sheet as two triangles, seen from its one side
+## and from its other.
+const FACE_UP := [Vector2i(0, 0), Vector2i(1, 0), Vector2i(1, 1), Vector2i(0, 0), Vector2i(1, 1), Vector2i(0, 1)]
+const FACE_DOWN := [Vector2i(0, 0), Vector2i(1, 1), Vector2i(1, 0), Vector2i(0, 0), Vector2i(0, 1), Vector2i(1, 1)]
+
+const Boils := preload('res://scripts/fishing/Boils.gd')
+## A shearwater goes about one of these.
+enum { FLY, PLUNGE, UNDER, SIT }
+## How many of them are never far off, and how many a great flock is.
+const ABOUT := 8
+const FLOCK := 24
+## Metres off at which a bird is gone for good.
+const GONE := 125.0
+## A far shearwater is kept as a speck: in sight to just past the farthest
+## boil (500 m), never smaller than MIN_PX pixels on a 1920x1080 screen with
+## a 70 degree vertical view, the wing span at scale 1 being SPAN_M metres.
+const FAR_M := 520.0
+const FADED_M := 580.0
+const MIN_PX := 3.6
+const PX_RAD := 1080.0 / (2.0 * tan(deg_to_rad(35.0)))
+const SPAN_M := 1.18
+
+## A shearwater has gone in after a fish, or come out: where, and how hard.
+signal struck(at: Vector3, force: float)
+
 var birds := []
 var _mm := {}
 var _clock := 0.0
 var _track := FastNoiseLite.new()
+var _place: Node3D
+var _sea := {'stage': Boils.CALM}
+var _dice := RandomNumberGenerator.new()
 
 
 ## gulls: [middle, radius, how many]; low: how many shearwaters.
 func setup(place: Node3D, gulls: Array, low: int) -> void:
 	name = 'SeaBirds'
-	place.add_child(self)
+	_place = place
+	_dice.seed = 88213
+	var home: Node3D = place.call('sea_parent') if place.has_method('sea_parent') else place
+	home.add_child(self)
 	_track.noise_type = FastNoiseLite.TYPE_SIMPLEX_SMOOTH
 	_track.frequency = .05
 	var rng := RandomNumberGenerator.new()
@@ -35,7 +67,12 @@ func setup(place: Node3D, gulls: Array, low: int) -> void:
 		for i in g[2]:
 			birds.append({'kind': 'gull', 'mid': g[0], 'r': g[1] * rng.randf_range(.45, 1.1), 'at': rng.randf() * TAU, 'turn': 1.0 if rng.randf() < .6 else -1.0, 'seed': rng.randf() * 900.0, 'size': rng.randf_range(.92, 1.06)})
 	for i in low:
-		birds.append({'kind': 'shearwater', 'way': rng.randf() * TAU, 'off': rng.randf_range(16.0, 95.0) * (1.0 if rng.randf() < .5 else -1.0), 'at': rng.randf() * 900.0, 'seed': rng.randf() * 900.0, 'size': rng.randf_range(.94, 1.05)})
+		var a := i * TAU / ABOUT + rng.randf() * .7
+		var one := {'kind': 'shearwater', 'near': i < ABOUT, 'turn': 1.0 if rng.randf() < .7 else -1.0, 'seed': rng.randf() * 900.0, 'size': rng.randf_range(.94, 1.05),
+			'mood': FLY, 'far': rng.randf(), 'high': rng.randf(), 'wait': rng.randf_range(0.0, 5.0), 'fold': 0.0, 'work': 0.0, 'lean': 0.0, 'yaw': 0.0}
+		one['pos'] = Vector3(sin(a), 0, cos(a)) * (36.0 if one.near else GONE + 20.0) + Vector3.UP * 19.0
+		one['vel'] = Vector3(cos(a), 0, -sin(a)) * 9.0
+		birds.append(one)
 	for kind: String in KINDS:
 		var many := birds.filter(func(b: Dictionary) -> bool: return b.kind == kind).size()
 		if many == 0: continue
@@ -54,34 +91,176 @@ func setup(place: Node3D, gulls: Array, low: int) -> void:
 		node.material_override = m
 		node.layers = 2
 		node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		node.custom_aabb = AABB(Vector3.ONE * -260.0, Vector3.ONE * 520.0)
+		node.custom_aabb = AABB(Vector3.ONE * -600.0, Vector3.ONE * 1200.0)
 		add_child(node)
 		_mm[kind] = mm
 
 
-## Where a bird is at a time.
+## The scale share of a shearwater at `dist` metres from the eye: full at
+## hand, shrinking with distance, and from the near fade on held at the least
+## size that still draws MIN_PX pixels (a speck of 2 to 3 px at 1080p) until
+## past the farthest boil. 0 when gone.
+static func _far_seen(dist: float) -> float:
+	if dist >= FADED_M: return 0.0
+	var near := 1.0 - smoothstep(85.0, 120.0, dist)
+	var least := MIN_PX * dist / (SPAN_M * PX_RAD)
+	return maxf(near, least) * (1.0 - smoothstep(FAR_M, FADED_M, dist))
+
+
+## Where a gull is at a time.
 func _where(b: Dictionary, t: float) -> Vector3:
 	var s: float = b.seed
-	if b.kind == 'gull':
-		var r: float = b.r * (1.0 + .30 * _track.get_noise_2d(t * 1.6, s))
-		var a: float = b.at + b.turn * t * KINDS.gull.pace / b.r
-		var drift: Vector3 = Vector3(_track.get_noise_2d(t * .9, s + 200.0), 0, _track.get_noise_2d(t * .9, s + 400.0)) * b.r * .7
-		return b.mid + drift + Vector3(cos(a) * r, 3.2 * _track.get_noise_2d(t * 1.8, s + 600.0) * 1.6, sin(a) * r * .8)
-	# Straight by, weaving across the wind, high on one tack and down in the
-	# trough on the next.
-	var run := fposmod(b.at + t * KINDS.shearwater.pace, 900.0) - 450.0
-	var weave := t * .62 + s
-	var way := Vector3(sin(b.way), 0, -cos(b.way))
-	var side := Vector3(-way.z, 0, way.x)
-	return way * run + side * (b.off + 9.0 * sin(weave) + 12.0 * _track.get_noise_2d(t * .5, s)) + Vector3.UP * (1.9 + 1.45 * sin(weave * 2.0 + .8))
+	var r: float = b.r * (1.0 + .30 * _track.get_noise_2d(t * 1.6, s))
+	var a: float = b.at + b.turn * t * KINDS.gull.pace / b.r
+	var drift: Vector3 = Vector3(_track.get_noise_2d(t * .9, s + 200.0), 0, _track.get_noise_2d(t * .9, s + 400.0)) * b.r * .7
+	return b.mid + drift + Vector3(cos(a) * r, 3.2 * _track.get_noise_2d(t * 1.8, s + 600.0) * 1.6, sin(a) * r * .8)
+
+
+## What the sea is doing now (Boils.now).
+func watch(sea: Dictionary) -> void:
+	_sea = sea
+
+
+func _water(x: float, z: float) -> float:
+	# Stored in the sea's own coordinates, which shift past the boat.
+	var at: Vector3 = to_global(Vector3(x, 0, z))
+	return _place.swell_at(at.x, at.z)
+
+
+## The shearwaters by a step of time.
+func fly(dt: float) -> void:
+	var stage: int = _sea.stage
+	var over := Vector3(_sea.at.x, 0, _sea.at.y) if stage != Boils.CALM else Vector3.ZERO
+	var way := Vector3(_sea.way.x, 0, _sea.way.y) * float(_sea.pace) if stage in [Boils.FOUND, Boils.FEEDING] else Vector3.ZERO
+	var wide: float = _sea.get('wide', 0.0)
+	for b: Dictionary in birds:
+		if b.kind != 'shearwater': continue
+		var called: bool = stage != Boils.CALM and (b.near or _sea.great)
+		var p: Vector3 = b.pos
+		if not called and not b.near and Vector2(p.x, p.z).length() > GONE: continue
+		var v: Vector3 = b.vel
+		b.wait -= dt
+		match b.mood:
+			SIT:
+				# It rides the swell, and turns slowly to the breeze.
+				p.y = _water(p.x, p.z) + .015
+				b.yaw += .05 * _track.get_noise_2d(_clock * 2.0, b.seed) * dt
+				b.fold = move_toward(b.fold, 1.0, dt * 1.5)
+				b.work = 0.0
+				b.lean = 0.0
+				b.pos = p
+				if stage != Boils.SUNK and b.wait <= 0.0:
+					b.mood = FLY
+					b.vel = Vector3(-sin(b.yaw), .25, -cos(b.yaw)) * 4.0
+				continue
+			UNDER:
+				if b.wait <= 0.0:
+					b.mood = FLY
+					b.pos = Vector3(p.x, _water(p.x, p.z) + .12, p.z)
+					b.vel = Vector3(v.x, 0, v.z).normalized() * 3.0 + Vector3.UP * 2.2
+					b.wait = _dice.randf_range(1.6, 5.5)
+					struck.emit(b.pos, .16)
+				continue
+			PLUNGE:
+				v += Vector3(0, -9.8 * dt, 0)
+				b.fold = move_toward(b.fold, .62, dt * 4.0)
+				b.work = 0.0
+				p += v * dt
+				if p.y <= _water(p.x, p.z) + .05:
+					b.mood = UNDER
+					b.wait = _dice.randf_range(.5, 1.3)
+					struck.emit(Vector3(p.x, 0, p.z), .34)
+				b.pos = p
+				b.vel = v
+				continue
+		# How far round what, how high, and how fast. A bird not called keeps
+		# wheeling by the berth rather than going over to a far school.
+		var mid := over if called else Vector3.ZERO
+		var r := 30.0 + 24.0 * float(b.far)
+		var high := 15.5 + 8.0 * float(b.high)
+		var pace: float = KINDS.shearwater.pace * .8
+		var hard := .10
+		if called:
+			match stage:
+				Boils.FOUND:
+					r = 3.5 + (wide + 3.0) * float(b.far)
+					high = 8.3 + 3.4 * float(b.high)
+					pace = 7.4
+					hard = .40
+				Boils.FEEDING:
+					r = 1.5 + (wide + .5) * float(b.far)
+					high = 2.1 + 1.6 * float(b.high)
+					pace = 5.6
+					hard = .85
+				Boils.SUNK:
+					r = 1.0 + (wide + 2.0) * float(b.far)
+					high = -.2
+					pace = 4.8
+					hard = .55
+		elif not b.near: r = GONE + 60.0
+		var out := (p - mid) * Vector3(1, 0, 1)
+		var off := maxf(out.length(), .3)
+		out /= off
+		# Round it; from far out straight to it, and never quite the same way.
+		# A long way off they hurry across, so a school 500 m out has its
+		# birds above it inside the passing stage.
+		var astray := clampf((off - r) / maxf(r * .6, 3.0), -1.0, 1.0)
+		var round_ := Vector3(-out.z, 0, out.x) * float(b.turn)
+		var hurry := 1.0 + 3.0 * smoothstep(40.0, 220.0, off)
+		var want := (round_ * sqrt(1.0 - .96 * astray * astray) - out * astray).normalized() * pace * (1.35 if off > r * 2.0 + 10.0 else 1.0) * hurry + way
+		want += Vector3(_track.get_noise_2d(_clock * 6.0, b.seed), 0, _track.get_noise_2d(_clock * 6.0, b.seed + 300.0)) * pace * .7
+		# Low down only once it is there.
+		var lift := high + maxf(off - r - 4.0, 0.0) * .16 + 1.1 * _track.get_noise_2d(_clock * 5.0, b.seed + 500.0) * (1.0 if high > 4.0 else .45) - p.y
+		want.y = clampf(lift * .9, -4.2, 2.6)
+		var gain := want - v
+		v += gain.limit_length(9.0 * dt)
+		p += v * dt
+		p.y = maxf(p.y, _water(p.x, p.z) + .05)
+		var side := Vector3(-v.z, 0, v.x).normalized()
+		b.lean = lerpf(b.lean, clampf(atan2(gain.limit_length(9.0).dot(side), 9.8), -1.0, 1.0), 1.0 - exp(-dt * 5.0))
+		b.fold = move_toward(b.fold, 0.0, dt * 3.0)
+		b.work = move_toward(b.work, smoothstep(-.35, .30, _track.get_noise_2d(_clock * 7.0, b.seed + 800.0) + hard - .45 + v.y * .10), dt * 2.5)
+		b.pos = p
+		b.vel = v
+		if called and stage == Boils.FEEDING and b.wait <= 0.0 and off < wide + 1.0 and p.y < 4.2:
+			b.mood = PLUNGE
+			b.vel = v * .6 + Vector3.DOWN * 1.5
+		elif called and stage == Boils.SUNK and p.y < _water(p.x, p.z) + .16 and off < wide + 4.0:
+			b.mood = SIT
+			b.yaw = atan2(-v.x, -v.z)
+			b.wait = _dice.randf_range(0.0, 7.0)
+			struck.emit(p, .10)
 
 
 func _process(dt: float) -> void:
 	_clock += dt
+	fly(minf(dt, .05))
+	var cam := get_viewport().get_camera_3d()
+	var eye := cam.global_position if cam != null else Vector3.ZERO
 	var next := {}
 	for b: Dictionary in birds:
 		var i: int = next.get(b.kind, 0)
 		next[b.kind] = i + 1
+		if b.kind == 'shearwater':
+			var level := Vector3(b.vel.x, 0, b.vel.z)
+			var facing := Vector3(-sin(b.yaw), 0, -cos(b.yaw)) if b.mood == SIT or level.length() < .2 else (b.vel as Vector3 if b.mood == PLUNGE else level + Vector3.UP * clampf(b.vel.y, -1.6, 1.6)).normalized()
+			var pose := Basis.looking_at(facing, Vector3.UP if absf(facing.y) < .98 else Vector3.RIGHT) * Basis(Vector3.FORWARD, b.lean if b.mood == FLY else 0.0)
+			var dist := eye.distance_to(to_global(b.pos))
+			var far := _far_seen(dist)
+			if b.mood == UNDER: far = 0.0
+			# Far off it is a dark silhouette, not a pale underside lost in the
+			# sky; seen almost edge-on its wings and body are thinner than a
+			# pixel, so a far bird is made deep enough to cover one.
+			var dark := smoothstep(45.0, 80.0, dist) if far > 0.0 else 0.0
+			var s: float = b.size * maxf(far, .001)
+			var fat := 1.0
+			if far > 0.0 and dist > 55.0:
+				var px: float = PX_RAD / maxf(dist, 1.0)
+				fat = clampf(1.5 / maxf(.145 * s * px, .0001), 1.0, 6.0)
+			var b3 := pose * Basis.from_scale(Vector3(s, s * fat, s * fat))
+			_mm.shearwater.set_instance_transform(i, Transform3D(b3, b.pos if far > 0.0 else Vector3(0, -60, 0)))
+			_mm.shearwater.set_instance_custom_data(i, Color(b.work, fposmod(b.seed, 1.0), b.fold, dark))
+			continue
 		var p := _where(b, _clock)
 		var v := (_where(b, _clock + .16) - _where(b, _clock - .16)) / .32
 		var a := (_where(b, _clock + .30) + _where(b, _clock - .30) - p * 2.0) / .09
@@ -89,9 +268,12 @@ func _process(dt: float) -> void:
 		var right := Vector3(-flat.z, 0, flat.x)
 		var lean := clampf(atan2(a.dot(right), 9.8), -1.15, 1.15)
 		var turn := Basis.looking_at(v.normalized(), Vector3.UP) * Basis(Vector3.FORWARD, lean)
-		_mm[b.kind].set_instance_transform(i, Transform3D(turn.scaled(Vector3.ONE * b.size), p))
-		# A gull rows a while and hangs a while; a shearwater hardly beats.
-		var work := smoothstep(-.05, .35, _track.get_noise_2d(_clock * 3.0, b.seed + 800.0) + clampf(v.y * .16, -.2, .3)) if b.kind == 'gull' else .8 * smoothstep(.25, .45, _track.get_noise_2d(_clock * 5.0, b.seed + 800.0))
+		# Far off a bird is less than a pixel, and shows as a black speck where
+		# its wing's tip happens to fall: past that it is not drawn.
+		var seen := 1.0 - smoothstep(75.0, 110.0, eye.distance_to(to_global(p)))
+		_mm[b.kind].set_instance_transform(i, Transform3D(turn.scaled(Vector3.ONE * b.size * maxf(seen, .001)), p))
+		# A gull rows a while and hangs a while.
+		var work := smoothstep(-.05, .35, _track.get_noise_2d(_clock * 3.0, b.seed + 800.0) + clampf(v.y * .16, -.2, .3))
 		_mm[b.kind].set_instance_custom_data(i, Color(work, fposmod(b.seed, 1.0), 0, 0))
 
 
@@ -112,27 +294,49 @@ static func _shape(k: Dictionary) -> ArrayMesh:
 				var coat: Color = (k.back as Color) if sin(a) > .25 and q[0] > -.30 else ((k.head as Color) if q[0] < -.28 else (k.under as Color))
 				if q[0] < -.44: coat = k.bill
 				Mesher._vert(tool, Vector3(cos(a) * q[1], sin(a) * q[2] + q[3], q[0]) * long, n, Vector2.ZERO, coat)
-	# Wings: swept at the wrist, narrowing to a point, a little arched.
-	const SPAN := 14
+	# Wings: ribs of an aerofoil, thick and rounded in front, hollow under and
+	# drawn out thin behind: thickest at the shoulder, swept at the wrist, the
+	# long feathers of the hand stepped along the trailing edge.
+	const SPAN := 18
+	const ROUND := 8
 	for side: float in [-1.0, 1.0]:
-		for top: float in [1.0, -1.0]:
-			for i in SPAN:
-				for j in 3:
-					for c: Vector2i in ([Vector2i(0, 0), Vector2i(1, 0), Vector2i(1, 1), Vector2i(0, 0), Vector2i(1, 1), Vector2i(0, 1)]):
-						var u := (i + c.x) / float(SPAN)
-						var w := (j + c.y) / 3.0
-						var chord: float = k.chord * lerpf(1.0, .84, smoothstep(0.0, .45, u)) * (1.0 - pow(u, 3.2) * .94)
-						var lead: float = -.10 * long - k.crook * long * sin(minf(u / .45, 1.0) * PI * .5) + smoothstep(.45, 1.0, u) * k.crook * long * 1.75
-						var arch := .020 * sin(w * PI) * (1.0 - u) + .03 * sin(u * PI)
-						var coat: Color = (k.back if top > 0.0 else k.under)
-						if top > 0.0 and w > .92 and u < .72: coat = (coat as Color).lerp(Color(.8, .8, .8), .5 if k.bill.r > .5 else 0.0)
-						coat = coat.lerp(k.tip, smoothstep(.70, .82, u) if top > 0.0 else maxf(smoothstep(.80, .90, u), smoothstep(.80, 1.0, w) * .6))
-						Mesher._vert(tool, Vector3(side * (.05 * long + u * (k.wing - .05 * long)), .018 * long + arch + top * .0025, lead + w * chord), Vector3(0, top, 0), Vector2(u, 1), coat)
+		var ribs := []
+		for i in SPAN + 1:
+			var u := i / float(SPAN)
+			var chord: float = k.chord * lerpf(1.0, .84, smoothstep(0.0, .45, u)) * (1.0 - pow(u, 3.2) * .94)
+			var lead: float = -.10 * long - k.crook * long * sin(minf(u / .45, 1.0) * PI * .5) + smoothstep(.45, 1.0, u) * k.crook * long * 1.75
+			var thick: float = k.chord * lerpf(.17, .030, pow(u, .7))
+			var rib := []
+			# From the trailing edge over the top to the front and back beneath.
+			for j in ROUND * 2 + 1:
+				var over := j <= ROUND
+				var w := pow(absf(j - ROUND) / float(ROUND), 1.6)
+				var step := .10 * chord * float(i % 2) * smoothstep(.72, 1.0, w) * smoothstep(.40, .55, u)
+				var y := thick * (sqrt(w) * (1.0 - w) * (2.2 if over else 1.0) + .02 * (1.0 if over else -1.0)) - .10 * chord * w * w + .03 * sin(u * PI)
+				rib.append(Vector3(side * (.035 * long + u * (k.wing - .035 * long)), .018 * long + y, lead + w * chord + step))
+			ribs.append(rib)
+		for i in SPAN:
+			for j in ROUND * 2:
+				var top := j < ROUND
+				for c: Vector2i in (FACE_DOWN if side > 0.0 else FACE_UP):
+					var p: Vector3 = ribs[i + c.x][j + c.y]
+					var u := (i + c.x) / float(SPAN)
+					var w := pow(absf(j + c.y - ROUND) / float(ROUND), 1.6)
+					var across: Vector3 = ribs[mini(i + c.x + 1, SPAN)][j + c.y] - ribs[maxi(i + c.x - 1, 0)][j + c.y]
+					var round_: Vector3 = ribs[i + c.x][mini(j + c.y + 1, ROUND * 2)] - ribs[i + c.x][maxi(j + c.y - 1, 0)]
+					var n := across.cross(round_).normalized() * side
+					var coat: Color = (k.back if top else k.under)
+					if top and w > .92 and u < .72: coat = (coat as Color).lerp(Color(.8, .8, .8), .5 if k.bill.r > .5 else 0.0)
+					# Each feather a little lighter at its edge.
+					coat = coat * (1.0 + .10 * (float((i + c.x) % 2) - .5) * smoothstep(.25, .7, w))
+					coat = coat.lerp(k.tip, smoothstep(.70, .82, u) if top else maxf(smoothstep(.80, .90, u), smoothstep(.80, 1.0, w) * .6))
+					coat.a = 1.0
+					Mesher._vert(tool, p, n, Vector2(u, 1), coat)
 	# The tail, a short fan; a black-tailed gull has a band across its end.
 	for top: float in [1.0, -1.0]:
 		for i in 6:
 			for j in 2:
-				for c: Vector2i in [Vector2i(0, 0), Vector2i(1, 0), Vector2i(1, 1), Vector2i(0, 0), Vector2i(1, 1), Vector2i(0, 1)]:
+				for c: Vector2i in (FACE_UP if top > 0.0 else FACE_DOWN):
 					var a := lerpf(-.30, .30, (i + c.x) / 6.0)
 					var r: float = [.0, .62, 1.0][j + c.y]
 					var coat: Color = k.tail
