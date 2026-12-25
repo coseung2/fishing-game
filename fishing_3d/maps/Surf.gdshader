@@ -14,6 +14,9 @@ uniform float length_m = 200.0;
 // the white band and the wet sand behind it widen as a crest comes in and
 // narrow as it draws back.
 uniform float on_swell = 0.0;
+// 1 on the photoreal breakwater: keep the foam net open and hold the unlit
+// surf back under the moon instead of glowing white.
+uniform float night_dim = 0.0;
 // The beach's own noise, kept apart from the swell's h() and n() so the web
 // strip draws exactly as before.
 float sh(vec2 p){vec3 q=fract(p.xyx*.1031);q+=dot(q,q.yzx+33.33);return fract((q.x+q.y)*q.z);}
@@ -57,11 +60,13 @@ void fragment() {
 		net += (sn(slid * 17.0) - 0.5) * 0.16;
 		float patchy = smoothstep(0.25, 0.75, sn(vec2(x * 0.16, 5.0) + vec2(0.0, m.y * 0.12)));
 		float open = mix(0.52, 1.02, clamp(back / mix(1.1, 3.4, patchy), 0.0, 1.0));
-		float lacy = smoothstep(open, open + 0.16, net) * step(0.0, back) * white;
+		float lacy = smoothstep(open, open + 0.19, net) * step(0.0, back) * white;
 		float edge = smoothstep(0.0, 0.03, back) * (1.0 - smoothstep(0.05, 0.05 + 0.20 * sn(vec2(x * 2.3, 71.0)), back)) * smoothstep(0.2, 0.5, sn(vec2(x * 3.1, 83.0)) + 0.3 * patchy);
-		foam = mix(foam, clamp(lacy * 0.86 + edge * 0.8, 0.0, 1.0) * 0.72, on_swell);
+		foam = mix(foam, clamp(lacy * 0.64 + edge * 0.72, 0.0, 1.0) * 0.66, on_swell);
 	}
 	float wet = smoothstep(reach + wet_width, reach, UV.y) * 0.35;
-	ALBEDO = mix(wet_color, foam_color, clamp(foam * 1.4, 0.0, 1.0)) * day_light;
+	float surf_night = 1.0 - smoothstep(0.25, 0.75, dot(day_light, vec3(0.333)));
+	vec3 surf_light = day_light * mix(1.0, 0.55, surf_night * night_dim);
+	ALBEDO = mix(wet_color, foam_color, clamp(foam * 1.4, 0.0, 1.0)) * surf_light;
 	ALPHA = clamp(foam + wet * (1.0 - foam), 0.0, 1.0) * smoothstep(0.0, 0.05, UV.y) * (1.-smoothstep(0.85,1.0, UV.y));
 }

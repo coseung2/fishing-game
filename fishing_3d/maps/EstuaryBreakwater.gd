@@ -1351,7 +1351,7 @@ func beach():
 	strip.subdivide_width=60
 	# On the photoreal tier the run-up follows the sea swell (Surf.on_swell);
 	# the web keeps the surf's own beat.
-	var o=draw_mesh(self,strip,Vector3(-66,.04,0),shaded('res://maps/Surf.gdshader',{'length_m':120.0,'on_swell':1.0 if scanned else 0.0}))
+	var o=draw_mesh(self,strip,Vector3(-66,.04,0),shaded('res://maps/Surf.gdshader',{'length_m':120.0,'on_swell':1.0 if scanned else 0.0,'night_dim':1.0 if scanned else 0.0}))
 	o.position=Vector3(-64,.06,zs(-64)-1.5)
 	o.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	if scanned:
@@ -1359,7 +1359,7 @@ func beach():
 		var e_strip:=PlaneMesh.new()
 		e_strip.size=Vector2(82,7)
 		e_strip.subdivide_width=42
-		var e_o:MeshInstance3D=draw_mesh(self,e_strip,Vector3(101,.06,ROOT_Z-1.5),shaded('res://maps/Surf.gdshader',{'length_m':82.0,'on_swell':1.0}))
+		var e_o:MeshInstance3D=draw_mesh(self,e_strip,Vector3(101,.06,ROOT_Z-1.5),shaded('res://maps/Surf.gdshader',{'length_m':82.0,'on_swell':1.0,'night_dim':1.0}))
 		e_o.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	# Coastal pine belt (haesongsup) behind the dunes, grass on the dunes.
 	var pines=[]
