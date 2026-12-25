@@ -46,15 +46,16 @@ func height(x,z):
 	# The village terrace behind the quay, rising at its back into the hill.
 	var east:float
 	if x<EAST_X+6:
-		east=1.2+maxf(0,z-58)*.12+maxf(0,z-72)*.5
+		# Behind the quay street the lanes climb, so each row looks over the last.
+		east=1.2+maxf(0,z-54)*.43
 	else:
-		east=1.2+maxf(0,bank-3)*.22+maxf(0,z-72)*.42*smoothstep(2.0,34.0,river)
+		east=1.2+maxf(0,bank-3)*.18+maxf(0,z-72)*.24*smoothstep(2.0,34.0,river)
 	# Beach, dunes, then the pine-covered hillside, eased into the terrace.
-	var west=minf(bank,6)*.11+maxf(0,bank-6)*.32+maxf(0,bank-22)*.6
+	var west=minf(bank,6)*.11+maxf(0,bank-6)*.25+maxf(0,bank-22)*.22
 	west+=smoothstep(4,14,bank)*noise.get_noise_2d(x*.9,z*.9)*.7
 	var h=lerpf(west,east,smoothstep(-22.0,-4.0,x))
 	# The stream comes down a valley that opens toward the harbour.
-	h+=maxf(0,z-80)*(.44+.5*noise.get_noise_2d(x*.35,z*.35))*smoothstep(2.0,40.0,river)
+	h+=maxf(0,z-84)*(.17+.42*noise.get_noise_2d(x*.35,z*.35))*smoothstep(2.0,40.0,river)
 	return minf(h,55)
 func ground_color(x,z)->Color:
 	# Alpha 0 is sand and gravel, alpha 1 the grassy, wooded ground.
@@ -132,7 +133,12 @@ func build():
 		# The coast range: long wooded spurs, bluer the further back.
 		var island:=preload('res://maps/photoreal/Columns.gd')
 		for hill:Array in [[-250,250,190,64,71],[-120,330,210,82,72],[60,340,230,96,73],[230,280,200,70,74],[340,190,150,46,75],[-360,180,170,48,76],[-40,620,420,190,77],[330,560,380,160,78],[-420,480,360,150,79]]:
-			island.island(self,Vector3(hill[0],-8,hill[1]),hill[2],hill[3],hill[4],0.0)
+			var ridge:MeshInstance3D=island.island(self,Vector3(hill[0],-8,hill[1]),hill[2],hill[3],hill[4],0.0)
+			# Wooded, not mown, and paler and bluer with every spur further back.
+			var off:=smoothstep(180.0,700.0,Vector2(hill[0],hill[1]).length())
+			var cloth:=ridge.material_override as StandardMaterial3D
+			if cloth==null: cloth=ridge.mesh.surface_get_material(0) as StandardMaterial3D
+			if cloth!=null: cloth.albedo_color=Color(1.15,1.12,1.35).lerp(Color(2.0,2.35,3.7),off)
 	else:
 		ridges(Vector3(0,0,0),330,PI*.55,PI*1.45,70,'5d7064',.6,140,3.0)
 		ridges(Vector3(0,0,0),250,PI*.62,PI*1.3,38,'4f6355',.5,120,9.0)
@@ -675,7 +681,8 @@ func _village_scan()->void:
 	for i in 5: sets.append(_house_tools())
 	var n:=0
 	var cooperative_done:=false
-	for row in 3:
+	_lots.clear()
+	for row in 5:
 		var x:=-7.0+row*3.0
 		while x<EAST_X+4.0:
 			var w:=rng.randf_range(6.0,10.5)
@@ -683,6 +690,11 @@ func _village_scan()->void:
 			var at:=Vector3(x+w*.5,0,49.0+row*9.4+rng.randf_range(-.8,.8))
 			if at.x+w*.5>EAST_X+6.0: break
 			at.y=height(at.x,at.z-d*.5)
+			# Up the hill the houses thin out among gardens and trees.
+			if row>2 and rng.randf()<.34+.14*(row-3):
+				x+=w*.8
+				continue
+			_lots.append(Rect2(at.x-w*.5-1.4,at.z-d*.5-2.2,w+2.8,d+3.4))
 			var gable:=rng.randf()<.42
 			var storeys:=1 if gable else rng.randi_range(2,3)
 			var turn:=PI+rng.randfn(0.0,.03)
@@ -807,6 +819,13 @@ func beach():
 
 ## The coast pines behind the dunes and the mixed wood on the hill, thinner and
 ## coarser the further off they stand.
+## The ground the village's houses stand on (x, z), kept clear of trees.
+var _lots:Array[Rect2]=[]
+func _built_on(x:float,z:float)->bool:
+	for lot in _lots:
+		if lot.has_point(Vector2(x,z)): return true
+	return false
+
 func _woods()->void:
 	var rng:=RandomNumberGenerator.new()
 	rng.seed=9021
@@ -820,28 +839,47 @@ func _woods()->void:
 		var tall:=rng.randf_range(7.5,12.5)
 		var lean:=Basis(Vector3(rng.randf_range(.4,1.0),0,rng.randf_range(-.4,.4)).normalized(),rng.randf_range(.02,.16))
 		poses['pine_a' if rng.randf()<.55 else 'pine_b'].append(Transform3D(lean*Basis(Vector3.UP,rng.randf()*TAU).scaled(Vector3(tall*1.2,tall,tall*1.2)),Vector3(x,drawn_height(x,z)-.25,z)))
-	for i in 900:
-		var x:=rng.randf_range(-20.0,146.0)
-		var z:=rng.randf_range(78.0,146.0)
-		if absf(x-STREAM_X)<10.0 and z<118.0: continue
-		var tall:=rng.randf_range(8.0,13.0)
-		var pick:=rng.randf()
-		poses['pine_a' if pick<.3 else ('pine_b' if pick<.5 else ('broad_a' if pick<.8 else 'broad_b'))].append(Transform3D(Basis(Vector3.UP,rng.randf()*TAU).scaled(Vector3(tall*1.25,tall,tall*1.25)),Vector3(x,drawn_height(x,z)-.3,z)))
-	for i in 420:
-		var x:=rng.randf_range(63.0,146.0)
-		var z:=rng.randf_range(46.0,82.0)
-		if rng.randf()>smoothstep(44.0,60.0,z): continue
-		var tall:=rng.randf_range(5.5,10.0)
-		poses['pine_a' if i%2 else 'pine_b'].append(Transform3D(Basis(Vector3.UP,rng.randf()*TAU).scaled(Vector3(tall*1.25,tall,tall*1.25)),Vector3(x,drawn_height(x,z)-.3,z)))
-	# Azalea, oak scrub and saplings under and between them.
-	for i in 4600:
-		var x:=rng.randf_range(-120.0,140.0)
+	# The hill's wood in stands: pine on the ridges and the poor sandy side, oak
+	# and hornbeam in the hollows, old crowns over young ones, gaps between.
+	for i in 2100:
+		var x:=rng.randf_range(-24.0,147.0)
+		var z:=rng.randf_range(58.0,147.0)
+		if absf(x-STREAM_X)<9.0 and z<118.0: continue
+		if x<EAST_X+8.0 and z<104.0 and rng.randf()>.15+.5*smoothstep(88.0,104.0,z): continue
+		if x>=EAST_X+8.0 and z<70.0 and rng.randf()>smoothstep(52.0,70.0,z): continue
+		if _built_on(x,z): continue
+		var stand:=noise.get_noise_2d(x*.9+300.0,z*.9)
+		if noise.get_noise_2d(x*2.6,z*2.6+90.0)<-.34: continue
+		var tall:=lerpf(4.5,13.5,pow(rng.randf(),1.35))*(1.0+.35*stand)
+		if x<EAST_X+8.0 and z<96.0: tall=minf(tall,rng.randf_range(3.0,5.5))
+		var pine:=rng.randf()<smoothstep(-.18,.20,stand+.12*(rng.randf()-.5))
+		var wide:=tall*rng.randf_range(1.0,1.45)
+		var id:=('pine_a' if rng.randf()<.6 else 'pine_b') if pine else ('broad_a' if rng.randf()<.5 else 'broad_b')
+		var lean:=Basis(Vector3(rng.randf()-.5,0,rng.randf()-.5).normalized(),rng.randf_range(0.0,.10))
+		poses[id].append(Transform3D(lean*Basis(Vector3.UP,rng.randf()*TAU).scaled(Vector3(wide,tall,wide)),Vector3(x,drawn_height(x,z)-.3,z)))
+	# Azalea, oak scrub and saplings under and between them, thickest along the
+	# wood's edge, so no bare bank shows between the trunks.
+	for i in 5600:
+		var x:=rng.randf_range(-120.0,146.0)
 		var z:=rng.randf_range(48.0,140.0)
-		if x>-10.0 and x<62.0 and z<76.0: continue
+		if x>-10.0 and x<EAST_X+8.0 and (z<70.0 or _built_on(x,z)): continue
 		if absf(x-STREAM_X)<9.0 or z-zs(x)<16.0: continue
-		var tall:=rng.randf_range(.9,2.9)
-		poses['broad_a' if i%2 else 'broad_b'].append(Transform3D(Basis(Vector3.UP,rng.randf()*TAU).scaled(Vector3(tall*1.7,tall,tall*1.7)),Vector3(x,drawn_height(x,z)-.12*tall,z)))
-	load('res://maps/photoreal/ScanTrees.gd').plant(self,poses)
+		if x>EAST_X+8.0 and z<54.0: continue
+		var tall:=rng.randf_range(.7,3.2)*(1.0+.4*noise.get_noise_2d(x*3.0,z*3.0))
+		poses['broad_a' if i%2 else 'broad_b'].append(Transform3D(Basis(Vector3.UP,rng.randf()*TAU).scaled(Vector3(tall*1.8,tall,tall*1.8)),Vector3(x,drawn_height(x,z)-.12*tall,z)))
+	# Sea wind and salt: a duller, darker green than the lake's trees. (The odd
+	# turning value keeps this place's leaves apart from the shared ones.)
+	var trees=load('res://maps/photoreal/ScanTrees.gd')
+	for leaf:Array in [['broad_a','aeb88a','7f9a6a',.86],['broad_b','b8b482','8c9a62',.86],['pine_a','b4c89a','8fae86',1.30],['pine_b','bccd9c','96b086',1.30]]:
+		for mesh:ArrayMesh in trees.meshes(self,leaf[0],.01):
+			for k in mesh.get_surface_count():
+				var m:=mesh.surface_get_material(k) as ShaderMaterial
+				if m==null or m.get_shader_parameter('tint_a')==null: continue
+				m.set_shader_parameter('tint_a',Color(leaf[1]))
+				m.set_shader_parameter('tint_b',Color(leaf[2]))
+				m.set_shader_parameter('gain',leaf[3])
+				m.set_shader_parameter('turning',0.0)
+	trees.plant(self,poses,{'broad_a':.01,'broad_b':.01,'pine_a':.01,'pine_b':.01})
 	# The tide's line on the sand: shingle, weed-dark pebbles, a few sticks.
 	var pebbles:=[[],[]]
 	for i in 2600:
