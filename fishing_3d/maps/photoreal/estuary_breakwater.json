@@ -4,6 +4,8 @@
     "seed": 3133711,
     "swash": 0.045,
     "wet_rim": 0.42,
+    "wet_gloss": 0.50,
+    "wet_shine": 0.22,
     "cover": [
       [
         "tussock",
@@ -170,6 +172,10 @@
     }
   },
   "air": {
+    "night": 6.0,
+    "night_sun": 0.75,
+    "night_exposure": 1.0,
+    "night_sky": 1.10,
     "vfog": 0.0,
     "fog": 0.001,
     "haze": 0.15,

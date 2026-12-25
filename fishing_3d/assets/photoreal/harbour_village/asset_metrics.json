@@ -1,0 +1,198 @@
+{
+  "alley_steps": {
+    "far": {
+      "height_m": 2.6692,
+      "surfaces": [
+        "roof",
+        "joinery"
+      ],
+      "triangles": 158
+    },
+    "floor_height_m": 0.0,
+    "main_storeys": 0,
+    "near": {
+      "height_m": 2.6684,
+      "surfaces": [
+        "roof",
+        "joinery"
+      ],
+      "triangles": 1002
+    },
+    "nominal_depth_m": 4.08,
+    "nominal_width_m": 1.4
+  },
+  "cast_retaining": {
+    "far": {
+      "height_m": 1.35,
+      "surfaces": [
+        "roof",
+        "joinery"
+      ],
+      "triangles": 204
+    },
+    "floor_height_m": 0.0,
+    "main_storeys": 0,
+    "near": {
+      "height_m": 1.35,
+      "surfaces": [
+        "roof",
+        "joinery"
+      ],
+      "triangles": 396
+    },
+    "nominal_depth_m": 0.7,
+    "nominal_width_m": 4.0
+  },
+  "corner_balcony": {
+    "far": {
+      "height_m": 6.36,
+      "surfaces": [
+        "wall",
+        "roof",
+        "joinery",
+        "glass"
+      ],
+      "triangles": 660
+    },
+    "floor_height_m": 2.95,
+    "main_storeys": 2,
+    "near": {
+      "height_m": 6.408,
+      "surfaces": [
+        "wall",
+        "roof",
+        "joinery",
+        "glass"
+      ],
+      "triangles": 2838
+    },
+    "nominal_depth_m": 7.1,
+    "nominal_width_m": 9.3
+  },
+  "stair_slab": {
+    "far": {
+      "height_m": 6.505,
+      "surfaces": [
+        "wall",
+        "roof",
+        "joinery",
+        "glass"
+      ],
+      "triangles": 840
+    },
+    "floor_height_m": 2.91,
+    "main_storeys": 2,
+    "near": {
+      "height_m": 6.505,
+      "surfaces": [
+        "wall",
+        "roof",
+        "joinery",
+        "glass"
+      ],
+      "triangles": 2290
+    },
+    "nominal_depth_m": 6.8,
+    "nominal_width_m": 8.8
+  },
+  "stone_retaining": {
+    "far": {
+      "height_m": 1.35,
+      "surfaces": [
+        "roof",
+        "joinery"
+      ],
+      "triangles": 590
+    },
+    "floor_height_m": 0.0,
+    "main_storeys": 0,
+    "near": {
+      "height_m": 1.35,
+      "surfaces": [
+        "roof",
+        "joinery"
+      ],
+      "triangles": 1128
+    },
+    "nominal_depth_m": 0.7,
+    "nominal_width_m": 4.0
+  },
+  "tank_roof": {
+    "far": {
+      "height_m": 8.48,
+      "surfaces": [
+        "wall",
+        "roof",
+        "joinery",
+        "glass"
+      ],
+      "triangles": 974
+    },
+    "floor_height_m": 3.0,
+    "main_storeys": 2,
+    "near": {
+      "height_m": 8.511,
+      "surfaces": [
+        "wall",
+        "roof",
+        "joinery",
+        "glass"
+      ],
+      "triangles": 4340
+    },
+    "nominal_depth_m": 7.4,
+    "nominal_width_m": 9.8
+  },
+  "tile_courtyard": {
+    "far": {
+      "height_m": 4.355,
+      "surfaces": [
+        "wall",
+        "roof",
+        "joinery",
+        "glass"
+      ],
+      "triangles": 740
+    },
+    "floor_height_m": 2.85,
+    "main_storeys": 1,
+    "near": {
+      "height_m": 4.51,
+      "surfaces": [
+        "wall",
+        "roof",
+        "joinery",
+        "glass"
+      ],
+      "triangles": 12326
+    },
+    "nominal_depth_m": 6.6,
+    "nominal_width_m": 8.4
+  },
+  "tin_lean_to": {
+    "far": {
+      "height_m": 4.275,
+      "surfaces": [
+        "wall",
+        "roof",
+        "joinery",
+        "glass"
+      ],
+      "triangles": 454
+    },
+    "floor_height_m": 2.78,
+    "main_storeys": 1,
+    "near": {
+      "height_m": 4.275,
+      "surfaces": [
+        "wall",
+        "roof",
+        "joinery",
+        "glass"
+      ],
+      "triangles": 3246
+    },
+    "nominal_depth_m": 6.2,
+    "nominal_width_m": 7.0
+  }
+}

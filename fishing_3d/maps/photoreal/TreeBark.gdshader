@@ -1,5 +1,7 @@
 shader_type spatial;
 global uniform float rain_wet; // 0 dry, 1 soaked: WeatherLook.gd
+global uniform vec3 day_light; // WeatherLook.gd
+uniform float night_lift = 0.0;
 // renderer: forward_plus
 // Photoscanned trees (tools/scenery/trees): the scan's own bark on the near
 // mesh, moving with the sprays of TreeScan.gdshader.
@@ -70,4 +72,6 @@ void fragment() {
 	AO_LIGHT_AFFECT = 0.2;
 	ALBEDO *= mix(1.0, 0.66, rain_wet);
 	ROUGHNESS = mix(ROUGHNESS, 0.6, rain_wet);
+	float night_lift_mix = 1.0 - smoothstep(0.22, 0.70, dot(day_light, vec3(0.333333)));
+	EMISSION = bark * vec3(0.56, 0.68, 0.88) * night_lift_mix * night_lift;
 }

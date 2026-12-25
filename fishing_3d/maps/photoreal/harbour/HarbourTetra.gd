@@ -232,6 +232,8 @@ static func _stretches(world,poses:Array,styles:Array,variant:int,mat:Material,l
 
 ## Deterministic local variation, same source world transforms and seed.
 static func batch_variants(world,poses:Array,tint:Color,seed_value:int,label:String)->void:
+	if preload("res://maps/photoreal/harbour/HarbourTetraWeathered.gd").batch_if_available(world, poses, material(tint, seed_value), seed_value, label):
+		return
 	var rng:=RandomNumberGenerator.new();rng.seed=919372+seed_value*2317
 	var groups:Array=[[],[],[],[]];var styles:Array=[[],[],[],[]];var indices:Array=[[],[],[],[]]
 	for i in poses.size():

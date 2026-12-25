@@ -16,11 +16,23 @@ static func _quad(out:SurfaceTool,a:Vector3,b:Vector3,c:Vector3,d:Vector3,n:Vect
 	# Godot clockwise, outward normal supplied.
 	for p:Vector3 in [a,b,c,a,c,d]:
 		out.set_normal(n);out.add_vertex(p)
-static func build(text:String)->ArrayMesh:
+static func build(text:String,dilate:int=0)->ArrayMesh:
 	var md:Array=MASKS.get(text,[])
 	if md.is_empty():return null
 	var w:int=md[0];var h:int=md[1]
 	var bits:=Marshalls.base64_to_raw(md[2])
+	if dilate>0:
+		var src:=bits
+		bits=PackedByteArray();bits.resize(src.size())
+		for yy in h:
+			for xx in w:
+				if not _ink(src,w,h,xx,yy):continue
+				for dy in range(-dilate,dilate+1):
+					var ny:=clampi(yy+dy,0,h-1)
+					for dx in range(-dilate,dilate+1):
+						var nx:=clampi(xx+dx,0,w-1)
+						var ni:=ny*w+nx
+						bits[ni>>3]=bits[ni>>3]|(1<<(ni&7))
 	var step:=.66/float(h);var ox:=-w*step*.5
 	var tool:=SurfaceTool.new();tool.begin(Mesh.PRIMITIVE_TRIANGLES)
 	var z_back:=0.;var z_front:=.03

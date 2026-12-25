@@ -1,0 +1,52 @@
+[
+  {
+    "file": "auction_hall.glb",
+    "triangles": 19282,
+    "materials": [
+      "wall",
+      "finish",
+      "metal",
+      "glass",
+      "lit"
+    ],
+    "aabb_m": [
+      [
+        -9.62,
+        0.0,
+        -3.86
+      ],
+      [
+        10.433,
+        8.3282,
+        4.254
+      ]
+    ],
+    "sha256": "084e0e51a2913677fe7295c8c964f61ac4e9f38fdd689a5b9f47896c2630347a",
+    "bytes": 1680016
+  },
+  {
+    "file": "cooperative.glb",
+    "triangles": 18932,
+    "materials": [
+      "wall",
+      "finish",
+      "metal",
+      "glass",
+      "lit"
+    ],
+    "aabb_m": [
+      [
+        -5.1991,
+        0.0,
+        -4.0196
+      ],
+      [
+        5.1991,
+        7.8623,
+        4.5136
+      ]
+    ],
+    "sha256": "97e5ed37b5a132ce238b31e3b183dcd20c4a6dc5156a0a55c63107b6e2e348e5",
+    "bytes": 1680964
+  }
+]
