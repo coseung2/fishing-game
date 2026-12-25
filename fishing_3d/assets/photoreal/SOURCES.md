@@ -400,3 +400,7 @@ blender --background --factory-startup --python tools/blender/angler_kit.py -- a
 ## harbour_village (솔바람항 언덕 마을)
 
 집 다섯 종, 축대 두 종, 골목 계단의 근거리·원거리 GLB 16개. 닷츠 2가 2026-12-25 `tools/scenery/harbour_village/make_harbour_village.py`(Blender 4.3.2, 고정 시드)로 직접 만들었다. 외부 모델과 텍스처를 쓰지 않았다. 받은 ZIP `solbaram-hillside-village_770422b1_v1.zip`의 SHA-256은 `bf2a083601853ee942048b6d83d8d005e8708e4947b3452e30d6c0b12eb3ce62`다. 받은 뒤 `HarbourVillageFinish.gdshader`의 밝기와 물때만 로컬에서 고쳤다.
+
+
+## 테트라포드 실제 거푸집·기포·골재·수중 생물 부착 (r50, 2026-12-26)
+기존 자체 제작 PR293 weathered 메시를 `tools/blender/tetrapod_cast_surface.py`·`validate_cast_surface.py`(Blender 4.3.2 고정 시드)로 변형. 새 외부 바이너리·사진·스캔·상표 없음. Poly Haven `concrete_wall_007`(CC0, https://polyhaven.com/a/concrete_wall_007) 게임 스캔 참조 유지. `docs/references/estuary_breakwater.md` 참고 기록(사진 미포함).
