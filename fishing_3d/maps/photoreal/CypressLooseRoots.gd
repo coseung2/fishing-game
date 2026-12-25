@@ -106,8 +106,8 @@ static func _branch(world, laid: Dictionary, dice: RandomNumberGenerator, bark: 
 	var along := (b3 - a3).normalized()
 	var up := Vector3(across.x * 2.0, tilt, across.y * 2.0).cross(along).normalized()
 	if up.y < 0.0: up = -up
-	var basis := Basis(along, up, along.cross(up).normalized()) * Basis.from_scale(Vector3(size, size * dice.randf_range(.9, 1.3), size * dice.randf_range(.9, 1.15)))
-	laid['branch_0%d' % (kind + 1)].append(Transform3D(basis, a3 + Vector3.DOWN * .008))
+	var basis := Basis(along, up, along.cross(up).normalized()) * Basis.from_scale(Vector3(size, size * dice.randf_range(.85, 1.25), size * dice.randf_range(.7, 1.35)))
+	laid['branch_0%d' % (kind + 1)].append(Transform3D(basis, a3 + Vector3.DOWN * dice.randf_range(.015, .055) * size))
 
 
 static func _knees(world, laid: Dictionary, dice: RandomNumberGenerator, at: Vector2) -> void:

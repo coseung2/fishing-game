@@ -27,7 +27,9 @@ func shore(x,z):
 func height(x,z):
 	var v=Vector2(x-CENTER.x,z-CENTER.z)
 	var s=v.length()-radius_at(v.angle())
-	if s<0: return -(.28+minf(-s,22)*.1)+noise.get_noise_2d(x*.4,z*.4)*.18
+	# The bed leaves the bank without a step: over a sudden drop the ground's
+	# metre-wide triangles cut the waterline into teeth.
+	if s<0: return -minf(-s,22)*.1+(noise.get_noise_2d(x*.4,z*.4)*.18-.28)*smoothstep(0.0,2.2,-s)
 	var h=minf(s,6)*.07+maxf(0,s-6)*.12+maxf(0,s-30)*.25
 	# The path to the bait shop has been filled up to the foot of its steps.
 	h+=.52*exp(-pow((x-11.0)/1.9,2.0)-pow((z-37.6)/1.3,2.0))
