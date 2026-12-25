@@ -47,10 +47,12 @@ void fragment() {
 	float light = dot(c.rgb, vec3(0.3, 0.59, 0.11));
 	// Five cypress litter tones: yellow-brown through red-brown; only soaked
 	// leaves go dark. The scan's veins stay as luminance variation.
-	vec3 t0=vec3(.125,.074,.034), t1=vec3(.148,.084,.034), t2=vec3(.166,.098,.036), t3=vec3(.134,.073,.032), t4=vec3(.092,.052,.026);
+	vec3 t0=vec3(.050,.039,.028), t1=vec3(.062,.048,.034), t2=vec3(.075,.058,.041), t3=vec3(.089,.069,.049), t4=vec3(.105,.082,.058);
 	float ps=fract(pick*5.0); int pi=int(floor(ps));
 	vec3 lc=pi==0?mix(t0,t1,fract(ps)):pi==1?mix(t1,t2,fract(ps)):pi==2?mix(t2,t3,fract(ps)):pi==3?mix(t3,t4,fract(ps)):t4;
-	vec3 base=lc*(.86+.34*light);
+	// 15% red-brown leaves; the rest low-saturation dark brown.
+	if (fract(pick*7.31)<.15) lc=mix(lc,vec3(.115,.060,.033),.90);
+	vec3 base=lc*(.94+.26*light);
 	base *= mix(0.88,1.10,fract(pick*13.3));
 	// Large blotched bare patches on the west bank let 25-45% of the soil show.
 	float west=1.0-smoothstep(-21.5,-18.0,world_xz.x);

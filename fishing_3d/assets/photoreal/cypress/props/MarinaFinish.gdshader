@@ -86,11 +86,18 @@ void fragment() {
         base*=1.+.10*btone;
         // Eave grime: low-frequency with its lower boundary dissolving over
         // more than 30 cm, never a ruled vertical run.
-        float eave_edge=.60+.50*mnoise(vec2(along*1.15,2.7+wh*.6));
-        float eave_mask=1.-smoothstep(eave_edge-.22,eave_edge+.22,top);
+        float eave_edge=.30+.50*mnoise(vec2(along*1.15,2.7+wh*.6));
+        float eave_mask=1.-smoothstep(0.,max(eave_edge,.08),top);
         float eave_blot=.55+.45*mnoise(vec2(along*1.8+3.1,wh*2.1));
         float eave_amt=eave_mask*eave_blot;
-        base=mix(base,base*vec3(.56,.50,.40),eave_amt*.72);
+        base=mix(base,vec3(.32,.27,.21),eave_amt*.24);
+        // Dark dirt gathered in every clapboard seam.
+        float seam=min(1.,(1.-smoothstep(0.,.045,rwh))+(1.-smoothstep(0.,.045,1.-rwh)));
+        base*=1.-.34*seam*(.65+.35*mnoise(vec2(along*2.1,brow*3.7)));
+        // South face paint is chalked and faded by exposure.
+        float south=smoothstep(.55,.85,-world_n.z);
+        float chalk=dot(base,vec3(.333));
+        base=mix(base,mix(vec3(chalk),base,.58)*1.10,south*.50);
         // Soft grime under the two front windows, same broad edge.
         float xw=world_at.x;
         float inwin=(step(7.95,xw)*(1.-step(9.45,xw))+step(12.55,xw)*(1.-step(14.05,xw)))*(1.-step(42.2,world_at.z))*step(40.8,world_at.z);
@@ -111,12 +118,12 @@ void fragment() {
         float nlen=.03+.12*mhash(vec2(nc,19.4));
         float nrun=nsel*(1.-smoothstep(nwidth*.25,nwidth,ndist))*smoothstep(-.003,.007,ny)*(1.-smoothstep(.45,1.,clamp(ny/max(nlen,.02),0.,1.)));
         float rust=max(ndot*.72,nrun*.25);
-        base=mix(base,vec3(.32,.16,.08)*(.78+.35*lum),rust);
+        base=mix(base,vec3(.24,.12,.06)*(.78+.35*lum),rust);
         // Lower 25 cm: mud splatter stipple, 2-10 mm dots, sparser upward.
         float splat=0.;
-        if (wh<.30) {
-            float up=clamp(wh/.25,0.,1.);
-            float prob=mix(.94,.10,up);
+        if (wh<.42) {
+            float up=clamp(wh/.40,0.,1.);
+            float prob=mix(.95,.08,up);
             vec2 sc=vec2(along*13.,wh*12.);
             vec2 ci=floor(sc);
             float h1=mhash(ci+vec2(3.1,7.7));
@@ -127,10 +134,9 @@ void fragment() {
             vec2 q=(sc-ctr)/vec2(13.,12.);
             float r=mix(.0015,.0050,h3);
             splat=step(1.-prob,h4)*(1.-smoothstep(r*.65,r,length(q)));
-            base=mix(base,base*vec3(.46,.39,.28),splat*.88);
+            base=mix(base,vec3(.32,.26,.18),splat*.38);
         }
         // Moss clings only to clapboard seams in the lower 25 cm, at half saturation.
-        float seam=min(1.,(1.-smoothstep(0.,.055,rwh))+(1.-smoothstep(0.,.055,1.-rwh)));
         float moss_low=1.-smoothstep(.20,.29,wh);
         float moss_patch=smoothstep(.28,.68,mnoise(vec2(along*2.4+4.1,wh*3.2)));
         float moss_amt=moss_low*seam*moss_patch;

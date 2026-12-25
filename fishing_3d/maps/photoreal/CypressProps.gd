@@ -110,6 +110,37 @@ func _floor(w, centre: Vector3, size: Vector3) -> void:
 
 ## scenery() normally sinks scans to raw ground. A stool belongs on the
 ## wood, not the lake bed. Keep original XY-plane plan positions and rotations.
+func _lifebuoy(w, at: Vector3) -> MeshInstance3D:
+	var node:=MeshInstance3D.new()
+	node.name='Caddo_lifebuoy'
+	node.position=at
+	var to_cam:=(Vector3(.4,2.52,-1.6)-at).normalized()
+	node.rotation.y=atan2(to_cam.x,to_cam.z)
+	var m:=_lifebuoy_mesh()
+	var red:ShaderMaterial=(_material('enamel') as ShaderMaterial).duplicate() as ShaderMaterial
+	red.resource_name='Bayou_lifebuoy_red'
+	red.set_shader_parameter('paint',Color(.86,.18,.06))
+	red.set_shader_parameter('coverage',1.0)
+	red.set_shader_parameter('metal',0.0)
+	red.set_shader_parameter('rough_floor',.56)
+	red.set_shader_parameter('stains',.38)
+	var white:ShaderMaterial=(_material('enamel') as ShaderMaterial).duplicate() as ShaderMaterial
+	white.resource_name='Bayou_lifebuoy_white'
+	white.set_shader_parameter('paint',Color(1.,.98,.94))
+	white.set_shader_parameter('coverage',1.0)
+	white.set_shader_parameter('metal',0.0)
+	white.set_shader_parameter('rough_floor',.52)
+	white.set_shader_parameter('stains',.30)
+	var rope:=_material('rope')
+	m.surface_set_material(0,red)
+	m.surface_set_material(1,white)
+	for i in range(2,m.get_surface_count()): m.surface_set_material(i,rope)
+	node.mesh=m
+	node.layers=2
+	node.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_ON
+	w.add_child(node)
+	return node
+
 func _on(w, id: String, at: Vector3, span: float, yaw: float) -> Node3D:
 	var n: Node3D = w.scenery(id,at,span,yaw)
 	n.name='Caddo_'+id
@@ -203,7 +234,7 @@ func boathouse(w) -> void:
 	var bounds:=_bounds_in(w,jacket)
 	var centre:=bounds.get_center()
 	jacket.position+=Vector3(-3.6-centre.x,_bounds_in(w,crate).end.y-bounds.position.y,4.8-centre.z)
-	_on(w,'lifebuoy',Vector3(4.18,d+1.6,2.4),.75,PI*.5)
+	_lifebuoy(w,Vector3(4.18,d+1.6,2.4))
 
 func bait_shop(w) -> void:
 	var base:=Vector3(11,0,43)
@@ -268,22 +299,32 @@ class Painter extends MultiMeshInstance3D:
 		hitch.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		add_child(hitch)
 		_sync()
+	static func _ring_pts(out:Array,cy:float,cz:float,rx:float,ry:float,a0:float,a1:float,steps:int,skip_first:=true)->void:
+		for i in range(0 if not skip_first else 1,steps+1):
+			var a:=lerpf(a0,a1,float(i)/float(steps))
+			out.append(Vector3(cos(a)*rx,cy+sin(a)*ry,cz))
+	static func _bridge_pts(out:Array,a:Vector3,b:Vector3,lift:float,steps:=8)->void:
+		var mid:=(a+b)*.5+Vector3(0.,lift,0.)
+		for i in range(1,steps):
+			var t:=float(i)/float(steps)
+			out.append(a.lerp(mid,t).lerp(mid.lerp(b,t),t))
 	static func _hitch_mesh() -> ArrayMesh:
-		# One rope line makes a figure-eight: a full turn around the +Z horn,
-		# a diagonal crossing above the bar, then a turn around the -Z horn.
-		# It ends hitched on the cleat with no loose tail.
-		var pts:Array=[]; var r:=.050; var hz:=.052
-		for i in 25:
-			var a:=PI+TAU*float(i)/24.0
-			pts.append(Vector3(cos(a)*r,sin(a)*r,hz))
-		for i in range(1,10):
-			var t:=float(i)/10.0
-			var p:=Vector3(-r,0.,hz).lerp(Vector3(r,0.,-hz),t)
-			p.y+=.060*sin(t*PI)
-			pts.append(p)
-		for i in 25:
-			var a:=TAU*float(i)/24.0
-			pts.append(Vector3(cos(a)*r,sin(a)*r,-hz))
+		# One line: a full turn round the cleat body beneath the horns, then two
+		# figure-eights (+Z horn, -Z horn, twice), the last loop pressed flatter
+		# against the cleat body. Radii follow the 1.25x cleat: the bar half
+		# section + tube is ~.033, the horn loops .036-.041.
+		var pts:Array=[]
+		_ring_pts(pts,-.002,0.,.0345,.0345,0.,TAU,24,false)
+		var r1:=.036;var ry1:=.041;var cy2:=-.035;var hz:=.098
+		_bridge_pts(pts,pts[pts.size()-1],Vector3(r1,cy2,hz),.042)
+		_ring_pts(pts,cy2,hz,r1,ry1,0.,TAU,22,true)
+		_bridge_pts(pts,pts[pts.size()-1],Vector3(-r1,cy2,-hz),.060)
+		_ring_pts(pts,cy2,-hz,r1,ry1,PI,PI+TAU,22,true)
+		_bridge_pts(pts,pts[pts.size()-1],Vector3(r1,cy2+ .002,hz+.002),.062)
+		_ring_pts(pts,cy2+.002,hz+.002,r1,ry1+.001,0.,TAU,22,true)
+		var r3:=.031;var ry3:=.034;var cy3:=-.026;var hz3:=.086
+		_bridge_pts(pts,pts[pts.size()-1],Vector3(-r3,cy3,-hz3),.054)
+		_ring_pts(pts,cy3,-hz3,r3,ry3,PI,PI+TAU,22,true)
 		var st:=SurfaceTool.new()
 		st.begin(Mesh.PRIMITIVE_TRIANGLES)
 		st.set_smooth_group(0)
@@ -397,3 +438,94 @@ class Painter extends MultiMeshInstance3D:
 			var zz:=mx.cross(axis).normalized()
 			multimesh.set_instance_transform(i,Transform3D(Basis(mx,dy,zz),.5*(p+last)))
 			last=p
+
+
+static func _torus_arrays(a0:float,a1:float,steps:int,major:float,tube:float,double_wind:=true)->Array:
+	var st:=SurfaceTool.new(); st.begin(Mesh.PRIMITIVE_TRIANGLES); st.set_smooth_group(0)
+	for i in steps+1:
+		var a:=lerpf(a0,a1,float(i)/float(steps))
+		var u:=Vector3(cos(a),sin(a),0.)
+		for j in 13:
+			var b:=TAU*float(j)/12.
+			var n:=(u*cos(b)+Vector3(0.,0.,1.)*sin(b)).normalized()
+			st.set_normal(n); st.set_uv(Vector2(a/TAU,float(j)/12.))
+			st.add_vertex(u*major+n*tube)
+	for i in steps:
+		for j in 12:
+			var v:=i*13+j; var w:=(i+1)*13+j; var x:=(i+1)*13+j+1; var y:=i*13+j+1
+			st.add_index(v);st.add_index(w);st.add_index(x);st.add_index(v);st.add_index(x);st.add_index(y)
+			if double_wind:
+				st.add_index(v);st.add_index(x);st.add_index(w);st.add_index(v);st.add_index(y);st.add_index(x)
+	return st.commit_to_arrays()
+static func _rope_arrays(pts:Array,closed:bool,radius:float=.0065,sides:int=6)->Array:
+	var st:=SurfaceTool.new(); st.begin(Mesh.PRIMITIVE_TRIANGLES); st.set_smooth_group(0)
+	var n:=pts.size()
+	for pass_i in 2:
+		for i in n:
+			var p1:Vector3=pts[(i-1+n)%n] if closed else pts[maxi(0,i-1)]
+			var p2:Vector3=pts[(i+1)%n] if closed else pts[mini(n-1,i+1)]
+			var tang:Vector3=(p2-p1).normalized()
+			var ref:=Vector3(0,0,1) if absf(tang.z)<.86 else Vector3(0,1,0)
+			var b1:=tang.cross(ref).normalized(); var b2:=tang.cross(b1).normalized()
+			for j in sides:
+				var t:=TAU*float(j)/sides
+				var nn:Vector3=(b1*cos(t)+b2*sin(t)).normalized()
+				if pass_i==1: nn=-nn
+				st.set_normal(nn); st.set_uv(Vector2(float(i)/n,float(j)/sides))
+				st.add_vertex(pts[i]+(b1*cos(t)+b2*sin(t))*radius)
+		for i in (n if closed else n-1):
+			var ni:=(i+1)%n
+			for j in sides:
+				var a:=i*sides+j; var c:=ni*sides+j
+				var d:=ni*sides+(j+1)%sides; var e:=i*sides+(j+1)%sides
+				if pass_i==0:
+					st.add_index(a);st.add_index(c);st.add_index(d);st.add_index(a);st.add_index(d);st.add_index(e)
+				else:
+					st.add_index(a);st.add_index(d);st.add_index(c);st.add_index(a);st.add_index(e);st.add_index(d)
+	return st.commit_to_arrays()
+static func _lifebuoy_mesh()->ArrayMesh:
+	# Circular-section torus, four crisp white bands, and a thin line tied at
+	# four points sagging between them.
+	var R:=.30; var r:=.055
+	var mesh:=ArrayMesh.new()
+	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES,_torus_arrays(0.,TAU,48,R,r,true))
+	var bst:=SurfaceTool.new(); bst.begin(Mesh.PRIMITIVE_TRIANGLES); bst.set_smooth_group(0)
+	var base_v:=0
+	for c in [PI*.25,PI*.75,PI*1.25,PI*1.75]:
+		for i in 5:
+			var a:=lerpf(c-.19,c+.19,float(i)/4.)
+			var u:=Vector3(cos(a),sin(a),0.)
+			for j in 13:
+				var bb:=TAU*float(j)/12.
+				var n:=(u*cos(bb)+Vector3(0.,0.,1.)*sin(bb)).normalized()
+				bst.set_normal(n); bst.set_uv(Vector2(a/TAU,float(j)/12.))
+				bst.add_vertex(u*R+n*(r+.010))
+		for i in 4:
+			for j in 12:
+				var v:=base_v+i*13+j; var w:=base_v+(i+1)*13+j; var x:=base_v+(i+1)*13+j+1; var y:=base_v+i*13+j+1
+				bst.add_index(v);bst.add_index(w);bst.add_index(x);bst.add_index(v);bst.add_index(x);bst.add_index(y)
+				bst.add_index(v);bst.add_index(x);bst.add_index(w);bst.add_index(v);bst.add_index(y);bst.add_index(x)
+		base_v+=5*13
+	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES,bst.commit_to_arrays())
+	var rope_pts:Array=[]
+	var ties:=[0.,PI*.5,PI,PI*1.5]
+	var rad:=R+r+.005
+	for q in 4:
+		var a0:float=ties[q]; var a1:float=ties[q]+PI*.5
+		for i in 9:
+			var t:=float(i)/8.
+			var a:=lerpf(a0,a1,t)
+			var p:=Vector3(cos(a)*rad,sin(a)*rad,0.)
+			var radial:=Vector3(cos(a),sin(a),0.)
+			p+=radial*.030*sin(t*PI)+Vector3(0.,-.095*sin(t*PI),.012*sin(t*PI))
+			rope_pts.append(p)
+	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES,_rope_arrays(rope_pts,true,.0065,6))
+	for a in ties:
+		var u:=Vector3(cos(a),sin(a),0.)
+		var c:=u*R
+		var loop:Array=[]
+		for k in 16:
+			var b:=TAU*float(k)/16.
+			loop.append(c+u*cos(b)*(r+.007)+Vector3(0.,0.,1.)*sin(b)*(r+.007))
+		mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES,_rope_arrays(loop,true,.0065,6))
+	return mesh

@@ -259,6 +259,20 @@ static func apply(world,land:MeshInstance3D) -> Node3D:
 	for f:Array in d.feet: skin.foot(f[0],Vector2.ZERO,0.,f[1],f[2],f[3],f[4])
 	# Contact shade and banked soil at the foot of the bait shop stairs.
 	skin.foot(Vector2(11.0,39.28),Vector2(.92,.34),0.0,0.0,.55,.82,.98)
+	# Positional contact shade (0.4-1.2 m, ground_shader ground_feet): bait shop
+	# posts and floor, boathouse posts/floor, and every pier pile where it
+	# meets the mud or water.
+	for at in [Vector2(7.4,40.2),Vector2(14.6,40.2),Vector2(7.4,45.8),Vector2(14.6,45.8)]:
+		skin.foot(at,Vector2(.11,.11),0.,0.,1.0,.25,1.0)
+	skin.foot(Vector2(11.,43.),Vector2(3.8,3.0),0.,0.,1.1,0.0,1.0)
+	for x in [-4.3,4.3]:
+		for z in [1.2,3.6,6.0]: skin.foot(Vector2(x,z),Vector2(.10,.10),0.,0.,1.0,.20,1.0)
+	skin.foot(Vector2(0.,3.6),Vector2(4.4,3.2),0.,0.,1.1,0.0,1.0)
+	var pz:=34.0
+	while pz>-1.0:
+		for px in [-1.1,1.1]: skin.foot(Vector2(px,pz),Vector2(.10,.10),0.,0.,.9,.14,1.0)
+		pz-=2.4
+	skin.foot(Vector2(0.,17.5),Vector2(1.2,18.5),0.,0.,.8,0.0,.75)
 	var r:=RandomNumberGenerator.new()
 	r.seed=SEED+73
 	if not d.stones.is_empty(): skin.stones(holder,skin.bed_stones(d.stones,r))
@@ -407,7 +421,7 @@ static func understory(world,skin=null) -> void:
 	lit_rng.seed = SEED + 907
 	var litter_poses:Array = []
 	for site in 4200:
-		if litter_poses.size()>=300: break
+		if litter_poses.size()>=120: break
 		var p:Vector2
 		if site%2==0:
 			p = Vector2(lit_rng.randf_range(1.0,25.0),lit_rng.randf_range(33.0,58.0))
@@ -420,17 +434,18 @@ static func understory(world,skin=null) -> void:
 		if y<.03 or y>8.0: continue
 		# fbm density swings 0-100%; hollows gather leaves and highs leave 30-40% bare.
 		var dens:=_lfbm(p*.19+Vector2(3.1,7.4))+clampf((.65-y)*.45,-.18,.24)
-		if lit_rng.randf() > smoothstep(.28,.78,dens): continue
-		var lp:=_leaf_pose(world,p,lit_rng.randf_range(.22,.46),lit_rng.randf()*TAU)
+		if lit_rng.randf() > smoothstep(.32,.82,dens): continue
+		var lp:=_leaf_pose(world,p,lit_rng.randf_range(.44,.90),lit_rng.randf()*TAU)
 		if is_finite(lp.origin.x): litter_poses.append(lp)
-	var leaf_spots := [[Vector2(5.65,37.65),3.7,62], [Vector2(6.15,37.0),1.35,34],
-		[Vector2(1.4,48.6),4.6,112], [Vector2(-9.0,-3.5),5.6,235], [Vector2(-13.5,-2.0),4.6,62],
-		[Vector2(-28.5,29.8),3.4,480], [Vector2(-27.2,29.4),2.9,240], [Vector2(-25.6,28.2),2.1,115],
-		[Vector2(10.65,22.75),2.1,130], [Vector2(11.95,22.35),1.7,80]]
+	var leaf_spots := [[Vector2(5.65,37.65),3.7,30], [Vector2(6.15,37.0),1.35,18],
+		[Vector2(1.4,48.6),4.6,50], [Vector2(-9.0,-3.5),5.6,110], [Vector2(-13.5,-2.0),4.6,30],
+		[Vector2(-28.5,29.8),3.4,190], [Vector2(-27.2,29.4),2.9,100], [Vector2(-25.6,28.2),2.1,50],
+		[Vector2(10.65,22.75),2.1,60], [Vector2(11.95,22.35),1.7,38],
+		[Vector2(5.0,38.6),2.2,42], [Vector2(8.2,38.0),1.9,32]]
 	# Extra drifts gather at the foot of stems in the west, lily and bait zones.
 	for t:Vector3 in world._trunks:
 		if (t.x>-32. and t.x<-17. and t.z>24. and t.z<34.) or (t.x>8. and t.x<13. and t.z>20.5 and t.z<25.) or (t.x>4. and t.x<10. and t.z>35. and t.z<39.):
-			leaf_spots.append([Vector2(t.x,t.z),maxf(.5,t.y*.80+.30),32])
+			leaf_spots.append([Vector2(t.x,t.z),maxf(.5,t.y*.80+.30),16])
 	for spec in leaf_spots:
 		var ctr:Vector2 = spec[0]
 		var rad:float = spec[1]
@@ -444,10 +459,10 @@ static func understory(world,skin=null) -> void:
 			var y := float(world.drawn_height(p.x,p.y))
 			if y < -.07 or y > 8.0: continue
 			var dens:=_lfbm(p*.23+Vector2(11.2,4.6))+clampf((.70-y)*.42,-.18,.22)
-			if lit_rng.randf() > smoothstep(.28,.78,dens): continue
+			if lit_rng.randf() > smoothstep(.32,.82,dens): continue
 			if maxf(absf(p.x),absf(p.y))>96.0 or not _clear_trunks(world,p,.04): continue
 			if p.x>6.95 and p.x<15.0 and p.y>39.0 and p.y<46.5: continue
-			var lp:=_leaf_pose(world,p,lit_rng.randf_range(.22,.46),lit_rng.randf()*TAU)
+			var lp:=_leaf_pose(world,p,lit_rng.randf_range(.44,.90),lit_rng.randf()*TAU)
 			if is_finite(lp.origin.x): litter_poses.append(lp)
 	# Twigs and exposed roots. Bait foot gets twigs only: root-cluster scans
 	# stood proud of the litter there as a floating brown lump. Far hill and

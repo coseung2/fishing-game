@@ -115,7 +115,7 @@ void fragment(){
 		w=ground_mix(COLOR.a,stone);
 		hollow=mix(.5,1.1,smoothstep(.08,.6,mix(stone,texture(main_height,a).r,w)));
 		float under=texture(ground_feet,wp.xz/feet_width+.5).g;
-		hollow*=1.-.5*under*under-.1*under;
+		hollow*=1.-.40*under*under-.05*under;
 	}
 #endif
 	vec3 m=ground_scan(main_albedo,main_scale,side).rgb;

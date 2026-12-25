@@ -50,16 +50,17 @@ void fragment(){
         // Side-only masks: the plank floor and hull underside never take the
         // outside algae band, scrape lines or wet film.
         float under=1.-smoothstep(-.72,-.28,world_n.y);
-        float side=clamp(smoothstep(.42,.52,abs(local_at.x))*smoothstep(-.22,-.12,local_at.y)*(1.-under),0.,1.);
+        float side=clamp(smoothstep(.42,.52,abs(local_at.x))*smoothstep(-.26,-.16,local_at.y)*(1.-under),0.,1.);
         float bfh=abs(local_at.y+.17);
         float floor_in=(1.-smoothstep(.045,.095,bfh))*(1.-smoothstep(.55,.68,abs(local_at.x)))*(1.-smoothstep(1.86,2.12,abs(local_at.z-.06)));
-        // Clear green-brown algae band 5-12 cm above the waterline at half
-        // the hull's value, torn by tongues; a wet film hangs just below.
-        float band=.050+.070*(.5+.5*sin(world_at.x*3.1+world_at.z*4.3));
+        // One brown-green waterline band 2-7 cm above the water with a varying
+        // width, plus a faint wash stain above it.
+        float band=.020+.015+.035*(.5+.5*sin(world_at.x*3.1+world_at.z*4.3));
         float torn=sin(world_at.x*8.7+world_at.z*5.9)+.55*sin(world_at.x*2.3+world_at.z*11.1)+.30*sin(world_at.x*21.0+world_at.z*17.0);
-        float tide=smoothstep(-.008,.008,world_at.y)*(1.-smoothstep(.015,band,torn*.006+world_at.y));
-        float algae=tide*mix(.42,1.0,smoothstep(-.45,.55,torn))*side;
-        bare=mix(bare,bare*vec3(.44,.58,.36),algae*.97);
+        float tide=smoothstep(.015,.022,world_at.y)*(1.-smoothstep(band-.004,band+.004,world_at.y+torn*.004));
+        float algae=tide*mix(.55,1.0,smoothstep(-.45,.55,torn))*side;
+        float wash=smoothstep(.018,.030,world_at.y)*(1.-smoothstep(band,band+.16,world_at.y+torn*.006))*side;
+        bare=mix(bare,bare*vec3(.46,.56,.34),algae*.95);
         bare*=mix(vec3(1.),vec3(.76,.78,.72),1.-smoothstep(-.07,-.005,world_at.y));
         // 12-20 individually placed scrape marks: random centre, +-25 degree
         // angle, 4-40 cm long, 1.4-3.2 mm wide, both ends fading out.
@@ -97,7 +98,8 @@ void fragment(){
         // Underside stays the r16 matte aluminium; sides keep band, scratches
         // and wet darkening. The inner floor is grey-brown dirt and puddle.
         vec3 lit=bare*mix(vec3(1.),vec3(.70,.72,.66),wet*.55);
-        lit=mix(lit,vec3(.104,.120,.054),algae*.95);
+        lit=mix(lit,vec3(.13,.15,.07),algae*.95);
+        lit=mix(lit,lit*vec3(.86,.84,.78),wash*.24);
         lit=mix(lit,vec3(.56,.59,.58),scratch*.88);
         vec3 floor_col=mix(vec3(.102,.093,.082),vec3(.078,.072,.066),clamp(max(rim*.7,puddle),0.,1.))*(.76+.34*grey(src));
         lit=mix(lit,floor_col,floor_in);
