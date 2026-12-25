@@ -286,6 +286,9 @@ class Painter extends MultiMeshInstance3D:
 	## Real cleat to bow eye. Update only 10 existing segment transforms at
 	## 10 Hz, not fresh vertices/materials. Map build may run outside a tree.
 	const N := 10
+	## The line's radius, and where it comes to the cleat from the boat.
+	const ROPE := .008
+	const LEAD := Vector3(.037,-.050,-.012)
 	var boat: Node3D
 	var bollard: Vector3
 	var _acc := 0.0
@@ -301,25 +304,14 @@ class Painter extends MultiMeshInstance3D:
 		visibility_range_end=75.
 		visibility_range_end_margin=6.
 		cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		# One short line laid in a figure eight round the cleat bar, its end
-		# draping onto the deck boards instead of a donut ring.
 		var hitch:=MeshInstance3D.new()
 		hitch.name='Caddo_MooringHitch'
 		hitch.mesh=_hitch_mesh()
 		hitch.material_override=rope_mat
 		hitch.position=bollard
-		hitch.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		hitch.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_ON
 		add_child(hitch)
 		_sync()
-	static func _ring_pts(out:Array,cy:float,cz:float,rx:float,ry:float,a0:float,a1:float,steps:int,skip_first:=true)->void:
-		for i in range(0 if not skip_first else 1,steps+1):
-			var a:=lerpf(a0,a1,float(i)/float(steps))
-			out.append(Vector3(cos(a)*rx,cy+sin(a)*ry,cz))
-	static func _bridge_pts(out:Array,a:Vector3,b:Vector3,lift:float,steps:=8)->void:
-		var mid:=(a+b)*.5+Vector3(0.,lift,0.)
-		for i in range(1,steps+1):
-			var t:=float(i)/float(steps)
-			out.append(a.lerp(mid,t).lerp(mid.lerp(b,t),t))
 	static func _smooth_path(ctrl:Array, step:=.012) -> Array:
 		var out:Array=[]
 		for i in ctrl.size()-1:
@@ -333,31 +325,26 @@ class Painter extends MultiMeshInstance3D:
 				out.append(q)
 		return out
 	static func _hitch_centerline() -> Array:
-		# One simple cleat hitch: from the boat line, one turn round the front
-		# horn, once across the middle of the barrel, one turn round the rear
-		# horn, then ~40 cm of slack lying on the deck toward the dock centre
-		# (-X), never out over the water.
-		var pts:Array=[Vector3(0.,-.004,0.),Vector3(.008,-.008,.022),Vector3(.014,-.014,.042),Vector3(.024,-.024,.068),Vector3(.030,-.030,.082),Vector3(.039,-.035,.098)]
-		_ring_pts(pts,-.035,.098,.039,.044,0.,TAU,18,true)
-		_bridge_pts(pts,pts[pts.size()-1],Vector3(.039,-.035,-.098),.077,12)
-		_ring_pts(pts,-.035,-.098,.039,.044,0.,TAU,18,true)
-		var tail:Array=[
-			pts[pts.size()-1],
-			Vector3(.020,-.062,-.112),Vector3(-.010,-.083,-.132),
-			Vector3(-.055,-.089,-.120),Vector3(-.110,-.089,-.142),
-			Vector3(-.170,-.089,-.116),Vector3(-.230,-.089,-.140),
-			Vector3(-.300,-.089,-.120),Vector3(-.370,-.089,-.136)
-		]
-		var tp:Array=_smooth_path(tail,.012)
-		for i in range(1,tp.size()): pts.append(tp[i])
-		return pts
+		# A cleat hitch as it is tied: the boat's line leads to the near side, takes
+		# a turn round both stems under the horns, crosses the bar, goes under the
+		# far horn, back across, under the near horn, and a last crossing tucked
+		# beside the first. The end lies slack on the deck, away from the water.
+		return _smooth_path([
+			LEAD,Vector3(.037,-.052,.040),Vector3(.026,-.053,.086),Vector3(0.,-.053,.101),Vector3(-.026,-.053,.086),
+			Vector3(-.037,-.053,.040),Vector3(-.037,-.053,-.040),Vector3(-.026,-.053,-.086),Vector3(0.,-.053,-.101),Vector3(.028,-.052,-.084),
+			Vector3(.041,-.036,-.050),Vector3(.040,-.004,-.024),Vector3(.024,.023,-.006),Vector3(0.,.029,.010),Vector3(-.024,.023,.026),
+			Vector3(-.041,-.004,.048),Vector3(-.034,-.028,.092),Vector3(0.,-.038,.122),Vector3(.034,-.028,.096),Vector3(.041,-.004,.058),
+			Vector3(.025,.028,.036),Vector3(0.,.045,.010),Vector3(-.025,.028,-.018),Vector3(-.041,-.004,-.046),Vector3(-.034,-.028,-.094),
+			Vector3(0.,-.038,-.122),Vector3(.034,-.028,-.102),Vector3(.041,-.004,-.068),Vector3(.024,.023,-.040),Vector3(0.,.028,-.022),
+			Vector3(-.025,.022,-.004),Vector3(-.043,-.010,.010),Vector3(-.058,-.052,.022),Vector3(-.092,-.086,.038),
+			Vector3(-.160,-.087,.070),Vector3(-.235,-.087,.082),Vector3(-.310,-.087,.062),Vector3(-.370,-.087,.014),Vector3(-.398,-.087,-.050)],.010)
 	static func _hitch_mesh() -> ArrayMesh:
-		# One continuous 12 mm line, finer twist, one 40 cm tail on the deck.
+		# One continuous line, as thick as the one that runs to the boat.
 		var pts:Array=_hitch_centerline()
 		var st:=SurfaceTool.new()
 		st.begin(Mesh.PRIMITIVE_TRIANGLES)
 		st.set_smooth_group(0)
-		var sides:=7; var tube:=.0062
+		var sides:=8; var tube:=ROPE
 		var arc:=0.0
 		for i in range(1,pts.size()): arc+=(pts[i] as Vector3).distance_to(pts[i-1])
 		var acc:=0.0
@@ -391,65 +378,6 @@ class Painter extends MultiMeshInstance3D:
 						st.add_index(a);st.add_index(d);st.add_index(c)
 						st.add_index(a);st.add_index(e);st.add_index(d)
 		return st.commit()
-	static func _knot_mesh(major:=.026,tube:=.011,step:=.006) -> ArrayMesh:
-		var st:=SurfaceTool.new()
-		st.begin(Mesh.PRIMITIVE_TRIANGLES)
-		st.set_smooth_group(0)
-		var loops:=[[Basis.IDENTITY,0.], [Basis.from_euler(Vector3(1.1,.5,.3)),step]]
-		for lp in loops:
-			var b:Basis=lp[0]
-			var off:Vector3=Vector3(0,float(lp[1]),0)
-			var rings:=10
-			var sides:=6
-			for i in rings:
-				var a:=TAU*i/rings
-				for j in sides:
-					var t:=TAU*j/sides
-					var rad:=major+tube*cos(t)
-					var p:=Vector3(cos(a)*rad,tube*sin(t),sin(a)*rad)
-					var n:=Vector3(cos(a)*cos(t),sin(t),sin(a)*cos(t))
-					st.set_normal((b*n).normalized())
-					st.set_uv(Vector2(float(i)/rings,float(j)/sides))
-					st.add_vertex(b*p+off)
-			for i in rings:
-				for j in sides:
-					var a:=i*sides+j
-					var c:=((i+1)%rings)*sides+j
-					var d:=((i+1)%rings)*sides+(j+1)%sides
-					var e:=i*sides+(j+1)%sides
-					st.add_index(a);st.add_index(c);st.add_index(d)
-					st.add_index(a);st.add_index(d);st.add_index(e)
-		var m:=st.commit()
-		# Rope material is single-sided; duplicate the winding so the knot is solid all round.
-		var st2:=SurfaceTool.new()
-		st2.begin(Mesh.PRIMITIVE_TRIANGLES)
-		st2.set_smooth_group(0)
-		for lp in loops:
-			var b:Basis=lp[0]
-			var off:Vector3=Vector3(0,float(lp[1]),0)
-			var rings:=10
-			var sides:=6
-			for i in rings:
-				var a:=TAU*i/rings
-				for j in sides:
-					var t:=TAU*j/sides
-					var rad:=major+tube*cos(t)
-					var p:=Vector3(cos(a)*rad,tube*sin(t),sin(a)*rad)
-					var n:=Vector3(cos(a)*cos(t),sin(t),sin(a)*cos(t))
-					st2.set_normal((b*(-n)).normalized())
-					st2.set_uv(Vector2(float(i)/rings,float(j)/sides))
-					st2.add_vertex(b*p+off)
-			for i in rings:
-				for j in sides:
-					var a:=i*sides+j
-					var c:=((i+1)%rings)*sides+j
-					var d:=((i+1)%rings)*sides+(j+1)%sides
-					var e:=i*sides+(j+1)%sides
-					st2.add_index(a);st2.add_index(d);st2.add_index(c)
-					st2.add_index(a);st2.add_index(e);st2.add_index(d)
-		var m2:=st2.commit()
-		m.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES,m2.surface_get_arrays(0))
-		return m
 	func _process(dt: float) -> void:
 		_acc+=dt
 		if _acc >= .1:
@@ -459,17 +387,18 @@ class Painter extends MultiMeshInstance3D:
 		var eye:=boat.transform*Vector3(0,.235,-2.106)
 		if last_eye.is_finite() and last_eye.distance_squared_to(eye)<.000016: return
 		last_eye=eye
-		var last:=bollard
+		var thin:=ROPE/.0147 # the link is modelled 29 mm thick
+		var last:=bollard+LEAD
 		for i in N:
 			var t:=float(i+1)/N
-			var p:=bollard.lerp(eye,t)-Vector3.UP*(.22*4.*t*(1.-t))
+			var p:=(bollard+LEAD).lerp(eye,t)-Vector3.UP*(.16*4.*t*(1.-t))
 			var dy:=p-last
 			var axis:=dy.normalized()
 			var mx:=axis.cross(Vector3.FORWARD)
 			if mx.length_squared()<.001: mx=axis.cross(Vector3.UP)
 			mx=mx.normalized()
 			var zz:=mx.cross(axis).normalized()
-			multimesh.set_instance_transform(i,Transform3D(Basis(mx,dy,zz),.5*(p+last)))
+			multimesh.set_instance_transform(i,Transform3D(Basis(mx*thin,dy,zz*thin),.5*(p+last)))
 			last=p
 
 
@@ -492,7 +421,8 @@ static func _torus_arrays(a0:float,a1:float,steps:int,major:float,tube:float,dou
 	return st.commit_to_arrays()
 static func _rope_arrays(pts:Array,closed:bool,radius:float=.0065,sides:int=6)->Array:
 	var st:=SurfaceTool.new(); st.begin(Mesh.PRIMITIVE_TRIANGLES); st.set_smooth_group(0)
-	var n:=pts.size()
+	var n:=pts.size(); var run:=[0.]
+	for i in range(1,n): run.append(run[i-1]+(pts[i] as Vector3).distance_to(pts[i-1]))
 	for pass_i in 2:
 		for i in n:
 			var p1:Vector3=pts[(i-1+n)%n] if closed else pts[maxi(0,i-1)]
@@ -504,7 +434,7 @@ static func _rope_arrays(pts:Array,closed:bool,radius:float=.0065,sides:int=6)->
 				var t:=TAU*float(j)/sides
 				var nn:Vector3=(b1*cos(t)+b2*sin(t)).normalized()
 				if pass_i==1: nn=-nn
-				st.set_normal(nn); st.set_uv(Vector2(float(i)/n,float(j)/sides))
+				st.set_normal(nn); st.set_uv(Vector2(run[i]/.034,float(j)/sides))
 				st.add_vertex(pts[i]+(b1*cos(t)+b2*sin(t))*radius)
 		for i in (n if closed else n-1):
 			var ni:=(i+1)%n
@@ -540,28 +470,23 @@ static func _lifebuoy_mesh()->ArrayMesh:
 				bst.add_index(v);bst.add_index(x);bst.add_index(w);bst.add_index(v);bst.add_index(y);bst.add_index(x)
 		base_v+=5*13
 	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES,bst.commit_to_arrays())
+	# The grab line is held under the four bands and hangs slack between them:
+	# out along the sides, down below the ring, and against the tube on top.
 	var rope_pts:Array=[]
-	var ties:=[0.,PI*.5,PI,PI*1.5]
-	var rad:=R+r+.005
 	for q in 4:
-		var a0:float=ties[q]; var a1:float=ties[q]+PI*.5
-		for i in 9:
-			var t:=float(i)/8.
-			var a:=lerpf(a0,a1,t)
-			var p:=Vector3(cos(a)*rad,sin(a)*rad,0.)
-			var radial:=Vector3(cos(a),sin(a),0.)
-			p+=radial*.030*sin(t*PI)+Vector3(0.,-.095*sin(t*PI),.012*sin(t*PI))
+		for i in 18:
+			var t:=float(i)/18.
+			var a:=PI*.25+PI*.5*(float(q)+t)
+			var out:=Vector3(cos(a),sin(a),0.)
+			var slack:=pow(sin(t*PI),1.3)
+			var p:=out*(R+r+.001+.026*slack)+Vector3(0.,-.050*slack,.020*slack)
+			var ring_at:=Vector3(p.x,p.y,0.).normalized()*R
+			var off:=p-ring_at
+			if off.length()<r+.0015: p=ring_at+off.normalized()*(r+.0015)
+			if slack>.25 and off.length()<r+.0062: p=ring_at+off.normalized()*(r+.0062)
 			rope_pts.append(p)
-	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES,_rope_arrays(rope_pts,true,.0065,6))
-	for a in ties:
-		var u:=Vector3(cos(a),sin(a),0.)
-		var c:=u*R
-		var loop:Array=[]
-		for k in 16:
-			var b:=TAU*float(k)/16.
-			loop.append(c+u*cos(b)*(r+.007)+Vector3(0.,0.,1.)*sin(b)*(r+.007))
-		mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES,_rope_arrays(loop,true,.0065,6))
-	# A becket on the top tie, dropped over the iron hook in the rail: the hook
+	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES,_rope_arrays(rope_pts,true,.0055,8))
+	# A becket round the top, dropped over the iron hook in the rail: the hook
 	# stands out 6 cm, too little for the ring's own 11 cm to sit on.
 	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES,_rope_arrays([
 		Vector3(0.,.4255,.042),Vector3(.013,.421,.042),Vector3(.0190,.407,.041),Vector3(.0175,.390,.028),Vector3(.009,.376,.008),
