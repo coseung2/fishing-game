@@ -31,8 +31,9 @@ static func _mesh(id: String, level: int, r: Vector4) -> ArrayMesh:
 	return mesh
 
 
-## stands: species -> the Transform3D of every one of its trees on land.
-static func plant(world, stands: Dictionary) -> void:
+## stands: species -> the Transform3D of every one of its trees on land. others: what else
+## stands there, which they keep clear of.
+static func plant(world, stands: Dictionary, others: Array) -> void:
 	var dice := RandomNumberGenerator.new()
 	dice.seed = SEED
 	var laid := {}
@@ -41,8 +42,8 @@ static func plant(world, stands: Dictionary) -> void:
 		laid['knee_0%d' % (i + 1)] = []
 	# Every foot's spot by 4 m cell, so that no root runs into a neighbour's.
 	var near := {}
-	for id: String in stands:
-		for tree: Transform3D in stands[id]:
+	for stand: Array in stands.values() + [others]:
+		for tree: Transform3D in stand:
 			var c := Vector2i(floori(tree.origin.x / 4.0), floori(tree.origin.z / 4.0))
 			if not near.has(c): near[c] = []
 			near[c].append(Vector2(tree.origin.x, tree.origin.z))
@@ -55,6 +56,9 @@ static func plant(world, stands: Dictionary) -> void:
 			var tree: Transform3D = stands[id][i]
 			if Vector2(tree.origin.x, tree.origin.z).length() < float(world.walk_radius) + 6.0:
 				_foot(world, laid, dice, tree, girths[forms[i]], near)
+	var knees := StaticBody3D.new()
+	knees.name = 'Knees_bank'
+	world.add_child(knees)
 	for t: Vector3 in world._trunks:
 		if float(world.shore(t.x, t.z)) > -5.5: _knees(world, laid, dice, Vector2(t.x, t.z))
 	for id: String in laid:
@@ -104,10 +108,11 @@ static func _branch(world, laid: Dictionary, dice: RandomNumberGenerator, own: V
 	for ox in [-1, 0, 1]:
 		for oy in [-1, 0, 1]:
 			for other: Vector2 in near.get(c + Vector2i(ox, oy), []):
-				if other != own and other.distance_to(Geometry2D.get_closest_point_to_segment(other, from, to)) < 1.15: return
+				if other != own and other.distance_to(Geometry2D.get_closest_point_to_segment(other, from, to)) < 1.6: return
 	var a3 := Vector3(from.x, world.drawn_height(from.x, from.y), from.y)
 	var b3 := Vector3(to.x, world.drawn_height(to.x, to.y), to.y)
-	if a3.y < -.35 or absf(a3.y - b3.y) > 1.1: return
+	# Under water one is only a dark crooked stroke.
+	if minf(a3.y, b3.y) < .02 or absf(a3.y - b3.y) > 1.1: return
 	# The soil has to be near a plane along it, or it hangs or drowns.
 	for u: float in [.25, .5, .75]:
 		var p := from.lerp(to, u)
@@ -124,12 +129,21 @@ static func _branch(world, laid: Dictionary, dice: RandomNumberGenerator, own: V
 
 
 static func _knees(world, laid: Dictionary, dice: RandomNumberGenerator, at: Vector2) -> void:
-	for k in dice.randi_range(9, 20):
+	for k in dice.randi_range(16, 32):
 		var p := at + Vector2.from_angle(dice.randf() * TAU) * dice.randf_range(1.5, 4.8)
 		var y := float(world.drawn_height(p.x, p.y))
-		if y < -.42 or y > -float(world.wade) - .02 or Ground._channel(p, .4): continue
+		if y < -.42 or y > .10 or Ground._channel(p, .4): continue
 		if not Ground._clear_trunks(world, p, .3): continue
 		var kind := dice.randi_range(0, 3)
 		var tall := dice.randf_range(.7, 1.35)
 		var basis := Basis(Vector3.UP, dice.randf() * TAU) * Basis.from_scale(Vector3(tall * .9, tall, tall * .9))
 		laid['knee_0%d' % (kind + 1)].append(Transform3D(basis, Vector3(p.x, y - .04, p.y)))
+		# On soil that can be walked it stops a boot.
+		if y < -float(world.wade) - .02: continue
+		var stump := CylinderShape3D.new()
+		stump.radius = .11 * tall
+		stump.height = .5 * tall
+		var shape := CollisionShape3D.new()
+		shape.shape = stump
+		shape.position = Vector3(p.x, y + .2 * tall, p.y)
+		world.get_node('Knees_bank').add_child(shape)

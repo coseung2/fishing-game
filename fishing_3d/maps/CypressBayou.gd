@@ -36,7 +36,8 @@ func height(x,z):
 	return h+smoothstep(2,10,s)*noise.get_noise_2d(x*.7,z*.7)*.5
 ## How thick last year's leaves lie: deep drifts with bare trodden mud between.
 func _fallen(x:float,z:float)->float:
-	return .94*smoothstep(-.52,.26,noise.get_noise_2d(x*1.1+310.0,z*1.1-170.0)+.55*noise.get_noise_2d(x*4.6-90.0,z*4.6+60.0))
+	# Some leaves lie even where the soil is trodden bare: no hard-edged plates.
+	return lerpf(.26,.94,smoothstep(-.52,.26,noise.get_noise_2d(x*1.1+310.0,z*1.1-170.0)+.55*noise.get_noise_2d(x*4.6-90.0,z*4.6+60.0)))
 
 func ground_color(x,z)->Color:
 	var v=Vector2(x-CENTER.x,z-CENTER.z)
@@ -246,6 +247,9 @@ func build():
 	if scanned:
 		BayouRidges.water_finish(water)
 		water.material_override.set_shader_parameter('night_spec',.16)
+		# A drowned foot just under the surface would else stand in a dull brown
+		# skirt where the mirror breaks off.
+		water.material_override.set_shader_parameter('shallow_mirror',.86)
 		water.material_override.set_shader_parameter('night_reflect',.74)
 		BayouRidges.build(self)
 	else: ridges(CENTER,250,-PI,PI,14,'4f5a36',.4,160,5.0)
@@ -439,7 +443,7 @@ func shoreline():
 			c.position=Vector3(t.x,drawn_height(t.x,t.z)+1.7,t.z)
 			bank.add_child(c)
 		add_child(bank)
-		LooseRoots.plant(self,{'bald_fluted':cypress_a,'bald_fork':cypress_b})
+		LooseRoots.plant(self,{'bald_fluted':cypress_a,'bald_fork':cypress_b},oaks)
 	else:
 		crowns(oaks,Vector3(.66,.72,.5),[0,1,3])
 		_bayou_moss(moss_at)

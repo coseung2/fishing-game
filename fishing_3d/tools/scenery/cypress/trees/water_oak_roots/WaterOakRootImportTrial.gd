@@ -3,8 +3,9 @@ extends SceneTree
 ## Loader/ArrayMesh validation only. Not an in-game RTX visual approval.
 const DIR = "res://assets/photoreal/cypress/trees/"
 const NAMES = ["l0","l1","l2","l3","shade"]
-# The largest each form is planted, and how far its buried tips may then reach.
-const MOST = [1.4793,1.6150,1.7718]
+# The largest each form is planted (CypressTrees._allowed: 1.6 over its
+# OAK_REACH, the last one capped by the tallest oak, 13 m), and how far its buried tips may then reach.
+const MOST = [1.4705,1.6066,1.7649]
 const REACH_M = 2.51
 var checks:=0
 var failures:=0

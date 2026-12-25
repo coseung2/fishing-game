@@ -187,8 +187,8 @@ static func form_count(id:String)->int:
 	if id=='water_oak' or not ResourceLoader.exists(_modeled(id,4),'PackedScene'):return BASAL_FORMS
 	return 5
 
-## Which of its feet each of these trees stands on. Neighbours draw from two,
-## another two in the next patch, so that no foot stands in a row.
+## Which of its feet each of these trees stands on. A patch holds two of
+## the five at most, so that no one foot fills the whole bank.
 static func forms(id:String,trees:Array)->PackedInt32Array:
 	var bins:={};var out:=PackedInt32Array()
 	if form_count(id)==5:
@@ -209,7 +209,10 @@ const GIRTH_BINS:=36
 const GIRTH_STEP:=.2
 ## The bark's reach from the axis in the model's own metres, by height above its
 ## pivot and by angle, so that a root can be set against the real foot.
+static var _girths:={}
 static func girth(id:String,form:int)->Array:
+	var key:='%s/%d'%[id,form]
+	if _girths.has(key):return _girths[key]
 	var scene:=(load(_modeled(id,form)) as PackedScene).instantiate()
 	var at:PackedVector3Array=(scene.find_child('l0',true,false) as MeshInstance3D).mesh.surface_get_arrays(0)[Mesh.ARRAY_VERTEX]
 	scene.free()
@@ -229,6 +232,7 @@ static func girth(id:String,form:int)->Array:
 	for k in range(rows.size()-2,-1,-1):
 		for a in GIRTH_BINS:
 			if rows[k][a]==0.0:rows[k][a]=rows[k+1][a]
+	_girths[key]=rows
 	return rows
 
 static func _emit(world,id:String,trees:Array,inland:=false,tone:=1.0)->void:

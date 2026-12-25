@@ -411,6 +411,7 @@ static func understory(world,skin=null) -> void:
 		var pick := shore.randf()
 		var kind := "branch" if pick<.24 else ("shrub" if pick<.44 else ("fern" if pick<.66 else "grass"))
 		if kind=="fern" and (_bank(world,p)<.34 or y<.10): continue
+		if kind=="branch" and y<.06: continue # level over a falling bed it would hang in the water
 		if shore_n.get(kind,0)>=int(shore_cap[kind]): continue
 		var size := shore.randf_range(.42,.95) if kind=="grass" else (shore.randf_range(.55,.95) if kind=="fern" else (shore.randf_range(.42,.80) if kind=="shrub" else (shore.randf_range(.45,.85) if kind=="branch" else shore.randf_range(.20,.34))))
 		var spacing:float = {"grass":.30,"fern":.48,"shrub":.75,"branch":.55,"roots":.85}[kind]
@@ -509,6 +510,9 @@ static func understory(world,skin=null) -> void:
 	cover.spread(world,"fern",by.fern,14.,100.)
 	cover.spread(world,"shrub",by.shrub,15.,120.,true)
 	cover.spread(world,"herb",by.herb,12.,84.)
+	for id in ["shrub","herb"]:
+		var weed:Material=cover.skin(world,id)
+		if weed is ShaderMaterial: weed.set_shader_parameter("parting",1.7)
 	cover.spread(world,"grass",by.grass,11.,70.)
 	cover.spread(world,"branch",by.branch,14.,50.)
 	cover.spread(world,"roots",by.roots,13.,62.)
