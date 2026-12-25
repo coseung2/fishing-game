@@ -213,8 +213,10 @@ func _weather(node:MeshInstance3D, base_y:float, eave_y:float) -> void:
 			dup.set_shader_parameter('weather',1.0)
 			dup.set_shader_parameter('weather_base',base_y)
 			dup.set_shader_parameter('weather_eave',eave_y)
-		# Metal nails and trim on this wall reflect the bright night sky as
-		# white dashes; at night this shop's wood and fasteners go matte.
+			dup.set_shader_parameter('weather_center',Vector3(node.position.x,node.position.z+.8,0.))
+			dup.set_shader_parameter('weather_half',Vector2(3.71,2.32))
+		# Nails and iron trim go matte at night; the white vertical dashes also
+		# need the siding's board-end normals flattened (see MarineFinish).
 		dup.set_shader_parameter('quiet_night',0.0)
 		_weather_mats.append(dup)
 		node.set_surface_override_material(s,dup)

@@ -2,6 +2,7 @@
 // Jon-specific PBR finish: existing CC0 photographic steel scan is a wear
 // proxy; neutral alloy reflectance is authored, not falsely called Al scan.
 shader_type spatial;
+global uniform vec3 day_light;
 render_mode diffuse_burley, specular_schlick_ggx;
 uniform sampler2D albedo_scan : source_color, filter_linear_mipmap_anisotropic, repeat_enable;
 uniform sampler2D normal_scan : hint_normal, filter_linear_mipmap_anisotropic, repeat_enable;
@@ -125,6 +126,18 @@ void fragment(){
         METALLIC=mix(METALLIC,.03,inside);
         ROUGHNESS=mix(ROUGHNESS,.86,inside);
         SPECULAR=mix(SPECULAR,.12,inside);
+        // At night the alloy's mirror reflection shows the dock planks inside
+        // the open hull as brown boards; keep the whole hull matte grey then.
+        float night=1.-smoothstep(.25,.75,dot(day_light,vec3(.333)));
+        METALLIC*=1.-night;
+        ROUGHNESS=mix(ROUGHNESS,1.,night);
+        SPECULAR*=1.-night;
+        // Warm lamps tint the matte inner sides brown at night; give the
+        // cabin a cool grey fill so it reads as aluminium, not brown boards.
+        if (inside>0.0) {
+            ALBEDO=mix(ALBEDO,vec3(.035,.037,.040),inside*night*.65);
+            EMISSION=bare*vec3(.62,.78,1.0)*inside*night*.55;
+        }
         NORMAL_MAP=detail;
         NORMAL_MAP_DEPTH=mix(.42,.34,silt*.8);
         AO=mix(.72,1.,arm.r);

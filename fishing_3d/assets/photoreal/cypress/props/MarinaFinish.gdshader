@@ -20,6 +20,8 @@ uniform float floor_y = 1.4;
 uniform float weather = 0.0;
 uniform float weather_base = 0.0;
 uniform float weather_eave = 3.0;
+uniform vec3 weather_center = vec3(0.0);
+uniform vec2 weather_half = vec2(1.0);
 uniform float quiet_night = 0.0;
 varying vec3 world_at;
 varying vec3 world_n;
@@ -110,7 +112,20 @@ void fragment() {
         ALBEDO*=mix(1.0,deep,under);
         shelter_occ=mix(1.0,.90,under)*(1.0-.50*post_contact*under)*(1.0-.14*wall)*(1.0-.28*foot);
     }
+    // The painted side wall is a flat plane. Board-end bevels otherwise
+    // face the night sky and read as a row of white vertical dashes; keep
+    // the lighting normal on the wall's horizontal face direction.
     NORMAL_MAP=texture(normal_scan,uv).rgb;
+    if (weather>0.0) {
+        // Painted siding is a flat wall plane; clapboard board-end faces point
+        // along the wall and caught the night sky as a row of white vertical
+        // dashes (quiet_night alone did not stop them). Use the nearest wall
+        // face's outward normal instead.
+        vec2 q=abs(world_at.xz-weather_center.xy)/max(weather_half,vec2(.01));
+        vec3 fw=(q.x>q.y) ? vec3(sign(world_at.x-weather_center.x),0.,0.) : vec3(0.,0.,sign(world_at.z-weather_center.y));
+        NORMAL=normalize((VIEW_MATRIX*vec4(fw,0.)).xyz);
+        NORMAL_MAP=vec3(.5,.5,1.);
+    }
     NORMAL_MAP_DEPTH=relief;
     ROUGHNESS=clamp(rough_floor+(1.-rough_floor)*arm.g,.12,.98)*(1.-.19*max(wet,damp*.5));
     AO=mix(1.,arm.r,.84)*shelter_occ;
