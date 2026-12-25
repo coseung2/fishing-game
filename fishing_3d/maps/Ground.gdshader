@@ -1,6 +1,7 @@
 shader_type spatial;
 render_mode cull_disabled;
 global uniform float rain_wet; // 0 dry, 1 soaked: WeatherLook.gd
+global uniform vec3 day_light;
 // Terrain with two ground textures, chosen per vertex: vertex alpha 1 shows
 // the main texture, alpha 0 the second (sand, gravel, paving). Both are
 // projected in world space and tinted by the baked vertex colour and AO.
@@ -18,6 +19,10 @@ uniform float main_scale=.25;
 uniform float alt_scale=.3;
 #endif
 uniform float alt_gain=1.8;
+uniform float alt_saturation=1.0;
+uniform float main_saturation=1.0;
+uniform float foot_gain=1.0;
+uniform float night_soil=0.0;
 // Photoreal tier only: packed AO (R) and roughness (G) of each scan.
 uniform bool use_arm=false;
 // How much of the map's ground colour tints the scans (0 grey, 1 full)
@@ -31,6 +36,8 @@ uniform sampler2D alt_arm:filter_linear_mipmap_anisotropic,repeat_enable;
 // terrain instead of a painted band (0 keeps the surface unchanged).
 uniform float wet_level=0.;
 uniform float wet_gloss=.36;
+// How far soaked ground goes toward water's own shine: 0 stays as dull as dry.
+uniform float wet_shine:hint_range(0.,1.)=.4;
 uniform float wet_edge=.10;
 // Waterside places (MapBase.waterside_kit): the wet rim's top wanders by up
 // to this many metres along the shore, and the ground darkens more the
@@ -60,6 +67,11 @@ uniform float steep=0.;
 // How much dry ground shines. The engine's own .5 veils a slope that faces a
 // low sun in grey violet; damp and rain bring it back.
 uniform float sheen:hint_range(0.,1.)=.5;
+// The bare ground's own sheen where it is not the turf's (below 0: the same).
+uniform float alt_sheen=-1.;
+// A sea beach: its shoreline z = strand.x + strand.y*sin(x*strand.z), as far
+// east as strand.w. All nought: no beach, and nothing here is drawn.
+uniform vec4 strand=vec4(0.);
 varying vec3 wp;
 varying vec3 wn;
 vec4 ground_scan(sampler2D scan,float scale,vec3 w){
@@ -73,6 +85,39 @@ float wet_noise(vec2 p){
 	vec2 f=fract(p);
 	f=f*f*(3.-2.*f);
 	return mix(mix(wet_hash(i),wet_hash(i+vec2(1.,0.)),f.x),mix(wet_hash(i+vec2(0.,1.)),wet_hash(i+vec2(1.,1.)),f.x),f.y);
+}
+// (Not wet_hash: its sine rounds differently on the two sides of a cell, and a
+// slope taken from it breaks along the lattice.)
+float strand_hash(vec2 p){vec3 q=fract(vec3(p.xyx)*.1031);q+=dot(q,q.yzx+33.33);return fract((q.x+q.y)*q.z);}
+float strand_noise(vec2 p){
+	vec2 i=floor(p);
+	vec2 f=p-i;
+	f=f*f*f*(f*(f*6.-15.)+10.);
+	return mix(mix(strand_hash(i),strand_hash(i+vec2(1.,0.)),f.x),mix(strand_hash(i+vec2(0.,1.)),strand_hash(i+vec2(1.,1.)),f.x),f.y);
+}
+float strand_fbm(vec2 p){
+	mat2 turn=mat2(vec2(.8,.6),vec2(-.6,.8));
+	return strand_noise(p)*.55+strand_noise(turn*p*2.07+7.3)*.29+strand_noise(p*turn*4.31+3.1)*.16;
+}
+// How the sand lies, in metres: trodden and blown into soft hollows above the
+// berm, rippled by the wind in patches, and the prints of two who walked by.
+float strand_relief(vec2 p,float d,float near_eye){
+	float dry=smoothstep(4.2,6.0,d);
+	float h=dry*(.030*(strand_fbm(p*1.9)-.5)+.020*(strand_fbm(p*4.6+17.)-.5)*near_eye);
+	float bend=p.x*2.+p.y*8.+7.*strand_fbm(p*.62+31.)+2.4*strand_fbm(p*2.3+12.);
+	h+=dry*near_eye*.0034*sin(bend*4.4)*smoothstep(.50,.70,strand_fbm(p*.41+50.))*smoothstep(.30,.62,strand_fbm(p*1.7+23.));
+	for(int k=0;k<2;k++){
+		float line=5.1+.9*float(k)+.7*sin(p.x*.21+float(k)*2.)+.35*sin(p.x*.57);
+		float step_=.70+.06*float(k);
+		float at=p.x/step_+.37*float(k);
+		float i=floor(at);
+		float side=mod(i,2.)*2.-1.;
+		vec2 q=vec2((fract(at)-.5+.16*(strand_hash(vec2(i,3.))-.5))*step_,d-line-side*.095-.05*(strand_hash(vec2(i,9.))-.5));
+		float foot=length(q*vec2(1.,2.5)*vec2(1.+.25*step(0.,q.x),1.))/.150;
+		h-=.017*(1.-smoothstep(.45,1.05,foot))*near_eye;
+		h+=.006*smoothstep(.8,1.1,foot)*(1.-smoothstep(1.1,1.7,foot))*near_eye;
+	}
+	return h;
 }
 void vertex(){
 	wp=(MODEL_MATRIX*vec4(VERTEX,1.)).xyz;
@@ -112,12 +157,14 @@ void fragment(){
 		float stone=texture(alt_height,b).r;
 		w=ground_mix(COLOR.a,stone);
 		hollow=mix(.5,1.1,smoothstep(.08,.6,mix(stone,texture(main_height,a).r,w)));
-		float under=texture(ground_feet,wp.xz/feet_width+.5).g;
+		float under=clamp(texture(ground_feet,wp.xz/feet_width+.5).g*foot_gain,0.,1.);
 		hollow*=1.-.5*under*under-.1*under;
 	}
 #endif
 	vec3 m=ground_scan(main_albedo,main_scale,side).rgb;
+	m=mix(vec3(dot(m,vec3(.2126,.7152,.0722))),m,main_saturation);
 	vec3 s=ground_scan(alt_albedo,alt_scale,side).rgb*alt_gain;
+	s=mix(vec3(dot(s,vec3(.2126,.7152,.0722))),s,alt_saturation);
 	vec3 tint=COLOR.rgb;
 #if CURRENT_RENDERER != RENDERER_COMPATIBILITY
 	// Vertex colours are authored as sRGB; Compatibility uses them as they
@@ -128,7 +175,7 @@ void fragment(){
 	ALBEDO=mix(s,m,w)*tint*hollow;
 	NORMAL_MAP=mix(ground_scan(alt_normal,alt_scale,side).rgb,ground_scan(main_normal,main_scale,side).rgb,w);
 	ROUGHNESS=mix(.93,.97,w);
-	SPECULAR=sheen;
+	SPECULAR=alt_sheen<0.?sheen:mix(alt_sheen,sheen,max(w,1.-smoothstep(-.3,0.,wp.y)));
 	if(use_arm){
 		vec3 arm=mix(ground_scan(alt_arm,alt_scale,side).rgb,ground_scan(main_arm,main_scale,side).rgb,w);
 		AO=arm.r;
@@ -147,7 +194,37 @@ void fragment(){
 		float wet=1.-smoothstep(top,top+wet_edge,wp.y);
 		ALBEDO*=mix(1.,.8,wet)*(1.-.18*soak)*(1.-.12*line);
 		ROUGHNESS=mix(ROUGHNESS,wet_gloss,max(wet,line*.6));
-		SPECULAR=mix(SPECULAR,mix(SPECULAR,.5,.4),max(wet,line*.6));
+		SPECULAR=mix(SPECULAR,mix(SPECULAR,.5,wet_shine),max(wet,line*.6));
+	}
+	if(strand.x!=0.&&wp.x<strand.w){
+		float d=wp.z-strand.x-strand.y*sin(wp.x*strand.z);
+		float bare=(1.-w)*smoothstep(-.6,.2,d)*(1.-smoothstep(strand.w-4.,strand.w,wp.x));
+		if(bare>.01){
+			float near_eye=1.-smoothstep(7.,24.,-VERTEX.z);
+			float e=.016+.05*(1.-near_eye);
+			float h0=strand_relief(wp.xz,d,near_eye);
+			float hx=(strand_relief(wp.xz+vec2(e,0.),d,near_eye)-h0)/e;
+			float hz=(strand_relief(wp.xz+vec2(0.,e),d+e,near_eye)-h0)/e;
+			NORMAL_MAP.xy=clamp(NORMAL_MAP.xy+vec2(-hx,hz)*.62*bare,0.,1.);
+			ALBEDO*=1.+clamp(h0*9.,-.16,.08)*bare;
+			// Granite sand is grey and buff, coarser and darker in drifts.
+			float grey=dot(ALBEDO,vec3(.3,.59,.11));
+			float drift=strand_fbm(wp.xz*vec2(.22,.6)+9.);
+			ALBEDO=mix(ALBEDO,vec3(grey)*vec3(1.17,1.01,.80),.48*bare);
+			ALBEDO*=mix(1.,mix(.72,1.08,smoothstep(.30,.66,drift)),bare);
+			// Packed smooth and dark by the last laps, drying up toward the berm; each
+			// lap's reach drawn by a thread of grit.
+			float cusp=.75*sin(wp.x*.33)+.9*(strand_fbm(vec2(wp.x*.55,2.))-.5);
+			float damp_=1.-smoothstep(1.9,4.3,d-cusp+.7*(strand_fbm(wp.xz*vec2(.9,2.2))-.5));
+			ALBEDO*=mix(vec3(1.),vec3(.50,.49,.48),damp_*bare);
+			ROUGHNESS=mix(ROUGHNESS,.55,damp_*bare*.8);
+			NORMAL_MAP.xy=mix(NORMAL_MAP.xy,vec2(.5),damp_*bare*.55);
+			for(int k=0;k<4;k++){
+				float reach=1.1+.82*float(k)+cusp*(.5+.2*float(k))+.55*sin(wp.x*(.61+.13*float(k))+float(k)*2.3)+.10*(strand_fbm(wp.xz*vec2(3.,1.)+float(k)*7.)-.5);
+				float thread=(1.-smoothstep(.0,.030+.03*strand_noise(vec2(wp.x*2.,float(k))),abs(d-reach)))*smoothstep(.34,.60,strand_fbm(vec2(wp.x*2.6,float(k)*5.)));
+				ALBEDO*=1.-.34*thread*bare;
+			}
+		}
 	}
 #if CURRENT_RENDERER != RENDERER_COMPATIBILITY
 	if(swash>0.){
@@ -169,5 +246,12 @@ void fragment(){
 		float off=smoothstep(9.,40.,-VERTEX.z);
 		SPECULAR=mix(SPECULAR,mix(.5,.10,off),rain_wet);
 		ROUGHNESS=mix(ROUGHNESS,mix(mix(.55,.22,smoothstep(.6,.2,hollow)),.8,off),rain_wet);
+	}
+	if(night_soil>0.0){
+		float night=1.-smoothstep(.25,.75,dot(day_light,vec3(.333)));
+		float k=night*night_soil;
+		ALBEDO*=mix(1.,.82,k);
+		SPECULAR*=mix(1.,.35,k);
+		ROUGHNESS=mix(ROUGHNESS,max(ROUGHNESS,.75),k);
 	}
 }

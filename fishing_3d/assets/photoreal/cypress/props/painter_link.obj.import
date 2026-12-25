@@ -1,0 +1,25 @@
+[remap]
+
+importer="wavefront_obj"
+importer_version=1
+type="Mesh"
+uid="uid://dnu260iurtkhk"
+path="res://.godot/imported/painter_link.obj-c4da869b7ed859569ec9a71391d0e968.mesh"
+
+[deps]
+
+files=["res://.godot/imported/painter_link.obj-c4da869b7ed859569ec9a71391d0e968.mesh"]
+
+source_file="res://assets/photoreal/cypress/props/painter_link.obj"
+dest_files=["res://.godot/imported/painter_link.obj-c4da869b7ed859569ec9a71391d0e968.mesh", "res://.godot/imported/painter_link.obj-c4da869b7ed859569ec9a71391d0e968.mesh"]
+
+[params]
+
+generate_tangents=true
+generate_lods=true
+generate_shadow_mesh=true
+generate_lightmap_uv2=false
+generate_lightmap_uv2_texel_size=0.2
+scale_mesh=Vector3(1, 1, 1)
+offset_mesh=Vector3(0, 0, 0)
+force_disable_mesh_compression=false

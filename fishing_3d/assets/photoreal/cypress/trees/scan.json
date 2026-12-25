@@ -1,0 +1,34 @@
+{
+  "name": "Metasequoia Bark",
+  "creator": "Charlotte Baglioni",
+  "license": "CC0-1.0",
+  "asset": "https://polyhaven.com/a/metasequoia_bark",
+  "physical_width_m": 1.9,
+  "note": "Related deciduous conifer bark; not a Taxodium field scan. Water-oak uses the game’s existing Jolcham Oak bark.",
+  "files": {
+    "diff": {
+      "source": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/2k/metasequoia_bark/metasequoia_bark_diff_2k.jpg",
+      "bytes": 3320249,
+      "sha256": "e9c79aad6365591488fa231894d90af936df8be570eb8d1e03faf818c4c3cb2f",
+      "output": "bark_diff.webp",
+      "output_bytes": 1114974,
+      "output_sha256": "2b91772ba2aa931aa27e80d69ba8356baa925345fc4bb0a64269b0497110897d"
+    },
+    "nor": {
+      "source": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/2k/metasequoia_bark/metasequoia_bark_nor_gl_2k.jpg",
+      "bytes": 4310872,
+      "sha256": "02e44247d612a55bb3f095df06a4eb97e65183f5a398cbc95dfcce1a035c8579",
+      "output": "bark_nor.webp",
+      "output_bytes": 2297944,
+      "output_sha256": "4caa5cd7b07e89fe005c1b4d856a6a554440c0000363392ad35fd6a72ffdf79e"
+    },
+    "arm": {
+      "source": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/2k/metasequoia_bark/metasequoia_bark_arm_2k.jpg",
+      "bytes": 2904756,
+      "sha256": "56819e6bc62c678b27e3049cfe9638cabfc8bcfc3e4762cc07b9947a6461679b",
+      "output": "bark_arm.webp",
+      "output_bytes": 285474,
+      "output_sha256": "aa29724f99626d1a52b81cf6e42ee03e42a102a16485b09bf4d6a61363e001bc"
+    }
+  }
+}

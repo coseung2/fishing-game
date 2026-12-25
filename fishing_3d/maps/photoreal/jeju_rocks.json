@@ -6,26 +6,27 @@
     "alt": "seaside_rock",
     "uv": 0.2,
     "alt_uv": 0.3,
-    "saturation": 0.36,
-    "gain": 0.95,
-    "alt_gain": 0.9
+    "saturation": 0.8,
+    "gain": 0.9,
+    "alt_gain": 1.0
   },
   "rock": "seaside_rock",
   "air": {
+    "moon": [34, 42],
     "halo_note": "sunny south-coast daylight; sky colours are linear for Forward+",
-    "vfog": 0.0002,
-    "fill": 0.5,
-    "haze": 1.0,
-    "fog": 0.003,
-    "exposure": 1.0,
-    "contrast": 1.12,
-    "saturation": 1.1,
-    "sun_energy": 1.0,
+    "vfog": 0.0,
+    "fill": 0.44,
+    "haze": 0.1,
+    "fog": 0.0011,
+    "exposure": 1.16,
+    "contrast": 1.06,
+    "saturation": 1.08,
+    "sun_energy": 6.4,
     "bloom": 0.08,
-    "clarity": 0.95,
-    "murk": 0.35,
+    "clarity": 1.00,
+    "murk": 0.26,
     "shore_fade": 1.0,
-    "shore_foam": 0.6,
+    "shore_foam": 0.0,
     "horizon": [
       0.3,
       0.48,
@@ -47,29 +48,71 @@
       0.56
     ],
     "reflect_far": [
-      0.32,
-      0.52,
-      0.78
+      0.18,
+      0.40,
+      0.42
     ],
     "reflect_near": [
-      0.22,
-      0.42,
-      0.58
+      0.20,
+      0.44,
+      0.33
     ],
     "shallow": [
-      0.04,
-      0.42,
-      0.45
+      0.30,
+      0.52,
+      0.38
     ],
     "deep": [
-      0.01,
-      0.08,
-      0.2
+      0.015,
+      0.075,
+      0.24
     ],
-    "fog_sky": 0.05,
+    "fog_sky": 0.0,
     "cover": [
       0.44,
       0.68
+    ],
+    "hdri": "kloofendal_38d_partly_cloudy_puresky",
+    "agx": true,
+    "sky_energy": 0.9,
+    "bounce_share": 0.32,
+    "bounce_energy": 12.0,
+    "night": 2.8,
+    "hdri_yaw": 277.8,
+    "hdri_sun": [
+      38.0,
+      -118.0
+    ],
+    "ambient_energy": 1.0,
+    "bounce": "8a9aa4",
+    "wave_strength": 1.7,
+    "sea": 0.95
+  },
+  "dress": {
+    "seed": 20260829,
+    "stand": 81,
+    "span": 190,
+    "inland": 95.0,
+    "green": 1.0,
+    "leaves": 0.0,
+    "moss": 0.0,
+    "thick": 0.75,
+    "deadwood": false,
+    "boulders": false,
+    "stones": 0,
+    "gravel": 0,
+    "middle": [
+      0,
+      10
+    ],
+    "ferns": false,
+    "without": [
+      "weed_stems",
+      "dock",
+      "herb",
+      "shrub",
+      "branch"
     ]
-  }
+  },
+  "mirror_width": 1280
 }

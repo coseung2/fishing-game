@@ -14,6 +14,8 @@ func run() -> void:
 	root.size = Vector2i(1920, 1080)
 	var map = load('res://maps/MapCatalog.gd').create(a[0])
 	root.add_child(map)
+	var wt: String = OS.get_environment('LOOK_TIME')
+	if wt != '': map.hear(wt, 'clear')
 	var eye := Camera3D.new()
 	eye.fov = 70
 	eye.far = 2000.0
@@ -25,7 +27,11 @@ func run() -> void:
 		eye.position = Vector3(v[0][0], v[0][1], v[0][2])
 		eye.rotation_degrees = Vector3(v[1][0], v[1][1], v[1][2])
 		if v.size() > 2: eye.position.y = map.drawn_height(eye.position.x, eye.position.z) + 1.62
+		if OS.get_environment('MIRROR') != '':
+			eye.position.y = -eye.position.y
+			eye.rotation.x = -eye.rotation.x
 		for _f in 3: await process_frame
+		# The game's canvas is stretched: a ray is asked for in its units, not in pixels.
 		var at := asked.get_slice(':', 1).split(',')
 		var from := eye.global_position
 		var way := eye.project_ray_normal(Vector2(float(at[0]), float(at[1])) * root.get_visible_rect().size / Vector2(1920, 1080))

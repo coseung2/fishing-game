@@ -1,5 +1,6 @@
 Forest Birds Chirping Nature Sounds - Free Sounds Library, filtered and faded. https://www.freesoundslibrary.com/forest-birds-chirping/ CC BY 4.0 https://creativecommons.org/licenses/by/4.0/
 Gowun Dodum: SIL OFL (see OFL.txt)
+Noto Sans CJK KR Bold: SIL OFL 1.1, https://github.com/notofonts/noto-cjk (letter shapes of the harbour signs only; the font is not shipped)
 Godot Engine MIT: https://godotengine.org/license/
 
 Textures: Poly Haven, CC0. https://polyhaven.com/a/weathered_planks https://polyhaven.com/a/forest_floor https://polyhaven.com/a/rocky_terrain_02
@@ -266,6 +267,18 @@ Sleeve cloth (assets/photoreal/hands/sleeve_*): Denim Fabric; glove wool: Poly W
 https://polyhaven.com/a/denim_fabric
 https://polyhaven.com/a/poly_wool_herringbone
 https://polyhaven.com/a/rough_wood
+
+Caddo Lake / Cypress Bayou:
+- Metasequoia Bark, Charlotte Baglioni, Poly Haven, CC0 1.0 (related conifer texture, not Taxodium field scan): https://polyhaven.com/a/metasequoia_bark
+- Mud Forest, eye-candy.xyz, and Brown Mud 02, Rob Tuytel, Poly Haven CC0 1.0 displacement scans: https://polyhaven.com/a/mud_forest ; https://polyhaven.com/a/brown_mud_02
+- Autumn Field (Pure Sky), Sergej Majboroda (original), Jarod Guest (sky edits), Poly Haven CC0 1.0: https://polyhaven.com/a/autumn_field_puresky
+- USGS 3DEP bare-earth elevations, unrestricted USGS data: https://www.usgs.gov/3d-elevation-program/about-3dep-products-services
+- Katydid1.mp3, JPBILLINGSLEYJR, CC0: https://freesound.org/people/JPBILLINGSLEYJR/sounds/475261/
+- Gentle lapping lake water waves cottage 24 96 180721, TRP, CC0: https://freesound.org/people/TRP/sounds/573163/
+- American Bullfrogs, U.S. Geological Survey, public domain (audio excerpt): https://www.usgs.gov/media/videos/american-bullfrogs-lithobates-catebeianus
+- Great Egret (Ardea alba alba) call by Stanislas Wroza, XC779171, CC BY 4.0, https://xeno-canto.org/779171 ; https://creativecommons.org/licenses/by/4.0/ ; edited, filtered, trimmed, level adjusted and re-encoded. European conspecific proxy.
+- Walk on Pontoon and Steps in the Mud, Joseph SARDIN, CC0: https://bigsoundbank.com/walk-on-pontoon-s1845.html ; https://bigsoundbank.com/steps-in-the-mud-s0495.html
+- All Cypress-specific meshes and foliage/animal geometry are original procedural models; source recipes in tools/scenery/cypress/. Reference photos are for comparison only and are not distributed.
 
 Tropical leaf sprays (assets/photoreal/tropical): original work of this project, drawn leaf by leaf by tools/scenery/tropical/leaves.py. No photograph is used.
 
