@@ -42,6 +42,7 @@ const BEARINGS := 256
 var calls: Array = CALLS
 ## And which of the looping beds.
 var beds: Array = BEDS.keys()
+
 var world
 var rng := RandomNumberGenerator.new()
 var period := 'day'
