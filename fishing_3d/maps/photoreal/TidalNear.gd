@@ -41,15 +41,6 @@ static func _hole() -> ArrayMesh:
 		st.add_vertex(i1)
 		st.set_color(dark)
 		st.add_vertex(i0)
-		# A pushed-up spoil lip, 5-10 mm high once scaled.
-		var r0 := Vector3(cos(a0), .10, sin(a0))
-		var r1 := Vector3(cos(a1), .10, sin(a1))
-		var t0 := Vector3(cos(a0) * 1.38, 1.15, sin(a0) * 1.38)
-		var t1 := Vector3(cos(a1) * 1.38, 1.15, sin(a1) * 1.38)
-		for tri in [[r0, t0, r1], [r1, t0, t1]]:
-			for q in tri:
-				st.set_color(rim)
-				st.add_vertex(q)
 	st.generate_normals()
 	return st.commit()
 
@@ -153,35 +144,6 @@ static func _strand() -> ArrayMesh:
 	return st.commit()
 
 
-static func _clod() -> ArrayMesh:
-	# A slumped clod of mud, 10-30 cm across once scaled: a lumpy low dome.
-	var st := SurfaceTool.new()
-	st.begin(Mesh.PRIMITIVE_TRIANGLES)
-	var c := Color(.24, .20, .16)
-	var rng := RandomNumberGenerator.new(); rng.seed = 4411
-	var rings := 4
-	var seg := 9
-	var pts := []
-	for j in rings + 1:
-		var th := float(j) / rings * PI * .55
-		for i in seg:
-			var ph := TAU * i / seg
-			var r := 1.0 + (rng.randf() - .5) * .34
-			pts.append(Vector3(sin(th) * cos(ph) * r, cos(th) * .62 * r - .1, sin(th) * sin(ph) * r))
-	for j in rings:
-		for i in seg:
-			var a: Vector3 = pts[j * seg + i]
-			var b: Vector3 = pts[j * seg + (i + 1) % seg]
-			var c0: Vector3 = pts[(j + 1) * seg + i]
-			var d: Vector3 = pts[(j + 1) * seg + (i + 1) % seg]
-			for tri in [[a, c0, b], [b, c0, d]]:
-				for q in tri:
-					st.set_color(c * (.86 + .22 * rng.randf()))
-					st.add_vertex(q)
-	st.generate_normals()
-	return st.commit()
-
-
 static func _ripple() -> ArrayMesh:
 	var st := SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
@@ -239,17 +201,16 @@ static func build(life) -> void:
 	var pellets := []
 	var shells := []
 	var strands := []
-	var clods := []
 	for spot: Array in SPOTS:
 		var yaw := deg_to_rad(float(spot[2]))
 		var fwd := Vector2(-sin(yaw), -cos(yaw))
-		var want := rng.randi_range(9, 12)
+		var want := rng.randi_range(2, 4)
 		var made := 0
 		var tries := 0
 		var is_birds := float(spot[0]) < -23.0 and float(spot[1]) < -27.0
 		while made < want and tries < 220:
 			tries += 1
-			var dist := lerpf(1.4, 6.0, (made + rng.randf()) / float(want))
+			var dist := lerpf(3.0, 7.0, (made + rng.randf()) / float(want))
 			var side := deg_to_rad(rng.randf_range(-36.0, 36.0))
 			var dir := fwd.rotated(side)
 			var cx: float = float(spot[0]) + dir.x * dist
@@ -258,23 +219,23 @@ static func build(life) -> void:
 			# Clear the cluster of stray dots that stood out on the birds view.
 			if is_birds and Vector2(cx + 24.5, cz + 32.3).length() < 2.7: continue
 			made += 1
-			var n := rng.randi_range(5, 9)
+			var n := rng.randi_range(6, 14)
 			for h in n:
 				var ha := rng.randf() * TAU
 				var hr := rng.randf_range(.12, 1.35)
 				var hx := cx + cos(ha) * hr
 				var hz := cz + sin(ha) * hr
 				if not _free(life, hx, hz): continue
-				var rad := rng.randf_range(.0045, .0195)
+				var rad := .0040 if h % 2 == 0 else .0090
 				holes.append([Vector3(hx, Shape.height(hx, hz) + .0015, hz), rng.randf() * TAU, rad])
-				var pn := rng.randi_range(45, 95)
+				var pn := rng.randi_range(30, 60)
 				for p in pn:
 					var pa := rng.randf() * TAU
-					var pr := rng.randf_range(.125, .25)
+					var pr := rng.randf_range(.08, .22)
 					var px := hx + cos(pa) * pr
 					var pz := hz + sin(pa) * pr
 					if not _free(life, px, pz): continue
-					var ps := rng.randf_range(.0030, .0050)
+					var ps := rng.randf_range(.0020, .0040)
 					pellets.append([Vector3(px, Shape.bed(px, pz) + ps * .55, pz), rng.randf() * TAU, ps])
 			for sh in rng.randi_range(0, 2):
 				var sa := rng.randf() * TAU
@@ -292,23 +253,7 @@ static func build(life) -> void:
 		var at2 := Vector2(float(sp2[0]), float(sp2[1])) + sfwd.rotated(deg_to_rad(rng.randf_range(-35.0, 35.0))) * rng.randf_range(1.8, 5.5)
 		if not _free(life, at2.x, at2.y): continue
 		strands.append([Vector3(at2.x, Shape.height(at2.x, at2.y) + .0005, at2.y), rng.randf() * TAU, rng.randf_range(.16, .34)])
-	# Slumped clods along the water's rim: 10-30 cm lumps where depth crosses 0.
-	for si in SPOTS.size():
-		var sp3: Array = SPOTS[si]
-		var cy3 := deg_to_rad(float(sp3[2]))
-		var fw3 := Vector2(-sin(cy3), -cos(cy3))
-		var put := 0
-		var att := 0
-		while put < 3 and att < 90:
-			att += 1
-			var at3 := Vector2(float(sp3[0]), float(sp3[1])) + fw3.rotated(deg_to_rad(rng.randf_range(-45.0, 45.0))) * rng.randf_range(1.6, 8.0)
-			if not _free(life, at3.x, at3.y): continue
-			var dep := _water_depth(at3.x, at3.y)
-			if absf(dep) > .018: continue
-			if Shape.height(at3.x, at3.y) < .06: continue
-			clods.append([Vector3(at3.x, Shape.height(at3.x, at3.y) + .001, at3.y), rng.randf() * TAU, rng.randf_range(.05, .15)])
-			put += 1
-	var kinds := [[_hole(), holes, 'burrow', Color(.025, .022, .020), .45, .95], [_pellet(), pellets, 'pellet', Color(.22, .18, .14), .80, .35], [_shell(), shells, 'shell', Color(.58, .55, .49), 1.0, .10], [_strand(), strands, 'strand', Color(.085, .10, .05), .30, .20], [_clod(), clods, 'clod', Color(.20, .17, .14), 1.0, .60]]
+	var kinds := [[_hole(), holes, 'burrow', Color(.030, .028, .025), .45, .95], [_pellet(), pellets, 'pellet', Color(.27, .23, .19), .80, .90], [_shell(), shells, 'shell', Color(.58, .55, .49), 1.0, .10], [_strand(), strands, 'strand', Color(.085, .10, .05), .30, .20]]
 	for spec: Array in kinds:
 		var poses: Array = spec[1]
 		if poses.is_empty(): continue

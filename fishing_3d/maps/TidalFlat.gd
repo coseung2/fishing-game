@@ -276,8 +276,8 @@ func _tell()->void:
 	var moon_light:Vector3=Vector3(.56,.68,.95)*clear*_hour.dark*1.7
 	var light:Vector3=day_light+moon_light
 	_mud.set_shader_parameter('sun_to',to)
-	_mud.set_shader_parameter('sun_glint',(day_light+moon_light*.5)*2.6)
-	_mud.set_shader_parameter('sky_fill',(Vector3(.34,.36,.46).lerp(Vector3(.40,.46,.56),_hour.noon)*(1.0-.93*_hour.dark)+Vector3(.42,.50,.64)*_hour.dark)*now.sky)
+	_mud.set_shader_parameter('sun_glint',(day_light+moon_light*.5*(1.0-.75*_hour.dark))*2.6)
+	_mud.set_shader_parameter('sky_fill',Vector3(.34,.36,.46).lerp(Vector3(.40,.46,.56),_hour.noon)*(1.0-.93*_hour.dark)*now.sky + Vector3(.42,.50,.64)*_hour.dark*1.75)
 	_mud.set_shader_parameter('night_wet',_hour.dark)
 	_mud.set_shader_parameter('sky_horizon',(Vector3(1.0,.62,.34).lerp(Vector3(.76,.84,.92),_hour.noon)*(1.0-_hour.dark)+Vector3(.12,.16,.24)*_hour.dark)*now.sky)
 	_mud.set_shader_parameter('sky_zenith',(Vector3(.26,.34,.58).lerp(Vector3(.34,.50,.80),_hour.noon)*(1.0-_hour.dark)+Vector3(.05,.07,.12)*_hour.dark)*now.sky)
@@ -285,13 +285,14 @@ func _tell()->void:
 	var lit:Dictionary=look.air
 	for k in ['deep','shallow']:
 		var c:Vector3=_shader_value(lit[k])
-		water.material_override.set_shader_parameter(k,c.lerp(Vector3(.30,.38,.52)*c.y*1.5,_hour.dark))
+		water.material_override.set_shader_parameter(k,c.lerp(Vector3(.30,.38,.52)*c.y*1.85,_hour.dark))
+	water.material_override.set_shader_parameter('shore_foam',.35*(1.0-.72*_hour.dark))
 	water.material_override.set_shader_parameter('glint_to',to)
-	water.material_override.set_shader_parameter('glint',light*2.2)
+	water.material_override.set_shader_parameter('glint',(day_light+moon_light*(1.0-.75*_hour.dark))*2.2)
 	# At night the creek still shows the clouded sky weakly outside the moonpath.
 	for k in ['reflect_far','reflect_near']:
 		var rc:Vector3=_shader_value(lit.get(k,Vector3(.86,.93,.94)))
-		water.material_override.set_shader_parameter(k,rc.lerp(Vector3(.20,.24,.33),_hour.dark))
+		water.material_override.set_shader_parameter(k,rc.lerp(Vector3(.09,.11,.15),_hour.dark))
 	if _night_lights!=null: _night_lights.visible=_hour.dark>.05
 	if _boat_lamp!=null: _boat_lamp.light_energy=_hour.dark*3.2
 	if living!=null and living.has_method('set_night'): living.set_night(_hour.dark>.5)
