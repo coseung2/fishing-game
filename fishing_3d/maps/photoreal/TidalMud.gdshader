@@ -173,24 +173,18 @@ float pellet_layer(vec2 p, float per, float heap, float seed) {
 // show only within a pace or two of the eye; farther away they would only
 // shimmer into a grid of dots on the water film.
 float ripples(vec2 p, float y, float slope, float px) {
-	float fade = 1.0 - smoothstep(0.0038, 0.0085, px);
+	float fade = 1.0 - smoothstep(0.0015, 0.0034, px);
 	if (fade <= 0.0) return 0.0;
-	float rippled = smoothstep(0.30, 0.68, n(p * 0.19 + 50.0)) * (1.0 - slope) * smoothstep(0.055, 0.18, y);
+	float rippled = smoothstep(0.34, 0.68, n(p * 0.19 + 50.0) * 0.62 + n(p * 0.61 + 17.0) * 0.38) * (1.0 - slope) * smoothstep(0.055, 0.18, y);
+	if (rippled <= 0.0) return 0.0;
 	vec2 bent = p + (vec2(n(p * 0.9 + 3.0), n(p * 0.9 + 63.0)) - 0.5) * 0.9 + (vec2(n(p * 2.4), n(p * 2.4 + 21.0)) - 0.5) * 0.09;
-	// Each patch lies at its own angle and spacing, so no comb of straight lines
-	// marches across the mud.
+	// Each patch lies at its own angle and spacing (5-14 cm waves), so no comb
+	// of straight lines marches across the mud.
 	float ang = (n(p * 0.27 + 14.0) - 0.5) * 2.2;
 	vec2 dir = vec2(cos(0.42 + ang), sin(0.42 + ang));
-	float ph = dot(bent, dir) * (74.0 + 44.0 * n(p * 0.31 + 3.0)) + n(p * 0.35 + 3.0) * 30.0;
+	float ph = dot(bent, dir) * (46.0 + 42.0 * n(p * 0.31 + 3.0)) + n(p * 0.35 + 3.0) * 30.0;
 	float crest = 0.5 + 0.5 * sin(ph);
-	// A slower train of 12-20 cm swells lies under the small 5-8 cm marks.
-	float long_patch = smoothstep(0.36, 0.70, n(p * 0.14 + 73.0) * 0.60 + n(p * 0.55 + 11.0) * 0.40) * (1.0 - slope) * smoothstep(0.055, 0.18, y);
-	float ang2 = (n(p * 0.23 + 61.0) - 0.5) * 2.0;
-	vec2 dir2 = vec2(cos(0.82 + ang2), sin(0.82 + ang2));
-	float ph2 = dot(bent, dir2) * (36.0 + 16.0 * n(p * 0.29 + 19.0)) + n(p * 0.41 + 7.0) * 17.0;
-	float crest2 = 0.5 + 0.5 * sin(ph2);
-	float r = (crest * crest - 0.4) * 0.0042 * rippled + (crest2 * crest2 - 0.4) * 0.0058 * long_patch;
-	return r * mix(0.55, 1.0, n(p * 1.9 + 12.0)) * fade;
+	return (crest * crest - 0.4) * 0.0058 * rippled * mix(0.45, 1.0, n(p * 1.9 + 12.0)) * fade;
 }
 
 // What the ebb and the crabs write on the mud, metres up or down.
@@ -327,10 +321,13 @@ void fragment() {
 	}
 	vec3 macro = normalize(vec3(-m_grad.x, 1.0, -m_grad.y));
 	macro = normalize(mix(macro, vec3(0.0, 1.0, 0.0), smoothstep(0.4, 3.0, px)));
-	// The real ground normal carries the runnel and rill banks the base slope
-	// map leaves out; blend it in where the fine rings can resolve them.
-	vec3 gnorm = normalize(form);
-	vec3 base_n = normalize(mix(macro, gnorm, 1.0 - smoothstep(18.0, 48.0, eye_distance)));
+	// The mesh itself gives the runnel and bank slope; keep the painted base
+	// normal for the terrain the vertex grid carries, so weight them by distance.
+	vec3 gnraw = cross(dFdx(wp), dFdy(wp));
+	float gnl = dot(gnraw, gnraw);
+	vec3 gnorm = gnl > 1e-10 ? gnraw * inversesqrt(gnl) : vec3(0.0, 1.0, 0.0);
+	if (gnorm.y < 0.0) gnorm = -gnorm;
+	vec3 base_n = normalize(mix(macro, gnorm, 1.0 - smoothstep(14.0, 36.0, eye_distance)));
 	float d = edge_d;
 	float slope = smoothstep(0.02, 0.14, 1.0 - gnorm.y);
 	float side_w = smoothstep(0.16, 0.58, 1.0 - abs(base_n.y));
@@ -343,7 +340,7 @@ void fragment() {
 	float small = closeup(p, y0, slope, px, extra);
 	// Within six metres of the eye: tiny wavelets 1 to 3 cm apart, loose
 	// 3 to 8 mm mud grains, and hairline cracks where the skin is drying.
-	float cam_near = 1.0 - smoothstep(3.4, 5.2, eye_distance);
+	float cam_near = 1.0 - smoothstep(2.0, 3.4, eye_distance);
 	float n_grain = 0.0, n_crack = 0.0;
 	float print_dark = 0.0, worm_light = 0.0;
 	if (cam_near > 0.0) {
@@ -359,7 +356,7 @@ void fragment() {
 		small += n_wave - n_grain * 0.0012;
 		// Wader prints in wandering bands and worm casts in damp patches, both
 		// laid on the world grid so they sit the same from any walking place.
-		float marks = cam_near * (1.0 - smoothstep(0.0042, 0.0085, px)) * (1.0 - slope);
+		float marks = cam_near * (1.0 - smoothstep(0.0022, 0.0044, px)) * (1.0 - slope);
 		if (marks > 0.0) {
 			float trail = smoothstep(0.44, 0.62, n(p * 0.36 + vec2(71.0, 23.0)) * 0.60 + n(p * 1.1 + vec2(5.0, 43.0)) * 0.40);
 			if (trail > 0.0) {
@@ -390,10 +387,13 @@ void fragment() {
 	float w_est = clamp(0.15 + 14.7 * (rill_raw - 0.06), 0.15, 1.40);
 	float depth_soft = smoothstep(2.4 * max(px, 0.02), 3.4 * max(px, 0.02), w_est);
 	float rill = rill_raw * depth_soft;
-	float re = clamp(px * 2.5, 0.04, 0.35);
-	float rgx = (rill_at(p + vec2(re, 0.0), px) - rill_raw) / re;
-	float rgz = (rill_at(p + vec2(0.0, re), px) - rill_raw) / re;
-	vec2 rgrad = clamp(vec2(rgx, rgz) * mix(0.15, 0.38, depth_soft), vec2(-.20), vec2(.20));
+	// The rill's wall tilt comes from the screen derivatives of its depth,
+	// turned into ground coordinates by the same Jacobian as the relief tilt;
+	// this replaces two more four-tap rill look-ups.
+	vec2 rrise = vec2(dFdx(rill_raw), dFdy(rill_raw));
+	vec2 rgrad = vec2(0.0);
+	if (abs(jac) > 1e-12) rgrad = -clamp(vec2(jy.y * rrise.x - jx.y * rrise.y, jx.x * rrise.y - jy.x * rrise.x) / jac, vec2(-.9), vec2(.9)) * mix(0.15, 0.38, depth_soft);
+	rgrad = clamp(rgrad, vec2(-.20), vec2(.20));
 	float rill_w = smoothstep(0.020, 0.110, rill_raw);
 	m0 -= rill * 0.36;
 	float mh = soft_h + small;
@@ -473,16 +473,17 @@ void fragment() {
 	float patchy = n(p * 0.31 + 4.0) * 0.65 + n(p * 1.23) * 0.35;
 	// A metre or three of drier pale ground against darker damp mud, broken
 	// into patches all over the open flat rather than only on the crowns.
-	float flat_patch = smoothstep(0.34, 0.66, n(p * 0.34 + 23.0) * 0.60 + n(p * 0.87 + 7.0) * 0.40);
+	float flat_patch = smoothstep(0.32, 0.68, patchy);
 	float dry_skin = smoothstep(0.42, 0.82, n(p * 0.42 + 91.0) * 0.65 + n(p * 1.7 + 17.0) * 0.35 + 2.2 * clamp(m0, -0.02, 0.02) + 0.08 * drained);
 	float damp = clamp(soaked * mix(0.58, 1.0, flat_patch) + 0.22 * (patchy - 0.5) + 0.50 * wet_pool + 0.24 * smoothstep(0.0, 0.012, rill_raw), 0.0, 1.0);
 	damp = max(damp, wet_base);
 	damp = mix(damp, damp * 0.52, dry_skin * (1.0 - rain_wet) * smoothstep(0.10, 0.42, y0));
 	vec3 mud = mix(dry_mud * 1.08, wet_mud * 0.96, clamp(0.05 + 0.95 * damp, 0.0, 1.0));
 	mud *= (0.88 + 0.26 * patchy + 0.10 * (flat_patch - 0.5)) * mix(1.0, clamp(grit, 0.42, 1.75), 0.45 + 0.30 * crumb);
-	// A thin brown diatom film doubles the damp-patch mottling at 5-20 cm.
-	float mottle = n(p * 2.9 + vec2(11.0, 5.0)) * 0.55 + n(p * 7.1 + vec2(3.0, 9.0)) * 0.45;
-	float film_mask = smoothstep(0.44, 0.74, n(p * 0.37 + 80.0) * 0.55 + n(p * 1.3 + 17.0) * 0.30 + n(p * 4.1 + 3.0) * 0.15);
+	// A thin brown diatom film doubles the damp-patch mottling at 5-20 cm,
+	// reusing the scan luminance and crumb so it costs no extra noise.
+	float mottle = clamp(0.50 + (crumb - 0.55) * 1.3 + (grit - 1.0) * 0.35, 0.10, 0.95);
+	float film_mask = smoothstep(0.36, 0.68, patchy * 0.62 + crumb * 0.38);
 	mud = mix(mud, diatoms * (0.74 + 0.34 * mottle), 0.30 * film_mask * (1.0 - film) * (0.45 + 0.55 * soaked) * (1.0 - 0.75 * slope));
 	mud = mix(mud, wet_mud * 0.35, print_dark * 0.62);
 	mud = mix(mud, dry_mud * 0.95, worm_light * 0.62 * (1.0 - film));
@@ -563,13 +564,13 @@ void fragment() {
 	vec2 drift_w = vec2(swell_time * 0.045, swell_time * 0.03);
 	// Loose bands of wind ripple: the train turns with its patch and dies away
 	// between them, so no single comb of stripes covers the whole sheet.
-	float wave_patch = smoothstep(0.32, 0.58, n(p * 0.27 + vec2(23.0, 7.0)) * 0.55 + n(p * 0.71 + vec2(5.0, 31.0)) * 0.45);
-	float warp = (n(p * 0.16 + vec2(9.0, 17.0)) - 0.5) * 2.0;
+	float wave_patch = smoothstep(0.26, 0.64, wind);
+	float warp = (n(p * 0.18 + vec2(9.0, 17.0)) - 0.5) * 2.6;
 	float cw = cos(warp), sw = sin(warp);
 	vec2 wr = vec2(cw * p.x - sw * p.y, sw * p.x + cw * p.y);
 	vec2 wv = vec2(n(wr * vec2(3.1, 7.3) + drift_w * 5.0), n(wr * vec2(6.1, 3.7) - drift_w * 6.0 + 31.0)) - 0.5;
 	wv += 0.5 * (vec2(n(p * 13.0 + drift_w * 14.0 + 5.0), n(wr * 15.0 - drift_w * 12.0 + 47.0)) - 0.5) * (1.0 - smoothstep(0.012, 0.05, px));
-	wv *= 1.4 * mix(0.04, 1.0, wave_patch);
+	wv *= 1.45 * wave_patch;
 	vec2 wslope = wv * mix(0.012, 0.030, wind) * clamp(pdepth / 0.020, 0.0, 1.0);
 	vec3 wn = normalize(vec3(-wslope.x, 1.0, -wslope.y));
 	vec3 rdir = reflect(-v, wn);
@@ -624,7 +625,7 @@ void fragment() {
 	// After dark dry and wet mud settle into one dark blue-grey coat; only
 	// dampness leaves a small difference in brightness.
 	float night_ground = night_wet * (1.0 - land) * (1.0 - drowned);
-	mud = mix(mud, vec3(0.085, 0.098, 0.120) * (0.90 + 0.18 * damp), 0.86 * night_ground);
+	mud = mix(mud, vec3(0.022, 0.026, 0.034) * (0.90 + 0.18 * damp), 0.86 * night_ground);
 	ALBEDO = mud;
 	ROUGHNESS = rough;
 	SPECULAR = shine;
@@ -646,17 +647,17 @@ void fragment() {
 	// it; only aslant does the mirror take that away.
 	float mirrored_k = smoothstep(0.03, 0.30, fres_film);
 	vec3 base_em = mud * sky_fill * (0.35 + 0.65 * steep) * (1.0 - 0.8 * hole) * (1.0 - 0.9 * wband * mirrored_k) * (1.0 + 2.2 * night_wet * (1.0 - nwet)) * (1.0 - 0.95 * nwet) * (1.0 - land);
-	vec3 night_e = vec3(0.0075, 0.0105, 0.0150) * (0.90 + 0.20 * damp) * (1.0 - 0.30 * steep);
+	vec3 night_e = vec3(0.0022, 0.0031, 0.0047) * (0.90 + 0.20 * damp) * (1.0 - 0.30 * steep);
 	EMISSION = mix(base_em, night_e, 0.90 * night_ground);
 	EMISSION += sky_refl * max(fres_film, 0.055 * smoothstep(0.012, 0.040, pdepth)) * refl_k * wband * (1.0 - land) * (1.0 - drowned) * mix(1.0, 0.40, night_wet);
 	// At night the water holds the sky's own blue instead of going black, and
 	// a wet sheet only keeps a whisper of that sky; the glare is no longer the
 	// white of moonlit sheen.
 	float night_sheet = wet_sheet * (1.0 - wband);
-	float night_floor = wband * 0.75 * mix(0.58, 1.0, smoothstep(0.0, 0.050, pdepth)) + 0.08 * night_sheet;
-	vec3 night_sky = mix(vec3(0.0065, 0.0085, 0.0125), vec3(0.0105, 0.0135, 0.0195), clamp(rdir.y * 0.8 + 0.35, 0.0, 1.0));
+	float night_floor = wband * 0.60 * mix(0.58, 1.0, smoothstep(0.0, 0.050, pdepth)) + 0.08 * night_sheet;
+	vec3 night_sky = mix(vec3(0.0018, 0.0024, 0.0036), vec3(0.0030, 0.0038, 0.0055), clamp(rdir.y * 0.8 + 0.35, 0.0, 1.0));
 	EMISSION += night_wet * night_sky * night_floor * mix(0.62, 1.0, 1.0 - dull * 0.55) * (1.0 - land) * (1.0 - drowned);
 	EMISSION += water_sky * (0.05 + 0.10 * fres_film) * wet_sheet * 0.62 * night_k * (1.0 - wband) * (1.0 - land) * (1.0 - drowned);
 	EMISSION += water_sky * fres_film * rill_water * 0.11 * (1.0 - wband) * (1.0 - land) * (1.0 - drowned);
-	EMISSION += sun_glint * min(lobe * fresnel * seen, 14.0) * (1.0 - land) * (1.0 - 0.8 * marsh) * (1.0 - drowned) * (1.0 - 0.7 * under) * (1.0 - wband * mix(0.45, 0.95, max(mirrored_k, wfilm))) * mix(1.0, night_k, 0.7) * mix(1.0, 0.10, night_wet);
+	EMISSION += sun_glint * min(lobe * fresnel * seen, 14.0) * (1.0 - land) * (1.0 - 0.8 * marsh) * (1.0 - drowned) * (1.0 - 0.7 * under) * (1.0 - wband * mix(0.45, 0.95, max(mirrored_k, wfilm))) * mix(1.0, night_k, 0.7) * mix(1.0, 0.18, night_wet);
 }

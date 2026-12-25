@@ -504,7 +504,6 @@ func _set_crabs() -> void:
 		var side := -1.0 if rng.randf() < .5 else 1.0
 		var z := rng.randf_range(-86.0, 18.0)
 		var x := Shape.cx(z) + side * (Shape.half_width(z) + .8 + absf(rng.randfn(0.0, 8.0)))
-		if x * x + z * z > 58.0 * 58.0: continue
 		if absf(x) < 9.2 and z > 13.0: continue
 		if absf(x - (24.0 + z * .12)) < 1.35 and z > -34.0 and z < 24.0: continue
 		if Shape.n(x * .33 + 8.0, z * .33) < .46: continue
