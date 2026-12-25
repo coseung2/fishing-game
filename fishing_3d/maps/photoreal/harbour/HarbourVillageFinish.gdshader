@@ -5,6 +5,7 @@ render_mode cull_back, diffuse_burley, specular_schlick_ggx;
 // No screen reads, no texture uploads, no second render pass.
 global uniform vec3 day_light;
 uniform float metal_mix : hint_range(0., 1.) = 0.15;
+uniform float wall_mix : hint_range(0., 1.) = 0.0;
 varying vec3 wp;
 varying vec3 wn;
 float h3(vec3 p) {
@@ -35,17 +36,26 @@ void fragment() {
 	float tone = .90 + .15*broad + (grain-.5)*.075*near_mask;
 	// The harbour's sun is strong: at their painted values the walls burnt out
 	// beside the front row (HarbourPlaster.gdshader keeps to the same half).
-	vec3 finish = max(COLOR.rgb,vec3(.008)) * tone * mix(.34,.56,broad);
+	// COLOR.a == 0 carries painted roof colours already in linear albedo; other
+	// finishes keep their dark mineral vertex values and need the sun lift.
+	float roof_paint = 1.0 - step(.05,COLOR.a);
+	vec3 finish = max(COLOR.rgb,vec3(.008)) * tone * mix(mix(.34,.56,broad), 1.0, roof_paint);
+	finish *= mix(1.0, .40, wall_mix);
 	// Rain draws dirt down the upright faces and leaves moss at the joints.
 	float upright = 1.0-smoothstep(.35,.75,abs(n.y));
 	float tongue = val(vec3(wp.x*2.3,wp.y*.22,wp.z*2.3)+17.)*.65 + val(vec3(wp.x*6.7,wp.y*.5,wp.z*6.7)+5.)*.35;
 	finish *= mix(vec3(1.),vec3(.40,.39,.34),smoothstep(.42,.72,tongue)*upright*.80);
 	finish = mix(finish,finish*vec3(.62,.70,.48),smoothstep(.55,.75,val(wp*vec3(1.1,1.6,1.1)+41.))*upright*.55);
-	ALBEDO = mix(finish, mix(finish*vec3(.80,.80,.74),vec3(.12,.122,.11),.12),salt*.37);
-	// Only selected room backs carry alpha=.32. The transparent glass is separate.
 	float night = 1.0 - smoothstep(.22,.70,dot(day_light,vec3(.333333)));
-	float occupied = 1.0 - step(.55,COLOR.a);
-	EMISSION = vec3(.29,.20,.105)*night*occupied;
+	vec3 albedo = mix(finish, mix(finish*vec3(.80,.80,.74),vec3(.12,.122,.11),.12),salt*.37);
+	// The hill walls should not glow pale blue under moonlit ambient.
+	albedo *= mix(1.0, .16, night*wall_mix);
+	ALBEDO = albedo;
+	// Selected room backs carry alpha .25 (warm bulb) or .75 (cool fluorescent).
+	// The transparent glass is separate. About one window in three is lit.
+	float warm = 1.0 - step(.05,abs(COLOR.a-.25));
+	float cool = 1.0 - step(.05,abs(COLOR.a-.75));
+	EMISSION = (vec3(.90,.61,.31)*warm + vec3(.72,.86,1.0)*cool)*night*.55;
 	ROUGHNESS = clamp(.77 + (streak-.5)*.17 + near_mask*(grain-.5)*.08 - metal_mix*.23,.39,.95);
 	METALLIC = metal_mix*(.70+.26*broad);
 	SPECULAR = .32 + .19*metal_mix;

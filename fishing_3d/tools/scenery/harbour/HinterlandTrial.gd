@@ -115,26 +115,10 @@ func feature_geometry(w)->void:
 			ck((h>=1.039 and h<=2.821) if kind=="shrub" else (h>=.229 and h<=.531),"target height")
 			counts[kind]+=1
 	for c in counts:ck(counts[c]==w.get_meta("hinterland_report")[c+"s" if c=="shrub" else c],"mapped plants "+c)
-	for id:String in ["ContourLane","RetainingWall","Coping","DistributionPoles","Crossarms","Insulators","Conductors"]:
-		var node:=w.get_node("Hinterland_"+id) as MeshInstance3D
-		ck(node!=null and surfaces(node).x>0,"real geometry "+id)
-		var a:=node.mesh.get_faces()
-		for k in range(0,a.size(),3):
-			ck(a[k].is_finite() and (a[k+1]-a[k]).cross(a[k+2]-a[k]).length_squared()>1.e-15,"nondegenerate utility surface")
-	# The combined road shell is closed and has opposite winding at all joins.
-	var edges:={}
-	for id:String in ["ContourLane","RetainingWall"]:
-		var node:=w.get_node("Hinterland_"+id) as MeshInstance3D
-		var a:=node.mesh.get_faces()
-		for k in range(0,a.size(),3):
-			for j in 3:
-				var a1:=Vector3i((a[k+j]*10000.).round())
-				var a2:=Vector3i((a[k+(j+1)%3]*10000.).round())
-				var s1:=str(a1);var s2:=str(a2)
-				var key:=s1+"|"+s2 if s1<s2 else s2+"|"+s1
-				var e:Vector2i=edges.get(key,Vector2i.ZERO)
-				edges[key]=e+Vector2i(1,1 if s1<s2 else -1)
-	for edge in edges.values():ck(edge==Vector2i(2,0),"manifold road edge")
+	# No road, retaining wall, coping, poles or wires remain: only planted cover.
+	for n:Node in w.find_children("Hinterland_*","Node3D",true,false):
+		ck(not String(n.name).contains("Contour") and not String(n.name).contains("Wall") and not String(n.name).contains("Coping") and not String(n.name).contains("Pole") and not String(n.name).contains("Crossarm") and not String(n.name).contains("Insulator") and not String(n.name).contains("Conductor"),"no road or utility geometry "+String(n.name))
+
 func run():
 	var args:=OS.get_cmdline_user_args()
 	if args.size()<2: printerr("++ baseline|candidate snapshot.json");quit(2);return
@@ -178,9 +162,8 @@ func run():
 		ck(old.scene_stored[0]>=map_stored.x,"whole-map stored instance tris did not grow")
 		feature_geometry(w)
 		var evidence:Dictionary=report.feature
-		ck(int(evidence.get("houses_reused",0))==6 and int(evidence.get("poles",0))==4,"six original rear houses and connected utility line")
+		ck(int(evidence.get("houses_reused",0))==6,"six original rear houses reused")
 		ck(int(evidence.get("shrubs",0))>0 and int(evidence.get("grass",0))>0,"site-specific understory")
-		ck(float(evidence.get("lane_nearest",0.))>w.walk_radius,"road structures outside walk radius")
 		for id in out:ck(out[id][0]+out[id][2]<=old.changed_layer_views[id][0]+old.changed_layer_views[id][2],"combined submission triangle budget "+str(id))
 		if args.size()>2:
 			var f:=FileAccess.open(args[2],FileAccess.WRITE);f.store_string(JSON.stringify(report,"\t")+"\n");f.close()

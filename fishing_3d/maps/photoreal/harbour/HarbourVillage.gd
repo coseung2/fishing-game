@@ -9,7 +9,6 @@ extends RefCounted
 ## near geometry; rows 2..4 use the low geometry. This is static staging, not a
 ## camera-distance LOD system. Check actual play camera and Windows Forward+.
 
-const Harbour := preload("res://maps/photoreal/Harbour.gd")
 const GlassShader := preload("res://maps/photoreal/harbour/HarbourBuildingGlass.gdshader")
 const ROOT := "res://assets/photoreal/harbour_village/"
 const FINISH_SHADER := "res://maps/photoreal/harbour/HarbourVillageFinish.gdshader"
@@ -22,7 +21,18 @@ const HOUSE_SIZE := {
 	"corner_balcony": Vector2(9.3, 7.1),
 	"tank_roof": Vector2(9.8, 7.4),
 }
-const WALL_COLORS := ["ece4d0", "b9cdc2", "d9b98a", "a9bccb", "a39f95"]
+const WALL_COLORS := ["e4d7bd", "a3c0d3", "d7b5ae", "b5b2a7"]
+const ROOF_PALETTES := {
+	"tile_blue": {"paint": "6f8fa8"},
+	"tile_orange": {"paint": "a9735c"},
+	"tile_slate": {"paint": "535c60"},
+	"tin_green": {"paint": "5f7d6f"},
+	"tin_rust": {"paint": "6b7866"},
+	"slab_grey": {"paint": "8a877d"},
+	"slab_green": {"paint": "648176"},
+	"tank_grey": {"paint": "8a877d", "accent": "c9ab52"},
+	"tank_green": {"paint": "648176", "accent": "c9ab52"},
+}
 const RETAIN_WIDTH := 4.0
 const RETAIN_HEIGHT := 1.35
 const RETAIN_DEPTH := 0.70
@@ -40,7 +50,10 @@ class Batch:
 
 	# Preserve indexed geometry and linear vertex colours. The inverse transpose
 	# is needed: lot width/depth and retaining height scale independently.
-	func append(arrays: Array, pose: Transform3D) -> void:
+	# roof carries paint (linear albedo) and optional accent; painted roofs use
+	# alpha 0 so the finish shader keeps their colour. window_states mark room
+	# backs: 1 warm bulb, 2 cool fluorescent.
+	func append(arrays: Array, pose: Transform3D, roof: Dictionary = {}, room_groups: Array = [], window_states: Array = []) -> void:
 		var vs: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
 		var ns: PackedVector3Array = arrays[Mesh.ARRAY_NORMAL]
 		var ts: PackedVector2Array = arrays[Mesh.ARRAY_TEX_UV]
@@ -57,11 +70,34 @@ class Batch:
 		normals.resize(first + count)
 		uvs.resize(first + count)
 		colors.resize(first + count)
+		var paint: Color = roof.get("paint", Color(-1., -1., -1., -1.))
+		var accent: Color = roof.get("accent", Color(-1., -1., -1., -1.))
+		var ref_lum: float = maxf(float(roof.get("ref", .1)), .001)
 		for i in count:
 			vertices[first + i] = pose * vs[i]
 			normals[first + i] = (normal_matrix * ns[i]).normalized()
 			uvs[first + i] = ts[i]
-			colors[first + i] = cs[i] if cs.size() == count else Color.WHITE
+			var c: Color = cs[i] if cs.size() == count else Color.WHITE
+			if not roof.is_empty():
+				var lum := c.r * .2126 + c.g * .7152 + c.b * .0722
+				var base := paint
+				var scale := clampf(lum / ref_lum, .52, 1.45)
+				if accent.r >= 0. and c.r < .19 and c.g > .19 and c.g - c.r > .05 and c.g > c.b + .01:
+					base = accent
+					scale = clampf(lum / .21, .82, 1.18)
+				colors[first + i] = Color(base.r * scale, base.g * scale, base.b * scale, 0.)
+			else:
+				colors[first + i] = c
+		if not room_groups.is_empty() and not window_states.is_empty():
+			for gi in mini(room_groups.size(), window_states.size()):
+				var state: int = int(window_states[gi])
+				if state <= 0:
+					continue
+				var a: float = .25 if state == 1 else .75
+				for vi: int in room_groups[gi]:
+					var cc := colors[first + vi]
+					cc.a = a
+					colors[first + vi] = cc
 		var offset := indices.size()
 		if ix.is_empty():
 			indices.resize(offset + count)
@@ -95,6 +131,9 @@ var _house_count := 0
 var _module_count := 0
 var _near_count := 0
 var _far_count := 0
+var _style_history: Array[Dictionary] = []
+var _lights_warm := 0
+var _lights_cool := 0
 
 
 ## Validate all files BEFORE changing any placement. A false result lets the
@@ -162,8 +201,116 @@ func _load_asset(id: String, lod: String) -> bool:
 			return false
 		if absf(bounds.size.x - nominal.x) > .20 or absf(bounds.size.z - nominal.y) > .20:
 			return false
-	_assets[key] = {"slices": slices, "height": bounds.end.y, "bounds": bounds, "triangles": triangles}
+	var roof_ref := .1
+	var wall_ref := .3
+	for slice: Dictionary in slices:
+		if slice["tag"] in ["roof", "wall"]:
+			var cols: PackedColorArray = slice["arrays"][Mesh.ARRAY_COLOR]
+			var total := 0.
+			for c in cols:
+				total += c.r * .2126 + c.g * .7152 + c.b * .0722
+			if not cols.is_empty():
+				if slice["tag"] == "roof":
+					roof_ref = total / float(cols.size())
+				else:
+					wall_ref = total / float(cols.size())
+	var room_groups: Array = []
+	if HOUSE_SIZE.has(id):
+		room_groups = _window_groups(slices)
+	_assets[key] = {"slices": slices, "height": bounds.end.y, "bounds": bounds, "triangles": triangles, "roof_ref": roof_ref, "wall_ref": wall_ref, "room_groups": room_groups}
 	return true
+
+
+func _tri_indices(arrays: Array) -> PackedInt32Array:
+	if arrays[Mesh.ARRAY_INDEX] != null:
+		return arrays[Mesh.ARRAY_INDEX]
+	var ix := PackedInt32Array()
+	var count: int = (arrays[Mesh.ARRAY_VERTEX] as PackedVector3Array).size()
+	ix.resize(count)
+	for i in count:
+		ix[i] = i
+	return ix
+
+
+## Room backs are the dark joinery quads 0.30 m behind a glass pane. The GLB
+## stores VEC3 colours, so their original alpha marker was lost; recover the
+## window groups from geometry once per asset, then choose lights per house.
+func _window_groups(slices: Array) -> Array:
+	var glass: Array = []
+	for slice: Dictionary in slices:
+		if slice["tag"] != "glass":
+			continue
+		var arrays: Array = slice["arrays"]
+		var vs: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
+		var ix := _tri_indices(arrays)
+		for k in range(0, ix.size(), 3):
+			var p0: Vector3 = vs[ix[k]]
+			var p1: Vector3 = vs[ix[k + 1]]
+			var p2: Vector3 = vs[ix[k + 2]]
+			var face := (p1 - p0).cross(p2 - p0)
+			var length := face.length()
+			if length < 1e-7:
+				continue
+			glass.append({"c": (p0 + p1 + p2) / 3., "n": face / length})
+	var groups: Array = []
+	if glass.is_empty():
+		return groups
+	var owner: Dictionary = {}
+	for slice: Dictionary in slices:
+		if slice["tag"] != "joinery":
+			continue
+		var arrays: Array = slice["arrays"]
+		var vs: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
+		var cs: PackedColorArray = arrays[Mesh.ARRAY_COLOR]
+		if cs.size() != vs.size():
+			continue
+		var ix := _tri_indices(arrays)
+		for k in range(0, ix.size(), 3):
+			var ia: int = ix[k]
+			var ib: int = ix[k + 1]
+			var ic: int = ix[k + 2]
+			var p0: Vector3 = vs[ia]
+			var p1: Vector3 = vs[ib]
+			var p2: Vector3 = vs[ic]
+			var face := (p1 - p0).cross(p2 - p0)
+			var length := face.length()
+			if length < 1e-7:
+				continue
+			var n := face / length
+			if absf(n.y) >= .15 or length * .5 < .15:
+				continue
+			var lum := 0.
+			for vi: int in [ia, ib, ic]:
+				lum += cs[vi].r * .2126 + cs[vi].g * .7152 + cs[vi].b * .0722
+			if lum / 3. > .25:
+				continue
+			var c: Vector3 = (p0 + p1 + p2) / 3.
+			var matched := false
+			for pane: Dictionary in glass:
+				if absf(n.dot(pane["n"])) <= .985:
+					continue
+				var diff: Vector3 = pane["c"] - c
+				var d: float = diff.dot(n)
+				if absf(d) < .20 or absf(d) > .48:
+					continue
+				if (diff - n * d).length() < 1.2:
+					matched = true
+					break
+			if not matched:
+				continue
+			var gi := -1
+			for vi: int in [ia, ib, ic]:
+				if owner.has(vi):
+					gi = int(owner[vi])
+					break
+			if gi < 0:
+				gi = groups.size()
+				groups.append([])
+			for vi: int in [ia, ib, ic]:
+				if not owner.has(vi):
+					owner[vi] = gi
+					(groups[gi] as Array).append(vi)
+	return groups
 
 
 func _collect(node: Node, parent_pose: Transform3D, result: Array[Dictionary]) -> bool:
@@ -208,13 +355,109 @@ func _bucket(key: String) -> Batch:
 	return _batches[key] as Batch
 
 
-func _append(id: String, lod: String, pose: Transform3D, serial: int) -> void:
+func _append(id: String, lod: String, pose: Transform3D, serial: int, wall_idx: int = -1, roof_style: String = "", window_states: Array = []) -> void:
 	var entry: Dictionary = _assets[id + "_" + lod]
+	var house := wall_idx >= 0 and HOUSE_SIZE.has(id)
 	for slice: Dictionary in entry["slices"]:
 		var tag: String = slice["tag"]
-		var key := ("wall_%d" % posmod(serial, WALL_COLORS.size())) if tag == "wall" else tag
 		var child_pose: Transform3D = slice["pose"]
-		_bucket(key).append(slice["arrays"], pose * child_pose)
+		if house:
+			if tag == "wall":
+				_bucket("wall").append(slice["arrays"], pose * child_pose, _wall_paint(WALL_COLORS[wall_idx], float(entry["wall_ref"])))
+			elif tag == "roof":
+				_bucket("roof").append(slice["arrays"], pose * child_pose, _roof_paint(roof_style, float(entry["roof_ref"])))
+			elif tag == "joinery":
+				_bucket("joinery").append(slice["arrays"], pose * child_pose, {}, entry["room_groups"], window_states)
+			else:
+				_bucket(tag).append(slice["arrays"], pose * child_pose)
+		else:
+			_bucket(tag).append(slice["arrays"], pose * child_pose)
+
+
+func _roof_paint(style: String, ref_luminance: float) -> Dictionary:
+	var spec: Dictionary = ROOF_PALETTES.get(style, ROOF_PALETTES["slab_grey"])
+	var out := {"paint": Color(String(spec["paint"])).srgb_to_linear(), "ref": ref_luminance}
+	if spec.has("accent"):
+		out["accent"] = Color(String(spec["accent"])).srgb_to_linear()
+	return out
+
+
+func _wall_paint(hex: String, ref_luminance: float) -> Dictionary:
+	return {"paint": Color(hex).srgb_to_linear(), "ref": ref_luminance}
+
+
+static func _hash_mix(salt: int, a: int, b: int) -> int:
+	var h: int = (salt * 73856093 + a * 19349663 + b * 83492791) & 0x7fffffff
+	h = ((h ^ (h >> 13)) * 1274126177) & 0x7fffffff
+	return (h ^ (h >> 16)) & 0x7fffffff
+
+
+static func _hash_pick(salt: int, a: int, b: int, count: int) -> int:
+	return posmod(_hash_mix(salt, a, b), count)
+
+
+static func _roof_candidates(id: String) -> Array[String]:
+	match id:
+		"tile_courtyard":
+			return ["tile_blue", "tile_orange", "tile_slate"]
+		"tin_lean_to":
+			return ["tin_green", "tin_rust"]
+		"tank_roof":
+			return ["tank_grey", "tank_green"]
+		_:
+			return ["slab_grey", "slab_green"]
+
+
+func _avoid_wall(idx: int, pos: Vector2) -> int:
+	for attempt in WALL_COLORS.size():
+		var candidate := (idx + attempt) % WALL_COLORS.size()
+		var clash := false
+		for old: Dictionary in _style_history:
+			if int(old["wall"]) == candidate and Vector2(old["pos"]).distance_to(pos) < 15.0:
+				clash = true
+				break
+		if not clash:
+			return candidate
+	return idx
+
+
+func _avoid_roof(style: String, pos: Vector2, choices: Array[String]) -> String:
+	var start := choices.find(style)
+	if start < 0:
+		return style
+	for attempt in choices.size():
+		var candidate: String = choices[(start + attempt) % choices.size()]
+		var clash := false
+		for old: Dictionary in _style_history:
+			if String(old["roof"]) == candidate and Vector2(old["pos"]).distance_to(pos) < 15.0:
+				clash = true
+				break
+		if not clash:
+			return candidate
+	return style
+
+
+func _window_states(id: String, lod: String, serial: int, row: int) -> Array:
+	var groups: Array = _assets[id + "_" + lod]["room_groups"]
+	var states: Array = []
+	states.resize(groups.size())
+	states.fill(0)
+	if groups.is_empty():
+		return states
+	var lit_count := maxi(1, floori((groups.size() + 1) / 3.))
+	var order: Array[int] = []
+	for i in groups.size():
+		order.append(i)
+	order.sort_custom(func(a: int, b: int) -> bool:
+		var sa := _hash_mix(57, serial, row * 31 + a)
+		var sb := _hash_mix(57, serial, row * 31 + b)
+		return a < b if sa == sb else sa > sb
+	)
+	var base_style := _hash_pick(83, serial, row, 2)
+	for k in mini(lit_count, order.size()):
+		var wi: int = order[k]
+		states[wi] = 1 + ((base_style + k) % 2)
+	return states
 
 
 static func _variant(row: int, serial: int, gable: bool, storeys: int) -> String:
@@ -260,7 +503,18 @@ func add_house(pose: Transform3D, size: Vector2, row: int, serial: int, gable: b
 	var lod := _lod(row)
 	var nominal: Vector2 = HOUSE_SIZE[id]
 	var basis := pose.basis * Basis.from_scale(Vector3(size.x / nominal.x, 1.0, size.y / nominal.y))
-	_append(id, lod, Transform3D(basis, pose.origin), serial)
+	var pos := Vector2(pose.origin.x, pose.origin.z)
+	var wall_idx := _avoid_wall(_hash_pick(11, serial, row, WALL_COLORS.size()), pos)
+	var choices := _roof_candidates(id)
+	var roof_style := _avoid_roof(choices[_hash_pick(29, serial, row, choices.size())], pos, choices)
+	var window_states := _window_states(id, lod, serial, row)
+	for state: int in window_states:
+		if state == 1:
+			_lights_warm += 1
+		elif state == 2:
+			_lights_cool += 1
+	_append(id, lod, Transform3D(basis, pose.origin), serial, wall_idx, roof_style, window_states)
+	_style_history.append({"pos": pos, "wall": wall_idx, "roof": roof_style})
 	_house_count += 1
 	if lod == "near":
 		_near_count += 1
@@ -372,25 +626,24 @@ func _material(key: String) -> Material:
 	if _material_cache.has(key):
 		return _material_cache[key]
 	var material: Material
-	if key.begins_with("wall_"):
-		var palette := int(key.trim_prefix("wall_"))
-		material = Harbour.plaster(Color(WALL_COLORS[palette]).darkened(.20))
-	elif key == "glass":
+	if key == "glass":
 		var glass := ShaderMaterial.new()
 		glass.shader = GlassShader
 		material = glass
 	else:
 		var finish := ShaderMaterial.new()
 		finish.shader = _finish_shader
-		finish.set_shader_parameter("metal_mix", .28 if key == "joinery" else .15)
+		finish.set_shader_parameter("metal_mix", .28 if key == "joinery" else (0.0 if key == "wall" else .15))
+		if key == "wall":
+			finish.set_shader_parameter("wall_mix", 1.0)
 		material = finish
 	_material_cache[key] = material
 	return material
 
 
-## Seal the batch once AFTER the nested row/lot loops. At most five wall
-## palettes plus roof, joinery and glass: up to eight visible mesh surfaces
-## before renderer passes. Row 0's _house_put batches remain as in baseline.
+## Seal the batch once AFTER the nested row/lot loops. Walls, roofs, joinery
+## and glass: at most four visible mesh surfaces before renderer passes.
+## Row 0's _house_put batches remain as in baseline.
 func finish(world: Node3D) -> Dictionary:
 	if not _ready or _finished:
 		return {}
@@ -415,6 +668,7 @@ func finish(world: Node3D) -> Dictionary:
 	var stats := {
 		"houses": _house_count, "near": _near_count, "far": _far_count,
 		"modules": _module_count, "surfaces": calls, "triangles": triangles,
+		"lights_warm": _lights_warm, "lights_cool": _lights_cool,
 	}
 	world.set_meta("harbour_village_batch_stats", stats)
 	return stats
