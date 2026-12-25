@@ -12,12 +12,20 @@ python3 -I ci/godot_gate.py
 
 ## 실행 범위
 
-1. 현재 커밋의 게임 파일만 임시 폴더에 복사한다. LFS 포인터마다 크기와 SHA-256을 실제 내용과 대조한다. 대체 에셋이나 과거 `.godot` 캐시를 쓰지 않는다.
+1. 현재 커밋의 게임 파일만 임시 폴더에 복사한다. LFS 포인터마다 크기와 SHA-256을 실제 내용과 대조한다. 대체 에셋은 쓰지 않는다. 과거 `.godot` 캐시도 기본으로는 쓰지 않으며, `--import-cache <폴더>`로 이름을 준 폴더만 작업 사본에 복사해 이어 쓰고, 실행이 끝나면 그 폴더로 새 `.godot`을 되돌려 둔다. Godot은 임포트한 파일마다 원본 해시를 대조하므로 다른 커밋의 캐시는 바뀐 것만 다시 임포트하는 데 그친다.
 2. 바다 너울(`SWELL_*`)과 물선(`SWASH_*`) 상수가 셰이더와 GDScript에서 같은지 본다.
 3. Godot 표준판 `4.6.1.stable.official.14d19694e`로 임포트하고 기본 장면을 기동한다. 임시 사용자 폴더를 써서 기존 세이브와 분리한다.
 4. `fishing_3d/tests`에서 `## CI: <정규식>` 줄이 있는 테스트를 모두 헤드리스로 실행한다. 각 종료 코드, 그 정규식에 맞는 성공 문구, 엔진 오류(`ERROR:` 포함)를 함께 검사한다. 헤드리스에서는 `Fidelity.photoreal()`이 거짓이라 평범한 모습으로 돈다.
 5. `--shaders`를 붙이면(CI는 붙인다) 가상 화면(`xvfb-run`)과 Mesa 소프트웨어 렌더러(lavapipe)로 `fishing_3d/tools/ShaderCheck.gd`를 Forward+에서 돌린다. 프로젝트의 `.gdshader`를 모두 컴파일해 그려 보고, 게이트가 직접 센 파일 수와 그린 수가 같은지 확인한다. 헤드리스 시험은 셰이더를 컴파일하지 않으므로 셰이더 오류는 이 단계에서만 잡힌다. 로컬에서는 `xvfb`, `xauth`, `mesa-vulkan-drivers`, `libvulkan1`, `libgl1-mesa-dri`, `libgl1`, `libegl1`, `libglx-mesa0`이 필요하다. `--look <폴더>`를 함께 주면 어종·자연물 키트·장소 키트·UI 검수 시트를 PNG로 남긴다(CI의 `look` 아티팩트).
+   - ShaderCheck는 프로젝트 기본 창(1280x720, 16:9) 대신 `--resolution 640x360`으로 돌린다. 이 스크립트는 창 크기를 스스로 정하지 않고, 카메라는 세로 화각만으로 쿼드를 화면에 맞추므로 같은 16:9 화면의 모든 쿼드와 캔버스 타일이 그대로 화면에 남고 채우는 픽셀만 1/4이 된다(2D 캔버스는 `canvas_items` 스트레치라 창 크기와 무관하게 1280x720 단위 그대로). 미리보기 시트들은 PNG 규격을 위해 각자 뷰포트 크기를 정하므로(2000x1000 등) 이 옵션을 붙이지 않는다.
 6. `Windows Photoreal` 프리셋으로 내보내고 `EveningAngler.exe`(PE)와 옆의 `EveningAngler.pck`가 생겼는지 검사한다. 임시 폴더는 종료 시 지운다. 배포 및 외부 업로드 없음.
+
+## 나눠 돌리기와 캐시
+
+- `--only tests`는 버전 확인·임포트·기본 장면 기동·게이트 시험·수족관 안내 시험만, `--only shaders-export`는 버전 확인·임포트·셰이더 검사·검수 시트·해안 물선 검사·Windows 내보내기만 돌린다(`--shaders`를 함께 준다). 옵션을 주지 않으면 예전처럼 전부 돌린다.
+- CI(`.github/workflows/godot-desktop.yml`)는 `trials`와 `shaders-look-export` 두 작업을 나란히 돌리고, 둘 다 `needs`로 기다리는 초경량 `verify` 작업이 초록이어야 전체 `verify` 체크가 통과한다.
+- `--import-cache <폴더>`: 그 폴더의 `.godot`을 작업 사본에 복사해 시작하고, 끝나면 새 `.godot`을 그 폴더로 되돌린다. CI는 `fishing_3d/.godot`을 `actions/cache`로 이어 쓰며, 키에는 Godot 버전과 `git ls-tree -r HEAD -- fishing_3d` 전체(에셋 LFS 포인터 해시·`.import`·메타·셰이더·`project.godot` 포함)의 해시, `restore-keys`가 들어간다.
+- `MESA_SHADER_CACHE_DIR`을 정해 두면 게이트가 모든 Godot 실행에 그대로 넘긴다(게이트는 `HOME`을 임시 폴더로 바꿔 실행하므로 기본 위치라면 캐시가 함께 지워진다). CI는 `.cache/mesa_shader_cache`를 셰이더 원본·`project.godot` 해시 키로 `actions/cache`에 보관한다.
 
 ## 테스트를 검사에 넣는 방법
 
