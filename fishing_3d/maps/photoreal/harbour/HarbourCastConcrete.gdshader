@@ -286,6 +286,23 @@ void fragment(){
 		col*=1.-.30*foot*face*forms;
 		col=mix(col,vec3(.40,.39,.36)*(.85+.3*grain),lime*.16*face*forms);
 		col*=1.-(.55*seam+.75*hole)*face*forms;
+		// The arris along the top is knocked off in places, down to the stones.
+		float crown=2.0+1.22;
+		float lip=max(1.-smoothstep(.0,.11,crown-wp.y+.10*(fbm(vec3(wp.xz*vec2(9.,5.),2.))-.5))*face,0.)*face;
+		float gone=lip*smoothstep(.54,.66,fbm(vec3(q.x*1.7,3.,1.))+.22*(fbm(vec3(q.x*13.,q.y*13.,4.))-.5));
+		// Rough inside, a little darker than the skin: turned off the axes so no
+		// lattice shows, and never paler than the wall round it.
+		vec3 tw=mat3(vec3(.36,.48,-.80),vec3(-.80,.60,0.),vec3(.48,.64,.60))*wp;
+		float grit=fbm(tw*31.)*.6+fbm(tw*83.+5.)*.4;
+		col=mix(col,col*mix(.52,.98,smoothstep(.34,.64,grit)),gone*.9*forms);
+		// Soot and black lichen run from the top in ragged tongues, and stand
+		// on it where the wet stays.
+		float topside=smoothstep(.75,.95,normalize(wn).y)*step(2.9,wp.y);
+		float tongue=smoothstep(.50,.72,fbm(vec3(q.x*2.1,q.y*.35,17.))+.10*(fbm(vec3(q.x*21.,q.y*4.,3.))-.5))*(1.-smoothstep(.12,.95,crown-wp.y+.4*(vn(vec3(q.x*3.3,8.,2.))-.5)));
+		vec2 aslant=mat2(vec2(.8,.6),vec2(-.6,.8))*wp.xz;
+		float crusts=smoothstep(.46,.72,fbm(vec3(aslant*vec2(3.1,2.3),29.)))*smoothstep(.36,.66,fbm(vec3(aslant*23.,3.)));
+		col*=1.-.52*tongue*face*forms;
+		col=mix(col,col*vec3(.42,.43,.40),crusts*topside*.75*forms);
 	}
 	float cast_gain=mix(mix(.60,.78,wet),mix(.90,.78,wet),inner_face);
 	vec3 joint_tint=mix(vec3(1.),COLOR.rgb,.65);

@@ -143,6 +143,10 @@ func build():
 		# Coastal water loses its blue as well as its red: pale sand and stone
 		# under a metre of it go olive and dim, never turquoise.
 		water.material_override.set_shader_parameter('absorb',Vector3(.62,.235,.25))
+		# The beach's own sand (Ground.gdshader, strand), along zs().
+		for soil:MeshInstance3D in find_children('*','MeshInstance3D',true,false):
+			var m:=soil.material_override as ShaderMaterial
+			if m!=null and m.shader!=null and m.shader.resource_path.ends_with('/Ground.gdshader'): m.set_shader_parameter('strand',Vector4(37.0,2.4,.06,-4.0))
 		# The swell breaks on the armour and laps the walls.
 		var froth:=Image.create_from_data(SURF_W,SURF_D,false,Image.FORMAT_R8,keep('surf',_surf_map))
 		water.material_override.set_shader_parameter('surf_map',ImageTexture.create_from_image(froth))
