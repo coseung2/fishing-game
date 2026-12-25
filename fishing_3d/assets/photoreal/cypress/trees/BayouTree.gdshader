@@ -21,6 +21,8 @@ uniform float model_height = 20.0;
 // start metres, blend half-width, end metres, blend half-width. -1 = unbounded.
 uniform vec4 ranges=vec4(-1.,1.,-1.,1.);
 uniform float tone=1.0;
+// At least this much of the scan's own colour; 0 weathers it grey as the boles.
+uniform float unbleached=0.0;
 varying flat vec2 per_root;
 varying vec3 world_p;
 varying float root_height;
@@ -139,7 +141,7 @@ void fragment() {
     float wet=clamp(rain_wet,0.,1.);
     float bleached=dot(texel,vec3(.2126,.7152,.0722));
     // Weathered grey on some, still red where the bark has stripped on others.
-    vec3 bark=mix(vec3(bleached)*vec3(1.08,1.02,.93),texel,mix(.26,.66,per_root.x*per_root.x))*mix(1.02,1.25,per_root.y);    // A broken dark water mark climbs 20-40 cm up every wet stem and piling,
+    vec3 bark=mix(vec3(bleached)*vec3(1.08,1.02,.93),texel,max(mix(.26,.66,per_root.x*per_root.x),unbleached))*mix(1.02,1.25,per_root.y);    // A broken dark water mark climbs 20-40 cm up every wet stem and piling,
     // with a thin moss collar just above it.
     // Water mark 30-60 cm above the lake, its upper boundary broken across
     // 10-35 cm by fbm and speckle instead of a knife line.

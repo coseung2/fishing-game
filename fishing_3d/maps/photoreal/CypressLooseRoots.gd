@@ -4,29 +4,34 @@ extends RefCounted
 ## shallow edge. Laid by the trees and the ground alone, over the whole map.
 ## Drawn only: a root's back is a few centimetres high and the knees stand where
 ## nobody can wade.
-## Models by grow_branch_roots.py and grow_roots.py (tools/scenery/cypress).
+## Roots by grow_branch_roots.py (tools/scenery/cypress); knees: knee_clusters.
 
 const Trees := preload('res://maps/photoreal/CypressTrees.gd')
 const Ground := preload('res://maps/photoreal/CypressGround.gd')
 const BRANCH := 'res://assets/photoreal/cypress/ground_branch_roots/'
-const KNEE := 'res://assets/photoreal/cypress/loose_roots/'
+const KNEE := 'res://assets/photoreal/cypress/knee_clusters/'
 ## From the bark to the last tip, in the model's metres.
 const LONG := [1.87, 2.12, 2.47, 2.45]
 const SEED := 18490791
 const NEAR := Vector4(-1, 1, 15, 2)
 const FAR := Vector4(15, 2, 48, 4)
+const KNEE_AT := [Vector4(-1, 1, 9, 2), Vector4(9, 2, 24, 2), Vector4(24, 2, 48, 4)]
 
 
 static func _mesh(id: String, level: int, r: Vector4) -> ArrayMesh:
 	var branch := id.begins_with('branch')
 	var dir := BRANCH if branch else KNEE
-	var scene := (load(dir + '%s_l%d.glb' % [id, level]) as PackedScene).instantiate()
+	var scene := (load(dir + (id if branch else id.replace('knee', 'knee_cluster')) + '_l%d.glb' % level) as PackedScene).instantiate()
 	var from := scene.find_children('*', 'MeshInstance3D', true, false)[0] as MeshInstance3D
 	var mesh := (from.mesh as ArrayMesh).duplicate(false) as ArrayMesh
 	scene.free()
-	var bark := (load(dir + ('BranchRootBark.tres' if branch else 'RootBark.tres')) as ShaderMaterial).duplicate(false) as ShaderMaterial
+	var bark := (load(BRANCH + 'BranchRootBark.tres') as ShaderMaterial).duplicate(false) as ShaderMaterial
+	if not branch:
+		bark.set_shader_parameter('unbleached', .95)
+		for map: Array in [['base_map', 'diff.jpg'], ['relief_map', 'nor.png'], ['orm_map', 'orm.png']]:
+			bark.set_shader_parameter(map[0], load(KNEE + 'knee_bark_' + map[1]))
 	bark.set_shader_parameter('ranges', r)
-	bark.set_shader_parameter('tone', .78)
+	bark.set_shader_parameter('tone', .78 if branch else .62)
 	mesh.surface_set_material(0, bark)
 	return mesh
 
@@ -61,10 +66,19 @@ static func plant(world, stands: Dictionary, others: Array) -> void:
 	var knees := StaticBody3D.new()
 	knees.name = 'Knees_bank'
 	world.add_child(knees)
+	var taken := {}
 	for t: Vector3 in world._trunks:
-		if float(world.shore(t.x, t.z)) > -5.5: _knees(world, laid, dice, Vector2(t.x, t.z))
+		if float(world.shore(t.x, t.z)) > -5.5: _knees(world, laid, dice, taken, Vector2(t.x, t.z))
+	var groups: Array[Vector2] = []
+	for id: String in laid:
+		if id.begins_with('knee'):
+			for t: Transform3D in laid[id]: groups.append(Vector2(t.origin.x, t.origin.z))
+	knees.set_meta(&'groups', groups)
 	for id: String in laid:
 		if laid[id].is_empty(): continue
+		if id.begins_with('knee'):
+			for level in 3: Trees._batch(world, 'loose_%s_l%d' % [id, level], _mesh(id, level, KNEE_AT[level]), laid[id], KNEE_AT[level], 14.0, Trees.BOTH, GeometryInstance3D.SHADOW_CASTING_SETTING_ON if level == 0 else Trees.OFF)
+			continue
 		Trees._batch(world, 'loose_' + id + '_near', _mesh(id, 0, NEAR), laid[id], NEAR, 14.0, Trees.BOTH, GeometryInstance3D.SHADOW_CASTING_SETTING_ON)
 		Trees._batch(world, 'loose_' + id + '_far', _mesh(id, 1, FAR), laid[id], FAR, 14.0, Trees.BOTH, Trees.OFF)
 
@@ -131,22 +145,26 @@ static func _branch(world, laid: Dictionary, dice: RandomNumberGenerator, own: V
 	laid['branch_0%d' % (kind + 1)].append(Transform3D(basis, a3 + Vector3.DOWN * dice.randf_range(.015, .055) * size))
 
 
-static func _knees(world, laid: Dictionary, dice: RandomNumberGenerator, at: Vector2) -> void:
-	for k in dice.randi_range(16, 32):
-		var p := at + Vector2.from_angle(dice.randf() * TAU) * dice.randf_range(1.5, 4.8)
-		var y := float(world.drawn_height(p.x, p.y))
-		if y < -.42 or y > .10 or Ground._channel(p, .4): continue
-		if not Ground._clear_trunks(world, p, .3): continue
+## Knees rise together from one runner: whole groups of them, blunt, low ones
+## round a taller, in the shallow edge and just out of it.
+static func _knees(world, laid: Dictionary, dice: RandomNumberGenerator, taken: Dictionary, at: Vector2) -> void:
+	for k in dice.randi_range(12, 26):
+		var p := at + Vector2.from_angle(dice.randf() * TAU) * dice.randf_range(1.5, 6.0)
+		var size := lerpf(.5, 1.0, pow(dice.randf(), 1.5)) # mostly small, a few full grown
+		var turn := dice.randf() * TAU
 		var kind := dice.randi_range(0, 3)
-		var tall := lerpf(.42, 1.3, pow(dice.randf(), 1.7)) # many low ones, a few tall
-		var basis := Basis(Vector3.UP, dice.randf() * TAU) * Basis.from_scale(Vector3(tall * .9, tall, tall * .9))
-		laid['knee_0%d' % (kind + 1)].append(Transform3D(basis, Vector3(p.x, y - .04, p.y)))
+		var y := float(world.drawn_height(p.x, p.y))
+		if y < -.58 or y > .24 or Ground._channel(p, .4): continue
+		if not Ground._clear_trunks(world, p, .55 * size) or not Ground._spread_ok(taken, p, .95): continue
+		var up := Vector3.UP.slerp(Ground._ground_normal(world, p), .8)
+		var basis := Basis(Quaternion(Vector3.UP, up) * Quaternion(Vector3.UP, turn)) * Basis.from_scale(Vector3(size, size * dice.randf_range(.82, 1.0), size))
+		laid['knee_0%d' % (kind + 1)].append(Transform3D(basis, Vector3(p.x, y - .01, p.y)))
 		# On soil that can be walked it stops a boot.
 		if y < -float(world.wade) - .02: continue
 		var stump := CylinderShape3D.new()
-		stump.radius = .11 * tall
-		stump.height = .5 * tall
+		stump.radius = .19 * size
+		stump.height = .7 * size
 		var shape := CollisionShape3D.new()
 		shape.shape = stump
-		shape.position = Vector3(p.x, y + .2 * tall, p.y)
+		shape.position = Vector3(p.x, y + .3 * size, p.y)
 		world.get_node('Knees_bank').add_child(shape)

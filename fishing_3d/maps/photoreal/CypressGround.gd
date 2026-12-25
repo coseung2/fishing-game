@@ -297,8 +297,19 @@ static func apply(world,land:MeshInstance3D) -> Node3D:
 	var duck:=ShaderMaterial.new()
 	duck.shader=preload("res://assets/photoreal/cypress/ground/CypressFloatingScatter.gdshader")
 	world.windy(duck)
+	var reed:=_cattails(world,models)
 	for i in KINDS.size():
 		var key:String=KINDS[i]
+		if key=="cattail" and reed!=null:
+			# They stand in colonies: each clump has another at its elbow.
+			for j in d[key].size():
+				var t:Transform3D=d[key][j]
+				var aside:=Vector2.from_angle(j*2.39996)*(.26+.16*fposmod(j*.381966,1.0))
+				var y:=float(world.drawn_height(t.origin.x+aside.x,t.origin.z+aside.y))
+				if y<-.61 or y>.28: continue
+				d[key].append(Transform3D(t.basis.rotated(Vector3.UP,j*1.7).scaled(Vector3.ONE*(.78+.3*fposmod(j*.7549,1.0))),Vector3(t.origin.x+aside.x,y-.011,t.origin.z+aside.y)))
+			_batch(holder,key,d[key],models[key],reed,RANGES[i],true)
+			continue
 		_batch(holder,key,d[key],models[key],(duck if key=="duckweed" else aqu) if i<2 else emergent,RANGES[i],key=="cattail" or key=="sedge" or key=="lily")
 	understory(world,skin)
 	# Mud splashed up the stilt posts and the lower stairs, fading within reach.
@@ -507,9 +518,20 @@ static func understory(world,skin=null) -> void:
 				var ls:ShaderMaterial=lm.next_pass
 				skin.dress(ls)
 				world.leaf_shade=ls
+	load("res://maps/photoreal/CypressDebris.gd").lay(world,skin)
 	var before:int = world.get_child_count()
 	cover.spread(world,"fern",by.fern,14.,100.)
-	cover.spread(world,"shrub",by.shrub,15.,120.,true)
+	# Willows by the water and up the damp of the slope; the scanned sapling
+	# only here and there among them.
+	var willows := []
+	var saplings := []
+	for i in by.shrub.size():
+		var dry := smoothstep(1.2,4.5,by.shrub[i].origin.y)
+		var lot := fposmod(i*.618034,1.0)
+		if lot<.30+.35*dry: saplings.append(by.shrub[i])
+		elif lot<.86: willows.append(by.shrub[i]*Transform3D(Basis.from_scale(Vector3(.86,.70,.86)),Vector3.ZERO))
+	cover.spread(world,"shrub",saplings,15.,120.,true)
+	cover.spread(world,"willow",willows,11.,120.,true)
 	cover.spread(world,"herb",by.herb,12.,84.)
 	cover.spread(world,"grass",by.grass,11.,70.)
 	cover.spread(world,"branch",by.branch,14.,50.)
@@ -535,13 +557,18 @@ static func understory(world,skin=null) -> void:
 	for i in range(before,world.get_child_count()):
 		var node := world.get_child(i) as GeometryInstance3D
 		var id := str(node.name).get_slice("_",1)
-		if not id in ["fern","shrub","herb","grass"]: continue
+		if not id in ["fern","shrub","willow","herb","grass"]: continue
 		if not summer.has(id):
 			var m:ShaderMaterial = cover.skin(world,id).duplicate()
 			m.set_shader_parameter("season",0.)
 			m.set_shader_parameter("tint_a",Color("dcecc0"))
 			m.set_shader_parameter("tint_b",Color("a8c890"))
-			m.set_shader_parameter("gain",.62 if id=="shrub" else .74)
+			m.set_shader_parameter("gain",.62 if id in ["shrub","willow"] else .74)
+			if id=="willow":
+				# Leaf by leaf from deep green to a worn yellow, on dark stems.
+				m.set_shader_parameter("tint_b",Color("d2c878"))
+				m.set_shader_parameter("season",.14)
+				m.set_shader_parameter("stem",.42)
 			summer[id]=world.windy(m)
 		node.material_override=summer[id]
 
@@ -609,6 +636,34 @@ static func forms() -> Dictionary:
 			if seq.size()==3:result[kind].append(seq)
 	root.free()
 	return result
+
+## Cattails with leaves that have two sides and turn every way; swaps them into
+## the models and returns what they wear.
+static func _cattails(world,models:Dictionary)->ShaderMaterial:
+	const AT := "res://assets/photoreal/cypress/shore_796/cattail/cattail"
+	if not ResourceLoader.exists(AT+".glb"): return null
+	var root:Node=load(AT+".glb").instantiate()
+	var out:=[]
+	for k in 3:
+		var seq:=[]
+		for l in 3: seq.append((root.find_child("cattail_%d_l%d"%[k,l],true,false) as MeshInstance3D).mesh)
+		out.append(seq)
+	root.free()
+	models["cattail"]=out
+	var m:=ShaderMaterial.new()
+	m.shader=load("res://maps/photoreal/TreeScan.gdshader")
+	m.set_shader_parameter("colour",load(AT+"_color.png"))
+	m.set_shader_parameter("relief",load(AT+"_normal.png"))
+	m.set_shader_parameter("tint_a",Color("ffffff"))
+	m.set_shader_parameter("tint_b",Color("dfe2b4"))
+	m.set_shader_parameter("gain",.8)
+	m.set_shader_parameter("season",0.0)
+	m.set_shader_parameter("piece_height",1.7)
+	m.set_shader_parameter("stiffness",2.4)
+	m.set_shader_parameter("bend",.25)
+	m.set_shader_parameter("parting",1.7)
+	world.windy(m)
+	return m
 
 static func _batch(holder:Node3D,id:String,poses:Array,shapes:Array,mat:ShaderMaterial,limits:Array,reflects:bool) -> void:
 	if shapes.is_empty():return

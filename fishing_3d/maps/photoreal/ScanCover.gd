@@ -12,6 +12,8 @@ const PIECES := {
 	'meadow': {'scan': 'grass_medium_02', 'wind': [1.0, .6], 'tint': ['f0dca8', 'd2cc8c'], 'gain': 1.0},
 	'fern': {'scan': 'fern_02', 'wind': [2.2, .4], 'tint': ['ffffff', 'e8cc80'], 'gain': 1.0},
 	'shrub': {'scan': 'shrub_02', 'wind': [2.6, .3], 'tint': ['fff0c0', 'e8c070'], 'gain': 1.1, 'season': .6},
+	# Cypress lake only: solid leaves (assets/photoreal/cypress/shore_796).
+	'willow': {'scan': 'willow', 'dir': 'res://assets/photoreal/cypress/shore_796/willow/', 'kept': 'png', 'wind': [2.6, .3], 'tint': ['ffffff', 'e4dfa8'], 'gain': .8, 'season': 0.0},
 	'herb': {'scan': 'shrub_03', 'wind': [2.0, .4], 'tint': ['ffffff', 'e0d090'], 'gain': .9},
 	'dock': {'scan': 'weed_plant_02', 'wind': [2.5, .2], 'tint': ['ffffff', 'e0d8a0'], 'gain': 1.0},
 	'litter': {'scan': 'fallen', 'hug': true},
@@ -45,8 +47,8 @@ static func ready() -> bool:
 	return ResourceLoader.exists(DIR + 'grass.glb')
 
 
-static func _texture(scan: String, kind: String) -> Texture2D:
-	var path := DIR + scan + '_' + kind + '.webp'
+static func _texture(p: Dictionary, kind: String) -> Texture2D:
+	var path: String = p.get('dir', DIR) + p.scan + '_' + kind + '.' + p.get('kept', 'webp')
 	return load(path) if ResourceLoader.exists(path) else null
 
 
@@ -62,20 +64,20 @@ static func _material(id: String, tall: float) -> Material:
 		# Lies on the ground's relief: GroundPatch.dress() has to give it one.
 		var g := ShaderMaterial.new()
 		g.shader = load('res://maps/photoreal/GroundLeaf.gdshader')
-		g.set_shader_parameter('colour', _texture(p.scan, 'color'))
-		g.set_shader_parameter('relief', _texture(p.scan, 'normal'))
+		g.set_shader_parameter('colour', _texture(p, 'color'))
+		g.set_shader_parameter('relief', _texture(p, 'normal'))
 		var under := ShaderMaterial.new()
 		under.shader = load('res://maps/photoreal/LeafShade.gdshader')
-		under.set_shader_parameter('colour', _texture(p.scan, 'color'))
+		under.set_shader_parameter('colour', _texture(p, 'color'))
 		g.next_pass = under
 		return g
 	if p.has('wind') or p.has('stone'):
 		var m := ShaderMaterial.new()
 		m.shader = load('res://maps/photoreal/ScanStone.gdshader' if p.has('stone') else 'res://maps/photoreal/TreeScan.gdshader')
-		m.set_shader_parameter('colour', _texture(p.scan, 'color'))
-		m.set_shader_parameter('relief', _texture(p.scan, 'normal'))
+		m.set_shader_parameter('colour', _texture(p, 'color'))
+		m.set_shader_parameter('relief', _texture(p, 'normal'))
 		if p.has('stone'):
-			m.set_shader_parameter('arm', _texture(p.scan, 'arm'))
+			m.set_shader_parameter('arm', _texture(p, 'arm'))
 			m.set_shader_parameter('tint', Color(p.tint))
 			m.set_shader_parameter('saturation', p.saturation)
 		else:
@@ -88,9 +90,9 @@ static func _material(id: String, tall: float) -> Material:
 			m.set_shader_parameter('bend', p.wind[1])
 		return m
 	var s := StandardMaterial3D.new()
-	s.albedo_texture = _texture(p.scan, 'color')
+	s.albedo_texture = _texture(p, 'color')
 	s.normal_enabled = true
-	s.normal_texture = _texture(p.scan, 'normal')
+	s.normal_texture = _texture(p, 'normal')
 	s.normal_scale = 1.2
 	s.roughness = .92
 	s.metallic_specular = .3
@@ -100,7 +102,7 @@ static func _material(id: String, tall: float) -> Material:
 ## [[near, middle], ...] for every form the piece comes in.
 static func forms(world, id: String) -> Array:
 	if not _made.has(id):
-		var scene: Node = load(DIR + str(PIECES[id].get('glb', id)) + '.glb').instantiate()
+		var scene: Node = load(PIECES[id].get('dir', DIR) + str(PIECES[id].get('glb', id)) + '.glb').instantiate()
 		var out := []
 		var mat: Material
 		while true:
@@ -119,7 +121,7 @@ static func forms(world, id: String) -> Array:
 	if PIECES[id].has('wind') or PIECES[id].has('weed'): world.windy(_made[id][1])
 	# The material outlives the place: each place says anew how far round the
 	# player its weeds lean aside (0: they stand).
-	if PIECES[id].has('wind'): _made[id][1].set_shader_parameter('parting', float(world.get('weeds_part') if world.get('weeds_part') != null else 0.0) if id in ['shrub', 'herb'] else 0.0)
+	if PIECES[id].has('wind'): _made[id][1].set_shader_parameter('parting', float(world.get('weeds_part') if world.get('weeds_part') != null else 0.0) if id in ['shrub', 'herb', 'willow'] else 0.0)
 	return _made[id][0]
 
 
