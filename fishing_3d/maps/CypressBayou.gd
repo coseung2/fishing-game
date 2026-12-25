@@ -86,11 +86,12 @@ func ambience()->Dictionary:
 	return BayouLife.soundscape()
 func hear(period:String,weather_id:String,rod_tip:=Vector3.INF)->void:
 	super.hear(period,weather_id,rod_tip)
-	# Moonlight is a soft fill, not a hard key: crisp leaf and bough shadows
-	# on the landing boards read as dark handprints at night.
+	# The moon must not shine through the roof, but crisp leaf shadows on the
+	# landing boards read as dark handprints: its shadows are blurred wide.
 	if sun!=null:
 		sun.shadow_enabled = true
-		sun.shadow_opacity = 0.0 if period == 'night' else 1.0
+		sun.shadow_opacity = .78 if period == 'night' else 1.0
+		sun.shadow_blur = 3.4 if period == 'night' else .72
 		# The mist takes the morning sun in shafts; the moon only silvers it.
 		sun.light_volumetric_fog_energy = .7 if period == 'night' else 2.6
 	if _under_roof!=null: _under_roof.ambient_color_energy={'night':.05,'dusk':.22,'dawn':.26}.get(period,.42)

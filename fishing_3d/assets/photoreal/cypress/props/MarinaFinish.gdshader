@@ -127,6 +127,14 @@ void fragment() {
         float post_contact=1.-smoothstep(.06,.40,length(vec2(pdx,pdz)));
         ALBEDO*=mix(1.0,deep,under);
         shelter_occ=mix(1.0,.90,under)*(1.0-.50*post_contact*under)*(1.0-.14*wall)*(1.0-.28*foot);
+        // The timbers and the tin's underside stand above that box but still
+        // under the roof: the sky reaches them only from the open sides, least
+        // near the ridge. The lamps' own light is left alone.
+        float roof_y=floor_y+4.27-.314*abs(world_at.x);
+        float loft=smoothstep(3.4,4.1,world_at.y)*(1.-smoothstep(roof_y+.02,roof_y+.12,world_at.y));
+        loft*=1.-smoothstep(.45,.75,world_n.y)*smoothstep(roof_y-.16,roof_y-.06,world_at.y);
+        loft*=1.-smoothstep(4.6,4.95,abs(world_at.x));
+        shelter_occ*=mix(1.,mix(.52,.30,smoothstep(.2,3.6,min(depth_edge,3.6))),loft);
     }
     // The painted side wall is a flat plane. Board-end bevels otherwise
     // face the night sky and read as a row of white vertical dashes; keep

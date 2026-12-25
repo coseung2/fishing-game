@@ -468,6 +468,28 @@ static func understory(world,skin=null) -> void:
 			if p.x>6.95 and p.x<15.0 and p.y>39.0 and p.y<46.5: continue
 			var lp:=_leaf_pose(world,p,lit_rng.randf_range(.44,.90),lit_rng.randf()*TAU)
 			if is_finite(lp.origin.x): litter_poses.append(lp)
+	# The lake leaves its own line of leaves: drifts along the bank a little above
+	# the water, broken by bare stretches, and the slope under the shop. Its own
+	# seed, so nothing laid above moves.
+	var wrack := RandomNumberGenerator.new()
+	wrack.seed = SEED + 2111
+	var drift_n := 0
+	for site in 5200:
+		if drift_n>=620: break
+		var p:Vector2
+		if site%4==0:
+			p = Vector2(-1.0,37.5)+Vector2.from_angle(wrack.randf()*TAU)*sqrt(wrack.randf())*9.0
+		else:
+			p = _point(world,wrack.randf()*TAU,.25+3.4*pow(wrack.randf(),1.6))
+		if maxf(absf(p.x),absf(p.y))>70.0 or _hard(p,.2) or not _clear_trunks(world,p,.04): continue
+		if p.x>6.95 and p.x<15.0 and p.y>39.0 and p.y<46.5: continue
+		var y := float(world.drawn_height(p.x,p.y))
+		if y<.02 or y>4.5: continue
+		if wrack.randf()>smoothstep(.34,.60,_lfbm(p*.37+Vector2(5.3,9.1))): continue
+		var lp:=_leaf_pose(world,p,wrack.randf_range(.50,1.0),wrack.randf()*TAU)
+		if is_finite(lp.origin.x):
+			litter_poses.append(lp)
+			drift_n+=1
 	# Twigs and exposed roots. Bait foot gets twigs only: root-cluster scans
 	# stood proud of the litter there as a floating brown lump. Far hill and
 	# left bank get small, half-buried root clusters among their twigs.
