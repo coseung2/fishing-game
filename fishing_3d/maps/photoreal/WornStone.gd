@@ -86,7 +86,9 @@ static func mesh(seed_value: int, corner := 6.0, round := 22, rings := 13) -> Ar
 
 ## Casimbu's river rock in the tint its place asks for.
 static func river(tint: Color) -> Material:
-	return finish(tint.lerp(Color('f4dfc6'), .88), .6, .8, .13)
+	var m := finish(tint.lerp(Color('f4dfc6'), .88), .6, .8, .05)
+	if m is ShaderMaterial: m.set_shader_parameter('lap', .012)
+	return m
 
 
 ## Its scan, wet near the water, under a wood rather than open sky.
