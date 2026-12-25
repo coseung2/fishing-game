@@ -38,7 +38,7 @@ void fragment() {
 	// Beds dip obliquely and wander in thickness: shear the height coordinate
 	// along x/z, then warp it so no horizontal stripe ever rings the island.
 	float warp=fbm3(vec3(wp.x*.024+3.,wp.y*.045,wp.z*.024-7.))*5.5;
-	float sl=wp.y+.56*wp.x-.34*wp.z+warp;
+	float sl=wp.y+.44*wp.x-.27*wp.z+warp;
 	float strata=fbm3(vec3(wp.x*.012+11.,sl*.17,wp.z*.012+5.));
 	float seam=smoothstep(.50,.66,fbm3(vec3(wp.x*.018-4.,sl*.28+2.,wp.z*.018+7.)));
 	float hold=texture(soil_albedo,wp.xz*.011+sl*.006).g+texture(soil_albedo,wp.zy*.031).g*.6;
@@ -48,7 +48,7 @@ void fragment() {
 	vec3 fine=wp*.31;
 	vec3 broad=wp*.067;
 	vec3 rock=mix(triplanar(rock_albedo,fine,n),triplanar(rock_albedo,broad,n),.42);
-	rock*=mix(.60,1.20,smoothstep(.20,.78,strata));
+	rock*=mix(.50,1.24,smoothstep(.20,.78,strata));
 	rock=mix(rock,rock*.28,seam*.80);
 	vec3 soil=triplanar(soil_albedo,wp*.20,n);
 	float rust=clamp((COLOR.g-.28)*.85,0.,.32)*smoothstep(2.,20.,wp.y);

@@ -1,9 +1,15 @@
 shader_type spatial;
-// Soil and fine sand between the Jeju column heads. World-space fbm only:
-// no cell/droplet pebble pattern; real moved stones carry the gravel.
-uniform vec3 sand : source_color = vec3(0.145, 0.118, 0.094);
-uniform vec3 soil : source_color = vec3(0.215, 0.175, 0.132);
-uniform vec3 grit : source_color = vec3(0.315, 0.29, 0.255);
+// RockKit.skin winds its faces downward: culled, this floor is never seen and
+// the sunken lawn under it shows as a brown trench. Keep this line.
+render_mode cull_disabled;
+// What lies between the column heads and along the lawn's edge: scanned dark
+// volcanic soil, with drifts of scanned shingle greyed down to basalt.
+uniform sampler2D soil_albedo:source_color,filter_linear_mipmap_anisotropic,repeat_enable;
+uniform sampler2D soil_normal:hint_normal,filter_linear_mipmap_anisotropic,repeat_enable;
+uniform sampler2D stone_albedo:source_color,filter_linear_mipmap_anisotropic,repeat_enable;
+uniform sampler2D stone_normal:hint_normal,filter_linear_mipmap_anisotropic,repeat_enable;
+uniform sampler2D stone_arm:filter_linear_mipmap_anisotropic,repeat_enable;
+global uniform float rain_wet;
 varying vec3 wp;
 
 float hash2(vec2 p){return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453);}
@@ -19,23 +25,27 @@ float fbm2(vec2 p){
 }
 void vertex(){wp=(MODEL_MATRIX*vec4(VERTEX,1.)).xyz;}
 void fragment(){
-	float a=fbm2(wp.xz*1.05+vec2(3.,8.));
-	float b=fbm2(wp.xz*4.6+vec2(11.,2.));
-	float c=fbm2(wp.xz*17.0+vec2(5.,7.));
-	float d=noise2(wp.xz*61.0);
-	vec3 col=mix(sand,soil,smoothstep(.32,.68,a));
-	col=mix(col,col*1.30,smoothstep(.38,.70,b)*.55);
-	col=mix(col,grit,smoothstep(.60,.84,c)*smoothstep(.44,.66,d)*.50);
-	col*=.82+.34*b;
-	col=mix(col,vec3(.085,.079,.067)*(.78+.40*fbm2(wp.xz*7.+vec2(2.,9.))),smoothstep(.44,.70,fbm2(wp.xz*1.8+vec2(17.,4.)))*.24);
-	ALBEDO=col;
-	EMISSION=vec3(0.0);
-	ROUGHNESS=1.0;
-	SPECULAR=.02;
-	float e=.012;
-	float h0=fbm2(wp.xz*8.0+vec2(3.,1.))*.6+noise2(wp.xz*29.0)*.4;
-	float hx=fbm2((wp.xz+vec2(e,0.))*8.0+vec2(3.,1.))*.6+noise2((wp.xz+vec2(e,0.))*29.0)*.4;
-	float hz=fbm2((wp.xz+vec2(0.,e))*8.0+vec2(3.,1.))*.6+noise2((wp.xz+vec2(0.,e))*29.0)*.4;
-	vec3 n=normalize(vec3(-(hx-h0)/e*.010,1.,-(hz-h0)/e*.010));
-	NORMAL=normalize((VIEW_MATRIX*vec4(n,0.)).xyz);
+	vec2 at=wp.xz;
+	// Turned off the axes, so neither scan's tile lines up with the other's.
+	vec2 soil_uv=mat2(vec2(.87,.50),vec2(-.50,.87))*at*.42;
+	vec2 stone_uv=mat2(vec2(.62,-.78),vec2(.78,.62))*at*.78;
+	vec3 soil=texture(soil_albedo,soil_uv).rgb;
+	vec3 stone=texture(stone_albedo,stone_uv).rgb;
+	float ao=texture(stone_arm,stone_uv).r;
+	float light=dot(stone,vec3(.30,.59,.11));
+	stone=mix(vec3(light),stone,.22)*vec3(.175,.178,.183);
+	soil=mix(vec3(dot(soil,vec3(.30,.59,.11))),soil,.55)*vec3(.34,.315,.285);
+	// Stones lie in drifts; at a drift's edge only the tallest show through.
+	float drift=fbm2(at*.95+vec2(3.,8.))+.22*(noise2(at*5.1)-.5);
+	float over=smoothstep(.0,.16,drift-.47+.30*(light-.35)+.16*(ao-.7));
+	vec3 col=mix(soil,stone,over);
+	col*=.80+.40*fbm2(at*.47+vec2(21.,4.));
+	ALBEDO=col*mix(1.,.62,rain_wet);
+	ROUGHNESS=mix(mix(.96,.86,over),.42,rain_wet);
+	SPECULAR=mix(.12,.24,over);
+	AO=mix(1.,ao,over);
+	vec3 a=texture(soil_normal,soil_uv).rgb*2.-1.;
+	vec3 b=texture(stone_normal,stone_uv).rgb*2.-1.;
+	vec2 tilt=mix(a.xy*mat2(vec2(.87,.50),vec2(-.50,.87)),b.xy*mat2(vec2(.62,-.78),vec2(.78,.62)),over)*1.25;
+	NORMAL=normalize((VIEW_MATRIX*vec4(normalize(vec3(tilt.x,1.,-tilt.y)),0.)).xyz);
 }

@@ -89,11 +89,11 @@ static func land_rows(radius: float, height: float, seed_value: int) -> Array:
 			# no unbroken horizontal stripe rings the island. Each bed steps
 			# out or back as a whole, staggered sideways from the one below.
 			var azimuth := atan2(way.y,way.x)
-			var dip := 2.6*sin(azimuth+seed_value*.7) + 1.2*sin(azimuth*2.3-seed_value*.4) + .6*azimuth
-			var phase := (p.y/height)*4.2 + dip + .85*n.get_noise_2dv(way*2.4+Vector2(5,8)) + .30*n.get_noise_2dv(way*7.0+Vector2(1,2))
+			var dip := 1.35*sin(azimuth + seed_value*.7) + .55*sin(azimuth*2.3 - seed_value*.4) + .30*azimuth
+			var phase := (p.y/height)*4.9 + dip + .48*n.get_noise_2dv(way*3.1+Vector2(5,8)) + .16*n.get_noise_2dv(way*9.0+Vector2(1,2))
 			var frac := fposmod(phase,1.0)
 			var layer := floorf(phase) + smoothstep(.14,.42,frac)
-			var bench := (layer-phase) * (height/4.2) * .78
+			var bench := (layer-phase) * (height/4.9) * .78
 			# Fracture beds are sheared diagonally and broken into irregular
 			# blocks; a gully cuts down across them at the same slant.
 			var layer_id := floorf(phase)
