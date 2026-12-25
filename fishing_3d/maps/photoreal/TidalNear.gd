@@ -160,7 +160,7 @@ static func _clod() -> ArrayMesh:
 	for i in seg:
 		var v0: Array = rings[prof.size() - 1][i]
 		var v1: Array = rings[prof.size() - 1][i + 1]
-		for q: Array in [[v0, cols[6]], [v1, cols[6]], [top, cols[6]]]:
+		for q: Array in [[v0[0], cols[6]], [v1[0], cols[6]], [top, cols[6]]]:
 			st.set_color(q[1])
 			st.add_vertex(q[0])
 	st.generate_normals()
