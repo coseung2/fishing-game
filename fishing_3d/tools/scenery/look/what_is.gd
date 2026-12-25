@@ -30,7 +30,7 @@ func run() -> void:
 		if OS.get_environment('MIRROR') != '':
 			eye.position.y = -eye.position.y
 			eye.rotation.x = -eye.rotation.x
-		await process_frame
+		for _f in 3: await process_frame
 		# The game's canvas is stretched: a ray is asked for in its units, not in pixels.
 		var at := asked.get_slice(':', 1).split(',')
 		var from := eye.global_position
