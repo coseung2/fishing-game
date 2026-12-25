@@ -90,7 +90,7 @@ func hear(period:String,weather_id:String,rod_tip:=Vector3.INF)->void:
 	# landing boards read as dark handprints: its shadows are blurred wide.
 	if sun!=null:
 		sun.shadow_enabled = true
-		sun.shadow_opacity = .78 if period == 'night' else 1.0
+		sun.shadow_opacity = .62 if period == 'night' else 1.0
 		sun.shadow_blur = 3.4 if period == 'night' else .72
 		# The mist takes the morning sun in shafts; the moon only silvers it.
 		sun.light_volumetric_fog_energy = .7 if period == 'night' else 2.6
@@ -200,7 +200,7 @@ func build():
 		'reflect_far':Vector3(1.0,.8,.62),'reflect_near':Vector3(.86,.72,.56),
 		'murk':.45,'clarity':.6,'water_size':360.0,
 		'tonemap':Environment.TONE_MAPPER_FILMIC,'exposure':1.05,'white':5.0,'bloom':.32,'bloom_threshold':.9,
-		'night':.55,'night_sun':.40,'night_exposure':.70,
+		'night_sun':.40,'night_exposure':.70,
 	}
 	if scanned:
 		# Photoreal tier: the sky fills the shade cool and the haze turns paler,

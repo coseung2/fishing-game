@@ -61,6 +61,25 @@ void fragment() {
         float along=dot(world_at.xz,ad);
         float dv=abs(fract(along/.90+.5)-.5)*.90;
         float nail=1.-smoothstep(.0032,.0048,sqrt(du*du+dv*dv));
+        // Years of sun and rain: the tan goes to silver grey, more on some
+        // boards than others; the grain opens in long checks; green sits in
+        // the damp edges beside each gap. Rust bleeds a little along the grain
+        // from the nails.
+        float across=ruv*BOARD_W;
+        float board=mhash(vec2(row*5.3+1.7,floor(dot(world_at.xz,wd)/(BOARD_W*13.))));
+        float grey_by=(.34+.46*board)*(.80+.40*mnoise(vec2(along*.7+row*9.1,row*3.3)));
+        base=mix(base,vec3(dot(base,vec3(.2126,.7152,.0722)))*vec3(1.02,1.0,.945)*1.04,clamp(grey_by,0.,.82));
+        base*=.86+.26*mhash(vec2(row*2.9,board*17.));
+        float fine=across*230.;
+        float near=1.-smoothstep(.45,1.3,fwidth(fine));
+        float check=mnoise(vec2(along*2.3+row*31.7,fine));
+        check=smoothstep(.76,.90,check)*smoothstep(.34,.62,mnoise(vec2(along*1.1+row*7.7,row*5.1+floor(ruv*3.))));
+        base*=1.-.62*check*near;
+        float gap=1.-smoothstep(.0,.15,min(ruv,1.-ruv));
+        float green=gap*smoothstep(.40,.68,mfbm(vec2(along*1.9+row*2.3,row*1.7+3.)));
+        base=mix(base,base*vec3(.50,.58,.36),green*.72);
+        float bleed=(1.-smoothstep(.002,.009,du))*(1.-smoothstep(.0,.075,dv))*step(.35,mhash(vec2(row,floor(along/.90+.5))));
+        base=mix(base,base*vec3(.62,.40,.28),bleed*.55);
         base *= mix(1.0,.50,nail);
     }
     // The real lake datum is y=0. A broken dark water mark climbs 20-40 cm
@@ -134,7 +153,7 @@ void fragment() {
         float loft=smoothstep(3.4,4.1,world_at.y)*(1.-smoothstep(roof_y+.02,roof_y+.12,world_at.y));
         loft*=1.-smoothstep(.45,.75,world_n.y)*smoothstep(roof_y-.16,roof_y-.06,world_at.y);
         loft*=1.-smoothstep(4.6,4.95,abs(world_at.x));
-        shelter_occ*=mix(1.,mix(.52,.30,smoothstep(.2,3.6,min(depth_edge,3.6))),loft);
+        shelter_occ*=mix(1.,mix(.86,.68,smoothstep(.2,3.6,min(depth_edge,3.6))),loft);
     }
     // The painted side wall is a flat plane. Board-end bevels otherwise
     // face the night sky and read as a row of white vertical dashes; keep

@@ -470,7 +470,7 @@ static func _lifebuoy_mesh()->ArrayMesh:
 				bst.add_index(v);bst.add_index(x);bst.add_index(w);bst.add_index(v);bst.add_index(y);bst.add_index(x)
 		base_v+=5*13
 	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES,bst.commit_to_arrays())
-	# The grab line is held under the four bands and hangs slack between them:
+	# The grab line is lashed over the four bands and hangs slack between them:
 	# out along the sides, down below the ring, and against the tube on top.
 	var rope_pts:Array=[]
 	for q in 4:
@@ -479,11 +479,10 @@ static func _lifebuoy_mesh()->ArrayMesh:
 			var a:=PI*.25+PI*.5*(float(q)+t)
 			var out:=Vector3(cos(a),sin(a),0.)
 			var slack:=pow(sin(t*PI),1.3)
-			var p:=out*(R+r+.001+.026*slack)+Vector3(0.,-.050*slack,.020*slack)
+			var p:=out*(R+r+.0145+.013*slack)+Vector3(0.,-.050*slack,.020*slack)
 			var ring_at:=Vector3(p.x,p.y,0.).normalized()*R
 			var off:=p-ring_at
-			if off.length()<r+.0015: p=ring_at+off.normalized()*(r+.0015)
-			if slack>.25 and off.length()<r+.0062: p=ring_at+off.normalized()*(r+.0062)
+			if off.length()<r+.0062: p=ring_at+off.normalized()*(r+.0062)
 			rope_pts.append(p)
 	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES,_rope_arrays(rope_pts,true,.0055,8))
 	# A becket round the top, dropped over the iron hook in the rail: the hook

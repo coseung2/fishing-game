@@ -30,7 +30,7 @@
     "distressed_painted_planks": "weathered_plank_siding"
   },
   "air": {
-    "base_period": "dusk", "night": 0.9, "moon": [-8, 14],
+    "base_period": "dusk", "night": 2.0, "moon": [-8, 14],
     "agx": true,
     "sun_energy": 2.5,
     "sky_energy": 1.0,
