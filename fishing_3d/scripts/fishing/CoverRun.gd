@@ -17,6 +17,10 @@ const GRACE := 1.2
 const LOOSE_BELOW := 60.0
 const LOCK_S := 1.0
 const ASSIST_CEILING := 78.0
+## The visible line-end lean toward the tree (metres sideways from the cast
+## line), growing from 35% to full over the 1.2 s grace. A cue value, not a
+## rule number from the spec.
+const LEAN_M := .85
 ## Inclusive edges survive float rounding, like SightFish's.
 const EDGE := .0001
 
@@ -74,6 +78,15 @@ func assist(tension: float, assisted: bool) -> float:
 
 func freezes_strain(assisted: bool) -> bool:
 	return active and assisted
+
+
+## How far and which way the line end leans into the trees while the window
+## runs: the horizontal pull direction times LEAN_M, rising over the grace
+## so the player can see the fish turn for cover before slack costs anything.
+func lean() -> Vector3:
+	if not active:
+		return Vector3.ZERO
+	return pull * (LEAN_M * lerpf(.35, 1.0, clampf(elapsed / GRACE, 0.0, 1.0)))
 
 
 ## Advances the window by dt at the tension now on the line. Returns true on

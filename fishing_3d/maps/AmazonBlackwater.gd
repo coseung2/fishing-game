@@ -90,11 +90,91 @@ func cast_blocked(target:Vector3)->bool:
 func ambience()->Dictionary:
 	return {'birds':-15.0,'wind':-29.0,'shore':-12.0,
 		'birds_stream':'res://maps/audio/jungle.ogg','shore_stream':'res://maps/audio/lapping.ogg'}
+
+## The visible cue while a hooked fish dives into the trees: the nearest
+## drowned trunk shakes in place and the water moves against it. No model,
+## collision or saved value changes; strength 0 restores the trunk exactly.
+func cover_cue(at:Vector3, strength:float, dt:float)->void:
+	if _trunks.is_empty() or _trunk_nodes.is_empty():
+		return
+	if strength<=0.0:
+		_rest_cover_tree()
+		_cover_ripple_wait=0.0
+		return
+	var idx:=0
+	var best:=INF
+	for i in _trunks.size():
+		var t:=_trunks[i]
+		var d:=Vector2(at.x-t.x,at.z-t.z).length()
+		if d<best:
+			best=d
+			idx=i
+	if idx!=_cover_sway_at:
+		_rest_cover_tree()
+		_cover_sway_at=idx
+	var k:=clampf(strength,0.0,1.0)
+	if _cover_sway_at>=0 and _cover_sway_at<_trunk_nodes.size():
+		var node:Node3D=_trunk_nodes[_cover_sway_at]
+		var base:Vector3=_trunk_rot[_cover_sway_at]
+		if is_instance_valid(node):
+			var t:=_clock
+			node.rotation=Vector3(base.x+sin(t*6.3)*.018*k,base.y,base.z+sin(t*8.7+1.1)*.035*k)
+	# Water sheeting against the trunk and the fish: touch rings where the
+	# two meet, but not every frame.
+	_cover_ripple_wait-=dt
+	if _cover_ripple_wait<=0.0:
+		_cover_ripple_wait=.35
+		var p:=Vector3(at.x,0.0,at.z)
+		if _cover_sway_at>=0 and _cover_sway_at<_trunks.size():
+			var tree:=_trunks[_cover_sway_at]
+			p=Vector3(tree.x,0.0,tree.z).lerp(p,.45)
+		touch_water(p,.32*k)
+		_ring_at(p,.55+.30*k)
+
+func _rest_cover_tree()->void:
+	if _cover_sway_at<0 or _cover_sway_at>=_trunk_nodes.size(): return
+	var node:Node3D=_trunk_nodes[_cover_sway_at]
+	if is_instance_valid(node) and _cover_sway_at<_trunk_rot.size():
+		node.rotation=_trunk_rot[_cover_sway_at]
+	_cover_sway_at=-1
 ## This place's teeth-and-wire rule is on; every other map leaves it off.
 func teeth_enabled()->bool:
 	return true
 
+## Horizontal distance to the nearest drowned trunk's axis, for the locked
+## forest window (amazon_blackwater.md 4.4). The trunks stay where forest()
+## built them; this only reads the same _trunks list cast_blocked uses.
+func cover_near(at:Vector3)->float:
+	var best:=INF
+	for t in _trunks:
+		best=minf(best,Vector2(at.x-t.x,at.z-t.z).length())
+	return best
+
+func cover_point(at:Vector3)->Vector3:
+	var best:=INF
+	var out:=Vector3.INF
+	for t in _trunks:
+		var d:=Vector2(at.x-t.x,at.z-t.z).length()
+		if d<best:
+			best=d
+			out=Vector3(t.x,0.0,t.z)
+	return out
+
+## Horizontal unit direction from the cast to its nearest trunk; zero when
+## no trunk is near or the cast is on one.
+func cover_dir(at:Vector3)->Vector3:
+	var p:=cover_point(at)
+	if p==Vector3.INF: return Vector3.ZERO
+	var d:=Vector3(p.x-at.x,0.0,p.z-at.z)
+	return d.normalized() if d.length()>0.001 else Vector3.ZERO
+
 var _trunks:PackedVector3Array=PackedVector3Array()
+## The visual trunk nodes, one per _trunks row (same order). Only the sway
+## cue turns them; collision, cast_blocked and the baked parts stay untouched.
+var _trunk_nodes:Array=[]
+var _trunk_rot:Array=[]
+var _cover_sway_at:=-1
+var _cover_ripple_wait:=0.0
 
 func build():
 	Props.bind_place(self,PAINTS)
@@ -439,6 +519,8 @@ func forest():
 		if scanned: o.name='IgapoRootedTrunk'
 		o.rotation=Vector3(_build_randf_range(-.05,.05),_build_randf()*TAU,_build_randf_range(-.05,.05))
 		_trunks.append(Vector3(x,.5*s,z))
+		_trunk_nodes.append(o)
+		_trunk_rot.append(o.rotation)
 		var top=9.5*s
 		for k in 2:
 			var h=_build_randf_range(5,8)*s

@@ -13,6 +13,7 @@ signal hauled(thing)
 const SanbitCatchProfile=preload('res://scripts/data/SanbitCatchProfile.gd')
 const SizeClass=preload('res://scripts/data/SizeClass.gd')
 var model=preload('res://scripts/fishing/FightModel.gd').new()
+var cover=preload('res://scripts/fishing/CoverRun.gd').new()
 var catalog=JSON.parse_string(FileAccess.get_file_as_string('res://catalog.json'))
 var state={}
 var phase='idle'
@@ -668,6 +669,7 @@ func tell_requests(done_before:PackedStringArray) -> void:
 
 func cancel(msg=''):
 	save_wear()
+	cover.active=false
 	phase='idle'
 	# The last live fish is gone, so the bait before it is on again for good: one
 	# kept later waits in the bucket for N.
@@ -1411,14 +1413,30 @@ func tick(dt,player,tip=null,world=null):
 			var yield_line=bail_open or (not held and not lift and tech.move=='run')
 			var was_before: float=state.distance
 			var reel=tech.resolve_pull(dt,state,held and not bail_open,beginner,steer,lift,yield_line,line_delta)
+			# In the drowned trees the auto tension assist holds at 78 and the
+			# strain does not build; the window's grace and slack are counted
+			# below, after the fish and the reel have spoken this tick.
+			if cover.freezes_strain(beginner):
+				tech.strain=0.0
+				state.tension=cover.assist(float(state.tension),true)
 			_fray(dt)
 			var pitch=clampf(player.eye.rotation.x+tech.lift*.85,-1,1)
 			state=model.update_fight_state(state,{'time':timer,'reeling':reel,'wind_scale':wind_scale,'rod_aim':aim,'rod_pitch':pitch},_fight_data(),dt)
+			if cover.active and beginner:
+				tech.strain=0.0
+				state.tension=cover.assist(float(state.tension),true)
+			if cover.tick(dt,float(state.tension)):
+				state.result='leader_break'
+				state.broken_part='leader'
+				cancel()
+				return
 			_pace(dt,was_before)
 			# Spool progress is along the fixed cast, never a drag from the player.
 			_sway=move_toward(_sway,float(state.fish_side)*.7+tech.offset,_swims()*.6*dt)
 			_sunk=move_toward(_sunk,tech.dive,.55*dt)
 			bob=start.lerp(target,clampf(state.distance/initial,0.0,1.25))+right*_sway
+			if cover.active:
+				bob+=cover.lean()
 			bob.y=.02-.17*_sunk
 			hook=bob
 			if state.result=='' and state.distance*_per_unit()<=_bank_m: state.result='caught'

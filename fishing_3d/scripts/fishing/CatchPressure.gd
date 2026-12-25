@@ -34,9 +34,25 @@ func _on_strike(_distance: float) -> void:
 	var part := weakest(limits)
 	rod.state['weakest'] = part
 	rod.state['break_limit'] = limits[part]
+	rod.cover.reset()
+	var row: Dictionary = rod.catalog[rod.index] if rod.catalog is Array and rod.index >= 0 and rod.index < rod.catalog.size() and rod.catalog[rod.index] is Dictionary else {}
+	var tier := Size.of(rod.index, rod.hooked_cm)
+	# The drowned-forest window is decided once, on the hook-set: a map with
+	# cover_near, a big/trophy peacock bass, redtail catfish or aimara, and
+	# the cast within 6 m of a trunk. Other maps have no cover_near, so it is
+	# off there by default. The broken leader is written to the wear slot.
+	var map: Variant = lake.get('w')
+	var has_cover: bool = map != null and map.has_method('cover_near')
+	var cover_distance := INF
+	var toward := Vector3.ZERO
+	if has_cover:
+		cover_distance = float(map.call('cover_near', rod.target))
+		if map.has_method('cover_dir'):
+			toward = map.call('cover_dir', rod.target)
+	if rod.cover.begin(has_cover, str(row.get('species_id', '')), tier, cover_distance, toward):
+		rod.wear_slot = rod.hand_slot()
 	if lake.needs_lesson():
 		return
-	var tier := Size.of(rod.index, rod.hooked_cm)
 	var rare: bool = rod.catalog[rod.index].get('rarity', '') == 'rare'
 	rod.tech.pressure = mini(3, maxi(0, tier - Size.ADULT) + int(rare))
 	# A rare trophy over a metre has an extra endurance pool. Work, not a clock,
@@ -49,7 +65,6 @@ func _on_strike(_distance: float) -> void:
 	# holds out for its weight and frays it (Angling._fray), and its size and
 	# spirit wear the leader too in place of a snap in the first seconds. A lure
 	# is tied on as strong a leader as it needs.
-	var row: Dictionary = rod.catalog[rod.index] if rod.catalog is Array and rod.index >= 0 and rod.index < rod.catalog.size() and rod.catalog[rod.index] is Dictionary else {}
 	var kg := float(row.get('grams_per_cm3', 0.0)) * pow(rod.hooked_cm, 3) * .001
 	if not row.is_empty() and rod.Schools.stations_at(rod._spot_place) and rod._cast_rig != 'lure':
 		var over := minf(3.4, rod.Hooks.outmatched(rod.hook_size, kg))
