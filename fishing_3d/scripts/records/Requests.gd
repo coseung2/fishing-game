@@ -2,12 +2,14 @@ extends RefCounted
 ## Requests: small goals read from the catch log (CatchLog), such as catching a
 ## fish at a place, on a rig, in a kind of water, on a tide, a big one, or
 ## many kinds.
-## A request is done as soon as the log shows it, so nothing extra is saved
-## and a log read on another day gives the same answer. Each request checks
-## one condition besides its fish, because the log keeps conditions per fish,
-## not per catch. What each one pays, once, is the purse's (Purse.REQUESTS).
-## A request not yet done says where its fish bites best (hint), so a new
-## angler knows which place, and for a tide which outing, to pick.
+## A request is done as soon as the log shows it, or when the purse already
+## holds its id as paid, so nothing extra is saved and a log read on another
+## day gives the same answer. Requests naming several conditions (place plus
+## field or size) need one catch that met all of them in the recent log, or a
+## paid completion; the old one-condition requests keep their judgements. What
+## each one pays, once, is the purse's (Purse.REQUESTS). A request not yet done
+## says where its fish bites best (hint), so a new angler knows which place,
+## and for a tide which outing, to pick.
 
 const CatchLog = preload("res://scripts/records/CatchLog.gd")
 const SizeClass = preload("res://scripts/data/SizeClass.gd")
@@ -97,6 +99,9 @@ static func so_far(book: CatchLog, request: Dictionary) -> int:
 
 
 static func done(book: CatchLog, catalog: Array, request: Dictionary) -> bool:
+	# Paid stays paid even if the log is empty, rolled back to .bak or read-only.
+	if book.purse != null and str(request.get("id", "")) in book.purse.paid:
+		return true
 	if request.has("kinds"):
 		return book.species().size() >= int(request.kinds)
 	if request.has("count"):
@@ -132,11 +137,8 @@ static func _condition_count(request: Dictionary) -> int:
 ## of them. The log keeps every condition of the latest catches in full
 ## (CatchLog.recent), which is where the conjunction is read; the longest at
 ## a place is kept for good, so place + size is read from there once the catch
-## has left the recent list. A paid request stays done after its catch does.
+## has left the recent list. A paid request was already let through by done().
 static func _done_together(book: CatchLog, catalog: Array, request: Dictionary) -> bool:
-	var id := str(request.get("id", ""))
-	if book.purse != null and id in book.purse.paid:
-		return true
 	var fish := str(request.get("species", ""))
 	var cm := 0.0
 	if request.has("size"):

@@ -1890,7 +1890,7 @@ func _physics_process(dt):
 	f.tick(dt,p,gear.tip.global_position,w)
 	# Wading, the legs push a wake before them.
 	if p.position.y<-.04: w.pass_water(&'legs',p.position,0.0,.15,dt)
-	if w.has_method('tread'): w.tread(p.position,Vector2(p.velocity.x,p.velocity.z).length(),dt)
+	if w.has_method('tread'): w.tread(p.position,Vector2(p.velocity.x,p.velocity.z).length(),dt,p.low,f.phase in ['wait','bite','retrieve','fight','land'])
 	if screen!='play': return
 	var sanbit := _sanbit_weather_world()
 	if sanbit!=null:
