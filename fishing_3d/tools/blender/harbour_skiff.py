@@ -170,6 +170,10 @@ hub = Vector((-.10, cy - .60, DECK + .80)); tilt = Euler((.40, 0, 0)).to_matrix(
 tube('wheel', [hub + tilt @ Vector((math.cos(a) * .19, 0, math.sin(a) * .19)) for a in [q * math.tau / 28 for q in range(28)]], .014, 'seal', 8, True)
 for q in range(5): tube('spoke', [hub, hub + tilt @ Vector((math.cos(q * math.tau / 5) * .185, 0, math.sin(q * math.tau / 5) * .185))], .008, 'steel', 6)
 tube('column', [hub, hub + tilt @ Vector((0, .20, 0))], .026, 'steel', 10)
+rbox('plotter', (-.16, cy - .40, DECK + 1.17), (.25, .07, .17), 'console', .014, 2, (.30, 0, 0)); rbox('screen', (-.16, cy - .437, DECK + 1.172), (.20, .008, .125), 'glass', .004, 1, (.30, 0, 0))
+rbox('radio', (.20, cy - .405, DECK + 1.60), (.20, .06, .075), 'steel', .008); tube('radio_cord', [(.29, cy - .43, DECK + 1.59), (.33, cy - .46, DECK + 1.44), (.27, cy - .45, DECK + 1.34), (.24, cy - .44, DECK + 1.46)], .006, 'seal', 5)
+for s in (-1, 1): tube('grab', [(s * .478, cy - .30, DECK + 1.10), (s * .515, cy - .30, DECK + 1.14), (s * .505, cy - .28, DECK + 1.66), (s * .462, cy - .28, DECK + 1.70)], .011, 'steel', 7)
+rbox('rag', (.33, cy - .43, DECK + 1.105), (.16, .13, .022), 'rope', .008, 2, (.42, .10, .3))
 rbox('throttle', (.30, cy - .47, DECK + .86), (.09, .14, .17), 'seal', .02)
 tube('lever', [(.30, cy - .53, DECK + .92), (.30, cy - .60, DECK + 1.08)], .011, 'steel', 8)
 def roof_ring(u, k):
@@ -226,10 +230,10 @@ def ellipsoid(name, at, r, long, rot, m, seg=11, ring=7):
 for s in (-1, 1):
     y = -L / 2 + .06; cord = []
     while y < 2.75:
-        t = (y + L / 2) / L; sag = .012 * math.sin(y * 9.1 + s) + rng.uniform(-.012, .012); step = rng.uniform(.198, .222)
+        t = (y + L / 2) / L; sag = .012 * math.sin(y * 9.1 + s) + rng.uniform(-.012, .012); step = rng.uniform(.198, .222); fat = rng.choice((.92, .97, 1, 1, 1.04, 1.12)); swing = rng.gauss(0, .10); sag -= abs(rng.gauss(0, .012))
         p = Vector((s * (half(t) + .128), y, sheer(t) - .085 + sag)); q = Vector((s * (half(t + step / L) + .128), y + step, sheer(t + step / L) - .085))
-        ellipsoid('float', p, .076 * rng.uniform(.95, 1.05), .100, (q - p).to_track_quat('Z', 'Y').to_matrix().to_4x4(), 'float')
-        cord.append(p); y += step
+        if rng.random() > .05: ellipsoid('float', p, .076 * fat, .100 * rng.uniform(.93, 1.02), (q - p).to_track_quat('Z', 'Y').to_matrix().to_4x4() @ Euler((swing, rng.gauss(0, .08), 0)).to_matrix().to_4x4(), 'float')
+        cord.append(p); y += step + (rng.uniform(.03, .16) if rng.random() < .10 else 0)
     cord.append(cord[-1] + Vector((-s * .10, .22, .10))); tube('float_cord', cord, .010, 'rope', 5)
     for x in (.98, .76, .54): ellipsoid('float', (s * x, -L / 2 - .115, sh0 - .085 + rng.uniform(-.01, .01)), .076, .100, Euler((0, math.pi / 2, 0)).to_matrix().to_4x4(), 'float')
     ts = [.015 + .40 * i / 16 for i in range(17)]

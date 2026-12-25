@@ -946,10 +946,12 @@ func _woods()->void:
 	trees.plant(self,poses,{'broad_a':.01,'broad_b':.01,'pine_a':.01,'pine_b':.01})
 	# The tide's line on the sand: shingle, weed-dark pebbles, a few sticks.
 	var pebbles:=[[],[]]
-	for i in 2600:
+	for i in 9000:
 		var x:=rng.randf_range(-70.0,-4.5)
 		var d:=2.2+rng.randfn(0.0,.55)+.7*sin(x*.23) if i%3 else rng.randf_range(.4,9.0)
-		var size:=.018+.075*pow(rng.randf(),3.0)
+		var size:=.014+.085*pow(rng.randf(),3.4)
+		# Shingle lies in drifts the swash has sorted, with bare sand between.
+		if rng.randf()>smoothstep(-.08,.30,noise.get_noise_2d(x*5.5+60.0,d*13.0)): continue
 		pebbles[i%2].append(Transform3D(Basis(Vector3(rng.randf()-.5,rng.randf(),rng.randf()-.5).normalized(),rng.randf()*TAU).scaled(Vector3(size*1.3,size*.7,size)),Vector3(x,drawn_height(x,zs(x)+d)+size*.1,zs(x)+d)))
 	for k in 2: batch(RockKit.rock(730+k,.10,.04,2,true),pebbles[k],Harbour.wall(Color('3a3733') if k else Color('6f675a'),.2)).visibility_range_end=45.0
 

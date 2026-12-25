@@ -320,3 +320,7 @@ Poly Haven CC0 모델을 원거리까지 입체로 쓰도록 가공한 것이다
 blender --background --factory-startup --python tools/blender/harbour_skiff.py -- assets/photoreal/boats/harbour_skiff.glb wear.png
 # wear.png은 WebP(품질 92)로 바꿔 harbour_skiff_wear.webp로 둔다.
 ```
+
+## 화강암 갯바위 (`boulders/`)
+
+Poly Haven `namaqualand_boulder_04`·`_06`(CC0, 원본은 위 표의 2K). `tools/blender/granite_boulders.py`로 UV를 유지한 채 5,200·4,200 삼각형으로 줄이고, `tools/blender/granite_maps.py`로 맵을 1K WebP로 줄였다. 화강암 색, 젖은 띠, 해조는 `HarbourGranite.gdshader`가 입힌다.

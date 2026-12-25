@@ -18,6 +18,8 @@ uniform float rope=0.;
 uniform vec3 bottom:source_color=vec3(.24,.07,.05);
 uniform vec3 stripe:source_color=vec3(.10,.22,.42);
 uniform float seed=0.;
+uniform float beads=0.; // floats strung along z: each has its own age
+uniform float bump=0.; // metres of relief taken from the stain scan
 uniform float told=0.; // 1: shelter and worn edges come in the vertex colour
 varying vec3 lp;
 varying vec3 ln;
@@ -46,6 +48,12 @@ void fragment(){
 	float big=fbm(at*1.4),fine=fbm(at*11.),speck=n2(at*90.);
 	vec3 c=paint;
 	float rough=gloss+.16*(big-.5);
+	if(beads>.5){
+		float own=h2(vec2(floor(lp.z/.206+.3*sin(lp.z*3.)),sign(lp.x)+seed*5.));
+		c=mix(c,vec3(dot(c,vec3(.3,.59,.11)))*vec3(1.15,1.02,.80),.65*own);
+		c*=mix(.55,1.18,h2(vec2(own*91.,seed)));
+		if(own>.93)c=vec3(.075,.10,.13);
+	}
 	// Sun-bleached above, thicker in the shade.
 	float up=clamp(n.y,0.,1.);
 	float pale=dot(c,vec3(.3,.59,.11));
@@ -86,6 +94,14 @@ void fragment(){
 		float r=smoothstep(.48,.72,fbm(at*13.+4.)+.35*(1.-open)-.10)*rust;
 		c=mix(c,mix(vec3(.20,.085,.032),vec3(.34,.17,.075),speck),r);
 		rough=mix(rough,.90,r);metallic*=1.-r;
+	}
+	if(bump>0.){
+		float hgt=(mark+.30*fine)*bump;
+		vec3 dx=dFdx(VERTEX),dy=dFdy(VERTEX);
+		vec3 r1=cross(dy,NORMAL),r2=cross(NORMAL,dx);
+		float det=dot(dx,r1);
+		vec3 grad=sign(det)*(dFdx(hgt)*r1+dFdy(hgt)*r2);
+		NORMAL=normalize(abs(det)*NORMAL-grad*(1.-smoothstep(.004,.02,length(fwidth(lp)))));
 	}
 	if(rope>.5)c*=.72+.45*n2(lp.xz*160.+lp.y*90.);
 	float wet=rain_wet*(.35+.65*up);

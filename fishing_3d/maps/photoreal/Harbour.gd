@@ -287,12 +287,13 @@ static func kerbs(world: Node3D, from: Vector3, way: Vector3, run: float, seed_v
 	for k in 2:
 		var m := ShaderMaterial.new()
 		m.shader = load('res://maps/photoreal/harbour/HarbourSkiff.gdshader')
-		m.set_shader_parameter('paint', Color('b0780f') if k == 0 else Color('1d1e1f'))
+		m.set_shader_parameter('paint', Color('86601a') if k == 0 else Color('1d1e1f'))
 		m.set_shader_parameter('under', Color('86827a'))
-		m.set_shader_parameter('gloss', .62)
+		m.set_shader_parameter('gloss', .80)
+		m.set_shader_parameter('bump', .007)
 		m.set_shader_parameter('told', 1.0)
-		m.set_shader_parameter('chip', 1.0)
-		m.set_shader_parameter('dirt', 1.1)
+		m.set_shader_parameter('chip', .95)
+		m.set_shader_parameter('dirt', 1.5)
 		var stains: Dictionary = preload('res://maps/Fidelity.gd').scan('concrete_wall_006')
 		if not stains.is_empty(): m.set_shader_parameter('stains', stains.albedo)
 		Timber.put(world, tools[k], m, Transform3D.IDENTITY, 140.0)
@@ -302,7 +303,7 @@ static func kerbs(world: Node3D, from: Vector3, way: Vector3, run: float, seed_v
 ## tells the paint how open the place is (r) and how worn its edge (g).
 static func _kerb(tool: SurfaceTool, pose: Transform3D, long: float, wide: float, high: float) -> void:
 	const ROLL := .17
-	var side := [[-.5, 0.0, .15, .1], [-.5, .10, .6, .0], [-.47, .80, 1.0, .1], [-.44, .93, 1.0, .75], [-.38, 1.0, 1.0, .55], [-.30, 1.0, 1.0, .05], [0.0, 1.0, 1.0, .10], [.30, 1.0, 1.0, .05], [.38, 1.0, 1.0, .55], [.44, .93, 1.0, .75], [.47, .80, 1.0, .1], [.5, .10, .6, .0], [.5, 0.0, .15, .1]]
+	var side := [[-.5, 0.0, .15, .1], [-.5, .10, .6, .0], [-.47, .80, 1.0, .1], [-.44, .93, 1.0, .42], [-.38, 1.0, 1.0, .34], [-.30, 1.0, 1.0, .05], [0.0, 1.0, 1.0, .10], [.30, 1.0, 1.0, .05], [.38, 1.0, 1.0, .34], [.44, .93, 1.0, .42], [.47, .80, 1.0, .1], [.5, .10, .6, .0], [.5, 0.0, .15, .1]]
 	var steps := PackedFloat32Array()
 	for k in 7: steps.append(ROLL * (1.0 - cos(k / 6.0 * PI * .5)))
 	for k in 5: steps.append(lerpf(ROLL, long - ROLL, (k + 1) / 6.0))
@@ -312,7 +313,7 @@ static func _kerb(tool: SurfaceTool, pose: Transform3D, long: float, wide: float
 		var into := minf(d, long - d)
 		var up := high * (.16 + .84 * sqrt(maxf(0.0, 1.0 - pow(1.0 - minf(1.0, into / ROLL), 2.0))))
 		var row := []
-		for q: Array in side: row.append([Vector3(q[0] * wide, q[1] * up, d - long * .5), q[2], maxf(q[3], .55 * (1.0 - smoothstep(.0, .11, into)))])
+		for q: Array in side: row.append([Vector3(q[0] * wide, q[1] * up, d - long * .5), q[2], maxf(q[3], .36 * (1.0 - smoothstep(.0, .11, into)))])
 		rows.append(row)
 	var one := Mesher.surface()
 	var tri := func(a: Array, b: Array, c: Array) -> void:
@@ -769,7 +770,9 @@ static func boat(world, trim: String, seed_value: int) -> Node3D:
 	heap.name='FishingNetHeap'
 	root.add_child(heap)
 	DockGear.add_twine(heap,net_size,net_noise,colour,16,12)
-	world.flag(Vector3(0, 5.1, house_z + .8), 0.0, Vector2(.75, .5), [Color('27508f'), Color('b98f1f'), Color('b98f1f'), Color('2c7560')][seed_value % 4], [Color('27508f'), Color('b98f1f'), Color('b98f1f'), Color('2c7560')][seed_value % 4], 0.0).reparent(root, false)
+	var pennant: MeshInstance3D = world.flag(Vector3(0, 5.1, house_z + .8), 0.0, Vector2(.75, .5), [Color('27508f'), Color('b98f1f'), Color('b98f1f'), Color('2c7560')][seed_value % 4], [Color('27508f'), Color('b98f1f'), Color('b98f1f'), Color('2c7560')][seed_value % 4], 0.0)
+	pennant.material_override.set_shader_parameter('worn', 1.0)
+	pennant.reparent(root, false)
 	# A black work buoy or two hung over the side, and rust from the scuppers is in the paint.
 	for s: float in [-1.0, 1.0]:
 		for z: float in [-.12, .22]:

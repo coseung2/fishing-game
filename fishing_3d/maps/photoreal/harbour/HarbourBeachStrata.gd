@@ -54,6 +54,25 @@ static func boulder_mesh(world,pose:Transform3D,size:Vector3,seed_value:int,top_
 		_emit(st,peak,rows[-1][i],rows[-1][k],metric)
 	return Mesher.finish(st)
 
+## Two boulder scans (tools/blender/granite_boulders.py), a metre across with
+## their foot at y = 0, and the granite that dresses each.
+static var _scans:Array=[]
+static func scans()->Array:
+	if _scans.is_empty():
+		var it:Node=load('res://assets/photoreal/boulders/granite_boulders.glb').instantiate()
+		for o:MeshInstance3D in it.find_children('*','MeshInstance3D',true,false):
+			var id:='04' if String(o.name).contains('04') else '06'
+			var mats:=[]
+			for tone:float in [.82,1.0,1.16]:
+				var m:=ShaderMaterial.new()
+				m.shader=load('res://maps/photoreal/harbour/HarbourGranite.gdshader')
+				for kind:Array in [['albedo_map','diff'],['normal_map','nor'],['arm_map','arm']]: m.set_shader_parameter(kind[0],load('res://assets/photoreal/boulders/boulder_%s_%s.webp'%[id,kind[1]]))
+				m.set_shader_parameter('tone',tone)
+				mats.append(m)
+			_scans.append([o.mesh,mats,o.mesh.get_aabb()])
+		it.free()
+	return _scans
+
 static func cluster(world,x:float,off:float,wide:float,turned:float,group:int,occupied:Array)->void:
 	var rng:=RandomNumberGenerator.new();rng.seed=887419+group*17209
 	var amount:int=rng.randi_range(3,6)
@@ -86,12 +105,14 @@ static func cluster(world,x:float,off:float,wide:float,turned:float,group:int,oc
 		var center_y:float=minf(bed+thickness*rng.randf_range(.10,.24),.48-thickness*.5)
 		var pose:=Transform3D(Basis(Vector3.UP,rng.randf()*TAU),Vector3(p.x,center_y,p.y))
 		var key:int=9500+group*32+k
-		var node:=MeshInstance3D.new();node.mesh=boulder_mesh(world,pose,size,key)
-		# Sun energy4.6: modest charcoal base rather than bright pale cement.
-		var color:=Color('494b48').lerp(Color('5a5850'),rng.randf())
-		var material:=RockKit.stone_material(color,rng.randf_range(.12,.28),.12,.012,'seaside_rock',.88)
-		material.set_shader_parameter('mirror_level',0.);material.set_shader_parameter('barnacles',0.)
-		node.material_override=material;node.transform=pose
+		var node:=MeshInstance3D.new()
+		var scan:Array=scans()[0 if k==0 or rng.randf()<.55 else 1]
+		var box:AABB=scan[2]
+		var tall:=span*rng.randf_range(.50,.78)
+		var laid:=Basis(Vector3(rng.randf()-.5,0,rng.randf()-.5).normalized(),rng.randf_range(.0,.30))*pose.basis
+		node.mesh=scan[0];node.material_override=scan[1][rng.randi()%3]
+		# Bedded a quarter deep, never perched.
+		node.transform=Transform3D(laid.scaled_local(Vector3(span/box.size.x*1.08,tall/box.size.y,span*rng.randf_range(.72,1.0)/box.size.z)),Vector3(p.x,bed-tall*rng.randf_range(.18,.34),p.y))
 		node.name='SolbaramBeachBoulder_%02d_%d'%[group,k]
 		node.set_meta('source_size',size);node.set_meta('source_seed',key);node.set_meta('beach_group',group);node.set_meta('source_anchor',Vector4(x,off,wide,turned));node.set_meta('embed_m',bed-center_y+size.y*.5)
 		world.add_child(node)
@@ -130,8 +151,7 @@ static func crest_groups(world,occupied:Array)->Dictionary:
 	var mat:Material=load('res://maps/Fidelity.gd').wet_scan_material('seaside_rock',.62,Color(.46,.42,.37),0.,.34,.62,.35)
 	# Damp, not lacquered, and dull where it is always under.
 	if mat is ShaderMaterial:mat.set_shader_parameter('canopy',.85)
-	var loose:=[]
-	for one:PackedScene in LOOSE:loose.append(_mesh_of(one))
+	var loose:=[scans()[0][0],scans()[1][0],scans()[0][0]]
 	var stones:=0
 	for gi in 3:
 		var rng:=RandomNumberGenerator.new();rng.seed=991271+gi*5309
@@ -154,7 +174,7 @@ static func crest_groups(world,occupied:Array)->Dictionary:
 			var how:=Transform3D(turned.scaled_local(Vector3(across/b.size.x,high/b.size.y,across*rng.randf_range(.6,.95)/b.size.z)),Vector3(p.x,0.,p.y))
 			how.origin.y=maxf(float(world.drawn_height(p.x,p.y)),-.55)-b.position.y*high/b.size.y-high*rng.randf_range(.16,.34)
 			var node:=MeshInstance3D.new()
-			node.mesh=mesh;node.transform=how;node.material_override=mat
+			node.mesh=mesh;node.transform=how;node.material_override=scans()[1 if mesh==scans()[1][0] else 0][1][rng.randi()%3]
 			node.name='SolbaramReefStone_%d_%d'%[gi,k]
 			world.add_child(node);stones+=1
 	var report:={'groups':3,'stones':stones,'seed':991271}

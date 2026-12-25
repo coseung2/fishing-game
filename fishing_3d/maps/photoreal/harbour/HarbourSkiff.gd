@@ -36,7 +36,7 @@ static func build(world,serial:int)->Node3D:
 		'seal':{'paint':'17191a','gloss':.74,'chip':0.0,'dirt':.4},
 		'steel':{'paint':'9ea3a5','gloss':.38,'metal':.85,'chip':0.0,'dirt':.5,'rust':.55},
 		'motor':{'paint':coat[3],'gloss':.26,'under':'1b1d1f','dirt':.6,'chip':.5},
-		'float':{'paint':coat[2],'gloss':.52,'under':'b9a27a','dirt':1.2,'chip':.5},
+		'float':{'paint':coat[2],'gloss':.52,'under':'b9a27a','dirt':1.3,'chip':.6,'beads':1.0},
 		'rope':{'paint':'a49c84','gloss':.88,'rope':1.0,'chip':0.0},
 		'beacon':{'paint':'8f1d14','gloss':.24,'chip':0.0,'dirt':.5},
 	}
@@ -48,7 +48,7 @@ static func build(world,serial:int)->Node3D:
 		if id=='glass':
 			# Smoked acrylic with the dark cabin behind it; salt has dulled it.
 			var pane:=StandardMaterial3D.new()
-			pane.albedo_color=Color(.022,.030,.034);pane.roughness=.16;pane.metallic_specular=.62
+			pane.albedo_color=Color(.040,.052,.056);pane.roughness=.07;pane.metallic_specular=.85
 			boat.set_surface_override_material(k,pane)
 			continue
 		if not kinds.has(id): push_error('HarbourSkiff: no finish for "%s"'%id);continue
@@ -75,5 +75,7 @@ static func build(world,serial:int)->Node3D:
 	Timber.pole(cane,PackedVector3Array([foot,foot+Vector3(-.02,1.3,.03),foot+Vector3(-.07,2.45,.09)]),.014,.008,serial+3,7,.25)
 	Timber.put(root,cane,Timber.finish('rough_wood',1.2,Color('b09a62'),.7) if ResourceLoader.exists('res://assets/photoreal/rough_wood_diff.webp') else world.paint('8f7c4c',.8)).name='SkiffCane'
 	var cloth:Color=[Color('b98f1f'),Color('27508f'),Color('b98f1f'),Color('8f3226')][posmod(serial,4)]
-	world.flag(foot+Vector3(-.07,2.42,.09),0.0,Vector2(.52,.36),cloth,cloth,0.0).reparent(root,false)
+	var pennant:MeshInstance3D=world.flag(foot+Vector3(-.07,2.42,.09),0.0,Vector2(.50,.34),cloth,cloth,0.0)
+	pennant.material_override.set_shader_parameter('worn',1.0)
+	pennant.reparent(root,false)
 	return root
