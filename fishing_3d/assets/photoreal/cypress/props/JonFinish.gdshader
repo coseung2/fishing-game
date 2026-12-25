@@ -63,7 +63,7 @@ void fragment(){
         // -.176): the waterline band must use this local hull datum, not
         // world_at.y, or it falls below the mesh and vanishes.
         float wl=-.176;
-        float band_top=wl+.070+.020*(.5+.5*sin(local_at.z*3.1+local_at.x*4.3));
+        float band_top=wl+.100+.024*(.5+.5*sin(local_at.z*3.1+local_at.x*4.3));
         band_top+=.020*sin(local_at.z*9.7-local_at.x*7.3);
         float torn=sin(local_at.z*8.7+local_at.x*5.9)+.55*sin(local_at.z*2.3+local_at.x*11.1);
         float tide=smoothstep(wl-.005,wl+.005,local_at.y)*(1.-smoothstep(band_top-.006,band_top+.006,local_at.y+torn*.004));
