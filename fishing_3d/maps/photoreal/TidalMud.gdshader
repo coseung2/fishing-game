@@ -356,8 +356,31 @@ void fragment() {
 	gb = mat2(vec2(0.53, -0.85), vec2(0.85, 0.53)) * gb;
 	float scan = 1.0;
 	float crumb = mix(0.28, 0.82, smoothstep(0.32, 0.74, n(p * 1.5 + 33.0) + 0.30 * slope));
-	tilt += mix(ga, gb, lay_b) * vec2(1.0, -1.0) * crumb * scan;
-	float grit = dot(mix(texture(mud_albedo, pa).rgb, texture(mud_albedo, pb).rgb, lay_b), vec3(0.3, 0.59, 0.11)) / 0.10;
+	vec2 scan_n = mix(ga, gb, lay_b);
+	vec3 scan_c = mix(texture(mud_albedo, pa).rgb, texture(mud_albedo, pb).rgb, lay_b);
+	// Only steep faces (35 degrees and up) leave the xz projection: there the
+	// grain is mixed from the three world axes (top xz, x-facing zy, z-facing
+	// xy), never from a screen-derivative tangent. Gentle ground keeps p as is.
+	vec3 face_n = cross(dFdx(wp), dFdy(wp));
+	float face_l = length(face_n);
+	face_n = face_l > 1e-8 ? face_n / face_l : vec3(0.0, 1.0, 0.0);
+	if (face_n.y < 0.0) face_n = -face_n;
+	float steep_face = smoothstep(0.8192, 0.78, face_n.y);
+	if (steep_face > 0.001) {
+		vec3 tw = pow(abs(face_n), vec3(4.0));
+		tw /= max(tw.x + tw.y + tw.z, 1e-4);
+		vec2 qx = wp.zy * 0.62 * sc;
+		vec2 qz = wp.xy * 0.62 * sc;
+		vec3 tri_c = scan_c * tw.y + texture(mud_albedo, qx).rgb * tw.x + texture(mud_albedo, qz).rgb * tw.z;
+		vec2 nx = texture(mud_normal, qx).rg * 2.0 - 1.0;
+		vec2 nz = texture(mud_normal, qz).rg * 2.0 - 1.0;
+		// Side planes have no z/x tangent here: keep the World x/z tilt parts.
+		vec2 tri_n = scan_n * tw.y + vec2(0.0, -nx.x) * tw.x + vec2(nz.x, 0.0) * tw.z;
+		scan_c = mix(scan_c, tri_c, steep_face);
+		scan_n = mix(scan_n, tri_n, steep_face);
+	}
+	tilt += scan_n * vec2(1.0, -1.0) * crumb * scan;
+	float grit = dot(scan_c, vec3(0.3, 0.59, 0.11)) / 0.10;
 	grit = mix(1.0, grit, scan);
 
 	// How much water still lies about: most by the creek and in the pans of
