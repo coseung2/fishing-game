@@ -247,10 +247,8 @@ void vertex() {
 			// ground mesh; ripples, rills, holes and grain are drawn per
 			// pixel, or the mesh itself would kink and its normals stipple.
 			if (part < 2.5) y += lumps(wp.xz, bare);
-			// Each mesh tucks its rim under the next one out.
 			float reach = part < 0.9 ? close_reach : part < 1.5 ? reaches.x : (part < 2.5 ? reaches.y : (part < 3.5 ? reaches.z : reaches.w));
-			if (max(off.x, off.y) > reach - 0.02) y -= 0.06;
-			else {
+			if (max(off.x, off.y) <= reach - 0.02) {
 				// Standing water is flat: the mesh is filled up to it. Left to its bed,
 				// a runnel's steep sides showed as facets and the creek's own surface
 				// came up through the deep ones in pale scraps.
@@ -278,15 +276,14 @@ void fragment() {
 	vec2 off = abs(p - eye_at);
 	float away = max(off.x, off.y);
 	if (!mirrored) {
-		// The coarser mesh leaves a hole where a finer one lies; each finer mesh
-		// tucks its rim under the next one out. The hole ends where that tuck
-		// starts (2 cm), so adjacent resolutions never overlap at one height and
-		// fight into a row of slivers at the seam.
-		if (part < 0.5 && away < reaches.w - 0.02) discard;
-		if (part > 3.5 && part < 4.5 && away < reaches.z - 0.02) discard;
-		if (part > 2.5 && part < 3.5 && away < reaches.y - 0.02) discard;
-		if (part > 1.5 && part < 2.5 && away < reaches.x - 0.02) discard;
-		if (part > 0.9 && part < 1.5 && away < close_reach - 0.02) discard;
+		// The coarser mesh leaves a hole exactly where the finer one ends; both
+		// use the same height there, so no dropped rim or overlapping grid can
+		// cut a sawtooth row at the seam.
+		if (part < 0.5 && away < reaches.w) discard;
+		if (part > 3.5 && part < 4.5 && away < reaches.z) discard;
+		if (part > 2.5 && part < 3.5 && away < reaches.y) discard;
+		if (part > 1.5 && part < 2.5 && away < reaches.x) discard;
+		if (part > 0.9 && part < 1.5 && away < close_reach) discard;
 	}
 	if (part > 4.5 && max(abs(p.x), abs(p.y)) < 119.95) discard;
 	if (part > 4.5 && part < 5.5 && p.y > 20.0 && p.y < 48.0) discard; // The dike's own strip.
