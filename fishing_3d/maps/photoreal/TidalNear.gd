@@ -211,9 +211,9 @@ static func _put(tiles: Dictionary, kind: int, pos: Vector3, turn: float, s: flo
 static func _grow(ix: int, iz: int, cx: float, cz: float, tiles: Dictionary) -> void:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = int(_rnd(ix, iz, 4) * 2147483647.0)
-	var reach := rng.randf_range(.42, .68)
+	var reach := rng.randf_range(.48, .78)
 	var tide := _tide(cx, cz)
-	var want := rng.randi_range(5, 15)
+	var want := rng.randi_range(7, 15)
 	var holes: Array = []
 	for h in want:
 		for attempt in 8:
@@ -224,33 +224,35 @@ static func _grow(ix: int, iz: int, cx: float, cz: float, tiles: Dictionary) -> 
 			if not _particle_ok(hx, hz): continue
 			holes.append(Vector2(hx, hz))
 			break
-	if holes.size() < 5: return
+	if holes.size() < 6: return
 	for hi in holes.size():
 		var hp: Vector2 = holes[hi]
 		var hy := Shape.height(hp.x, hp.y)
-		var hr := .0040 if hi % 2 == 0 else .0090
+		# 2-3.5 cm mouths read as burrows standing on the mud, not specks.
+		var hr := .010 if hi % 2 == 0 else .017
 		_put(tiles, 0, Vector3(hp.x, hy + .0015, hp.y), rng.randf() * TAU, hr)
-		var pn := rng.randi_range(16, 30)
+		var pn := rng.randi_range(14, 24)
 		for p in pn:
 			var pa := rng.randf() * TAU
-			var pr := rng.randf_range(.05, .19)
+			var pr := rng.randf_range(.055, .24)
 			var px := hp.x + cos(pa) * pr
 			var pz := hp.y + sin(pa) * pr
-			if _dry_margin(px, pz) < .002: continue
-			var ps := rng.randf_range(.0020, .0040)
-			_put(tiles, 1, Vector3(px, hy + ps * .55, pz), rng.randf() * TAU, ps)
+			if not _particle_ok(px, pz) or _dry_margin(px, pz) < .002: continue
+			var ps := rng.randf_range(.0034, .0074)
+			# Each pellet sits on its own ground; never reuse another hole's height.
+			_put(tiles, 1, Vector3(px, Shape.height(px, pz) + ps * .55, pz), rng.randf() * TAU, ps)
 	var sh := 0
-	if rng.randf() < .34: sh += 1
-	if tide > .40 and rng.randf() < .74: sh += rng.randi_range(1, 2)
-	sh = mini(sh, 5)
+	if rng.randf() < .45: sh += 1
+	if tide > .40 and rng.randf() < .74: sh += rng.randi_range(1, 3)
+	sh = mini(sh, 6)
 	for s in sh:
 		for attempt in 12:
 			var sa := rng.randf() * TAU
-			var sr := rng.randf_range(.10, .58)
+			var sr := rng.randf_range(.12, .62)
 			var sx := cx + cos(sa) * sr
 			var sz := cz + sin(sa) * sr
 			if not _particle_ok(sx, sz): continue
-			_put(tiles, 2, Vector3(sx, Shape.height(sx, sz) - .007, sz), rng.randf() * TAU, rng.randf_range(.011, .018))
+			_put(tiles, 2, Vector3(sx, Shape.height(sx, sz) - .008, sz), rng.randf() * TAU, rng.randf_range(.017, .030))
 			break
 
 

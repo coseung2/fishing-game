@@ -7,15 +7,18 @@ uniform float wet = 0.05;
 uniform vec3 tint = vec3(0.30, 0.25, 0.21);
 varying vec3 own;
 varying float rnd;
+varying vec3 vcol;
 
 void vertex() {
 	own = tint;
+	vcol = COLOR.rgb;
 	rnd = INSTANCE_CUSTOM.x;
 }
 
 void fragment() {
 	float g = fract(sin(rnd * 91.7 + 3.1) * 43758.5);
-	vec3 c = own * (0.84 + 0.32 * g);
+	// Mesh colours carry rim/dark burrow mouths, pellets and shell bands.
+	vec3 c = vcol * 0.50 * (0.86 + 0.28 * g);
 	float grain = fract(sin(dot(floor(FRAGCOORD.xy * 0.7), vec2(12.9898, 78.233))) * 43758.5);
 	ALBEDO = c * (0.92 + 0.16 * grain);
 	ROUGHNESS = mix(0.98, 0.86, wet);
