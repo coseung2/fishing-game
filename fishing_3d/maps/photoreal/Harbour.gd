@@ -269,24 +269,68 @@ static func cast(tool:SurfaceTool,at:Vector3,across:float,height:float,from:floa
 	if report.has('blocks'):report['rng_state']=rng.state
 
 
-## Kerb blocks in yellow and black along a quay's edge, some scraped, one or two
-## knocked askew. `way` runs along the edge.
-static func kerbs(world: Node3D, from: Vector3, way: Vector3, run: float, seed_value: int, yellow: Material, black: Material) -> void:
+## Kerb blocks along a quay's edge, yellow and black by turns: cast in one
+## mould, the ends rolled over, the paint worn to concrete where ropes cross and
+## boots land, one or two knocked askew. `way` runs along the edge.
+static func kerbs(world: Node3D, from: Vector3, way: Vector3, run: float, seed_value: int, _yellow: Material, _black: Material) -> void:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = seed_value
 	var tools := [Mesher.surface(), Mesher.surface()]
 	var turn := Basis(Vector3.UP, atan2(way.x, way.z))
-	var at := .5
+	var at := .7
 	var n := 0
 	while at < run:
-		# A block is 1.2 m: three bands of paint.
-		for band in 3:
-			var askew := turn * Basis(Vector3.UP, rng.randfn(0.0, .02))
-			Timber.piece(tools[(n + band) % 2], Transform3D(askew, from + way * (at + band * .4) + Vector3.UP * .10), Vector3(.20, .20, .399), .022)
+		var askew := turn * Basis(Vector3.UP, rng.randfn(0.0, .022))
+		_kerb(tools[n % 2], Transform3D(askew, from + way * at + Vector3(0, -.004, 0)), 1.22, .29, .205)
 		n += 1
-		at += 1.2 + rng.randf_range(.24, .34)
-	Timber.put(world, tools[0], yellow, Transform3D.IDENTITY, 120.0)
-	Timber.put(world, tools[1], black, Transform3D.IDENTITY, 120.0)
+		at += 1.22 + rng.randf_range(.30, .46)
+	for k in 2:
+		var m := ShaderMaterial.new()
+		m.shader = load('res://maps/photoreal/harbour/HarbourSkiff.gdshader')
+		m.set_shader_parameter('paint', Color('b0780f') if k == 0 else Color('1d1e1f'))
+		m.set_shader_parameter('under', Color('86827a'))
+		m.set_shader_parameter('gloss', .62)
+		m.set_shader_parameter('told', 1.0)
+		m.set_shader_parameter('chip', 1.0)
+		m.set_shader_parameter('dirt', 1.1)
+		var stains: Dictionary = preload('res://maps/Fidelity.gd').scan('concrete_wall_006')
+		if not stains.is_empty(): m.set_shader_parameter('stains', stains.albedo)
+		Timber.put(world, tools[k], m, Transform3D.IDENTITY, 140.0)
+
+
+## One kerb block, its length along z, standing on y = 0. The vertex colour
+## tells the paint how open the place is (r) and how worn its edge (g).
+static func _kerb(tool: SurfaceTool, pose: Transform3D, long: float, wide: float, high: float) -> void:
+	const ROLL := .17
+	var side := [[-.5, 0.0, .15, .1], [-.5, .10, .6, .0], [-.47, .80, 1.0, .1], [-.44, .93, 1.0, .75], [-.38, 1.0, 1.0, .55], [-.30, 1.0, 1.0, .05], [0.0, 1.0, 1.0, .10], [.30, 1.0, 1.0, .05], [.38, 1.0, 1.0, .55], [.44, .93, 1.0, .75], [.47, .80, 1.0, .1], [.5, .10, .6, .0], [.5, 0.0, .15, .1]]
+	var steps := PackedFloat32Array()
+	for k in 7: steps.append(ROLL * (1.0 - cos(k / 6.0 * PI * .5)))
+	for k in 5: steps.append(lerpf(ROLL, long - ROLL, (k + 1) / 6.0))
+	for k in 7: steps.append(long - ROLL * (1.0 - cos((6 - k) / 6.0 * PI * .5)))
+	var rows := []
+	for d in steps:
+		var into := minf(d, long - d)
+		var up := high * (.16 + .84 * sqrt(maxf(0.0, 1.0 - pow(1.0 - minf(1.0, into / ROLL), 2.0))))
+		var row := []
+		for q: Array in side: row.append([Vector3(q[0] * wide, q[1] * up, d - long * .5), q[2], maxf(q[3], .55 * (1.0 - smoothstep(.0, .11, into)))])
+		rows.append(row)
+	var one := Mesher.surface()
+	var tri := func(a: Array, b: Array, c: Array) -> void:
+		for v: Array in [a, b, c]:
+			one.set_color(Color(v[1], v[2], 0))
+			one.set_uv(Vector2(v[0].x + v[0].y, v[0].z))
+			one.add_vertex(v[0])
+	for j in rows.size() - 1:
+		for i in side.size() - 1:
+			var a: Array = rows[j][i]; var b: Array = rows[j][i + 1]; var c: Array = rows[j + 1][i + 1]; var e: Array = rows[j + 1][i]
+			tri.call(a, b, c); tri.call(a, c, e)
+	for end in [0, rows.size() - 1]:
+		for i in range(1, side.size() - 1):
+			if end == 0: tri.call(rows[end][0], rows[end][i + 1], rows[end][i])
+			else: tri.call(rows[end][0], rows[end][i], rows[end][i + 1])
+	one.index()
+	one.generate_normals()
+	tool.append_from(one.commit(), 0, pose)
 
 
 ## Worn tyres hung over the edge on rope, as fenders.
@@ -725,7 +769,7 @@ static func boat(world, trim: String, seed_value: int) -> Node3D:
 	heap.name='FishingNetHeap'
 	root.add_child(heap)
 	DockGear.add_twine(heap,net_size,net_noise,colour,16,12)
-	world.flag(Vector3(0, 5.1, house_z + .8), 0.0, Vector2(.75, .5), [Color('1f5bb5'), Color('d9d6cc'), Color('b23a2e'), Color('2f8a6e')][seed_value % 4], Color('f4f2ec'), [0.0, 0.0, 1.0][seed_value % 3]).reparent(root, false)
+	world.flag(Vector3(0, 5.1, house_z + .8), 0.0, Vector2(.75, .5), [Color('27508f'), Color('b98f1f'), Color('b98f1f'), Color('2c7560')][seed_value % 4], [Color('27508f'), Color('b98f1f'), Color('b98f1f'), Color('2c7560')][seed_value % 4], 0.0).reparent(root, false)
 	# A black work buoy or two hung over the side, and rust from the scuppers is in the paint.
 	for s: float in [-1.0, 1.0]:
 		for z: float in [-.12, .22]:

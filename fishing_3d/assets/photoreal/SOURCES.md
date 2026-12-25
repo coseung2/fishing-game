@@ -311,3 +311,12 @@ Poly Haven CC0 모델을 원거리까지 입체로 쓰도록 가공한 것이다
 | photoreal/forest_ground_04_disp_1k.png | 1548354 | d96e043c2b97120897b53414be520fd6a1ac6dcbb29b06f90ac4acff9c1e85df |
 | photoreal/forest_ground_04_nor_gl_2k.jpg | 5288849 | b37ac799ed410976541e0011c246fca254e74eaa3f096ae7a7d74178db5a6d9b |
 | photoreal/forest_leaves_03_disp_1k.png | 1729426 | 8ac25913e5a0aaf904083d67a4df763d4c60efd0595ee7331d9e6e92db1ea5dd |
+
+## 연안 어선 (`boats/`)
+
+직접 제작(2026-12-25). Blender 5.2.1에서 `tools/blender/harbour_skiff.py`로 모델과 마모 맵(R 가려짐, G 닳은 모서리)을 만든다. 외부 모델·텍스처는 쓰지 않았다. 형태는 `docs/references/estuary_breakwater.md`의 E 사진을 참고했고 상표는 넣지 않았다. 작업 순서는 Blender Agent Skills(EL4CTEO, MIT, 04fbfe6f)의 hardsurface 문서를 참고했다(코드는 쓰지 않음).
+
+```
+blender --background --factory-startup --python tools/blender/harbour_skiff.py -- assets/photoreal/boats/harbour_skiff.glb wear.png
+# wear.png은 WebP(품질 92)로 바꿔 harbour_skiff_wear.webp로 둔다.
+```

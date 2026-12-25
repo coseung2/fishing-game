@@ -5,6 +5,7 @@ extends 'res://maps/MapBase.gd'
 ## moored fishing boats, and a sand beach with coastal pines runs off to the
 ## west. Swell, gulls, a boat working in and out, and surf on the beach.
 
+const Skiff=preload('res://maps/photoreal/harbour/HarbourSkiff.gd')
 const DECK:=2.0
 const ROOT_Z:=34.0
 const HEAD_Z:=-56.0
@@ -497,7 +498,8 @@ func quay():
 	# Moored boats along the quay, each riding the swell on its own.
 	var trims=['2f5f9e','b23a2e','2f8a6e','2f5f9e','c78a1b']
 	for i in 5:
-		var b=Harbour.boat(self,trims[i],70+i) if scanned else boat('fishing',trims[i])
+		# Most of a small harbour's fleet is open outboard boats; one is decked.
+		var b=(Skiff.build(self,i) if i!=4 and Skiff.ready() else Harbour.boat(self,trims[i],70+i)) if scanned else boat('fishing',trims[i])
 		b.position=Vector3(8+i*6.6,0,ROOT_Z-3.4)
 		# Real lengths: three along the wall, two rafted outside them.
 		if scanned: b.position=Vector3([9.2,20.6,31.8,10.4,22.0][i],0,ROOT_Z-(2.05 if i<3 else 5.35))

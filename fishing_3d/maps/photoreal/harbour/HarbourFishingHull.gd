@@ -195,27 +195,26 @@ static func _cabin_fittings(root:Node3D,house_z:float,width:float,roof_y:float,s
 		_small(leaf,side*Transform3D(Basis(),Vector3(0,.515,.012)),Vector3(2.03,.11,.035),.010)
 		_small(gap,side*Transform3D(Basis(),Vector3(s*.50,.97,.002)),Vector3(.62,.70,.012),.004)
 		_small(leaf,side*Transform3D(Basis(),Vector3(s*.50,.97,.014)),Vector3(.585,.665,.026),.010)
-		for hinge:float in [-.20,.20]:_small(metal,side*Transform3D(Basis(),Vector3(s*.50-.30,.97+hinge,.026)),Vector3(.07,.05,.018),.004)
 		_small(metal,side*Transform3D(Basis(),Vector3(s*.50+.23,.97,.036)),Vector3(.030,.11,.024),.006)
 		_small(gap,side*Transform3D(Basis(),Vector3(s*.02,.77,.004)),Vector3(.32,.24,.016),.004)
-		for k in 5:_small(leaf,side*Transform3D(Basis(Vector3.RIGHT,.62),Vector3(s*.02,.685+k*.043,.018)),Vector3(.31,.036,.007),.002)
+		for k in 2:_small(leaf,side*Transform3D(Basis(Vector3.RIGHT,.62),Vector3(s*.02,.72+k*.10,.018)),Vector3(.31,.075,.007),.002)
 		F.rod(metal,side,Vector3(-.90,1.395,.060),Vector3(.90,1.395,.060),.013,10)
 		for x:float in [-.88,-.30,.30,.88]:F.rod(metal,side,Vector3(x,1.395,0),Vector3(x,1.395,.060),.010,8)
 		# The lifebuoy on its two hooks, with its grab line.
 		var hub:=Vector3(-s*.52,1.02,.062)
 		var hoop:=PackedVector3Array();var cord:=PackedVector3Array()
-		for k in 25:
-			var a:=TAU*k/24.
+		for k in 19:
+			var a:=TAU*k/18.
 			hoop.append(side*(hub+Vector3(cos(a),sin(a),0)*.235))
 			cord.append(side*(hub+Vector3(cos(a),sin(a),0)*(.300+.016*cos(a*8.))+Vector3(0,0,.012)))
-		T.pole(ring,hoop,.052,.052,3,10,.0)
+		T.pole(ring,hoop,.052,.052,3,8,.0)
 		T.pole(line,cord,.006,.006,4,4,.0)
 		for q in 4:
 			var arc:=PackedVector3Array()
-			for k in 5:
-				var a:=PI*.25+q*PI*.5+(k-2)*.075
+			for k in 3:
+				var a:=PI*.25+q*PI*.5+(k-1)*.15
 				arc.append(side*(hub+Vector3(cos(a),sin(a),0)*.235))
-			T.pole(band,arc,.0545,.0545,5,10,.0)
+			T.pole(band,arc,.0545,.0545,5,8,.0)
 	# The door in the after wall, its lower half under the window.
 	var aft:=Transform3D(Basis(),Vector3((-.18 if st!=1 else .18)*width,0,house_z+1.0))
 	_small(gap,aft*Transform3D(Basis(),Vector3(0,1.02,.004)),Vector3(.64,1.08,.014),.004)
@@ -228,10 +227,10 @@ static func _cabin_fittings(root:Node3D,house_z:float,width:float,roof_y:float,s
 	F.rod(hot,Transform3D.IDENTITY,foot,foot+Vector3(0,.62,0),.048,14)
 	F.rod(hot,Transform3D.IDENTITY,foot+Vector3(0,.60,0),foot+Vector3(-.03,.72,.14),.050,14)
 	var coil:=PackedVector3Array()
-	for k in 65:
-		var a:=TAU*k/16.
-		coil.append(Vector3(width*.12+cos(a)*(.20-.018*sin(a*.5)),roof_y+.020+.024*(k/16.),house_z-.35+sin(a)*(.17+.012*cos(a*.7))))
-	T.pole(line,coil,.013,.013,6,5,.0)
+	for k in 49:
+		var a:=TAU*k/12.
+		coil.append(Vector3(width*.12+cos(a)*(.20-.018*sin(a*.5)),roof_y+.020+.024*(k/12.),house_z-.35+sin(a)*(.17+.012*cos(a*.7))))
+	T.pole(line,coil,.013,.013,6,4,.0)
 	var rust:=T.finish("rusty_metal_02",3.0,Color("6e5a48"),.85)
 	for part:Array in [[leaf,cabin,"Panels"],[gap,F.gasket_material(),"Gaps"],[metal,skin("9aa0a2",{"metal":.8,"gloss":.42,"rust":.5,"runs":.2}),"Rails"],[ring,skin("b8481c",{"gloss":.62,"rust":0.0,"runs":.3,"dirt":1.0}),"Lifebuoy"],[band,skin("b9bab2",{"gloss":.62,"rust":0.0,"dirt":1.0}),"LifebuoyBands"],[line,skin("a8a088",{"rope":1.0,"runs":0.0,"rust":0.0}),"Lines"],[hot,rust,"Exhaust"]]:
 		T.put(root,part[0],part[1],Transform3D.IDENTITY,140.0).name="Wheelhouse"+part[2]
