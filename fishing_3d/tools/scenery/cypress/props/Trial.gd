@@ -172,7 +172,8 @@ func check_waterfront(tier:bool) -> void:
 	var chair:AABB=kit._bounds_in(w,w.get_node('Caddo_plastic_monobloc_chair_01'))
 	ck(absf(chair.position.y-(w.height(11,43)+1.07))<.002,'chair on the shop porch')
 	var ring:AABB=kit._bounds_in(w,w.get_node('Caddo_lifebuoy'))
-	ck(ring.end.y>d+2.07 and ring.end.y<d+2.16 and ring.size.x<.15 and ring.size.y>.72,'lifebuoy hook driven into the rail (top %.3f over the deck)'%(ring.end.y-d))
+	# The hook's arm lies 2.070 to 2.094 over the deck, from the rail's face (x 4.25) out to its upturned tip.
+	ck(absf(ring.end.y-d-2.107)<.012 and ring.end.x<4.25 and ring.size.x<.15 and ring.size.y>.72,'lifebuoy hangs by its becket from the rail hook (top %.3f, x to %.3f)'%[ring.end.y-d,ring.end.x])
 	var f:Array=w._floating
 	ck(f.size()==1 and f[0].pos.is_equal_approx(Vector3(6.2,.21,1.2)) and absf(f[0].rot.y-.08)<.00001 and absf(f[0].k-.7)<.00001,'original floating contract')
 	var line=w.get_node('Caddo_Mooring')
