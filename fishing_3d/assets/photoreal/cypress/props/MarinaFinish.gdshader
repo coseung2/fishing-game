@@ -82,14 +82,17 @@ void fragment() {
         base=mix(base,base*vec3(.62,.40,.28),bleed*.55);
         base *= mix(1.0,.50,nail);
     }
-    // Corrugated roof iron: rust starts at the nail lines and laps and runs
-    // down the slope with the water, patchy, some sheets worse than others.
+    // Corrugated roof iron: rust in uneven blooms of every size, joined here and
+    // lone there, darker at the heart and orange at the rim. No sheet or row
+    // sets where it falls, so it never repeats.
     if (metal>.55 && metal<.70 && wicks<.01 && ember<.01 && world_at.y>3.0) {
-        float sheet=floor(world_at.z/.82);
-        float run=mfbm(vec2(world_at.x*.75+sheet*3.7,world_at.z*7.3));
-        float lap=1.-smoothstep(.0,.16,abs(fract(world_at.z/.82)-.5)*2.-.0+.0);
-        float rust=smoothstep(.50,.74,run+.16*mhash(vec2(sheet,4.))+.10*(1.-lap)-.06);
-        base=mix(base,mix(vec3(.150,.066,.030),vec3(.255,.125,.056),mnoise(world_at.xz*21.))*(.70+.6*lum),rust*.80);
+        vec2 q=world_at.xz*.62;
+        q+=1.3*vec2(mnoise(q*1.7+4.1),mnoise(q*1.7+19.3));
+        float bloom=mfbm(q)*.74+mfbm(world_at.xz*3.9+7.)*.26;
+        float rust=smoothstep(.485,.60,bloom);
+        float heart=smoothstep(.57,.72,bloom);
+        vec3 iron=mix(vec3(.205,.108,.058),vec3(.105,.056,.036),heart)*(.72+.55*lum);
+        base=mix(base,iron,rust*.72);
     }
     // The real lake datum is y=0. A broken dark water mark climbs 20-40 cm
     // up every wet pile and post, not to dry shirts, sign or roof materials.

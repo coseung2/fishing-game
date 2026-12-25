@@ -251,7 +251,9 @@ void fragment(){
 		float night=1.-smoothstep(.25,.75,dot(day_light,vec3(.333)));
 		float k=night*night_soil;
 		// Wet soil by the water is lifted most; dry slopes would turn to ash.
-		ALBEDO*=mix(1.,mix(1.55,.88,smoothstep(.45,1.5,wp.y)),k);
+		float dry=smoothstep(.45,1.5,wp.y);
+		ALBEDO=mix(ALBEDO,vec3(.050,.043,.034),.55*dry*k);
+		ALBEDO*=mix(1.,mix(1.55,.95,dry),k);
 		SPECULAR*=mix(1.,.35,k);
 		ROUGHNESS=mix(ROUGHNESS,max(ROUGHNESS,.75),k);
 	}
