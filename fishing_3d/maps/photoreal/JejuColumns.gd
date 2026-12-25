@@ -9,16 +9,18 @@ extends RefCounted
 ## Every kept cell is a prism with a dished top, chipped corners, a bevel
 ## under the rim and drums that shift sideways at horizontal joints.
 
-# Six big fractures 5-24 cm wide, spaced 3-8 m apart across the whole floor.
-const FRACTURE_GAPS := [.24, .07, .15, .05, .19, .11]
+# Three long fractures crossing one another on the platform. Each leaves a
+# narrow open joint and a height step of 8-25 cm across it.
+const FRACTURE_GAPS := [.05, .06, .04]
+const FRACTURE_STEP := [.12, .20, .09]
 const FRACTURES := [
-	[Vector2(-10.2, 8.8), Vector2(-7.0, -6.8)],
-	[Vector2(-4.6, 9.2), Vector2(-1.0, -7.0)],
-	[Vector2(2.4, 9.0), Vector2(5.2, -6.8)],
-	[Vector2(9.0, 8.0), Vector2(7.0, -6.0)],
-	[Vector2(14.8, 7.0), Vector2(17.8, -4.0)],
-	[Vector2(-17.0, 5.0), Vector2(-14.0, -4.5)],
+	[Vector2(-32.0, -2.5), Vector2(34.0, 4.6)],
+	[Vector2(-9.0, 10.0), Vector2(4.0, -10.0)],
+	[Vector2(-18.0, 8.0), Vector2(22.0, -8.0)],
 ]
+# One low head that sat as a thin slab by the coast: lowered just under the
+# fill (never deleted).
+const LOWER_HEADS := [Vector2(11.6, 11.4), Vector2(11.0, 11.5), Vector2(10.8, 11.6)]
 const HOLES := [
 	# Missing columns on the seaward apron become tidal pools in the swell.
 	Vector2(7.0, -4.4), Vector2(-7.2, -10.6),
@@ -26,7 +28,7 @@ const HOLES := [
 ]
 
 
-static func shape(area: Rect2, _cell: float, top: Callable, foot: Callable, seed_value: int, tight: Callable = Callable(), audit: Array = []) -> Array:
+static func shape(area: Rect2, _cell: float, top: Callable, foot: Callable, seed_value: int, tight: Callable = Callable(), audit: Array = [], lod: bool = false) -> Array:
 	var points := PackedVector3Array()
 	var normals := PackedVector3Array()
 	var colours := PackedColorArray()
@@ -118,6 +120,9 @@ static func shape(area: Rect2, _cell: float, top: Callable, foot: Callable, seed
 		var base1: float = top.call(at1.x, at1.y)
 		var step1 := _step_at(at1, seed_value) if not tights[idx] else .04
 		highs[idx] = base1 + step1
+		for lh: Vector2 in LOWER_HEADS:
+			if at1.distance_to(lh) < .62:
+				highs[idx] = base1 - .16
 	for _pass in 2:
 		for idx in sites.size():
 			if not alive[idx]: continue
@@ -172,16 +177,21 @@ static func shape(area: Rect2, _cell: float, top: Callable, foot: Callable, seed
 		# with the sides kept uneven (one long, one short) instead of a honeycomb.
 		var rr := _chance(idx, 0, 60, seed_value)
 		var want := 4
-		if rr >= .46 and rr < .84: want = 6
-		elif rr >= .84: want = 7
-		elif rr >= .12: want = 5
+		if lod:
+			want = 4
+		else:
+			if rr >= .46 and rr < .84: want = 6
+			elif rr >= .84: want = 7
+			elif rr >= .12: want = 5
 		poly = _conform(poly, want, idx * 131 + seed_value, seed_value)
 		var own := .05 + .45 * _chance(idx, 0, 3, seed_value)
 		var glued := false
 		var high: float = float(highs[idx])
-		var ta := _chance(idx, 0, 51, seed_value) * TAU
-		var tm := lerpf(.017, .087, _chance(idx, 0, 52, seed_value))
-		var tilt := Vector2(cos(ta), sin(ta)) * tm
+		var clump := _clump_cell(at)
+		var ta := _chance(clump.x, clump.y, 54, seed_value) * TAU
+		var tm := lerpf(.035, .105, _chance(clump.x, clump.y, 55, seed_value))
+		var jit := Vector2(_chance(idx, 0, 56, seed_value) - .5, _chance(idx, 0, 57, seed_value) - .5) * .010
+		var tilt := Vector2(cos(ta), sin(ta)) * tm + jit
 		var down: float = minf(foot.call(at.x, at.y), high - .3)
 		audit.append([at, down, high])
 		var worn := .34 + .66 * _chance(idx, 0, 10, seed_value)
@@ -193,10 +203,12 @@ static func shape(area: Rect2, _cell: float, top: Callable, foot: Callable, seed
 			var a: PackedVector2Array = split[0]
 			var b: PackedVector2Array = split[1]
 			var own2 := fposmod(own + .37, 1.0)
-			_centred(points, normals, colours, indices, at, a, high, down, tilt, own, serial, seed_value, worn, glued, false, (not tights[idx]) and at.x > -4.0 and at.x < 30.0)
-			_centred(points, normals, colours, indices, at, b, high, down, tilt, own2, serial + 7919, seed_value, worn, glued, false, (not tights[idx]) and at.x > -4.0 and at.x < 30.0)
+			var ha := high + _frac_offset(at + _poly_centre(a))
+			var hb := high + _frac_offset(at + _poly_centre(b))
+			_centred(points, normals, colours, indices, at, a, ha, down, tilt, own, serial, seed_value, worn, glued, false, (not tights[idx]) and at.x > -4.0 and at.x < 30.0, lod)
+			_centred(points, normals, colours, indices, at, b, hb, down, tilt, own2, serial + 7919, seed_value, worn, glued, false, (not tights[idx]) and at.x > -4.0 and at.x < 30.0, lod)
 		else:
-			_centred(points, normals, colours, indices, at, poly, high, down, tilt, own, serial, seed_value, worn, glued, false, (not tights[idx]) and at.x > -4.0 and at.x < 30.0)
+			_centred(points, normals, colours, indices, at, poly, high + _frac_offset(at), down, tilt, own, serial, seed_value, worn, glued, false, (not tights[idx]) and at.x > -4.0 and at.x < 30.0, lod)
 	var arrays := []
 	arrays.resize(Mesh.ARRAY_MAX)
 	arrays[Mesh.ARRAY_VERTEX] = points
@@ -206,18 +218,28 @@ static func shape(area: Rect2, _cell: float, top: Callable, foot: Callable, seed
 	return arrays
 
 
-## Local column diameter (metres) in broad clusters, not uniform noise.
+## Warped 5 m group cell: head sizes and tilts are shared across a clump
+## 3-7 m across.
+static func _clump_cell(p: Vector2) -> Vector2i:
+	var wx := p.x + 1.1 * sin(p.y * .55 + 1.7)
+	var wy := p.y + 1.1 * sin(p.x * .48 - .6)
+	return Vector2i(floori(wx / 5.2), floori(wy / 5.2))
+
+
+## Local column diameter (metres) in broad clusters, scaled 0.6-1.5x per clump.
 static func _size_at(p: Vector2, seed_value: int) -> float:
 	var s := float(seed_value % 17) * .37
 	var f := .62 * sin(p.x * .265 + s * .7) + .38 * sin(p.y * .33 - s * .41) + .24 * sin(p.x * .71 - p.y * .53 + s * .13)
-	# 25 cm to 1.1 m: the smallest heads gather in patches of their own.
-	if f < -.50: return .25
-	if f < -.35: return .35
-	if f < -.18: return .45
-	if f < .05: return .60
-	if f < .55: return .72
-	if f < .88: return .82
-	return .90
+	var base := .60
+	if f < -.50: base = .25
+	elif f < -.35: base = .35
+	elif f < -.18: base = .45
+	elif f < .05: base = .60
+	elif f < .55: base = .72
+	elif f < .88: base = .82
+	else: base = .90
+	var c := _clump_cell(p)
+	return base * lerpf(.60, 1.50, _chance(c.x, c.y, 53, seed_value))
 
 
 static func _glue_at(p: Vector2, seed_value: int) -> bool:
@@ -301,6 +323,29 @@ static func _conform(poly_in: PackedVector2Array, want: int, serial: int, seed_v
 		p.insert(bi + 1, m - out * kink)
 	return p
 
+static func _poly_centre(p: PackedVector2Array) -> Vector2:
+	var c := Vector2.ZERO
+	for q in p: c += q
+	return c / maxf(float(p.size()), 1.0)
+
+
+static func _frac_offset(p: Vector2) -> float:
+	var best := INF
+	var off := 0.0
+	for i in FRACTURES.size():
+		var seg: Array = FRACTURES[i]
+		var a: Vector2 = seg[0]
+		var b: Vector2 = seg[1]
+		var d := b - a
+		var l := maxf(d.length(), .01)
+		var n := Vector2(-d.y, d.x) / l
+		var c := n.dot(p - a)
+		if absf(c) < best:
+			best = absf(c)
+			off = signf(c) * float(FRACTURE_STEP[i]) * .5
+	return off
+
+
 static func _near_hole(p: Vector2) -> bool:
 	for h: Vector2 in HOLES:
 		if p.distance_to(h) < .30: return true
@@ -337,12 +382,12 @@ static func _split(poly: PackedVector2Array, at: Vector2) -> Array:
 	return []
 
 
-static func _centred(points: PackedVector3Array, normals: PackedVector3Array, colours: PackedColorArray, indices: PackedInt32Array, at: Vector2, poly: PackedVector2Array, high: float, down: float, tilt: Vector2, own: float, serial: int, seed_value: int, worn: float, glued: bool, cap_bottom:=false, can_pool:=false) -> void:
+static func _centred(points: PackedVector3Array, normals: PackedVector3Array, colours: PackedColorArray, indices: PackedInt32Array, at: Vector2, poly: PackedVector2Array, high: float, down: float, tilt: Vector2, own: float, serial: int, seed_value: int, worn: float, glued: bool, cap_bottom:=false, can_pool:=false, lod:=false) -> void:
 	var middle := Vector2.ZERO
 	for p in poly: middle += p / poly.size()
 	var moved := PackedVector2Array()
 	for p in poly: moved.append(p - middle)
-	_prism(points, normals, colours, indices, at + middle, moved, high, down, tilt, own, serial, seed_value, worn, glued, cap_bottom, can_pool)
+	_prism(points, normals, colours, indices, at + middle, moved, high, down, tilt, own, serial, seed_value, worn, glued, cap_bottom, can_pool, lod)
 
 
 ## A free-standing broken column fragment: a capped prism from y=0 to length,
@@ -369,7 +414,7 @@ static func block_mesh(seed_value: int, length: float, radius: float, sides: int
 	return arrays
 
 
-static func _prism(points: PackedVector3Array, normals: PackedVector3Array, colours: PackedColorArray, indices: PackedInt32Array, at: Vector2, poly: PackedVector2Array, high: float, down: float, tilt: Vector2, own: float, serial: int, seed_value: int, worn: float, glued: bool, cap_bottom:=false, can_pool:=false) -> void:
+static func _prism(points: PackedVector3Array, normals: PackedVector3Array, colours: PackedColorArray, indices: PackedInt32Array, at: Vector2, poly: PackedVector2Array, high: float, down: float, tilt: Vector2, own: float, serial: int, seed_value: int, worn: float, glued: bool, cap_bottom:=false, can_pool:=false, lod:=false) -> void:
 	var n0 := poly.size()
 	var tone := _chance(serial, 0, 46, seed_value)
 	var shade := Color(own, 1, 0, tone)
@@ -383,7 +428,7 @@ static func _prism(points: PackedVector3Array, normals: PackedVector3Array, colo
 	# Every head carries a shallow dish (centre 1-4 cm low); a broken cap is
 	# also slanted so no top reads as a dead-flat saw cut.
 	var dish := lerpf(.010, .040, _chance(serial, 0, 40, seed_value)) * (.35 if glued else 1.0)
-	var bigbreak := (not glued) and _chance(serial, 0, 38, seed_value) < .28
+	var bigbreak := (not glued) and not lod and _chance(serial, 0, 38, seed_value) < .28
 	var bk1 := int(_chance(serial, 0, 39, seed_value) * n0) % n0
 	var bk2on := _chance(serial, 0, 42, seed_value) < .58
 	var bk3on := _chance(serial, 0, 44, seed_value) < .32
@@ -402,6 +447,7 @@ static func _prism(points: PackedVector3Array, normals: PackedVector3Array, colo
 	# this same outline, so new faces carry consistent normals and shade.
 	var outline := PackedVector2Array(poly)
 	for k in n0:
+		if lod: break
 		var dirv := poly[k] - middle
 		var rlen := dirv.length()
 		if rlen < .07: continue
@@ -444,7 +490,7 @@ static func _prism(points: PackedVector3Array, normals: PackedVector3Array, colo
 		var plen := maxf(p.length(), .05)
 		# Worn arris: the upper rim sits 2-4 cm inside the face, then steps
 		# out to the shoulder just below so the top edge is rounded, not sharp.
-		var arris := lerpf(.020, .040, _chance(serial * 9 + k, 0, 50, seed_value))
+		var arris := 0.0 if lod else lerpf(.020, .040, _chance(serial * 9 + k, 0, 50, seed_value))
 		var q := p * shrink * clampf(1.0 - arris / plen, .82, .985)
 		var ry := high + q.dot(tilt + slant) - drop
 		rim_q.append(q)
@@ -477,7 +523,7 @@ static func _prism(points: PackedVector3Array, normals: PackedVector3Array, colo
 	var y := high - .11
 	while y > down:
 		var idx := levels.size()
-		var drum := .36 + .86 * fposmod(own * 7.3 + serial * .031 + idx * .618, 1.0)
+		var drum := (.36 + .86 * fposmod(own * 7.3 + serial * .031 + idx * .618, 1.0)) * (2.7 if lod else 1.0)
 		y -= drum
 		levels.append(maxf(y, down))
 		slips.append(1.0 + .030 * sin(own * 17.3 + serial * .031 + idx * 1.9))

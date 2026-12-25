@@ -29,6 +29,8 @@ uniform float barnacles = 1.0;
 // Far sea rocks calm their night response so they match the dark foreground.
 uniform float night_calm = 0.0;
 uniform float column_tone = 0.0;
+// World direction toward the moon for the faint night rim on sea stacks.
+uniform vec3 moon_dir = vec3(0.0, 1.0, 0.0);
 // Columnar lava (Columns.gd): how far each prism has its own shade (COLOR.r),
 // and how rusty the rock weathers above the spray.
 uniform float drums = 0.0;
@@ -46,7 +48,7 @@ float h(vec3 p){p=fract(p*.3183099+.1);p*=17.;return fract(p.x*p.y*p.z*(p.x+p.y+
 float vn(vec3 p){vec3 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);
 	return mix(mix(mix(h(i),h(i+vec3(1,0,0)),f.x),mix(h(i+vec3(0,1,0)),h(i+vec3(1,1,0)),f.x),f.y),
 		mix(mix(h(i+vec3(0,0,1)),h(i+vec3(1,0,1)),f.x),mix(h(i+vec3(0,1,1)),h(i+vec3(1,1,1)),f.x),f.y),f.z);}
-float fbm(vec3 p){float s=0.,a=.5;for(int k=0;k<4;k++){s+=a*vn(p);p*=2.03;a*=.5;}return s;}
+float fbm(vec3 p){float s=0.,a=.5;for(int k=0;k<3;k++){s+=a*vn(p);p*=2.03;a*=.5;}return s;}
 // Distance to the nearest random cell point: small round pits (gas holes).
 float pits(vec3 p){vec3 i=floor(p),f=fract(p);float d=1.;
 	for(int x=-1;x<=1;x++)for(int y=-1;y<=1;y++)for(int z=-1;z<=1;z++){
@@ -94,14 +96,11 @@ void fragment(){
 	if(drums>0.){
 		float p46=pits(wp*46.);
 		p19=pits(wp*19.+2.);
-		float p9=pits(wp*8.6+5.);
 		float hs=1.-smoothstep(.145,.235,p46);
 		float hm=1.-smoothstep(.123,.203,p19*1.15);
-		float hl=1.-smoothstep(.14,.215,p9);
 		float ws=cluster*(.55+.45*dense);
 		float wm=cluster*(.40+.60*dense);
-		float wl=cluster*dense;
-		hole=clamp((hs*.45*ws+hm*.80*wm+hl*1.0*wl)*ves,0.,1.);
+		hole=clamp((hs*.45*ws+hm*1.05*wm)*ves,0.,1.);
 	}else{
 		float pit=min(pits(wp*13.),pits(wp*5.3+2.)*1.6);
 		float patchy=smoothstep(.35,.65,fbm(wp*.9+4.));
@@ -221,12 +220,12 @@ void fragment(){
 	float hb=wp.y+ragg*.45;
 	float tide_on=step(0.,wet_line);
 	float bound=fbm(wp*3.2+13.)+.42*(fbm(wp*23.+3.)-.5)+.20*(vn(wp*70.)-.5);
-	float wet_top=.52+.22*(bound-.5);
+	float wet_top=1.00+.34*(bound-.5);
 	float wet=(1.-smoothstep(wet_top-.12,wet_top+.06,hb))*tide_on;
 	float b1=fbm(wp*3.8+17.)+.42*(fbm(wp*23.+7.)-.5)+.20*(vn(wp*70.)-.5);
 	float b2=fbm(wp*2.6+23.)+.42*(fbm(wp*23.+9.)-.5)+.20*(vn(wp*70.)-.5);
-	float band_bot=.12+.16*(b1-.5);
-	float band_top=1.35+.28*(b2-.5);
+	float band_bot=.55+.20*(b1-.5);
+	float band_top=1.62+.32*(b2-.5);
 	float belt=smoothstep(band_bot,band_bot+.14,hb)*(1.-smoothstep(band_top-.18,band_top+.08,hb))*tide_on;
 	float belt_face=mix(.35,1.,smoothstep(.25,.7,wn.y));
 	float patch1=smoothstep(.26,.60,fbm(wp*vec3(1.8,1.0,1.8)+41.));
@@ -242,7 +241,7 @@ void fragment(){
 	// Faint oxide on dry faces only, no strong warm wash.
 	float rust_patch=fbm(wp*vec3(.075,.05,.075)+21.)*.70+broad*.30;
 	float rust_mask=smoothstep(.52,.70,rust_patch);
-	col=mix(col,mix(col*vec3(1.20,1.06,.92),col*vec3(1.11,1.02,.93)+vec3(.004,.002,0.),drums),rust*rust_mask*.14*smoothstep(.92,1.25,hb));
+	col=mix(col,mix(col*vec3(1.20,1.06,.92),col*vec3(1.11,1.02,.93)+vec3(.004,.002,0.),drums),rust*rust_mask*.10*smoothstep(1.50,1.80,hb));
 	float li=lichen*smoothstep(1.2,2.6,wp.y-wet_line)*smoothstep(.55,.8,fbm(wp*1.7+9.))*(.4+.6*up);
 	vec3 lichen_col=mix(vec3(.105,.092,.068),vec3(.11,.062,.026),step(.62,fbm(wp*2.3)));
 	col=mix(col,lichen_col,li*.18);
@@ -258,7 +257,7 @@ void fragment(){
 	// and soil dust gathered in hollows and joints. Large blotches decide how
 	// much each neighbourhood carries; mid (p*23) and fine (p*70) break the
 	// edges into crumbs in one threshold.
-	float above_ed=smoothstep(.90,1.12,hb)*tide_on;
+	float above_ed=smoothstep(1.55,1.82,hb)*tide_on;
 	float topp=smoothstep(.30,.75,wn.y);
 	float edge=1.-smoothstep(.22,.75,abs(wn.y));
 	float clus=.55*smoothstep(.10,.55,fbm(wp*vec3(.075,.05,.075)+77.));
@@ -270,9 +269,11 @@ void fragment(){
 	float lf2=fbm(wp*11.+21.)*.60+fbm(wp*23.+11.)*.28+fbm(wp*70.+15.)*.12+.10*edge;
 	float lichen_o=smoothstep(.70,.80,lf2)*above_ed*topp*close_by;
 	col=mix(col,vec3(.105,.083,.042)*(.80+.30*grain),lichen_o*.40);
-	// Iron in the dry rock: a faint warmth lying in drifts metres across.
-	float warm=smoothstep(.38,.68,fbm(wp*vec3(.42,.30,.42)+31.))*(.55+.45*smoothstep(.35,.65,fbm(wp*4.3+19.)));
-	col*=mix(vec3(1.),vec3(1.24,1.03,.83),warm*above_ed*.75);
+	// Faint red-brown oxide above the spray belt in big film_at drifts, never
+	// a painted wash: metres-wide blotches cracked up by mid and fine noise.
+	float rf=fbm(wp*vec3(.19,.13,.19)+31.)*.62+fbm(wp*3.2+19.)*.26+fbm(wp*23.+5.)*.12;
+	float rfilm=smoothstep(.52,.72,rf)*smoothstep(1.52,1.78,hb)*tide_on;
+	col*=mix(vec3(1.),vec3(1.16,1.02,.88),rfilm*.62);
 	// Under water the rock sinks into a dark green-brown weed tone.
 	float under=(1.-smoothstep(-.45,-.05,wp.y+ragg*.25))*wet;
 	// Wet black waterline band (stone dark, not a mirror).
@@ -293,7 +294,12 @@ void fragment(){
 	// Far sea rocks at night are exposed to the full moon and read pale next
 	// to the shaded foreground; calm only those materials (night_calm).
 	float night_n=1.-smoothstep(.08,.35,dot(day_light,vec3(.3,.6,.1)));
+	float nrim_glance=pow(1.-clamp(dot(normalize(wn),normalize(CAMERA_POSITION_WORLD-wp)),0.,1.),2.4);
+	float nmoon_face=clamp(dot(normalize(wn),normalize(moon_dir)),0.,1.);
+	float night_rim=clamp(night_calm*night_n,0.,1.)*nrim_glance*(.22+.78*nmoon_face);
 	col*=mix(1.,.40,night_calm*night_n);
+	col+=vec3(.10,.12,.155)*night_rim*.65;
+	EMISSION=vec3(.045,.052,.068)*night_rim;
 	ALBEDO=col;
 	// Damp rock catches light softly; only the tideline band is glossier, and
 	// even there it stays stone, not foil.

@@ -1,12 +1,9 @@
 shader_type spatial;
-// RockKit.skin winds its faces downward: culled, this floor was never seen
-// and the sunken lawn under it showed as a brown trench.
-render_mode cull_disabled;
-// Gap floor between Jeju column heads: black sand, basalt gravel and
-// shallow pools of standing water. World-space, small scale, for the cracks.
-uniform vec3 sand : source_color = vec3(0.072, 0.066, 0.058);
-uniform vec3 gravel : source_color = vec3(0.115, 0.112, 0.106);
-uniform vec3 pool : source_color = vec3(0.13, 0.17, 0.17);
+// Soil and fine sand between the Jeju column heads. World-space fbm only:
+// no cell/droplet pebble pattern; real moved stones carry the gravel.
+uniform vec3 sand : source_color = vec3(0.145, 0.118, 0.094);
+uniform vec3 soil : source_color = vec3(0.215, 0.175, 0.132);
+uniform vec3 grit : source_color = vec3(0.315, 0.29, 0.255);
 varying vec3 wp;
 
 float hash2(vec2 p){return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453);}
@@ -20,54 +17,25 @@ float fbm2(vec2 p){
 	for(int k=0;k<4;k++){s+=a*noise2(p);p=p*2.03+vec2(3.1,1.7);a*=.5;}
 	return s;
 }
-// Pebble skeleton: distance to the nearest cell point and its own cell value.
-vec2 pebbles(vec2 p){
-	vec2 i=floor(p),f=fract(p);
-	float d=1.,id=0.;
-	for(int y=-1;y<=1;y++)for(int x=-1;x<=1;x++){
-		vec2 o=vec2(float(x),float(y));
-		vec2 r=o+vec2(hash2(i+o),hash2(i+o+17.3))-f;
-		float len=dot(r,r);
-		if(len<d){d=len;id=hash2(i+o+41.7);}
-	}
-	return vec2(sqrt(d),id);
-}
-float height_at(vec2 p){
-	float sand_ripple=noise2(p*21.)*.25;
-	vec2 small=pebbles(p*15.);
-	float small_stone=1.-smoothstep(.22,.44,small.x);
-	vec2 big=pebbles(p*7.+vec2(5.3,1.1));
-	float big_stone=1.-smoothstep(.24,.48,big.x);
-	return sand_ripple*.1+small_stone*.75+big_stone*.35*(.4+big.y);
-}
 void vertex(){wp=(MODEL_MATRIX*vec4(VERTEX,1.)).xyz;}
 void fragment(){
-	float broad=fbm2(wp.xz*.75+vec2(3.,11.));
-	// Stones lie in drifts with bare soil between them.
-	float stones_mix=smoothstep(.40,.60,broad+.25*(noise2(wp.xz*3.1)-.5));
-	vec2 small=pebbles(wp.xz*15.);
-	float small_stone=(1.-smoothstep(.22,.44,small.x))*stones_mix;
-	vec2 big=pebbles(wp.xz*7.+vec2(5.3,1.1));
-	float big_stone=(1.-smoothstep(.24,.48,big.x))*(.25+.75*stones_mix)*step(.45,big.y);
-	float grit=small_stone+big_stone;
-	vec3 col=sand*(.72+.5*noise2(wp.xz*63.))*(.8+.3*fbm2(wp.xz*4.5));
-	vec3 stone=gravel*(.45+1.1*small.y*small.y)*(.8+.4*fbm2(wp.xz*9.));
-	col=mix(col,stone,clamp(grit*1.05,0.,1.));
-	// Dry straw and bare soil mottle the raised soil band between the column
-	// edge and the lawn; no standing pools, so it never reads as a brown pit.
-	float straw=smoothstep(.42,.68,fbm2(wp.xz*1.8+vec2(17.,4.)));
-	col=mix(col,vec3(.075,.071,.063)*(.78+.42*fbm2(wp.xz*7.+vec2(2.,9.))),straw*.20);
-	col*=mix(vec3(.96,.95,.93),vec3(1.08,1.02,.94),smoothstep(.35,.65,fbm2(wp.xz*.55+vec2(8.,1.))));
-	// No standing pools: the raised band is dry soil, fine gravel and straw.
-	float pool_y=0.0;
+	float a=fbm2(wp.xz*1.05+vec2(3.,8.));
+	float b=fbm2(wp.xz*4.6+vec2(11.,2.));
+	float c=fbm2(wp.xz*17.0+vec2(5.,7.));
+	float d=noise2(wp.xz*61.0);
+	vec3 col=mix(sand,soil,smoothstep(.32,.68,a));
+	col=mix(col,col*1.30,smoothstep(.38,.70,b)*.55);
+	col=mix(col,grit,smoothstep(.60,.84,c)*smoothstep(.44,.66,d)*.50);
+	col*=.82+.34*b;
+	col=mix(col,vec3(.085,.079,.067)*(.78+.40*fbm2(wp.xz*7.+vec2(2.,9.))),smoothstep(.44,.70,fbm2(wp.xz*1.8+vec2(17.,4.)))*.24);
 	ALBEDO=col;
 	EMISSION=vec3(0.0);
 	ROUGHNESS=1.0;
-	SPECULAR=.05;
-	float e=.008;
-	float h0=height_at(wp.xz);
-	float hx=height_at(wp.xz+vec2(e,0.));
-	float hz=height_at(wp.xz+vec2(0.,e));
-	vec3 n=normalize(vec3(-(hx-h0)/e*.012*(1.-pool_y),1.,-(hz-h0)/e*.012*(1.-pool_y)));
+	SPECULAR=.02;
+	float e=.012;
+	float h0=fbm2(wp.xz*8.0+vec2(3.,1.))*.6+noise2(wp.xz*29.0)*.4;
+	float hx=fbm2((wp.xz+vec2(e,0.))*8.0+vec2(3.,1.))*.6+noise2((wp.xz+vec2(e,0.))*29.0)*.4;
+	float hz=fbm2((wp.xz+vec2(0.,e))*8.0+vec2(3.,1.))*.6+noise2((wp.xz+vec2(0.,e))*29.0)*.4;
+	vec3 n=normalize(vec3(-(hx-h0)/e*.010,1.,-(hz-h0)/e*.010));
 	NORMAL=normalize((VIEW_MATRIX*vec4(n,0.)).xyz);
 }
