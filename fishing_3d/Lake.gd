@@ -28,8 +28,14 @@ var _keys_from_play:=false
 ## The picker was opened from the sign by the dock, not by Esc.
 var _from_sign:=false
 var sign_prompt
+## The helm's keycaps (E at the ladder's foot; W/S, A/D, E at the helm; Q
+## when a line out holds her): short keys only, no words but the key's own.
+var helm_keys: PanelContainer = null
+var _helm_keys_said: Array = []
 var p=preload('res://Walker.gd').new()
 var f=preload('res://Angling.gd').new()
+## On the open sea the angler has climbed to the upper helm (E at its ladder).
+var _helm_up:=false
 var gear=preload('res://Tackle.gd').new()
 ## The rods laid on stands and the stool (Camp.gd).
 var camp=preload('res://Camp.gd').new()
@@ -117,6 +123,7 @@ const GameClock=preload('res://scripts/fishing/GameClock.gd')
 const Weathers=preload('res://scripts/fishing/Weathers.gd')
 const Tides=preload('res://scripts/fishing/Tides.gd')
 const Kit=preload('res://ui/Kit.gd')
+const KeyGuide=preload('res://ui/KeyGuide.gd')
 const CatchChime=preload('res://scripts/audio/CatchChime.gd')
 const DoorChime=preload('res://scripts/audio/DoorChime.gd')
 const Soundscape=preload('res://scripts/audio/Soundscape.gd')
@@ -287,6 +294,12 @@ func _ready():
 	pointer_help=label(18,.045,.12,1170,36)
 	pointer_help.add_theme_stylebox_override('normal',Kit.roomy('tin',Vector2(14,6)))
 	ui.add_child(lesson)
+	helm_keys=PanelContainer.new()
+	helm_keys.name='HelmKeys'
+	helm_keys.mouse_filter=Control.MOUSE_FILTER_IGNORE
+	helm_keys.add_theme_stylebox_override('panel',Kit.roomy('tin',Vector2(16,6)))
+	ui.add_child(helm_keys)
+	helm_keys.hide()
 	_setup_bail()
 	pointer.setup()
 	dot=label(27,.5,.5,35,40)
@@ -707,6 +720,12 @@ func _tick_conditions(dt: float) -> void:
 		if f.Schools.enabled(map_id): f.schools.turn(_day_out())
 	weather.advance(passed)
 	_sync_bite_conditions()
+	_tend_boils()
+## The boils go by the clock, and the birds and the water show them.
+func _tend_boils() -> void:
+	if f.boils==null: return
+	f.boils.turn(w,_day_out(),clock.minute)
+	w.boil(f.boils.now)
 ## How bright the lights on the rods are by the hour (Chemlight).
 func chemlight() -> float:
 	return {'night':1.0,'dusk':.75,'dawn':.6}.get(clock.period(),0.0)
@@ -1198,6 +1217,54 @@ func lesson_cue() -> Array:
 func _refresh_lesson() -> void:
 	lesson.say(lesson_cue())
 
+## What keycaps the helm shows now, as rows: each row a list of key groups
+## and, where a key needs one short word, the word itself. Nothing at other
+## places, and nothing that reads as a paragraph.
+func _helm_key_spec() -> Array:
+	if screen!='play' or w==null or not w.has_method('helm_step'): return []
+	if _helm_up:
+		var keys: Array = [['W','S'],['A','D'],['E']]
+		if _helm_lines_blocked(): return [keys, [['Q'],'채비 거두기']]
+		return [keys]
+	if f.phase in ['charge','flight','retrieve','fight','land'] or f.held: return []
+	if not w.helm_ladder_near(p.global_position): return []
+	return [[['E']]]
+
+func _show_helm_keys() -> void:
+	if helm_keys==null: return
+	var spec: Array = _helm_key_spec()
+	if spec.is_empty():
+		if helm_keys.visible: helm_keys.hide()
+		_helm_keys_said=[]
+		return
+	if spec != _helm_keys_said:
+		_helm_keys_said=spec
+		for old in helm_keys.get_children():
+			helm_keys.remove_child(old)
+			old.queue_free()
+		var col:=VBoxContainer.new()
+		col.mouse_filter=Control.MOUSE_FILTER_IGNORE
+		col.add_theme_constant_override('separation',7)
+		helm_keys.add_child(col)
+		for line: Array in spec:
+			var row:=HBoxContainer.new()
+			row.mouse_filter=Control.MOUSE_FILTER_IGNORE
+			row.add_theme_constant_override('separation',14)
+			for item in line:
+				if item is String:
+					var word:=Kit.words(Label.new(),17)
+					word.add_theme_font_override('font',preload('res://Gowun.ttf'))
+					word.text=item
+					word.vertical_alignment=VERTICAL_ALIGNMENT_CENTER
+					row.add_child(word)
+				else:
+					row.add_child(KeyGuide.caps(item,17,26))
+			col.add_child(row)
+	helm_keys.visible=true
+	helm_keys.size=helm_keys.get_combined_minimum_size()
+	var vp:=get_viewport().get_visible_rect().size
+	helm_keys.position=Vector2((vp.x-helm_keys.size.x)*.5,vp.y*.812-helm_keys.size.y*.5).round()
+
 ## How this pointer strikes: a free one also drags the view, so it strikes as it
 ## lets go.
 func strike_words() -> String:
@@ -1216,6 +1283,60 @@ func _poll_pointer():
 
 func _turn_view(delta: Vector2):
 	if delta.is_finite() and delta!=Vector2.ZERO: p.look(delta.limit_length(300.0))
+
+## E at the foot of the upper helm's ladder climbs up; at the helm it climbs
+## down to the foot of the ladder again. No words say so.
+func _helm_toggle() -> bool:
+	if not w.has_method('helm_step'): return false
+	if _helm_up: return leave_helm()
+	if f.phase in ['charge','flight','retrieve','fight','land'] or f.held: return false
+	if not w.helm_ladder_near(p.global_position): return false
+	if camp.seated(): camp.stand_up()
+	_helm_up=true
+	p.clear_walk_recovery()
+	p.velocity=Vector3.ZERO
+	p.position=w.helm_stand_at()
+	p.rotation.y=w.helm.yaw
+	p.eye.rotation.x=-.08
+	p.eye_height=w.helm_eye_height()
+	p.eye.position.y=p.eye_height
+	p.reset_physics_interpolation()
+	return true
+
+## Down from the upper helm to the foot of her ladder on deck again. A rod
+## taken from the stern holder brings the angler down here too (Camp._take).
+func leave_helm() -> bool:
+	if not _helm_up: return false
+	_helm_up=false
+	p.position=w.helm_ladder_at()
+	p.velocity=Vector3.ZERO
+	p.eye_height=p.EYE_HEIGHT
+	p.clear_walk_recovery()
+	p.reset_physics_interpolation()
+	return true
+
+## True while a line is out that the boat may not pull away with: a rig once
+## it has left the rod's tip (in the hand or laid), and every laid rod but a
+## trolling one. Such a line is gathered first; the throttle does not answer.
+func _helm_lines_blocked() -> bool:
+	if f.phase in ['charge','flight','wait','bite','retrieve','fight','land']: return true
+	for slot in camp.SLOTS:
+		if camp.laid(slot) and not _trolling_slot(slot): return true
+	return false
+
+## A lure riding on its stern holder is the one line the boat can pull (Troll).
+func _trolling_slot(slot: int) -> bool:
+	return camp.trolls[slot] != null
+
+## The boat drove a step: the sea shifted past her by `move` (sea metres),
+## and the deck turned `turn` rad about her centre. Angler, stance, lay and
+## the float of any cast out turn or shift with her.
+func _carry_boat(turn: float, move: Vector2) -> void:
+	if turn != 0.0: p.carried(turn)
+	f.carried(turn,move)
+	camp.carried(turn,move)
+	if move!=Vector2.ZERO and ring_time<3.0 and ring_at!=Vector3.ZERO:
+		ring_at+=Vector3(-move.x,0.0,-move.y)
 
 func _leave_aquarium() -> void:
 	if screen!='tank':
@@ -1641,6 +1762,8 @@ func _input(e):
 				if f.phase in ['wait','retrieve']: f.keep_bait()
 				f.cancel()
 				camp.stand_up()
+				_helm_up=false
+				p.eye_height=p.EYE_HEIGHT
 				_stand(w.reset_point())
 			KEY_G:
 				# For development, as K is: the weather is a bite condition.
@@ -1651,6 +1774,7 @@ func _input(e):
 				return
 			KEY_E:
 				if _near_travel_sign(): _open_travel_picker()
+				elif _helm_toggle(): pass
 	if e is InputEventMouseButton:
 		if screen!='play':
 			if screen=='log': return # Its own close button takes the click, as on the other pages.
@@ -1667,26 +1791,32 @@ func _input(e):
 		if e.button_index==MOUSE_BUTTON_LEFT:
 			if e.pressed:
 				if pointer.press(e.device,e.position):
-					# An unlocked look drag must not set the hook on its down event.
-					_tap_to_strike=pointer.uses_drag and f.spin==null and f.phase in ['wait','bite']
-					# A closed-bail look drag is not a rejected cast. Wait for a tap.
-					_closed_tap=pointer.uses_drag and f.phase=='idle' and not f.bail_open
-					if f.phase=='idle': f.power_cast=e.shift_pressed
-					if camp.hand<0:
+					if _helm_up:
+						# At the helm the hands are on the wheel: only the look.
+						_tap_to_strike=false
 						_closed_tap=false
-						_bare_handed()
-					elif not _tap_to_strike and not _closed_tap: f.click(true,p,w)
+					else:
+						# An unlocked look drag must not set the hook on its down event.
+						_tap_to_strike=pointer.uses_drag and f.spin==null and f.phase in ['wait','bite']
+						# A closed-bail look drag is not a rejected cast. Wait for a tap.
+						_closed_tap=pointer.uses_drag and f.phase=='idle' and not f.bail_open
+						if f.phase=='idle': f.power_cast=e.shift_pressed
+						if camp.hand<0:
+							_closed_tap=false
+							_bare_handed()
+						elif not _tap_to_strike and not _closed_tap: f.click(true,p,w)
 			else:
 				var released=pointer.release(e.device,e.position)
-				match released:
-					FishingPointer.Release.FISH:
-						if camp.hand<0: pass
-						elif _closed_tap and f.phase=='idle' and not f.bail_open: notify(f.OPEN_BAIL_HINT)
-						if _tap_to_strike and f.phase in ['wait','bite']: f.click(true,p,w)
-						f.click(false,p,w)
-					FishingPointer.Release.DRAG:
-						f.held=false
-						if f.phase=='charge': f.cancel()
+				if not _helm_up:
+					match released:
+						FishingPointer.Release.FISH:
+							if camp.hand<0: pass
+							elif _closed_tap and f.phase=='idle' and not f.bail_open: notify(f.OPEN_BAIL_HINT)
+							if _tap_to_strike and f.phase in ['wait','bite']: f.click(true,p,w)
+							f.click(false,p,w)
+						FishingPointer.Release.DRAG:
+							f.held=false
+							if f.phase=='charge': f.cancel()
 				if released!=FishingPointer.Release.IGNORE:
 					_tap_to_strike=false
 					_closed_tap=false
@@ -1695,9 +1825,11 @@ func _input(e):
 				return
 			# Right button: a closer look at the float, and the rod lifted in a fight.
 			_right_down=e.pressed
-			# Held while the float is out, it is looked at closer.
-			p.zoom=e.pressed and (f.phase=='idle' or (f.phase in ['wait','bite'] and f.spin==null))
-			f.pull(e.pressed,p,w)
+			if not _helm_up:
+				# Held while the float is out, it is looked at closer.
+				p.zoom=e.pressed and (f.phase=='idle' or (f.phase in ['wait','bite'] and f.spin==null))
+				f.pull(e.pressed,p,w)
+			else: p.zoom=false
 	if e is InputEventMouseMotion and screen=='play':
 		var delta=pointer.motion(e.device,e.position,e.relative)
 		if pointer.dragging:
@@ -1732,8 +1864,26 @@ func _physics_process(dt):
 		_aquarium_walk_guard=false
 	if camp.seated() and f.phase not in ['charge','flight','fight','land'] and not p.wait_for_keys and _wants_to_walk(): camp.stand_up()
 	if not _aquarium_walk_guard:
+		# On the open sea the helm drives the boat: W/S the lever, A/D the
+		# rudder while the angler is up there; the deck and the angler turn
+		# with her and the sea shifts past.
+		if w.has_method('helm_step'):
+			var blocked:=_helm_lines_blocked()
+			var thr:=0.0
+			var steered:=0.0
+			if _helm_up and not blocked:
+				thr=float(Input.is_physical_key_pressed(KEY_W))-float(Input.is_physical_key_pressed(KEY_S))
+				steered=float(Input.is_physical_key_pressed(KEY_D))-float(Input.is_physical_key_pressed(KEY_A))
+			if blocked and absf(w.helm.throttle)>0.0:
+				w.helm.throttle=move_toward(w.helm.throttle,0.0,dt*w.helm.LEVER_SPEED)
+			var drove:Dictionary=w.helm_step(dt,thr,steered)
+			var turn:float=float(drove.get('turn',0.0))
+			var move:Vector2=drove.get('move',Vector2.ZERO)
+			if turn!=0.0 or move!=Vector2.ZERO: _carry_boat(turn,move)
+		if _helm_up: p.position=w.helm_stand_at()
 		# Once the line is out, step within reach of where the cast was made.
-		p.step(dt,f.phase=='idle',f.stance if f.phase in ['wait','bite','retrieve','fight','land'] else null)
+		var stance = null if _helm_up else (f.stance if f.phase in ['wait','bite','retrieve','fight','land'] else null)
+		p.step(dt,f.phase=='idle' and not _helm_up,stance)
 	var last=f.phase
 	f.ground.tick(dt)
 	chum_drift.tick(dt)
@@ -1877,6 +2027,7 @@ func _process(_dt):
 		_refresh_bail()
 		station_shop.set_offered(_can_open_shop())
 	_refresh_lesson()
+	_show_helm_keys()
 	sign_prompt.visible=_near_travel_sign()
 	if sign_prompt.visible:
 		sign_prompt.text='여기를 눌러 다른 낚시터로 가기' if _pointer_touch else '[ E ]  다른 낚시터로 가기'
@@ -2041,6 +2192,9 @@ func _stand(at: Dictionary) -> void:
 func _near_travel_sign() -> bool:
 	if screen!='play' or f.phase!='idle' or f.held or not w.travel_sign_at.is_finite():
 		return false
+	# The ladder foot stands near the sign: there E climbs the helm.
+	if w.has_method('helm_ladder_near') and w.helm_ladder_near(p.global_position):
+		return false
 	var d:Vector3=p.global_position-w.travel_sign_at
 	return Vector2(d.x,d.z).length()<1.9 and absf(d.y)<1.4
 
@@ -2086,6 +2240,8 @@ func _sign_prompt_tapped(e: InputEvent) -> bool:
 	return Rect2(box.get_center()-Vector2(wide*.5,box.size.y*.5),Vector2(wide,box.size.y)).has_point(e.position)
 
 func _arrive() -> void:
+	_helm_up=false
+	p.eye_height=p.EYE_HEIGHT
 	w.build_travel_sign()
 	# A place may stand something far beyond the usual view (the photoreal
 	# tier's real mountains); the eye then sees that far. 0 keeps 420.
@@ -2102,6 +2258,8 @@ func _arrive() -> void:
 	f.schools.forget(f._bite_traits)
 	if f.Schools.enabled(map_id):
 		f.schools.settle(w,f.catalog,f.species_weights,_day_out())
+	f.read_sea(f.Boils.new() if f.Boils.enabled(map_id) else null)
+	_tend_boils()
 	if f.schools.smelt!=null: w.add_child(SmeltShoals.of(w,f.schools))
 	_sync_bite_conditions()
 	_ambience=w.ambience()
@@ -2168,6 +2326,8 @@ func travel(id: String) -> bool:
 		return false
 	_travel_to=''
 	if id==map_id: return true
+	_helm_up=false
+	p.eye_height=p.EYE_HEIGHT
 	_reset_hand()
 	if f.phase in ['wait','bite']: f.keep_bait()
 	f.cancel()

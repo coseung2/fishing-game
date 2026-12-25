@@ -15,6 +15,12 @@ uniform float cruise = 0.12;
 // shader only thins what lies far under it, and a fish is close.
 uniform vec3 water = vec3(0.012, 0.030, 0.024);
 uniform float haze = 1.3;
+// How much its wet skin glints: 0 in the open sea, where at a slant it would
+// throw back a sky it cannot see.
+uniform float sheen = 1.0;
+// Light that has gone a couple of metres into the sea comes from all round and
+// no longer from the sun: where this is set the fish is lit by it alone.
+uniform vec3 soft = vec3(0.0);
 varying float deep;
 instance uniform vec3 centre = vec3(0.0);
 instance uniform float beat = 0.0;
@@ -77,8 +83,13 @@ void fragment() {
 	float clear = exp(-deep * haze);
 	ALBEDO = c.rgb * tint * clear;
 	EMISSION = water * (1.0 - clear);
+	if (soft.g > 0.0) {
+		// Dark back and white belly lie close together through so much water.
+		EMISSION += mix(vec3(0.17), c.rgb, 0.4) * tint * clear * soft * (0.72 + 0.28 * (INV_VIEW_MATRIX * vec4(NORMAL, 0.0)).y);
+		ALBEDO = vec3(0.0);
+	}
 	// Wet skin under water has little left to glint against.
 	METALLIC = 0.0;
 	ROUGHNESS = 0.45;
-	SPECULAR = 0.35 * clear;
+	SPECULAR = 0.35 * clear * sheen;
 }

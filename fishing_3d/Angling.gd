@@ -208,10 +208,19 @@ const Tides=preload('res://scripts/fishing/Tides.gd')
 ## Who keeps which water here (Lake lays them out on arrival).
 const Schools:=preload('res://scripts/fishing/Schools.gd')
 var schools:=Schools.new()
+## What feeds at the surface where the fish keep no place (Boils), null elsewhere.
+const Boils:=preload('res://scripts/fishing/Boils.gd')
+var boils:Boils=null
+func read_sea(sea:Boils)->void:
+	boils=sea
+	if boils!=null: _bite_traits=Spots.merge_traits(_bite_traits,Boils.bite_traits())
 var _bite_traits:=Spots.merge_traits(Spots.merge_traits(Spots.merge_traits(Spots.merge_traits(Rigs.bite_traits(),Spots.bite_traits()),Styles.bite_traits()),Feeding.bite_traits()),Tides.bite_traits())
 ## What the water is like where this cast lands (Spots), read when the cast
 ## is thrown. Empty at places without spots and in open water.
 var spot_conditions:={}
+## The boil condition under a trolling lure when a fish took it (Camp.troll_boil):
+## kept to the strike so a great-flock fish is measured where it was taken.
+var troll_boil:={}
 ## Chummed water where bait keeps landing (Groundbait), one for the angler.
 var ground=Groundbait.new()
 ## What the water gathered for this cast's wait (Groundbait), 0 to 1.
@@ -632,6 +641,7 @@ func cancel(msg=''):
 	_tug_hud()
 	cast_depth_m=0.0
 	spot_conditions={}
+	troll_boil={}
 	gathered=0.0
 	chum_read={}
 	story=null
@@ -696,6 +706,29 @@ func _open_water(from: Vector3, dir: Vector3, far: float, world) -> Vector3:
 	var wide:=from+dir*far
 	wide.y=0
 	return wide
+
+## Where the sea is shifted past the boat (open sea), a point of the world the
+## angler sees in the sea's own coordinates; the same point elsewhere.
+func _sea_at(world, at: Vector3) -> Vector3:
+	if world != null and world.has_method('sea_at'):
+		var p: Vector2 = world.call('sea_at', at.x, at.z)
+		return Vector3(p.x, at.y, p.y)
+	return at
+
+## The boat carried the deck round the sea's origin by `turn` and shifted it
+## past the sea by `shift`: the angler turns with the deck, and a cast out
+## lies in the sea, so its places shift with it.
+func carried(turn: float, shift: Vector2) -> void:
+	if turn != 0.0 and phase in ['wait', 'bite', 'retrieve', 'fight', 'land']:
+		stance = Basis(Vector3.UP, turn) * stance
+	if shift != Vector2.ZERO and phase in ['flight', 'wait', 'bite', 'retrieve', 'fight', 'land']:
+		var d := Vector3(-shift.x, 0.0, -shift.y)
+		start += d
+		target += d
+		bob += d
+		hook += d
+		in_from += d
+		if phase in ['fight', 'land']: bank_at += d
 
 ## Seconds until the hands have the rod again (Camp).
 var hands_full:=0.0
@@ -807,6 +840,7 @@ func click(pressed,player,world):
 		# Landing the way Sanbit or Solgae is fished draws the size twice.
 		if _size_reward():
 			hooked_cm=maxf(hooked_cm,SizeClass.length_for(index,randf()))
+		if boils!=null: hooked_cm=Boils.grown(str(catalog[index].species_id),hooked_cm,troll_boil if not troll_boil.is_empty() else spot_conditions)
 		appearance_seed=preload("res://scripts/data/Individual.gd").new_seed()
 		# One let go here before may be the one that took it.
 		known=home.meets(str(catalog[index].species_id)) if home!=null and _spot_place==HomeWater.PLACE else {}
@@ -854,8 +888,11 @@ func _work_lure(dt:float,player,world)->bool:
 		chance*=float(world.lie_at(bob.x,bob.z))
 		# Every pass teaches them a little.
 		world.disturb(bob.x,bob.z,.022*dt)
+	var sea: Dictionary={} if boils==null else boils.worked(_sea_at(world,bob),str(Rigs.info(_cast_rig).column),str(bite_conditions.get('time','day')))
+	if boils!=null: chance*=Boils.eager(sea)
 	if randf()>=chance: return false
 	spot_conditions=Spots.conditions(world,bob,Time.get_ticks_msec())
+	spot_conditions.merge(sea,true)
 	# Only a fish that hunts comes after a lure; the rest let it go by.
 	var drawn:=-1
 	for look in 40:
@@ -1176,6 +1213,7 @@ func tick(dt,player,tip=null,world=null):
 					ground.feed(target,float(Baits.CHUM.get(bite_bait,1.0)))
 				elif Chum.FLOWING.has(_spot_place) and _cast_rig!='lure': _chum_in(bait_name)
 				timer=-_wait_for_bite()
+				if boils!=null: spot_conditions.merge(boils.landed(_sea_at(world,target),_sea_at(world,start),str(Rigs.info(_cast_rig).column),_cast_rig=='lure',str(bite_conditions.get('time','day'))),true)
 				var drawn:=_draw_species(bite_bait,_cast_rig)
 				if drawn<0:
 					keep_bait()

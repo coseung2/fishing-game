@@ -11,6 +11,7 @@ render_mode blend_mix, depth_draw_never, cull_disabled, specular_schlick_ggx;
 uniform float age = 0.0; // 0 at the splash, 1 when it is gone.
 uniform float seed = 0.0;
 uniform float swell = 0.0; // The place's swell, as WaterReal's.
+uniform vec2 sea_offset = vec2(0.0); // The sea's own coordinates against the world's (0 where they are one).
 
 varying flat float metres; // the quad's size
 #include "res://maps/Swell.gdshaderinc"
@@ -20,7 +21,7 @@ void vertex() {
 	if (swell > 0.0) {
 		vec3 wp = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
 		// The quad is scaled uniformly, so a world lift is VERTEX.y / scale.
-		VERTEX.y += swell * swell_shape(wp.xz, swell_time) / length(MODEL_MATRIX[1].xyz);
+		VERTEX.y += swell * swell_shape(wp.xz + sea_offset, swell_time) / length(MODEL_MATRIX[1].xyz);
 	}
 }
 
