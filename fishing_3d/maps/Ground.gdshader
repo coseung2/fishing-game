@@ -1,6 +1,7 @@
 shader_type spatial;
 render_mode cull_disabled;
 global uniform float rain_wet; // 0 dry, 1 soaked: WeatherLook.gd
+global uniform vec3 day_light;
 // Terrain with two ground textures, chosen per vertex: vertex alpha 1 shows
 // the main texture, alpha 0 the second (sand, gravel, paving). Both are
 // projected in world space and tinted by the baked vertex colour and AO.
@@ -18,6 +19,10 @@ uniform float main_scale=.25;
 uniform float alt_scale=.3;
 #endif
 uniform float alt_gain=1.8;
+uniform float alt_saturation=1.0;
+uniform float main_saturation=1.0;
+uniform float foot_gain=1.0;
+uniform float night_soil=0.0;
 // Photoreal tier only: packed AO (R) and roughness (G) of each scan.
 uniform bool use_arm=false;
 // How much of the map's ground colour tints the scans (0 grey, 1 full)
@@ -31,6 +36,8 @@ uniform sampler2D alt_arm:filter_linear_mipmap_anisotropic,repeat_enable;
 // terrain instead of a painted band (0 keeps the surface unchanged).
 uniform float wet_level=0.;
 uniform float wet_gloss=.36;
+// How far soaked ground goes toward water's own shine: 0 stays as dull as dry.
+uniform float wet_shine:hint_range(0.,1.)=.4;
 uniform float wet_edge=.10;
 // Waterside places (MapBase.waterside_kit): the wet rim's top wanders by up
 // to this many metres along the shore, and the ground darkens more the
@@ -150,12 +157,14 @@ void fragment(){
 		float stone=texture(alt_height,b).r;
 		w=ground_mix(COLOR.a,stone);
 		hollow=mix(.5,1.1,smoothstep(.08,.6,mix(stone,texture(main_height,a).r,w)));
-		float under=texture(ground_feet,wp.xz/feet_width+.5).g;
+		float under=clamp(texture(ground_feet,wp.xz/feet_width+.5).g*foot_gain,0.,1.);
 		hollow*=1.-.5*under*under-.1*under;
 	}
 #endif
 	vec3 m=ground_scan(main_albedo,main_scale,side).rgb;
+	m=mix(vec3(dot(m,vec3(.2126,.7152,.0722))),m,main_saturation);
 	vec3 s=ground_scan(alt_albedo,alt_scale,side).rgb*alt_gain;
+	s=mix(vec3(dot(s,vec3(.2126,.7152,.0722))),s,alt_saturation);
 	vec3 tint=COLOR.rgb;
 #if CURRENT_RENDERER != RENDERER_COMPATIBILITY
 	// Vertex colours are authored as sRGB; Compatibility uses them as they
@@ -185,7 +194,7 @@ void fragment(){
 		float wet=1.-smoothstep(top,top+wet_edge,wp.y);
 		ALBEDO*=mix(1.,.8,wet)*(1.-.18*soak)*(1.-.12*line);
 		ROUGHNESS=mix(ROUGHNESS,wet_gloss,max(wet,line*.6));
-		SPECULAR=mix(SPECULAR,mix(SPECULAR,.5,.4),max(wet,line*.6));
+		SPECULAR=mix(SPECULAR,mix(SPECULAR,.5,wet_shine),max(wet,line*.6));
 	}
 	if(strand.x!=0.&&wp.x<strand.w){
 		float d=wp.z-strand.x-strand.y*sin(wp.x*strand.z);
@@ -237,5 +246,12 @@ void fragment(){
 		float off=smoothstep(9.,40.,-VERTEX.z);
 		SPECULAR=mix(SPECULAR,mix(.5,.10,off),rain_wet);
 		ROUGHNESS=mix(ROUGHNESS,mix(mix(.55,.22,smoothstep(.6,.2,hollow)),.8,off),rain_wet);
+	}
+	if(night_soil>0.0){
+		float night=1.-smoothstep(.25,.75,dot(day_light,vec3(.333)));
+		float k=night*night_soil;
+		ALBEDO*=mix(1.,.82,k);
+		SPECULAR*=mix(1.,.35,k);
+		ROUGHNESS=mix(ROUGHNESS,max(ROUGHNESS,.75),k);
 	}
 }

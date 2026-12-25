@@ -1,0 +1,126 @@
+{
+	"batches": 753,
+	"counts": {
+		"grove": 1095,
+		"hero": 9,
+		"inland": 994,
+		"knees": 138,
+		"shade": 1104,
+		"wet": 110
+	},
+	"method": "Godot imported mesh indices times instances within actual tile range/frustum at 1920x1080 vertical FOV70 (before shader discard/occlusion), shadows single bound, not cascade counts or RTX timing.",
+	"peak_main_candidates": 2714982,
+	"viewpoints": {
+		"back": {
+			"main_candidates": 2304352,
+			"main_grove": 1816904,
+			"main_hero": 484092,
+			"main_knees": 3356,
+			"main_proxy": 17704,
+			"main_surface_draw_candidates": 232,
+			"mirror_candidates": 1842396,
+			"shadow_single_72m_bound": 1967720
+		},
+		"bait_stilts": {
+			"main_candidates": 2509128,
+			"main_grove": 1902100,
+			"main_hero": 607028,
+			"main_knees": 0,
+			"main_proxy": 10312,
+			"main_surface_draw_candidates": 192,
+			"mirror_candidates": 1848194,
+			"shadow_single_72m_bound": 1747720
+		},
+		"east_curtain": {
+			"main_candidates": 2714856,
+			"main_grove": 2245704,
+			"main_hero": 459568,
+			"main_knees": 9584,
+			"main_proxy": 7392,
+			"main_surface_draw_candidates": 283,
+			"mirror_candidates": 1401112,
+			"shadow_single_72m_bound": 1761572
+		},
+		"forest_depth": {
+			"main_candidates": 2633100,
+			"main_grove": 2070508,
+			"main_hero": 554508,
+			"main_knees": 8084,
+			"main_proxy": 16336,
+			"main_surface_draw_candidates": 311,
+			"mirror_candidates": 1985460,
+			"shadow_single_72m_bound": 1796888
+		},
+		"jon_edge": {
+			"main_candidates": 2045284,
+			"main_grove": 1461676,
+			"main_hero": 578452,
+			"main_knees": 5156,
+			"main_proxy": 14744,
+			"main_surface_draw_candidates": 230,
+			"mirror_candidates": 1724842,
+			"shadow_single_72m_bound": 1962076
+		},
+		"left": {
+			"main_candidates": 2095262,
+			"main_grove": 1670422,
+			"main_hero": 422740,
+			"main_knees": 2100,
+			"main_proxy": 13416,
+			"main_surface_draw_candidates": 273,
+			"mirror_candidates": 1787792,
+			"shadow_single_72m_bound": 1967720
+		},
+		"lily_margin": {
+			"main_candidates": 2394572,
+			"main_grove": 1855792,
+			"main_hero": 532424,
+			"main_knees": 6356,
+			"main_proxy": 20768,
+			"main_surface_draw_candidates": 345,
+			"mirror_candidates": 1992650,
+			"shadow_single_72m_bound": 1923804
+		},
+		"pier_boards": {
+			"main_candidates": 2195494,
+			"main_grove": 1837598,
+			"main_hero": 352196,
+			"main_knees": 5700,
+			"main_proxy": 17848,
+			"main_surface_draw_candidates": 334,
+			"mirror_candidates": 2063288,
+			"shadow_single_72m_bound": 1891768
+		},
+		"right": {
+			"main_candidates": 2303084,
+			"main_grove": 1714936,
+			"main_hero": 580948,
+			"main_knees": 7200,
+			"main_proxy": 13376,
+			"main_surface_draw_candidates": 290,
+			"mirror_candidates": 1771088,
+			"shadow_single_72m_bound": 1967720
+		},
+		"spawn": {
+			"main_candidates": 2714982,
+			"main_grove": 1880062,
+			"main_hero": 827520,
+			"main_knees": 7400,
+			"main_proxy": 17848,
+			"main_surface_draw_candidates": 338,
+			"mirror_candidates": 1874276,
+			"shadow_single_72m_bound": 1967720
+		},
+		"west_waterline": {
+			"main_candidates": 2682956,
+			"main_grove": 2130620,
+			"main_hero": 546512,
+			"main_knees": 5824,
+			"main_proxy": 20808,
+			"main_surface_draw_candidates": 337,
+			"mirror_candidates": 2356370,
+			"shadow_single_72m_bound": 1753272
+		}
+	},
+	"with_knees": true
+}

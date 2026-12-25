@@ -113,7 +113,7 @@ static func _light_of(painted: ShaderMaterial) -> float:
 func _learn() -> void:
 	_base = {'sun': world.sun.light_energy, 'warm': world.sun.light_color, 'turn': world.sun.rotation_degrees, 'fog': env.fog_density,
 		'air': env.fog_light_color, 'haze_sky': env.fog_sky_affect, 'exposure': env.tonemap_exposure, 'colour': env.adjustment_saturation, 'bounce': env.ambient_light_energy, 'energy': _photo.energy_multiplier if _photo != null else 1.0,
-		'night': float(world.look.get('air', {}).get('night', 1.0)), 'moon': world.look.get('air', {}).get('moon'), 'fill': env.ambient_light_color, 'gust': world.gust, 'deck': .60 if _photo != null else _light_of(_sky)}
+		'night': float(world.look.get('air', {}).get('night', 1.0)), 'night_sun': float(world.look.get('air', {}).get('night_sun', 1.0)), 'night_exposure': float(world.look.get('air', {}).get('night_exposure', 1.0)), 'moon': world.look.get('air', {}).get('moon'), 'fill': env.ambient_light_color, 'gust': world.gust, 'deck': .60 if _photo != null else _light_of(_sky)}
 
 
 ## The colour the place keeps at noon, whatever the hour has taken from it now.
@@ -212,14 +212,15 @@ func _light_turn() -> Vector3:
 ## again; a few times a second is plenty while it changes.
 func _apply(sky: bool) -> void:
 	var sun: DirectionalLight3D = world.sun
-	sun.light_energy = _base.sun * now.sun
+	var dark_n := 1.0 - smoothstep(.10, .45, now.sky)
+	sun.light_energy = _base.sun * now.sun * lerpf(1.0, _base.get('night_sun', 1.0), dark_n)
 	sun.light_color = _base.warm * now.warm
 	sun.rotation_degrees = _light_turn()
 	# So much air more than a clear day's, the same in every place.
 	env.fog_density = _base.fog + minf(_base.fog, AIR) * (now.fog - 1.0)
 	env.fog_light_color = _base.air * now.air * lerpf(1.0, .72, now.rain)
 	env.fog_sky_affect = lerpf(_base.haze_sky, 1.0, now.haze_sky)
-	env.tonemap_exposure = _base.exposure * now.exposure
+	env.tonemap_exposure = _base.exposure * now.exposure * lerpf(1.0, _base.get('night_exposure', 1.0), dark_n)
 	env.ambient_light_energy = _base.bounce * now.sky * lerpf(.55, 1.0, minf(1.0, now.sun))
 	# A valley shut in by trees gets so little sky that its night would be black:
 	# "night" in the place's air says how much more it is given then.

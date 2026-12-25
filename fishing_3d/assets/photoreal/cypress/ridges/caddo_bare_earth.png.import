@@ -1,0 +1,13 @@
+[remap]
+
+importer="image"
+type="Image"
+uid="uid://cvma2k0a5ppvx"
+path="res://.godot/imported/caddo_bare_earth.png-c125afa008a24e3074da14b09b6ee1a0.image"
+
+[deps]
+
+source_file="res://assets/photoreal/cypress/ridges/caddo_bare_earth.png"
+dest_files=["res://.godot/imported/caddo_bare_earth.png-c125afa008a24e3074da14b09b6ee1a0.image"]
+
+[params]
