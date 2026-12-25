@@ -5,6 +5,10 @@ render_mode cull_back;
 varying float head;
 varying float blade_t;
 varying vec3 local_p;
+float mh(vec3 p){ p=fract(p*.1031); p+=dot(p,p.zyx+31.32); return fract((p.x+p.y)*p.z); }
+float mn(vec3 p){ vec3 i=floor(p),f=fract(p); f=f*f*(3.-2.*f);
+	return mix(mix(mix(mh(i),mh(i+vec3(1,0,0)),f.x),mix(mh(i+vec3(0,1,0)),mh(i+vec3(1,1,0)),f.x),f.y),
+		mix(mix(mh(i+vec3(0,0,1)),mh(i+vec3(1,0,1)),f.x),mix(mh(i+vec3(0,1,1)),mh(i+vec3(1,1,1)),f.x),f.y),f.z); }
 void vertex(){
 	local_p=VERTEX;
 	head=COLOR.a;
@@ -22,8 +26,17 @@ void fragment(){
 	float ridge=.5+.5*cos(6.28318*along);
 	float fib=head>.37 ? .09 : .064;
 	vec3 c=COLOR.rgb*(1.+fib*(ridge-.5)*limit);
+	if(head>.37){
+		// Packed seed down, not turned wood: fine velvet grain, worn paler
+		// patches where the fluff lets go, and a soft light rim at the edge.
+		float grain=mn(local_p*vec3(900.,420.,900.))*limit+.5*(1.-limit);
+		float worn=smoothstep(.60,.86,mn(local_p*vec3(64.,30.,64.)));
+		c=COLOR.rgb*vec3(.60,.50,.44)*(.74+.52*grain);
+		c=mix(c,vec3(.150,.098,.058)*(.8+.4*grain),worn*.45);
+		c+=vec3(.030,.021,.013)*pow(1.-clamp(dot(NORMAL,VIEW),0.,1.),2.5);
+	}
 	ALBEDO=c;
-	ROUGHNESS=head>.37 ? .84 : mix(.77,.57,clamp(blade_t,0.,1.));
-	SPECULAR=head>.37 ? .18 : .28;
+	ROUGHNESS=head>.37 ? .97 : mix(.77,.57,clamp(blade_t,0.,1.));
+	SPECULAR=head>.37 ? .06 : .28;
 	BACKLIGHT=head>.37 ? vec3(0.) : c*.22;
 }

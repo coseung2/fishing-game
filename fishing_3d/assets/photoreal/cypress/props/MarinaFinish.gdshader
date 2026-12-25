@@ -61,7 +61,38 @@ void fragment() {
         float along=dot(world_at.xz,ad);
         float dv=abs(fract(along/.90+.5)-.5)*.90;
         float nail=1.-smoothstep(.0032,.0048,sqrt(du*du+dv*dv));
+        // Years of sun and rain: the tan goes to silver grey, more on some
+        // boards than others; the grain opens in long checks; green sits in
+        // the damp edges beside each gap. Rust bleeds a little along the grain
+        // from the nails.
+        float across=ruv*BOARD_W;
+        float board=mhash(vec2(row*5.3+1.7,3.1));
+        float grey_by=(.34+.46*board)*(.80+.40*mnoise(vec2(along*.7+row*9.1,row*3.3)));
+        base=mix(base,vec3(dot(base,vec3(.2126,.7152,.0722)))*vec3(1.02,1.0,.945)*1.04,clamp(grey_by,0.,.82));
+        base*=.86+.26*mhash(vec2(row*2.9,board*17.));
+        float fine=(across+.0035*mnoise(vec2(along*1.7,row*4.9)))*390.;
+        float near=1.-smoothstep(.45,1.3,fwidth(fine));
+        float check=mnoise(vec2(along*2.3+row*31.7,fine));
+        check=smoothstep(.80,.93,check)*smoothstep(.34,.62,mnoise(vec2(along*1.1+row*7.7,row*5.1+floor(ruv*3.))));
+        base*=1.-.50*check*near;
+        float gap=1.-smoothstep(.0,.15,min(ruv,1.-ruv));
+        float green=gap*smoothstep(.40,.68,mfbm(vec2(along*1.9+row*2.3,row*1.7+3.)));
+        base=mix(base,base*vec3(.50,.58,.36),green*.72);
+        float bleed=(1.-smoothstep(.002,.009,du))*(1.-smoothstep(.0,.075,dv))*step(.35,mhash(vec2(row,floor(along/.90+.5))));
+        base=mix(base,base*vec3(.62,.40,.28),bleed*.55);
         base *= mix(1.0,.50,nail);
+    }
+    // Corrugated roof iron: rust in uneven blooms of every size, joined here and
+    // lone there, darker at the heart and orange at the rim. No sheet or row
+    // sets where it falls, so it never repeats.
+    if (metal>.55 && metal<.70 && wicks<.01 && ember<.01 && world_at.y>3.0) {
+        vec2 q=world_at.xz*.62;
+        q+=1.3*vec2(mnoise(q*1.7+4.1),mnoise(q*1.7+19.3));
+        float bloom=mfbm(q)*.74+mfbm(world_at.xz*3.9+7.)*.26;
+        float rust=smoothstep(.485,.60,bloom);
+        float heart=smoothstep(.57,.72,bloom);
+        vec3 iron=mix(vec3(.205,.108,.058),vec3(.105,.056,.036),heart)*(.72+.55*lum);
+        base=mix(base,iron,rust*.72);
     }
     // The real lake datum is y=0. A broken dark water mark climbs 20-40 cm
     // up every wet pile and post, not to dry shirts, sign or roof materials.
@@ -87,6 +118,22 @@ void fragment() {
         base *= 1.+.06*(mnoise(vec2(along*.33+brow*9.7,brow*4.3))*2.-1.);
         base *= .80+.20*smoothstep(0.,1.25,wh);
         float below_seam=smoothstep(.930,.955,rwh)*(1.-smoothstep(.985,1.,rwh));
+        // Old paint lets go board by board: along the lower lip where rain
+        // hangs, most near the ground, showing greyed wood with a thin lifted
+        // edge. Each board has its own share, so it never reads as a stain.
+        float own_wear=mhash(vec2(brow*3.1,floor(along/2.4+mhash(vec2(brow,7.))*3.)));
+        float low=1.-smoothstep(.1,2.1,wh);
+        float lip=1.-smoothstep(.0,.55,rwh);
+        float flake=mfbm(vec2(along*2.6+brow*17.3,rwh*1.5+brow*5.1))*.62+mfbm(vec2(along*11.+brow*3.7,rwh*5.+brow))*.38;
+        float hold=.752-.115*low-.075*lip-.085*own_wear;
+        float soft=max(.012,fwidth(flake));
+        float peel=smoothstep(hold,hold+soft,flake);
+        float lifted=smoothstep(hold-.030-soft,hold-.004,flake)*(1.-peel);
+        vec3 grey_wood=mix(vec3(lum),bare,.45)*vec3(.98,.97,.94)*1.12;
+        base=mix(base*(1.-.10*lifted),grey_wood,peel*.90);
+        // Splashed soil and a little algae on the lowest two boards.
+        float splash=(1.-smoothstep(.02,.42,wh+.16*(mnoise(vec2(along*1.9,2.))-.5)));
+        base=mix(base,base*vec3(.62,.63,.50),splash*.75);
         base *= 1.-.20*below_seam;
     }
     ALBEDO = base*mix(vec3(1.),vec3(.68,.72,.60),max(wet,damp*.4));
@@ -111,6 +158,14 @@ void fragment() {
         float post_contact=1.-smoothstep(.06,.40,length(vec2(pdx,pdz)));
         ALBEDO*=mix(1.0,deep,under);
         shelter_occ=mix(1.0,.90,under)*(1.0-.50*post_contact*under)*(1.0-.14*wall)*(1.0-.28*foot);
+        // The timbers and the tin's underside stand above that box but still
+        // under the roof: the sky reaches them only from the open sides, least
+        // near the ridge. The lamps' own light is left alone.
+        float roof_y=floor_y+4.27-.314*abs(world_at.x);
+        float loft=smoothstep(3.4,4.1,world_at.y)*(1.-smoothstep(roof_y+.02,roof_y+.12,world_at.y));
+        loft*=1.-smoothstep(.45,.75,world_n.y)*smoothstep(roof_y-.16,roof_y-.06,world_at.y);
+        loft*=1.-smoothstep(4.6,4.95,abs(world_at.x));
+        shelter_occ*=mix(1.,mix(.86,.68,smoothstep(.2,3.6,min(depth_edge,3.6))),loft);
     }
     // The painted side wall is a flat plane. Board-end bevels otherwise
     // face the night sky and read as a row of white vertical dashes; keep
