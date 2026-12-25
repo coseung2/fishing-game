@@ -80,60 +80,61 @@ void fragment() {
         float wh=world_at.y-weather_base;
         float along=world_at.x*.92+world_at.z*1.08;
         float top=weather_eave-world_at.y;
-        // Long clapboards differ in brightness by +-12%, varying smoothly
-        // along the board; no block hash cells.
         float brow=floor(wh/.1765);
+        float rwh=fract(wh/.1765);
         float btone=mnoise(vec2(along*.33+brow*9.7,brow*4.3))*2.-1.;
-        base*=1.+.12*btone;
-        // Irregular dirt runs only under the eave, under the two front window
-        // sills and at clapboard lower edges; jittered noise anchors, never
-        // ruled columns. About 25-35 eave/sill places around the shop.
-        float warped=along+.11*sin(along*1.7+wh*1.1)+.05*sin(along*3.3-wh*.7);
-        float ec=floor(warped*2.25);
-        float eh=mhash(vec2(ec,3.7));
-        float ep=mhash(vec2(ec,8.1))*.65+.18;
-        float cdist=abs(fract(warped*2.25)-ep)/2.25;
-        float ewidth=.020+.045*mhash(vec2(ec,11.3));
-        float elen=.50+.90*mhash(vec2(ec,17.9));
-        // Start 22 cm below the eave trim so the run clears the roof overhang.
-        float etop=top-.22;
-        float et=clamp(etop/max(elen,.1),0.,1.);
-        float erun=step(.22,eh)*(1.-smoothstep(ewidth*.20,ewidth,cdist))*(1.-smoothstep(.66,1.,et))*(1.-.45*et)*smoothstep(-.006,.02,etop);
+        base*=1.+.10*btone;
+        // Eave grime: low-frequency with its lower boundary dissolving over
+        // more than 30 cm, never a ruled vertical run.
+        float eave_edge=.60+.50*mnoise(vec2(along*1.15,2.7+wh*.6));
+        float eave_mask=1.-smoothstep(eave_edge-.22,eave_edge+.22,top);
+        float eave_blot=.55+.45*mnoise(vec2(along*1.8+3.1,wh*2.1));
+        float eave_amt=eave_mask*eave_blot;
+        base=mix(base,base*vec3(.56,.50,.40),eave_amt*.72);
+        // Soft grime under the two front windows, same broad edge.
         float xw=world_at.x;
         float inwin=(step(7.95,xw)*(1.-step(9.45,xw))+step(12.55,xw)*(1.-step(14.05,xw)))*(1.-step(42.2,world_at.z))*step(40.8,world_at.z);
-        float wt=wh-.845;
-        float wco=xw*3.1+warped*.35;
-        float wc=floor(wco);
-        float wj=mhash(vec2(wc,5.2))*.65+.18;
-        float wdist=abs(fract(wco)-wj)/3.1;
-        float wwidth=.022+.042*mhash(vec2(wc,9.6));
-        float wlen=.28+.55*mhash(vec2(wc,14.2));
-        float wrun=inwin*step(.34,mhash(vec2(wc,2.9)))*(1.-smoothstep(wwidth*.25,wwidth,wdist))*(1.-smoothstep(.60,1.,clamp(wt/max(wlen,.08),0.,1.)))*smoothstep(-.004,.015,wt);
-        float run_mask=max(erun,wrun);
-        float streak_tone=mix(.78,1.12,btone*.5+.5);
-        base*=1.-.22*run_mask*streak_tone;
-        base=mix(base,base*vec3(.32,.27,.20),run_mask*.95);
-        // Silt and runoff gathered along the bottom edge of each clapboard.
-        float rwh=fract(wh/.1765);
-        float bsel=smoothstep(.05,.55,btone);
-        float edge_dirt=(1.-smoothstep(.010,.110,rwh*.1765))*bsel*step(.003,rwh);
-        base=mix(base,base*vec3(.44,.39,.32),edge_dirt*.88);
-        // Rusted eave nails: small round heads with short irregular runs.
-        float nc=floor(warped*2.15);
-        float nj=.18+.64*mhash(vec2(nc,7.7));
-        float ndist=abs(fract(warped*2.15)-nj)/2.15;
-        float ny=top-(.24+.16*mhash(vec2(nc,13.1)));
-        float ndot=1.-smoothstep(.006,.009,length(vec2(ndist,ny)));
-        float nlen=.06+.26*mhash(vec2(nc,19.4));
-        float nsel=step(.42,mhash(vec2(nc,23.3)));
-        float nrun=nsel*(1.-smoothstep(.001,.006+.014*mhash(vec2(nc,27.1)),ndist))*smoothstep(-.004,.008,ny)*(1.-smoothstep(.35,1.,clamp(ny/max(nlen,.02),0.,1.)));
-        float rust=max(ndot*step(.42,mhash(vec2(nc,23.3))),nrun*.85);
-        base=mix(base,vec3(.36,.17,.07)*(.78+.35*lum),rust*.94);
-        // Lower 40 cm: torn moss/algae film, thicker in patches.
-        float moss_low=1.-smoothstep(.32,.44,wh);
-        float moss_patch=smoothstep(.30,.62,mnoise(vec2(along*2.6+4.1,wh*3.4)));
-        float moss_low_f=moss_low*moss_patch;
-        base=mix(base,base*vec3(.46,.55,.33),moss_low_f*.86);
+        float wt=wh-.86;
+        float w_edge=.30+.24*mnoise(vec2(xw*1.1+5.2,wh*1.9));
+        float wmask=inwin*(1.-smoothstep(w_edge-.18,w_edge+.18,wt))*smoothstep(-.05,.14,wt);
+        base=mix(base,base*vec3(.58,.52,.42),wmask*.62);
+        // Rusted eave nails: small heads; only 20% weep a 3-8 mm wide,
+        // 3-15 cm long stain at opacity <= .25.
+        float warped=along+.07*sin(along*1.7+wh*1.1);
+        float nc=floor(warped*2.05);
+        float nj=.16+.68*mhash(vec2(nc,7.7));
+        float ndist=abs(fract(warped*2.05)-nj)/2.05;
+        float ny=top-(.42+.16*mhash(vec2(nc,13.1)));
+        float ndot=1.-smoothstep(.0042,.0068,length(vec2(ndist,ny)));
+        float nsel=step(.80,mhash(vec2(nc,23.3)));
+        float nwidth=.0015+.0025*mhash(vec2(nc,27.1));
+        float nlen=.03+.12*mhash(vec2(nc,19.4));
+        float nrun=nsel*(1.-smoothstep(nwidth*.25,nwidth,ndist))*smoothstep(-.003,.007,ny)*(1.-smoothstep(.45,1.,clamp(ny/max(nlen,.02),0.,1.)));
+        float rust=max(ndot*.72,nrun*.25);
+        base=mix(base,vec3(.32,.16,.08)*(.78+.35*lum),rust);
+        // Lower 25 cm: mud splatter stipple, 2-10 mm dots, sparser upward.
+        float splat=0.;
+        if (wh<.30) {
+            float up=clamp(wh/.25,0.,1.);
+            float prob=mix(.94,.10,up);
+            vec2 sc=vec2(along*13.,wh*12.);
+            vec2 ci=floor(sc);
+            float h1=mhash(ci+vec2(3.1,7.7));
+            float h2=mhash(ci+vec2(11.3,2.9));
+            float h3=mhash(ci+vec2(5.7,17.1));
+            float h4=mhash(ci+vec2(19.3,8.3));
+            vec2 ctr=ci+vec2(.2+.6*h1,.2+.6*h2);
+            vec2 q=(sc-ctr)/vec2(13.,12.);
+            float r=mix(.0015,.0050,h3);
+            splat=step(1.-prob,h4)*(1.-smoothstep(r*.65,r,length(q)));
+            base=mix(base,base*vec3(.46,.39,.28),splat*.88);
+        }
+        // Moss clings only to clapboard seams in the lower 25 cm, at half saturation.
+        float seam=min(1.,(1.-smoothstep(0.,.055,rwh))+(1.-smoothstep(0.,.055,1.-rwh)));
+        float moss_low=1.-smoothstep(.20,.29,wh);
+        float moss_patch=smoothstep(.28,.68,mnoise(vec2(along*2.4+4.1,wh*3.2)));
+        float moss_amt=moss_low*seam*moss_patch;
+        base=mix(base,base*vec3(.56,.62,.47),moss_amt*.78);
     }
     ALBEDO = base*mix(vec3(1.),vec3(.68,.72,.60),max(wet,damp*.4));
     // Under a roof: occlusion in the AO channel, not a flat albedo darkening.

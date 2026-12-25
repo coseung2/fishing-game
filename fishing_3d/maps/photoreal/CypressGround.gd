@@ -63,11 +63,33 @@ static func _ground_normal(world,p:Vector2)->Vector3:
 	var hx:=float(world.drawn_height(p.x+e,p.y))-float(world.drawn_height(p.x-e,p.y))
 	var hz:=float(world.drawn_height(p.x,p.y+e))-float(world.drawn_height(p.x,p.y-e))
 	return Vector3(-hx/(2.0*e),1.,-hz/(2.0*e)).normalized()
-static func _leaf_pose(world,p:Vector2,k:float,yaw:float,ys:float,tilt_deg:float,lift:float)->Transform3D:
-	var y:=float(world.drawn_height(p.x,p.y))
-	var n:=_ground_normal(world,p)
-	var q:=Quaternion(Vector3.UP,n)*Quaternion(Vector3.UP,yaw)*Quaternion(Vector3.RIGHT,deg_to_rad(tilt_deg))
-	return Transform3D(Basis(q).scaled_local(Vector3(k,k*ys,k)),Vector3(p.x,y+lift,p.y))
+static func _leaf_pose(world,p:Vector2,k:float,yaw:float)->Transform3D:
+	# Fit one small plane to the four footprint corners' drawn_height, keep its
+	# normal within 12 deg of the ground normal, then lift its four corners to
+	# 0.8-6 mm above the ground; rough spots are skipped.
+	var ax:=.95*k; var az:=1.05*k
+	var ex:=Vector2(cos(yaw),-sin(yaw)); var ez:=Vector2(sin(yaw),cos(yaw))
+	var h00:=float(world.drawn_height(p.x-ax*ex.x-az*ez.x,p.y-ax*ex.y-az*ez.y))
+	var h10:=float(world.drawn_height(p.x+ax*ex.x-az*ez.x,p.y+ax*ex.y-az*ez.y))
+	var h01:=float(world.drawn_height(p.x-ax*ex.x+az*ez.x,p.y-ax*ex.y+az*ez.y))
+	var h11:=float(world.drawn_height(p.x+ax*ex.x+az*ez.x,p.y+ax*ex.y+az*ez.y))
+	var gx:=((h10+h11)-(h00+h01))/(4.0*ax)
+	var gz:=((h01+h11)-(h00+h10))/(4.0*az)
+	var n:=Vector3(-(gx*ex.x+gz*ez.x),1.,-(gx*ex.y+gz*ez.y)).normalized()
+	if n.angle_to(_ground_normal(world,p))>deg_to_rad(11.5): return Transform3D(Basis(),Vector3(INF,0.,INF))
+	var b:=Basis(Quaternion(Vector3.UP,n)*Quaternion(Vector3.UP,yaw)).scaled_local(Vector3(k,k,k))
+	var lo:=INF;var hi:=-INF
+	for form in [[-.90,.93,-.80,.77],[-.87,.85,-1.04,.91],[-.71,.91,-.89,.71],[-.83,.90,-.87,1.0]]:
+		for cx in [form[0],form[1]]:
+			for cz in [form[2],form[3]]:
+				var wp:=b*Vector3(cx,0.,cz)
+				var c:=wp.y-float(world.drawn_height(p.x+wp.x,p.y+wp.z))
+				lo=minf(lo,c);hi=maxf(hi,c)
+	if hi-lo>.0045: return Transform3D(Basis(),Vector3(INF,0.,INF))
+	var shift:=.0008-lo
+	var lift:=shift-float(world.drawn_height(p.x,p.y))
+	if lift<0.0 or lift>.0055: return Transform3D(Basis(),Vector3(INF,0.,INF))
+	return Transform3D(b,Vector3(p.x,shift,p.y))
 static func _pose(p:Vector2,h:float,k:float,yaw:float,ys:=1.) -> Transform3D:
 	return Transform3D(Basis(Vector3.UP,yaw).scaled_local(Vector3(k,k*ys,k)),Vector3(p.x,h,p.y))
 
@@ -385,7 +407,7 @@ static func understory(world,skin=null) -> void:
 	lit_rng.seed = SEED + 907
 	var litter_poses:Array = []
 	for site in 4200:
-		if litter_poses.size()>=520: break
+		if litter_poses.size()>=300: break
 		var p:Vector2
 		if site%2==0:
 			p = Vector2(lit_rng.randf_range(1.0,25.0),lit_rng.randf_range(33.0,58.0))
@@ -399,15 +421,16 @@ static func understory(world,skin=null) -> void:
 		# fbm density swings 0-100%; hollows gather leaves and highs leave 30-40% bare.
 		var dens:=_lfbm(p*.19+Vector2(3.1,7.4))+clampf((.65-y)*.45,-.18,.24)
 		if lit_rng.randf() > smoothstep(.28,.78,dens): continue
-		litter_poses.append(_leaf_pose(world,p,lit_rng.randf_range(.22,.46),lit_rng.randf()*TAU,lit_rng.randf_range(.86,1.10),lit_rng.randf_range(-8.,8.),lit_rng.randf_range(.0008,.0028)))
-	var leaf_spots := [[Vector2(5.65,37.65),3.7,100], [Vector2(6.15,37.0),1.35,56],
-		[Vector2(1.4,48.6),4.6,180], [Vector2(-9.0,-3.5),5.6,380], [Vector2(-13.5,-2.0),4.6,100],
-		[Vector2(-28.5,29.8),3.4,380], [Vector2(-27.2,29.4),2.9,190], [Vector2(-25.6,28.2),2.1,90],
-		[Vector2(10.65,22.75),2.1,210], [Vector2(11.95,22.35),1.7,130]]
+		var lp:=_leaf_pose(world,p,lit_rng.randf_range(.22,.46),lit_rng.randf()*TAU)
+		if is_finite(lp.origin.x): litter_poses.append(lp)
+	var leaf_spots := [[Vector2(5.65,37.65),3.7,62], [Vector2(6.15,37.0),1.35,34],
+		[Vector2(1.4,48.6),4.6,112], [Vector2(-9.0,-3.5),5.6,235], [Vector2(-13.5,-2.0),4.6,62],
+		[Vector2(-28.5,29.8),3.4,480], [Vector2(-27.2,29.4),2.9,240], [Vector2(-25.6,28.2),2.1,115],
+		[Vector2(10.65,22.75),2.1,130], [Vector2(11.95,22.35),1.7,80]]
 	# Extra drifts gather at the foot of stems in the west, lily and bait zones.
 	for t:Vector3 in world._trunks:
 		if (t.x>-32. and t.x<-17. and t.z>24. and t.z<34.) or (t.x>8. and t.x<13. and t.z>20.5 and t.z<25.) or (t.x>4. and t.x<10. and t.z>35. and t.z<39.):
-			leaf_spots.append([Vector2(t.x,t.z),maxf(.5,t.y*.80+.30),46])
+			leaf_spots.append([Vector2(t.x,t.z),maxf(.5,t.y*.80+.30),32])
 	for spec in leaf_spots:
 		var ctr:Vector2 = spec[0]
 		var rad:float = spec[1]
@@ -424,7 +447,8 @@ static func understory(world,skin=null) -> void:
 			if lit_rng.randf() > smoothstep(.28,.78,dens): continue
 			if maxf(absf(p.x),absf(p.y))>96.0 or not _clear_trunks(world,p,.04): continue
 			if p.x>6.95 and p.x<15.0 and p.y>39.0 and p.y<46.5: continue
-			litter_poses.append(_leaf_pose(world,p,lit_rng.randf_range(.22,.46),lit_rng.randf()*TAU,lit_rng.randf_range(.86,1.10),lit_rng.randf_range(-8.,8.),lit_rng.randf_range(.0008,.0028)))
+			var lp:=_leaf_pose(world,p,lit_rng.randf_range(.22,.46),lit_rng.randf()*TAU)
+			if is_finite(lp.origin.x): litter_poses.append(lp)
 	# Twigs and exposed roots. Bait foot gets twigs only: root-cluster scans
 	# stood proud of the litter there as a floating brown lump. Far hill and
 	# left bank get small, half-buried root clusters among their twigs.

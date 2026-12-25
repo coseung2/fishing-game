@@ -269,15 +269,21 @@ class Painter extends MultiMeshInstance3D:
 		add_child(hitch)
 		_sync()
 	static func _hitch_mesh() -> ArrayMesh:
-		# A real tube following two crossed turns around the cleat bar (axis Z);
-		# the hitched rope ends on the cleat with no loose tail.
-		var pts:Array=[]; var n1:=44
-		for i in n1+1:
-			var t:=float(i)/n1
-			var a:=TAU*2.0*t
-			var z:=.064*sin(a)
-			var rad:=.052+.007*cos(a*2.0)
-			pts.append(Vector3(cos(a)*rad,sin(a)*rad,z))
+		# One rope line makes a figure-eight: a full turn around the +Z horn,
+		# a diagonal crossing above the bar, then a turn around the -Z horn.
+		# It ends hitched on the cleat with no loose tail.
+		var pts:Array=[]; var r:=.050; var hz:=.052
+		for i in 25:
+			var a:=PI+TAU*float(i)/24.0
+			pts.append(Vector3(cos(a)*r,sin(a)*r,hz))
+		for i in range(1,10):
+			var t:=float(i)/10.0
+			var p:=Vector3(-r,0.,hz).lerp(Vector3(r,0.,-hz),t)
+			p.y+=.060*sin(t*PI)
+			pts.append(p)
+		for i in 25:
+			var a:=TAU*float(i)/24.0
+			pts.append(Vector3(cos(a)*r,sin(a)*r,-hz))
 		var st:=SurfaceTool.new()
 		st.begin(Mesh.PRIMITIVE_TRIANGLES)
 		st.set_smooth_group(0)

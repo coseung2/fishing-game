@@ -124,10 +124,14 @@ func _trial() -> void:
 	# Leaf litter cards: laid to the ground normal (<=12 deg), lifted 0-6 mm,
 	# four corners following drawn_height, and a counted set of cards over 45 deg.
 	var leaf_cards:=0;var leaf_over45:=0;var leaf_over12:=0;var leaf_lift:=0;var leaf_corner:=0;var leaf_max_tilt:=0.;var leaf_max_lift:=-9.;var leaf_max_corner:=-9.
-	for node:MultiMeshInstance3D in w.find_children("ScanCover_litter_*","MultiMeshInstance3D",false,false):
-		var mm:MultiMesh=node.multimesh
-		for i in mm.instance_count:
-			var xf:=node.transform*mm.get_instance_transform(i)
+	# The placed relative transforms live in the "laid" metadata (the same array
+	# WaterBlocks reads); node.transform * laid[i] is the actual leaf pose.
+	for node:MultiMeshInstance3D in w.find_children("ScanCover_litter_*_0","MultiMeshInstance3D",false,false):
+		if not node.has_meta("laid"): continue
+		var there:Array=node.get_meta("laid")
+		var ab:=node.multimesh.mesh.get_aabb()
+		for i in there.size():
+			var xf:=node.transform*(there[i] as Transform3D)
 			var p:=Vector2(xf.origin.x,xf.origin.z)
 			var n:=xf.basis.y.normalized()
 			var gn:=G._ground_normal(w,p)
@@ -137,14 +141,13 @@ func _trial() -> void:
 			if ang>12.5:leaf_over12+=1
 			var lift:=xf.origin.y-float(w.drawn_height(p.x,p.y))
 			leaf_max_lift=maxf(leaf_max_lift,lift)
-			if lift<-.001 or lift>.006:leaf_lift+=1
-			var ab:=mm.mesh.get_aabb()
+			if lift<0. or lift>.006:leaf_lift+=1
 			for sx in [-1.,1.]:
 				for sz in [-1.,1.]:
 					var cp:=xf*Vector3(ab.position.x+(0. if sx<0. else ab.size.x),0.,ab.position.z+(0. if sz<0. else ab.size.z))
 					var dh:=cp.y-float(w.drawn_height(cp.x,cp.z))
 					leaf_max_corner=maxf(leaf_max_corner,dh)
-					if dh>.010 or dh<-.035:leaf_corner+=1
+					if dh>.007 or dh<-.001:leaf_corner+=1
 	check(leaf_cards>100,"leaf litter cards missing")
 	check(leaf_over45==0,"leaf litter over 45 deg: %d of %d"%[leaf_over45,leaf_cards])
 	check(leaf_over12==0,"leaf litter over 12 deg from ground normal: %d"%leaf_over12)
