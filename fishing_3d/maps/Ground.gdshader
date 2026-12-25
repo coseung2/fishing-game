@@ -26,6 +26,9 @@ uniform float night_soil=0.0;
 // When 1, the night lift follows the main (wooded/grass) ground mask, so pale
 // beach sand keeps its night darkness while the forest slope stays readable.
 uniform float night_soil_w=0.0;
+// When 1, fade the lift into the distance and cool its brown so far/open
+// slopes stay dark under the moon while the ground at arm's reach stays read.
+uniform float night_soil_far=0.0;
 // Photoreal tier only: packed AO (R) and roughness (G) of each scan.
 uniform bool use_arm=false;
 // How much of the map's ground colour tints the scans (0 grey, 1 full)
@@ -256,14 +259,16 @@ void fragment(){
 	if(night_soil>0.0){
 		float night=1.-smoothstep(.25,.75,dot(day_light,vec3(.333)));
 		float soil_w=mix(1.,w,night_soil_w);
-		float k=night*night_soil*soil_w;
+		float far_cut=mix(1.,1.-smoothstep(18.,60.,length(CAMERA_POSITION_WORLD-wp)),night_soil_far);
+		float k=night*night_soil*soil_w*far_cut;
 		// Wet soil by the water is lifted most; dry slopes would turn to ash.
 		float dry=smoothstep(.45,1.5,wp.y);
 		// The moon's blue turns brown earth to ash: its own hue is held against
 		// it, and the lights and darks of the scan drawn together a little.
 		float lum=dot(ALBEDO,vec3(.30,.55,.15));
 		float drawn=mix(lum*1.45,.105,.34);
-		ALBEDO=mix(ALBEDO,vec3(1.62,.90,.42)*drawn,.72*k);
+		vec3 soil_tint=mix(vec3(1.62,.90,.42),vec3(1.22,.92,.58),night_soil_far);
+		ALBEDO=mix(ALBEDO,soil_tint*drawn,.72*k);
 		ALBEDO*=mix(1.,mix(1.75,1.18,dry),k);
 		SPECULAR*=mix(1.,.35,k);
 		ROUGHNESS=mix(ROUGHNESS,max(ROUGHNESS,.75),k);

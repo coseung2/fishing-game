@@ -242,6 +242,7 @@ func build():
 		# raising the place's exposure (Ground.gdshader's own night soil lift).
 		_land.material_override.set_shader_parameter('night_soil',1.0)
 		_land.material_override.set_shader_parameter('night_soil_w',1.0)
+		_land.material_override.set_shader_parameter('night_soil_far',1.0)
 	breakwater()
 	tetrapods()
 	lighthouse(Vector3(0,DECK,HEAD_Z),Color('c8352d'))
