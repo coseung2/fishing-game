@@ -32,6 +32,9 @@ var bob := Vector3.ZERO
 var power := 0.0
 var bail_open := false
 var drops := false
+## True while the rod is in the stern holder with a lure dragged behind the
+## boat (Troll): its take bends the rod hard and holds it there.
+var dragged := false
 var state := {}
 var tech = null
 ## Everything Angling keeps of the cast, by its own names.
@@ -66,6 +69,9 @@ func out() -> bool:
 ## bait, then a run every so often once it has it. The rod's nod, its bell and
 ## its alarm all come from this and from nothing else.
 func tug() -> float:
+	if dragged and phase == "bite":
+		# A fish has the trailing lure and holds against the drag.
+		return .84 + .16 * absf(sin(timer * 9.0))
 	var about := [target, int(kept.get("index", 0)), _bites]
 	if about != _tapped_for: # Asked every frame, by the rod and by its bell.
 		_tapped_for = about

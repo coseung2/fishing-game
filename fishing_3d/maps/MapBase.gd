@@ -333,7 +333,7 @@ func draw_mesh(parent,geo,pos,mat):
 	o.material_override = mat
 	parent.add_child(o)
 	return o
-func solid(pos,size,surface: StringName = &""):
+func solid(pos,size,surface: StringName = &"", parent: Node = null):
 	var b = StaticBody3D.new()
 	var c = CollisionShape3D.new()
 	c.shape = BoxShape3D.new()
@@ -341,13 +341,13 @@ func solid(pos,size,surface: StringName = &""):
 	b.add_child(c)
 	b.position = pos
 	if not surface.is_empty(): b.set_meta(&"footstep_surface",surface)
-	add_child(b)
+	(parent if parent != null else self).add_child(b)
 func box(pos,size,hex,collide=false,surface: StringName = &""):
 	var g = BoxMesh.new()
 	g.size = size
 	if collide: solid(pos,size,surface)
 	return draw_mesh(self,g,pos,material(hex))
-func batch(geo,poses,mat):
+func batch(geo,poses,mat,parent: Node = null):
 	var mm=MultiMesh.new()
 	mm.transform_format=MultiMesh.TRANSFORM_3D
 	mm.mesh=geo
@@ -357,7 +357,7 @@ func batch(geo,poses,mat):
 	node.multimesh=mm
 	node.material_override=mat
 	if WaterBlocks.hard(mat if mat!=null else geo.surface_get_material(0)): WaterBlocks.laid(node,poses.duplicate())
-	add_child(node)
+	(parent if parent != null else self).add_child(node)
 	return node
 func reflect_lake(cam):
 	var size=get_viewport().get_visible_rect().size
@@ -374,14 +374,14 @@ func reflect_lake(cam):
 # --- Building blocks for the newer places ----------------------------------
 
 ## A solid box turned by a basis, for ramps, decks and arches.
-func solid_at(xf:Transform3D,size:Vector3):
+func solid_at(xf:Transform3D,size:Vector3,parent: Node = null):
 	var b=StaticBody3D.new()
 	var c=CollisionShape3D.new()
 	c.shape=BoxShape3D.new()
 	c.shape.size=size
 	b.add_child(c)
 	b.transform=xf
-	add_child(b)
+	(parent if parent != null else self).add_child(b)
 	return b
 ## Visible and walkable box turned by a basis.
 func slab(xf:Transform3D,size:Vector3,mat,collide=true):
@@ -1315,19 +1315,22 @@ func _process(dt):
 	_clock+=dt
 	for m in _swell_mats: m.set_shader_parameter('swell_time',_clock)
 	var t=_clock
+	# Where a boat or buoy rides is where the drawn water is under it, so the
+	# swell is read at its global place (the same as its own on other maps).
 	for f in _floating:
 		var n:Node3D=f.node
 		if not is_instance_valid(n): continue
 		var k:float=f.k
 		var p:Vector3=f.pos
-		var g=wind_gust(p,t)*gust
+		var at:Vector3=n.global_position
+		var g=wind_gust(Vector3(at.x,0,at.z),t)*gust
 		var heave=_track.get_noise_2d(t*18.0,f.seed)*.05+sin(t*1.1+f.seed)*.02
-		n.position.y=p.y+swell_at(p.x,p.z,t)+heave*k
+		n.position.y=p.y+swell_at(at.x,at.z,t)+heave*k
 		# Pitch and roll follow the swell's slope, then the chop and the wind.
 		var ahead=n.global_basis.z*.9
 		var side=n.global_basis.x*.6
-		var slope_x=swell_at(p.x+ahead.x,p.z+ahead.z,t)-swell_at(p.x-ahead.x,p.z-ahead.z,t)
-		var slope_z=swell_at(p.x+side.x,p.z+side.z,t)-swell_at(p.x-side.x,p.z-side.z,t)
+		var slope_x=swell_at(at.x+ahead.x,at.z+ahead.z,t)-swell_at(at.x-ahead.x,at.z-ahead.z,t)
+		var slope_z=swell_at(at.x+side.x,at.z+side.z,t)-swell_at(at.x-side.x,at.z-side.z,t)
 		n.rotation.x=f.rot.x+atan(slope_x/1.8)+_track.get_noise_2d(t*14.0,f.seed+50.0)*.03*k
 		n.rotation.z=f.rot.z-atan(slope_z/1.2)+_track.get_noise_2d(t*16.0,f.seed+90.0)*.05*k+g*.03*k
 	_fly(t)
