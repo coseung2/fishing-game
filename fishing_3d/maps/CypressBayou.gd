@@ -33,7 +33,7 @@ func height(x,z):
 	return h+smoothstep(2,10,s)*noise.get_noise_2d(x*.7,z*.7)*.5
 ## How thick last year's leaves lie: deep drifts with bare trodden mud between.
 func _fallen(x:float,z:float)->float:
-	return .94*smoothstep(-.42,.34,noise.get_noise_2d(x*1.1+310.0,z*1.1-170.0)+.55*noise.get_noise_2d(x*4.6-90.0,z*4.6+60.0))
+	return .94*smoothstep(-.52,.26,noise.get_noise_2d(x*1.1+310.0,z*1.1-170.0)+.55*noise.get_noise_2d(x*4.6-90.0,z*4.6+60.0))
 
 func ground_color(x,z)->Color:
 	var v=Vector2(x-CENTER.x,z-CENTER.z)
@@ -102,6 +102,7 @@ func hear(period:String,weather_id:String,rod_tip:=Vector3.INF)->void:
 		sun.directional_shadow_max_distance = 32.0 if period == 'night' else _shadow_far
 		# The mist takes the morning sun in shafts; the moon only silvers it.
 		sun.light_volumetric_fog_energy = .7 if period == 'night' else 2.6
+	_night_water(period=='night')
 	if _under_roof!=null: _under_roof.ambient_color_energy={'night':.05,'dusk':.22,'dawn':.26}.get(period,.42)
 	if is_instance_valid(_habitat): _habitat.hear(period,weather_id)
 	var lit:float={'night':1.0,'dusk':.35}.get(period,0.0)
@@ -117,6 +118,16 @@ func hear(period:String,weather_id:String,rod_tip:=Vector3.INF)->void:
 var _lamps:Array[OmniLight3D]=[]
 var _lit:=0.0
 var _shadow_far:=72.0
+var _water_day:={}
+## By day the tea-dark lake looks down into itself; by night nothing shows there
+## and it turned to ink at one's feet. It holds a little of the sky's blue.
+func _night_water(on:bool)->void:
+	if not scanned or water==null or not water.material_override is ShaderMaterial: return
+	var m:ShaderMaterial=water.material_override
+	if _water_day.is_empty():
+		for k in ['deep','shallow','reflect_near']: _water_day[k]=m.get_shader_parameter(k)
+	var night:={'deep':Vector3(.135,.175,.205),'shallow':Vector3(.18,.22,.235),'reflect_near':Vector3(.92,1.0,1.06)}
+	for k in _water_day: m.set_shader_parameter(k,night[k] if on else _water_day[k])
 func _lamp_light(at:Vector3,full:float,reach:float)->void:
 	var o:=OmniLight3D.new()
 	o.position=at

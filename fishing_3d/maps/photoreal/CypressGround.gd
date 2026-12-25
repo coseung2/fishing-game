@@ -468,6 +468,9 @@ static func understory(world,skin=null) -> void:
 		if p.x>6.4 and p.x<15.6 and p.y>36.6 and p.y<47.0: continue # the shop, its steps and porch
 		var y := float(world.drawn_height(p.x,p.y))
 		if y<.05 or y>11.0: continue
+		# Torn root mats belong to the bank the water cuts, not to dry leaves.
+		if kind=="roots" and y>.7: kind="branch"
+		if brush_n[kind]>=BRUSH_CAP[kind]: continue
 		var thick := _lfbm(p*.16+Vector2(8.7,2.9))
 		if brush.randf()>smoothstep(.36,.62,thick+(.10 if y<.9 else 0.)): continue
 		if not _spread_ok(brush_cells,p,.62 if kind=="shrub" else .8): continue
