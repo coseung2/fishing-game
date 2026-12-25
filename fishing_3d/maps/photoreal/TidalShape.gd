@@ -118,16 +118,15 @@ static func height(x: float, z: float) -> float:
 	# never shows through them as angular sheets; only their mouths by the
 	# creek reach down to the water.
 	var floor_y := lerpf(-.112, .092, smoothstep(.35, .9, shore(x, z)))
-	# Soft floor: a deep runnel rounds into its bed instead of stepping onto the
-	# tide floor. Continuous and monotonic in the cut depth: depth c*rem/(c+rem).
+	# Soft floor: a deep runnel rounds into its bed instead of flattening onto
+	# the tide floor and leaving a grey, walled ditch beside the creek.
 	var rem := y - floor_y
 	var c := cut(x, z)
 	var y2 := y - c
-	# The smoothed field dips a little below nothing between runnels: there it
-	# is a low swell, and must not reach the division. Where the bed itself
-	# already lies below the tide floor, the cut only lowers it; nothing rises.
-	if rem > 1e-4:
-		if c > 0.0: y2 = floor_y + rem * rem / (c + rem)
+	if rem > 1e-4 and c > rem:
+		y2 = floor_y + rem * rem / c
+	elif rem <= 1e-4:
+		y2 = maxf(y2, floor_y)
 	y = y2
 	if z > 22.0: y = maxf(y, smoothstep(22.0, 30.0, z) * DIKE_TOP - smoothstep(38.0, 44.0, z) * (DIKE_TOP - 1.0))
 	return y
@@ -151,7 +150,7 @@ static var _cut := PackedFloat32Array()
 static var runs: Image
 
 
-static func _cut_raw(x: float, z: float) -> float:
+static func cut(x: float, z: float) -> float:
 	if _cut.is_empty(): lay(work_out(false))
 	var fx := (x - RUNS_AT.x) / RUNS_CELL - .5
 	var fz := (z - RUNS_AT.y) / RUNS_CELL - .5
@@ -183,40 +182,12 @@ static func _cut_raw(x: float, z: float) -> float:
 	var r2 := w0 * _cut[iy2 + ix0] + w1 * _cut[iy2 + ix1] + w2 * _cut[iy2 + ix2] + w3 * _cut[iy2 + ix3]
 	var r3 := w0 * _cut[iy3 + ix0] + w1 * _cut[iy3 + ix1] + w2 * _cut[iy3 + ix2] + w3 * _cut[iy3 + ix3]
 	var c := h0 * r0 + h1 * r1 + h2 * r2 + h3 * r3
-	return c
-
-static func cut(x: float, z: float) -> float:
-	var c := _cut_raw(x, z)
-	if c <= 0.0: return 0.0
-	# The lip slumps in as a rounded U rather than breaking off sharp; a low
-	# torn band wanders along the edge so no channel edge runs smooth.
-	var cut_out := c * smoothstep(.008, .095, c + (n(x * 1.3 + 4.0, z * 1.3 + 9.0) - .5) * .030 + (n(x * 3.1, z * 3.1 + 5.0) - .5) * .018)
+	# The lip breaks off sharp and ragged instead of rounding over, wandering
+	# in and out a few centimetres so no channel edge runs smooth.
+	var cut_out := c * smoothstep(.012, .160, c + (n(x * 1.3 + 4.0, z * 1.3 + 9.0) - .5) * .030 + (n(x * 3.1, z * 3.1 + 5.0) - .5) * .018) if c > 0.0 else c
 	# Runnels shallow out as they meet the creek, so no low shard of mud is
 	# left cut off between two mouths at the waterline.
 	return cut_out * smoothstep(.25, 1.8, shore(x, z))
-
-## The rill network keeps tracing on the sharp-lipped bank it was grown on;
-## re-tracing it over the softened runnel floor joined every shallow pan into
-## huge duplicate branches. Only rills_made() reads this.
-static func _cut_rill(x: float, z: float) -> float:
-	var c := _cut_raw(x, z)
-	var cut_out := c * smoothstep(.012, .160, c + (n(x * 1.3 + 4.0, z * 1.3 + 9.0) - .5) * .030 + (n(x * 3.1, z * 3.1 + 5.0) - .5) * .018) if c > 0.0 else c
-	return cut_out * smoothstep(.25, 1.8, shore(x, z))
-
-static func _height_rill(x: float, z: float) -> float:
-	var y := bed(x, z)
-	if y <= -.12: return y
-	var floor_y := lerpf(-.112, .092, smoothstep(.35, .9, shore(x, z)))
-	var rem := y - floor_y
-	var c := _cut_rill(x, z)
-	var y2 := y - c
-	if rem > 1e-4 and c > rem:
-		y2 = floor_y + rem * rem / c
-	elif rem <= 1e-4:
-		y2 = maxf(y2, floor_y)
-	y = y2
-	if z > 22.0: y = maxf(y, smoothstep(22.0, 30.0, z) * DIKE_TOP - smoothstep(38.0, 44.0, z) * (DIKE_TOP - 1.0))
-	return y
 
 
 ## Takes up what work_out() made.
@@ -688,7 +659,7 @@ static func rills_made() -> Array:
 			var x := RILL_AT.x + (i + .5) * FLOW_CELL
 			var z := RILL_AT.y + (j + .5) * FLOW_CELL
 			xs[idx] = x; zs[idx] = z
-			var h := _height_rill(x, z)
+			var h := height(x, z)
 			var sh := shore(x, z)
 			zz[idx] = h + (_billow(x, z) if sh > 1.0 else 0.0)
 			if sh < 1.2: out[idx] = 1
@@ -1010,7 +981,7 @@ static func rills_made() -> Array:
 			var ccz: int = int(c) / FW
 			var hx := RILL_AT.x + (ccx + .5) * FLOW_CELL
 			var hz := RILL_AT.y + (ccz + .5) * FLOW_CELL
-			var hh := _height_rill(hx, hz)
+			var hh := height(hx, hz)
 			hi = maxf(hi, hh); lo = minf(lo, hh)
 			cxsum += hx; czsum += hz
 		var ccx0 := cxsum / cells.size()

@@ -34,9 +34,9 @@ const vec2 RUNS_CELLS = vec2(1200.0, 810.0);
 float tidal_lip(float c, vec2 p, float soft) {
 	// The lip breaks off over a 35 degree bank, wandering in and out; the same
 	// formula as TidalShape.gd cut(), independent of the mesh's soft level.
-	if (c <= 0.0) return 0.0;
+	if (c <= 0.0) return c;
 	float torn = (n(p * 1.3 + vec2(4.0, 9.0)) - 0.5) * 0.030 + (n(p * 3.1 + vec2(0.0, 5.0)) - 0.5) * 0.018;
-	return c * smoothstep(0.008, 0.095, c + torn);
+	return c * smoothstep(0.012, 0.160, c + torn);
 }
 
 float tidal_cut(vec2 p, float soft) {
@@ -122,7 +122,8 @@ float tidal_height_k(vec2 p, float soft, float ck) {
 	float fl = mix(-0.112, 0.092, smoothstep(0.35, 0.9, d));
 	float rem = base - fl;
 	y = base - c;
-	if (rem > 0.0001) { if (c > 0.0) y = fl + rem * rem / (c + rem); }
+	if (rem > 0.0001 && c > rem) y = fl + rem * rem / c;
+	else if (rem <= 0.0001) y = max(y, fl);
 	if (p.y > 22.0) y = max(y, smoothstep(22.0, 30.0, p.y) * DIKE_TOP - smoothstep(38.0, 44.0, p.y) * (DIKE_TOP - 1.0));
 	return y;
 }
