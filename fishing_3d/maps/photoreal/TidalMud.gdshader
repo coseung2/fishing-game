@@ -291,6 +291,16 @@ void vertex() {
 			// pixel, or the mesh itself would kink and its normals stipple.
 			if (part < 2.5) y += lumps(wp.xz, bare) + clods(wp.xz, 0.0, 1.0, 1.0, 1.0);
 			else if (part < 3.5) y += clods(wp.xz, 0.0, 1.0, 0.0, 0.0);
+			// Drained rills are cut into the fine meshes as real hollows, at the
+			// same depth the baked rill map gives their colour and normal.
+			if (part < 2.5) {
+				vec2 ruv = (wp.xz - RILL_AT) / RILL_SPAN;
+				if (ruv.x > 0.004 && ruv.y > 0.004 && ruv.x < 0.996 && ruv.y < 0.996) {
+					float rd = textureLod(rills_map, ruv, 0.0).r * 0.20;
+					float redge = smoothstep(0.0, 0.05, min(min(ruv.x, ruv.y), min(1.0 - ruv.x, 1.0 - ruv.y)));
+					y -= min(rd * redge * 0.72, 0.10);
+				}
+			}
 			float reach = part < 0.9 ? close_reach : part < 1.5 ? reaches.x : (part < 2.5 ? reaches.y : (part < 3.5 ? reaches.z : reaches.w));
 			if (max(off.x, off.y) > reach - 0.02) y -= 0.06;
 			else {
@@ -552,11 +562,11 @@ void fragment() {
 	// half of their bed; their walls are wet slumped mud, no raised pale rim.
 	float rill_water = 0.0; // rill water now comes from the depth field alone
 	mud = mix(mud, wet_mud * 0.45, 0.50 * wet_pool * (1.0 - film));
-	mud *= 1.0 - 0.12 * rill_w * (1.0 - film);
+	mud *= 1.0 - 0.18 * rill_w * (1.0 - film);
 	// Wet runnel beds deepen the mud and keep its grain; never a flat pour of
 	// one colour across the whole channel.
 	float rill_var = 0.78 + 0.44 * clamp(grit, 0.45, 1.5) + 0.16 * sheet_var;
-	mud = mix(mud, wet_mud * 0.70 * rill_var, 0.30 * rill_w * (1.0 - film));
+	mud = mix(mud, wet_mud * 0.70 * rill_var, 0.42 * rill_w * (1.0 - film));
 	// Under and between the seepweed, and the whole patch from far away.
 	float red = marsh * mix(0.05, 0.80, smoothstep(30.0, 90.0, eye_distance));
 	mud = mix(mud, seepweed * (0.55 + 0.75 * patchy), red);

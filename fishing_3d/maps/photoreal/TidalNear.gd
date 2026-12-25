@@ -11,14 +11,15 @@ const CELL := 2.0
 const BOUND := 60.0 # TidalFlat.walk_radius: the mud the angler can reach.
 const LAND_Z := 21.0 # Foot of the dike; above it is turf and concrete.
 const TILE := 6.0
-const RANGES := [14.0, 7.0, 20.0] # burrows, pellets, shells: metres from the tile centre.
-const FADES := [1.4, 0.9, 2.0]
+const RANGES := [14.0, 7.0, 20.0, 13.0, 26.0] # burrows, pellets, shells, shards, clods: metres from the tile centre.
+const FADES := [1.4, 0.9, 2.0, 1.3, 2.6]
 
 
-static func _mat(tint: Color, wet := .05) -> ShaderMaterial:
+static func _mat(tint: Color, wet := .05, gain := .5) -> ShaderMaterial:
 	var m := ShaderMaterial.new()
 	m.shader = load('res://maps/photoreal/TidalNear.gdshader')
 	m.set_shader_parameter('wet', wet)
+	m.set_shader_parameter('gain', gain)
 	m.set_shader_parameter('tint', Vector3(tint.r, tint.g, tint.b))
 	return m
 
@@ -98,6 +99,70 @@ static func _shell() -> ArrayMesh:
 			for q: Vector3 in [p00, p10, p01, p10, p11, p01]:
 				st.set_color(pale * tone)
 				st.add_vertex(q)
+	st.generate_normals()
+	return st.commit()
+
+
+static func _shard() -> ArrayMesh:
+	# A broken shell chip: an irregular fan, thin and a little domed, with a
+	# jagged rim. Lies flat like a splinter of shell beside the whole ones.
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var pale := Color(.56, .53, .47)
+	var inner := Color(.42, .39, .34)
+	var seg := 7
+	var pts: Array = []
+	for i in seg:
+		var a := TAU * i / seg + .3
+		var r := .70 + .30 * sin(i * 2.3 + .7)
+		pts.append([Vector3(cos(a) * r, .04 * (1.0 - r * .5), sin(a) * r * (.64 + .18 * cos(i * 1.7))), a])
+	for i in seg:
+		var p0: Array = pts[i]
+		var p1: Array = pts[(i + 1) % seg]
+		var tone := .80 + .20 * cos(float(p0[1]) * 3.0 + .5)
+		for q: Array in [[Vector3(0, .16, 0), pale * tone, 1], [p0[0], pale * tone * .84, 1], [p1[0], pale * tone * .84, 1],
+				[Vector3(0, -.05, 0), inner, 0], [p1[0], inner * 1.1, 0], [p0[0], inner * 1.1, 0]]:
+			st.set_color(q[1])
+			st.add_vertex(q[0])
+	st.generate_normals()
+	return st.commit()
+
+
+static func _clod() -> ArrayMesh:
+	# A lump of mud the ebb left: uneven, rounded, flattened, damp and darker
+	# underneath, a drier crust on top. Radius 1, about 0.8 high; scaled down
+	# to 8-26 cm across when placed.
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var prof := [[.72, -.16], [.94, -.05], [1.0, .10], [.90, .28], [.68, .44], [.42, .555], [.22, .585]]
+	var cols := [Color(.29, .275, .255), Color(.37, .35, .325), Color(.43, .41, .38), Color(.465, .445, .41), Color(.48, .46, .42), Color(.49, .47, .43), Color(.49, .47, .43)]
+	var seg := 12
+	var rings := []
+	for j in prof.size():
+		var row := []
+		var rr: float = prof[j][0]
+		var yy: float = prof[j][1]
+		for i in seg + 1:
+			var a := TAU * i / seg
+			var wob := 1.0 + .15 * sin(a * 3.0 + .7) + .09 * sin(a * 5.0 + 2.1) * rr + .05 * sin(a * 2.0 + 4.0)
+			var x := cos(a) * rr * wob
+			var z := sin(a) * rr * wob * (.82 + .10 * sin(a * 2.0 + 1.3))
+			var y := yy + .045 * sin(a * 2.0 + .9) * rr
+			row.append([Vector3(x, y, z), cols[j]])
+		rings.append(row)
+	for j in prof.size() - 1:
+		for i in seg:
+			for k: Vector2i in [Vector2i(0, 0), Vector2i(1, 0), Vector2i(1, 1), Vector2i(0, 0), Vector2i(1, 1), Vector2i(0, 1)]:
+				var v: Array = rings[j + k.y][i + k.x]
+				st.set_color(v[1])
+				st.add_vertex(v[0])
+	var top := Vector3(.05, .63, -.04)
+	for i in seg:
+		var v0: Array = rings[prof.size() - 1][i]
+		var v1: Array = rings[prof.size() - 1][i + 1]
+		for q: Array in [[v0, cols[6]], [v1, cols[6]], [top, cols[6]]]:
+			st.set_color(q[1])
+			st.add_vertex(q[0])
 	st.generate_normals()
 	return st.commit()
 
@@ -202,7 +267,7 @@ static func _tide(x: float, z: float) -> float:
 
 static func _put(tiles: Dictionary, kind: int, pos: Vector3, turn: float, s: float) -> void:
 	var key := Vector2i(floori(pos.x / TILE), floori(pos.z / TILE))
-	if not tiles.has(key): tiles[key] = [[], [], []]
+	if not tiles.has(key): tiles[key] = [[], [], [], []]
 	var flat := .45 if kind == 0 else (.80 if kind == 1 else 1.0)
 	var bucket: Array = tiles[key]
 	bucket[kind].append(Transform3D(Basis(Vector3.UP, turn).scaled(Vector3(s, s * flat, s)), pos))
@@ -211,9 +276,9 @@ static func _put(tiles: Dictionary, kind: int, pos: Vector3, turn: float, s: flo
 static func _grow(ix: int, iz: int, cx: float, cz: float, tiles: Dictionary) -> void:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = int(_rnd(ix, iz, 4) * 2147483647.0)
-	var reach := rng.randf_range(.48, .78)
+	var reach := rng.randf_range(.52, .88)
 	var tide := _tide(cx, cz)
-	var want := rng.randi_range(7, 15)
+	var want := rng.randi_range(8, 16)
 	var holes: Array = []
 	for h in want:
 		for attempt in 8:
@@ -228,8 +293,8 @@ static func _grow(ix: int, iz: int, cx: float, cz: float, tiles: Dictionary) -> 
 	for hi in holes.size():
 		var hp: Vector2 = holes[hi]
 		var hy := Shape.height(hp.x, hp.y)
-		# 2-3.5 cm mouths read as burrows standing on the mud, not specks.
-		var hr := .010 if hi % 2 == 0 else .017
+		# 2-4 cm mouths read as burrows standing on the mud, not specks.
+		var hr := .011 if hi % 2 == 0 else .020
 		_put(tiles, 0, Vector3(hp.x, hy + .0015, hp.y), rng.randf() * TAU, hr)
 		var pn := rng.randi_range(14, 24)
 		for p in pn:
@@ -254,9 +319,109 @@ static func _grow(ix: int, iz: int, cx: float, cz: float, tiles: Dictionary) -> 
 			if not _particle_ok(sx, sz): continue
 			_put(tiles, 2, Vector3(sx, Shape.height(sx, sz) - .008, sz), rng.randf() * TAU, rng.randf_range(.017, .030))
 			break
+	# Broken shell chips collect at the same tide line and round the clusters.
+	var fr := 0
+	if tide > .26 and rng.randf() < .55: fr = 1 + (1 if rng.randf() < .35 else 0)
+	for f in fr:
+		for attempt in 8:
+			var fa := rng.randf() * TAU
+			var fd := rng.randf_range(.08, .58)
+			var fx := cx + cos(fa) * fd
+			var fz := cz + sin(fa) * fd
+			if not _particle_ok(fx, fz): continue
+			_put(tiles, 3, Vector3(fx, Shape.height(fx, fz) + .001, fz), rng.randf() * TAU, rng.randf_range(.009, .024))
+			break
+
+
+## Mud clods 8 to 26 cm across, left where the ebb drained: along runnel and
+## pool rims and the creek bank, in patches by terrain noise, over all the
+## walkable mud and never by view. Real MultiMesh lumps in 6 m tiles; the
+## shader's clod relief carries the same ground farther off.
+static func _clod_ok(x: float, z: float) -> bool:
+	if x * x + z * z > BOUND * BOUND: return false
+	if z > LAND_Z: return false
+	if absf(x) < 9.2 and z > 13.0: return false
+	if z > -34.0 and z < 24.0 and absf(x - (24.0 + z * .12)) <= 1.35: return false
+	for k in Shape.BERTHS.size():
+		var b: Array = Shape.BERTHS[k]
+		var at := Shape.berth(k)
+		var way := Vector2(-sin(b[4]), -cos(b[4]))
+		var off := Vector2(x - at.x, z - at.y)
+		if absf(off.dot(way)) < b[5] * .62 + 1.3 and absf(off.cross(way)) < b[6] * .5 + .9: return false
+	if Shape.shore(x, z) < .45: return false
+	if Shape.marsh(x, z) > .55: return false
+	if Shape.height(x, z) < .06 or Shape.cut(x, z) > .11: return false
+	return _dry_margin(x, z) >= .002
+
+
+static func _clod_chance(x: float, z: float) -> float:
+	var zone := Shape.n(x * .10 + 41.0, z * .10 + 9.0) * .55 + Shape.n(x * .27 + 7.0, z * .27 + 23.0) * .30 + Shape.n(x * .83 + 3.0, z * .83 + 17.0) * .15
+	var patch := smoothstep(.40, .64, zone)
+	if patch <= 0.0: return 0.0
+	# Left where the water has just gone: rill banks, pool rims, creek bank.
+	var cut := Shape.cut(x, z)
+	var drain := _dry_margin(x, z)
+	var d := Shape.shore(x, z)
+	var edge := (1.0 - smoothstep(.006, .036, cut)) if cut > .002 else 0.0
+	edge = maxf(edge, 1.0 - smoothstep(.012, .090, drain))
+	edge = maxf(edge, (1.0 - smoothstep(.6, 2.8, absf(d - 1.2))) * .8)
+	return clampf(patch * (.30 + .55 * edge), 0.0, .82)
+
+
+static func _clods(life) -> void:
+	var tiles := {}
+	var x0 := int(floor(-BOUND / CELL))
+	var x1 := int(ceil(BOUND / CELL))
+	var z0 := int(floor(-BOUND / CELL))
+	var z1 := int(ceil(LAND_Z / CELL))
+	for iz in range(z0, z1):
+		for ix in range(x0, x1):
+			var cx := (float(ix) + .12 + .76 * _rnd(ix, iz, 21)) * CELL
+			var cz := (float(iz) + .12 + .76 * _rnd(ix, iz, 22)) * CELL
+			if _rnd(ix, iz, 23) > _clod_chance(cx, cz): continue
+			if not _clod_ok(cx, cz): continue
+			var count := 1 + (1 if _rnd(ix, iz, 24) < .45 else 0) + (1 if _rnd(ix, iz, 25) < .22 else 0)
+			for k in count:
+				var a := _rnd(ix, iz, 26 + k) * TAU
+				var r := _rnd(ix, iz, 30 + k) * .52
+				var x := cx + cos(a) * r
+				var z := cz + sin(a) * r
+				if not _clod_ok(x, z): continue
+				var s := .042 + .085 * _rnd(ix, iz, 34 + k)
+				var squash := .50 + .38 * _rnd(ix, iz, 38 + k)
+				var wide := .82 + .40 * _rnd(ix, iz, 42 + k)
+				var xf := Transform3D(Basis(Vector3.UP, _rnd(ix, iz, 46 + k) * TAU).scaled(Vector3(s * wide, s * squash, s)), Vector3(x, Shape.height(x, z) - s * .10, z))
+				var key := Vector2i(floori(x / TILE), floori(z / TILE))
+				if not tiles.has(key): tiles[key] = []
+				(tiles[key] as Array).append(xf)
+	if tiles.is_empty(): return
+	var mesh := _clod()
+	var mat := _mat(Color(.45, .43, .40), .62, 1.0)
+	mesh.surface_set_material(0, mat)
+	for key: Vector2i in tiles:
+		var poses: Array = tiles[key]
+		var centre := Vector3((key.x + .5) * TILE, 0.0, (key.y + .5) * TILE)
+		var ysum := 0.0
+		for xf: Transform3D in poses: ysum += xf.origin.y
+		centre.y = ysum / float(poses.size())
+		var node: MultiMeshInstance3D = life._many(mesh, poses.size(), 0.0, 2)
+		node.name = 'TidalNear_clod_%d_%d' % [key.x, key.y]
+		var mm := node.multimesh
+		for i in poses.size():
+			var xf: Transform3D = poses[i]
+			xf.origin -= centre
+			mm.set_instance_transform(i, xf)
+			mm.set_instance_custom_data(i, Color(fposmod(i * .173, 1.0), 0, 0, 0))
+		node.position = centre
+		node.material_override = mat
+		node.custom_aabb = AABB(Vector3(-TILE * .5 - .2, -2.0, -TILE * .5 - .2), Vector3(TILE + .4, 4.0, TILE + .4))
+		node.visibility_range_end = RANGES[4]
+		node.visibility_range_end_margin = FADES[4]
+		node.visibility_range_fade_mode = GeometryInstance3D.VISIBILITY_RANGE_FADE_SELF
 
 
 static func build(life) -> void:
+	_clods(life)
 	var tiles := {}
 	var x0 := int(floor(-BOUND / CELL))
 	var x1 := int(ceil(BOUND / CELL))
@@ -267,13 +432,14 @@ static func build(life) -> void:
 			var c := center_at(ix, iz)
 			if c.is_finite(): _grow(ix, iz, c.x, c.y, tiles)
 	if tiles.is_empty(): return
-	var meshes: Array = [_hole(), _pellet(), _shell()]
-	var names := ['burrow', 'pellet', 'shell']
-	var tints := [Color(.030, .028, .025), Color(.27, .23, .19), Color(.27, .255, .225)]
-	var wets := [.95, .90, .35]
-	for kind in 3:
+	var meshes: Array = [_hole(), _pellet(), _shell(), _shard(), _clod()]
+	var names := ['burrow', 'pellet', 'shell', 'shard', 'clod']
+	var tints := [Color(.030, .028, .025), Color(.27, .23, .19), Color(.27, .255, .225), Color(.33, .31, .28), Color(.45, .43, .40)]
+	var wets := [.95, .90, .35, .30, .62]
+	var gains := [.5, .5, .5, .5, 1.0]
+	for kind in 4:
 		var mesh: ArrayMesh = meshes[kind]
-		var mat := _mat(tints[kind], wets[kind])
+		var mat := _mat(tints[kind], wets[kind], gains[kind])
 		mesh.surface_set_material(0, mat)
 		for key: Vector2i in tiles:
 			var poses: Array = tiles[key][kind]
