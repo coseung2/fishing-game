@@ -4,6 +4,7 @@ shader_type spatial;
 // the cypress, not bright yellow confetti. Vertex colour: r open sky, b own.
 render_mode cull_disabled, alpha_to_coverage;
 global uniform float rain_wet;
+global uniform vec3 day_light;
 #include "res://maps/photoreal/GroundRelief.gdshaderinc"
 uniform sampler2D colour : source_color, filter_linear_mipmap_anisotropic, repeat_enable;
 uniform sampler2D relief : hint_normal, filter_linear_mipmap_anisotropic, repeat_enable;
@@ -45,22 +46,19 @@ void fragment() {
 	ALPHA_TEXTURE_COORDINATE = UV * vec2(textureSize(colour, 0));
 	float pick = fract(own.x + own.y);
 	float light = dot(c.rgb, vec3(0.3, 0.59, 0.11));
-	// Five cypress litter tones: yellow-brown through red-brown; only soaked
-	// leaves go dark. The scan's veins stay as luminance variation.
-	vec3 t0=vec3(.050,.039,.028), t1=vec3(.062,.048,.034), t2=vec3(.075,.058,.041), t3=vec3(.089,.069,.049), t4=vec3(.105,.082,.058);
+	// Five litter tones, soaked umber through dry russet and tan: lighter than
+	// the wet soil under them, as fallen leaves are, or the floor reads bare.
+	// The scan's veins stay as luminance variation.
+	vec3 t0=vec3(.066,.046,.030), t1=vec3(.104,.068,.040), t2=vec3(.150,.094,.052), t3=vec3(.196,.132,.076), t4=vec3(.238,.178,.112);
 	float ps=fract(pick*5.0); int pi=int(floor(ps));
 	vec3 lc=pi==0?mix(t0,t1,fract(ps)):pi==1?mix(t1,t2,fract(ps)):pi==2?mix(t2,t3,fract(ps)):pi==3?mix(t3,t4,fract(ps)):t4;
-	// 15% red-brown leaves; the rest low-saturation dark brown.
-	if (fract(pick*7.31)<.08) lc=mix(lc,vec3(.066,.039,.024),.92);
-	vec3 base=lc*(.94+.26*light);
+	if (fract(pick*7.31)<.14) lc=mix(lc,vec3(.170,.072,.032),.85);
+	vec3 base=lc*(.70+.95*light);
 	base *= mix(0.88,1.10,fract(pick*13.3));
-	// Large blotched bare patches on the west bank let 25-45% of the soil show.
-	float west=1.0-smoothstep(-21.5,-18.0,world_xz.x);
-	if (west>.55) {
-		float blot=lfbm(world_xz.xz*.62+vec2(3.1,1.7));
-		float speck=lhash(floor(world_xz.xz*19.0));
-		if (blot*.90+speck*.10 < .40) discard;
-	}
+	// Blotched bare patches let a third of the soil show, everywhere alike.
+	float blot=lfbm(world_xz.xz*.62+vec2(3.1,1.7));
+	float speck=lhash(floor(world_xz.xz*19.0));
+	if (blot*.90+speck*.10 < .36) discard;
 	float shade = mix(0.76, 1.0, smoothstep(0.25, 0.75, open));
 	float wet = clamp(max(rain_wet, soak), 0.0, 1.0);
 	// Low shore leaves within ~0.8 m of the lake level are soaked dark.
@@ -68,7 +66,9 @@ void fragment() {
 	// Wet sheen patches after rain; the soaked shore edge stays at x.55.
 	float sheen=smoothstep(.55,.80,lfbm(world_xz.xz*.85+vec2(8.3,2.1)));
 	vec3 wetcol=base*mix(1.0,.86,sheen);
-	ALBEDO = wetcol * shade * mix(1.0, 0.90, wet) * mix(1.0, .62, shore);
+	ALBEDO = wetcol * shade * mix(1.0, 0.90, wet) * mix(1.0, .74, shore);
+	// Under the moon the eye still finds dry leaves on black soil.
+	ALBEDO *= mix(1.0, 1.7, 1.0-smoothstep(.25,.75,dot(day_light,vec3(.333))));
 	BACKLIGHT = ALBEDO * 0.08;
 	AO = shade;
 	AO_LIGHT_AFFECT = 0.15;

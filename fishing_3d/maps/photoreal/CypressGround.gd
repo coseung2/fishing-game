@@ -4,7 +4,7 @@ extends RefCounted
 const Patch := preload("res://maps/photoreal/GroundPatch.gd")
 const Gate := preload("res://assets/photoreal/cypress/ground/CypressNearBank.gd")
 const HERE := "res://assets/photoreal/cypress/ground/"
-const MAIN := "cypress/ground/mud_forest"
+const MAIN := "forest_leaves_03"
 const ALT := "cypress/ground/brown_mud_02"
 const SEED := 18490703
 const BAIT_FOOT := Vector2(5.9,36.9)
@@ -250,7 +250,7 @@ static func apply(world,land:MeshInstance3D) -> Node3D:
 	soil.set_shader_parameter("wet_shine",.0)
 	soil.set_shader_parameter("foot_gain",.854)
 	soil.set_shader_parameter("alt_saturation",.55)
-	soil.set_shader_parameter("main_saturation",.55)
+	soil.set_shader_parameter("main_saturation",.74)
 	soil.set_shader_parameter("night_soil",1.0)
 	var holder := Node3D.new()
 	holder.name="CypressShoreDressing"
@@ -418,118 +418,74 @@ static func understory(world,skin=null) -> void:
 		shore_n[kind] = int(shore_n.get(kind,0))+1
 		var lift := -.02 if y>0.02 else -.05
 		by[kind].append(_pose(p,y+lift,size,shore.randf()*TAU,shore.randf_range(.82,1.15)))
-	# Fallen leaf litter mats on the bare hills: patchy drifts and bare gaps,
-	# dressed with the relief ground so they hug it. Bait foot and far hill,
-	# plus the bay floor and bank around left's waterline view.
+	# Fallen leaves, laid by what gathers them and never by where one looks from:
+	# at the foot of every stem that stands on land, in a broken line of drift a
+	# little above the water, and thin and patchy over the slopes between.
+	var litter_poses:Array = []
 	var lit_rng := RandomNumberGenerator.new()
 	lit_rng.seed = SEED + 907
-	var litter_poses:Array = []
-	for site in 4200:
-		if litter_poses.size()>=120: break
-		var p:Vector2
-		if site%2==0:
-			p = Vector2(lit_rng.randf_range(1.0,25.0),lit_rng.randf_range(33.0,58.0))
-			if p.x>6.8 and p.x<15.2 and p.y>38.8 and p.y<46.6: continue
-		else:
-			p = _point(world,lit_rng.randf()*TAU,lit_rng.randf_range(.3,27.0))
-		if maxf(absf(p.x),absf(p.y))>96.0 or not _clear_trunks(world,p,.04): continue
-		if p.x>6.95 and p.x<15.0 and p.y>39.0 and p.y<46.5: continue
+	var lay := func(p:Vector2,small:float,big:float)->bool:
+		if maxf(absf(p.x),absf(p.y))>74.0 or _hard(p,.2) or not _clear_trunks(world,p,.04): return false
+		if p.x>6.95 and p.x<15.0 and p.y>39.0 and p.y<46.5: return false # under the shop
 		var y := float(world.drawn_height(p.x,p.y))
-		if y<.03 or y>8.0: continue
-		# fbm density swings 0-100%; hollows gather leaves and highs leave 30-40% bare.
-		var dens:=_lfbm(p*.19+Vector2(3.1,7.4))+clampf((.65-y)*.45,-.18,.24)
-		if lit_rng.randf() > smoothstep(.32,.82,dens): continue
-		var lp:=_leaf_pose(world,p,lit_rng.randf_range(.44,.90),lit_rng.randf()*TAU)
-		if is_finite(lp.origin.x): litter_poses.append(lp)
-	var leaf_spots := [[Vector2(5.65,37.65),3.7,30], [Vector2(6.15,37.0),1.35,18],
-		[Vector2(1.4,48.6),4.6,50], [Vector2(-9.0,-3.5),5.6,110], [Vector2(-13.5,-2.0),4.6,30],
-		[Vector2(-28.5,29.8),3.4,190], [Vector2(-27.2,29.4),2.9,100], [Vector2(-25.6,28.2),2.1,50],
-		[Vector2(10.65,22.75),2.1,60], [Vector2(11.95,22.35),1.7,38],
-		[Vector2(5.0,38.6),2.2,42], [Vector2(8.2,38.0),1.9,32]]
-	# Extra drifts gather at the foot of stems in the west, lily and bait zones.
+		if y<.02 or y>14.0: return false
+		var lp:=_leaf_pose(world,p,lit_rng.randf_range(small,big),lit_rng.randf()*TAU)
+		if not is_finite(lp.origin.x): return false
+		litter_poses.append(lp)
+		return true
 	for t:Vector3 in world._trunks:
-		if (t.x>-32. and t.x<-17. and t.z>24. and t.z<34.) or (t.x>8. and t.x<13. and t.z>20.5 and t.z<25.) or (t.x>4. and t.x<10. and t.z>35. and t.z<39.):
-			leaf_spots.append([Vector2(t.x,t.z),maxf(.5,t.y*.80+.30),16])
-	for spec in leaf_spots:
-		var ctr:Vector2 = spec[0]
-		var rad:float = spec[1]
-		var sub:Array=[]
-		for sj in 5:
-			sub.append(ctr+Vector2.from_angle(lit_rng.randf()*TAU)*rad*.66*sqrt(lit_rng.randf()))
-		for k in int(spec[2]):
-			var base:Vector2 = sub[lit_rng.randi_range(0,4)] if k%5!=0 else ctr+Vector2.from_angle(lit_rng.randf()*TAU)*rad*sqrt(lit_rng.randf())
-			var p:=base+Vector2(lit_rng.randfn(0.,rad*.19),lit_rng.randfn(0.,rad*.19))
-			if p.distance_to(ctr)>rad*1.22: continue
-			var y := float(world.drawn_height(p.x,p.y))
-			if y < -.07 or y > 8.0: continue
-			var dens:=_lfbm(p*.23+Vector2(11.2,4.6))+clampf((.70-y)*.42,-.18,.22)
-			if lit_rng.randf() > smoothstep(.32,.82,dens): continue
-			if maxf(absf(p.x),absf(p.y))>96.0 or not _clear_trunks(world,p,.04): continue
-			if p.x>6.95 and p.x<15.0 and p.y>39.0 and p.y<46.5: continue
-			var lp:=_leaf_pose(world,p,lit_rng.randf_range(.44,.90),lit_rng.randf()*TAU)
-			if is_finite(lp.origin.x): litter_poses.append(lp)
-	# Twigs and exposed roots. Bait foot gets twigs only: root-cluster scans
-	# stood proud of the litter there as a floating brown lump. Far hill and
-	# left bank get small, half-buried root clusters among their twigs.
-	var twig_rng := RandomNumberGenerator.new()
-	twig_rng.seed = SEED + 977
-	for k in 20:
-		var p := Vector2(5.8,37.45)+Vector2.from_angle(twig_rng.randf()*TAU)*sqrt(twig_rng.randf())*2.5
-		if not _clear_trunks(world,p,.20): continue
-		if p.x>6.95 and p.x<15.0 and p.y>39.0 and p.y<46.5: continue
+		var foot := Vector2(t.x,t.z)
+		if foot.length()>72.0 or float(world.drawn_height(t.x,t.z))<.05: continue
+		for k in 11:
+			lay.call(foot+Vector2.from_angle(lit_rng.randf()*TAU)*(t.y*.8+1.5*pow(lit_rng.randf(),1.5)),.44,.90)
+	var laid := 0
+	for site in 6000:
+		if laid>=700: break
+		var p:Vector2 = _point(world,lit_rng.randf()*TAU,.25+3.4*pow(lit_rng.randf(),1.6))
+		if lit_rng.randf()>smoothstep(.34,.60,_lfbm(p*.37+Vector2(5.3,9.1))): continue
+		if lay.call(p,.50,1.0): laid+=1
+	laid=0
+	# Small mats up the slopes: a wide one would bridge the hollows there.
+	for site in 26000:
+		if laid>=2600: break
+		var p:Vector2 = _point(world,lit_rng.randf()*TAU,3.0+38.0*lit_rng.randf())
+		if lit_rng.randf()>smoothstep(.34,.60,_lfbm(p*.19+Vector2(3.1,7.4))): continue
+		if lay.call(p,.22,.40): laid+=1
+	# Brush, twigs and half-buried roots on the banks and slopes, thick in some
+	# places and open in others by the land's own noise, never by a viewpoint.
+	var brush := RandomNumberGenerator.new()
+	brush.seed = SEED + 1777
+	var brush_cells := {}
+	var brush_n := {"shrub":0,"branch":0,"roots":0}
+	const BRUSH_CAP := {"shrub":640,"branch":620,"roots":80}
+	for site in 26000:
+		var p := _point(world,brush.randf()*TAU,.25+36.0*pow(brush.randf(),1.5))
+		var pick := brush.randf()
+		if brush_n.shrub>=BRUSH_CAP.shrub and brush_n.branch>=BRUSH_CAP.branch and brush_n.roots>=BRUSH_CAP.roots: break
+		var kind := "shrub" if pick<.62 else ("branch" if pick<.92 else "roots")
+		if brush_n[kind]>=BRUSH_CAP[kind]: continue
+		if maxf(absf(p.x),absf(p.y))>74.0 or _hard(p,.4) or not _clear_trunks(world,p,.22): continue
+		if p.x>6.4 and p.x<15.6 and p.y>36.6 and p.y<47.0: continue # the shop, its steps and porch
 		var y := float(world.drawn_height(p.x,p.y))
-		if y<.03 or y>4.5: continue
-		by.branch.append(_pose(p,y-.055,twig_rng.randf_range(.20,.60),twig_rng.randf()*TAU,twig_rng.randf_range(.85,1.1)))
-	# Low shrubs thicken on the bait hill so bare mud reads as brush.
-	var bh_rng:=RandomNumberGenerator.new(); bh_rng.seed=SEED+1499
-	for p0:Vector2 in [Vector2(1.4,48.6),Vector2(0.4,49.8),Vector2(2.6,47.8),Vector2(-0.5,48.2),Vector2(2.2,50.2),Vector2(1.1,47.2)]:
-		for k in 26:
-			var p:=p0+Vector2.from_angle(bh_rng.randf()*TAU)*sqrt(bh_rng.randf())*3.1
-			if not _clear_trunks(world,p,.05): continue
-			var y:=float(world.drawn_height(p.x,p.y))
-			if y<1.4 or y>5.4: continue
-			by.shrub.append(_pose(p,y-.04,bh_rng.randf_range(.95,1.72),bh_rng.randf()*TAU,bh_rng.randf_range(.84,1.1)))
-	# West bank: half-buried roots, low shrubs and three storm-fallen logs.
-	for center:Vector2 in [Vector2(-28.5,29.8),Vector2(-27.2,29.4)]:
-		for k in 16:
-			var p := center+Vector2.from_angle(twig_rng.randf()*TAU)*sqrt(twig_rng.randf())*3.2
-			if not _clear_trunks(world,p,.22): continue
-			if p.x>6.95 and p.x<15.0 and p.y>39.0 and p.y<46.5: continue
-			var y := float(world.drawn_height(p.x,p.y))
-			if y<0.02 or y>3.0: continue
-			if k%2==0:
-				by.branch.append(_pose(p,y-.07,twig_rng.randf_range(.20,.60),twig_rng.randf()*TAU,twig_rng.randf_range(.8,1.1)))
-			else:
-				by.shrub.append(_pose(p,y-.03,twig_rng.randf_range(.46,.82),twig_rng.randf()*TAU,twig_rng.randf_range(.8,1.1)))
-	# Left view far bank: thick shrubs and young trees hide the bare mud hill.
-	var lb_rng:=RandomNumberGenerator.new(); lb_rng.seed=SEED+1777
-	for p0:Vector2 in [Vector2(-9.2,-4.2),Vector2(-14.5,-5.5),Vector2(-19.0,-7.0),Vector2(-6.5,-6.5),Vector2(-4.0,-5.0),Vector2(-11.5,-2.5),Vector2(-17.0,-3.0)]:
-		for k in 24:
-			var p:=p0+Vector2.from_angle(lb_rng.randf()*TAU)*sqrt(lb_rng.randf())*4.6
-			if p.distance_to(Vector2(.4,-1.6))<7.0 or not _clear_trunks(world,p,.05): continue
-			if p.x<-34 or p.x>2 or p.y<-18 or p.y>8: continue
-			var y:=float(world.drawn_height(p.x,p.y))
-			if y<0.04 or y>5.2: continue
-			by.shrub.append(_pose(p,y-.04,lb_rng.randf_range(1.15,2.75),lb_rng.randf()*TAU,lb_rng.randf_range(.88,1.15)))
-	# A handful of low shrubs frame the west bank's leaf floor.
-	var ws_rng:=RandomNumberGenerator.new(); ws_rng.seed=SEED+1301
-	for p0:Vector2 in [Vector2(-29.9,30.2),Vector2(-28.8,30.35),Vector2(-27.6,30.05),Vector2(-26.7,29.45),
-			Vector2(-29.4,29.0),Vector2(-27.9,28.95),Vector2(-25.9,28.75),Vector2(-30.2,29.6)]:
-		if not _clear_trunks(world,p0,.28) or _hard(p0,.3): continue
-		var wy:=float(world.drawn_height(p0.x,p0.y))
-		if wy<.02: continue
-		by.shrub.append(_pose(p0,wy-.03,ws_rng.randf_range(.58,.94),ws_rng.randf()*TAU,ws_rng.randf_range(.82,1.08)))
-	for center:Vector2 in [Vector2(0.8,49.5),Vector2(-9.0,-3.5),Vector2(-13.5,-2.0),Vector2(2.7,41.3)]:
-		for k in 24:
-			var p := center+Vector2.from_angle(twig_rng.randf()*TAU)*sqrt(twig_rng.randf())*4.8
-			if maxf(absf(p.x),absf(p.y))>96.0 or not _clear_trunks(world,p,.24): continue
-			if p.x>6.95 and p.x<15.0 and p.y>39.0 and p.y<46.5: continue
-			var y := float(world.drawn_height(p.x,p.y))
-			if y < -.07 or y > 8.0: continue
-			if k%3==0:
-				by.roots.append(_pose(p,y-.11,twig_rng.randf_range(.16,.28),twig_rng.randf()*TAU,twig_rng.randf_range(.8,1.1)))
-			else:
-				by.branch.append(_pose(p,y-.09,twig_rng.randf_range(.20,.60),twig_rng.randf()*TAU,twig_rng.randf_range(.8,1.1)))
+		if y<.05 or y>11.0: continue
+		var thick := _lfbm(p*.16+Vector2(8.7,2.9))
+		if brush.randf()>smoothstep(.36,.62,thick+(.10 if y<.9 else 0.)): continue
+		if not _spread_ok(brush_cells,p,.62 if kind=="shrub" else .8): continue
+		brush_n[kind]+=1
+		if kind=="shrub":
+			# Low by the water, waist high and more up the slope.
+			var size := lerpf(.62,1.55,smoothstep(.2,1.8,y))*brush.randf_range(.8,1.35)
+			# Not one kind of sapling everywhere: ferns in the damp noise, tall herbs
+			# where it is open, and saplings from knee to well over head height.
+			var sort := _lfbm(p*.31+Vector2(21.0,5.0))+brush.randf_range(-.12,.12)
+			var turn := brush.randf()*TAU
+			if sort<.44: by.fern.append(_pose(p,y-.03,brush.randf_range(.8,1.7),turn,brush.randf_range(.85,1.1)))
+			elif sort>.60: by.herb.append(_pose(p,y-.03,brush.randf_range(.8,1.5),turn,brush.randf_range(.85,1.15)))
+			else: by.shrub.append(_pose(p,y-.04,size*brush.randf_range(.65,1.45),turn,brush.randf_range(.84,1.12)))
+		elif kind=="branch":
+			by.branch.append(_pose(p,y-.07,brush.randf_range(.20,.60),brush.randf()*TAU,brush.randf_range(.8,1.1)))
+		else:
+			by.roots.append(_pose(p,y-.11,brush.randf_range(.16,.28),brush.randf()*TAU,brush.randf_range(.8,1.1)))
 	if not litter_poses.is_empty() and skin!=null:
 		cover.spread(world,"litter",litter_poses,9.0,30.0,true)
 		var lm:ShaderMaterial=cover.skin(world,"litter")

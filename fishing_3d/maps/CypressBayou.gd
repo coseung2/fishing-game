@@ -31,6 +31,10 @@ func height(x,z):
 	# The path to the bait shop has been filled up to the foot of its steps.
 	h+=.52*exp(-pow((x-11.0)/1.9,2.0)-pow((z-37.6)/1.3,2.0))
 	return h+smoothstep(2,10,s)*noise.get_noise_2d(x*.7,z*.7)*.5
+## How thick last year's leaves lie: deep drifts with bare trodden mud between.
+func _fallen(x:float,z:float)->float:
+	return .94*smoothstep(-.42,.34,noise.get_noise_2d(x*1.1+310.0,z*1.1-170.0)+.55*noise.get_noise_2d(x*4.6-90.0,z*4.6+60.0))
+
 func ground_color(x,z)->Color:
 	var v=Vector2(x-CENTER.x,z-CENTER.z)
 	var s=v.length()-radius_at(v.angle())
@@ -51,14 +55,16 @@ func ground_color(x,z)->Color:
 		if scanned:
 			# Damp, darker band at the bank's foot.
 			var damp=1.0-smoothstep(0.0,1.4,s)
-			out=Color(out.r*(1.0-.4*damp),out.g*(1.0-.37*damp),out.b*(1.0-.36*damp),out.a)
+			out=Color(out.r*(1.0-.4*damp),out.g*(1.0-.37*damp),out.b*(1.0-.36*damp),_fallen(x,z)*smoothstep(.7,2.6,s))
 		return out
 	var land=Color('677a3c').lerp(Color('86843f'),.5+n*.5)*(.95+.08*n)
 	if scanned:
 		# Warm wet alluvium; the neutral bank scan keeps the grain with a little
 		# warm tint instead of the main scan's deep orange.
 		land=Color('f4e0cc').lerp(Color('dfcdb8'),.5+n*.5)*(.97+.06*n)
-		return Color(land.r,land.g,land.b,0.0)
+		# Older leaves lie dark and matted in the hollows, this year's pale on top.
+		land*=lerpf(.70,1.04,smoothstep(-.30,.34,noise.get_noise_2d(x*2.7+40.0,z*2.7+210.0)))
+		return Color(land.r,land.g,land.b,_fallen(x,z))
 	return land
 func spawn()->Dictionary:
 	return {'position':Vector3(.4,DECK+.62,-1.6),'yaw':.18,'pitch':-.1}
@@ -86,11 +92,14 @@ func ambience()->Dictionary:
 	return BayouLife.soundscape()
 func hear(period:String,weather_id:String,rod_tip:=Vector3.INF)->void:
 	super.hear(period,weather_id,rod_tip)
-	# Moonlight is a soft fill, not a hard key: crisp leaf and bough shadows
-	# on the landing boards read as dark handprints at night.
+	# The moon must not shine through the roof, but crisp leaf shadows on the
+	# landing boards read as dark handprints: its shadows are blurred wide.
 	if sun!=null:
 		sun.shadow_enabled = true
-		sun.shadow_opacity = 0.0 if period == 'night' else 1.0
+		sun.shadow_opacity = .62 if period == 'night' else 1.0
+		sun.shadow_blur = 3.4 if period == 'night' else .72
+		# Past the landing the moon's shadows only cost time: nothing shows them.
+		sun.directional_shadow_max_distance = 32.0 if period == 'night' else _shadow_far
 		# The mist takes the morning sun in shafts; the moon only silvers it.
 		sun.light_volumetric_fog_energy = .7 if period == 'night' else 2.6
 	if _under_roof!=null: _under_roof.ambient_color_energy={'night':.05,'dusk':.22,'dawn':.26}.get(period,.42)
@@ -107,6 +116,7 @@ func hear(period:String,weather_id:String,rod_tip:=Vector3.INF)->void:
 ## and the one on the bait shop's porch are lit from the evening on.
 var _lamps:Array[OmniLight3D]=[]
 var _lit:=0.0
+var _shadow_far:=72.0
 func _lamp_light(at:Vector3,full:float,reach:float)->void:
 	var o:=OmniLight3D.new()
 	o.position=at
@@ -199,7 +209,7 @@ func build():
 		'reflect_far':Vector3(1.0,.8,.62),'reflect_near':Vector3(.86,.72,.56),
 		'murk':.45,'clarity':.6,'water_size':360.0,
 		'tonemap':Environment.TONE_MAPPER_FILMIC,'exposure':1.05,'white':5.0,'bloom':.32,'bloom_threshold':.9,
-		'night':.55,'night_sun':.40,'night_exposure':.70,
+		'night_sun':.40,'night_exposure':.70,
 	}
 	if scanned:
 		# Photoreal tier: the sky fills the shade cool and the haze turns paler,
@@ -379,15 +389,19 @@ func shoreline():
 		var y=height(x,z)
 		var turn:=_build_randf()*TAU
 		if scanned:
+			y=_seat(x,z,1.05)
 			spots.append(Vector2(x,z))
 			var own:=fposmod(sin(x*12.9898+z*78.233)*43758.5453,1.0)
 			var tall:float=float(h)*1.65*1.12
 			if own<.75:
-				var tr:=Transform3D(Basis(Vector3.UP,turn).scaled(Vector3(.98,tall/20.72,.98)),Vector3(x,y-.3,z))
+				# The bole draws in again at its very foot, made to stand under
+				# water: on land it is set down to where it is widest.
+				var tr:=Transform3D(Basis(Vector3.UP,turn).scaled(Vector3(.98,tall/20.72,.98)),Vector3(x,y-1.25*tall/20.72,z))
 				if posmod(i,2)==0: cypress_a.append(tr)
 				else: cypress_b.append(tr)
 			else:
-				oaks.append(Transform3D(Basis(Vector3.UP,turn).scaled(Vector3(1.3,1,1.3)*h*1.65),Vector3(x,y-.3,z)))
+				# The oak's foot spreads in one flat cone: under the soil but for its top.
+				oaks.append(Transform3D(Basis(Vector3.UP,turn).scaled(Vector3(1.3,1,1.3)*h*1.65),Vector3(x,y-.3-.45*h*1.65/15.8,z)))
 		else:
 			oaks.append(Transform3D(Basis(Vector3.UP,turn).scaled(Vector3(1.3,1,1.3)*h),Vector3(x,y-.3,z)))
 		if _build_randf()<.35:
@@ -404,6 +418,13 @@ func shoreline():
 		crowns(oaks,Vector3(.66,.72,.5),[0,1,3])
 		_bayou_moss(moss_at)
 
+## The lowest ground round a stem's foot: set there, no side of it hangs in
+## the air on a slope.
+func _seat(x:float,z:float,r:float)->float:
+	var low:float=drawn_height(x,z)
+	for k in 8: low=minf(low,drawn_height(x+cos(k*TAU/8.0)*r,z+sin(k*TAU/8.0)*r))
+	return low
+
 ## Taller dark pines standing in the inland wood, behind the old trunk ring.
 ## Private RNG: the map's own construction stream is untouched.
 func _pines(spots:PackedVector2Array)->void:
@@ -417,16 +438,13 @@ func _pines(spots:PackedVector2Array)->void:
 	var pines:={'pine_a':[],'pine_b':[]}
 	for i in 2400:
 		if pines.pine_a.size()+pines.pine_b.size()>=220: break
-		var x:=rng.randf_range(-86.0,86.0)
-		var z:=rng.randf_range(-86.0,86.0)
+		var x:=rng.randf_range(-97.0,97.0)
+		var z:=rng.randf_range(-97.0,97.0)
+		# Only past where one can walk: near by, their dead boughs hang at eye
+		# height and read as torn paper.
+		if x*x+z*z<pow(walk_radius+7.0,2.0): continue
 		if shore(x,z)<7.2: continue
 		if Vector2(x-11.0,z-43.0).length()<11.0 or (absf(x)<7.0 and z>30.0 and z<50.0): continue
-		# Close pines show ragged hanging needles; keep them behind the wood
-		# that frames the bait shop, forest depth and east curtain views.
-		if Vector2(x-11.0,z-43.0).length()<24.0: continue
-		if Vector2(x-32.0,z-26.0).length()<21.0: continue
-		if Vector2(x+20.0,z-37.0).length()<24.0: continue
-		if Vector2(x+29.0,z-31.0).length()<22.0: continue
 		var p:=Vector2(x,z)
 		var c:=Vector2i(floori(p.x/3.0),floori(p.y/3.0))
 		var free:=true
@@ -441,7 +459,7 @@ func _pines(spots:PackedVector2Array)->void:
 		var wide:float=rng.randf_range(.88,1.14)
 		var yaw:float=rng.randf()*TAU
 		var id:='pine_a' if rng.randf()<.62 else 'pine_b'
-		pines[id].append(Transform3D(Basis(Vector3.UP,yaw).scaled(Vector3(wide,tall,wide)),Vector3(x,height(x,z)-.22,z)))
+		pines[id].append(Transform3D(Basis(Vector3.UP,yaw).scaled(Vector3(wide,tall,wide)),Vector3(x,_seat(x,z,.55)-.12,z)))
 	load('res://maps/photoreal/ScanTrees.gd').plant(self,pines)
 	# Cattails and sedge along the waterline, lily pads in the shallows.
 	var reeds_at=[]
