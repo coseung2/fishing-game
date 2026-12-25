@@ -102,6 +102,23 @@ func _run() -> void:
 	var actual_surfaces := 0
 	var actual_triangles := 0
 	for child in world.get_children():
+		if child is MultiMeshInstance3D:
+			var chunk := child as MultiMeshInstance3D
+			_check(chunk.material_override!=null,"missing material override")
+			_check(chunk.multimesh!=null and chunk.multimesh.instance_count>0,"empty masonry chunk")
+			_check(chunk.visibility_range_end>chunk.visibility_range_begin,"empty visibility range")
+			if chunk.multimesh==null:continue
+			var cmesh := chunk.multimesh.mesh as ArrayMesh
+			_check(cmesh!=null and cmesh.get_surface_count()==1,"one surface per masonry chunk")
+			if cmesh==null:continue
+			var ca := cmesh.surface_get_arrays(0)
+			var cvs: PackedVector3Array = ca[Mesh.ARRAY_VERTEX]
+			var cns: PackedVector3Array = ca[Mesh.ARRAY_NORMAL]
+			var cix: PackedInt32Array = ca[Mesh.ARRAY_INDEX]
+			_check(cvs.size()==cns.size() and cix.size()%3==0,"invalid indexed masonry chunk")
+			_check(ca[Mesh.ARRAY_TEX_UV].size()==cvs.size() and ca[Mesh.ARRAY_COLOR].size()==cvs.size(),"lost masonry attributes")
+			actual_triangles += floori(float(cix.size())/3.0)*chunk.multimesh.instance_count
+			continue
 		var instance := child as MeshInstance3D
 		_check(instance!=null,"unexpected drawn node")
 		if instance==null:

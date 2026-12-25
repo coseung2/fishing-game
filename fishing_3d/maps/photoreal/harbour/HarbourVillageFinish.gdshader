@@ -6,6 +6,9 @@ render_mode cull_back, diffuse_burley, specular_schlick_ggx;
 global uniform vec3 day_light;
 uniform float metal_mix : hint_range(0., 1.) = 0.15;
 uniform float wall_mix : hint_range(0., 1.) = 0.0;
+// Weathered fieldstone chunks only: pull linear stone albedo down from the
+// sun-bleached chalk toward the slack grey of the authored masonry study.
+uniform float masonry_mix : hint_range(0., 1.) = 0.0;
 // Village walls only: spray texture, hairline cracks, sill damp and soil splash inside 12 m.
 uniform float near_detail : hint_range(0., 1.) = 0.0;
 varying vec3 wp;
@@ -48,6 +51,12 @@ void fragment() {
 	float tongue = val(vec3(wp.x*2.3,wp.y*.22,wp.z*2.3)+17.)*.65 + val(vec3(wp.x*6.7,wp.y*.5,wp.z*6.7)+5.)*.35;
 	finish *= mix(vec3(1.),vec3(.40,.39,.34),smoothstep(.42,.72,tongue)*upright*.80);
 	finish = mix(finish,finish*vec3(.62,.70,.48),smoothstep(.55,.75,val(wp*vec3(1.1,1.6,1.1)+41.))*upright*.55);
+	if(masonry_mix > 0.0) {
+		float stone_drift = val(wp*vec3(.27,.41,.27)+vec3(3.1,7.4,1.9))*.62+val(wp*vec3(.83,1.17,.83)+vec3(11.,2.,6.))*.38;
+		float stone_shift = smoothstep(.34,.70,stone_drift);
+		vec3 stone_grade = mix(vec3(.44,.51,.69),vec3(.55,.51,.58),stone_shift);
+		finish *= mix(vec3(1.),stone_grade,masonry_mix);
+	}
 	float night = 1.0 - smoothstep(.22,.70,dot(day_light,vec3(.333333)));
 	vec3 albedo = mix(finish, mix(finish*vec3(.80,.80,.74),vec3(.12,.122,.11),.12),salt*.37);
 	// Close-range mineral detail: only inside 12 m, so the far wall colour stays put.

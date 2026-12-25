@@ -134,11 +134,19 @@ func run_trial()->void:
 		families[it[0]]=int(families.get(it[0],0))+1
 		ck((it[1] as Transform3D).is_finite(),"nonfinite pose")
 	for child:Node in w.get_children():
+		var mesh:Mesh=null
+		var copies:=1
 		var mi:=child as MeshInstance3D
-		ck(mi!=null,"draw only")
-		if mi==null:continue
-		ck(mi.mesh.get_surface_count()==1,"one surface per material")
-		var a:=mi.mesh.surface_get_arrays(0);var vs:PackedVector3Array=a[Mesh.ARRAY_VERTEX];var ix:PackedInt32Array=a[Mesh.ARRAY_INDEX]
+		var mmi:=child as MultiMeshInstance3D
+		if mi!=null:
+			mesh=mi.mesh
+		elif mmi!=null and mmi.multimesh!=null and mmi.multimesh.mesh!=null:
+			mesh=mmi.multimesh.mesh
+			copies=mmi.multimesh.instance_count
+		ck(mesh!=null and copies>0,"draw only")
+		if mesh==null:continue
+		ck(mesh.get_surface_count()==1,"one surface per material")
+		var a:=mesh.surface_get_arrays(0);var vs:PackedVector3Array=a[Mesh.ARRAY_VERTEX];var ix:PackedInt32Array=a[Mesh.ARRAY_INDEX]
 		ck(vs.size()==(a[Mesh.ARRAY_NORMAL] as PackedVector3Array).size() and vs.size()==(a[Mesh.ARRAY_TEX_UV] as PackedVector2Array).size() and vs.size()==(a[Mesh.ARRAY_COLOR] as PackedColorArray).size(),"lost attributes")
 		var valid:=true
 		for v:Vector3 in vs:
@@ -148,7 +156,7 @@ func run_trial()->void:
 		for ti:int in ix:
 			if ti<0 or ti>=vs.size():valid=false;break
 		ck(valid,"invalid mesh")
-		ts+=ix.size()/3
+		ts+=(ix.size()/3)*copies
 	ck(ts==int(st["triangles"]),"tri count")
 	var ids:Dictionary={}
 	var active:bool=st.get("masonry_kit_active",false)
