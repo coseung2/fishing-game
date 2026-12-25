@@ -279,6 +279,9 @@ func build():
 		if _water_mat!=null:
 			_water_day={'deep':_water_mat.get_shader_parameter('deep'),'shallow':_water_mat.get_shader_parameter('shallow'),'wobble':_water_mat.get_shader_parameter('mirror_wobble'),'shelter':_water_mat.get_shader_parameter('shelter')}
 			_water_mat.set_shader_parameter('night_spec',1.0)
+			# Keep the drowned-rock surf as open lace, not a solid white sheet,
+			# and hold its brightness down under the moon.
+			_water_mat.set_shader_parameter('foam_lace',1.0)
 	if scanned:
 		# The coast range: long wooded spurs, bluer the further back.
 		var island:=preload('res://maps/photoreal/Columns.gd')
