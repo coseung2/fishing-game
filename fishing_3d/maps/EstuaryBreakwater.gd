@@ -26,9 +26,24 @@ func _init():
 ## The shoreline's z: a curving sand beach in the west, straight quay walls
 ## in front of the village.
 func zs(x:float)->float:
-	return 37.0+2.4*sin(x*.06) if x<-4 else ROOT_Z
+	# Ease the curving west beach into the straight quay wall without a step
+	# in the shoreline; a hard switch left a steep ground wedge by the wall.
+	var beach:=37.0+2.4*sin(x*.06)
+	return lerpf(beach,float(ROOT_Z),smoothstep(-10.0,-2.0,x))
 func on_breakwater(x:float,z:float)->bool:
 	return (absf(x)<2.7 and z>HEAD_Z-3 and z<ROOT_Z+1) or (absf(x-EAST_X)<2.3 and z>-30 and z<ROOT_Z+1)
+## East of the quay the coast is natural sand again: ease the terrace into the
+## sea over a shallow shelf instead of a vertical 1.2 m step at zs().
+func _east_natural(x:float)->float:
+	# East of the quay and west of its wall's end, the shore is natural sand;
+	# only the quay front behind the concrete wall stays a vertical terrace.
+	return maxf(smoothstep(EAST_X+1.0,EAST_X+7.0,x),1.0-smoothstep(-4.0,-1.0,x))
+const TRAIL_PTS:=[Vector2(-36.0,42.5),Vector2(-29.0,45.5),Vector2(-23.0,51.0),Vector2(-18.0,57.5),Vector2(-13.0,62.0),Vector2(-8.0,62.5),Vector2(-3.0,60.5)]
+func _trail_distance(x:float,z:float)->float:
+	var p:=Vector2(x,z);var best:=INF
+	for i in TRAIL_PTS.size()-1:
+		best=minf(best,p.distance_to(Geometry2D.get_closest_point_to_segment(p,TRAIL_PTS[i],TRAIL_PTS[i+1])))
+	return best
 func shore(x,z):
 	if on_breakwater(x,z): return 1.0
 	var d=z-zs(x)
@@ -42,6 +57,11 @@ func height(x,z):
 		var depth=.35+minf(-d,40)*.16+noise.get_noise_2d(x*.3,z*.3)*.3
 		# Dredged to 3.4 m in the basin, falling away over the bar outside it.
 		if x>3 and x<EAST_X-2: depth=lerpf(depth,minf(depth,3.4),smoothstep(-52.0,-24.0,z))
+		var nat:=_east_natural(x)
+		if nat>.0:
+			var off:float=-float(d)
+			var shelf:float=.02+.12*off+.20*float(smoothstep(1.5,7.0,off))
+			depth=lerpf(depth,minf(depth,shelf),nat)
 		return -depth
 	if river<0:
 		return -(.25+minf(-river,4)*.3)
@@ -63,6 +83,9 @@ func height(x,z):
 		var side:float=bank-crest
 		west+=smoothstep(-8.0,-14.0,x)*(.17*exp(-side*side*(1.4 if side<0.0 else .35))+.09*smoothstep(1.0,4.0,bank)*noise.get_noise_2d(x*5.0,z*5.0))
 	var h=lerpf(west,east,smoothstep(-22.0,-4.0,x))
+	var nat:=_east_natural(x)
+	if nat>.0:
+		h=lerpf(h,east*smoothstep(0.0,6.5,bank),nat)
 	# The stream comes down a valley that opens toward the harbour.
 	h+=maxf(0,z-84)*(.17+.42*noise.get_noise_2d(x*.35,z*.35))*smoothstep(2.0,40.0,river)
 	return minf(h,55)
@@ -73,29 +96,46 @@ func ground_color(x,z)->Color:
 	var grass=Color('e4e8cf').lerp(Color('b8c29c'),smoothstep(20,44,d+maxf(0,z-80)))*(.94+.1*n)
 	if d<0:
 		var c=Color('c9bc9c').lerp(Color('8f8a76'),clampf(-d/14,0,1))
-		if scanned: c=c.lerp(Color('4d5450'),.62 if x>2.0 and x<EAST_X else .45*smoothstep(2.0,12.0,-d))
+		if scanned:
+			var dark:=smoothstep(0.0,2.2,-d)
+			c=c.lerp(Color('4d5450'),dark*(.78 if x>2.0 and x<EAST_X else .70))
 		return Color(c.r,c.g,c.b,0)
 	var sand:Color
 	var to_grass:float
+	var wet_region:=0.0
 	if x<-4:
 		sand=Color('ead9b4').lerp(Color('dccaa3'),.5+n*.5)
 		if scanned:
-			var region:=smoothstep(-115.,-103.,x)*(1.-smoothstep(-15.,-7.,x))
+			wet_region=smoothstep(-115.,-103.,x)*(1.-smoothstep(-6.,-2.,x))
 			# Granite sand, paler and greyer than river sand, in broad drifts.
 			sand=Color('d9d2c2').lerp(Color('b9b2a3'),clampf(.5+1.1*noise.get_noise_2d(x*.55+40.,z*.9),0.,1.))
-			var wet_top:=2.50+1.3*noise.get_noise_2d(x*1.1,17.)+.5*noise.get_noise_2d(x*4.,31.)
-			var wet:=region*(1.-smoothstep(wet_top*.55,wet_top,d))
-			sand=sand.lerp(sand*Color(.52,.50,.47),wet)
 		to_grass=smoothstep(9,15,d)
 	else:
 		sand=Color('b4b0a6')*(.95+.06*n)
+		var nat:=_east_natural(x)
+		if scanned and nat>.0:
+			# The east sandbar is the same coastal sand, not a flat grey plate.
+			var granite:=Color('d9d2c2').lerp(Color('b9b2a3'),clampf(.5+1.1*noise.get_noise_2d(x*.55+40.,z*.9),0.,1.))
+			sand=sand.lerp(granite,nat)
+			wet_region=nat
 		to_grass=smoothstep(56,66,z)*.9+.1*smoothstep(72,80,z)
+	if scanned and wet_region>.0:
+		var wet_top:=2.50+1.3*noise.get_noise_2d(x*1.1,17.)+.5*noise.get_noise_2d(x*4.,31.)
+		var wet:=wet_region*(1.-smoothstep(wet_top*.55,wet_top,d))
+		sand=sand.lerp(sand*Color(.52,.50,.47),wet)
 	var river=absf(x-54)-7.0
 	if river<4: to_grass=minf(to_grass,smoothstep(0,4,river))
 	if scanned:
 		grass=grass.lerp(Color('5f6b45'),.75).darkened(.12*n) # Needles, moss and shade under the wood.
 		if x>-10.0: grass=grass.lerp(Color('4a5233'),.8*smoothstep(70.0,84.0,z))
 	var c=sand.lerp(grass,to_grass)
+	if scanned and x>-40.0 and x<2.0 and z>40.0 and z<66.0:
+		var tr:=_trail_distance(x,z)
+		if tr<1.35:
+			var tw:float=1.0-float(smoothstep(.55,1.30,tr))
+			var dirt:Color=Color('9a8763')*(.90+.18*n)
+			c=c.lerp(dirt,tw*.92)
+			to_grass*=(1.0-tw*.88)
 	return Color(c.r,c.g,c.b,to_grass)
 func spawn()->Dictionary:
 	return {'position':Vector3(1.3,DECK+.62,-16),'yaw':-1.42,'pitch':-.16}
@@ -595,9 +635,10 @@ func hear(period:String,weather_id:String,rod_tip:=Vector3.INF)->void:
 		if _shadow_far<=0.0: _shadow_far=sun.directional_shadow_max_distance
 		sun.shadow_enabled=true
 		sun.shadow_opacity=1.0
-		sun.shadow_blur=.85 if period=='night' else 1.05
-		sun.directional_shadow_max_distance=22.0 if period=='night' else _shadow_far
-		RenderingServer.directional_shadow_atlas_set_size(2048 if period=='night' else 8192,true)
+		sun.shadow_blur=1.10 if period=='night' else 1.05
+		sun.shadow_normal_bias=2.6 if period=='night' else 2.0
+		sun.directional_shadow_max_distance=26.0 if period=='night' else _shadow_far
+		RenderingServer.directional_shadow_atlas_set_size(4096 if period=='night' else 8192,true)
 	var lit:float={'night':1.0,'dusk':.55,'dawn':.35}.get(period,0.0)
 	if not is_equal_approx(lit,_lamps):
 		_show_lamps(lit)
@@ -765,6 +806,7 @@ func quay():
 	if scanned: _quay_scan()
 	else: slab(Transform3D(Basis(),Vector3(EAST_X*.5,-1.6,ROOT_Z+.6)),Vector3(EAST_X+4,5.6,1.2),concrete,false)
 	var apron:MeshInstance3D=slab(Transform3D(Basis(),Vector3(EAST_X*.5,1.24,ROOT_Z+4)),Vector3(EAST_X+4,.12,8),floor_mat,false)
+	_apron_skirt(floor_mat)
 	# Moored boats along the quay, each riding the swell on its own.
 	var trims=['2f5f9e','b23a2e','2f8a6e','2f5f9e','c78a1b']
 	for i in 5:
@@ -809,6 +851,29 @@ func quay():
 	for x in [3.0,15.0,30.0]:
 		scenery('street_lamp_01',Vector3(x,1.2,ROOT_Z+7.6),5.2,PI,140)
 	scenery('modular_electricity_poles',Vector3(36,1.2,ROOT_Z+10),8.5,0,160)
+
+## A shallow brushed concrete skirt eases the apron's north and east edges into
+## the sand instead of leaving a knife-cut 12 cm step.
+func _apron_skirt(floor_mat:Material)->void:
+	var sk:=Mesher.surface()
+	var top:=1.292
+	var north_x:=[-2.0,6.0,14.0,22.0,30.0,36.0,42.0]
+	for i in north_x.size()-1:
+		var x0:float=north_x[i];var x1:float=north_x[i+1]
+		var a:=Vector3(x0,top,ROOT_Z+8.02);var b:=Vector3(x1,top,ROOT_Z+8.02)
+		var c:=Vector3(x1,minf(top-.02,drawn_height(x1,ROOT_Z+8.48)-.015),ROOT_Z+8.48)
+		var d:=Vector3(x0,minf(top-.02,drawn_height(x0,ROOT_Z+8.48)-.015),ROOT_Z+8.48)
+		for p:Vector3 in [a,b,c,a,c,d]: sk.set_normal(Vector3.UP);sk.set_uv(Vector2(p.x,p.z)*.6);sk.add_vertex(p)
+	var east_z:=[34.0,36.0,38.0,40.0,42.0]
+	for i in east_z.size()-1:
+		var z0:float=east_z[i];var z1:float=east_z[i+1]
+		var a:=Vector3(EAST_X+2.02,top,z0);var b:=Vector3(EAST_X+2.02,top,z1)
+		var c:=Vector3(EAST_X+2.48,minf(top-.02,drawn_height(EAST_X+2.48,z1)-.015),z1)
+		var d:=Vector3(EAST_X+2.48,minf(top-.02,drawn_height(EAST_X+2.48,z0)-.015),z0)
+		for p:Vector3 in [a,b,c,a,c,d]: sk.set_normal(Vector3.UP);sk.set_uv(Vector2(p.x,p.z)*.6);sk.add_vertex(p)
+	var node:=Timber.put(self,sk,floor_mat,Transform3D.IDENTITY,120.0)
+	node.name='QuayApronSkirt'
+	node.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 
 ## The quay's edge: cast wall, painted kerb, tyres, and the drip-stained face.
 func _quay_scan()->void:
@@ -871,7 +936,7 @@ func _sign(text:String,at:Vector3,high:float,ink:Color,yaw:=PI)->void:
 ## Solid channel lettering, depth-tested on the actual sign plate, never
 ## billboarded. Scale by actual glyph geometry, not font em/line-box height.
 func _channel_sign(text:String,at:Transform3D,center:Vector3,size:Vector2,ink:Color)->void:
-	var letters:=ChannelLetters.build(text)
+	var letters:=ChannelLetters.build(text,1)
 	if letters==null:return
 	var front:=center+Vector3(0,0,.0345)
 	var material:=StandardMaterial3D.new()
@@ -881,7 +946,7 @@ func _channel_sign(text:String,at:Transform3D,center:Vector3,size:Vector2,ink:Co
 	instance.name='Fishery_ChannelLetters'
 	instance.mesh=letters
 	instance.material_override=material
-	instance.transform=at*Transform3D(Basis(),front)
+	instance.transform=at*Transform3D(Basis().scaled(Vector3(1.08,1.08,1.0)),front)
 	instance.set_meta('channel_text',text)
 	instance.set_meta('channel_board',at*Transform3D(Basis(),center))
 	instance.set_meta('channel_size',size)
@@ -1147,6 +1212,13 @@ func beach():
 	var o=draw_mesh(self,strip,Vector3(-66,.04,0),shaded('res://maps/Surf.gdshader',{'length_m':120.0,'on_swell':1.0 if scanned else 0.0}))
 	o.position=Vector3(-64,.06,zs(-64)-1.5)
 	o.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	if scanned:
+		# The east sandbar meets the sea with the same lap and foam line.
+		var e_strip:=PlaneMesh.new()
+		e_strip.size=Vector2(82,7)
+		e_strip.subdivide_width=42
+		var e_o:MeshInstance3D=draw_mesh(self,e_strip,Vector3(101,.06,ROOT_Z-1.5),shaded('res://maps/Surf.gdshader',{'length_m':82.0,'on_swell':1.0}))
+		e_o.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	# Coastal pine belt (haesongsup) behind the dunes, grass on the dunes.
 	var pines=[]
 	for i in 1300:
@@ -1235,16 +1307,40 @@ func _woods()->void:
 		var id:=('pine_a' if rng.randf()<.6 else 'pine_b') if pine else ('broad_a' if rng.randf()<.5 else 'broad_b')
 		var lean:=Basis(Vector3(rng.randf()-.5,0,rng.randf()-.5).normalized(),rng.randf_range(0.0,.10))
 		poses[id].append(Transform3D(lean*Basis(Vector3.UP,rng.randf()*TAU).scaled(Vector3(wide,tall,wide)),Vector3(x,drawn_height(x,z)-.3,z)))
-	# Azalea, oak scrub and saplings under and between them, thickest along the
-	# wood's edge, so no bare bank shows between the trunks.
+	# Low understory over the walkable slopes, taller scrub gathered in colonies,
+	# and a 1.6 m footpath from the beach up to the village kept clear at eye height.
+	var colonies:={}
+	var low_n:=0;var tall_n:=0
 	for i in 5600:
 		var x:=rng.randf_range(-120.0,146.0)
 		var z:=rng.randf_range(48.0,140.0)
 		if x>-10.0 and x<EAST_X+8.0 and (z<70.0 or _built_on(x,z)): continue
 		if absf(x-STREAM_X)<9.0 or z-zs(x)<16.0: continue
 		if x>EAST_X+8.0 and z<54.0: continue
-		var tall:=rng.randf_range(.7,3.2)*(1.0+.4*noise.get_noise_2d(x*3.0,z*3.0))
+		var roll:=rng.randf_range(.7,3.2)
+		var tr:=_trail_distance(x,z)
+		if tr<0.95: continue
+		var colony:=noise.get_noise_2d(x*.17+91.0,z*.17-43.0)
+		var mixh:=noise.get_noise_2d(x*7.3+13.0,z*7.3-7.0)*.5+.5
+		var tall:float
+		if colony>.38:
+			if tr<2.1: continue
+			tall=lerpf(1.55,2.90,mixh)*(1.0+.25*noise.get_noise_2d(x*3.0,z*3.0))
+			var ck:=Vector2i(floori(x/4.2),floori(z/4.2))
+			colonies[ck]=int(colonies.get(ck,0))+1
+			tall_n+=1
+		else:
+			tall=lerpf(.45,1.10,mixh)*(0.92+0.08*roll/3.2)
+			low_n+=1
 		poses['broad_a' if i%2 else 'broad_b'].append(Transform3D(Basis(Vector3.UP,rng.randf()*TAU).scaled(Vector3(tall*1.8,tall,tall*1.8)),Vector3(x,drawn_height(x,z)-.12*tall,z)))
+	var blocked_colonies:=0
+	for ck:Vector2i in colonies:
+		if int(colonies[ck])<3: continue
+		var cx:=(ck.x+.5)*4.2;var cz:=(ck.y+.5)*4.2
+		if _trail_distance(cx,cz)<2.4: continue
+		solid(Vector3(cx,drawn_height(cx,cz)+.55,cz),Vector3(3.8,1.1,3.8))
+		blocked_colonies+=1
+	set_meta('forest_path_report',{'low':low_n,'tall':tall_n,'tall_colonies':colonies.size(),'blocked_colonies':blocked_colonies,'trail_width':1.6})
 	# Sea wind and salt: a duller, darker green than the lake's trees. (The odd
 	# turning value keeps this place's leaves apart from the shared ones.)
 	var trees=load('res://maps/photoreal/ScanTrees.gd')
@@ -1260,6 +1356,8 @@ func _woods()->void:
 				m.set_shader_parameter('gain',leaf[3])
 				m.set_shader_parameter('turning',0.0)
 				m.set_shader_parameter('night_lift',0.38)
+				# Tall crowns start above eye height; low understory (<4 m) is untouched by pruned.
+				m.set_shader_parameter('pruned',2.35)
 	preload('res://maps/photoreal/harbour/HarbourHinterland.gd').install(self,poses)
 	trees.plant(self,poses,{'broad_a':.01,'broad_b':.01,'pine_a':.01,'pine_b':.01})
 	# The tide's line on the sand: shingle, weed-dark pebbles, a few sticks.

@@ -6,6 +6,8 @@ render_mode cull_back, diffuse_burley, specular_schlick_ggx;
 global uniform vec3 day_light;
 uniform float metal_mix : hint_range(0., 1.) = 0.15;
 uniform float wall_mix : hint_range(0., 1.) = 0.0;
+// Village walls only: spray texture, hairline cracks, sill damp and soil splash inside 12 m.
+uniform float near_detail : hint_range(0., 1.) = 0.0;
 varying vec3 wp;
 varying vec3 wn;
 float h3(vec3 p) {
@@ -48,6 +50,40 @@ void fragment() {
 	finish = mix(finish,finish*vec3(.62,.70,.48),smoothstep(.55,.75,val(wp*vec3(1.1,1.6,1.1)+41.))*upright*.55);
 	float night = 1.0 - smoothstep(.22,.70,dot(day_light,vec3(.333333)));
 	vec3 albedo = mix(finish, mix(finish*vec3(.80,.80,.74),vec3(.12,.122,.11),.12),salt*.37);
+	// Close-range mineral detail: only inside 12 m, so the far wall colour stays put.
+	if(near_detail > 0.0 && wall_mix > 0.5) {
+		float ndist = length(CAMERA_POSITION_WORLD - wp);
+		float near = 1.0 - smoothstep(7.0, 12.0, ndist);
+		if(near > 0.001) {
+			float lx = UV.x;
+			float ly = UV.y;
+			float spray = val(vec3(wp.x*86., wp.y*104., wp.z*86.) + 3.7);
+			float mist = val(vec3(wp.x*17., wp.y*23., wp.z*17.) + 8.1);
+			// Cement spray coat: fine aggregate over coarser trowelled clouds.
+			albedo *= mix(1.0, (.74 + .42*spray)*(.86 + .26*mist), near*upright);
+			// Hairline cracks: sparse wandering ridges, mostly on the upper wall.
+			float c1 = abs(val(vec3(lx*1.30, ly*.42, 3.1)) - .5);
+			float c2 = abs(val(vec3(lx*4.2 + 7., ly*1.50, 9.3)) - .5);
+			float crack = max(1.0 - smoothstep(.006,.024,c1), .72*(1.0 - smoothstep(.004,.018,c2)));
+			crack *= smoothstep(.20,.52, val(vec3(lx*.55, ly*.38, 17.3)));
+			albedo = mix(albedo, albedo*.25, crack*near*.88*upright);
+			// Damp mineral trail below the three typical sill bands.
+			float sill = 0.0;
+			for(int k=0;k<3;k++) {
+				float sy = .88 + float(k)*2.82;
+				float below = sy - ly;
+				float band = smoothstep(-.04,.05,below)*(1.0 - smoothstep(.04,.72,below));
+				float at_x = smoothstep(.28,.60, val(vec3(lx*.90, 2.7, float(k)+3.)));
+				float drip = 1.0 - smoothstep(.0,.085, abs(val(vec3(lx*8.6, 3.1, float(k)+11.)) - .5));
+				sill = max(sill, band*at_x*mix(.35,1.0,drip));
+			}
+			albedo = mix(albedo, albedo*vec3(.38,.34,.28), sill*near*.92*upright);
+			// Splashed soil and rain grit at the foot of the wall.
+			float splash = (1.0 - smoothstep(.02,1.15,ly))*(.55 + .45*val(vec3(lx*7.5, 1.0, 4.2)));
+			splash *= (.60 + .40*val(vec3(lx*42., ly*23., 6.3)));
+			albedo = mix(albedo, albedo*vec3(.36,.29,.20), splash*near*.90);
+		}
+	}
 	// The hill walls should not glow pale blue under moonlit ambient.
 	albedo *= mix(1.0, .38, night*wall_mix);
 	ALBEDO = albedo;

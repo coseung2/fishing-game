@@ -53,7 +53,7 @@ class Batch:
 	# roof carries paint (linear albedo) and optional accent; painted roofs use
 	# alpha 0 so the finish shader keeps their colour. window_states mark room
 	# backs: 1 warm bulb, 2 cool fluorescent.
-	func append(arrays: Array, pose: Transform3D, roof: Dictionary = {}, room_groups: Array = [], window_states: Array = []) -> void:
+	func append(arrays: Array, pose: Transform3D, roof: Dictionary = {}, room_groups: Array = [], window_states: Array = [], wall_detail: bool = false) -> void:
 		var vs: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
 		var ns: PackedVector3Array = arrays[Mesh.ARRAY_NORMAL]
 		var ts: PackedVector2Array = arrays[Mesh.ARRAY_TEX_UV]
@@ -74,9 +74,10 @@ class Batch:
 		var accent: Color = roof.get("accent", Color(-1., -1., -1., -1.))
 		var ref_lum: float = maxf(float(roof.get("ref", .1)), .001)
 		for i in count:
-			vertices[first + i] = pose * vs[i]
+			var wp: Vector3 = pose * vs[i]
+			vertices[first + i] = wp
 			normals[first + i] = (normal_matrix * ns[i]).normalized()
-			uvs[first + i] = ts[i]
+			uvs[first + i] = Vector2(wp.x - pose.origin.x, wp.y - pose.origin.y) if wall_detail else ts[i]
 			var c: Color = cs[i] if cs.size() == count else Color.WHITE
 			if not roof.is_empty():
 				var lum := c.r * .2126 + c.g * .7152 + c.b * .0722
@@ -363,7 +364,7 @@ func _append(id: String, lod: String, pose: Transform3D, serial: int, wall_idx: 
 		var child_pose: Transform3D = slice["pose"]
 		if house:
 			if tag == "wall":
-				_bucket("wall").append(slice["arrays"], pose * child_pose, _wall_paint(WALL_COLORS[wall_idx], float(entry["wall_ref"])))
+				_bucket("wall").append(slice["arrays"], pose * child_pose, _wall_paint(WALL_COLORS[wall_idx], float(entry["wall_ref"])), [], [], true)
 			elif tag == "roof":
 				_bucket("roof").append(slice["arrays"], pose * child_pose, _roof_paint(roof_style, float(entry["roof_ref"])))
 			elif tag == "joinery":
@@ -526,6 +527,30 @@ func add_house(pose: Transform3D, size: Vector2, row: int, serial: int, gable: b
 func _retaining(id: String, lod: String, center: Vector3, yaw: float, span: float, tall: float, serial: int) -> void:
 	if tall < .12 or span < .15:
 		return
+	# A mortar backing fills the deep joints between the scanned stones.
+	var prot := Basis(Vector3.UP, yaw)
+	var pv := PackedVector3Array()
+	var pn := PackedVector3Array()
+	var pc := PackedColorArray()
+	var pi := PackedInt32Array()
+	var zback := 0.30
+	var corners := [Vector3(-span*.5,-.10,zback), Vector3(span*.5,-.10,zback), Vector3(span*.5,tall+.05,zback), Vector3(-span*.5,tall+.05,zback)]
+	for c: Vector3 in corners:
+		pv.append(center + prot * c)
+		pn.append(prot * Vector3(0.0, 0.0, 1.0))
+		pc.append(Color(.30,.27,.225,0.0))
+	for idx: int in [0,2,1,0,3,2, 0,1,2,0,2,3]:
+		pi.append(idx)
+	var muv := PackedVector2Array()
+	muv.resize(pv.size())
+	var ma := []
+	ma.resize(Mesh.ARRAY_MAX)
+	ma[Mesh.ARRAY_VERTEX] = pv
+	ma[Mesh.ARRAY_NORMAL] = pn
+	ma[Mesh.ARRAY_TEX_UV] = muv
+	ma[Mesh.ARRAY_COLOR] = pc
+	ma[Mesh.ARRAY_INDEX] = pi
+	_bucket("roof").append(ma, Transform3D.IDENTITY, {}, [], [])
 	# A tall hillside wall is courses, not giant vertically stretched rocks.
 	# Courses overlap very slightly to avoid a light gap where modules meet.
 	var columns := maxi(1, roundi(span / RETAIN_WIDTH))
@@ -629,6 +654,7 @@ func _material(key: String) -> Material:
 	if key == "glass":
 		var glass := ShaderMaterial.new()
 		glass.shader = GlassShader
+		glass.set_shader_parameter("backing", 1.0)
 		material = glass
 	else:
 		var finish := ShaderMaterial.new()
@@ -636,6 +662,7 @@ func _material(key: String) -> Material:
 		finish.set_shader_parameter("metal_mix", .28 if key == "joinery" else (0.0 if key == "wall" else .15))
 		if key == "wall":
 			finish.set_shader_parameter("wall_mix", 1.0)
+			finish.set_shader_parameter("near_detail", 1.0)
 		material = finish
 	_material_cache[key] = material
 	return material

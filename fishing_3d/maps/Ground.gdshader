@@ -104,8 +104,11 @@ float strand_fbm(vec2 p){
 float strand_relief(vec2 p,float d,float near_eye){
 	float dry=smoothstep(4.2,6.0,d);
 	float h=dry*(.030*(strand_fbm(p*1.9)-.5)+.020*(strand_fbm(p*4.6+17.)-.5)*near_eye);
-	float bend=p.x*2.+p.y*8.+7.*strand_fbm(p*.62+31.)+2.4*strand_fbm(p*2.3+12.);
-	h+=dry*near_eye*.0034*sin(bend*4.4)*smoothstep(.50,.70,strand_fbm(p*.41+50.))*smoothstep(.30,.62,strand_fbm(p*1.7+23.));
+	// Wind ripples run in parallel ridges, broken into patches; the old warped
+	// phase could close on itself and draw bullseye rings on dry sand.
+	float wind=p.x*.55+p.y*.83;
+	float ripple=sin(wind*11.5+1.2*strand_fbm(p*.35+31.)+.6*strand_fbm(p*1.7+12.));
+	h+=dry*near_eye*.0027*ripple*smoothstep(.40,.64,strand_fbm(p*.45+50.))*smoothstep(.34,.62,strand_fbm(p*1.9+23.));
 	for(int k=0;k<2;k++){
 		float line=5.1+.9*float(k)+.7*sin(p.x*.21+float(k)*2.)+.35*sin(p.x*.57);
 		float step_=.70+.06*float(k);

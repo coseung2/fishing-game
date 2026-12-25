@@ -4,6 +4,8 @@
     "seed": 3133711,
     "swash": 0.045,
     "wet_rim": 0.42,
+    "wet_gloss": 0.50,
+    "wet_shine": 0.22,
     "cover": [
       [
         "tussock",
