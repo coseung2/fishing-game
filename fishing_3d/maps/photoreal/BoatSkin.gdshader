@@ -104,23 +104,27 @@ float weep(float x, float d, float wide, float chance, float seed) {
 	return (1.0 - smoothstep(w * 0.15, w * (1.0 + 0.7 * d / long), off)) * (1.0 - smoothstep(long * 0.25, long, d)) * smoothstep(0.0, 0.022, d) * grain * (0.35 + 0.65 * k);
 }
 
-// A sharp rust rivulet from a real fitting at `origin` along the wall: 3-12 mm
-// wide, 4-60 cm long, its own width and strength, starting where the bolt,
-// drain or frame joint actually stands and thinning as it runs down.
+// A rust weep from a real fitting at `origin`: its width .5-4 cm and length
+// 3-35 cm differ widely from one fitting to the next, dense at the bolt and
+// spreading wider and fainter as it runs down, never a ruled line.
 float at_trail(float along, float drop, float origin, float seed, float cap) {
 	if (drop < -0.02) return 0.0;
 	float k = h1(vec2(origin * 11.3, seed));
-	if (k > 0.78) return 0.0;
-	float hw = 0.0026 + 0.0080 * h1(vec2(origin * 5.7, seed + 11.0));
-	float wob = (n2(vec2(drop * 14.0, origin * 3.0 + seed)) - 0.5) * 0.006 * smoothstep(0.02, 0.20, drop);
-	float edge = 1.0 - smoothstep(hw * 0.60, hw, abs(along - origin - wob));
-	float len = mix(0.12 + 0.05 * h1(vec2(origin * 9.7, seed + 17.0)), min(cap, 0.60), h1(vec2(origin * 7.1, seed + 23.0)));
+	if (k > 0.40) return 0.0;
+	float hw0 = 0.0028 + 0.0172 * pow(h1(vec2(origin * 5.7, seed + 11.0)), 1.4);
 	float d = max(drop, 0.0);
-	float body = smoothstep(0.0, 0.006, d) * (1.0 - smoothstep(len * 0.52, len, d));
-	float bead = exp(-pow(d / 0.012, 2.0)) * 0.48;
-	float grain = 0.42 + 0.58 * n2(vec2(along * 210.0 + seed, d * 15.0));
-	float strength = mix(0.62, 1.0, h1(vec2(origin * 3.3, seed + 31.0)));
-	return edge * (body + bead) * grain * strength;
+	float len = mix(0.03, min(cap, 0.35), pow(h1(vec2(origin * 7.1, seed + 23.0)), 0.70));
+	float down = clamp(d / max(len, 0.01), 0.0, 1.0);
+	float spread = 1.0 + 0.30 * smoothstep(0.0, 1.0, down);
+	float wob = (n2(vec2(d * 11.0, origin * 3.0 + seed)) - 0.5) * 0.012 * smoothstep(0.01, 0.10, d);
+	float hw = hw0 * spread;
+	float edge = 1.0 - smoothstep(hw * 0.20, hw, abs(along - origin - wob));
+	float body = smoothstep(0.0, 0.008, d) * (1.0 - smoothstep(0.15, 1.0, down));
+	float fade = mix(1.0, 0.22, smoothstep(0.0, 1.0, down));
+	float bead = exp(-pow(d / 0.010, 2.0)) * 0.55 * smoothstep(0.0, 0.02, d);
+	float grain = 0.50 + 0.50 * n2(vec2(along * 70.0 + seed, d * 26.0));
+	float strength = mix(0.60, 1.0, h1(vec2(origin * 3.3, seed + 31.0)));
+	return edge * (body * fade + bead) * grain * strength;
 }
 
 void vertex() {
@@ -170,9 +174,12 @@ void fragment() {
 	float gel_mid = fbm(at * 1.65 + side_seed * .61 + 4.0);
 	float gel_speck = n2(at * 74.0 + side_seed) * .62 + n2(at * 131.0 + side_seed * 1.7) * .38;
 	float gel = smoothstep(.37, .65, gel_big * .78 + gel_mid * .22);
-	float gel_r = clamp(.18 + .37 * gel + (gel_speck - .5) * .07, .18, .55);
-	rough = clamp(mix(rough, gel_r, .90 * (1.0 - metal)), .12, .95);
-	base *= 1.0 + .06 * (clamp(gel_big * .82 + gel_mid * .18, 0.0, 1.0) * 2.0 - 1.0);
+	// Gelcoat gloss contrast raised 1.5x about its midpoint: broad cloudy
+	// patches of wiped gloss and dull chalk, with a dust of fine specks.
+	float gel_r = .365 + ((.18 + .37 * gel + (gel_speck - .5) * .07) - .365) * 1.5;
+	gel_r = clamp(gel_r, .10, .68);
+	rough = clamp(mix(rough, gel_r, .90 * (1.0 - metal)), .08, .95);
+	base *= 1.0 + (.06 * mix(1.0, 0.35, inside)) * (clamp(gel_big * .82 + gel_mid * .18, 0.0, 1.0) * 2.0 - 1.0);
 	base *= .988 + .024 * gel_speck;
 	float film = smoothstep(.40, .74, film_at(wall, upright, gel));
 	float film_edge = mix(.38, 1.0, film);
@@ -202,12 +209,14 @@ void fragment() {
 	// fern-shaped light and dark lobes that read as a shadow of nothing.
 	vec2 lean = vec2(fbm((at + e.xy) * 2.4) - fbm((at - e.xy) * 2.4), fbm((at + e.yx) * 2.4) - fbm((at - e.yx) * 2.4)) * 0.095;
 	vec2 q2 = at * 260.0;
-	lean += vec2(n2(q2 + vec2(0.5, 0.0)) - n2(q2 - vec2(0.5, 0.0)), n2(q2 + vec2(0.0, 0.5)) - n2(q2 - vec2(0.0, 0.5))) * 0.07 * (1.0 - 0.7 * inside) * (1.0 - smoothstep(0.0012, 0.005, px));
+	lean += vec2(n2(q2 + vec2(0.5, 0.0)) - n2(q2 - vec2(0.5, 0.0)), n2(q2 + vec2(0.0, 0.5)) - n2(q2 - vec2(0.0, 0.5))) * 0.07 * (1.0 - inside) * (1.0 - smoothstep(0.0012, 0.005, px));
 	// Roller ripple in the skin of the upright paint only: the flat bulwark
 	// tops and their rounded edges stay straight and smooth, never rippling.
 	vec2 rq = at * 15.0 + side_seed;
 	lean += vec2(n2(rq + vec2(0.5, 0.0)) - n2(rq - vec2(0.5, 0.0)), n2(rq + vec2(0.0, 0.5)) - n2(rq - vec2(0.0, 0.5))) * 0.10 * (1.0 - smoothstep(0.006, 0.020, px)) * (1.0 - 0.6 * metal);
-	lean *= smoothstep(0.74, 0.96, upright) * mix(1.0, 0.35, inside);
+	// The inner bulwark sheet stays flat and evenly lit: no normal ripple or
+	// mottled shading on it, only the real seam, foot and fitting shadows.
+	lean *= smoothstep(0.74, 0.96, upright) * mix(1.0, 0.0, inside);
 	if (rope < 0.5) NORMAL = normalize((VIEW_MATRIX * MODEL_MATRIX * vec4(normalize(nn - (along_wall * lean.x + up_wall * lean.y) * (1.0 - 0.7 * metal)), 0.0)).xyz);
 	// A few soft knocks where gear has leaned against the gelcoat.
 	float rub = smoothstep(0.76, 0.88, fbm(at * vec2(2.1, 1.4) + side_seed + 9.0)) * smoothstep(0.52, 0.76, fbm(at * 0.9 + side_seed + 11.0));
@@ -288,38 +297,43 @@ void fragment() {
 		// bolts at the head of each frame where it meets the capping, the
 		// rod-holder sockets and the cleats. Each is its own width, strength
 		// and 4-60 cm length.
-		float cap_drop = from_edge - 0.095;
+		float cap_drop = from_edge - 0.12;
+		// On the curved bow the wall's normal turns toward the stem; use the
+		// side frames for every station forward of the transom so the rust
+		// stands under the real frame bolts all round the bow too.
+		float cap_along = p.z < 6.9 ? p.z : wall.x;
 		float cap_trail = 0.0;
-		if (facing_x > 0.5) {
+		if (p.z < 6.9) {
 			float port_side = step(0.0, nn.x);
-			cap_trail += at_trail(wall.x, cap_drop, mix(-7.14, -7.28, port_side), side_seed + 101.0, .56);
-			cap_trail += at_trail(wall.x, cap_drop, mix(-6.10, -6.24, port_side), side_seed + 102.0, .48);
-			cap_trail += at_trail(wall.x, cap_drop, mix(-5.02, -5.17, port_side), side_seed + 103.0, .54);
-			cap_trail += at_trail(wall.x, cap_drop, mix(-3.91, -4.05, port_side), side_seed + 104.0, .58);
-			cap_trail += at_trail(wall.x, cap_drop, mix(-2.75, -2.91, port_side), side_seed + 105.0, .50);
-			cap_trail += at_trail(wall.x, cap_drop, mix(-1.58, -1.74, port_side), side_seed + 106.0, .56);
-			cap_trail += at_trail(wall.x, cap_drop, mix(-0.40, -0.56, port_side), side_seed + 107.0, .46);
-			cap_trail += at_trail(wall.x, cap_drop, mix(0.78, 0.62, port_side), side_seed + 108.0, .52);
-			cap_trail += at_trail(wall.x, cap_drop, mix(1.96, 1.80, port_side), side_seed + 109.0, .56);
-			cap_trail += at_trail(wall.x, cap_drop, mix(3.14, 2.98, port_side), side_seed + 110.0, .48);
-			cap_trail += at_trail(wall.x, cap_drop, mix(4.32, 4.16, port_side), side_seed + 111.0, .54);
-			cap_trail += at_trail(wall.x, cap_drop, mix(5.50, 5.34, port_side), side_seed + 112.0, .50);
-			cap_trail += at_trail(wall.x, cap_drop, mix(6.68, 6.52, port_side), side_seed + 113.0, .56);
-			cap_trail += at_trail(wall.x, cap_drop, 6.10, side_seed + 114.0, .50);
-			cap_trail += at_trail(wall.x, cap_drop, 4.35, side_seed + 115.0, .46);
-			cap_trail += at_trail(wall.x, cap_drop, -0.60, side_seed + 116.0, .52);
-			cap_trail += at_trail(wall.x, cap_drop, 6.75, side_seed + 117.0, .54);
-			cap_trail += at_trail(wall.x, cap_drop, -3.90, side_seed + 118.0, .48);
+			float tseed = port_side > 0.5 ? 17.0 : 26.0;
+			cap_trail += at_trail(cap_along, cap_drop, mix(-7.14, -7.28, port_side), tseed + 101.0, .56);
+			cap_trail += at_trail(cap_along, cap_drop, mix(-6.10, -6.24, port_side), tseed + 102.0, .48);
+			cap_trail += at_trail(cap_along, cap_drop, mix(-5.02, -5.17, port_side), tseed + 103.0, .54);
+			cap_trail += at_trail(cap_along, cap_drop, mix(-3.91, -4.05, port_side), tseed + 104.0, .58);
+			cap_trail += at_trail(cap_along, cap_drop, mix(-2.75, -2.91, port_side), tseed + 105.0, .50);
+			cap_trail += at_trail(cap_along, cap_drop, mix(-1.58, -1.74, port_side), tseed + 106.0, .56);
+			cap_trail += at_trail(cap_along, cap_drop, mix(-0.40, -0.56, port_side), tseed + 107.0, .46);
+			cap_trail += at_trail(cap_along, cap_drop, mix(0.78, 0.62, port_side), tseed + 108.0, .52);
+			cap_trail += at_trail(cap_along, cap_drop, mix(1.96, 1.80, port_side), tseed + 109.0, .56);
+			cap_trail += at_trail(cap_along, cap_drop, mix(3.14, 2.98, port_side), tseed + 110.0, .48);
+			cap_trail += at_trail(cap_along, cap_drop, mix(4.32, 4.16, port_side), tseed + 111.0, .54);
+			cap_trail += at_trail(cap_along, cap_drop, mix(5.50, 5.34, port_side), tseed + 112.0, .50);
+			cap_trail += at_trail(cap_along, cap_drop, mix(6.68, 6.52, port_side), tseed + 113.0, .56);
+			cap_trail += at_trail(cap_along, cap_drop, 6.10, tseed + 114.0, .50);
+			cap_trail += at_trail(cap_along, cap_drop, 4.35, tseed + 115.0, .46);
+			cap_trail += at_trail(cap_along, cap_drop, -0.60, tseed + 116.0, .52);
+			cap_trail += at_trail(cap_along, cap_drop, 6.75, tseed + 117.0, .54);
+			cap_trail += at_trail(cap_along, cap_drop, -3.90, tseed + 118.0, .48);
 		} else {
 			// Stern transom frames and the four stern rod-holder sockets.
-			cap_trail += at_trail(wall.x, cap_drop, -1.85, side_seed + 121.0, .54);
-			cap_trail += at_trail(wall.x, cap_drop, -0.67, side_seed + 122.0, .48);
-			cap_trail += at_trail(wall.x, cap_drop, 0.51, side_seed + 123.0, .56);
-			cap_trail += at_trail(wall.x, cap_drop, 1.69, side_seed + 124.0, .50);
-			cap_trail += at_trail(wall.x, cap_drop, -1.78, side_seed + 125.0, .46);
-			cap_trail += at_trail(wall.x, cap_drop, -1.12, side_seed + 126.0, .52);
-			cap_trail += at_trail(wall.x, cap_drop, 1.18, side_seed + 127.0, .48);
-			cap_trail += at_trail(wall.x, cap_drop, 1.80, side_seed + 128.0, .54);
+			cap_trail += at_trail(cap_along, cap_drop, -1.85, side_seed + 121.0, .54);
+			cap_trail += at_trail(cap_along, cap_drop, -0.67, side_seed + 122.0, .48);
+			cap_trail += at_trail(cap_along, cap_drop, 0.51, side_seed + 123.0, .56);
+			cap_trail += at_trail(cap_along, cap_drop, 1.69, side_seed + 124.0, .50);
+			cap_trail += at_trail(cap_along, cap_drop, -1.78, side_seed + 125.0, .46);
+			cap_trail += at_trail(cap_along, cap_drop, -1.12, side_seed + 126.0, .52);
+			cap_trail += at_trail(cap_along, cap_drop, 1.18, side_seed + 127.0, .48);
+			cap_trail += at_trail(cap_along, cap_drop, 1.80, side_seed + 128.0, .54);
 		}
 		cap_trail = clamp(cap_trail, 0.0, 1.0) * upright;
 		base = mix(base, base * vec3(0.46, 0.30, 0.16), cap_trail * 0.90);
@@ -336,8 +350,8 @@ void fragment() {
 		// Downward grime paths stay a faint background tone under the trails,
 		// broken up by the film's own grain.
 		float flow_in = smoothstep(0.42, 0.78, fbm(vec2(wall.x * 7.0 + side_seed + 57.0, wall.y * 0.22)) * 0.65 + fbm(vec2(wall.x * 2.8 + side_seed + 3.0, wall.y * 0.18 - 0.4)) * 0.35) * upright;
-		base = mix(base, base * vec3(0.84, 0.81, 0.74), flow_in * mix(.55, 1.0, film) * dirt * 0.10);
-		base = mix(base, base * vec3(0.88, 0.85, 0.78), film * upright * dirt * 0.06);
+		base = mix(base, base * vec3(0.84, 0.81, 0.74), flow_in * mix(.55, 1.0, film) * dirt * 0.05);
+		base = mix(base, base * vec3(0.88, 0.85, 0.78), film * upright * dirt * 0.02);
 		// Where hands and lines lean on the inside of the bulwark: matte and
 		// darker in a broad band, never glossy gelcoat.
 		float hb = p.y - floor_y;
@@ -377,14 +391,16 @@ void fragment() {
 		base = mix(base, vec3(0.020, 0.026, 0.013) * (0.6 + 0.8 * fbm(vec2(wall.x * 23.0, depth * 7.0))), beard * 0.72);
 		rough = mix(rough, 0.62, slime);
 		// A clearly readable wet strip where the real water surface meets the
-		// hull: 5-12 cm above the sea under this point, dark and mirror-glossy,
-		// its top edge a crisp broken line moved by the little wavelets.
+		// hull: 5-12 cm above the sea under this point, the paint darkened to
+		// .45x and mirror-glossy, its top edge broken by fine wavelets.
 		float slosh = 0.5 + 0.5 * sin(p.z * 1.10 + TIME * 1.05 + 2.4 * n2(vec2(wall.x * 0.8 + TIME * 0.10, 2.0)));
 		float wet_up = 0.052 + 0.062 * slosh * (0.55 + 0.45 * n2(vec2(wall.x * 1.6, 4.0)));
 		wet_up = clamp(wet_up + 0.010 * (n2(vec2(wall.x * 9.0, 3.0)) - 0.5), 0.050, 0.120);
-		float hull_wet = smoothstep(-0.015, 0.012, depth) * (1.0 - smoothstep(wet_up, wet_up + 0.020, depth)) * upright;
-		base = mix(base, base * vec3(0.17, 0.21, 0.24) + vec3(0.001, 0.002, 0.003), hull_wet * 0.96);
-		rough = mix(rough, 0.050, hull_wet * 0.96);
+		float wedges = n2(vec2(wall.x * 24.0, 5.0)) * 0.60 + n2(vec2(wall.x * 53.0 + TIME * 0.08, 2.0)) * 0.40;
+		float hedge = (wedges - 0.5) * 0.028;
+		float hull_wet = smoothstep(-0.015, 0.012, depth) * (1.0 - smoothstep(wet_up - 0.004, wet_up + 0.016, depth + hedge)) * upright;
+		base = mix(base, base * 0.45, hull_wet * 0.96);
+		rough = mix(rough, 0.045, hull_wet * 0.96);
 	}
 	// Rust weeps softly from the fittings along the edge, never a cord on the
 	// inside of the bulwark.
@@ -415,7 +431,7 @@ void fragment() {
 	// human scale, broken into panels, keeps the upright paint from reading as
 	// flat plastic in direct sun.
 	float wall_stain = dot(texture(stains, vec2(wall.x * 0.21 + side_seed * 0.13, wall.y * 0.17)).rgb, vec3(0.3333));
-	base *= mix(1.0, 0.86 + 0.30 * wall_stain, 0.55 * (1.0 - 0.85 * metal) * (1.0 - 0.8 * hull) * (1.0 - 0.6 * inside));
+	base *= mix(1.0, 0.86 + 0.30 * wall_stain, 0.55 * (1.0 - 0.85 * metal) * (1.0 - 0.8 * hull) * (1.0 - 0.95 * inside));
 	float splash = exp(-max(up, 0.0) * 14.0) * smoothstep(-0.05, 0.02, up) * upright * (1.0 - hull) * (1.0 - 0.85 * inside);
 	float grime = clamp(splash * (0.35 + 1.0 * fbm(wall * vec2(7.0, 4.0) + side_seed)), 0.0, 1.0);
 	float touched = smoothstep(0.58, 0.76, fbm(wall * vec2(2.1, 1.7) + side_seed + 40.0)) * upright * (1.0 - hull) * (1.0 - 0.75 * inside);
@@ -547,7 +563,9 @@ void fragment() {
 	// water does not read it as a bright teal blotch (ropes included). The hull
 	// keeps its own damp band above the waterline undimmed.
 	float under = hull > 0.5 ? (1.0 - smoothstep(-0.025, -0.002, depth)) : (1.0 - smoothstep(-0.20, 0.10, depth));
-	base = mix(base, vec3(0.010, 0.014, 0.015), under * mix(0.86, 0.97, rope));
+	// Rope under water stays a dark wet line instead of being blacked out, so
+	// the anchor line reads on down below the surface.
+	base = mix(base, vec3(0.010, 0.014, 0.015), under * mix(0.86, 0.55, rope));
 	float wet = rain_wet;
 	base *= mix(1.0, 0.74, wet * (1.0 - metal));
 	rough = mix(rough, 0.16, wet * 0.8);
@@ -559,6 +577,11 @@ void fragment() {
 	// floor of ambient-lit steel so its outline reads without any emission.
 	float nightness = 1.0 - smoothstep(0.10, 0.45, dot(day_light, vec3(0.3333)));
 	base *= mix(clamp(day_light * 0.95, vec3(0.025), vec3(1.0)), vec3(1.0), night_keep);
+	// At night the boat's gelcoat takes the lamps as a broad soft wash: its
+	// gloss is flattened and its mirror lobe pulled down so no bright band
+	// floats on a rail or capping.
+	float night_gate = nightness * (1.0 - night_keep);
+	rough = mix(rough, max(rough, 0.68), night_gate * (1.0 - 0.55 * metal));
 	if (metal > 0.5) {
 		// The 0.36 steel floor is for night only: by day the metal keeps its
 		// own daylight paint instead of being dimmed to a third.
@@ -573,7 +596,7 @@ void fragment() {
 	// Under the water there is no sky for it to shine with. At night only the
 	// lighthouse and station paint keep their full sheen; the boat's gelcoat
 	// turns down its mirror lobe so the lamps read as light, not a white panel.
-	SPECULAR = (rope > 0.0 ? 0.2 : 0.5) * smoothstep(-0.12, 0.02, depth) * (1.0 - 0.90 * foot_matte) * mix(1.0, 0.16, inside) * mix(1.0, mix(0.30, 0.55, metal_night), nightness * (1.0 - night_keep));
+	SPECULAR = (rope > 0.0 ? 0.2 : 0.5) * smoothstep(-0.12, 0.02, depth) * (1.0 - 0.90 * foot_matte) * mix(1.0, 0.16, inside) * mix(1.0, mix(0.10, 0.40, metal_night), nightness * (1.0 - night_keep));
 	// Dirt also shuts out the sky down in the corner and beside every seam.
 	AO = clamp(1.0 - 0.45 * splash - contact, 0.18, 1.0);
 	AO_LIGHT_AFFECT = 0.2;

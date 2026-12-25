@@ -362,7 +362,27 @@ void fragment() {
 	}
 	// Close to the hull there is nothing to see through the refraction: the
 	// lower hull and rope stay hidden rather than ghosting as pale cords.
-	under = mix(water_c, under, smoothstep(3.0, 4.6, off_own(wp.xz)));
+	// The anchor line ahead of the stem is the one thing kept in the
+	// refraction, so it runs on underwater instead of being cut at the surface.
+	float reveal = smoothstep(3.0, 4.6, off_own(wp.xz));
+	float rope_zone = 0.0;
+	if (hull.x > 0.0) {
+		float a_along = dot(wp.xz, hull_way);
+		float a_side = dot(wp.xz, vec2(-hull_way.y, hull_way.x));
+		rope_zone = smoothstep(8.45, 8.80, a_along) * (1.0 - smoothstep(12.6, 13.6, a_along)) * (1.0 - smoothstep(3.0, 4.0, abs(a_side)));
+		reveal = max(reveal, rope_zone * 0.92);
+	}
+	under = mix(water_c, under, reveal);
+	// Right where the anchor line runs under the surface, show that dark wet
+	// rope through the thin water instead of losing it to the deep colour.
+	if (rope_zone > 0.0) {
+		float rope_down = water_before(SCREEN_UV, INV_PROJECTION_MATRIX, surface_at);
+		float rope_under = (1.0 - smoothstep(0.20, 2.20, rope_down)) * step(0.02, rope_down);
+		float rope_show = clamp(rope_zone * rope_under, 0.0, 1.0) * 0.94;
+		vec3 rope_seen = textureLod(screen_tex, clamp(SCREEN_UV, vec2(0.002), vec2(0.998)), 0.0).rgb;
+		under = mix(under, rope_seen * vec3(.62, .70, .76), rope_show);
+		reveal = max(reveal, rope_show);
+	}
 
 	// --- What it throws back: ten faces across the spread of slopes too fine
 	// to draw, each with its own Fresnel and its own way out.
@@ -484,7 +504,7 @@ void fragment() {
 		// The real waterline plan: foam and the lapping wet band hug the hull
 		// herself, not a wider box round her.
 		float off = off_hull(wp.xz);
-		if (off < 0.42) {
+		if (off < 0.27) {
 			// Hull-section coordinates: along her side and out from the paint.
 			// Every noise below is continuous in these two, so the froth tears
 			// into little runs along the hull, never into square plates.
@@ -494,17 +514,17 @@ void fragment() {
 			float h_reach = 0.055 + 0.055 * h_lap * (0.55 + 0.45 * n(ocean * 0.65 + 3.0));
 			wet_band = max(wet_band, 1.0 - smoothstep(0.0, h_reach, off));
 			// Broken lace against the paint: its reach breathes between 3 and
-			// 25 cm out, with runs opening and closing along her length and the
+			// 20 cm out, with runs opening and closing along her length and the
 			// froth itself broken to fine 3-9 cm flecks with clear gaps between.
 			float breath = smoothstep(0.28, 0.80, n(ocean * 0.72 + vec2(-TIME * 0.05, 5.3)));
-			float reach = mix(0.03, 0.25, breath) * (0.55 + 0.45 * h_lap);
-			reach = clamp(reach + 0.025 * (n(hc * vec2(1.6, 9.0) + vec2(TIME * 0.09, 1.7)) - 0.5), 0.03, 0.25);
-			float edge = 1.0 - smoothstep(reach * 0.55, reach, off + 0.018 * (n(hc * vec2(4.2, 23.0) + vec2(TIME * 0.11, 2.0)) - 0.5));
+			float reach = mix(0.03, 0.20, breath) * (0.55 + 0.45 * h_lap);
+			reach = clamp(reach + 0.012 * (n(hc * vec2(1.6, 9.0) + vec2(TIME * 0.09, 1.7)) - 0.5), 0.03, 0.20);
+			float edge = 1.0 - smoothstep(reach * 0.55, reach, off + 0.008 * (n(hc * vec2(4.2, 23.0) + vec2(TIME * 0.11, 2.0)) - 0.5));
 			float run = n(hc * vec2(3.1, 1.1) + vec2(TIME * 0.08, 1.3)) * 0.62 + n(hc * vec2(7.7, 0.7) + vec2(-TIME * 0.06, 4.1)) * 0.38;
-			float gap = smoothstep(0.40, 0.58, run);
-			float lace_p = smoothstep(0.30, 0.62, n(hc * vec2(11.0, 31.0) + vec2(TIME * 0.14, 0.0)) * 0.55 + n(hc * vec2(27.0, 74.0) - vec2(TIME * 0.18, 1.0)) * 0.45);
+			float gap = smoothstep(0.37, 0.56, run);
+			float lace_p = smoothstep(0.27, 0.58, n(hc * vec2(11.0, 31.0) + vec2(TIME * 0.14, 0.0)) * 0.55 + n(hc * vec2(27.0, 74.0) - vec2(TIME * 0.18, 1.0)) * 0.45);
 			float froth = edge * gap * lace_p;
-			white = max(white, 0.90 * froth);
+			white = max(white, 0.92 * froth);
 		}
 	}
 	// Here and there a wave tips over, out where the boat gives it no lee.

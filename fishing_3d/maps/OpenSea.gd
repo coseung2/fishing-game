@@ -463,8 +463,8 @@ func _stern_lamp(parent:Node3D)->void:
 	tool.turned('brass',Vector3(x,2.35,z),[Vector2(.020,0),Vector2(.020,.020),Vector2(.0,.028)],12)
 	tool.turned('bulb', Vector3(x,2.33,z), [Vector2(.0,0), Vector2(.024,.001), Vector2(.038,.006), Vector2(.046,.018), Vector2(.048,.032), Vector2(.047,.052), Vector2(.043,.074), Vector2(.035,.098), Vector2(.026,.114), Vector2(.0,.118)], 28)
 	# A pressed enamel shade with a soft bell profile and a smooth round
-	# crown, held by three brass stays; no hard cone faces.
-	tool.turned('pale', Vector3(x,2.50,z), [Vector2(.090,-.052),Vector2(.093,-.050),Vector2(.092,-.043),Vector2(.087,-.033),Vector2(.079,-.022),Vector2(.069,-.011),Vector2(.058,-.001),Vector2(.048,.008),Vector2(.040,.016),Vector2(.034,.025),Vector2(.031,.035),Vector2(.026,.043),Vector2(.018,.047),Vector2(.0,.049)], 48)
+	# crown, held by three brass stays; sheet normals keep it round from above.
+	tool.bell('pale', Vector3(x,2.50,z), [Vector2(.090,-.052),Vector2(.093,-.050),Vector2(.092,-.043),Vector2(.087,-.033),Vector2(.079,-.022),Vector2(.069,-.011),Vector2(.058,-.001),Vector2(.048,.008),Vector2(.040,.016),Vector2(.034,.025),Vector2(.031,.035),Vector2(.026,.043),Vector2(.018,.047),Vector2(.0002,.049)], 64)
 	for k in 3:
 		var a:=TAU*(k/3.0)+.52
 		var way:=Vector3(cos(a),0,sin(a))
@@ -796,13 +796,15 @@ func _own_boat()->void:
 	_track_skins(_finishes)
 	CharterBoat.hang(own,keep('own_boat',func()->Dictionary: return CharterBoat.shape(true)),_finishes)
 	_fenders(own,[-2.6,.3,3.2,5.9])
-	for side in [-1.0,1.0]: _lamp_light(own,Vector3(2.0*side,4.0,3.0),1.6,20.0)
+	# The side fills sit at the existing roof lamp bars (no loose glowing orb).
+	for side in [-1.0,1.0]: _lamp_light(own,Vector3(1.70*side,3.50,2.70),1.6,20.0,0.0)
 	# The aft deck lamp under the roof eave throws a broad soft pool down the
-	# stern deck, rail and the inside of the bulwark, not only the capping.
-	_lamp_light(own,Vector3(0,3.18,5.90),3.2,11.0)
+	# stern deck, rail and the inside of the bulwark, not only the capping. Its
+	# light is spread by low attenuation and a soft edge, with no floating orb.
+	_lamp_light(own,Vector3(0,3.18,5.90),3.2,11.0,0.0,0.90)
 	# The two flood lamps on the after wall fill the inner stern bulwark.
 	for fx in [-.62, 1.02]:
-		_lamp_light(own,Vector3(fx,3.02,4.78),0.95,8.0,0.0,1.35)
+		_lamp_light(own,Vector3(fx,3.02,4.78),0.95,8.0,0.0,1.22)
 	_stern_lamp(own)
 	_names(own,'푸른여호','여 수')
 	var rod:=_tackle()
