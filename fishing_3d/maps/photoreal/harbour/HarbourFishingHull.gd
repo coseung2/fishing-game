@@ -148,8 +148,10 @@ static func wheelhouse(root:Node3D,house_z:float,beam:float,seed_value:int,white
 	F.glazed_opening(tool,aft,0.,0.,h,width,0.,2,seed_value+7,.055)
 	T.piece(roof,Transform3D(Basis(Vector3.RIGHT,.015),Vector3(0,y+h*.5+.075,house_z+.10)),Vector3(beam*.68,.14,2.15),.045)
 	T.piece(belt,Transform3D(Basis(),Vector3(0,1.50,house_z)),Vector3(beam*.61,.09,2.02),.02)
-	T.put(root,cab,white).name="WheelhouseCabin"
-	T.put(root,roof,white).name="WheelhouseRoof"
+	var cabin:=skin(["c3c4bb","cbc3aa","b0bec4"][st],{"runs":1.0,"rust":.8,"dirt":1.0,"drips":2.0,"wear":1.1,"gloss":.34})
+	T.put(root,cab,cabin).name="WheelhouseCabin"
+	T.put(root,roof,skin("b6b7ae",{"runs":.4,"rust":.35,"dirt":1.0,"gloss":.55,"wear":1.1})).name="WheelhouseRoof"
+	_cabin_fittings(root,house_z,width,y+h*.5+.145,st,cabin)
 	T.put(root,belt,band).name="WheelhouseBelt"
 	T.put(root,tool.glass,F.glazing()).name="WheelhouseGlazing"
 	T.put(root,tool.frame,white).name="WheelhouseFrames"
@@ -167,6 +169,72 @@ static func wheelhouse(root:Node3D,house_z:float,beam:float,seed_value:int,white
 	roof_metal.metallic=.42
 	T.put(root,equip,roof_metal).name="BridgeRadarAntennae"
 	T.put(root,dark,F.gasket_material()).name="BridgeRadarBearing"
+## The sea boat's painted plastic (BoatSkin), in this boat's own metres.
+static func skin(hex:String,more:={})->ShaderMaterial:
+	var m:=ShaderMaterial.new()
+	m.shader=preload("res://maps/photoreal/BoatSkin.gdshader")
+	m.set_shader_parameter("paint",Color(hex))
+	m.set_shader_parameter("floor_y",.46)
+	m.set_shader_parameter("edges",Vector2(1.04,1.72))
+	m.set_shader_parameter("mirror_level",0.0)
+	var stains:Dictionary=preload("res://maps/Fidelity.gd").scan("concrete_wall_006")
+	if not stains.is_empty():m.set_shader_parameter("stains",stains.albedo)
+	for k in more:m.set_shader_parameter(k,more[k])
+	return m
+## A small fitting: one bevel is all its size can show.
+static func _small(tool:SurfaceTool,pose:Transform3D,size:Vector3,bevel:float)->void:
+	var one:=M.surface()
+	M.box(one,Vector3.ZERO,size,bevel,1.0,1)
+	tool.append_from(one.commit(),0,pose)
+## What a crew's hands and years add to a cabin: a door aft, engine-room panels
+## and louvres, a rail to hold along each side, a lifebuoy, the exhaust.
+static func _cabin_fittings(root:Node3D,house_z:float,width:float,roof_y:float,st:int,cabin:Material)->void:
+	var leaf:=M.surface();var gap:=M.surface();var metal:=M.surface();var ring:=M.surface();var band:=M.surface();var line:=M.surface();var hot:=M.surface()
+	for s:float in [-1.,1.]:
+		var side:=Transform3D(Basis(Vector3.UP,s*PI*.5),Vector3(s*width*.5,0,house_z))
+		_small(leaf,side*Transform3D(Basis(),Vector3(0,.515,.012)),Vector3(2.03,.11,.035),.010)
+		_small(gap,side*Transform3D(Basis(),Vector3(s*.50,.97,.002)),Vector3(.62,.70,.012),.004)
+		_small(leaf,side*Transform3D(Basis(),Vector3(s*.50,.97,.014)),Vector3(.585,.665,.026),.010)
+		for hinge:float in [-.20,.20]:_small(metal,side*Transform3D(Basis(),Vector3(s*.50-.30,.97+hinge,.026)),Vector3(.07,.05,.018),.004)
+		_small(metal,side*Transform3D(Basis(),Vector3(s*.50+.23,.97,.036)),Vector3(.030,.11,.024),.006)
+		_small(gap,side*Transform3D(Basis(),Vector3(s*.02,.77,.004)),Vector3(.32,.24,.016),.004)
+		for k in 5:_small(leaf,side*Transform3D(Basis(Vector3.RIGHT,.62),Vector3(s*.02,.685+k*.043,.018)),Vector3(.31,.036,.007),.002)
+		F.rod(metal,side,Vector3(-.90,1.395,.060),Vector3(.90,1.395,.060),.013,10)
+		for x:float in [-.88,-.30,.30,.88]:F.rod(metal,side,Vector3(x,1.395,0),Vector3(x,1.395,.060),.010,8)
+		# The lifebuoy on its two hooks, with its grab line.
+		var hub:=Vector3(-s*.52,1.02,.062)
+		var hoop:=PackedVector3Array();var cord:=PackedVector3Array()
+		for k in 25:
+			var a:=TAU*k/24.
+			hoop.append(side*(hub+Vector3(cos(a),sin(a),0)*.235))
+			cord.append(side*(hub+Vector3(cos(a),sin(a),0)*(.300+.016*cos(a*8.))+Vector3(0,0,.012)))
+		T.pole(ring,hoop,.052,.052,3,10,.0)
+		T.pole(line,cord,.006,.006,4,4,.0)
+		for q in 4:
+			var arc:=PackedVector3Array()
+			for k in 5:
+				var a:=PI*.25+q*PI*.5+(k-2)*.075
+				arc.append(side*(hub+Vector3(cos(a),sin(a),0)*.235))
+			T.pole(band,arc,.0545,.0545,5,10,.0)
+	# The door in the after wall, its lower half under the window.
+	var aft:=Transform3D(Basis(),Vector3((-.18 if st!=1 else .18)*width,0,house_z+1.0))
+	_small(gap,aft*Transform3D(Basis(),Vector3(0,1.02,.004)),Vector3(.64,1.08,.014),.004)
+	_small(leaf,aft*Transform3D(Basis(),Vector3(0,1.02,.018)),Vector3(.60,1.04,.034),.012)
+	_small(metal,aft*Transform3D(Basis(),Vector3(.22,1.12,.046)),Vector3(.035,.15,.022),.006)
+	F.rod(metal,aft,Vector3(.22,1.16,.05),Vector3(.10,1.16,.075),.011,8)
+	_small(metal,aft*Transform3D(Basis(),Vector3(0,.49,.09)),Vector3(.62,.025,.16),.006)
+	# Dry exhaust up the corner, and a mooring line coiled on the roof.
+	var foot:=Vector3(-width*.40,roof_y-.10,house_z+.92)
+	F.rod(hot,Transform3D.IDENTITY,foot,foot+Vector3(0,.62,0),.048,14)
+	F.rod(hot,Transform3D.IDENTITY,foot+Vector3(0,.60,0),foot+Vector3(-.03,.72,.14),.050,14)
+	var coil:=PackedVector3Array()
+	for k in 65:
+		var a:=TAU*k/16.
+		coil.append(Vector3(width*.12+cos(a)*(.20-.018*sin(a*.5)),roof_y+.020+.024*(k/16.),house_z-.35+sin(a)*(.17+.012*cos(a*.7))))
+	T.pole(line,coil,.013,.013,6,5,.0)
+	var rust:=T.finish("rusty_metal_02",3.0,Color("6e5a48"),.85)
+	for part:Array in [[leaf,cabin,"Panels"],[gap,F.gasket_material(),"Gaps"],[metal,skin("9aa0a2",{"metal":.8,"gloss":.42,"rust":.5,"runs":.2}),"Rails"],[ring,skin("b8481c",{"gloss":.62,"rust":0.0,"runs":.3,"dirt":1.0}),"Lifebuoy"],[band,skin("b9bab2",{"gloss":.62,"rust":0.0,"dirt":1.0}),"LifebuoyBands"],[line,skin("a8a088",{"rope":1.0,"runs":0.0,"rust":0.0}),"Lines"],[hot,rust,"Exhaust"]]:
+		T.put(root,part[0],part[1],Transform3D.IDENTITY,140.0).name="Wheelhouse"+part[2]
 ## Actual raised hatch on the existing forward step top, plus bow bitts and
 ## side rollers on the exact gunwale points. Leave existing coil/net/hauler.
 static func deck_hardware(root:Node3D,long:float,beam:float,st:int,steel:Material,white:Material)->void:

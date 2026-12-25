@@ -25,6 +25,20 @@ float vn(vec3 p){
 	       mix(mix(h3(i+vec3(0,0,1)),h3(i+vec3(1,0,1)),f.x),mix(h3(i+vec3(0,1,1)),h3(i+vec3(1,1,1)),f.x),f.y),f.z);
 }
 float fbm(vec3 p){return vn(p)*.55+vn(p*2.03+7.1)*.3+vn(p*4.13+13.7)*.15;}
+float h2(vec2 q){vec3 a=fract(q.xyx*.1031);a+=dot(a,a.yzx+33.33);return fract((a.x+a.y)*a.z);}
+float n2(vec2 q){vec2 i=floor(q),f=fract(q);f=f*f*(3.-2.*f);return mix(mix(h2(i),h2(i+vec2(1,0)),f.x),mix(h2(i+vec2(0,1)),h2(i+1.),f.x),f.y);}
+float fbm2(vec2 q){return n2(q)*.53+n2(q*2.13+7.1)*.27+n2(q*4.37+3.3)*.13+n2(q*9.1)*.07;}
+// A run of dirty water d metres under the edge it leaves (as BoatSkin's).
+float drip(float x,float d,float wide,float chance,float seed){
+	float cell=floor(x/wide);
+	if(d<0.||h2(vec2(cell,seed))>chance)return 0.;
+	float k=h2(vec2(cell,seed+7.));
+	float len=.06+.70*k*k;
+	float w=.010+.026*h2(vec2(cell,seed+13.));
+	float at=(.2+.6*h2(vec2(cell,seed+3.)))*wide+.022*(n2(vec2(d*5.,cell+seed))-.5);
+	float off=abs(x-cell*wide-at);
+	return (1.-smoothstep(w*.25,w*(1.+.9*d/len),off))*(1.-smoothstep(len*.2,len,d))*smoothstep(0.,.018,d)*(.35+.65*k)*(.5+.5*n2(vec2(x*55.+seed,d*7.5)));
+}
 vec3 tri(sampler2D tex,vec3 p,vec3 w){return texture(tex,p.zy).rgb*w.x+texture(tex,p.xz).rgb*w.y+texture(tex,p.xy).rgb*w.z;}
 void vertex(){
 	lp=VERTEX;ln=NORMAL;
@@ -59,6 +73,22 @@ void fragment(){
 	c=mix(c,mix(c*.60,vec3(.10,.09,.075),.4),scuff*(.30+.40*uneven));
 	c=mix(c,c*vec3(.40,.47,.39),tide_grime*.42);
 	float rough=.55+.15*uneven-.16*wet+.14*scuff+.10*rust_veins;
+	// Years of deck water over the strake: a broken grey film, narrow runs under
+	// it, rust from the stanchion feet, and weed in a fringe over the water.
+	float along=clamp(lp.z/boat_length+.5,0.,1.);
+	float under=.64+.62*pow(1.-along,2.4)+.06*along+.07*pow(1.-along,4.)-lp.y;
+	vec2 wall=vec2(lp.z+boat_seed*3.1,lp.y);
+	float speck=fbm2(wall*23.);
+	float film=smoothstep(.45,.74,mix(fbm2(wall*1.1+5.),fbm2(vec2(wall.x*5.2,wall.y*.55)+31.),.55)+.42*(speck-.5)+.20*(n2(wall*70.)-.5))*side;
+	float over=smoothstep(.12,.20,lp.y);
+	c=mix(c,c*vec3(.70,.67,.58),film*over*.62);
+	float runs=clamp(drip(wall.x,under,.17,.46,3.)+.8*drip(wall.x,under,.41,.60,34.)+.6*drip(wall.x+.07,under,.11,.30,57.),0.,1.)*side*over;
+	c=mix(c,c*vec3(.52,.47,.38),runs*.72);
+	float weep=clamp(drip(wall.x,under,.93,.62,71.)+.7*drip(wall.x+.4,under,1.37,.5,83.),0.,1.)*side*over;
+	c=mix(c,vec3(.33,.155,.06),weep*.62);
+	float weed=(1.-smoothstep(.10,.17+.10*n2(vec2(wall.x*7.,2.)),lp.y))*smoothstep(-.02,.05,lp.y)*side;
+	c=mix(c,vec3(.075,.095,.040),weed*(.35+.45*speck));
+	rough=mix(rough,.80,clamp(film*.5+runs+weep,0.,1.)*.6);
 	if(scan_mix>0.){
 		vec3 dp=lp*.8;
 		float lum=dot(tri(gelcoat,dp,w),vec3(.299,.587,.114));

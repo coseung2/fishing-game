@@ -760,8 +760,12 @@ func _village_scan()->void:
 				_channel_sign('솔바람 수협',house_xf,board,board_size,Color('183044'))
 				# The cooperative's mark: small before its name, large over the roof line.
 				_coop_mark(house_xf*Transform3D(Basis(),board+Vector3(-2.06,0,.033)),.33)
-				# On a galvanised frame standing on the roof slab, backed by a pan.
+				# In a sign box on a galvanised frame standing on the roof slab.
 				var crest:=Vector3(0,storeys*storey+1.42,d*.5-.30)
+				Timber.piece(cooperative_tools.sign,house_xf*Transform3D(Basis(),crest+Vector3(0,0,-.10)),Vector3(1.72,1.72,.30),.03)
+				for edge:float in [-.87,.87]:
+					Timber.piece(cooperative_tools.trim,house_xf*Transform3D(Basis(),crest+Vector3(edge,0,-.09)),Vector3(.07,1.81,.36),.01)
+					Timber.piece(cooperative_tools.trim,house_xf*Transform3D(Basis(),crest+Vector3(0,edge,-.09)),Vector3(1.81,.07,.36),.01)
 				_coop_mark(house_xf*Transform3D(Basis(),crest+Vector3(0,0,.07)),.72)
 				for leg:float in [-.46,.46]:
 					Timber.piece(cooperative_tools.steel,house_xf*Transform3D(Basis(),crest+Vector3(leg,-.62,-.05)),Vector3(.06,1.7,.06),.008)
@@ -943,9 +947,9 @@ func _woods()->void:
 	for i in 2600:
 		var x:=rng.randf_range(-70.0,-4.5)
 		var d:=2.2+rng.randfn(0.0,.55)+.7*sin(x*.23) if i%3 else rng.randf_range(.4,9.0)
-		var size:=.03+.13*pow(rng.randf(),3.0)
+		var size:=.018+.075*pow(rng.randf(),3.0)
 		pebbles[i%2].append(Transform3D(Basis(Vector3(rng.randf()-.5,rng.randf(),rng.randf()-.5).normalized(),rng.randf()*TAU).scaled(Vector3(size*1.3,size*.7,size)),Vector3(x,drawn_height(x,zs(x)+d)+size*.1,zs(x)+d)))
-	for k in 2: batch(RockKit.rock(730+k,.3,.2,1),pebbles[k],Harbour.wall(Color('3a3733') if k else Color('6f675a'),.2)).visibility_range_end=45.0
+	for k in 2: batch(RockKit.rock(730+k,.10,.04,2,true),pebbles[k],Harbour.wall(Color('3a3733') if k else Color('6f675a'),.2)).visibility_range_end=45.0
 
 ## Roll the original grass transforms in beach() so other construction
 ## (rocks, boats, wildlife) retains exactly the same random sequence.
