@@ -265,7 +265,8 @@ void vertex() {
 				vec2 in_by = min(wp.xz - RILL_AT, RILL_AT + RILL_SPAN - wp.xz);
 				if (min(in_by.x, in_by.y) > 4.0) {
 					float stands_at = textureLod(pool_map, at, 0.0).r;
-					y = mix(y, max(y, stands_at), smoothstep(0.5, 1.5, edge_d));
+					// Never under the creek's own sheet, which would show through in scraps.
+					y = mix(y, max(y, max(stands_at, 0.012)), smoothstep(0.5, 1.5, edge_d));
 				}
 			}
 		}
@@ -387,7 +388,6 @@ void fragment() {
 	float night_k = 1.0 - 0.7 * night_wet;
 	float wband = smoothstep(-0.005, 0.0, pdepth); // 3-20 cm dark wet rim
 	// 0-4 cm: the mud shows 82% -> 0%; the mirror grows in over 1.5-4 cm.
-	float d25 = clamp(pdepth / 0.040, 0.0, 1.0);
 	float wfilm = smoothstep(0.015, 0.040, pdepth);
 	float refl_k = clamp(pdepth / 0.030, 0.0, 1.0);
 	float velev = clamp(dot(v, vec3(0.0, 1.0, 0.0)), 0.0, 1.0);
@@ -453,12 +453,12 @@ void fragment() {
 	// Pool depth zones: -20..0 mm dark wet rim; 0..6 mm wet mud; 6..25 mm
 	// shallow water showing the mud; 40 mm and deeper a mirror.
 	vec3 base_mud = mud;
-	vec3 wet_m = base_mud * 0.55;
-	float show = 0.82 * (1.0 - d25);
+	// The bed is the same mud, seen wet through silty water: darker by degrees
+	// with depth and blotched with algae, never a black hole when looked down on.
 	float organ = smoothstep(0.34, 0.66, n(p * 1.1 + 31.0) * 0.62 + n(p * 3.1 + 3.0) * 0.38);
-	vec3 floor_m = mix(vec3(0.022, 0.020, 0.017), wet_m, show);
-	floor_m = mix(floor_m, vec3(0.050, 0.042, 0.030), organ * 0.82 * (1.0 - 0.35 * show));
-	vec3 pool_mud = mix(wet_m, floor_m, smoothstep(0.0, 0.004, pdepth));
+	float sunk = 1.0 - exp(-max(pdepth, 0.0) / 0.055);
+	vec3 pool_mud = base_mud * mix(0.92, 0.34, sunk);
+	pool_mud *= mix(vec3(1.0), vec3(0.66, 0.66, 0.56), organ * smoothstep(0.0, 0.020, pdepth));
 	mud = mix(mud, pool_mud, wband);
 	float rough = mix(0.86, 0.42, clamp(damp + 0.20 * (n(p * 2.3 + 60.0) - 0.5), 0.0, 1.0));
 	rough = mix(rough, 0.85, extra.z * 0.7);
@@ -563,9 +563,12 @@ void fragment() {
 	// A runnel's shaded wall is lit by the open sky over it and by the bright
 	// mud across from it, which the ambient light alone leaves out.
 	float nwet = night_wet * clamp(wet_base + wet_sheet, 0.0, 1.0);
-	EMISSION = mud * sky_fill * (0.35 + 0.65 * steep) * (1.0 - 0.8 * hole) * (1.0 - 0.9 * wband) * (1.0 + 2.2 * night_wet * (1.0 - nwet)) * (1.0 - 0.95 * nwet) * (1.0 - land);
-	EMISSION += sky_refl * fres_film * refl_k * wband * (1.0 - land) * (1.0 - drowned);
+	// Looked down on, a pool shows its bed, lit by the same sky as the mud round
+	// it; only aslant does the mirror take that away.
+	float mirrored_k = smoothstep(0.03, 0.30, fres_film);
+	EMISSION = mud * sky_fill * (0.35 + 0.65 * steep) * (1.0 - 0.8 * hole) * (1.0 - 0.9 * wband * mirrored_k) * (1.0 + 2.2 * night_wet * (1.0 - nwet)) * (1.0 - 0.95 * nwet) * (1.0 - land);
+	EMISSION += sky_refl * max(fres_film, 0.055) * refl_k * wband * (1.0 - land) * (1.0 - drowned);
 	EMISSION += water_sky * (0.05 + 0.10 * fres_film) * wet_sheet * 0.62 * night_k * (1.0 - wband) * (1.0 - land) * (1.0 - drowned);
 	EMISSION += water_sky * fres_film * rill_water * 0.11 * (1.0 - wband) * (1.0 - land) * (1.0 - drowned);
-	EMISSION += sun_glint * min(lobe * fresnel * seen, 14.0) * (1.0 - land) * (1.0 - 0.8 * marsh) * (1.0 - drowned) * (1.0 - 0.7 * under) * (1.0 - 0.95 * wband) * mix(1.0, night_k, 0.7);
+	EMISSION += sun_glint * min(lobe * fresnel * seen, 14.0) * (1.0 - land) * (1.0 - 0.8 * marsh) * (1.0 - drowned) * (1.0 - 0.7 * under) * (1.0 - wband * mix(0.45, 0.95, max(mirrored_k, wfilm))) * mix(1.0, night_k, 0.7);
 }
