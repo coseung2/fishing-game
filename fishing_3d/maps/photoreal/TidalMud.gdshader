@@ -626,7 +626,10 @@ void fragment() {
 	EMISSION += night_e * night_wet * (1.0 - land);
 	// Weak moon/sky sheen on damp and shallow-wet mud; dry crowns stay dark.
 	EMISSION += mix(sky_refl, low_sky * 0.60, 0.40) * (0.10 + 0.68 * fres_world) * clamp(0.48 * wet_sheet + 0.42 * wband + 0.32 * wet_base, 0.0, 0.88) * night_wet * (1.0 - wfilm) * (0.62 + 0.38 * clamp(grit, 0.45, 1.5)) * (1.0 - land) * (1.0 - drowned);
-	EMISSION += sky_refl * fres_world * refl_k * wband * mix(0.22, 1.0, smoothstep(0.030, 0.075, pdepth)) * (0.78 + 0.22 * clamp(grit, 0.45, 1.5)) * (1.0 - land) * (1.0 - drowned);
+	// Shallow pools show the bed looking down; the sky mirror strengthens as
+	// the view flattens toward grazing.
+	float pool_graze = mix(0.85, 1.14, smoothstep(0.35, 0.90, 1.0 - clamp(dot(v, flat_up), 0.0, 1.0)));
+	EMISSION += sky_refl * fres_world * refl_k * wband * pool_graze * mix(0.22, 1.0, smoothstep(0.030, 0.075, pdepth)) * (0.78 + 0.22 * clamp(grit, 0.45, 1.5)) * (1.0 - land) * (1.0 - drowned);
 	EMISSION += water_sky * (0.018 + 0.11 * fres_film) * (0.55 + 0.45 * clamp(grit, 0.45, 1.6)) * wet_sheet * 0.55 * night_k * (1.0 - wband) * (1.0 - land) * (1.0 - drowned);
 	EMISSION += water_sky * fres_film * rill_water * 0.11 * (1.0 - wband) * (1.0 - land) * (1.0 - drowned);
 	EMISSION += sun_glint * min(lobe * fresnel * seen, 6.0) * (0.26 + 0.74 * clamp(grit, 0.45, 1.5)) * (1.0 - land) * (1.0 - 0.8 * marsh) * (1.0 - drowned) * (1.0 - 0.7 * under) * (1.0 - wband * mix(0.45, 0.95, max(mirrored_k, wfilm))) * mix(1.0, night_k, 0.7);
