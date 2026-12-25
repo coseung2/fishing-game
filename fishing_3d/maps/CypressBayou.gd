@@ -161,7 +161,10 @@ func _photoreal_air(env:Environment,o:Dictionary):
 	# A thousand crowns over crowns: at 8192 filling the sun's shadow maps took
 	# longer than the wood itself, and dappled leaf shade shows no difference.
 	_shadow_atlas=4096
-	if sun!=null: sun.shadow_blur=.72
+	# As hear() keeps them, for a place looked at before its first hour.
+	if sun!=null:
+		sun.shadow_blur=1.6
+		sun.light_angular_distance=0.0
 	# A faint far mist and soft shafts between crowns through the existing
 	# volumetric density and sun fog energy only; reflections and water stay clear.
 	env.volumetric_fog_density=maxf(env.volumetric_fog_density,.0007)
@@ -256,7 +259,7 @@ func build():
 		# A drowned foot just under the surface would else stand in a dull brown
 		# skirt where the mirror breaks off.
 		water.material_override.set_shader_parameter('shallow_mirror',.86)
-		water.material_override.set_shader_parameter('seen_most',.11)
+		water.material_override.set_shader_parameter('seen_most',.035)
 		water.material_override.set_shader_parameter('night_reflect',.74)
 		BayouRidges.build(self)
 	else: ridges(CENTER,250,-PI,PI,14,'4f5a36',.4,160,5.0)
