@@ -579,6 +579,8 @@ static func lay_rills(made: Array) -> void:
 		ground_field = (made[6] as PackedByteArray).to_float32_array()
 		grounds = Image.create_from_data(int(made[7]), int(made[8]), false, Image.FORMAT_RF, made[6])
 		grounds.convert(Image.FORMAT_RH)
+	if made.size() >= 10:
+		pool_levels = made[9]
 
 
 static func _hpush(k: PackedFloat32Array, v: PackedInt32Array, n: int, key: float, val: int) -> int:
@@ -1162,7 +1164,7 @@ static func rills_made() -> Array:
 			gfield[j * pw + i] = base - rd * (0.20 / 255.0)
 	var ul := ch_cells * FLOW_CELL * 1.12
 	rill_stats = {'chains': chains.size(), 'trunks': chosen.size(), 'length': total_len, 'uniq': ul, 'dens': ul / (RILL_SPAN.x * RILL_SPAN.y), 'pools': pool_n, 'pool_area': pool_area, 'cands': P}
-	return [buf, w, h, field.to_byte_array(), pw, ph, gfield.to_byte_array(), pw, ph]
+	return [buf, w, h, field.to_byte_array(), pw, ph, gfield.to_byte_array(), pw, ph, pool_levels]
 
 
 static func marsh(x: float, z: float) -> float:

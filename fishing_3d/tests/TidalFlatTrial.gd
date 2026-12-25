@@ -55,7 +55,13 @@ func run() -> void:
 	# The shader's bicubic read of the cut map, ported to GDScript reading the
 	# texture the shader gets, agrees with cut(): no narrow-rill disagreement.
 	var Shape = preload('res://maps/photoreal/TidalShape.gd')
-	if Shape.runs == null: Shape.lay(Shape.work_out(true))
+	# Read the committed bake when present (the game's own data); fall back to
+	# generating on a fresh checkout where the baked file has not been made.
+	var parts: Dictionary = preload('res://maps/Baked.gd').read('tidal_flat')
+	if Shape.runs == null:
+		if parts.has('runnels_0'): Shape.lay(parts['runnels_0'])
+		else: Shape.lay(Shape.work_out(true))
+	if parts.has('rills_0'): Shape.lay_rills(parts['rills_0'])
 	if Shape.pool_levels.is_empty(): Shape.lay_rills(Shape.rills_made())
 	var cworst := 0.0
 	for i in 60:
@@ -88,84 +94,100 @@ func run() -> void:
 	check(pool_n >= 100 and worst_pool <= 0.001, 'each pool holds one baked level over its drawn ground (%d pools, worst %.4f m)' % [pool_n, worst_pool])
 	# The baked level field must be continuous: no neighbour step over 1.2 cm.
 	var pf: PackedFloat32Array = Shape.pool_field
-	var pw: int = Shape.pools.get_width()
-	var ph: int = Shape.pools.get_height()
+	var gw: int = Shape.pools.get_width()
+	var gh: int = Shape.pools.get_height()
 	var bad_pf := 0
 	var worst_pf := 0.0
-	for j in ph:
-		for i in pw:
-			var a := pf[j * pw + i]
-			if i + 1 < pw:
-				var d1 := absf(pf[j * pw + i + 1] - a)
-				worst_pf = maxf(worst_pf, d1)
-				if d1 > 0.012: bad_pf += 1
-			if j + 1 < ph:
-				var d2 := absf(pf[(j + 1) * pw + i] - a)
-				worst_pf = maxf(worst_pf, d2)
+	for j in gh:
+		var row := j * gw
+		var nxt := row + gw
+		for i in gw - 1:
+			var k := row + i
+			var d1 := absf(pf[k + 1] - pf[k])
+			if d1 > worst_pf: worst_pf = d1
+			if d1 > 0.012: bad_pf += 1
+			if j + 1 < gh:
+				var d2 := absf(pf[nxt + i] - pf[k])
+				if d2 > worst_pf: worst_pf = d2
 				if d2 > 0.012: bad_pf += 1
+		if j + 1 < gh:
+			var k := row + gw - 1
+			var d2 := absf(pf[nxt + gw - 1] - pf[k])
+			if d2 > worst_pf: worst_pf = d2
+			if d2 > 0.012: bad_pf += 1
 	check(bad_pf == 0, 'pool level field continuous (worst %.4f m, %d steps > 1.2 cm)' % [worst_pf, bad_pf])
 
 	# No straight water edge 12 m or longer (max deviation under 15 cm): the
 	# window fade and bent rill lines must leave only bent or short edges.
 	var gf: PackedFloat32Array = Shape.ground_field
-	var wm := PackedByteArray(); wm.resize(pw * ph)
-	var bnd := PackedByteArray(); bnd.resize(pw * ph)
-	for j in ph:
-		for i in pw:
-			var wx := (i + .5) * .1; var wz := (j + .5) * .1
-			var ed := minf(minf(wx, Shape.RILL_SPAN.x - wx), minf(wz, Shape.RILL_SPAN.y - wz))
-			if ed <= 4.0: continue
-			if pf[j * pw + i] - gf[j * pw + i] > 0.0: wm[j * pw + i] = 1
-	for j in ph:
-		for i in pw:
-			if wm[j * pw + i] == 0: continue
-			var edge := false
-			for d in 4:
-				var ni := i + (1 if d == 0 else (-1 if d == 1 else 0))
-				var nj := j + (1 if d == 2 else (-1 if d == 3 else 0))
-				if ni < 0 or nj < 0 or ni >= pw or nj >= ph or wm[nj * pw + ni] == 0: edge = true
-			if edge: bnd[j * pw + i] = 1
-	var seen := PackedByteArray(); seen.resize(pw * ph)
+	var N: int = gw * gh
+	var wm := PackedByteArray(); wm.resize(N)
+	var edge_lim: int = 40
+	for j in gh:
+		var row := j * gw
+		for i in gw:
+			if i < edge_lim or i >= gw - edge_lim or j < edge_lim or j >= gh - edge_lim: continue
+			if pf[row + i] - gf[row + i] > 0.0: wm[row + i] = 1
+	var bnd := PackedByteArray(); bnd.resize(N)
+	var blist := PackedInt32Array()
+	for j in range(1, gh - 1):
+		var row := j * gw
+		for i in range(1, gw - 1):
+			var k := row + i
+			if wm[k] == 0: continue
+			if wm[k - 1] == 0 or wm[k + 1] == 0 or wm[k - gw] == 0 or wm[k + gw] == 0:
+				bnd[k] = 1
+				blist.append(k)
+	var seen := PackedByteArray(); seen.resize(N)
 	var straight := 0
 	var worst_line := 0.0
-	var qx := PackedInt32Array(); qx.resize(pw * ph)
-	for j0 in ph:
-		for i0 in pw:
-			var s0 := j0 * pw + i0
-			if bnd[s0] == 0 or seen[s0] == 1: continue
-			var qh := 0; var qt := 0
-			qx[qt] = s0; qt += 1; seen[s0] = 1
-			var comp := PackedVector2Array()
-			while qh < qt:
-				var c := qx[qh]; qh += 1
-				var ci := c % pw; var cj := c / pw
-				comp.append(Vector2(ci * .1, cj * .1))
-				for oy in range(-1, 2):
-					for ox in range(-1, 2):
-						if ox == 0 and oy == 0: continue
-						var nx := ci + ox; var ny := cj + oy
-						if nx < 0 or ny < 0 or nx >= pw or ny >= ph: continue
-						var ni := ny * pw + nx
-						if bnd[ni] == 1 and seen[ni] == 0:
-							seen[ni] = 1; qx[qt] = ni; qt += 1
-			if comp.size() < 40: continue
-			var mean := Vector2.ZERO
-			for p: Vector2 in comp: mean += p
-			mean /= comp.size()
-			var sxx := 0.0; var syy := 0.0; var sxy := 0.0
-			for p: Vector2 in comp:
-				var d := p - mean
-				sxx += d.x * d.x; syy += d.y * d.y; sxy += d.x * d.y
-			var ang := .5 * atan2(2.0 * sxy, sxx - syy)
-			var ax := Vector2(cos(ang), sin(ang)); var ay := Vector2(-ax.y, ax.x)
-			var lo := 1e9; var hi := -1e9; var dev := 0.0
-			for p: Vector2 in comp:
-				var d := p - mean
-				var u := d.dot(ax); var v := absf(d.dot(ay))
-				lo = minf(lo, u); hi = maxf(hi, u); dev = maxf(dev, v)
-			if hi - lo >= 12.0 and dev <= .15:
-				straight += 1
-				worst_line = maxf(worst_line, hi - lo)
+	var comp := PackedInt32Array()
+	var qx := PackedInt32Array()
+	for bi in blist.size():
+		var s0 := blist[bi]
+		if seen[s0] == 1: continue
+		comp.clear()
+		qx.clear()
+		qx.append(s0); seen[s0] = 1
+		var qh := 0
+		while qh < qx.size():
+			var c := qx[qh]; qh += 1
+			comp.append(c)
+			var ci := c % gw; var cj := c / gw
+			for oy in range(-1, 2):
+				var ny := cj + oy
+				if ny < 0 or ny >= gh: continue
+				var nrow := ny * gw
+				for ox in range(-1, 2):
+					if ox == 0 and oy == 0: continue
+					var nx := ci + ox
+					if nx < 0 or nx >= gw: continue
+					var ni := nrow + nx
+					if bnd[ni] == 1 and seen[ni] == 0:
+						seen[ni] = 1; qx.append(ni)
+		var cn := comp.size()
+		if cn < 40: continue
+		var mx := 0.0; var my := 0.0
+		for c in comp:
+			mx += c % gw; my += c / gw
+		mx /= cn; my /= cn
+		var sxx := 0.0; var syy := 0.0; var sxy := 0.0
+		for c in comp:
+			var dx := c % gw - mx; var dy := c / gw - my
+			sxx += dx * dx; syy += dy * dy; sxy += dx * dy
+		var ang := .5 * atan2(2.0 * sxy, sxx - syy)
+		var cax := cos(ang); var cay := sin(ang)
+		var lo := 1e9; var hi := -1e9; var dev := 0.0
+		for c in comp:
+			var dx := c % gw - mx; var dy := c / gw - my
+			var u := dx * cax + dy * cay
+			var v := absf(-dx * cay + dy * cax)
+			if u < lo: lo = u
+			if u > hi: hi = u
+			if v > dev: dev = v
+		if (hi - lo) * 0.1 >= 12.0 and dev * 0.1 <= .15:
+			straight += 1
+			if (hi - lo) * 0.1 > worst_line: worst_line = (hi - lo) * 0.1
 	check(straight == 0, 'no straight water edge 12 m or longer (%d straight, worst %.1f m)' % [straight, worst_line])
 	# Beyond the flats the open sea is water again.
 	check(map.shore(0, map.SEA_Z - 10.0) < 0.0, 'open sea beyond the flats')
