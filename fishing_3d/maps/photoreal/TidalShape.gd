@@ -885,15 +885,31 @@ static func rills_made() -> Array:
 					var val := int(clampf(prof * 255.0 / .20, 0.0, 255.0))
 					var k := (j * w + ii) * 3
 					if val > buf[k]: buf[k] = val
-	# Pools from the same fill: shallow hollows of 6 mm or more, 0.15 to 10 m^2,
-	# each one flat. Their coverage is painted with smooth bilinear weights.
+	# Pools from the same fill: hollows of 7 mm or more, 0.30 to 8 m^2, never
+	# over a rill bed 3 cm or deeper. Their level is painted over a 1.5 m halo so
+	# the shader can draw the -20..0 mm wet rim and water line from depth alone.
+	var rblk := PackedByteArray(); rblk.resize(N); rblk.fill(0)
+	for idx in N:
+		var cx0: int = idx % FW
+		var cy0: int = idx / FW
+		var hx0 := RILL_AT.x + (cx0 + .5) * FLOW_CELL
+		var hz0 := RILL_AT.y + (cy0 + .5) * FLOW_CELL
+		var hi_i := int((hx0 - RILL_AT.x) / RILL_CELL)
+		var hi_j := int((hz0 - RILL_AT.y) / RILL_CELL)
+		var mx := 0
+		for jj in range(maxi(hi_j - 1, 0), mini(hi_j + 2, h)):
+			for ii2 in range(maxi(hi_i - 1, 0), mini(hi_i + 2, w)):
+				mx = maxi(mx, buf[(jj * w + ii2) * 3])
+		if mx >= 39: rblk[idx] = 1
 	var pcomp := PackedInt32Array(); pcomp.resize(N); pcomp.fill(-1)
+	var dmark := PackedInt32Array(); dmark.resize(N); dmark.fill(-1)
+	var ptag := 0
 	var pool_area := 0.0
 	var pool_n := 0
 	pool_levels = PackedFloat32Array()
 	var stack := PackedInt32Array(); stack.resize(N)
 	for idx in N:
-		if pcomp[idx] >= 0 or fill[idx] < .007: continue
+		if pcomp[idx] >= 0 or fill[idx] < .007 or rblk[idx] == 1: continue
 		var top := 0
 		stack[top] = idx; top += 1
 		pcomp[idx] = idx
@@ -909,15 +925,25 @@ static func rills_made() -> Array:
 				var ny: int = cy + (1 if k == 2 else (-1 if k == 3 else 0))
 				if nx < 0 or ny < 0 or nx >= FW or ny >= FH: continue
 				var ni: int = ny * FW + nx
-				if pcomp[ni] >= 0 or fill[ni] < .007: continue
+				if pcomp[ni] >= 0 or fill[ni] < .007 or rblk[ni] == 1: continue
 				pcomp[ni] = idx
 				stack[top] = ni; top += 1
 		var area := cells.size() * FLOW_CELL * FLOW_CELL
-		if area < .35 or area > 14.0: continue
+		if area < .30 or area > 8.0: continue
 		pcomp[idx] = idx
 		for c in cells: pcomp[c] = idx
 		pool_area += area
 		pool_n += 1
+		ptag += 1
+		for c in cells:
+			var mcx: int = int(c) % FW
+			var mcy: int = int(c) / FW
+			for oy in range(-6, 7):
+				for ox in range(-6, 7):
+					var mx2 := mcx + ox
+					var my2 := mcy + oy
+					if mx2 >= 0 and my2 >= 0 and mx2 < FW and my2 < FH:
+						dmark[my2 * FW + mx2] = ptag
 		# One level per pool, from the ground that is actually drawn (no _billow):
 		# a shallow rim 1.6 cm over the highest cell of the hollow.
 		var hi := -999.0
@@ -944,18 +970,22 @@ static func rills_made() -> Array:
 			x1 = maxf(x1, RILL_AT.x + (cx + 1) * FLOW_CELL)
 			z0 = minf(z0, RILL_AT.y + cy * FLOW_CELL)
 			z1 = maxf(z1, RILL_AT.y + (cy + 1) * FLOW_CELL)
-		for j in range(int((z0 - FLOW_CELL - RILL_AT.y) / RILL_CELL), int((z1 + FLOW_CELL - RILL_AT.y) / RILL_CELL) + 1):
+		var ex := 6.0 * FLOW_CELL
+		for j in range(int((z0 - ex - RILL_AT.y) / RILL_CELL), int((z1 + ex - RILL_AT.y) / RILL_CELL) + 1):
 			if j < 0 or j >= h: continue
 			var pz := RILL_AT.y + (j + .5) * RILL_CELL
 			var fz := (pz - RILL_AT.y) / FLOW_CELL - .5
 			var jz := int(floorf(fz))
 			var uz := fz - jz
-			for ii in range(int((x0 - FLOW_CELL - RILL_AT.x) / RILL_CELL), int((x1 + FLOW_CELL - RILL_AT.x) / RILL_CELL) + 1):
+			var fcz := int(floorf((pz - RILL_AT.y) / FLOW_CELL))
+			for ii in range(int((x0 - ex - RILL_AT.x) / RILL_CELL), int((x1 + ex - RILL_AT.x) / RILL_CELL) + 1):
 				if ii < 0 or ii >= w: continue
 				var px := RILL_AT.x + (ii + .5) * RILL_CELL
 				var fx := (px - RILL_AT.x) / FLOW_CELL - .5
 				var ix := int(floorf(fx))
 				var ux := fx - ix
+				var fcx := int(floorf((px - RILL_AT.x) / FLOW_CELL))
+				var in_halo := fcx >= 0 and fcz >= 0 and fcx < FW and fcz < FH and dmark[fcz * FW + fcx] == ptag
 				var cov := 0.0
 				for dzy in range(2):
 					var by := jz + dzy
@@ -966,10 +996,11 @@ static func rills_made() -> Array:
 						if bx < 0 or bx >= FW: continue
 						if pcomp[by * FW + bx] == idx:
 							cov += wy * (ux if dzx == 1 else 1.0 - ux)
-				if cov <= .01: continue
+				if not in_halo and cov <= .01: continue
 				var k := (j * w + ii) * 3
+				if buf[k] >= 39: continue
 				buf[k + 1] = encg
-				buf[k + 2] = int(clampf(cov * 255.0, 0.0, 255.0))
+				if cov > .01: buf[k + 2] = int(clampf(cov * 255.0, 0.0, 255.0))
 	# Note pools painted after rills can cover R only if overlapping? leave R.
 	var ul := ch_cells * FLOW_CELL * 1.12
 	rill_stats = {'chains': chains.size(), 'trunks': chosen.size(), 'length': total_len, 'uniq': ul, 'dens': ul / (RILL_SPAN.x * RILL_SPAN.y), 'pools': pool_n, 'pool_area': pool_area}

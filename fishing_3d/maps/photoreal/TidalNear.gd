@@ -5,8 +5,9 @@ extends RefCounted
 ## stands. Real MultiMesh geometry, never shader dots.
 
 const Shape := preload('res://maps/photoreal/TidalShape.gd')
-const SPOTS := [[0.0, 17.0], [-12.0, 3.0], [-10.5, 6.0], [-17.0, 13.0], [17.0, 12.0], [26.0, 9.0],
-	[9.0, 2.0], [-24.0, -28.0], [-20.0, -26.0], [-17.0, -9.5], [13.0, -26.0], [-8.4, 9.0]]
+## [x, z, view yaw degrees]: every stand view gets clusters 1.6-9 m ahead.
+const SPOTS := [[0.0, 17.0, 0.0], [-12.0, 3.0, 30.0], [-10.5, 6.0, 24.0], [-17.0, 13.0, 70.0], [17.0, 12.0, -30.0],
+	[26.0, 9.0, 118.0], [9.0, 2.0, 52.0], [-24.0, -28.0, -20.0], [-20.0, -26.0, 14.0], [-17.0, -9.5, 52.0], [13.0, -26.0, 40.0], [-8.4, 9.0, 48.0]]
 
 
 static func _mat(tint: Color) -> ShaderMaterial:
@@ -116,8 +117,8 @@ static func _ripple() -> ArrayMesh:
 
 static func _free(life, x: float, z: float) -> bool:
 	if x < -75.0 or x > 75.0 or z < -55.0 or z > 21.8: return false
-	if Shape.height(x, z) < .085 or Shape.cut(x, z) > .035: return false
-	if Shape.shore(x, z) < 1.2: return false
+	if Shape.bed(x, z) < .072: return false
+	if Shape.shore(x, z) < 0.8: return false
 	return true
 
 
@@ -127,61 +128,58 @@ static func build(life) -> void:
 	var holes := []
 	var pellets := []
 	var shells := []
-	var ripples := []
 	for spot: Array in SPOTS:
-		for k in 2:
-			var a := rng.randf() * TAU
-			var rr := rng.randf_range(2.2, 7.5)
-			var cx: float = spot[0] + cos(a) * rr
-			var cz: float = spot[1] + sin(a) * rr
-			if rng.randf() < .5: continue
-			# A cluster of burrows and their pellet rings.
-			var n := rng.randi_range(7, 14)
+		var yaw := deg_to_rad(float(spot[2]))
+		var fwd := Vector2(-sin(yaw), -cos(yaw))
+		var want := rng.randi_range(7, 10)
+		var made := 0
+		var tries := 0
+		while made < want and tries < 120:
+			tries += 1
+			var dist := lerpf(1.7, 8.4, (made + rng.randf()) / float(want))
+			var side := deg_to_rad(rng.randf_range(-36.0, 36.0))
+			var dir := fwd.rotated(side)
+			var cx: float = float(spot[0]) + dir.x * dist
+			var cz: float = float(spot[1]) + dir.y * dist
+			if not _free(life, cx, cz): continue
+			made += 1
+			var n := rng.randi_range(5, 9)
 			for h in n:
 				var ha := rng.randf() * TAU
-				var hr := rng.randf_range(.15, 1.5)
+				var hr := rng.randf_range(.12, 1.35)
 				var hx := cx + cos(ha) * hr
 				var hz := cz + sin(ha) * hr
 				if not _free(life, hx, hz): continue
-				var rad := rng.randf_range(.006, .019)
-				var hy := Shape.height(hx, hz)
-				holes.append([Vector3(hx, hy + .0015, hz), rng.randf() * TAU, rad])
-				var pn := rng.randi_range(6, 11)
+				var rad := rng.randf_range(.0045, .0195)
+				holes.append([Vector3(hx, Shape.height(hx, hz) + .0015, hz), rng.randf() * TAU, rad])
+				var pn := rng.randi_range(40, 90)
 				for p in pn:
 					var pa := rng.randf() * TAU
-					var pr := rad * rng.randf_range(1.7, 3.2)
+					var pr := rng.randf_range(.045, .25)
 					var px := hx + cos(pa) * pr
 					var pz := hz + sin(pa) * pr
 					if not _free(life, px, pz): continue
-					pellets.append([Vector3(px, Shape.height(px, pz) + rng.randf_range(.001, .003), pz), rng.randf() * TAU, rng.randf_range(.0016, .0038)])
-			# Ripple bands in a patch beside the burrows.
-			for w in rng.randi_range(2, 5):
-				var wa := rng.randf() * TAU
-				var wr := rng.randf_range(.6, 3.2)
-				var wx := cx + cos(wa) * wr
-				var wz := cz + sin(wa) * wr
-				if not _free(life, wx, wz): continue
-				var yaw := rng.randf_range(-.5, .5) + (rng.randf() * PI if rng.randf() < .3 else 0.0)
-				ripples.append([Vector3(wx, Shape.height(wx, wz) + .002, wz), yaw, Vector3(rng.randf_range(.7, 1.25), rng.randf_range(.002, .0045), rng.randf_range(.7, 1.5))])
-			# A few half-buried shells near the patch.
-			for sh in rng.randi_range(1, 4):
+					var ps := rng.randf_range(.0015, .0040)
+					pellets.append([Vector3(px, Shape.bed(px, pz) + ps * .55, pz), rng.randf() * TAU, ps])
+			for sh in rng.randi_range(2, 5):
 				var sa := rng.randf() * TAU
-				var sr := rng.randf_range(.4, 2.8)
+				var sr := rng.randf_range(.3, 2.4)
 				var sx := cx + cos(sa) * sr
 				var sz := cz + sin(sa) * sr
 				if not _free(life, sx, sz): continue
-				shells.append([Vector3(sx, Shape.height(sx, sz) - .002, sz), rng.randf() * TAU, rng.randf_range(.010, .021)])
-	var kinds := [[_hole(), holes, 'burrow', Color(.075, .058, .046)], [_pellet(), pellets, 'pellet', Color(.30, .25, .20)], [_shell(), shells, 'shell', Color(.66, .59, .47)]]
+				shells.append([Vector3(sx, Shape.height(sx, sz) - .004, sz), rng.randf() * TAU, rng.randf_range(.015, .030)])
+	var kinds := [[_hole(), holes, 'burrow', Color(.060, .047, .038), .45], [_pellet(), pellets, 'pellet', Color(.34, .28, .22), .80], [_shell(), shells, 'shell', Color(.80, .77, .70), 1.0]]
 	for spec: Array in kinds:
 		var poses: Array = spec[1]
 		if poses.is_empty(): continue
 		var node: MultiMeshInstance3D = life._many(spec[0], poses.size(), 80.0, 2)
 		node.name = 'TidalNear_' + str(spec[2])
 		var mm: MultiMesh = node.multimesh
+		var flat: float = spec[4]
 		for i in poses.size():
 			var p: Array = poses[i]
 			var s = p[2]
-			var sc: Vector3 = s if s is Vector3 else Vector3(s, s * .45, s)
+			var sc: Vector3 = s if s is Vector3 else Vector3(s, s * flat, s)
 			mm.set_instance_transform(i, Transform3D(Basis(Vector3.UP, p[1]).scaled(sc), p[0]))
 			mm.set_instance_custom_data(i, Color(fposmod(i * .173, 1.0), 0, 0, 0))
 		var near_mat := _mat(spec[3])

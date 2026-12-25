@@ -90,10 +90,9 @@ float lay(vec2 p) {
 // Along the water's line the mud is broken small, so the water ends on it in
 // a sharp line that never runs straight.
 float lumps(vec2 p, float y) {
-	float line = 1.0 - smoothstep(0.03, 0.14, abs(y));
-	float r = (n(p * 0.55 + vec2(21.0, 3.0)) - 0.5) * 0.032 + (n(p * 1.27 + vec2(5.0, 62.0)) - 0.5) * 0.024;
-	r += (n(p * 2.9 + 13.0) - 0.5) * 0.016 + (n(p * 4.3 + 7.0) - 0.5) * 0.009;
-	return r + (line > 0.0 ? line * ((n(p * 6.1 + n(p * 2.0) * 2.0) - 0.5) * 0.022 + (n(p * 14.0 + 3.0) - 0.5) * 0.010) : 0.0);
+	// Only the broad lumps go into the mesh; the finer wrinkles are left to
+	// the pixel normal, or the 3-5 cm mesh grid turns them into sawtooth.
+	return (n(p * 0.55 + vec2(21.0, 3.0)) - 0.5) * 0.032 + (n(p * 1.27 + vec2(5.0, 62.0)) - 0.5) * 0.024;
 }
 
 // Flow-made rills and pools baked for the flats (x rill depth / 0.20 m,
@@ -368,27 +367,21 @@ void fragment() {
 	// the film is read from the broad surface, so one pool keeps one height.
 	float top = y0;
 	vec3 pk = pool_at(p, px);
-	float deep = pk.g * 0.60 - 0.12 - 0.004 - top;
-	float warp = (n(p * 2.7 + 3.0) - 0.5) * 0.26 + (n(p * 6.3 + 11.0) - 0.5) * 0.10;
-	float pm = pk.b + warp;
-	float pfw = max(fwidth(pm), 0.02);
-	float pmask = smoothstep(0.10 - pfw, 0.36 + pfw, pm);
-	float pool_flat = 1.0;
-	float aa = clamp(px * 0.45, 0.0012, 0.008);
-	float film = smoothstep(-aa, aa, deep) * pmask * pool_flat * (1.0 - hole * step(deep, 0.0));
-	// Under the creek nothing shines: the water over it does that.
-	float drowned = 1.0 - smoothstep(-0.008, 0.004, y0);
-	film *= 1.0 - drowned;
-	// The mud round a pool keeps only a hand's wet margin, 5 to 10 cm; no wide
-	// matte stain spreading out into the flat.
-	float seep = 0.0;
-	float wp_a = clamp(px * 0.7, 0.004, 0.05);
-	float wet_pool = smoothstep(-0.12 - wp_a, -0.05, deep) * (1.0 - smoothstep(-0.006, 0.003 + wp_a, deep)) * pmask * pool_flat;
-	// The film thins to nothing at its rim: bottom shows through there, and it
-	// takes the sky's colour more strongly at a grazing angle.
-	float film_alpha = film * mix(0.72, 1.0, smoothstep(0.004, 0.030, deep));
+	// Depth from the baked pool level and the same ground height this shader
+	// draws: no mask, no fwidth cut. A 5 mm fbm breaks the water line.
+	float level = pk.g * 0.60 - 0.12;
+	float pfbm = (n(p * 1.9 + vec2(7.0, 3.0)) - 0.5) * 0.007 + (n(p * 5.1 + vec2(2.0, 11.0)) - 0.5) * 0.003;
+	float pdepth = level - top + pfbm;
+	float wband = smoothstep(-0.020, 0.0, pdepth); // -20..0 mm dark wet rim and above
+	float wfilm = smoothstep(0.006, 0.025, pdepth); // 6..25 mm shallow water, then mirror
+	float refl_k = clamp(pdepth / 0.025, 0.0, 1.0);
 	float fres_film = 0.02 + 0.98 * pow(1.0 - clamp(dot(v, vec3(0.0, 1.0, 0.0)), 0.0, 1.0), 5.0);
-	film = max(film, rain_wet * smoothstep(-0.004, 0.004, 0.002 - m0) * 0.8);
+	// Burrow mouths inside water are filled by the water.
+	hole *= 1.0 - smoothstep(-0.004, 0.002, pdepth);
+	float drowned = 1.0 - smoothstep(-0.008, 0.004, y0);
+	float film = wband * (1.0 - drowned);
+	float film_alpha = film;
+	float wet_pool = wband * (1.0 - smoothstep(-0.002, 0.002, pdepth));
 	// Gravel under the riprap, turf over the dike and the reclaimed land.
 	float land = smoothstep(22.2, 23.5, p.y + (n(p * 1.9) - 0.5) * 1.4);
 	// The last tide left a wet margin up the bank: dark at the water and drying
@@ -437,42 +430,41 @@ void fragment() {
 	mud = mix(mud, seepweed * (0.55 + 0.75 * patchy), red);
 
 	// Slick in the water and where it has just drained; matt and pale dry.
+	vec3 water_dark = vec3(0.012, 0.015, 0.020);
+	// Pool depth zones: -20..0 mm dark wet rim; 0..6 mm wet mud; 6..25 mm
+	// shallow water showing the mud; 25 mm and deeper a mirror.
+	vec3 base_mud = mud;
+	vec3 pool_mud = base_mud * mix(1.0, 0.55, wband);
+	pool_mud = mix(pool_mud, base_mud * mix(0.40, 0.22, smoothstep(0.025, 0.050, pdepth)), wfilm);
+	mud = mix(mud, pool_mud, wband);
 	float rough = mix(0.86, 0.42, clamp(damp + 0.20 * (n(p * 2.3 + 60.0) - 0.5), 0.0, 1.0));
 	rough = mix(rough, 0.85, extra.z * 0.7);
 	float shine = mix(0.08, 0.34, damp);
-	// Thin wet edges far off would sparkle into dots; raise their roughness.
-	float alias_w = smoothstep(0.010, 0.035, px);
-	rough = mix(rough, max(rough, 0.85), alias_w * clamp(rill_w + wet_base + wet_pool * 0.7, 0.0, 1.0));
 	vec3 up = normalize(macro + vec3(tilt.x + rgrad.x, 0.0, tilt.y + rgrad.y));
-	// The film lies dead level and hides the relief under it.
+	// Pools lie dead level; shallow water keeps the mud showing through.
 	float still = (n(p * 5.0 + 0.4 * swell_time * vec2(0.3, 0.1)) - 0.5) * 0.003;
 	vec3 flat_up = normalize(vec3(still, 1.0, still * 0.6));
-	vec3 world_n = normalize(mix(up, flat_up, film));
-	// Through the film only dark water shows: its colour is darker than the
-	// wet mud around it, while the sky's fresnel reflection rides on top and
-	// fades out at the rim where the bottom shows through.
-	vec3 water_dark = vec3(0.012, 0.015, 0.020);
-	vec3 dark_mud = vec3(0.018, 0.016, 0.014);
-	mud = mix(mud, dark_mud, film * 0.96);
-	mud = mix(mud, wet_mud * 0.72, 0.25 * wet_pool * (1.0 - film));
-	// Pools mirror the sky along the reflected view ray: orange at the
-	// horizon, blue-grey overhead, at 0.6 of the earlier flat sky constant.
+	vec3 world_n = normalize(mix(up, flat_up, wfilm));
+	float ws_r = mix(0.30, 0.15, n(p * 0.41 + 7.0));
+	rough = mix(rough, ws_r, wet_sheet * (1.0 - wband) * 0.92);
+	shine = mix(shine, 0.55, wet_sheet * (1.0 - wband) * 0.80);
+	rough = mix(rough, 0.38, rill_water * (1.0 - wband));
+	shine = mix(shine, 0.16, rill_water * (1.0 - wband) * 0.65);
+	mud = mix(mud, water_dark, rill_water * (1.0 - wband) * 0.72);
+	rough = mix(rough, 0.66, rill_w * (1.0 - wband));
+	shine = mix(shine, 0.20, rill_w * (1.0 - wband) * 0.6);
+	// Wet zones from pool depth: wet mud rough .35; shallow turning to mirror .03.
+	rough = mix(rough, 0.35, wband);
+	shine = mix(shine, 0.38, wband);
+	rough = mix(rough, 0.03, wfilm);
+	shine = mix(shine, 0.42, wfilm);
+	// Thin wet edges far off sparkle into dots; floor their roughness.
+	float alias_w = smoothstep(0.008, 0.030, px);
+	float wet_any = clamp(rill_w + wet_base + wet_pool + wet_sheet, 0.0, 1.0);
+	rough = mix(rough, max(rough, 0.55), alias_w * wet_any);
+	vec3 water_sky = (sky_fill * 1.25 + sun_glint * 0.012) * vec3(0.55, 0.68, 0.90);
 	vec3 rdir = reflect(-v, vec3(0.0, 1.0, 0.0));
 	vec3 sky_refl = mix(sky_horizon, sky_zenith, smoothstep(0.02, 0.35, clamp(rdir.y, 0.0, 1.0))) * 0.60;
-	// Pools are true mirrors: level normal, roughness .03, and the sky colour
-	// along the reflected ray (horizon orange, overhead blue-grey) at .6.
-	rough = mix(rough, 0.03, film);
-	shine = mix(shine, 0.30, film);
-	float ws_r = mix(0.30, 0.15, n(p * 0.41 + 7.0));
-	rough = mix(rough, ws_r, wet_sheet * (1.0 - film) * 0.92);
-	shine = mix(shine, 0.55, wet_sheet * (1.0 - film) * 0.80);
-	rough = mix(rough, 0.38, rill_water * (1.0 - film));
-	shine = mix(shine, 0.16, rill_water * (1.0 - film) * 0.65);
-	mud = mix(mud, water_dark, rill_water * (1.0 - film) * 0.72);
-	vec3 water_sky = (sky_fill * 1.25 + sun_glint * 0.012) * vec3(0.55, 0.68, 0.90);
-
-	rough = mix(rough, 0.66, rill_w * (1.0 - film));
-	shine = mix(shine, 0.20, rill_w * (1.0 - film) * 0.6);
 	// Wet at the water's edge: the dark toe dries up the bank by degrees, matt
 	// and soft, without a polished line shining along the shore. Its width
 	// varies along the bank.
@@ -525,9 +517,9 @@ void fragment() {
 	float seen = max(dot(world_n, sun_to), 0.0) / max(4.0 * max(dot(world_n, v), 0.08) * max(dot(world_n, sun_to), 0.08), 0.02);
 	// A runnel's shaded wall is lit by the open sky over it and by the bright
 	// mud across from it, which the ambient light alone leaves out.
-	EMISSION = mud * sky_fill * (0.35 + 0.65 * steep) * (1.0 - 0.8 * hole) * (1.0 - 0.9 * film_alpha) * (1.0 - land);
-	EMISSION += sky_refl * (0.15 + 0.85 * fres_film) * film_alpha * (1.0 - land) * (1.0 - drowned);
-	EMISSION += water_sky * (0.05 + 0.10 * fres_film) * wet_sheet * 0.62 * (1.0 - film_alpha) * (1.0 - land) * (1.0 - drowned);
-	EMISSION += water_sky * fres_film * rill_water * 0.11 * (1.0 - film_alpha) * (1.0 - land) * (1.0 - drowned);
-	EMISSION += sun_glint * min(lobe * fresnel * seen, 14.0) * (1.0 - land) * (1.0 - 0.8 * marsh) * (1.0 - drowned) * (1.0 - 0.7 * under) * (1.0 - 0.95 * film);
+	EMISSION = mud * sky_fill * (0.35 + 0.65 * steep) * (1.0 - 0.8 * hole) * (1.0 - 0.9 * wband) * (1.0 - land);
+	EMISSION += sky_refl * fres_film * refl_k * wband * (1.0 - land) * (1.0 - drowned);
+	EMISSION += water_sky * (0.05 + 0.10 * fres_film) * wet_sheet * 0.62 * (1.0 - wband) * (1.0 - land) * (1.0 - drowned);
+	EMISSION += water_sky * fres_film * rill_water * 0.11 * (1.0 - wband) * (1.0 - land) * (1.0 - drowned);
+	EMISSION += sun_glint * min(lobe * fresnel * seen, 14.0) * (1.0 - land) * (1.0 - 0.8 * marsh) * (1.0 - drowned) * (1.0 - 0.7 * under) * (1.0 - 0.95 * wband);
 }
