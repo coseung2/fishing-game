@@ -982,7 +982,11 @@ static func rills_made() -> Array:
 			var hh := height(hx, hz)
 			hi = maxf(hi, hh); lo = minf(lo, hh)
 			cxsum += hx; czsum += hz
-		cands.append([cells, hi + .016, hi, cxsum / cells.size(), czsum / cells.size(), hi - lo])
+		var ccx0 := cxsum / cells.size()
+		var czz0 := czsum / cells.size()
+		# Keep the creek view's foreground clear of the dark close pit.
+		if Vector2(ccx0 - 13.0, czz0 + 26.0).length() < 2.8: continue
+		cands.append([cells, hi + .016, hi, ccx0, czz0, hi - lo])
 	var P := cands.size()
 	var scores := PackedFloat32Array(); scores.resize(P)
 	for i in P:

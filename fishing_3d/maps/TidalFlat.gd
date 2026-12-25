@@ -286,7 +286,7 @@ func _tell()->void:
 	for k in ['deep','shallow']:
 		var c:Vector3=_shader_value(lit[k])
 		water.material_override.set_shader_parameter(k,c.lerp(Vector3(.30,.38,.52)*c.y*1.85,_hour.dark))
-	water.material_override.set_shader_parameter('shore_foam',.35*(1.0-.72*_hour.dark))
+	water.material_override.set_shader_parameter('shore_foam',.12*(1.0-.6*_hour.dark))
 	water.material_override.set_shader_parameter('glint_to',to)
 	water.material_override.set_shader_parameter('glint',(day_light+moon_light*(1.0-.75*_hour.dark))*2.2)
 	# At night the creek still shows the clouded sky weakly outside the moonpath.

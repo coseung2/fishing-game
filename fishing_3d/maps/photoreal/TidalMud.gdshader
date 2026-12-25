@@ -382,8 +382,8 @@ void fragment() {
 	float wband = smoothstep(-0.005, 0.0, pdepth); // 3-20 cm dark wet rim
 	// 0-2.5 cm: the mud shows 70% -> 0%; the mirror grows in with depth.
 	float d25 = clamp(pdepth / 0.025, 0.0, 1.0);
-	float wfilm = smoothstep(0.0, 0.025, pdepth);
-	float refl_k = d25;
+	float wfilm = smoothstep(0.015, 0.040, pdepth);
+	float refl_k = clamp(pdepth / 0.040, 0.0, 1.0);
 	float velev = clamp(dot(v, vec3(0.0, 1.0, 0.0)), 0.0, 1.0);
 	float fres_film = 0.02 + 0.98 * pow(1.0 - velev, 5.0);
 	fres_film = min(fres_film, mix(1.0, 0.25, smoothstep(0.35, 0.423, velev)));
