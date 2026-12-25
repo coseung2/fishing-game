@@ -407,10 +407,10 @@ void fragment() {
 	float pdepth = base_pd + bar + pfbm * efade;
 	float wind = smoothstep(0.52, 0.76, n(p * 0.42 + 11.0) * 0.62 + n(p * 1.35 + 5.0) * 0.38);
 	float night_k = 1.0 - 0.7 * night_wet;
-	float wband = smoothstep(-0.005, 0.0, pdepth); // 3-20 cm dark wet rim
-	// 0-4 cm: the mud shows 82% -> 0%; the mirror grows in over 1.5-4 cm.
-	float wfilm = smoothstep(0.015, 0.040, pdepth);
-	float refl_k = smoothstep(0.020, 0.055, pdepth);
+	float wband = smoothstep(-0.016, 0.001, pdepth); // shallow wet rim below the waterline
+	// 0-6 cm: the mud shows -> 0%; the mirror grows in over 2-6 cm.
+	float wfilm = smoothstep(0.020, 0.060, pdepth);
+	float refl_k = smoothstep(0.030, 0.080, pdepth);
 	float velev = clamp(dot(v, vec3(0.0, 1.0, 0.0)), 0.0, 1.0);
 	float fres_film = 0.02 + 0.98 * pow(1.0 - velev, 5.0);
 	fres_film = min(fres_film, mix(1.0, 0.25, smoothstep(0.35, 0.423, velev)));
@@ -477,9 +477,11 @@ void fragment() {
 	// The bed is the same mud, seen wet through silty water: darker by degrees
 	// with depth and blotched with algae, never a black hole when looked down on.
 	float organ = smoothstep(0.34, 0.66, n(p * 1.1 + 31.0) * 0.62 + n(p * 3.1 + 3.0) * 0.38);
-	float sunk = 1.0 - exp(-max(pdepth, 0.0) / 0.055);
-	vec3 pool_mud = base_mud * mix(0.92, 0.34, sunk);
-	pool_mud *= mix(vec3(1.0), vec3(0.66, 0.66, 0.56), organ * smoothstep(0.0, 0.020, pdepth));
+	float sunk = 1.0 - exp(-max(pdepth, 0.0) / 0.075);
+	vec3 pool_mud = base_mud * mix(0.95, 0.36, sunk);
+	pool_mud *= mix(vec3(1.0), vec3(0.66, 0.66, 0.56), organ * smoothstep(0.015, 0.048, pdepth));
+	// 1-3 cm: hold the shallow bed dark so the mud still reads through the rim.
+	pool_mud *= mix(1.0, 0.80, smoothstep(0.010, 0.030, pdepth) * (1.0 - smoothstep(0.055, 0.095, pdepth)));
 	mud = mix(mud, pool_mud, wband);
 	float rough = mix(0.86, 0.42, clamp(damp + 0.20 * (n(p * 2.3 + 60.0) - 0.5), 0.0, 1.0));
 	rough = mix(rough, 0.85, extra.z * 0.7);
