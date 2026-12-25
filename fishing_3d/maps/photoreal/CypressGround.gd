@@ -456,9 +456,9 @@ static func understory(world,skin=null) -> void:
 	brush.seed = SEED + 1777
 	var brush_cells := {}
 	var brush_n := {"shrub":0,"branch":0,"roots":0}
-	const BRUSH_CAP := {"shrub":420,"branch":190,"roots":50}
-	for site in 12000:
-		var p := _point(world,brush.randf()*TAU,.5+24.0*pow(brush.randf(),1.25))
+	const BRUSH_CAP := {"shrub":640,"branch":380,"roots":80}
+	for site in 20000:
+		var p := _point(world,brush.randf()*TAU,.25+24.0*pow(brush.randf(),1.7))
 		var pick := brush.randf()
 		var kind := "shrub" if pick<.62 else ("branch" if pick<.92 else "roots")
 		if brush_n[kind]>=BRUSH_CAP[kind]: continue
@@ -467,12 +467,12 @@ static func understory(world,skin=null) -> void:
 		var y := float(world.drawn_height(p.x,p.y))
 		if y<.05 or y>5.4: continue
 		var thick := _lfbm(p*.16+Vector2(8.7,2.9))
-		if brush.randf()>smoothstep(.42,.66,thick): continue
+		if brush.randf()>smoothstep(.36,.62,thick+(.10 if y<.9 else 0.)): continue
 		if not _spread_ok(brush_cells,p,.62 if kind=="shrub" else .8): continue
 		brush_n[kind]+=1
 		if kind=="shrub":
 			# Low by the water, waist high and more up the slope.
-			var size := lerpf(.50,1.55,smoothstep(.2,1.8,y))*brush.randf_range(.8,1.35)
+			var size := lerpf(.62,1.55,smoothstep(.2,1.8,y))*brush.randf_range(.8,1.35)
 			by.shrub.append(_pose(p,y-.04,size,brush.randf()*TAU,brush.randf_range(.84,1.12)))
 		elif kind=="branch":
 			by.branch.append(_pose(p,y-.07,brush.randf_range(.20,.60),brush.randf()*TAU,brush.randf_range(.8,1.1)))
