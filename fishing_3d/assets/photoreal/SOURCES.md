@@ -393,6 +393,10 @@ blender --background --factory-startup --python tools/blender/angler_kit.py -- a
 
 직접 제작(2026-12-25). Blender 5.2.1에서 `tools/blender/tetrapod.py`로 2톤급 테트라포드 네 종을 가까운 것(6,400)과 먼 것(900 삼각형)으로 만든다. 가려짐과 깨진 자리는 꼭짓점 색에 있다. 외부 모델·텍스처 없음.
 
+## 마모·파손 테트라포드 (`boulders/harbour_tetrapod_weathered.glb`)
+
+직접 제작(2026-12-25). 기존 자체 제작 `tools/blender/tetrapod.py`(커밋 `cae150cd`)를 바탕으로 `tools/blender/tetrapod_weathered.py`가 모서리 마모·파손 3종의 near/mid/far 메시를 만든다. 새 외부 스캔·텍스처·사진·상표는 없다. 기존 `concrete_wall_007`(Poly Haven, CC0, https://polyhaven.com/a/concrete_wall_007)은 게임 파일을 참조하며 이 GLB에 넣지 않았다. 형태 참고는 `docs/references/estuary_breakwater.md`의 기록(Junho Jung, Korea-Sokcho-Daepo Port-Breakwater-01, CC BY-SA 3.0; Mobius6, Jumunjin Lighthouse/Harbor 사진, CC BY-SA 4.0)이며 사진 파일·텍스처는 쓰지 않았다. 생성·검수 스크립트는 `tools/blender/tetrapod_weathered.py`, `validate_weathered_tetrapod.py`.
+
 ## harbour_village (솔바람항 언덕 마을)
 
 집 다섯 종, 축대 두 종, 골목 계단의 근거리·원거리 GLB 16개. 닷츠 2가 2026-12-25 `tools/scenery/harbour_village/make_harbour_village.py`(Blender 4.3.2, 고정 시드)로 직접 만들었다. 외부 모델과 텍스처를 쓰지 않았다. 받은 ZIP `solbaram-hillside-village_770422b1_v1.zip`의 SHA-256은 `bf2a083601853ee942048b6d83d8d005e8708e4947b3452e30d6c0b12eb3ce62`다. 받은 뒤 `HarbourVillageFinish.gdshader`의 밝기와 물때만 로컬에서 고쳤다.
