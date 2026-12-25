@@ -11,8 +11,8 @@ const CELL := 2.0
 const BOUND := 60.0 # TidalFlat.walk_radius: the mud the angler can reach.
 const LAND_Z := 21.0 # Foot of the dike; above it is turf and concrete.
 const TILE := 6.0
-const RANGES := [14.0, 7.0, 20.0, 13.0, 26.0] # burrows, pellets, shells, shards, clods: metres from the tile centre.
-const FADES := [1.4, 0.9, 2.0, 1.3, 2.6]
+const RANGES := [14.0, 7.0, 20.0, 11.0, 18.0] # burrows, pellets, shells, shards, clods: metres from the tile centre.
+const FADES := [1.4, 0.9, 2.0, 1.2, 2.0]
 
 
 static func _mat(tint: Color, wet := .05, gain := .5) -> ShaderMaterial:
