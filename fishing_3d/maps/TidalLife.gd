@@ -104,8 +104,8 @@ func set_night(on: bool) -> void:
 		# The creek keeps the night sky and moon path in its surface; TidalFlat's
 		# near-black night multiplier left it as a black plane.
 		var wm: ShaderMaterial = world.water.material_override
-		wm.set_shader_parameter('reflect_far', Vector3(.98, 1.10, 1.38))
-		wm.set_shader_parameter('reflect_near', Vector3(.78, .90, 1.14))
+		wm.set_shader_parameter('reflect_far', Vector3(1.10, 1.23, 1.52))
+		wm.set_shader_parameter('reflect_near', Vector3(.90, 1.04, 1.30))
 		wm.set_shader_parameter('night_reflect', 1.0)
 
 
