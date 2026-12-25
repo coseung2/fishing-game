@@ -1,5 +1,5 @@
 extends SceneTree
-## CI: Tidal flat: 27 checks, 0 failures
+## CI: Tidal flat: 28 checks, 0 failures
 ## Source-checkout regression, after importing the project:
 ## godot --headless --audio-driver Dummy --path fishing_3d --script res://tests/TidalFlatTrial.gd
 ## The creek down the middle of the mudflat takes a float all the way out,
@@ -116,6 +116,43 @@ func run() -> void:
 			if d2 > worst_pf: worst_pf = d2
 			if d2 > 0.012: bad_pf += 1
 	check(bad_pf == 0, 'pool level field continuous (worst %.4f m, %d steps > 1.2 cm)' % [worst_pf, bad_pf])
+
+	# Crab colonies cover the walkable mud by natural rules: two hundred random
+	# walkable mud spots, with a cluster within 6 m of most but not all of them
+	# (the colony patches alternate with bare stretches).
+	var Near = preload('res://maps/photoreal/TidalNear.gd')
+	var centres: PackedVector2Array = Near.cluster_centers()
+	var wrng := RandomNumberGenerator.new()
+	wrng.seed = 53001
+	var walk: Array[Vector2] = []
+	var wtries := 0
+	while walk.size() < 200 and wtries < 200000:
+		wtries += 1
+		var wx := wrng.randf_range(-58.0, 58.0)
+		var wz := wrng.randf_range(-58.0, 21.0)
+		if wx * wx + wz * wz > 59.0 * 59.0: continue
+		if Shape.shore(wx, wz) < 0.2 or Shape.height(wx, wz) < -.04: continue
+		if absf(wx) < 9.2 and wz > 13.0: continue
+		if wz > -34.0 and wz < 24.0 and absf(wx - (24.0 + wz * .12)) <= 1.35: continue
+		var hull := false
+		for k in Shape.BERTHS.size():
+			var b: Array = Shape.BERTHS[k]
+			var boat_at := Shape.berth(k)
+			var way := Vector2(-sin(b[4]), -cos(b[4]))
+			var off := Vector2(wx - boat_at.x, wz - boat_at.y)
+			if absf(off.dot(way)) < b[5] * .62 + 1.3 and absf(off.cross(way)) < b[6] * .5 + .9:
+				hull = true
+				break
+		if hull: continue
+		walk.append(Vector2(wx, wz))
+	var near_n := 0
+	for p in walk:
+		for c in centres:
+			if c.distance_squared_to(p) <= 36.0:
+				near_n += 1
+				break
+	var share := float(near_n) / float(maxi(walk.size(), 1))
+	check(walk.size() == 200 and share >= .65 and share <= .90, 'walkable mud has colonies within 6 m on 65-90%% of 200 spots (%.1f%%, %d clusters)' % [share * 100.0, centres.size()])
 
 	# No straight water edge 12 m or longer (max deviation under 15 cm): the
 	# window fade and bent rill lines must leave only bent or short edges.

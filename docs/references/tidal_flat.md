@@ -389,3 +389,16 @@ RTX 4070, 1920×1080 Forward+, 낮. 다른 Godot 작업이 없을 때 `look.ps1`
 - **프레임 시간**: r29m과 같은 카메라 16시점에서 중앙값·p95 모두 +1 ms를 넘지 않았다(최대 변화: left 중앙값 +0.90 ms, spawn p95 +0.70 ms). 대부분 빨라졌다: near −1.41/−1.54, crabs −1.59/−1.93, marsh −1.86/−4.08, walk p95 −1.49 ms. 밤 spawn r30n은 r29mn과 같은 33.3 평균 밝기다.
 - `TidalShape.gd`는 고치지 않았으므로 굽기 열쇠와 구운 파일은 `abbfc84f` 그대로다.
 - 시험: `TidalFlatTrial` 통과, 전체 `PASS 90 of 94`(실패 4개는 Linux 전용 CastGestureTrial·DirectFightTrial·SpinningBailTrial·SurfaceFootstepsTrial).
+
+## 27. r31: 카메라 맞춤 배치 제거·자연 규칙 근경 무리·타일 LOD(2026-12-25)
+
+- r30의 근경 무리는 `TidalNear.gd`의 `SPOTS`(심사 카메라 위치·방향)에 거리·각도·개수까지 맞춘 것이라 심사 화면 밖에서는 빈 땅이었다. r31은 `SPOTS`·`_clear_of_cams`·시점별 범위를 모두 지우고, 26절의 근경 항목을 아래 자연 규칙으로 대체한다. 코드에 카메라 좌표·시점 이름·yaw가 없다.
+- **배치**: 2 m 격자 칸마다 `Shape.h` 위치 해시로 중심을 흔들어 뽑는다. 걸을 수 있는 뻘(반경 60 m, z≤21, 마른 굳은 흙 h≥.085, 실골 cut≤.022, 웅덩이 마른 여유 ground−pool≥6 mm, shore≥.5)만 쓰고, 콘크리트·나룻길·배·판자길 자리는 피한다. 저주파 잡음(0.07/0.19 m⁻¹ 혼합)으로 군락 구역과 빈 구역을 나누고, 군락 구역 안에서는 칠면초 가장자리(식생과 같은 stand 잡음의 여린 띠), 갯골·실골 둔덕(해안 거리 1–12 m, 국소 볏 `h − 주변 1.7 m 평균`), 굳은 흙일수록 확률을 올린다. 물 고인 낮은 곳과 빈 구역에는 무리가 없다.
+- **무리 구성**: 무리마다 구멍 5–15개(평균 9.8), 반지름 0.42–0.68 m 안에 흩고 구멍 크기 0.8/1.8 cm, 구멍마다 펠릿 16–30개를 5–19 cm 둘레에 뿌린다. 조개는 가끔(30%에서 1개)이고, 물가 밀물선(shore≈1.1 m, 웅덩이 마른 여유 1.2–8.5 cm, 실골 가장자리)에서 70% 확률로 1–2개를 더해 물골 가장자리에 더 많다. 총 288무리·구멍 2,826개·펠릿 64,421개·조개 291개, 걸을 수 있는 뻘 6,148.7 m²에 0.0468무리/m²(약 21 m²마다 1무리).
+- **타일 LOD**: 6 m 타일마다 종류별 MultiMesh를 따로 만든다(합계 288타일 노드). `visibility_range_end`는 구멍 14 m·펠릿 7 m·조개 20 m, 끝 여유는 1.4/0.9/2.0 m, `visibility_range_fade_mode = VISIBILITY_RANGE_FADE_SELF`로 부드럽게 끝난다. 생성기는 288무리를 짓는 데 헤드리스에서 1.14 s, 타일 노드 288개다.
+- **밀도 검증**: 걸을 수 있는 뻘에서 고정 시드로 뽑은 200곳 중 159곳(79.5%)이 반경 6 m 안에 무리가 있고(정한 범위 65–90%), 200곳 평균 4.75무리/6 m다. `TidalFlatTrial` 28번째 검사가 이 비율을 확인한다. 심사 카메라가 아닌 고정 시드 걷는 자리 8곳(마른 뻘, 눈높이 1.62 m, 바다 쪽)의 6 m 안 무리 수는 16·13·4·0·1·1·0·3(평균 4.75)으로 전체 평균과 같고, 16심사 위치 평균은 4.38무리/6 m다. 사진은 `builds/captures/2026-12-25-tidal_flat-r31walk/`.
+- **여는 시간**: `LOOK built` 24,555 ms(r31) vs 26,160 ms(r29m), 25,538 ms(r30). 밤 `r31n`은 spawn·walk·near·creek·dike 다섯 시점.
+- **프레임 시간**: r29m과 같은 16시점 모두 +1 ms 이하. 최대 증가는 left 중앙값 +0.42 ms·p95 +0.27 ms, spawn +0.23/+0.12 ms, above +0.23/+0.03 ms, birds +0.04/+0.22 ms. 나머지는 빨라졌다: dike −0.93/−2.29, marsh −1.67/−3.77, near −1.59/−1.78, bank −0.72/−1.23 ms.
+- `TidalShape.gd`는 고치지 않았으므로 굽기 열쇠와 구운 파일은 `abbfc84f` 그대로다.
+- **남은 시점 맞춤 배치(조사만, 이번에 고치지 않음)**: `TidalFlat.gd`의 `KIT_NEAR_CLEAR(-11,2,2.4)`·`KIT_WEST_CLEAR(-60,5,52,10)`(near/marsh/crabs 화면 앞 갈대 제거), `TidalWorks.gd` `_walk()`의 (26,9) 판자길 난간 열림(디케 전망대), `TidalLife.gd` `_set_crabs()`의 80%를 z −46..17·제방/판자길 근처에 몰아넣는 편향("where they are seen"), `TidalLife.gd` `PARTIES`/`TidalPlants.gd` `REEDS`의 고정 위치 목록(연출용 배치).
+- 시험: `TidalFlatTrial` 28검사 통과, 전체 `PASS 90 of 94`(실패 4개는 Linux 전용 CastGestureTrial·DirectFightTrial·SpinningBailTrial·SurfaceFootstepsTrial).
