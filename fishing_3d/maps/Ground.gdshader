@@ -250,7 +250,7 @@ void fragment(){
 	if(night_soil>0.0){
 		float night=1.-smoothstep(.25,.75,dot(day_light,vec3(.333)));
 		float k=night*night_soil;
-		ALBEDO*=mix(1.,.82,k);
+		ALBEDO*=mix(1.,1.55,k);
 		SPECULAR*=mix(1.,.35,k);
 		ROUGHNESS=mix(ROUGHNESS,max(ROUGHNESS,.75),k);
 	}

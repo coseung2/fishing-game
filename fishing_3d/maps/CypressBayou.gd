@@ -92,6 +92,9 @@ func hear(period:String,weather_id:String,rod_tip:=Vector3.INF)->void:
 		sun.shadow_enabled = true
 		sun.shadow_opacity = .62 if period == 'night' else 1.0
 		sun.shadow_blur = 3.4 if period == 'night' else .72
+		# Past the landing the moon's shadows only cost time: nothing shows them.
+		if _shadow_far <= 0.0: _shadow_far = sun.directional_shadow_max_distance
+		sun.directional_shadow_max_distance = 32.0 if period == 'night' else _shadow_far
 		# The mist takes the morning sun in shafts; the moon only silvers it.
 		sun.light_volumetric_fog_energy = .7 if period == 'night' else 2.6
 	if _under_roof!=null: _under_roof.ambient_color_energy={'night':.05,'dusk':.22,'dawn':.26}.get(period,.42)
@@ -108,6 +111,7 @@ func hear(period:String,weather_id:String,rod_tip:=Vector3.INF)->void:
 ## and the one on the bait shop's porch are lit from the evening on.
 var _lamps:Array[OmniLight3D]=[]
 var _lit:=0.0
+var _shadow_far:=0.0
 func _lamp_light(at:Vector3,full:float,reach:float)->void:
 	var o:=OmniLight3D.new()
 	o.position=at

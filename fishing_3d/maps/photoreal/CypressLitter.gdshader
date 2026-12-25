@@ -4,6 +4,7 @@ shader_type spatial;
 // the cypress, not bright yellow confetti. Vertex colour: r open sky, b own.
 render_mode cull_disabled, alpha_to_coverage;
 global uniform float rain_wet;
+global uniform vec3 day_light;
 #include "res://maps/photoreal/GroundRelief.gdshaderinc"
 uniform sampler2D colour : source_color, filter_linear_mipmap_anisotropic, repeat_enable;
 uniform sampler2D relief : hint_normal, filter_linear_mipmap_anisotropic, repeat_enable;
@@ -66,6 +67,8 @@ void fragment() {
 	float sheen=smoothstep(.55,.80,lfbm(world_xz.xz*.85+vec2(8.3,2.1)));
 	vec3 wetcol=base*mix(1.0,.86,sheen);
 	ALBEDO = wetcol * shade * mix(1.0, 0.90, wet) * mix(1.0, .74, shore);
+	// Under the moon the eye still finds dry leaves on black soil.
+	ALBEDO *= mix(1.0, 1.7, 1.0-smoothstep(.25,.75,dot(day_light,vec3(.333))));
 	BACKLIGHT = ALBEDO * 0.08;
 	AO = shade;
 	AO_LIGHT_AFFECT = 0.15;

@@ -66,15 +66,15 @@ void fragment() {
         // the damp edges beside each gap. Rust bleeds a little along the grain
         // from the nails.
         float across=ruv*BOARD_W;
-        float board=mhash(vec2(row*5.3+1.7,floor(dot(world_at.xz,wd)/(BOARD_W*13.))));
+        float board=mhash(vec2(row*5.3+1.7,3.1));
         float grey_by=(.34+.46*board)*(.80+.40*mnoise(vec2(along*.7+row*9.1,row*3.3)));
         base=mix(base,vec3(dot(base,vec3(.2126,.7152,.0722)))*vec3(1.02,1.0,.945)*1.04,clamp(grey_by,0.,.82));
         base*=.86+.26*mhash(vec2(row*2.9,board*17.));
-        float fine=across*230.;
+        float fine=(across+.0035*mnoise(vec2(along*1.7,row*4.9)))*390.;
         float near=1.-smoothstep(.45,1.3,fwidth(fine));
         float check=mnoise(vec2(along*2.3+row*31.7,fine));
-        check=smoothstep(.76,.90,check)*smoothstep(.34,.62,mnoise(vec2(along*1.1+row*7.7,row*5.1+floor(ruv*3.))));
-        base*=1.-.62*check*near;
+        check=smoothstep(.80,.93,check)*smoothstep(.34,.62,mnoise(vec2(along*1.1+row*7.7,row*5.1+floor(ruv*3.))));
+        base*=1.-.50*check*near;
         float gap=1.-smoothstep(.0,.15,min(ruv,1.-ruv));
         float green=gap*smoothstep(.40,.68,mfbm(vec2(along*1.9+row*2.3,row*1.7+3.)));
         base=mix(base,base*vec3(.50,.58,.36),green*.72);
