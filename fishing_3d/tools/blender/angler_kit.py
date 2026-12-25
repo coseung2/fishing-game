@@ -124,16 +124,19 @@ turned('cup', [(.032, .219), (.0345, .222), (.0335, .268), (.031, .276), (.024, 
 piece('flask')
 
 # ---- A washed-out towel thrown over the rail (rail 24 mm in radius along y).
-def towel(u, v):
-    s = (v - .42) * .68; r = .0275; y = (u - .5) * .29
-    fold = .010 * math.sin(u * 15 + 1.2) + .006 * math.sin(u * 31 + 4 * v)
-    if abs(s) < r * math.pi / 2: a = s / r; p = Vector((math.sin(a) * r, y, math.cos(a) * r))
-    else:
-        d = abs(s) - r * math.pi / 2; k = math.copysign(1, s)
-        p = Vector((k * (r + fold * ss(0, .16, d) + .012 * ss(.05, .3, d)), y * (1 - .16 * ss(0, .25, d)) + .012 * math.sin(d * 9 + k), -d - .008 * math.sin(u * 9)))
-    return p
-cloth('towel', towel, 34, 46, .0035, 'towel')
+def towel(slide, bunch, seed):
+    def f(u, v):
+        s = (v - slide) * .68; r = .0275; w = (u - .5); y = w * .29 * bunch + .010 * noise.noise(Vector((v * 3, seed, 2)))
+        d = max(0., abs(s) - r * math.pi / 2); k = math.copysign(1, s)
+        fold = .015 * noise.noise(Vector((u * 5.5 + .9 * d, seed * 3.1 + k, d * 1.6))) + .007 * noise.noise(Vector((u * 13, seed + k * 4, d * 4))) + .006 * (1 - bunch) * math.sin(u * 26 + seed)
+        if d <= 0: a = s / r; return Vector((math.sin(a) * (r + .004 * noise.noise(Vector((u * 9, a, seed)))), y, math.cos(a) * r + .004 * abs(noise.noise(Vector((u * 11, a, seed))))))
+        belly = .016 * ss(.03, .2, d) - .010 * ss(.2, .45, d)
+        return Vector((k * (r + max(-.004, fold * ss(0, .12, d) + belly)), y * (1 - .22 * ss(0, .3, d)) + (.03 * noise.noise(Vector((seed, k, d * 2.2)))) * ss(0, .3, d), -d - .022 * noise.noise(Vector((u * 2.2, seed * 2, k))) * ss(.1, .4, d)))
+    return f
+cloth('towel', towel(.42, 1.0, 3.7), 40, 50, .0038, 'towel')
 piece('towel')
+cloth('towel', towel(.30, .62, 11.2), 40, 50, .0038, 'towel')
+piece('towel_bunched')
 
 # ---- One sheet for all of them.
 names = list(PIECES); spread = {}

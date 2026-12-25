@@ -280,6 +280,7 @@ void vertex() {
 
 void fragment() {
 	vec3 deep_c = lin(deep) * daylight;
+	float scum = 0.0;
 	vec3 shallow_c = lin(shallow) * daylight;
 	vec3 from_eye = wp - CAMERA_POSITION_WORLD;
 	float eye_distance = length(from_eye);
@@ -302,13 +303,22 @@ void fragment() {
 		float drifts = 0.72 + 0.56 * n(wp.xz * 0.045 + vec2(3.0, TIME * 0.01)) + 0.18 * (n(wp.xz * 0.19) - 0.5);
 		deep_c = mix(deep_c, vec3(0.030, 0.052, 0.040) * drifts * daylight, inside * 0.88);
 		shallow_c = mix(shallow_c, vec3(0.060, 0.092, 0.062) * drifts * daylight, inside * 0.80);
+		// Air comes down over the walls in puffs: dark ruffled paws, and between
+		// them water lying like oil.
+		vec2 slid_by = wp.xz - run_to * TIME * 0.16;
+		slid_by += 5.0 * (vec2(n(wp.xz * 0.06 + 11.0), n(wp.xz * 0.06 + 37.0)) - 0.5);
+		float paw_at = n(slid_by * vec2(0.060, 0.105)) * 0.62 + n(slid_by * vec2(0.17, 0.29) + 5.0) * 0.28 + n(slid_by * 0.71) * 0.10;
+		float paw = mix(1.0, mix(0.22, 1.55, smoothstep(0.40, 0.60, paw_at)), inside);
+		// Froth and dust gather along the slicks' edges in broken lines.
+		float line = 1.0 - smoothstep(0.0, 0.020, abs(paw_at - 0.425 - 0.02 * n(wp.xz * 0.9)));
+		scum = inside * line * smoothstep(0.50, 0.78, n(wp.xz * 1.9 + 3.0) * 0.45 + n(wp.xz * 7.3) * 0.35 + n(wp.xz * 23.0) * 0.20) * smoothstep(0.42, 0.62, n(wp.xz * 0.11 + 70.0));
 		vec3 sum = vec3(0.0);
 		lay(sum, px, wp.xz, 71.0, 0.10, 3.4, 0.040 * open);
 		lay(sum, px, wp.xz, 47.0, -0.52, 2.8, 0.030 * open);
 		lay(sum, px, wp.xz, 18.3, 0.55, 1.75, 0.047 * open);
 		lay(sum, px, wp.xz, 11.7, -0.72, 1.35, 0.047 * ruffle * open);
-		lay(sum, px, wp.xz, 4.9, 0.85, 0.90, 0.088 * ruffle * mix(1.0, 0.34, inside));
-		lay(sum, px, wp.xz, 1.43, -1.05, 0.50, 0.118 * ruffle * ruffle * mix(1.0, 0.50, inside));
+		lay(sum, px, wp.xz, 4.9, 0.85, 0.90, 0.088 * ruffle * paw * mix(1.0, 0.34, inside));
+		lay(sum, px, wp.xz, 1.43, -1.05, 0.50, 0.118 * ruffle * ruffle * paw * mix(1.0, 0.50, inside));
 		grad = sum.xy * sea;
 		unseen = sum.z * sea * sea;
 	} else if (lake > 0.0) {
@@ -641,6 +651,7 @@ void fragment() {
 		color = mix(color, vec3(0.30, 0.46, 0.46) * scene_light, 0.42 * thick_foam * mix(1.0, 0.25 + 0.75 * rags, smoothstep(0.02, 0.10, px)));
 	}
 	color = mix(color, vec3(0.82, 0.84, 0.82) * scene_light, clamp(foam, 0.0, 0.85));
+	color = mix(color, vec3(0.50, 0.50, 0.44) * scene_light, scum * 0.55);
 	if (running > 0.0) {
 		// White water: torn streaks lying along the current where it is quick
 		// and thin, and a few flecks carried on down.

@@ -384,7 +384,7 @@ func _pitches()->void:
 	Angler.put(self,'bait_box',Vector3(2.05,DECK,-43.4),-.25,7.0,{'eva':'31343a','scoop':'c0b9a4'})
 	Angler.put(self,'ice_box',Vector3(1.50,DECK,-44.3),1.75,8.0,{'lid':'8f9390','shell':'54666f'})
 	Angler.put(self,'rod_case',Vector3(1.72,DECK,-41.9),.16,9.0,{'cloth':'23291f'})
-	Angler.put(self,'towel',Vector3(2.55+.02*sin(-42.6*3.1),DECK+1.02,-42.6),PI,10.0,{'towel':'6d8288'})
+	Angler.put(self,'towel_bunched',Vector3(2.55+.02*sin(-42.6*3.1),DECK+1.02,-42.6),PI,10.0,{'towel':'6d8288'})
 	for box:Vector3 in [Vector3(1.55,.17,-19.15),Vector3(1.50,.17,-44.3)]: solid(Vector3(box.x,DECK+box.y,box.z),Vector3(.36,.34,.50))
 
 ## Four-legged concrete armour units stacked along the sea side.
@@ -537,12 +537,12 @@ func lighthouse(at:Vector3,body:Color):
 var _beacons=[]
 func _process(dt):
 	super(dt)
-	# The harbour lights turn four seconds about, two lit and two dark, the
+	# The harbour lights turn four seconds about, dark for little over one, the
 	# lamp taking a breath to come up and to die. The red answers the green, so
 	# the harbour mouth always shows one of them.
 	for k in _beacons.size():
 		var beat:=fmod(_clock+2.0*k,4.0)
-		var lit:=smoothstep(0.0,.22,beat)*(1.0-smoothstep(1.85,2.15,beat))
+		var lit:=smoothstep(0.0,.22,beat)*(1.0-smoothstep(2.55,2.85,beat))
 		_beacons[k].visible=lit>.05
 		if k>=_beacon_lamps.size(): continue
 		var on:=_lamps>0.0 and lit>.02

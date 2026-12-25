@@ -256,15 +256,14 @@ void fragment(){
 		}
 		grub*=flat_top*traces;slosh*=flat_top*traces;
 		col=mix(col,mix(vec3(.115,.060,.038),vec3(.20,.125,.080),vn(vec3(wp.xz*90.,2.))),grub*.82);
-		// Low places hold the last of the rain, damp for a hand round it.
+		// Low places are the last to dry.
 		float low=fbm(vec3(wp.x*.75,3.7,wp.z*.42))+.10*(fbm(vec3(wp.xz*6.,1.))-.5);
-		float damp_=smoothstep(.545,.612,low)*flat_top*traces;
-		lying=smoothstep(.612,.640,low)*flat_top*traces;
-		damp_=max(damp_,slosh);lying=max(lying,slosh*.35);
+		float damp_=.55*smoothstep(.575,.625,low)*flat_top*traces;
+		damp_=max(damp_,slosh);lying=slosh*.30;
 		col*=mix(1.,.56,damp_);
 		// Chewing gum, bait spots and trodden tar.
 		float spots=smoothstep(.80,.86,vn(vec3(wp.xz*34.,41.)))*smoothstep(.45,.65,vn(vec3(wp.xz*1.3,17.)));
-		col*=1.-.30*spots*flat_top*traces;
+		col*=1.-.14*spots*flat_top*traces;
 	}
 	if(forms>0.){
 		float face=smoothstep(.75,.95,abs(normalize(wn).x));
@@ -273,7 +272,7 @@ void fragment(){
 		float seam=(1.-smoothstep(.003,.010,panel_x));
 		float tone_=h(vec3(floor(q.x/1.8),4.,9.));
 		vec2 tie=vec2(abs(fract(q.x/.9)-.5)*.9,abs(q.y-2.95));
-		float hole=(1.-smoothstep(.011,.016,length(tie)))*step(.18,h(vec3(floor(q.x/.9),7.,1.)));
+		float hole=.6*(1.-smoothstep(.008,.014,length(tie)))*step(.45,h(vec3(floor(q.x/.9),7.,1.)));
 		// Lime: pale curtains under seams and ties, thickest where they start.
 		float down=2.95-q.y;
 		float ragged=fbm(vec3(q.x*26.,q.y*2.2,2.));
@@ -284,7 +283,7 @@ void fragment(){
 		float foot=(1.-smoothstep(.0,.55,q.y-2.35+.35*(fbm(vec3(q.x*1.7,q.y*3.,5.))-.5)));
 		col*=mix(1.,mix(.90,1.07,tone_),face*forms);
 		col*=1.-.30*foot*face*forms;
-		col=mix(col,vec3(.40,.39,.36)*(.85+.3*grain),lime*.30*face*forms);
+		col=mix(col,vec3(.40,.39,.36)*(.85+.3*grain),lime*.16*face*forms);
 		col*=1.-(.55*seam+.75*hole)*face*forms;
 	}
 	float cast_gain=mix(mix(.60,.78,wet),mix(.90,.78,wet),inner_face);
@@ -306,7 +305,6 @@ void fragment(){
 	ROUGHNESS=mix(ROUGHNESS,.96,under);
 	ROUGHNESS=mix(ROUGHNESS,.55,puddle);
 	ROUGHNESS=mix(ROUGHNESS,.09,lying);
-	NORMAL=normalize(mix(NORMAL,(VIEW_MATRIX*vec4(0.,1.,0.,0.)).xyz,smoothstep(.0,.25,lying)));
 	SPECULAR=mix(mix(.35,.07,drums),mix(.68,.50,drums),wet_gloss)*(1.-.85*under);
 	SPECULAR=mix(SPECULAR,.08,puddle);
 	NORMAL=normalize(mix(NORMAL,(VIEW_MATRIX*vec4(0.,1.,0.,0.)).xyz,puddle*.4));

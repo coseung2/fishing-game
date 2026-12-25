@@ -333,3 +333,7 @@ Poly Haven `namaqualand_boulder_04`·`_06`(CC0, 원본은 위 표의 2K). `tools
 blender --background --factory-startup --python tools/blender/angler_kit.py -- assets/photoreal/angler/angler_kit.glb wear.png
 # wear.png은 WebP(품질 92)로 바꿔 angler_kit_wear.webp로 둔다.
 ```
+
+## 테트라포드 (`boulders/harbour_tetrapod.glb`)
+
+직접 제작(2026-12-25). Blender 5.2.1에서 `tools/blender/tetrapod.py`로 2톤급 테트라포드 네 종을 가까운 것(5,200)과 먼 것(900 삼각형)으로 만든다. 가려짐과 깨진 자리는 꼭짓점 색에 있다. 외부 모델·텍스처 없음.

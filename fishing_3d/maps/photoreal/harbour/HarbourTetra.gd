@@ -197,6 +197,39 @@ static func material(tint:Color,seed_value:int)->ShaderMaterial:
 		m.set_shader_parameter('detail_mix',.85)
 	return m
 
+## The same unit modelled whole in Blender (tools/blender/tetrapod.py), struck and
+## chipped: four of them, each near and far.
+const MODEL:='res://assets/photoreal/boulders/harbour_tetrapod.glb'
+const NEAR:=30.0
+const CHUNK:=17.0
+static var _worn:={}
+static func worn(variant:int,near:bool)->Mesh:
+	if _worn.is_empty() and ResourceLoader.exists(MODEL):
+		var scene:Node=load(MODEL).instantiate()
+		for m:MeshInstance3D in scene.find_children('*','MeshInstance3D',true,false):_worn[String(m.name)]=m.mesh
+		scene.free()
+	return _worn.get('tetrapod_%d_%s'%[variant,'near' if near else 'far'])
+
+## Each stretch of the breakwater in its own batch, so that only the units
+## somebody stands beside are drawn whole.
+static func _stretches(world,poses:Array,styles:Array,variant:int,mat:Material,label:String)->void:
+	var by:={}
+	for i in poses.size():
+		var c:=Vector2i(floori(poses[i].origin.x/CHUNK),floori(poses[i].origin.z/CHUNK))
+		if not by.has(c):by[c]=[]
+		by[c].append(i)
+	for c:Vector2i in by:
+		for near:bool in [true,false]:
+			var mm:=MultiMesh.new();mm.transform_format=MultiMesh.TRANSFORM_3D;mm.use_custom_data=true
+			mm.mesh=worn(variant,near);mm.instance_count=by[c].size()
+			for k in by[c].size():
+				mm.set_instance_transform(k,poses[by[c][k]]);mm.set_instance_custom_data(k,styles[by[c][k]])
+			var node:=MultiMeshInstance3D.new();node.multimesh=mm;node.material_override=mat
+			node.name='%s_w%d_%d_%d_%s'%[label,variant,c.x,c.y,'near' if near else 'far']
+			if near:node.visibility_range_end=NEAR
+			else:node.visibility_range_begin=NEAR
+			world.add_child(node)
+
 ## Deterministic local variation, same source world transforms and seed.
 static func batch_variants(world,poses:Array,tint:Color,seed_value:int,label:String)->void:
 	var rng:=RandomNumberGenerator.new();rng.seed=919372+seed_value*2317
@@ -208,6 +241,9 @@ static func batch_variants(world,poses:Array,tint:Color,seed_value:int,label:Str
 	var mat:=material(tint,seed_value)
 	for k in 4:
 		if groups[k].is_empty():continue
+		if worn(k,true)!=null:
+			_stretches(world,groups[k],styles[k],k,mat,label)
+			continue
 		var mm:=MultiMesh.new();mm.transform_format=MultiMesh.TRANSFORM_3D;mm.use_custom_data=true
 		mm.mesh=mesh(seed_value,k);mm.instance_count=groups[k].size()
 		for i in groups[k].size():
