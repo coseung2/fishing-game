@@ -171,6 +171,9 @@ func _photoreal_air(env:Environment,o:Dictionary):
 	env.volumetric_fog_density=maxf(env.volumetric_fog_density,.0007)
 	# Not too much toward the sun, or it hangs a white ball in the crowns.
 	env.volumetric_fog_anisotropy=.36
+	# The mist is not lit from the sky: with any lean forward Godot reads the sky
+	# along the eye, and the photograph's own sun hung as a ball in the crowns.
+	env.volumetric_fog_ambient_inject=0.0
 	if sun!=null: sun.light_volumetric_fog_energy=1.7
 	# WeatherLook learns this photographed sky, not the plain sky, at setup.
 	BayouRidges.sky(self,env,o)

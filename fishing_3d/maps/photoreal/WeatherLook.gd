@@ -138,6 +138,8 @@ static func state(period: String, weather: String, base_period := 'day') -> Dict
 		'exposure': h.exposure, 'dome': h.dome, 'colour': h.colour, 'moon': 1.0 if period == 'night' else 0.0,
 		# A place built in the evening's thick air has less of it at noon.
 		'thin': minf(h.get('thin', 1.0), 1.0),
+		# And its sun, low as it was built, climbs.
+		'noon': 1.0 if period == 'day' and base_period in ['dusk', 'dawn'] else 0.0,
 		# Fog and low cloud hide them all: the card they are on is not in the fog.
 		'stars': h.stars * (1.0 - smoothstep(0.0, .5, s.deck)), 'fog': maxf(h.fog, 1.0) * s.fog if s.fog < 30.0 else s.fog * (1.0 + .08 * h.fog)}
 	for k in ['deck', 'haze_sky', 'wind', 'wet', 'rain']: out[k] = s[k]
@@ -147,6 +149,8 @@ static func state(period: String, weather: String, base_period := 'day') -> Dict
 ## How much of the way back from its own hour a place goes: its spec is seldom
 ## as deep in the evening as HOURS has it.
 const AWAY := .6
+## How high the midday sun stands over a place built in a low one, in degrees.
+const NOON := 58.0
 static func _since(h: Dictionary, b: Dictionary, deep := false) -> Dictionary:
 	if b == HOURS.day: return h
 	var out := h.duplicate()
@@ -204,6 +208,7 @@ func _process(dt: float) -> void:
 ## and how high: over the water before them, it lays its path on it.
 func _light_turn() -> Vector3:
 	var turn: Vector3 = _base.turn + Vector3(0, now.yaw, 0)
+	turn.x = lerpf(turn.x, minf(turn.x, -NOON), smoothstep(0.0, 1.0, now.noon))
 	if _base.moon == null or now.moon <= 0.0: return turn
 	var facing := rad_to_deg(float(world.spawn().get('yaw', 0.0)))
 	var over := Vector3(-float(_base.moon[1]), facing + 180.0 + float(_base.moon[0]), 0)

@@ -284,6 +284,37 @@ static func _geometry(src:ArrayMesh,id:String,form:int)->ArrayMesh:
 	# old 1.10m runtime squeeze must never touch it or its shadow silhouette.
 	return src if form>=0 else ROOTS.tree(src,id)
 
+## How much of a crown's own shadow is left out. The mesh that casts it is one
+## closed leaf shape after another and shut out nine tenths of the sun, crown
+## over crown: no fleck of it reached the ground of the wood. A cypress is
+## feathery: it is let through in patches, whole twigs of them.
+const OPEN:=.68
+static func _open(mesh:ArrayMesh)->ArrayMesh:
+	var arrays:=mesh.surface_get_arrays(0)
+	var at:PackedVector3Array=arrays[Mesh.ARRAY_VERTEX];var index:PackedInt32Array=arrays[Mesh.ARRAY_INDEX]
+	var patches:=FastNoiseLite.new()
+	patches.seed=5;patches.frequency=.42;patches.fractal_octaves=2
+	var crown:=mesh.get_aabb().end.y*.3
+	var values:=PackedFloat32Array();var leaves:=PackedFloat32Array()
+	for t in range(0,index.size(),3):
+		var c:=(at[index[t]]+at[index[t+1]]+at[index[t+2]])/3.0
+		# The bole stays whole.
+		var v:=INF
+		if c.y>crown and Vector2(c.x,c.z).length()>.55:
+			v=patches.get_noise_3dv(c);leaves.append(v)
+		values.append(v)
+	if leaves.is_empty():return mesh.duplicate(false) as ArrayMesh
+	leaves.sort()
+	var least:=leaves[int(leaves.size()*OPEN)]
+	var kept:=PackedInt32Array()
+	for t in values.size():
+		if values[t]>=least:kept.append_array([index[t*3],index[t*3+1],index[t*3+2]])
+	var out:=[];out.resize(Mesh.ARRAY_MAX)
+	out[Mesh.ARRAY_VERTEX]=at;out[Mesh.ARRAY_INDEX]=kept
+	var open:=ArrayMesh.new()
+	open.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES,out)
+	return open
+
 static func _emit_form(world,id:String,trees:Array,inland:bool,tone:float,form:int,palette:Dictionary)->void:
 	if trees.is_empty():return
 	var key:=id if form<0 else id+'_root'+str(form)
@@ -302,7 +333,7 @@ static func _emit_form(world,id:String,trees:Array,inland:bool,tone:float,form:i
 		_batch(world,key+'_l'+str(lv),_finish(world,raw[lv],id,lv,high,LEVELS[lv],false,tone,form>=0,palette),trees,LEVELS[lv],[9.,11.,16.,24.][lv],EYE if lv<2 else BOTH,OFF,inland)
 	var near:=Vector4(-1,1,LEVELS[2].x,LEVELS[2].y)
 	_batch(world,key+'_mirror',_finish(world,raw[2],id,2,high,near,true,tone,form>=0,palette),trees,near,20.,BOTH,OFF,inland)
-	var caster:=_geometry((scene.find_child('shade',true,false) as MeshInstance3D).mesh,id,form).duplicate(false) as ArrayMesh
+	var caster:=_open(_geometry((scene.find_child('shade',true,false) as MeshInstance3D).mesh,id,form))
 	var shade_slot:=['shade',high]
 	if not palette.has(shade_slot):
 		var dark:=ShaderMaterial.new()
