@@ -16,7 +16,8 @@ void vertex(){
 	vec3 root=MODEL_MATRIX[3].xyz;
 	float length_m=max(length(MODEL_MATRIX[1].xyz),.1);
 	vec2 push=wind_sway(root,1.2*length_m,TIME,2.55)*pow(max(VERTEX.y,0.),1.55)*.068;
-	VERTEX+=inverse(mat3(MODEL_MATRIX))*vec3(push.x,-dot(push,push)*.2,push.y);
+	vec3 way=make_way(root,MAIN_CAM_INV_VIEW_MATRIX[3].xyz,VERTEX.y*length_m,1.0);
+	VERTEX+=inverse(mat3(MODEL_MATRIX))*(vec3(push.x,-dot(push,push)*.2,push.y)+way);
 }
 void fragment(){
 	// Opaque, backed and folded leaves. Longitudinal ribs have actual extent
@@ -31,8 +32,8 @@ void fragment(){
 		// patches where the fluff lets go, and a soft light rim at the edge.
 		float grain=mn(local_p*vec3(900.,420.,900.))*limit+.5*(1.-limit);
 		float worn=smoothstep(.60,.86,mn(local_p*vec3(64.,30.,64.)));
-		c=COLOR.rgb*vec3(.60,.50,.44)*(.74+.52*grain);
-		c=mix(c,vec3(.150,.098,.058)*(.8+.4*grain),worn*.45);
+		c=COLOR.rgb*vec3(.43,.38,.36)*(.74+.52*grain);
+		c=mix(c,vec3(.150,.098,.058)*(.8+.4*grain),worn*.18);
 		c+=vec3(.030,.021,.013)*pow(1.-clamp(dot(NORMAL,VIEW),0.,1.),2.5);
 	}
 	ALBEDO=c;

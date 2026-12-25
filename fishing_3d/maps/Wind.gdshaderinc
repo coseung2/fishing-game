@@ -59,6 +59,16 @@ vec2 wind_sway(vec3 root, float tall, float t, float stiffness) {
 	float lean = 0.14 + g * (0.85 + 0.95 * ring) + 0.17 * ring;
 	return (dir * lean + vec2(-dir.y, dir.x) * across * (0.10 + 0.62 * g)) * mix(0.62, 1.45, fract(own.x + own.w)) * gust / stiffness;
 }
+// A tall weed gives way to whoever stands in it: rooted within `reach` metres
+// of the eye (seen from above) it leans off, its head the most, and so nothing
+// hangs a hand's breadth before the face. h: metres over its root.
+vec3 make_way(vec3 root, vec3 eye, float h, float reach) {
+	vec2 off = root.xz - eye.xz;
+	float d = length(off);
+	if (reach <= 0.0 || d >= reach) return vec3(0.0);
+	float give = (reach - d) * smoothstep(0.0, 1.5, h) * 1.1;
+	return vec3(off / max(d, 0.05) * give, -give * give * 0.45).xzy;
+}
 // A bough's rise and fall: every one on its own beat (id: its own number).
 float wind_bough(vec3 at, float id, vec3 root, float t) {
 	float p = dot(at, vec3(0.9, 1.3, 0.7)) + id * 6.2832;

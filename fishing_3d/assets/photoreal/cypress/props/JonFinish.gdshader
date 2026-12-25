@@ -59,6 +59,9 @@ void fragment(){
         float floor_in=(1.-smoothstep(.045,.095,bfh))*(1.-smoothstep(.55,.68,abs(local_at.x)))*(1.-smoothstep(1.86,2.12,abs(local_at.z-.06)));
         float inward=dot(normalize(world_n.xz+vec2(1e-5)),-normalize(local_at.xz+vec2(1e-5)));
         float inside=smoothstep(.05,.35,inward)*(1.-under)*(1.-floor_in);
+        // The lake's own marks stay outside: on the inner faces the algae line
+        // read as water standing in the boat.
+        side*=1.-inside;
         // Hull bottom sits just above world water (node y .21, sole local y
         // -.176): the waterline band must use this local hull datum, not
         // world_at.y, or it falls below the mesh and vanishes.
@@ -113,7 +116,14 @@ void fragment(){
         vec3 floor_col=mix(vec3(.102,.093,.082),vec3(.078,.072,.066),clamp(max(rim*.7,puddle),0.,1.))*(.76+.34*grey(src));
         lit=mix(lit,floor_col,floor_in);
         lit=mix(lit,bare,under);
-        lit=mix(lit,vec3(.100,.105,.102),inside*.60);
+        // Inside: bare grey sheet gone dull, rain runs from the gunwale, boot
+        // scuffs and dried mud low down where feet and tackle knock it.
+        float run=grey(texture(wear_scan,vec2((local_at.z+local_at.x)*1.7,local_at.y*.35)).rgb);
+        float cloud=grey(texture(albedo_scan,vec2(local_at.z,local_at.y+local_at.x)*.9).rgb);
+        vec3 cabin=vec3(.112,.115,.108)*mix(.62,1.28,smoothstep(.25,.75,.55*run+.45*cloud));
+        float boots=1.-smoothstep(-.12,.10,local_at.y+.10*(cloud-.5));
+        cabin=mix(cabin,vec3(.086,.072,.052),boots*.72);
+        lit=mix(lit,cabin,inside*.82);
         ALBEDO=lit;
         float rough=clamp(mix(.51,.40,hull_wear)+.10*oxide+.16*algae-.06*wet,.38,.78);
         rough=mix(rough,.94,silt*.95);
@@ -148,7 +158,11 @@ void fragment(){
     }else if(finish_kind==2){
         // Muted scuffed gray-green seat paint. Chips expose underlying alloy.
         float chips=abrasion*.55;
-        ALBEDO=mix(vec3(.22,.28,.24)*(.80+.45*grey(src)),vec3(.52,.55,.56),chips);
+        // Sat on for years: the paint is chalky, rubbed through in the middle
+        // and dirty along the edges.
+        float sat=smoothstep(.30,.62,grey(texture(wear_scan,local_at.xz*vec2(1.1,3.1)).rgb)+.25*(1.-abs(local_at.x)*2.)-.08);
+        ALBEDO=mix(vec3(.20,.245,.20)*(.66+.62*grey(src)),vec3(.33,.345,.33),max(chips,sat*.45));
+        ALBEDO*=mix(1.,.62,smoothstep(.34,.56,abs(local_at.x)));
         METALLIC=.13+.57*chips; ROUGHNESS=clamp(.57+.24*arm.g,.58,.86);
         SPECULAR=.16;NORMAL_MAP=detail;NORMAL_MAP_DEPTH=.24;AO=mix(.68,1.,arm.r);
     }else if(finish_kind==3){

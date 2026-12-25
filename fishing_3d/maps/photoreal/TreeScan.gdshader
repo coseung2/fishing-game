@@ -56,6 +56,8 @@ float patchy(vec2 p) {
 	return mix(mix(rand(i), rand(i + vec2(1.0, 0.0)), f.x), mix(rand(i + vec2(0.0, 1.0)), rand(i + 1.0), f.x), f.y);
 }
 
+// Metres round the eye within which a weed leans aside (Wind.gdshaderinc); 0: never.
+uniform float parting = 0.0;
 void vertex() {
 	vec3 root = MODEL_MATRIX[3].xyz;
 	own = vec2(rand(floor(root.xz * 7.0)), rand(floor(root.zx * 5.0) + 3.7));
@@ -72,7 +74,8 @@ void vertex() {
 	float bough = wind_bough(at, COLOR.b, root, TIME) * COLOR.g * 0.055 * min(1.0, tall * 0.2);
 	// Sprays shiver one by one, each at its own rate.
 	float shiver = sin(TIME * (5.0 + 5.0 * fract(COLOR.b * 7.31)) + phase * 5.0) * 0.013 * gust * (0.25 + 1.2 * g) * COLOR.g;
-	VERTEX += inverse(mat3(MODEL_MATRIX)) * vec3(push.x + shiver, bough + shiver - dot(push, push) * 0.4, push.y);
+	VERTEX += inverse(mat3(MODEL_MATRIX)) * (vec3(push.x + shiver, bough + shiver - dot(push, push) * 0.4, push.y)
+			+ make_way(root, MAIN_CAM_INV_VIEW_MATRIX[3].xyz, max(at.y - root.y, 0.0), parting));
 	if (gaps > 0.0) {
 		// In the shadow pass the camera is the sun.
 		vec3 to_sun = normalize(INV_VIEW_MATRIX[2].xyz);

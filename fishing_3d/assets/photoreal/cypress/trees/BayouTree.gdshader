@@ -10,7 +10,13 @@ uniform sampler2D base_map : source_color, repeat_enable, filter_linear_mipmap_a
 uniform sampler2D relief_map : repeat_enable, filter_linear_mipmap_anisotropic;
 uniform sampler2D orm_map : repeat_enable, filter_linear_mipmap_anisotropic;
 uniform bool water_stem = true;
+// New closed root geometry already carries its fissures and footprint.
+// Keep the old vertex swell only for the original coarse boles.
+uniform bool modeled_bole = false;
 uniform bool mirror_only = false;
+// Metres of one bark tile laid from three sides over a foot whose roots no
+// unwrapping follows evenly; 0: the model's own UV throughout.
+uniform float foot_wrap = 0.0;
 uniform float model_height = 20.0;
 // start metres, blend half-width, end metres, blend half-width. -1 = unbounded.
 uniform vec4 ranges=vec4(-1.,1.,-1.,1.);
@@ -18,6 +24,7 @@ uniform float tone=1.0;
 varying flat vec2 per_root;
 varying vec3 world_p;
 varying float root_height;
+varying flat vec2 tree_at;
 varying float local_y;
 float bhash(vec2 p){ vec3 q=fract(p.xyx*.1031); q+=dot(q,q.yzx+33.33); return fract((q.x+q.y)*q.z); }
 float bnoise(vec2 p){ vec2 i=floor(p),f=fract(p); f=f*f*(3.-2.*f); return mix(mix(bhash(i),bhash(i+vec2(1.,0.)),f.x),mix(bhash(i+vec2(0.,1.)),bhash(i+vec2(1.,1.)),f.x),f.y); }
@@ -25,6 +32,7 @@ float bnoise(vec2 p){ vec2 i=floor(p),f=fract(p); f=f*f*(3.-2.*f); return mix(mi
 void vertex() {
     vec3 root=MODEL_MATRIX[3].xyz;
     root_height=root.y;
+    tree_at=root.xz;
     float scale_y=length(MODEL_MATRIX[1].xyz);
     float d=distance(root,MAIN_CAM_INV_VIEW_MATRIX[3].xyz);
     // Each tree changes LOD at one exact distance. No two trunk meshes are
@@ -43,7 +51,7 @@ void vertex() {
         // Asymmetric buttress walls and deep flutes low on the wet bole. The
         // old regular cone is pulled in between uneven radiating fins, so the
         // foot reads as a broken stand of walls rather than a turned cone.
-        if (model_height>5.0) {
+        if (model_height>5.0 && !modeled_bole) {
             // Broad, rounded, uneven buttress shoulders over the original
             // flared foot: low bulges shift around the bole with height, never
             // pinching the base into a regular cone or spiking sharp fins.
@@ -106,10 +114,29 @@ void fragment() {
     // occlude it; ordinary eye shots keep the underwater stem and all geometry.
     if (water_stem && CAMERA_POSITION_WORLD.y<-.01 && world_p.y<-.018) discard;
     vec3 texel=texture(base_map,UV).rgb; vec3 nr=texture(relief_map,UV).rgb;
+    vec3 arm=texture(orm_map,UV).rgb;
+    float foot=foot_wrap>0. ? 1.-smoothstep(1.42,1.85,local_y) : 0.;
+    vec3 lp=(world_p-vec3(tree_at.x,0.,tree_at.y))/max(foot_wrap,.01)+vec3(per_root.x*7.3,per_root.y*3.1,per_root.x*4.7);
+    vec3 lx=dFdx(lp),ly=dFdy(lp);
+    if(foot>0.){
+        vec3 gn=normalize((INV_VIEW_MATRIX*vec4(NORMAL,0.)).xyz);
+        vec3 w=pow(abs(gn),vec3(5.)); w/=w.x+w.y+w.z;
+        // The bark tile is twice as tall as wide; its height runs up the bole.
+        const vec2 T=vec2(1.,-.5);
+        vec2 a=lp.zy*T,b=lp.xy*T,c=lp.xz*vec2(1.,.5);
+        vec2 ax=lx.zy*T,ay=ly.zy*T,bx=lx.xy*T,by=ly.xy*T,cx=lx.xz*vec2(1.,.5),cy=ly.xz*vec2(1.,.5);
+        vec3 col=textureGrad(base_map,a,ax,ay).rgb*w.x+textureGrad(base_map,b,bx,by).rgb*w.z+textureGrad(base_map,c,cx,cy).rgb*w.y;
+        vec3 orm=textureGrad(orm_map,a,ax,ay).rgb*w.x+textureGrad(orm_map,b,bx,by).rgb*w.z+textureGrad(orm_map,c,cx,cy).rgb*w.y;
+        vec2 na=textureGrad(relief_map,a,ax,ay).rg*2.-1.,nb=textureGrad(relief_map,b,bx,by).rg*2.-1.,nc=textureGrad(relief_map,c,cx,cy).rg*2.-1.;
+        vec3 bent=vec3(0.,na.y,na.x)*w.x+vec3(nb.x,nb.y,0.)*w.z+vec3(nc.x,0.,-nc.y)*w.y;
+        bent-=gn*dot(bent,gn);
+        texel=mix(texel,col,foot); arm=mix(arm,orm,foot);
+        NORMAL=normalize((VIEW_MATRIX*vec4(gn+bent*.52*foot,0.)).xyz);
+        nr.rg=mix(nr.rg,vec2(.5),foot);
+    }
     vec2 xy=nr.rg*2.-1.;
     NORMAL_MAP=vec3(nr.rg,.5+.5*sqrt(max(0.,1.-dot(xy,xy))));
     float wet=clamp(rain_wet,0.,1.);
-    vec3 arm=texture(orm_map,UV).rgb;
     float bleached=dot(texel,vec3(.2126,.7152,.0722));
     // Weathered grey on some, still red where the bark has stripped on others.
     vec3 bark=mix(vec3(bleached)*vec3(1.08,1.02,.93),texel,mix(.26,.66,per_root.x*per_root.x))*mix(1.02,1.25,per_root.y);    // A broken dark water mark climbs 20-40 cm up every wet stem and piling,

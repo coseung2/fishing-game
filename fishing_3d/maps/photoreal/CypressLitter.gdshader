@@ -67,8 +67,10 @@ void fragment() {
 	float sheen=smoothstep(.55,.80,lfbm(world_xz.xz*.85+vec2(8.3,2.1)));
 	vec3 wetcol=base*mix(1.0,.86,sheen);
 	ALBEDO = wetcol * shade * mix(1.0, 0.90, wet) * mix(1.0, .74, shore);
-	// Under the moon the eye still finds dry leaves on black soil.
-	ALBEDO *= mix(1.0, 1.7, 1.0-smoothstep(.25,.75,dot(day_light,vec3(.333))));
+	// Under the moon pale leaves and dark ones draw together: lit apart as by
+	// day they are white specks on black.
+	float night = 1.0-smoothstep(.25,.75,dot(day_light,vec3(.333)));
+	ALBEDO = mix(ALBEDO, mix(ALBEDO, vec3(.098,.066,.040), .62), night);
 	BACKLIGHT = ALBEDO * 0.08;
 	AO = shade;
 	AO_LIGHT_AFFECT = 0.15;
