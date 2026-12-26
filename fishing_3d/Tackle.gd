@@ -690,28 +690,30 @@ func _leader_state(f) -> Dictionary:
 	if not wire:
 		var phase: String = str(f.get('phase') if f.get('phase') != null else '')
 		var st: Dictionary = f.get('state') if f.get('state') is Dictionary else {}
-		if phase in ['fight', 'land']:
-			broken = str(st.get('broken_part', '')) == 'leader'
-			if str(st.get('fray_from', '')) == Teeth.FRAY_FROM:
-				damage = clampf(Teeth.fray_amount(st), 0.0, 1.0)
-				if not broken and damage >= .999:
-					damage = .95
-			if not broken and f is Object and f.has_method('hand_slot'):
-				var slot: int = f.hand_slot()
-				var equip = f.get('equipment')
-				if slot >= 0 and equip != null and slot < equip.rows.size():
-					if float(equip.rows[slot][2]) >= .999:
-						broken = true
-		elif f is Object and f.has_method('hand_slot'):
-			# Between fights the rod shows the leader now tied on it: saved
-			# tooth wear stays visible until replaced, and a fresh one is clean.
+		var saved_damage := 0.0
+		var saved_broken := false
+		if f is Object and f.has_method('hand_slot'):
 			var slot: int = f.hand_slot()
 			var equip = f.get('equipment')
 			if slot >= 0 and equip != null and slot < equip.rows.size():
-				damage = clampf(float(equip.rows[slot][2]), 0.0, 1.0)
-				if damage >= .999:
-					broken = true
-					damage = 1.0
+				saved_damage = clampf(float(equip.rows[slot][2]), 0.0, 1.0)
+				if saved_damage >= .999:
+					saved_broken = true
+					saved_damage = 1.0
+		if phase in ['fight', 'land']:
+			var state_broken: bool = str(st.get('broken_part', '')) == 'leader'
+			var state_damage := 0.0
+			if str(st.get('fray_from', '')) == Teeth.FRAY_FROM:
+				state_damage = clampf(Teeth.fray_amount(st), 0.0, 1.0)
+				if not state_broken and state_damage >= .999:
+					state_damage = .95
+			broken = state_broken or saved_broken
+			damage = maxf(saved_damage, state_damage)
+		else:
+			# Between fights the rod shows the leader now tied on it: saved
+			# tooth wear stays visible until replaced, and a fresh one is clean.
+			broken = saved_broken
+			damage = saved_damage
 		if broken:
 			damage = 1.0
 	return {'wire': wire, 'broken': broken, 'damage': damage}

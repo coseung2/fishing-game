@@ -276,6 +276,7 @@ func _run() -> void:
 	f.bob = lake.p.eye.global_position + Vector3(.15, -1.0, -1.5)
 	f.cover.reset()
 	f.wear_slot = -1
+	for row: PackedFloat64Array in f.equipment.rows: row.fill(0.0)
 	var common := {"tension": 70.0, "fish_side": 0.0, "distance": 20.0, "weakest": "leader", "break_limit": 100.0, "whole": 106.4}
 	var leader_vertices := func() -> int:
 		if lake.gear._leader_mesh.get_surface_count() == 0:
@@ -393,6 +394,28 @@ func _run() -> void:
 	var rod_two_new: Dictionary = lake.gear._leader_state(f)
 	_check(is_equal_approx(float(rod_two_new.damage), 0.0) and lake.gear._hook_rig.visible, "the other rod's new leader shows clean")
 	lake.camp.hand = 0
+	for row: PackedFloat64Array in f.equipment.rows: row.fill(0.0)
+	# ⑤ A 50% worn leader keeps its bend from the wait into the fight, then
+	# tooth wear grows on past it from the same place.
+	_set_wear(0, 0.50)
+	_float_phase("wait", false)
+	var before_fight: Dictionary = lake.gear._leader_state(f)
+	_check(is_equal_approx(float(before_fight.damage), .50) and not before_fight.broken and lake.gear._hook_rig.visible, "a 50 percent worn leader waits bent at 50 percent")
+	f.phase = "fight"
+	f.state = {"tension": 70.0, "fish_side": 0.0, "distance": 20.0, "leader_new": 111.0, "leader": 111.0, "scars": false, "weakest": "leader", "break_limit": 100.0}
+	f.tech = Technique.new()
+	f.cover.reset()
+	f.wear_slot = -1
+	lake.gear.update_gear(f, 1.0 / 60.0)
+	var at_fight: Dictionary = lake.gear._leader_state(f)
+	_check(is_equal_approx(float(at_fight.damage), .50) and not at_fight.broken and lake.gear._hook_rig.visible, "the 50 percent leader stays at 50 percent as the fish is hooked")
+	f.state = {"tension": 70.0, "fish_side": 0.0, "distance": 20.0, "fray_from": "teeth", "leader_new": 111.0,
+		"leader": 111.0 - ((.70 - .35) / .65) * 111.0 * .25, "scars": true, "weakest": "leader", "break_limit": 100.0}
+	lake.gear.update_gear(f, 1.0 / 60.0)
+	var growing: Dictionary = lake.gear._leader_state(f)
+	_check(float(growing.damage) > .50 and is_equal_approx(float(growing.damage), .70) and not growing.broken, "tooth wear grows on past the saved 50 percent in the fight")
+	f.phase = "idle"
+	f.cancel()
 	for row: PackedFloat64Array in f.equipment.rows: row.fill(0.0)
 
 	lake.queue_free()
