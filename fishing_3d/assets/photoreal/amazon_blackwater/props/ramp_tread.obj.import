@@ -1,0 +1,25 @@
+[remap]
+
+importer="wavefront_obj"
+importer_version=1
+type="Mesh"
+uid="uid://cug3x5bwpu30a"
+path="res://.godot/imported/ramp_tread.obj-d7980ee30747e09277a8dacbf321346d.mesh"
+
+[deps]
+
+files=["res://.godot/imported/ramp_tread.obj-d7980ee30747e09277a8dacbf321346d.mesh"]
+
+source_file="res://assets/photoreal/amazon_blackwater/props/ramp_tread.obj"
+dest_files=["res://.godot/imported/ramp_tread.obj-d7980ee30747e09277a8dacbf321346d.mesh", "res://.godot/imported/ramp_tread.obj-d7980ee30747e09277a8dacbf321346d.mesh"]
+
+[params]
+
+generate_tangents=true
+generate_lods=true
+generate_shadow_mesh=true
+generate_lightmap_uv2=false
+generate_lightmap_uv2_texel_size=0.2
+scale_mesh=Vector3(1, 1, 1)
+offset_mesh=Vector3(0, 0, 0)
+force_disable_mesh_compression=false

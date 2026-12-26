@@ -1,0 +1,37 @@
+shader_type spatial;
+render_mode cull_back;
+uniform float half_span = 0.252;
+uniform float beat = 5.7;
+varying float extent;
+varying vec3 at;
+void vertex() {
+	at = VERTEX;
+	extent=abs(VERTEX.x)/half_span;
+	float wing_weight = smoothstep(0.12,0.98,extent);
+	float wrist = smoothstep(0.50,0.97,extent);
+	float phase=TIME*beat+float(INSTANCE_ID)*1.83;
+	float f=clamp(INSTANCE_CUSTOM.r,0.0,1.0);
+	float angle=.15+(sin(phase-wrist*.53)*.44-.08)*f;
+	// Droop at the wrist lags the forearm; volume, not a flipping card.
+	float x=VERTEX.x, y=VERTEX.y;
+	float a=angle*wing_weight*sign(x);
+	VERTEX.xy=vec2(cos(a)*x-sin(a)*y,sin(a)*x+cos(a)*y);
+	VERTEX.z+=half_span*.055*wrist*(cos(phase-.6)*f+.24);
+	NORMAL.xy=mat2(vec2(cos(a),sin(a)),vec2(-sin(a),cos(a)))*NORMAL.xy;
+	NORMAL=normalize(NORMAL);
+}
+void fragment(){
+	float rib=UV.x*8.3+UV.y*13.7;
+	float resolved=1.0-smoothstep(.15,.8,fwidth(rib));
+	float barb=sin(rib*6.283185)*resolved*smoothstep(.13,.42,extent);
+	float shoulder=sin(at.z*40.0+at.x*7.0)*.011;
+	// Mesh colors are authored as sRGB field-guide swatches. Forward+ shades in
+	// linear light; otherwise a charcoal crown and scarlet feathers look chalky.
+	vec3 swatch=COLOR.rgb;
+	if (!OUTPUT_IS_SRGB) {
+		swatch=mix(swatch/12.92,pow((swatch+.055)/1.055,vec3(2.4)),step(vec3(.04045),swatch));
+	}
+	ALBEDO=swatch*(1.0+.042*barb+shoulder);
+	ROUGHNESS=clamp(.85+.053*barb+shoulder,.72,.98);
+	SPECULAR=.13;
+}
