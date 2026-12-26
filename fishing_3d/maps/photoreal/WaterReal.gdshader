@@ -60,6 +60,9 @@ uniform float murk = 1.0;
 uniform float clarity = 1.0;
 // Metres of water over which the shore turns from wet line to water body.
 uniform float shore_fade = 1.4;
+// Metres of water thickness over which the mirror and the scene blend at the
+// waterline. Larger keeps a shallow, silty edge diffuse instead of a crisp line.
+uniform float shallow_fade = 0.06;
 uniform float shore_foam = 0.35;
 // Breakwater surf: 1 keeps the net open as lace (clear holes over drowned rock)
 // and dims foam light under the moon; 0 keeps the other places' dense froth.
@@ -612,7 +615,7 @@ void fragment() {
 		refl *= mix(1.0, mix(shallow_mirror, 1.0, smoothstep(0.25, 1.9, thick_r)), 1.0 - smoothstep(7.0, 20.0, eye_distance));
 	}
 	// No mirror right at the waterline, where the plane meets the ground.
-	float edge = smoothstep(0.0, 0.06, thick);
+	float edge = smoothstep(0.0, shallow_fade, thick);
 	vec3 color;
 	if (sea > 0.0) {
 		// Six faces across the spread of slopes too fine to draw, each with its

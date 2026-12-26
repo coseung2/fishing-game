@@ -19,9 +19,9 @@ const RATE := 22050
 ## water's edge, z, side] in turn.
 const PARTIES := [
 	{'kind': 'dunlin', 'count': 15, 'spread': 3.4, 'homes': [[1.6, -7.0, -1], [2.0, -44.0, -1], [1.8, -30.0, 1]]},
-	{'kind': 'dunlin', 'count': 12, 'spread': 3.0, 'homes': [[2.2, -16.0, 1], [1.8, -52.0, 1], [2.0, -26.0, -1]]},
+	{'kind': 'dunlin', 'count': 12, 'spread': 3.0, 'homes': [[2.2, -30.0, 1], [1.8, -52.0, 1], [2.0, -26.0, -1]]},
 	{'kind': 'dunlin', 'count': 18, 'spread': 5.0, 'homes': [[3.0, -66.0, 1], [3.0, -84.0, -1]]},
-	{'kind': 'curlew', 'count': 3, 'spread': 6.0, 'homes': [[7.0, -12.0, 1], [9.0, -58.0, 1], [10.0, -40.0, -1]]},
+	{'kind': 'curlew', 'count': 3, 'spread': 6.0, 'homes': [[10.0, -34.0, 1], [9.0, -58.0, 1], [10.0, -40.0, -1]]},
 	{'kind': 'curlew', 'count': 4, 'spread': 9.0, 'homes': [[12.0, -24.0, -1], [14.0, -70.0, -1], [12.0, -46.0, 1]]},
 	{'kind': 'egret', 'count': 1, 'spread': .8, 'homes': [[.5, -20.5, -1], [.6, -48.0, 1]]},
 	{'kind': 'egret', 'count': 1, 'spread': .8, 'homes': [[.6, -37.0, 1], [.5, -64.0, -1]]},
@@ -361,17 +361,36 @@ func _animal(mesh: Mesh, count: int, set_: Dictionary, reach := 160.0) -> MultiM
 
 # --- Birds -------------------------------------------------------------------------
 
+## Clear of the weir's stones and the spills round their foot.
+const WEIR_KEEP := 4.2
+const WEIR_AIR := 0.80 + 1.5
+
+func _off_weir(x: float, z: float) -> Vector2:
+	var dx: float = x - Weir.SITE.x
+	var dz: float = z - Weir.SITE.y
+	var d := sqrt(dx * dx + dz * dz)
+	var keep: float = Weir.R_OUT + WEIR_KEEP
+	if d >= keep: return Vector2(x, z)
+	var ux: float = dx / d if d > 0.01 else 1.0
+	var uz: float = dz / d if d > 0.01 else 0.0
+	return Vector2(Weir.SITE.x + ux * keep, Weir.SITE.y + uz * keep)
+
 func _spot(home: Array) -> Vector3:
 	var z: float = home[1]
-	return Vector3(Shape.cx(z) + home[2] * (Shape.half_width(z) + home[0]), 0, z)
+	var p := _off_weir(Shape.cx(z) + home[2] * (Shape.half_width(z) + home[0]), z)
+	return Vector3(p.x, 0, p.y)
 
 
-## Down on the mud beside a spot, out of deep water.
+## Down on the mud beside a spot, out of deep water and out of the weir.
 func _stand(at: Vector3) -> Vector3:
+	var p := _off_weir(at.x, at.z)
+	var x := p.x
+	var z := p.y
 	for i in 8:
-		if Shape.height(at.x, at.z) > -.05: break
-		at.x += signf(at.x - Shape.cx(at.z)) * .5
-	return Vector3(at.x, Shape.height(at.x, at.z) - .003, at.z)
+		if Shape.height(x, z) > -.05: break
+		x += signf(x - Shape.cx(z)) * .5
+	var out := _off_weir(x, z)
+	return Vector3(out.x, Shape.height(out.x, out.y) - .003, out.y)
 
 
 func _set_birds() -> void:
@@ -428,6 +447,12 @@ func _keep_birds(dt: float) -> void:
 					clear.y = 0.0
 					var room := clear.length()
 					if room < 38.0: b.at += clear / maxf(room, .1) * (38.0 - room) * smoothstep(0.0, .22, t) * smoothstep(0.0, .22, 1.0 - t)
+					# Over the weir no bird flies below 1.5 m above the wall top.
+					var wd := Vector2(b.at.x - Weir.SITE.x, b.at.z - Weir.SITE.y).length()
+					if wd < 16.0:
+						var wk := 1.0 - smoothstep(11.0, 16.0, wd)
+						var floor_y: float = Shape.height(Weir.SITE.x, Weir.SITE.y) + WEIR_AIR
+						b.at.y = maxf(b.at.y, lerpf(b.at.y, maxf(b.at.y, floor_y), wk))
 					var v: Vector3 = (b.at - was) / maxf(dt, .001)
 					if v.length() > .3: b.yaw = lerp_angle(b.yaw, atan2(-v.x, -v.z), minf(1.0, dt * 8.0))
 					b.step += dt * (34.0 if p.kind == 'dunlin' else (17.0 if p.kind == 'curlew' else 11.0))

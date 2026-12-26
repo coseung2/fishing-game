@@ -366,6 +366,15 @@ void fragment() {
 	float eye_distance = distance(wp, CAMERA_POSITION_WORLD);
 
 	float y0 = lay(p);
+	// The weir pool's shallow wet fringe: mud just above the waterline stays
+	// dark and damp over a hand's breadth, so the water does not end on a
+	// crisp rim but fades into wet mud.
+	float weir_pool_wet = 0.0;
+	float wpq = weir_pool_q(p);
+	if (wpq < WEIR_POOL_OUT + 1.7) {
+		float rim = 1.0 - smoothstep(WEIR_POOL_OUT - 0.35, WEIR_POOL_OUT + 1.7, wpq);
+		weir_pool_wet = rim * (1.0 - smoothstep(0.030, 0.22, y0));
+	}
 	vec3 v = normalize(CAMERA_POSITION_WORLD - wp);
 	// Broad normal from the smooth base ground (no runnel cut): the cut's thin
 	// lips are finer than a pixel far off and stitched into dotted highlights.
@@ -563,6 +572,7 @@ void fragment() {
 	float damp = clamp(soaked + 0.26 * (patchy - 0.5) + mix(0.50 * wet_pool, 0.46 * wband, night_wet) + 0.24 * smoothstep(0.0, 0.012, rill_raw), 0.0, 1.0);
 	damp = max(damp, wet_base);
 	damp = mix(damp, damp * 0.52, dry_skin * (1.0 - rain_wet) * smoothstep(0.18, 0.65, y0));
+	damp = max(damp, 0.95 * weir_pool_wet);
 	vec3 mud = mix(dry_mud * 1.08, wet_mud * 0.96, clamp(0.05 + 0.95 * damp, 0.0, 1.0));
 	mud *= (0.88 + 0.26 * patchy) * mix(1.0, clamp(grit, 0.42, 1.75), 0.45 + 0.30 * crumb);
 	mud = mix(mud, diatoms * (0.75 + 0.4 * patchy), 0.14 * smoothstep(0.52, 0.72, n(p * 0.17 + 80.0)) * (1.0 - film));
@@ -758,6 +768,10 @@ void fragment() {
 	mud *= 1.0 - 0.62 * weir_foot;
 	rough = mix(rough, max(rough, 0.82), weir_foot * 0.70);
 	shine *= 1.0 - 0.65 * weir_foot;
+	// Wet fringe round the weir pool: dark, damp mud with a low sheen.
+	mud *= 1.0 - 0.48 * weir_pool_wet;
+	rough = mix(rough, min(rough, 0.52), weir_pool_wet * 0.72);
+	shine = mix(shine, max(shine, 0.14), weir_pool_wet * 0.50);
 	ALBEDO = mud;
 	ROUGHNESS = rough;
 	SPECULAR = shine;

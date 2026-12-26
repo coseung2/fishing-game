@@ -446,6 +446,10 @@ func _hull2d_pts(pts: Array) -> Array:
 func _displayed_scan(w) -> Dictionary:
 	var out := {"n": 0, "missing": 0, "mismatch": 0, "deep": 0, "ground": 0, "ground_bad": 0,
 		"min_gap": INF, "max_gap": -INF, "gaps": []}
+	var moving := {}
+	for slot in w._repair_anim:
+		for item: Dictionary in (w._repair_anim[slot] as Dictionary).get("items", []):
+			moving[int(item.stone)] = true
 	for i in w._stones.size():
 		if not w._shown_stones.has(i):
 			out.missing += 1
@@ -461,7 +465,9 @@ func _displayed_scan(w) -> Dictionary:
 		if gap < -BURY_MAX - 0.0005: out.deep += 1
 		if gap <= 0.002:
 			out.ground += 1
-			if gap < -BURY_MAX or gap > -BURY_MIN: out.ground_bad += 1
+			# A stone being lifted from its spill passes through the 3-8 cm
+			# band on its way up; the rest rule is for stones at rest.
+			if not moving.has(i) and (gap < -BURY_MAX or gap > -BURY_MIN): out.ground_bad += 1
 		if i < 24 or gap > 0.25: out.gaps.append(gap)
 	return out
 
@@ -806,6 +812,10 @@ func map_checks(folder: String) -> void:
 	var hi_h := -99.0
 	var min_r := 99.0
 	var max_r := -99.0
+	var base_n := 0; var base_big := 0; var base_sum := 0.0
+	var top_n2 := 0; var top_sum := 0.0
+	var inner_n := 0; var inner_sum := 0.0
+	var outer_n := 0; var outer_sum := 0.0
 	for i in stone_n:
 		var xf: Transform3D = w._stones[i]
 		var box: AABB = w._kinds[w._stone_kind[i]].box
@@ -815,6 +825,18 @@ func map_checks(folder: String) -> void:
 		elif dm >= 0.08 and dm <= 0.17: fill_n += 1
 		else: dims_ok = false
 		var g: float = _painted_ground(xf.origin.x, xf.origin.z)
+		if dm >= 0.25 and dm <= 0.50:
+			var oh: float = xf.origin.y - g
+			var orr: float = Vector2(xf.origin.x - Weir.SITE.x, xf.origin.z - Weir.SITE.y).length()
+			if oh <= 0.10:
+				base_n += 1; base_sum += dm
+				if dm >= 0.45: base_big += 1
+			elif oh >= 0.35:
+				top_n2 += 1; top_sum += dm
+			if orr <= 7.45:
+				inner_n += 1; inner_sum += dm
+			elif orr >= 7.95:
+				outer_n += 1; outer_sum += dm
 		var lo := 99.0
 		var hi := -99.0
 		for lp in _local_verts(w, i):
@@ -838,6 +860,14 @@ func map_checks(folder: String) -> void:
 				top_min_r = minf(top_min_r, rr)
 				top_max_r = maxf(top_max_r, rr)
 	check(big_n >= 700 and fill_n >= 100 and dims_ok, "big stones 25-50 cm and 8-17 cm fillers (%d big, %d fillers)" % [big_n, fill_n])
+	var base_big_share: float = float(base_big) / maxf(1.0, float(base_n))
+	var base_mean: float = base_sum / maxf(1.0, float(base_n))
+	var top_mean: float = top_sum / maxf(1.0, float(top_n2))
+	var inner_mean: float = inner_sum / maxf(1.0, float(inner_n))
+	var outer_mean: float = outer_sum / maxf(1.0, float(outer_n))
+	check(base_n >= 300 and base_big_share >= 0.14, "about a sixth of the base course is 45-50 cm slabs (%.1f%% of %d base stones)" % [base_big_share * 100.0, base_n])
+	check(base_mean - top_mean >= 0.03, "the base course is visibly larger than the top course (%.1f cm vs %.1f cm)" % [base_mean * 100.0, top_mean * 100.0])
+	check(outer_mean - inner_mean >= 0.04, "outer stones are visibly larger than inner ones (%.1f cm vs %.1f cm)" % [outer_mean * 100.0, inner_mean * 100.0])
 	check(hi_h >= 0.60 and hi_h <= 0.92, "the wall reaches 0.60-0.9 m above the mud (%.2f m)" % hi_h)
 	check(max_r - min_r >= 1.38 and max_r - min_r <= 1.82, "the wall's foot is about 1.4-1.8 m wide (%.2f m)" % (max_r - min_r))
 	check(top_max_r - top_min_r >= 0.45 and top_max_r - top_min_r <= 0.80, "the wall's head is 0.5-0.7 m wide (%.2f m)" % (top_max_r - top_min_r))
@@ -1023,15 +1053,52 @@ func map_checks(folder: String) -> void:
 	for c: Vector2 in Near.cluster_centers():
 		if Weir.in_pool(c.x, c.y, .35): clear_centers = false
 	check(clear_centers, "no crab-burrow cluster centre lies in the pool")
-	# Fish swim with their bodies under the surface and fins cutting it.
+	# Cover grass keeps off the stones and their spills, and no bird stands in
+	# the ring or its outer foot; all of them feed on the open mud beyond.
+	var plant_near := 0
+	for n: Node in b.find_children("*", "MultiMeshInstance3D", true, false):
+		var om := n as MultiMeshInstance3D
+		if om == null or om.multimesh == null: continue
+		var sm := om.material_override as ShaderMaterial
+		if sm == null or sm.shader == null or not sm.shader.resource_path.ends_with("TidalPlant.gdshader"): continue
+		for j in om.multimesh.instance_count:
+			var p0: Vector3 = om.global_transform * om.multimesh.get_instance_transform(j).origin
+			if Vector2(p0.x - Weir.SITE.x, p0.z - Weir.SITE.y).length() < Weir.R_OUT + 1.30: plant_near += 1
+	check(plant_near == 0, "no hay or cover tuft grows in the stones' ring or over a fallen spill (%d inside)" % plant_near)
+	var living: Variant = b.get("living")
+	var bird_bad := 0
+	var bird_n := 0
+	if living != null:
+		# Headless maps are not 'scanned', so build the bird parties here.
+		if (living.get("_parties") as Array).is_empty(): living._set_birds()
+		for party: Dictionary in living._parties:
+			for bird: Dictionary in party.get("birds", []):
+				bird_n += 1
+				var bp: Vector3 = bird.at
+				if Vector2(bp.x - Weir.SITE.x, bp.z - Weir.SITE.y).length() < Weir.R_OUT + 4.0: bird_bad += 1
+			var sp: Vector3 = living._spot((party.homes as Array)[0])
+			if Vector2(sp.x - Weir.SITE.x, sp.z - Weir.SITE.y).length() < Weir.R_OUT + 4.0: bird_bad += 1
+	check(living != null and bird_n >= 20 and bird_bad == 0, "shorebirds stand and feed on the open mud clear of the weir (%d ground birds, %d inside)" % [bird_n, bird_bad])
+	# Fish swim with their backs 3-6 cm under the silty surface; only the
+	# taller fish's dorsal fins break it now and then.
 	w._process(0.016)
 	var swim_ok: bool = w._fish_nodes.size() >= 3
-	for i in w._fish_nodes.size():
-		var fish_node: Node3D = w._fish_nodes[i]
-		var fb: float = float(fish_node.position.y) + float(w._fish_top[i].body) * fish_node.scale.y
-		var ff: float = float(fish_node.position.y) + float(w._fish_top[i].fin) * fish_node.scale.y
-		if not fish_node.visible or fb > 0.0005 or ff < 0.002: swim_ok = false
-	check(swim_ok, "body and eyes of every fish are just under the water and the fins cut it")
+	var fin_break := false
+	var keep_t: float = w._swim_t
+	for step in 80:
+		w._swim_t = keep_t + float(step) * 0.25
+		w._update_fish_visuals(0.0)
+		for i in w._fish_nodes.size():
+			var fish_node: Node3D = w._fish_nodes[i]
+			var sc: float = float(w._state.fish[i].cm) * 0.01
+			var fb: float = float(fish_node.position.y) + float(w._fish_top[i].body) * sc
+			var ff: float = float(fish_node.position.y) + float(w._fish_top[i].fin) * sc
+			if not fish_node.visible or fb > -0.030 or fb < -0.062 or ff > 0.010 or ff < -0.060: swim_ok = false
+			if ff > 0.0005: fin_break = true
+	w._swim_t = keep_t
+	w._update_fish_visuals(0.0)
+	check(swim_ok, "back of every fish stays 3-6 cm under the water through the fin cycle")
+	check(fin_break, "at least one taller fish's dorsal fin breaks the surface now and then")
 	var dark_ok := true
 	for i in w._fish_nodes.size():
 		for mi: Node in (w._fish_nodes[i] as Node3D).find_children("*", "MeshInstance3D", true, false):

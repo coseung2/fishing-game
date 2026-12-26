@@ -521,18 +521,46 @@ def pick_big(rng, forms, large):
     return rng.choice(ids)
 
 
+def pick_sized(rng, forms, ids, target):
+    """Pick a big stone whose size sits near `target` (0 smallest .. 1 biggest).
+    Lower/outer courses target big forms, inner/top courses small ones, so the
+    wall reads as graded stonework and not one size sprinkled everywhere."""
+    ranked = sorted(set(ids), key=lambda i: max(forms[i]['long'], forms[i]['wide'], forms[i]['deep']))
+    if len(ranked) == 1:
+        return ranked[0]
+    ws = []
+    for pos, i in enumerate(ranked):
+        rank = pos / float(len(ranked) - 1)
+        ws.append(math.exp(-((rank - target) ** 2) / (2.0 * 0.15 * 0.15)))
+    u = rng.random() * sum(ws)
+    acc = 0.0
+    for i, w in zip(ranked, ws):
+        acc += w
+        if u <= acc:
+            return i
+    return ranked[-1]
+
+
 def big_rows(rng, forms, ground, large, kind_ids, layer, nrows, row_lo, row_hi,
              z_level, gap_extra, tilt_deg, yaw_deg, wave, per_row_cap=None,
              clearance=0.022, angle_gap=None):
-    """Stones in evenly staggered rows across the form, long axis radial."""
+    """Stones in evenly staggered rows across the form, long axis radial.
+    Bigger forms go to the lower and outer courses, smaller ones inward/up."""
     out = []
     if angle_gap is None:
-        angle_gap = GAP_HALF + 0.065
+        angle_gap = GAP_HALF + 0.022
     span_a = math.tau - 2.0 * angle_gap
     # average tangential width of the chosen stone kinds (Blender local Y)
     avg_w = sum(forms[i]['wide'] for i in kind_ids) / float(len(kind_ids))
+    lift = 1.0 - max(0.0, min(1.0, z_level / 0.35))
+    # The low courses lean big over most of their width so roughly a sixth of
+    # the base stones are 45-50 cm slabs; upper courses fall off faster.
+    t_min = 0.02 + 0.30 * lift
+    t_max = 0.42 + 0.57 * lift
+    curve = 1.0 - 0.5 * lift
     for row in range(nrows):
         frac = row_lo + (row_hi - row_lo) * (row / float(nrows - 1) if nrows > 1 else 0.5)
+        frac_t = frac ** curve
         r_guess = R_IN + (R_MID - R_IN) + (frac - 0.5) * 1.0
         step_ang = (avg_w + gap_extra) / r_guess
         count = max(6, int(span_a / step_ang))
@@ -547,7 +575,7 @@ def big_rows(rng, forms, ground, large, kind_ids, layer, nrows, row_lo, row_hi,
             a += rng.uniform(-0.18, 0.18) * span_a / count
             if a <= angle_gap or a >= math.tau - angle_gap:
                 continue
-            kind = rng.choice(kind_ids)
+            kind = pick_sized(rng, forms, kind_ids, t_min + (t_max - t_min) * frac_t)
             f = forms[kind]
             # radial fit inside the form profile at this course height
             ri, ro = profile_radii(min(H_WALL, z_level + f['wide'] * 0.5))
@@ -1113,7 +1141,7 @@ def main():
     bpy.context.view_layer.update()
     drops = [0.0] * len(rocks)
     lower_floating(rocks, forms, ground, drops, passes=4)
-    for it in range(8):
+    for it in range(12):
         bad = support_pass(rocks, forms, ground, drops)
         if not bad:
             break
@@ -1142,7 +1170,7 @@ def main():
     # two real contacts; remove the rest.
     flatten_exposed(rocks, forms, ground, drops, random.Random(SEED + 11))
     lower_floating(rocks, forms, ground, drops, passes=3)
-    for it in range(4):
+    for it in range(12):
         bad = support_pass(rocks, forms, ground, drops)
         if not bad:
             break
@@ -1156,7 +1184,7 @@ def main():
     seat_ground(rocks, forms, ground, drops)
     # A stone pulled down to the mud can leave the one resting on it in the air:
     # keep only stones that still rest on two real contacts.
-    for it in range(4):
+    for it in range(12):
         bad = support_pass(rocks, forms, ground, drops)
         if not bad:
             break
@@ -1167,6 +1195,16 @@ def main():
         rocks = [r for i, r in enumerate(rocks) if i not in badset]
         drops = [d for i, d in enumerate(drops) if i not in badset]
     cap_crest(rocks, forms, ground, drops, 0.620 + SINK)
+    for it in range(4):
+        bad = support_pass(rocks, forms, ground, drops)
+        if not bad:
+            break
+        print('CAP support pass %d drops %d stones' % (it + 1, len(bad)), flush=True)
+        badset = set(bad)
+        for i in sorted(bad, reverse=True):
+            bpy.data.objects.remove(rocks[i]['obj'], do_unlink=True)
+        rocks = [r for i, r in enumerate(rocks) if i not in badset]
+        drops = [d for i, d in enumerate(drops) if i not in badset]
     # Soft mud: every stone settles several centimetres into the ground it rests on.
     drops = [d + SINK for d in drops]
     stones, stats = export_stones(rocks, forms, ground, drops)

@@ -206,6 +206,7 @@ func _evening(env:Environment)->void:
 	m.set_shader_parameter('rise_broken',1.0)
 	# The same sky lies on it over the shelf as over the channel.
 	m.set_shader_parameter('shallow_mirror',1.0)
+	m.set_shader_parameter('shallow_fade',.36)
 	m.set_shader_parameter('refraction',.012)
 	_hills()
 	_tell()
@@ -340,11 +341,14 @@ func _tell()->void:
 	_mud.set_shader_parameter('day_k',_hour.noon)
 	_mud.set_shader_parameter('sky_horizon', Vector3(1.0,.62,.34).lerp(Vector3(.76,.84,.92),_hour.noon)*(1.0-_hour.dark)*float(now.sky) + Vector3(.10,.14,.22)*_hour.dark)
 	_mud.set_shader_parameter('sky_zenith', Vector3(.26,.34,.58).lerp(Vector3(.34,.50,.80),_hour.noon)*(1.0-_hour.dark)*float(now.sky) + Vector3(.035,.050,.085)*_hour.dark)
-	# Silt throws back the light it gets: at night that is little, and blue.
+	# Silt throws back the light it gets: at night that is little, and barely
+	# blue. The creek and the weir pool keep the same dim muddy water body,
+	# with the night sky only in their reflection.
 	var lit:Dictionary=look.air
 	for k in ['deep','shallow']:
 		var c:Vector3=_shader_value(lit[k])
-		water.material_override.set_shader_parameter(k,c.lerp(Vector3(.30,.38,.52)*c.y*2.25,_hour.dark))
+		var night_c:=Vector3(c.x*.17,c.y*.19,c.z*.23)
+		water.material_override.set_shader_parameter(k,c.lerp(night_c,_hour.dark))
 	water.material_override.set_shader_parameter('shore_foam',0.0)
 	water.material_override.set_shader_parameter('glint_to',to)
 	water.material_override.set_shader_parameter('glint',(day_light+moon_light*(1.0-.75*_hour.dark))*2.2)
@@ -426,8 +430,13 @@ func kit_keep(piece:String,at:Vector2,scale:float)->bool:
 	var used:float=_kit_used.get(cell,0.0)
 	if used+area>KIT_STEP*KIT_BAND*(1.0-KIT_BARE): return false
 	_kit_used[cell]=used+area
-	# The weir's pool is bare of tufts; the cell keeps its share used either way.
-	if place_weir and Weir.in_pool(at.x,at.y,.35): return false
+	# The weir's pool and the ring of mud under its stones and fallen spills
+	# are bare of tufts; a rejected cell keeps its share used either way, so
+	# the rest of the cover keeps its places. TidalPlants holds the same ring
+	# for its seepweed, reeds and swards.
+	if place_weir:
+		if Weir.in_pool(at.x,at.y,.35): return false
+		if Vector2(at.x-Weir.SITE.x,at.y-Weir.SITE.y).length() < Weir.R_OUT + 3.2: return false
 	return true
 ## Only on the stretch, clear of where the angler stands and of the apron.
 ## Tall stalks follow the ground itself: firm low mud beside the marsh, off

@@ -75,6 +75,7 @@ var _shadow_mat: StandardMaterial3D = null
 var _shown_stones := {}
 var _shell_hosts: Array = []
 var _shell_nodes: Array = []
+var _shell_mat: StandardMaterial3D = null
 ## Per collapse slot: [{stone, xf}] where the group of 3-5 stones lies outside.
 var _slot_spills := {}
 var _repair_anim := {}
@@ -380,7 +381,7 @@ func _build_spill_shadows() -> void:
 	_spill_shade_pts.clear()
 	if _slot_spills.is_empty() or _kinds.is_empty(): return
 	var sh := Shader.new()
-	sh.code = "shader_type spatial;\nrender_mode unshaded, blend_mix, depth_draw_never, cull_disabled, shadows_disabled;\nvoid fragment() { ALBEDO = COLOR.rgb; ALPHA = COLOR.a; }\n"
+	sh.code = "shader_type spatial;\nrender_mode unshaded, blend_mix, depth_draw_never, cull_back, shadows_disabled;\nvoid fragment() { ALBEDO = COLOR.rgb; ALPHA = COLOR.a; }\n"
 	_spill_shade_mat = ShaderMaterial.new()
 	_spill_shade_mat.shader = sh
 	for slot in _slot_spills:
@@ -432,16 +433,20 @@ func _build_spill_shadows() -> void:
 			var r0: int = rings[0]
 			for i in hull.size():
 				var j := (i + 1) % hull.size()
-				idx.append_array([base, r0 + i, r0 + j])
+				idx.append_array([base, r0 + j, r0 + i])
 			for ri in range(1, rings.size()):
 				var ra: int = rings[ri - 1]; var rb: int = rings[ri]
 				for i in hull.size():
 					var j2 := (i + 1) % hull.size()
-					idx.append_array([ra + i, rb + i, rb + j2, ra + i, rb + j2, ra + j2])
+					idx.append_array([ra + i, rb + j2, rb + i, ra + i, ra + j2, rb + j2])
 		if verts.is_empty(): continue
+		var norms := PackedVector3Array()
+		norms.resize(verts.size())
+		norms.fill(Vector3.UP)
 		var arrays := []
 		arrays.resize(Mesh.ARRAY_MAX)
 		arrays[Mesh.ARRAY_VERTEX] = verts
+		arrays[Mesh.ARRAY_NORMAL] = norms
 		arrays[Mesh.ARRAY_COLOR] = cols
 		arrays[Mesh.ARRAY_INDEX] = idx
 		var mesh := ArrayMesh.new()
@@ -573,6 +578,12 @@ func _build_shells() -> void:
 	var mat: StandardMaterial3D = base_mat.duplicate()
 	mat.albedo_color = Color(0.62, 0.60, 0.55)
 	mat.metallic_specular = 0.24
+	# A faint cool floor added at night: a shell's AO and shadowed side would
+	# otherwise turn into a black oval on a dark stone.
+	mat.emission_enabled = true
+	mat.emission = Color(0.075, 0.082, 0.098)
+	mat.emission_energy_multiplier = 0.0
+	_shell_mat = mat
 	var used := {}
 	for slot in _slot_spills:
 		for ent: Dictionary in _slot_spills[slot]:
@@ -1137,12 +1148,13 @@ func _build_fish_nodes() -> void:
 		_fish_rate.append(-1.0)
 
 
-## The fish's own top in model units: the fins' highest point (dorsal fin)
-## and the highest non-fin part (body and eyes), so the fish can swim with
-## only the fins cutting the water's surface.
+## The fish's own height in model units: the fins' highest point, the highest
+## non-fin part (back, eyes) and the lowest point, so the back can sit 3-6 cm
+## under the surface while the body stays clear of the pool bed.
 func _model_profile(node: Node3D) -> Dictionary:
 	var fin := 0.0
 	var body := 0.0
+	var bottom := 0.0
 	for mi: Node in node.find_children("*", "MeshInstance3D", true, false):
 		var mesh: Mesh = (mi as MeshInstance3D).mesh
 		if mesh == null: continue
@@ -1152,13 +1164,14 @@ func _model_profile(node: Node3D) -> Dictionary:
 			if p is Node3D: xf = (p as Node3D).transform * xf
 			p = p.get_parent()
 		var box: AABB = xf * mesh.get_aabb()
+		bottom = minf(bottom, box.position.y)
 		if String(mi.name).to_lower().begins_with("fin"):
 			fin = maxf(fin, box.end.y)
 		else:
 			body = maxf(body, box.end.y)
 	if fin <= 0.0: fin = maxf(body, .16)
 	if body <= 0.0: body = fin
-	return {"fin": fin, "body": body}
+	return {"fin": fin, "body": body, "bottom": bottom}
 
 
 func _update_fish_visuals(dt: float) -> void:
@@ -1176,15 +1189,23 @@ func _update_fish_visuals(dt: float) -> void:
 		var prof: Dictionary = _fish_top[i]
 		var fin_top := float(prof.get("fin", .2))
 		var body_top := float(prof.get("body", .1))
-		# Only the dorsal fin and the tip of the tail show above the surface;
-		# the body and eyes stay just under it. The fish is tilted a little
-		# tail-high so the tail fin also cuts the water.
-		var above := clampf(0.008 + 0.016 * scale, 0.008, 0.015)
-		var below := clampf(0.002 + 0.004 * scale, 0.002, 0.005)
-		var y_center: float = -fin_top * scale + above
-		var body_world: float = y_center + body_top * scale
-		if body_world > -below:
-			y_center -= body_world + below
+		var bottom := float(prof.get("bottom", -.1))
+		# The back sits 3.4-5.8 cm under the surface, a little deeper for a
+		# bigger fish, so it shows through the silty pool water instead of
+		# sitting on the surface. Only the taller dorsal fins of the larger
+		# fish break the surface now and then.
+		var back_depth := clampf(0.032 + 0.026 * smoothstep(0.2, 0.6, scale), 0.032, 0.058)
+		var y_center: float = -back_depth - body_top * scale
+		var fin_gap: float = maxf(0.0, (fin_top - body_top) * scale)
+		if fin_gap > 0.0:
+			var cyc := fposmod(_swim_t * (0.085 + 0.012 * float(i % 3)) + 0.42 + float(i % 7) * 0.079, 1.0)
+			var paddle := smoothstep(0.0, 0.16, cyc) * (1.0 - smoothstep(0.16, 0.32, cyc))
+			var lift_need := maxf(0.0, back_depth - fin_gap + 0.004)
+			var lift_cap := maxf(0.0, back_depth - 0.034)
+			y_center += minf(lift_need, lift_cap) * paddle
+		var bed: float = Weir.pool_ground(_ground(float(one.pos.x), float(one.pos.y)), float(one.pos.x), float(one.pos.y))
+		if y_center + bottom * scale < bed + 0.012:
+			y_center = bed + 0.012 - bottom * scale
 		var hd: Vector2 = Weir.heading_of(one)
 		var yaw := atan2(-hd.y, hd.x)
 		node.position = Vector3(float(one.pos.x), y_center, float(one.pos.y))
@@ -1213,6 +1234,8 @@ func _update_night() -> void:
 		var h: Variant = _world.get("_hour")
 		if h is Dictionary: dark = float((h as Dictionary).get("dark", 0.0))
 	_wall_mat.set_shader_parameter("night_wet", clampf(dark, 0.0, 1.0))
+	if _shell_mat != null:
+		_shell_mat.emission_energy_multiplier = clampf(dark, 0.0, 1.0) * 0.55
 
 
 # --- The bird ---------------------------------------------------------------------

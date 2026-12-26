@@ -138,8 +138,10 @@ static func _seepweed(w) -> void:
 				if zone < .38: kind = 0 if Shape.n(x * .51 + 1.0, z * .51) < .5 else 1
 				elif zone < .50: kind = 2
 				else: kind = 3
-				# Nothing stands in the weir's pool; the dice were already rolled.
+				# Nothing stands in the weir's pool or on its stones and spills;
+				# the dice were already rolled.
 				if Weir.in_pool(x, z, .25): continue
+				if Vector2(x - Weir.SITE.x, z - Weir.SITE.y).length() < Weir.R_OUT + 3.2: continue
 				out.append_array([x, Shape.height(x, z) - .030 * minf(size, 1.0), z, turn, size, kind])
 		return out)
 	for i in range(0, spots.size(), 6): Mud.stand(spots[i], spots[i + 2], .14 + .34 * spots[i + 4], .55 + .45 * minf(spots[i + 4], 1.0))
@@ -227,7 +229,7 @@ static func _leaf_blade(st: SurfaceTool, rng: RandomNumberGenerator, foot: Vecto
 		at.y = maxf(at.y, .004)
 		var side := Vector3(-sin(yaw + turn * t), .18 * sin(turn * t * 2.0), cos(yaw + turn * t))
 		# A blade keeps a narrow ribbon to its tip so far LOD never leaves specks in the air.
-		var w := wide * maxf(1.0 - pow(t, 1.8), .22) * (.62 + .38 * smoothstep(0.0, .18, t))
+		var w := wide * maxf(1.0 - pow(t, 1.8), .48) * (.68 + .32 * smoothstep(0.0, .18, t))
 		var up := (Vector3.UP * .8 - out * .5 * (1.0 - t)).normalized()
 		var tone: Color = (tones[0] as Color).lerp(tones[1], smoothstep(.02, .35, t)).lerp(tones[2], smoothstep(.55, 1.0, t))
 		var here := [[at + side * w, (up + side * .7).normalized(), tone], [at - up * w * .45, up, tone * .72], [at - side * w, (up - side * .7).normalized(), tone]]
@@ -257,7 +259,7 @@ static func _hay(kind: int, light: bool) -> ArrayMesh:
 		var old := rng.randf()
 		var tones := [Wetland._lin('352d20'), Wetland._lin('6d6345').lerp(Wetland._lin('857752'), old), Wetland._lin('9c8f6c').lerp(Wetland._lin('b9b09a'), old)]
 		for k in 3: tones[k] *= rng.randf_range(.72, 1.15)
-		_leaf_blade(st, rng, foot, yaw, long, rng.randf_range(.0030, .0068) * (3.0 if light else 1.0), rng.randf_range(.15, .75) if kind != 1 else rng.randf_range(.7, 1.5), rng.randf_range(.05, .45), tones, 2 if light else 7)
+		_leaf_blade(st, rng, foot, yaw, long, rng.randf_range(.0045, .0085) * (2.6 if light else 1.0), rng.randf_range(.15, .75) if kind != 1 else rng.randf_range(.7, 1.5), rng.randf_range(.05, .45), tones, 2 if light else 7)
 	return st.commit()
 
 
@@ -322,6 +324,7 @@ static func _reeds(w) -> void:
 				var s := rng.randf_range(.55, 1.15) * lerpf(.62, 1.22, smoothstep(-.02, .40, thick))
 				var turn := rng.randf() * TAU
 				if Weir.in_pool(x, z, .25): continue
+				if Vector2(x - Weir.SITE.x, z - Weir.SITE.y).length() < Weir.R_OUT + 3.2: continue
 				tall.append_array([x, Shape.height(x, z) - .05, z, turn, s])
 			for i in isle[3] * 2:
 				var lb: Array = lobes[i % lobes.size()]
@@ -333,6 +336,7 @@ static func _reeds(w) -> void:
 				var lturn := rng.randf() * TAU
 				var lsize := rng.randf_range(.45, 1.5)
 				if Weir.in_pool(x, z, .25): continue
+				if Vector2(x - Weir.SITE.x, z - Weir.SITE.y).length() < Weir.R_OUT + 3.2: continue
 				low.append_array([x, Shape.height(x, z) - .012, z, lturn, lsize])
 		for i in 9000:
 			var x := rng.randf_range(-95.0, 95.0)
@@ -343,6 +347,7 @@ static func _reeds(w) -> void:
 			var sturn := rng.randf() * TAU
 			var ssize := lerpf(.35, 1.5, pow(rng.randf(), 1.8)) * lerpf(.7, 1.3, smoothstep(.60, .74, sward))
 			if Weir.in_pool(x, z, .25): continue
+			if Vector2(x - Weir.SITE.x, z - Weir.SITE.y).length() < Weir.R_OUT + 3.2: continue
 			low.append_array([x, Shape.height(x, z) - .012, z, sturn, ssize])
 		# Between the stones along the dike's foot and up its face.
 		for i in 900:
