@@ -1,5 +1,4 @@
 extends 'res://maps/MapBase.gd'
-const FOAM_NOISE := preload("res://maps/photoreal/RiffleFoamNoise.png")
 ## 카심부 여울: a clearwater headwater of the Xingu–Tapajós basin in the dry
 ## season. Above the angler the river spills over a ledge of black, polished
 ## rock (a pedral) in four chutes, then runs white between boulders into a
@@ -352,7 +351,7 @@ func shelf():
 ## Broken water lying on the river; plain is what the headless tier draws.
 func _white(speed:float,cover:float,opacity:float,plain:Dictionary)->Material:
 	if not scanned: return shaded('res://maps/Stream.gdshader',plain)
-	return shaded('res://maps/photoreal/RiffleFoam.gdshader',{'speed':speed,'cover':cover,'opacity':opacity,'foam_noise':FOAM_NOISE})
+	return shaded('res://maps/photoreal/RiffleFoam.gdshader',{'speed':speed,'cover':cover,'opacity':opacity})
 
 ## The river's own rocks are worn round; the shared kit's are split ones.
 func boulders(poses:Array,tint:=Color('897e70')):

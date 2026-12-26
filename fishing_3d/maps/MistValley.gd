@@ -10,8 +10,6 @@ const RIFFLES:=[34.0,47.0,61.0,76.0]
 ## Where a gyeonji spot may stand on a riffle: the lower end going downstream
 ## from its centre (m). Gyeonji.site_rule reads this through riffle_centres().
 const RIFFLE_TAIL:=Vector2(.5,4.0)
-## Baked broken-water tile for RiffleFoam (R broad, G lace, B 1-3 cm bubbles, A scatter).
-const FOAM_NOISE:=preload("res://maps/photoreal/RiffleFoamNoise.png")
 func riffle_centres()->Array:
 	return RIFFLES
 func riffle_tail()->Vector2:
@@ -503,7 +501,7 @@ func riverbed():
 func _foam(at:Vector3,size:Vector2,cover:float,speed:float,opacity:float)->void:
 	var plane:=PlaneMesh.new()
 	plane.size=size
-	var o:MeshInstance3D=draw_mesh(self,plane,at,shaded('res://maps/photoreal/RiffleFoam.gdshader',{'cover':cover,'speed':speed,'opacity':opacity,'foam_noise':FOAM_NOISE}))
+	var o:MeshInstance3D=draw_mesh(self,plane,at,shaded('res://maps/photoreal/RiffleFoam.gdshader',{'cover':cover,'speed':speed,'opacity':opacity,'tone':.55}))
 	o.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 
 func _riffle(z:float):
@@ -549,7 +547,7 @@ func _riffle_ribbon(z:float,off:float,wscale:float,half:float,salt:float):
 				st.set_uv(v[1])
 				st.add_vertex(v[0])
 	st.generate_normals()
-	var o=draw_mesh(self,st.commit(),Vector3.ZERO,shaded('res://maps/photoreal/RiffleFoam.gdshader',{'cover':.40,'speed':1.0,'opacity':.75,'foam_noise':FOAM_NOISE}))
+	var o=draw_mesh(self,st.commit(),Vector3.ZERO,shaded('res://maps/photoreal/RiffleFoam.gdshader',{'cover':.40,'speed':1.0,'opacity':.75,'tone':.55}))
 	o.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	o.extra_cull_margin=.5
 

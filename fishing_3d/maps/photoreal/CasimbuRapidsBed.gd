@@ -3,7 +3,6 @@ extends RefCounted
 ## A closed low mass carved into uneven, wet channels. Visual only; no
 ## changes to water, original rock instances, collision, cast, or map RNG.
 const Rock := preload("res://maps/photoreal/WornStone.gd")
-const FOAM_NOISE := preload("res://maps/photoreal/RiffleFoamNoise.png")
 const CELL := .28
 const Z0 := -36.0
 const Z1 := -17.0
@@ -411,7 +410,7 @@ static func keep_outer_foam(world,plane:Mesh,pos:Vector3,turn:float,mat:Material
 ## an exposed retained rock. It is never a wide rectangle over the bed.
 static func _foam(world,data:Dictionary)->Array:
 	var report:Array=[]
-	var mat:Material=world.shaded("res://maps/photoreal/RiffleFoam.gdshader",{"speed":1.1,"cover":.62,"opacity":.86,"foam_noise":FOAM_NOISE})
+	var mat:Material=world.shaded("res://maps/photoreal/RiffleFoam.gdshader",{"speed":1.1,"cover":.62,"opacity":.86})
 	var nx:int=data.nx
 	var nz:int=data.nz
 	var top:PackedVector3Array=data.top
