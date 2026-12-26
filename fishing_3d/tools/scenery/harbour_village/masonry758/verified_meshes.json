@@ -4,7 +4,7 @@
     "materials": [
       "roof"
     ],
-    "sha256": "20ff76ee9dc03456304ccf9e53cb835dbf3000d9b01817d1a8aa43cc33aadbe6",
+    "sha256": "57329943cfc15c98ff742de694f4192cf84d02dbf446e5af1c47e9a5b864e6f0",
     "bounds": [
       [
         -2.0,
@@ -17,26 +17,26 @@
         0.3499999940395355
       ]
     ],
-    "vertices": 1028,
-    "min_face_shading_normal_dot": 0.995,
+    "vertices": 1027,
+    "min_face_shading_normal_dot": 0.9941,
     "front_rays": 54000,
-    "open_bore_cells_1cm2": 149,
+    "open_bore_cells_1cm2": 150,
     "unintended_edge_leaks": 0,
     "front_p10_p50_p90_m": [
-      0.1706644319287954,
-      0.24645679330624176,
-      0.29126675693839404
+      0.16928330839359146,
+      0.2285400890454432,
+      0.29845685238758224
     ],
-    "p90_minus_p10_mm": 120.602,
+    "p90_minus_p10_mm": 129.174,
     "coping_top_rays": 21080,
     "coping_duplicate_samples": 0
   },
   "bonded_corner_mid": {
-    "triangles": 1582,
+    "triangles": 1568,
     "materials": [
       "roof"
     ],
-    "sha256": "8bc8f17fe4e9256453fbe52a7603f1bfd57aa1737a3c281ec15b67dc534d270a",
+    "sha256": "0a99aac5a330259d1350ea1c95e33fa3c8820aaa11c0193aa2bc2567fcb8e47b",
     "bounds": [
       [
         -2.0,
@@ -49,26 +49,26 @@
         0.3499999940395355
       ]
     ],
-    "vertices": 3935,
-    "min_face_shading_normal_dot": 0.925,
+    "vertices": 3877,
+    "min_face_shading_normal_dot": 0.8722,
     "front_rays": 54000,
     "open_bore_cells_1cm2": 159,
     "unintended_edge_leaks": 0,
     "front_p10_p50_p90_m": [
-      0.1806790085798728,
-      0.25652165991836723,
-      0.3068739650519342
+      0.18141814063918538,
+      0.2661991489695916,
+      0.2999366440199928
     ],
-    "p90_minus_p10_mm": 126.195,
+    "p90_minus_p10_mm": 118.519,
     "coping_top_rays": 21080,
     "coping_duplicate_samples": 0
   },
   "bonded_corner_near": {
-    "triangles": 3755,
+    "triangles": 3377,
     "materials": [
       "roof"
     ],
-    "sha256": "87d8c958af7ec0c5682f62ba48b3d05a61d73359cca196905035cf261beb516d",
+    "sha256": "7fd0e73d245eba3285e45f17664c6bcf8a6743f518f6c3cac3b057c0cbb1b3ee",
     "bounds": [
       [
         -2.0,
@@ -81,17 +81,17 @@
         0.3499999940395355
       ]
     ],
-    "vertices": 6991,
-    "min_face_shading_normal_dot": 0.0948,
+    "vertices": 7219,
+    "min_face_shading_normal_dot": 0.5174,
     "front_rays": 54000,
     "open_bore_cells_1cm2": 160,
     "unintended_edge_leaks": 0,
     "front_p10_p50_p90_m": [
-      0.18213565257820552,
-      0.260422633890776,
-      0.30803678865209283
+      0.17599749712111043,
+      0.2681878653645724,
+      0.29989975520837336
     ],
-    "p90_minus_p10_mm": 125.901,
+    "p90_minus_p10_mm": 123.902,
     "coping_top_rays": 21080,
     "coping_duplicate_samples": 0
   },
@@ -100,7 +100,7 @@
     "materials": [
       "roof"
     ],
-    "sha256": "f94e595f4bf3f7a158a1db993780e0754e8e28e4e39f7e4abc3c1f835337792f",
+    "sha256": "47018e7c822ee031d1e978d489063b0311f91768706dbeb4d6ad374a8d12ade8",
     "bounds": [
       [
         -2.0,
@@ -113,26 +113,26 @@
         0.3499999940395355
       ]
     ],
-    "vertices": 1181,
-    "min_face_shading_normal_dot": 0.9943,
+    "vertices": 1182,
+    "min_face_shading_normal_dot": 0.9941,
     "front_rays": 54000,
     "open_bore_cells_1cm2": 106,
     "unintended_edge_leaks": 0,
     "front_p10_p50_p90_m": [
-      0.18805984476708112,
-      0.24819418474969507,
-      0.29773441755838936
+      0.18659214940392155,
+      0.24173850116594475,
+      0.29047976331516956
     ],
-    "p90_minus_p10_mm": 109.675,
+    "p90_minus_p10_mm": 103.888,
     "coping_top_rays": 21080,
     "coping_duplicate_samples": 0
   },
   "mended_course_mid": {
-    "triangles": 1662,
+    "triangles": 1704,
     "materials": [
       "roof"
     ],
-    "sha256": "7a087026b74313e536151ab1d763fa942f0aa973fcf8f6eee92ccf31f2dddba1",
+    "sha256": "7d687f6eacdd3cb23b5f24fc3de76775294fb96796d279883a6041a9b73ad127",
     "bounds": [
       [
         -2.0,
@@ -145,26 +145,26 @@
         0.3499999940395355
       ]
     ],
-    "vertices": 4039,
-    "min_face_shading_normal_dot": 0.9447,
+    "vertices": 4143,
+    "min_face_shading_normal_dot": 0.968,
     "front_rays": 54000,
     "open_bore_cells_1cm2": 108,
     "unintended_edge_leaks": 0,
     "front_p10_p50_p90_m": [
-      0.19153935340141412,
-      0.26203451113477405,
-      0.3015313986564441
+      0.1909494016250507,
+      0.2574144894983007,
+      0.29809450926294234
     ],
-    "p90_minus_p10_mm": 109.992,
+    "p90_minus_p10_mm": 107.145,
     "coping_top_rays": 21080,
     "coping_duplicate_samples": 0
   },
   "mended_course_near": {
-    "triangles": 3941,
+    "triangles": 3628,
     "materials": [
       "roof"
     ],
-    "sha256": "8c18ff7e372e7d9cc3c2d624a524b976c54e94a694f9c7aa0a0bfa5a62be5756",
+    "sha256": "d699fbc4d19b5f51ceb7e0ac9e1f4b8bc5016d1f7dfb17fa4d3b7a1198b766e6",
     "bounds": [
       [
         -2.0,
@@ -177,17 +177,17 @@
         0.3499999940395355
       ]
     ],
-    "vertices": 7156,
-    "min_face_shading_normal_dot": 0.0406,
+    "vertices": 7470,
+    "min_face_shading_normal_dot": 0.5879,
     "front_rays": 54000,
     "open_bore_cells_1cm2": 112,
     "unintended_edge_leaks": 0,
     "front_p10_p50_p90_m": [
-      0.17968661334542024,
-      0.26657576881059786,
-      0.3024035371777964
+      0.175609008555106,
+      0.2629710779244062,
+      0.2998834288846875
     ],
-    "p90_minus_p10_mm": 122.717,
+    "p90_minus_p10_mm": 124.274,
     "coping_top_rays": 21080,
     "coping_duplicate_samples": 0
   },
@@ -196,7 +196,7 @@
     "materials": [
       "roof"
     ],
-    "sha256": "47d232b9b2fb1dd0e713b3c1b0a6d4a5d9019f57fc4500a070cddcbf1a2c694d",
+    "sha256": "fec63ab7e8fb7f8b968394f3b762e3fbd8f82a9528f8f4ebad9ced878095338e",
     "bounds": [
       [
         -2.0,
@@ -209,26 +209,26 @@
         0.3499999940395355
       ]
     ],
-    "vertices": 1166,
-    "min_face_shading_normal_dot": 0.993,
+    "vertices": 1167,
+    "min_face_shading_normal_dot": 0.9945,
     "front_rays": 54000,
     "open_bore_cells_1cm2": 155,
     "unintended_edge_leaks": 0,
     "front_p10_p50_p90_m": [
-      0.19147984064507126,
-      0.2550446323114939,
-      0.2968144584081755
+      0.19061848664033984,
+      0.25761680736772374,
+      0.30189441254143534
     ],
-    "p90_minus_p10_mm": 105.335,
+    "p90_minus_p10_mm": 111.276,
     "coping_top_rays": 21080,
     "coping_duplicate_samples": 0
   },
   "shore_rubble_mid": {
-    "triangles": 1714,
+    "triangles": 1689,
     "materials": [
       "roof"
     ],
-    "sha256": "d93b39f238f84834e8a233c9149af00977b076931c4c45089390dfee98ddbbed",
+    "sha256": "a0db49cb96f0d371443950d61713b377be74f6de2f555a24a4bd986d4395230c",
     "bounds": [
       [
         -2.0,
@@ -241,26 +241,26 @@
         0.3499999940395355
       ]
     ],
-    "vertices": 4138,
-    "min_face_shading_normal_dot": 0.9877,
+    "vertices": 4097,
+    "min_face_shading_normal_dot": 0.9875,
     "front_rays": 54000,
-    "open_bore_cells_1cm2": 157,
+    "open_bore_cells_1cm2": 159,
     "unintended_edge_leaks": 0,
     "front_p10_p50_p90_m": [
-      0.1942504398896201,
-      0.26088614334803767,
-      0.2967062234581448
+      0.19431413421859986,
+      0.26120767359048885,
+      0.29351464352964424
     ],
-    "p90_minus_p10_mm": 102.456,
+    "p90_minus_p10_mm": 99.201,
     "coping_top_rays": 21080,
     "coping_duplicate_samples": 0
   },
   "shore_rubble_near": {
-    "triangles": 3903,
+    "triangles": 3616,
     "materials": [
       "roof"
     ],
-    "sha256": "5454b44c804a17c829a03617b321dd47e78db7de6e5919db231488da2550ea58",
+    "sha256": "ba2e7b5c1602a6021ebfe2d922897f4bdeeb5e55ad5f608ec36c55b9db90f0d2",
     "bounds": [
       [
         -2.0,
@@ -273,17 +273,17 @@
         0.3499999940395355
       ]
     ],
-    "vertices": 7168,
-    "min_face_shading_normal_dot": 0.324,
+    "vertices": 7338,
+    "min_face_shading_normal_dot": 0.3381,
     "front_rays": 54000,
-    "open_bore_cells_1cm2": 160,
+    "open_bore_cells_1cm2": 159,
     "unintended_edge_leaks": 0,
     "front_p10_p50_p90_m": [
-      0.18582130163202215,
-      0.2635141523840998,
-      0.29784288366329653
+      0.18331759667937783,
+      0.26746075762579646,
+      0.302523140548342
     ],
-    "p90_minus_p10_mm": 112.022,
+    "p90_minus_p10_mm": 119.206,
     "coping_top_rays": 21080,
     "coping_duplicate_samples": 0
   },
@@ -292,7 +292,7 @@
     "materials": [
       "roof"
     ],
-    "sha256": "915f883c7ff097840709b518563425110418b9bd2f34117dacf9eecd293b6796",
+    "sha256": "6c3bb5bee895bb03b94bd637d99621d84f0078b1ffa1318f2537f3d68d7fe498",
     "bounds": [
       [
         -2.0,
@@ -305,26 +305,26 @@
         0.3499999940395355
       ]
     ],
-    "vertices": 1027,
-    "min_face_shading_normal_dot": 0.9754,
+    "vertices": 1029,
+    "min_face_shading_normal_dot": 0.9756,
     "front_rays": 54000,
     "open_bore_cells_1cm2": 129,
     "unintended_edge_leaks": 0,
     "front_p10_p50_p90_m": [
-      0.17682345708939184,
-      0.24336615075121837,
-      0.28798394616920414
+      0.17596150859337975,
+      0.245905462616501,
+      0.29574208052811013
     ],
-    "p90_minus_p10_mm": 111.16,
+    "p90_minus_p10_mm": 119.781,
     "coping_top_rays": 21080,
     "coping_duplicate_samples": 0
   },
   "split_ledges_mid": {
-    "triangles": 1497,
+    "triangles": 1462,
     "materials": [
       "roof"
     ],
-    "sha256": "31026bd47185827dda32d6e2e949ebb44b9317f5be2a613a5842eb82623b799e",
+    "sha256": "ce3ea614eebba54c5efc0fa43a53be6d78ac0d22a6b1aae52d69718f6e30bb78",
     "bounds": [
       [
         -2.0,
@@ -337,26 +337,26 @@
         0.3499999940395355
       ]
     ],
-    "vertices": 3613,
-    "min_face_shading_normal_dot": 0.9479,
+    "vertices": 3537,
+    "min_face_shading_normal_dot": 0.9606,
     "front_rays": 54000,
     "open_bore_cells_1cm2": 137,
     "unintended_edge_leaks": 0,
     "front_p10_p50_p90_m": [
-      0.18160842481694467,
-      0.25376393224560595,
-      0.29514860931084763
+      0.18050670620240428,
+      0.26097355182671045,
+      0.30279782839818253
     ],
-    "p90_minus_p10_mm": 113.54,
+    "p90_minus_p10_mm": 122.291,
     "coping_top_rays": 21080,
     "coping_duplicate_samples": 0
   },
   "split_ledges_near": {
-    "triangles": 3566,
+    "triangles": 3242,
     "materials": [
       "roof"
     ],
-    "sha256": "31fae800540e266b3b103968c67d818fba53f7c47ed34c9f85c5219f07836123",
+    "sha256": "66f610ac85e3c2b51df0127db91cf5dc7f65a0d28a3be1138cf7c3e3720759b0",
     "bounds": [
       [
         -2.0,
@@ -369,17 +369,17 @@
         0.3499999940395355
       ]
     ],
-    "vertices": 6461,
-    "min_face_shading_normal_dot": 0.2948,
+    "vertices": 6616,
+    "min_face_shading_normal_dot": 0.3787,
     "front_rays": 54000,
     "open_bore_cells_1cm2": 139,
     "unintended_edge_leaks": 0,
     "front_p10_p50_p90_m": [
-      0.18525261800069798,
-      0.2576327522302914,
-      0.2966001968369665
+      0.18028968930979614,
+      0.25636520245515426,
+      0.29266725453221604
     ],
-    "p90_minus_p10_mm": 111.348,
+    "p90_minus_p10_mm": 112.378,
     "coping_top_rays": 21080,
     "coping_duplicate_samples": 0
   },
@@ -388,7 +388,7 @@
     "materials": [
       "roof"
     ],
-    "sha256": "bd117dd99515596e14c148c0dc036968b681d824d4f58f93dee7e47b29528467",
+    "sha256": "3575f756311c275681553ff668d4ce776340a6d89b6e2052a168b1ce7a9d41a9",
     "bounds": [
       [
         -2.0,
@@ -401,24 +401,24 @@
         0.3499999940395355
       ]
     ],
-    "vertices": 877,
-    "min_face_shading_normal_dot": 0.9927,
+    "vertices": 876,
+    "min_face_shading_normal_dot": 0.9932,
     "front_rays": 54000,
     "open_bore_cells_1cm2": 153,
     "unintended_edge_leaks": 0,
     "front_p10_p50_p90_m": [
-      0.17628197069640217,
-      0.25318259885398553,
-      0.2998172470373628
+      0.17442943534151178,
+      0.2503792429106156,
+      0.29478475043959895
     ],
-    "p90_minus_p10_mm": 123.535
+    "p90_minus_p10_mm": 120.355
   },
   "stacked_bond_mid": {
-    "triangles": 1358,
+    "triangles": 1309,
     "materials": [
       "roof"
     ],
-    "sha256": "462a5195ea3e6c981b0961ebe5b39ddae1ba79304af84174511bcd68fb78e082",
+    "sha256": "3557d544cdc4173ddcdc835aaf3414f81f8c643aecb30ae6e2d5ca7f04827713",
     "bounds": [
       [
         -2.0,
@@ -431,24 +431,24 @@
         0.3499999940395355
       ]
     ],
-    "vertices": 3161,
-    "min_face_shading_normal_dot": 0.8758,
+    "vertices": 3049,
+    "min_face_shading_normal_dot": 0.9568,
     "front_rays": 54000,
     "open_bore_cells_1cm2": 159,
     "unintended_edge_leaks": 0,
     "front_p10_p50_p90_m": [
-      0.18255474877470232,
-      0.2510386817100576,
-      0.30634769991053346
+      0.1820027855658168,
+      0.26426049520212974,
+      0.31133698380972186
     ],
-    "p90_minus_p10_mm": 123.793
+    "p90_minus_p10_mm": 129.334
   },
   "stacked_bond_near": {
-    "triangles": 2992,
+    "triangles": 2552,
     "materials": [
       "roof"
     ],
-    "sha256": "2bfeb9d7b98d8be1049cfeac6de16a7bfa28706cec23e66d9d160b053b720648",
+    "sha256": "8f28e99b112632a2b60bf9ba9f53120c13448a4e95fd45e4c2b636d8826bba27",
     "bounds": [
       [
         -2.0,
@@ -461,17 +461,17 @@
         0.3499999940395355
       ]
     ],
-    "vertices": 5383,
-    "min_face_shading_normal_dot": 0.0924,
+    "vertices": 5500,
+    "min_face_shading_normal_dot": 0.4981,
     "front_rays": 54000,
     "open_bore_cells_1cm2": 162,
     "unintended_edge_leaks": 0,
     "front_p10_p50_p90_m": [
-      0.18558797950567132,
-      0.25368936774676054,
-      0.3081295006673645
+      0.1829627717919875,
+      0.2617678534001955,
+      0.3064217693506311
     ],
-    "p90_minus_p10_mm": 122.542
+    "p90_minus_p10_mm": 123.459
   },
   "worn_flight_far": {
     "triangles": 802,
@@ -479,7 +479,7 @@
       "roof",
       "joinery"
     ],
-    "sha256": "ad772d5a1bb240adcafeab23af52c0d52f13079efc210383392e3513ec1c9ee9",
+    "sha256": "c604078271ecbd4444d78ba54945208c2534e6ac8f5a682eba8c1c7dfe1e4fe2",
     "bounds": [
       [
         -0.699999988079071,
@@ -576,7 +576,7 @@
       "roof",
       "joinery"
     ],
-    "sha256": "e0f0bba2194fbf136897c680187442c4cd939e5cb99932e00f9cbf9563b7212b",
+    "sha256": "fdae97ec88408a029a854c984c57f9d6d4b70d280d86544b522ecd2761d98286",
     "bounds": [
       [
         -0.699999988079071,
@@ -673,7 +673,7 @@
       "roof",
       "joinery"
     ],
-    "sha256": "673576dbfa50819e88962eb0d0add25f3c3df646086581467ed353075d925b53",
+    "sha256": "935a9749463e76a42da9633cf8ca24e07825b7e2095e25be5c03f53f317bf3f1",
     "bounds": [
       [
         -0.699999988079071,
