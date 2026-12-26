@@ -67,6 +67,13 @@ func planks(trees) -> void:
 	check(stood > 60, 'the wood has its ucuuba: %d' % stood)
 	check(loose == 0, '%d plank roots end in the air' % loose)
 	check(close == 0, '%d ucuuba crowd the path' % close)
+	var palms: Array = map.get_meta(&'jara', [[], []])
+	var low := 0
+	for t: Transform3D in palms[0]:
+		if absf(t.origin.y - map.drawn_height(t.origin.x, t.origin.z)) > .03 or trees.off_trail(map, t.origin.x, t.origin.z) < 1.6: low += 1
+	print('jara stood=%d' % palms[0].size())
+	check(palms[0].size() > 80, 'the shade has its jara palms: %d' % palms[0].size())
+	check(low == 0, '%d jara palms off the ground or on the path' % low)
 	for form in 3:
 		var mesh: ArrayMesh = trees._meshes('ucuuba', trees.SPECIES.ucuuba.forms[form])[0]
 		for stem: Array in trees.UCUUBA_STEMS[form]:

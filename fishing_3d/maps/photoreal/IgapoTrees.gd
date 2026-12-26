@@ -16,6 +16,7 @@ const SPECIES := {
 	# 'high' under three metres would have BayouTree.gdshader shape its stems as
 	# cypress knees; 'end' and 'shade' are where so low a plant stops being drawn.
 	'aruma': {'forms': ['thicket', 'splay', 'rise'], 'high': 3.0, 'end': 135.0, 'shade': 26.0, 'plain_stems': true, 'tint': ['eef0e2', 'cfe0c2'], 'gain': .76, 'through': .60, 'waxy': .19, 'wood': .91},
+	'jara': {'forms': ['sapling', 'fan', 'pair'], 'high': 3.5, 'end': 135.0, 'shade': 32.0, 'plain_stems': true, 'tint': ['edf0de', 'd7e3c3'], 'gain': .92, 'through': .79, 'waxy': .18, 'wood': .90},
 	'kapok': {'forms': ['giant'], 'high': 40.72, 'tint': ['eaf1dd', 'd8e7b9'], 'gain': .91, 'through': .82, 'waxy': .19, 'wood': .92},
 	'eugenia': {'forms': ['skirt', 'sweep'], 'high': 3.4, 'tint': ['eef4e4', 'cadba9'], 'gain': .92, 'through': .76, 'waxy': .24, 'wood': .68},
 	'jauari': {'forms': ['waterline', 'lean', 'young'], 'high': 8.5, 'tint': ['edf2df', 'cdddb0'], 'gain': .90, 'through': .85, 'waxy': .22, 'wood': .70},
@@ -43,11 +44,20 @@ const UCUUBA_STEMS := [
 	[[Vector4(.17, .07, .75, .24), .22], [Vector4(-.18, -.01, -.37, .03), .24]],
 	[[Vector4(-.03, .07, .52, .11), .21]],
 ]
+## The jara palm's stems, in the same terms.
+const JARA_STEMS := [
+	[[Vector4(-.01, 0, -.15, -.03), .035]],
+	[[Vector4(.01, .01, .08, .08), .048]],
+	[[Vector4(-.15, .04, -.11, .05), .043], [Vector4(.24, -.09, .72, 0), .031]],
+]
 const UCUUBA_ROOTS := [
 	[Vector3(1.87, 1.64, -0.42), Vector3(-0.19, 1.12, -1.49), Vector3(-1.03, 0.99, -0.82), Vector3(-1.89, 1.88, 0.98), Vector3(0.11, 1.29, 1.65), Vector3(0.99, 0.71, 0.42)],
 	[Vector3(1.15, 1.16, -0.75), Vector3(-0.29, 1.32, -1.54), Vector3(-1.36, 1.54, 0.67), Vector3(-0.35, 0.84, 1.03), Vector3(1.09, 1.08, 0.85)],
 	[Vector3(0.61, 0.72, -0.78), Vector3(-0.60, 0.87, -1.12), Vector3(-1.03, 1.02, 0.51), Vector3(0.01, 1.23, 1.46), Vector3(0.72, 0.66, 0.41)],
 ]
+## How high the river stands in June: under the floor of the stilt house, and
+## to the same height on every stem of the lower wood.
+const FLOOD := 2.32
 const OFF := GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 const ONLY := GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY
 static var _raw := {}
@@ -92,6 +102,8 @@ static func _wood(world, id: String, level: int) -> ShaderMaterial:
 	m.set_shader_parameter('night_bark', SPECIES[id].get('night', .40))
 	m.set_shader_parameter('washed_colour', not SPECIES[id].has('plain_stems'))
 	m.set_shader_parameter('ranges', _band(id, level))
+	m.set_shader_parameter('flood_level', FLOOD)
+	m.set_shader_parameter('lichen', SPECIES[id].get('lichen', .75))
 	return world.windy(m)
 
 
@@ -250,6 +262,9 @@ static func bank(world, ordinary: Array, tall: Array) -> void:
 		turn = Basis(Vector3(cos(way), 0, sin(way)), tip) * turn
 		poses.append(Transform3D(turn.scaled_local(Vector3(girth, k, girth)), p + Vector3(0, .3 if form < 3 else .1, 0)))
 		forms.append(form)
+	var feet := PackedVector3Array()
+	for t: Transform3D in poses + low + broad: feet.append(t.origin)
+	world.set_meta(&'igapo_feet', feet)
 	grove(world, 'jacareuba', poses, forms)
 	grove(world, 'arapari', low)
 	grove(world, 'ucuuba', broad, broad_forms)
@@ -477,6 +492,52 @@ static func thicket(world) -> void:
 		poses.append(Transform3D(Basis(Vector3.UP, yaw).scaled(Vector3(size, size, size)), Vector3(x, world.drawn_height(x, z) - .06, z)))
 		forms.append(form)
 	grove(world, 'eugenia', poses, forms)
+	jara(world, poses)
+
+
+## Jara palms in the shade of the high wood, in companies of a dozen or two on
+## the lower slope as they grow there, never where a tree fell and let the sun in.
+static func jara(world, bushes: Array) -> void:
+	if not ready('jara'): return
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 90615
+	var company := FastNoiseLite.new()
+	company.seed = 83
+	company.frequency = .048
+	var feet: PackedVector3Array = world.get_meta(&'igapo_feet', PackedVector3Array())
+	var poses := []
+	var forms := []
+	for i in 9000:
+		var x := rng.randf_range(-82.0, 82.0)
+		var d := 9.0 + 38.0 * pow(rng.randf(), 1.2)
+		var luck := rng.randf()
+		var k := rng.randf_range(.78, 1.16)
+		var yaw := rng.randf() * TAU
+		var tip := Vector2(rng.randf_range(-.05, .05), rng.randf_range(-.05, .05))
+		var chance := rng.randf()
+		if poses.size() >= 260: break
+		var z: float = world.zb(x) + d
+		if company.get_noise_2d(x, z) < lerpf(.12, .34, chance) or gap(world, x, z): continue
+		if Vector2(x, z - world.HOUSE_Z).length() < 9.5 or off_trail(world, x, z) < 1.7: continue
+		if Vector2(x - world.KAPOK.x, z - world.KAPOK.z).length() < 7.6 or Vector2(x, z).length() > 88.0: continue
+		var at := Vector3(x, world.drawn_height(x, z), z)
+		var crowded := false
+		for t: Transform3D in poses:
+			if Vector2(x - t.origin.x, z - t.origin.z).length() < 1.5: crowded = true
+		for foot in feet:
+			if absf(x - foot.x) < 1.3 and absf(z - foot.z) < 1.3: crowded = true
+		for t: Transform3D in bushes:
+			if absf(x - t.origin.x) < 1.2 and absf(z - t.origin.z) < 1.2: crowded = true
+		if crowded or _among(at, world.get_meta(&'ucuuba', [[], []])[0]): continue
+		var turn := Basis(Vector3.RIGHT, tip.x) * Basis(Vector3.BACK, tip.y) * Basis(Vector3.UP, yaw)
+		poses.append(Transform3D(turn.scaled(Vector3.ONE * k), at - Vector3(0, .01, 0)))
+		forms.append(0 if luck < .42 else (1 if luck < .78 else 2))
+	grove(world, 'jara', poses, forms)
+	var body := _body(world)
+	for i in poses.size():
+		if Vector2(poses[i].origin.x, poses[i].origin.z).length() > float(world.walk_radius) + 1.0: continue
+		for stem: Array in JARA_STEMS[int(forms[i])]: _stem(body, poses[i], stem[0], stem[1])
+	world.set_meta(&'jara', [poses, forms])
 
 
 const FLOOR := 'res://assets/photoreal/amazon_blackwater/floor/'
@@ -497,7 +558,7 @@ static func deadfall(world) -> void:
 		var x := rng.randf_range(-78.0, 78.0)
 		var d := rng.randf_range(7.0, 46.0)
 		var yaw := rng.randf() * TAU
-		var size := rng.randf_range(.8, 1.25)
+		var size := rng.randf_range(.5, .85)
 		var form := rng.randi_range(0, 1)
 		var z: float = world.zb(x) + d
 		if Vector2(x, z).length() > float(world.walk_radius) + 4.0 or Vector2(x, z - world.HOUSE_Z).length() < 9.0: continue
@@ -515,7 +576,7 @@ static func deadfall(world) -> void:
 			var side := along.cross(Vector3.UP).normalized()
 			var middle := (a + b) * .5
 			middle.y = minf(middle.y, at.y) - .05
-			var lie := Transform3D(Basis(along, side.cross(along).normalized(), side).orthonormalized().scaled_local(Vector3.ONE * lerpf(.85, 1.15, size - .5)), middle)
+			var lie := Transform3D(Basis(along, side.cross(along).normalized(), side).orthonormalized().scaled_local(Vector3.ONE * lerpf(.85, 1.15, (size - .5) / .35)), middle)
 			logs.append(lie)
 			var stem := CapsuleShape3D.new()
 			stem.radius = .21
