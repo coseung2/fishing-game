@@ -28,6 +28,7 @@ const OFF := GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 const ONLY := GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY
 static var _raw := {}
 static var _books := {}
+static var _gaps: FastNoiseLite
 
 
 static func ready(id: String) -> bool:
@@ -64,6 +65,7 @@ static func _wood(world, id: String, level: int) -> ShaderMaterial:
 	m.set_shader_parameter('tone', SPECIES[id].get('tone', 1.0))
 	# By night the stems stood out paler than the sky through the wood.
 	m.set_shader_parameter('night_fill', .22)
+	m.set_shader_parameter('night_bark', SPECIES[id].get('night', .40))
 	m.set_shader_parameter('washed_colour', not SPECIES[id].has('plain_stems'))
 	m.set_shader_parameter('ranges', _band(id, level))
 	return world.windy(m)
@@ -165,6 +167,17 @@ static func off_trail(world, x: float, z: float) -> float:
 	return Vector2(x, z).distance_to(trail(world, t))
 
 
+## Where a great tree came down some years ago and the light still reaches the
+## floor: few stems, and what is young and low instead.
+static func gap(world, x: float, z: float) -> bool:
+	if world.shore(x, z) < 9.0 or z < 0.0: return false
+	if _gaps == null:
+		_gaps = FastNoiseLite.new()
+		_gaps.seed = 73
+		_gaps.frequency = .055
+	return _gaps.get_noise_2d(x, z) > .20
+
+
 ## Where the path is, from the steps (0) to the kapok (1).
 static func trail(world, t: float) -> Vector2:
 	var from := Vector2(-3.6, world.HOUSE_Z - 5.6)
@@ -187,6 +200,8 @@ static func bank(world, ordinary: Array, tall: Array) -> void:
 		var other := fposmod(sin(p.x * 39.35 + p.z * 11.14) * 24634.6, 1.0)
 		if Vector2(p.x - world.KAPOK.x, p.z - world.KAPOK.z).length() < 7.4: continue
 		if off_trail(world, p.x, p.z) < 1.5: continue
+		var open := gap(world, p.x, p.z)
+		if open and other < .72: continue
 		var turn := t.basis.orthonormalized()
 		var edge: bool = world.shore(p.x, p.z) < 11.0
 		if edge and luck < .3 and high < 20.0:
@@ -194,14 +209,19 @@ static func bank(world, ordinary: Array, tall: Array) -> void:
 			low.append(Transform3D(turn.scaled(Vector3(k, k, k)), p))
 			continue
 		var form := 2 if edge and luck < .8 else (0 if luck * 7.0 - floorf(luck * 7.0) < .55 else 1)
-		if high < 20.0 and other < .34: form = 3
-		elif high < 20.0 and other < .50: form = 4
+		if high < 20.0 and (open or other < .34): form = 3
+		elif high < 20.0 and other < .52: form = 4
 		# Eleven to nineteen metres as they were set out; this tree stands a
 		# little higher. The young and the leaning keep to their own size.
 		var k: float = (high * 1.12 + 1.5 if high < 20.0 else high) / JACAREUBA_TOP[form]
 		if form == 3: k = lerpf(.62, 1.16, (high - 11.0) / 8.0)
 		elif form == 4: k = lerpf(.80, 1.10, (high - 11.0) / 8.0)
-		poses.append(Transform3D(turn.scaled(Vector3(k, k, k)), p + Vector3(0, .3, 0)))
+		# No two boles of a wood are of one girth, and few stand plumb.
+		var girth := k * (lerpf(.72, 1.42, pow(fposmod(luck * 31.7, 1.0), 1.6)) if form < 3 else lerpf(.8, 1.25, fposmod(luck * 31.7, 1.0)))
+		var tip := (fposmod(other * 17.3, 1.0) - .5) * (.10 if form < 3 else .20)
+		var way := fposmod(luck * 53.9, 1.0) * TAU
+		turn = Basis(Vector3(cos(way), 0, sin(way)), tip) * turn
+		poses.append(Transform3D(turn.scaled_local(Vector3(girth, k, girth)), p + Vector3(0, .3 if form < 3 else .1, 0)))
 		forms.append(form)
 	grove(world, 'jacareuba', poses, forms)
 	grove(world, 'arapari', low)
@@ -320,6 +340,23 @@ static func thicket(world) -> void:
 					if Vector2(x, z - world.HOUSE_Z).length() < 11.0 or off_trail(world, x, z) < 2.6: continue
 				poses.append(Transform3D(Basis(Vector3.UP, yaw).scaled(Vector3(size, size, size)), Vector3(x, world.drawn_height(x, z) - .06, z)))
 				forms.append(form)
+	# Inside the wood: scattered in the shade, thick where a tree fell.
+	for i in 2600:
+		var x := rng.randf_range(-78.0, 78.0)
+		var z: float = world.zb(x) + rng.randf_range(11.0, 56.0)
+		var size := rng.randf_range(.38, .92)
+		var yaw := rng.randf() * TAU
+		var form := rng.randi_range(0, 1)
+		var chance := rng.randf()
+		if chance > (.62 if gap(world, x, z) else .10): continue
+		if Vector2(x, z - world.HOUSE_Z).length() < 9.0 or off_trail(world, x, z) < 1.9: continue
+		if Vector2(x - world.KAPOK.x, z - world.KAPOK.z).length() < 7.0: continue
+		var crowded := false
+		for p: Transform3D in poses:
+			if Vector2(x - p.origin.x, z - p.origin.z).length() < 1.7: crowded = true
+		if crowded: continue
+		poses.append(Transform3D(Basis(Vector3.UP, yaw).scaled(Vector3(size, size, size)), Vector3(x, world.drawn_height(x, z) - .06, z)))
+		forms.append(form)
 	grove(world, 'eugenia', poses, forms)
 
 
