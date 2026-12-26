@@ -10,20 +10,36 @@ const MOST := 96
 const AHEAD := 4
 const Catalog := preload("res://scripts/data/SanbitCatchProfile.gd")
 const SizeClass := preload("res://scripts/data/SizeClass.gd")
+## Raised when the frame or the crop changes: a texture made by an older rule
+## must not be handed out again from the in-memory portrait cache.
+const CACHE_VERSION := 2
+## The default orthographic frame; fish that would touch its edge get a wider
+## one fitted to their model with this much breathing room on every side.
+const FRAME_SIZE := 0.56
+const FRAME_MARGIN := 0.06
+## Catalog rows whose portrait reached the default frame's edge in the
+## 160-species audit; they always use a fitted frame. Any other species keeps
+## the default frame unless its own render still touches the edge.
+const WIDE_ROWS := [11, 17, 22, 24, 33, 34, 35, 36, 38, 41, 53, 69, 71, 80, 124, 129, 135, 142, 147, 149, 154, 158]
 
 var _spawn: Callable
 var _made := {}
 var _queue: Array = []
 var _view: SubViewport
 var _stage: Node3D
+var _camera: Camera3D
 
 
 func setup(spawn: Callable) -> void:
 	_spawn = spawn
 
 
+func _cache_key(key: String) -> String:
+	return "%d|%s" % [CACHE_VERSION, key]
+
+
 func picture(key: String) -> Texture2D:
-	return _made.get(key)
+	return _made.get(_cache_key(key))
 
 
 ## Forget what is still waiting, when the page it was for has been turned.
@@ -34,7 +50,7 @@ func drop_pending() -> void:
 
 
 func want(key: String, rec: Dictionary) -> void:
-	if _made.has(key) or _queue.any(func(job: Array) -> bool: return job[0] == key):
+	if _made.has(_cache_key(key)) or _queue.any(func(job: Array) -> bool: return job[0] == key):
 		return
 	if DisplayServer.get_name() == "headless":
 		return
@@ -60,12 +76,21 @@ func _work() -> void:
 		var fish: Node3D = _spawn.call(_stage, job[1])
 		fish.scale = Vector3.ONE
 		fish.rotation.y = 0.16
+		_reset_frame()
+		if int(job[1].get("id", -1)) in WIDE_ROWS:
+			_fit_fish(fish)
 		_view.render_target_update_mode = SubViewport.UPDATE_ALWAYS
-		for i in 2: await get_tree().process_frame
-		await RenderingServer.frame_post_draw
-		if not is_inside_tree():
-			return
-		var raw: PackedByteArray = await _taken()
+		var raw := PackedByteArray()
+		for attempt in 3:
+			for i in 2: await get_tree().process_frame
+			await RenderingServer.frame_post_draw
+			if not is_inside_tree():
+				return
+			raw = await _taken()
+			if not _raw_near_edge(raw):
+				break
+			if not _fit_fish(fish, 1.0 + .12 * (attempt + 1)):
+				break
 		fish.queue_free()
 		kept.clear()
 		if not is_inside_tree():
@@ -80,10 +105,121 @@ func _work() -> void:
 		if finished[0] != null:
 			if _made.size() >= MOST:
 				_made.erase(_made.keys()[0])
-			_made[job[0]] = ImageTexture.create_from_image(finished[0])
+			_made[_cache_key(job[0])] = ImageTexture.create_from_image(finished[0])
 		_queue.pop_front()
 		ready_for.emit(job[0])
 	_view.render_target_update_mode = SubViewport.UPDATE_DISABLED
+
+
+func _reset_frame() -> void:
+	_camera.size = FRAME_SIZE
+	_camera.position = Vector3(0, 0, 3)
+
+
+## Widen the camera to the fish's own bounds, keeping FRAME_MARGIN of the
+## frame clear on every side so fins and tails cannot meet the edge.
+func _fit_fish(fish: Node3D, boost := 1.0) -> bool:
+	var bounds := model_bounds(fish)
+	if bounds.size.x <= 0.0 or bounds.size.y <= 0.0:
+		return false
+	var frame := frame_for(bounds)
+	var center: Vector2 = frame.center
+	_camera.size = maxf(FRAME_SIZE, float(frame.size) * boost)
+	_camera.position = Vector3(center.x, center.y, _camera.position.z)
+	return true
+
+
+## A camera frame holding the model with the asked share of the frame's width
+## and height left empty on every side.
+static func frame_for(bounds: Rect2, margin := FRAME_MARGIN) -> Dictionary:
+	var aspect := float(SIZE.x) / float(SIZE.y)
+	var room := 1.0 - 2.0 * margin
+	return {"center": bounds.get_center(), "size": maxf(bounds.size.y / room, bounds.size.x / (room * aspect))}
+
+
+static func fits_frame(bounds: Rect2, frame: Dictionary, margin := 0.0) -> bool:
+	var aspect := float(SIZE.x) / float(SIZE.y)
+	var center: Vector2 = frame.center
+	var half := Vector2(float(frame.size) * aspect * .5, float(frame.size) * .5)
+	var inner := Rect2(center - half, half * 2.0).grow_individual(
+		-half.x * 2.0 * margin, -half.y * 2.0 * margin,
+		-half.x * 2.0 * margin, -half.y * 2.0 * margin)
+	return inner.encloses(bounds)
+
+
+## Whether the drawn model reaches within 1 px of the raw frame's edge.
+static func _raw_near_edge(raw: PackedByteArray) -> bool:
+	if raw.size() != SIZE.x * SIZE.y * 4:
+		return false
+	for x in SIZE.x:
+		for y: int in [0, 1, SIZE.y - 2, SIZE.y - 1]:
+			if raw[(y * SIZE.x + x) * 4 + 3] > 5:
+				return true
+	for y in SIZE.y:
+		for x: int in [0, 1, SIZE.x - 2, SIZE.x - 1]:
+			if raw[(y * SIZE.x + x) * 4 + 3] > 5:
+				return true
+	return false
+
+
+## The bounds of the fish as currently drawn: skinned vertices in the
+## skeleton's world space, in the camera's x/y plane.
+static func model_bounds(fish: Node3D) -> Rect2:
+	var have := false
+	var rect := Rect2()
+	for node in fish.find_children("*", "MeshInstance3D", true, false):
+		var part := node as MeshInstance3D
+		var mesh := part.mesh
+		if mesh == null:
+			continue
+		var skeleton: Skeleton3D = null
+		if part.skeleton != NodePath(""):
+			skeleton = part.get_node_or_null(part.skeleton) as Skeleton3D
+		var skin := part.skin
+		if skeleton == null or skin == null:
+			var box := part.get_aabb()
+			for corner in 8:
+				var at: Vector3 = part.global_transform * box.get_endpoint(corner)
+				if not have:
+					rect = Rect2(at.x, at.y, 0.0, 0.0)
+					have = true
+				else:
+					rect = rect.expand(Vector2(at.x, at.y))
+			continue
+		var binds := {}
+		for bind in skin.get_bind_count():
+			var bone := skin.get_bind_bone(bind)
+			if bone < 0:
+				bone = skeleton.find_bone(skin.get_bind_name(bind))
+			if bone >= 0:
+				binds[bone] = skin.get_bind_pose(bind)
+		var matrices: Array[Transform3D] = []
+		for bone in skeleton.get_bone_count():
+			var bind: Transform3D = binds.get(bone, Transform3D.IDENTITY)
+			matrices.append(skeleton.global_transform * skeleton.get_bone_global_pose(bone) * bind)
+		for surface in mesh.get_surface_count():
+			var arrays := mesh.surface_get_arrays(surface)
+			var vertices: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
+			var bones = arrays[Mesh.ARRAY_BONES]
+			var weights = arrays[Mesh.ARRAY_WEIGHTS]
+			if not (bones is PackedInt32Array) or not (weights is PackedFloat32Array) \
+					or bones.size() < vertices.size() * 4 or weights.size() < vertices.size() * 4:
+				continue
+			for index in vertices.size():
+				var vertex: Vector3 = vertices[index]
+				var point := Vector3.ZERO
+				var at := index * 4
+				for k in 4:
+					var weight: float = weights[at + k]
+					if weight <= 0.0:
+						continue
+					point += (matrices[bones[at + k]] * vertex) * weight
+				if not have:
+					rect = Rect2(point.x, point.y, 0.0, 0.0)
+					have = true
+				else:
+					rect = rect.expand(Vector2(point.x, point.y))
+	return rect
 
 
 ## The view as it was last drawn. The graphics card hands it over a few frames
@@ -147,9 +283,10 @@ func _build() -> void:
 	_view.add_child(_stage)
 	var camera := Camera3D.new()
 	camera.projection = Camera3D.PROJECTION_ORTHOGONAL
-	camera.size = 0.56
+	camera.size = FRAME_SIZE
 	camera.position = Vector3(0, 0, 3)
 	camera.cull_mask = 0xFFFFF
+	_camera = camera
 	var air := Environment.new()
 	air.background_mode = Environment.BG_CLEAR_COLOR
 	air.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
