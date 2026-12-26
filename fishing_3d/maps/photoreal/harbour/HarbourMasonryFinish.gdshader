@@ -16,9 +16,6 @@ uniform sampler2D rock1_arm : filter_linear_mipmap_anisotropic, repeat_enable;
 uniform sampler2D rock2_diff : source_color, filter_linear_mipmap_anisotropic, repeat_enable;
 uniform sampler2D rock2_nor : hint_normal, filter_linear_mipmap_anisotropic, repeat_enable;
 uniform sampler2D rock2_arm : filter_linear_mipmap_anisotropic, repeat_enable;
-uniform sampler2D rock3_diff : source_color, filter_linear_mipmap_anisotropic, repeat_enable;
-uniform sampler2D rock3_nor : hint_normal, filter_linear_mipmap_anisotropic, repeat_enable;
-uniform sampler2D rock3_arm : filter_linear_mipmap_anisotropic, repeat_enable;
 uniform vec2 mas_drain = vec2(0.551401, 0.469200);
 
 varying vec3 wp;
@@ -69,8 +66,12 @@ void fragment() {
 	// Z (recess) and COLOR.a distinguish the lime mortar bed from stones.
 	float v = lp.y;
 	float x = lp.x;
-	bool mortar = COLOR.a < .02;
-	float sid = clamp(COLOR.a, 0.0, 1.0);
+	// COLOR.a is an interpolated attribute: snap it back to the exact 8-bit
+	// stone id code (0 = mortar) before hashing. The raw fraction drifts by
+	// ~1e-7 per pixel, which hsh() would amplify into salt-and-pepper.
+	float sidn = floor(clamp(COLOR.a, 0.0, 1.0) * 255.0 + .5);
+	bool mortar = sidn < 1.0;
+	float stone_salt = hsh(sidn * 13.37 + 2.7);
 	float fp = max(length(dFdx(wp)), length(dFdy(wp)));
 	float near_k = 1.0 - smoothstep(.006, .055, fp);
 	float wet = clamp(rain_wet, 0.0, 1.0);
@@ -87,8 +88,13 @@ void fragment() {
 	float run_w = .050 + .100 * smoothstep(.0, .62, dy) + .020 * (vn2(vec2(x * 8.0, v * 3.0)) - .5);
 	float run_mask = smoothstep(-.04, .06, dy) * (1.0 - smoothstep(.45, 1.0, dy) * .55);
 	float run = exp(-pow((dx + wob) / max(run_w, .012), 2.0)) * run_mask;
-	float fall = vn2(vec2(x * 17.0 + 1.3, v * .42 + 2.3));
-	float drip = smoothstep(.64, .80, fall) * smoothstep(.0, .10, dy) * (1.0 - smoothstep(.30, .80, v)) * .65;
+	// Broken, wavering drips that start and stop stone by stone instead of
+	// ruling a vertical line down every course below the drain.
+	float wx = x + .055 * sin(v * 4.3 + stone_salt * 6.2831853) + .022 * sin(v * 13.0 + x * 19.0);
+	float fall = vn2(vec2(wx * 7.5 + 1.3 + stone_salt * 17.0, v * .58 + 2.3));
+	float spans = vn2(vec2(wx * 3.1 + 4.7, v * 3.6 + 9.1 + stone_salt * 3.0));
+	float drip = smoothstep(.64, .82, fall) * smoothstep(.40, .64, spans)
+		* smoothstep(.0, .10, dy) * (1.0 - smoothstep(.32, .82, v)) * mix(.32, .78, stone_salt);
 	float foot_edge = .25 + .055 * (vn2(vec2(x * 7.0 + 2.1, 4.7)) - .5);
 	float foot = 1.0 - smoothstep(.015, foot_edge, v);
 	float wash_n = vn2(vec2(x * 5.6 + 3.0, v * .19 + 4.0));
@@ -119,9 +125,9 @@ void fragment() {
 		nw = normalize(wn - gt * (.05 * near_k + .02));
 	} else {
 		// Per-stone triplanar rock scan: different offset, rotation and scale.
-		float h1 = hsh(sid * 91.7 + 3.1);
-		float h2v = hsh(sid * 173.3 + 7.7);
-		float h3 = hsh(sid * 233.9 + 1.3);
+		float h1 = hsh(sidn * 91.7 + 3.1);
+		float h2v = hsh(sidn * 173.3 + 7.7);
+		float h3 = hsh(sidn * 233.9 + 1.3);
 		float ang_y = h1 * 6.2831853;
 		float ang_x = (h2v - .5) * 1.5;
 		float ang_z = (h3 - .5) * 1.1;
@@ -130,13 +136,15 @@ void fragment() {
 		mat3 Rx = mat3(vec3(1.0, 0.0, 0.0), vec3(0.0, cx, -sx), vec3(0.0, sx, cx));
 		mat3 Rz = mat3(vec3(cz, -sz, 0.0), vec3(sz, cz, 0.0), vec3(0.0, 0.0, 1.0));
 		mat3 R = Ry * Rx * Rz;
-		float scl = mix(.52, 1.22, hsh(sid * 67.1 + 4.4));
-		vec3 off = vec3(hsh(sid * 31.1), hsh(sid * 57.7), hsh(sid * 87.3)) * 13.0;
+		float scl = mix(.52, 1.22, hsh(sidn * 67.1 + 4.4));
+		vec3 off = vec3(hsh(sidn * 31.1), hsh(sidn * 57.7), hsh(sidn * 87.3)) * 13.0;
 		vec3 q = R * (wp * scl) + off;
 		vec3 nq = normalize(R * wn);
 		vec3 tw = pow(abs(nq), vec3(4.0));
 		tw /= max(tw.x + tw.y + tw.z, .0001);
-		int pick = int(mod(floor(sid * 251.0 + .5), 4.0));
+		// Only tileable rock scans: stone_0/1 and boulder_0..5 are prop atlases
+		// with black cut-out backgrounds, so tiling them made black patches.
+		int pick = int(min(floor(hsh(sidn * 3.17 + 9.2) * 3.0), 2.0));
 		float n_depth = mix(.76, 1.42, near_k) + .30 * (1.0 - smoothstep(.028, .18, fp));
 		vec3 scan;
 		vec3 arm;
@@ -151,9 +159,12 @@ void fragment() {
 		} else if (pick == 2) {
 			scan = tri_rgb(rock2_diff, q, tw); arm = texture(rock2_arm, dom_uv(q, tw)).rgb;
 			n_q = tri_nrm(rock2_nor, q, nq, tw, n_depth); ref_l = .026;
+		} else if (pick == 2) {
+			scan = tri_rgb(rock2_diff, q, tw); arm = texture(rock2_arm, dom_uv(q, tw)).rgb;
+			n_q = tri_nrm(rock2_nor, q, nq, tw, n_depth); ref_l = .158;
 		} else {
-			scan = tri_rgb(rock3_diff, q, tw); arm = texture(rock3_arm, dom_uv(q, tw)).rgb;
-			n_q = tri_nrm(rock3_nor, q, nq, tw, n_depth); ref_l = .032;
+			scan = tri_rgb(rock0_diff, q, tw); arm = texture(rock0_arm, dom_uv(q, tw)).rgb;
+			n_q = tri_nrm(rock0_nor, q, nq, tw, n_depth); ref_l = .056;
 		}
 		nw = normalize(transpose(R) * n_q);
 		// Neutral granite/andesite palette; the scan adds grain and chisel marks.
@@ -163,7 +174,7 @@ void fragment() {
 		vec3 stone = base * mix(1.0, grain, .64);
 		vec3 chroma = scan / gl;
 		chroma /= max(dot(chroma, vec3(.333333)), .001);
-		stone *= mix(vec3(1.0), chroma, .18);
+		stone *= mix(vec3(1.0), chroma, pick == 2 ? .07 : .18);
 		stone *= .94 + .12 * vn2(vec2(wp.x * .9 + wp.z * .7, wp.y) * 1.1 + vec2(2.7, 5.3));
 		// Damp foot and rain wash stay neutral/grey; green is only the moss mask.
 		stone = mix(stone, stone * vec3(.56, .57, .55), clamp(damp * .62 + topface * .22, 0.0, 1.0));

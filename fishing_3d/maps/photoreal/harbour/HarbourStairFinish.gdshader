@@ -60,8 +60,11 @@ void vertex() {
 
 void fragment() {
 	// Flight local frame: X across (-.70..+.48), Y up, Z along (+2.04 front).
+	// COLOR.a carries the step number in sixteenths; snap it to the exact
+	// integer before hashing instead of deriving a noisy id from lp.z/lp.x.
+	float step_code = floor(clamp(COLOR.a, 0.0, 1.0) * 16.0 + .5);
+	float si = step_code - 1.0;
 	float f = (2.04 - lp.z) / .34;
-	float si = floor(f + .0005);
 	float u = clamp(fract(f + .0005), 0.0, 1.0);
 	float up = smoothstep(.42, .76, wn.y);
 	bool is_tread = up > .5;

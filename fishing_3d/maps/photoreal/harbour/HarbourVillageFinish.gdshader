@@ -109,7 +109,8 @@ void fragment() {
 	float cool = 1.0 - step(.05,abs(COLOR.a-.75));
 	// Tone per house: amber to soft white bulbs, white to bluish or greenish
 	// tubes, varied strength, and a few nominally lit rooms left dark.
-	vec3 tone_cell = floor(wp / vec3(10.0, 13.0, 10.0));
+	vec3 wpq = floor(wp * 64.0 + .5) / 64.0;
+	vec3 tone_cell = floor(wpq / vec3(10.0, 13.0, 10.0));
 	float th1 = h3(tone_cell + vec3(17.3, 5.1, 9.7));
 	float th2 = fract(th1 * 7.37 + .19);
 	vec3 warm_tone = mix(vec3(.95,.68,.42), vec3(1.0,.83,.58), th1);

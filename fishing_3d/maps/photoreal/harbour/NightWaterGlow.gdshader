@@ -19,7 +19,13 @@ void fragment() {
 	// Narrow near the source, opening toward the viewer as ripples spread it.
 	float w = mix(.14, .78, pow(v, .62));
 	float strip = exp(-(u * u) / (w * w) * 3.2);
-	float lane = gh(vec2(floor((u * .5 + .5) * 8.0 + phase * 2.3), floor(v * 5.0 + phase)));
+	// UV is snapped to 1/512 before the grid floor; the broken lanes stay
+	// fixed cells instead of hashing a fast-drifting interpolated value.
+	vec2 suv = floor(UV * 512.0 + .5) / 512.0;
+	float gu = suv.x * 2.0 - 1.0;
+	float gv = clamp(suv.y, 0.0, 1.0);
+	vec2 lane_cell = floor(vec2((gu * .5 + .5) * 8.0 + phase * 2.3, gv * 5.0 + phase));
+	float lane = gh(lane_cell);
 	float ripples = .72 + .28 * sin(gw.z * 5.3 + phase + sin(gw.x * 3.7) * 1.2);
 	float broken = .16 + .84 * smoothstep(.30, .68, lane);
 	float fade = pow(1.0 - v, .95) * smoothstep(0.0, .05, v);
