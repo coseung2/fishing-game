@@ -235,6 +235,9 @@ var _far_count := 0
 var _style_history: Array[Dictionary] = []
 var _lights_warm := 0
 var _lights_cool := 0
+## Estuary sets this to light about half the rooms (as evening falls) instead
+## of the kit's default one in three. The kit's own trials keep it off.
+var extra_window_lights := false
 var _window_kit_active := false
 var _masonry_instances: Array[Dictionary] = []
 var _masonry_mesh_cache: Dictionary = {}
@@ -668,6 +671,8 @@ func _window_states(id: String, lod: String, serial: int, row: int) -> Array:
 	if groups.is_empty():
 		return states
 	var lit_count := maxi(1, floori((groups.size() + 1) / 3.))
+	if extra_window_lights:
+		lit_count = maxi(1, floori((groups.size() + 1) / 2.))
 	var order: Array[int] = []
 	for i in groups.size():
 		order.append(i)

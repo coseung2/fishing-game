@@ -107,7 +107,15 @@ void fragment() {
 	// The transparent glass is separate. About one window in three is lit.
 	float warm = 1.0 - step(.05,abs(COLOR.a-.25));
 	float cool = 1.0 - step(.05,abs(COLOR.a-.75));
-	EMISSION = (vec3(.90,.61,.31)*warm + vec3(.72,.86,1.0)*cool)*night*.55;
+	// Tone per house: amber to soft white bulbs, white to bluish or greenish
+	// tubes, varied strength, and a few nominally lit rooms left dark.
+	vec3 tone_cell = floor(wp / vec3(10.0, 13.0, 10.0));
+	float th1 = h3(tone_cell + vec3(17.3, 5.1, 9.7));
+	float th2 = fract(th1 * 7.37 + .19);
+	vec3 warm_tone = mix(vec3(.95,.68,.42), vec3(1.0,.83,.58), th1);
+	vec3 cool_tone = mix(vec3(.74,.87,1.0), vec3(.84,1.0,.93), th1);
+	float glow_gain = th2 < .10 ? .03 : mix(.64, 1.48, th2);
+	EMISSION = (warm_tone*warm + cool_tone*cool)*night*.55*glow_gain;
 	ROUGHNESS = clamp(.77 + (streak-.5)*.17 + near_mask*(grain-.5)*.08 - metal_mix*.23,.39,.95);
 	METALLIC = metal_mix*(.70+.26*broad);
 	SPECULAR = .32 + .19*metal_mix;

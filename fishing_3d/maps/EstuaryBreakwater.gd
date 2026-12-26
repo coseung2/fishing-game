@@ -63,7 +63,7 @@ func _row_window_insert(wall_pose:Transform3D,aperture:Vector2,style:int,seed_va
 	for other:AABB in rooms:
 		if box.intersects(other): return false
 	var h:=posmod(seed_value*31+side*17+floor_no*13+bay_no*7,10)
-	var state:=1 if h<2 else (2 if h==2 else 0)
+	var state:=1 if h<3 else (2 if h<5 else 0)
 	if not hillside.add_window_insert_758(wall_pose,aperture,style%3,state,false): return false
 	rooms.append(box)
 	_row_window_inserted+=1
@@ -801,6 +801,140 @@ var _bulbs:StandardMaterial3D
 var _fleet:Node3D
 var _lit_mats:Array[StandardMaterial3D]=[]
 var _street_glass_mats:Array[ShaderMaterial]=[]
+var _night_decor:Node3D
+var _night_only:Array[Node3D]=[]
+var _window_lit_mats:Array[Dictionary]=[]
+var _wall_spots:Array[Dictionary]=[]
+## Baked lamp pools (additive cards under real modelled lamps) and emissive-only
+## wall sconces share one night-only parent, so nothing brightens the day scene.
+func _night_add(node:Node3D)->Node3D:
+	node.visible=false
+	_night_only.append(node)
+	return node
+func _night_glow_mat(colour:Color, energy:float)->StandardMaterial3D:
+	var m:=StandardMaterial3D.new()
+	m.albedo_color=Color(.10,.10,.09);m.roughness=.25
+	m.emission_enabled=true;m.emission=colour;m.emission_energy_multiplier=energy
+	return m
+func _night_halo(parent:Node3D, at:Vector3, colour:Color, size:float, power:float)->MeshInstance3D:
+	var q:=QuadMesh.new();q.size=Vector2(size,size)
+	var hm:=ShaderMaterial.new()
+	hm.shader=preload('res://maps/photoreal/harbour/HarbourLampHalo.gdshader')
+	hm.set_shader_parameter('colour',colour);hm.set_shader_parameter('power',power)
+	var h:MeshInstance3D=draw_mesh(parent,q,at,hm)
+	h.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	h.layers=2
+	h.name='NightHalo'
+	return h
+## A warm card on the ground below a lamp. flat_y keeps quay cards off the
+## apron's own height field; otherwise the card follows the terrain.
+func _night_pool(centre:Vector3, radius:float, colour:Color, strength:float, flat_y:float=-1e9)->void:
+	if _night_decor==null: return
+	var mesh:=ArrayMesh.new()
+	var arr:=[]
+	arr.resize(Mesh.ARRAY_MAX)
+	var verts:=PackedVector3Array();var uvs:=PackedVector2Array();var norms:=PackedVector3Array();var idx:=PackedInt32Array()
+	var n:=4
+	for iz in n+1:
+		for ix in n+1:
+			var u:=float(ix)/n;var v:=float(iz)/n
+			var px:=centre.x+(u-.5)*2.0*radius;var pz:=centre.z+(v-.5)*2.0*radius
+			var py:=flat_y if flat_y>-1e8 else drawn_height(px,pz)+.045
+			verts.append(Vector3(px,py,pz));uvs.append(Vector2(u,v));norms.append(Vector3.UP)
+	for iz in n:
+		for ix in n:
+			var a:=iz*(n+1)+ix;var b:=a+1;var c:=a+n+1;var d:=c+1
+			idx.append_array(PackedInt32Array([a,c,b,b,c,d]))
+	arr[Mesh.ARRAY_VERTEX]=verts;arr[Mesh.ARRAY_TEX_UV]=uvs;arr[Mesh.ARRAY_NORMAL]=norms;arr[Mesh.ARRAY_INDEX]=idx
+	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES,arr)
+	var m:=ShaderMaterial.new()
+	m.shader=preload('res://maps/photoreal/harbour/NightPool.gdshader')
+	m.set_shader_parameter('pool_color',colour);m.set_shader_parameter('strength',strength)
+	var mi:=MeshInstance3D.new();mi.name='NightPool';mi.mesh=mesh;mi.material_override=m
+	mi.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF;mi.layers=2
+	_night_decor.add_child(mi)
+## The soft cone a wall sconce paints down its own facade, cheaper than a light.
+func _night_wash(spot:Dictionary, colour:Color, strength:float)->void:
+	if _night_decor==null: return
+	var at:Vector3=spot['at'];var out:Vector3=spot['out']
+	var right:=Vector3.UP.cross(out).normalized()
+	var centre:=at-Vector3.UP*.95+out*.04
+	var hw:=1.20;var hh:=1.35
+	var mesh:=ArrayMesh.new();var arr:=[];arr.resize(Mesh.ARRAY_MAX)
+	var verts:=PackedVector3Array();var uvs:=PackedVector2Array();var norms:=PackedVector3Array();var idx:=PackedInt32Array()
+	var n:=4
+	for iz in n+1:
+		for ix in n+1:
+			var u:=float(ix)/n;var v:=float(iz)/n
+			var p:=centre+right*((u-.5)*2.0*hw)+Vector3.UP*((v-.5)*2.0*hh+.15)
+			verts.append(p);uvs.append(Vector2(u,v));norms.append(-out)
+	for iz in n:
+		for ix in n:
+			var a:=iz*(n+1)+ix;var b:=a+1;var c:=a+n+1;var d:=c+1
+			idx.append_array(PackedInt32Array([a,c,b,b,c,d]))
+	arr[Mesh.ARRAY_VERTEX]=verts;arr[Mesh.ARRAY_TEX_UV]=uvs;arr[Mesh.ARRAY_NORMAL]=norms;arr[Mesh.ARRAY_INDEX]=idx
+	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES,arr)
+	var m:=ShaderMaterial.new()
+	m.shader=preload('res://maps/photoreal/harbour/NightPool.gdshader')
+	m.set_shader_parameter('pool_color',colour);m.set_shader_parameter('strength',strength)
+	var mi:=MeshInstance3D.new();mi.name='NightWallWash';mi.mesh=mesh;mi.material_override=m
+	mi.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF;mi.layers=2
+	_night_decor.add_child(mi)
+## A long broken column of light laid on the basin below a lamp or boat lantern.
+func _night_column(x:float, z0:float, z1:float, half_w:float, colour:Color, strength:float, phase:float)->void:
+	if _night_decor==null: return
+	var mesh:=ArrayMesh.new();var arr:=[];arr.resize(Mesh.ARRAY_MAX)
+	var y:=.16
+	var verts:=PackedVector3Array([Vector3(x-half_w,y,z0),Vector3(x+half_w,y,z0),Vector3(x-half_w,y,z1),Vector3(x+half_w,y,z1)])
+	var uvs:=PackedVector2Array([Vector2(0,0),Vector2(1,0),Vector2(0,1),Vector2(1,1)])
+	var norms:=PackedVector3Array([Vector3.UP,Vector3.UP,Vector3.UP,Vector3.UP])
+	var idx:=PackedInt32Array([0,2,1,1,2,3])
+	arr[Mesh.ARRAY_VERTEX]=verts;arr[Mesh.ARRAY_TEX_UV]=uvs;arr[Mesh.ARRAY_NORMAL]=norms;arr[Mesh.ARRAY_INDEX]=idx
+	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES,arr)
+	var m:=ShaderMaterial.new()
+	m.shader=preload('res://maps/photoreal/harbour/NightWaterGlow.gdshader')
+	m.set_shader_parameter('glow_color',colour)
+	m.set_shader_parameter('strength',strength)
+	m.set_shader_parameter('phase',phase)
+	var mi:=MeshInstance3D.new();mi.name='NightWaterColumn';mi.mesh=mesh;mi.material_override=m
+	mi.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF;mi.layers=2
+	_night_decor.add_child(mi)
+## A small riding lamp on one moored boat. The pole and the glowing bulb ride
+## the hull; the emissive bulb is drawn by the water's mirror as a broken column.
+func _boat_lamp(boat:Node3D, serial:int, colour:Color)->void:
+	if boat==null: return
+	var root:=Node3D.new();root.name='NightBoatLamp';boat.add_child(root)
+	root.visible=false;_night_only.append(root)
+	var pole:=Mesher.surface()
+	var base:=Vector3(-.46,1.02,1.42)
+	var top:=base+Vector3(-.04,.80,.04)
+	Timber.pole(pole,PackedVector3Array([base,top]),.018,.012,serial+4,6,.0)
+	Timber.put(root,pole,paint('737a7c',.5,.6)).name='NightBoatLampPole'
+	var orb:=SphereMesh.new();orb.radius=.050;orb.height=.10;orb.radial_segments=12;orb.rings=6
+	var bulb:MeshInstance3D=draw_mesh(root,orb,top,_night_glow_mat(colour,4.6))
+	bulb.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	_night_halo(root,top,colour,1.8,.70)
+## A cage-less wall sconce under a hood. Real omni only for the nearest spots;
+## every other sconce is an emissive bulb, halo and baked pool.
+func _wall_security_light(spot:Dictionary, colour:Color, real:bool, fitting:SurfaceTool)->void:
+	var at:Vector3=spot['at'];var out:Vector3=spot['out']
+	var yaw:=atan2(out.x,out.z)
+	var base:=Transform3D(Basis(Vector3.UP,yaw),at)
+	Timber.piece(fitting,base*Transform3D(Basis(),Vector3(0,.12,.12)),Vector3(.24,.055,.30),.012)
+	Timber.piece(fitting,base*Transform3D(Basis(),Vector3(0,.02,.02)),Vector3(.15,.24,.04),.008)
+	Timber.piece(fitting,base*Transform3D(Basis(),Vector3(0,.06,.10)),Vector3(.07,.09,.18),.008)
+	var lens:=base*Vector3(0,.065,.145)
+	var orb:=SphereMesh.new();orb.radius=.072;orb.height=.144;orb.radial_segments=12;orb.rings=6
+	var bulb:MeshInstance3D=draw_mesh(_night_decor,orb,lens,_night_glow_mat(colour,5.6))
+	bulb.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	_night_halo(_night_decor,lens+out*.03,colour,2.3,.82)
+	_night_wash(spot,colour,.36)
+	if real: _lights.append(_lamp(lens+out*.40+Vector3(0,-.15,0),colour,2.6,7.5,0.0,1.35,-1))
+	var g:Vector3=spot['ground']
+	if int(spot['row'])==0:
+		_night_pool(Vector3(g.x,0,g.z),3.1,colour,.42)
+	else:
+		_night_pool(g,2.8,colour,.40,g.y+.02)
 ## A street lamp post. Its imported lantern glass is opaque and hides the small
 ## glowing bulb behind it, so the glass itself carries a warm, centre-bright
 ## emission after dark; the scan's grille lines stay dark and read as glazing
@@ -876,6 +1010,14 @@ func _show_lamps(lit:float)->void:
 	for lamp in _lights:
 		lamp.visible=lit>0.0
 		lamp.light_energy=lit*float(lamp.get_meta('full'))
+	for d:Dictionary in _window_lit_mats:
+		var m:StandardMaterial3D=d['mat'] as StandardMaterial3D
+		if m==null: continue
+		m.emission_enabled=lit>0.0
+		m.emission_energy_multiplier=lit*float(d['full'])
+	if _night_decor!=null: _night_decor.visible=lit>0.0
+	for node in _night_only:
+		if is_instance_valid(node): node.visible=lit>0.0
 	if _bulbs!=null: _bulbs.emission_energy_multiplier=9.0*lit
 	if _fleet!=null: _fleet.visible=lit>0.0
 
@@ -902,11 +1044,13 @@ func _lamp(at:Vector3,colour:Color,full:float,reach:float,bulb:=0.0,falloff:=1.2
 ## and out on the horizon the squid boats, lit like a street.
 func _night_lights()->void:
 	if not scanned: return
-	for x:float in [3.0,15.0,30.0]: _lights.append(_lamp(Vector3(x,1.2+4.62,ROOT_Z+7.6),Color('ffb765'),5.5,19.0,.11))
+	_night_decor=Node3D.new();_night_decor.name='NightDecor';_night_decor.visible=false
+	add_child(_night_decor)
+	for x:float in [3.0,15.0,30.0]: _lights.append(_lamp(Vector3(x,1.2+4.62,ROOT_Z+7.6),Color('ffb765'),8.2,20.0,.11))
 	# The hall tubes pool under themselves and fall away before the walls.
 	for x:float in [11.0,17.4,23.8]: _lights.append(_lamp(Vector3(x,4.35,ROOT_Z+7.2),Color('ffb765'),4.5,6.5,0.0,1.5))
 	for at:Vector3 in [Vector3(10.6,3.0,ROOT_Z-2.05),Vector3(21.4,2.6,ROOT_Z-5.35)]: _lights.append(_lamp(at,Color('ffd9a0'),1.6,8.0,.05))
-	for at:Vector3 in [Vector3(2.0,4.4,46.6),Vector3(38.5,4.2,46.4)]: _lights.append(_lamp(at,Color('ffcf96'),2.4,11.0,.07))
+	for at:Vector3 in [Vector3(2.0,4.4,46.6),Vector3(38.5,4.2,46.4)]: _lights.append(_lamp(at,Color('ffcf96'),3.4,12.0,.07))
 	# Low lamps let into the parapet, to walk home by.
 	var fitting:=Mesher.surface()
 	for z:float in [24.0,8.0,-8.0,-24.0,-40.0]:
@@ -964,6 +1108,51 @@ func _night_lights()->void:
 	var row:=MultiMeshInstance3D.new()
 	row.multimesh=string;row.material_override=glare;row.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	_fleet.add_child(row)
+	# Warm pools baked on the quay under the three street lamps and on the
+	# village street under its two posts. The lamps already cast real omni light;
+	# the cards only deepen the pool and keep it visible at distance.
+	for x:float in [3.0,15.0,30.0]: _night_pool(Vector3(x,0,ROOT_Z+7.6),4.7,Color('ffb765'),.58,1.312)
+	for lx:float in [2.0,38.5]:
+		var lz:float=46.6 if lx<20.0 else 46.4
+		_night_pool(Vector3(lx,0,lz),3.6,Color('ffcf96'),.46)
+	# Alley and doorway sconces on house fronts. The existing street, hall and
+	# parapet lamps keep their real omni lights; the new sconces are emissive
+	# bulbs, halos, baked wall washes and pools only, so no shadow or light count
+	# is added to the frame.
+	var wall_fitting:=Mesher.surface()
+	var spots:=_wall_spots.duplicate()
+	spots.sort_custom(func(a:Dictionary,b:Dictionary)->bool:
+		var ax:Vector3=a['at'];var bx:Vector3=b['at']
+		return ax.x<bx.x)
+	var picked:Array=[]
+	for want in [0,1]:
+		var count:=0
+		for s:Dictionary in spots:
+			if picked.size()>=6 or count>=3: break
+			if int(s['row'])!=want: continue
+			var sv:Vector3=s['at']
+			var sx:float=sv.x
+			var near:=false
+			for p:Dictionary in picked:
+				var pv:Vector3=p['at']
+				if absf(sx-pv.x)<5.5: near=true;break
+			if near: continue
+			picked.append(s);count+=1
+	for s:Dictionary in picked:
+		var serial:=int(s['n'])
+		var colour:Color=Color('ffd39a') if serial%3==0 else (Color('d3e4ff') if serial%3==1 else Color('ffb466'))
+		_wall_security_light(s,colour,false,wall_fitting)
+	if not picked.is_empty():
+		Timber.put(_night_decor,wall_fitting,paint('4a5052',.5,.55)).name='NightWallLampHoods'
+	# Light columns on the basin: quay lamps, the hall's front glow, and the four
+	# moored boat lanterns. They fade and break along the swell's own direction.
+	for x:float in [3.0,15.0,30.0]:
+		_night_column(x,ROOT_Z-.25,ROOT_Z-10.5,1.25,Color('ffb765'),.45,x*.13)
+	var boat_cols:Array=[Color('ffd39a'),Color('cfe2ff'),Color('ffd39a'),Color('ffb466'),Color('ffe0a8')]
+	for bi:int in [0,1,3,4]:
+		var bx:float=[10.62,19.18,0.0,8.98,23.42][bi]
+		var bz:float=(ROOT_Z-2.05) if bi<3 else (ROOT_Z-5.35)
+		_night_column(bx,bz-.7,bz-9.2,.92,boat_cols[bi],.48,bx*.17)
 	_show_lamps(_lamps)
 
 ## Armour units close to a lighthouse head receive its beacon lamp; farther
@@ -1026,6 +1215,9 @@ func quay():
 		if scanned: b.position=Vector3([9.2,20.6,31.8,10.4,22.0][i],0,ROOT_Z-(2.05 if i<3 else 5.35))
 		b.rotation.y=PI*.5+(i%2)*PI
 		float_on_water(b,1.0)
+		if scanned and i!=2:
+			var boat_cols:=[Color('ffd39a'),Color('cfe2ff'),Color('ffb466'),Color('ffe0a8')]
+			_boat_lamp(b,i,boat_cols[i if i<2 else i-1])
 	# A small boat that works out of the harbour and back.
 	var worker=Harbour.boat(self,'2f5f9e',79) if scanned else boat('fishing','2f5f9e')
 	sail(worker,[Vector3(24,0,8),Vector3(22,0,-22),Vector3(16,0,-48),Vector3(-8,0,-78),Vector3(-48,0,-82),Vector3(-62,0,-58),Vector3(-34,0,-66),Vector3(8,0,-64),Vector3(26,0,-40),Vector3(30,0,-12)],3.4,.2)
@@ -1205,7 +1397,7 @@ func _house_tools()->Dictionary:
 	var out:={}
 	for id in ['wall','trim','glass','roof','steel','seal','shutter','pipe','frame','oxide','arch_band','arch_glass','arch_curtain','arch_lit','arch_stain','arch_tank']: out[id]=Mesher.surface()
 	return out
-func _house_put(tools:Dictionary,wall:Material,roof:Material,band887:Material=null)->void:
+func _house_put(tools:Dictionary,wall:Material,roof:Material,band887:Material=null,night_tone:int=0)->void:
 	var by:={'wall':wall,'trim':paint('b5b2aa',.5),'glass':preload('res://maps/photoreal/harbour/HarbourFacade.gd').glazing(),'roof':roof,'steel':paint('6d7378',.5,.6),'seal':paint('252a2a',.88),'shutter':Timber.finish('green_metal_rust',.55,Color('8a9991'),.79),'pipe':paint('a9a89f',.76,.08),'frame':preload('res://maps/photoreal/harbour/HarbourFacade.gd').frame_material(),'oxide':Timber.finish('rusty_metal_02',.9,Color('75614c'),.85)}
 	var glass:=ShaderMaterial.new()
 	glass.shader=preload('res://maps/photoreal/harbour/HarbourBuildingGlass.gdshader')
@@ -1215,7 +1407,10 @@ func _house_put(tools:Dictionary,wall:Material,roof:Material,band887:Material=nu
 	curtain.vertex_color_use_as_albedo=true;curtain.roughness=.85
 	var lit:=StandardMaterial3D.new()
 	lit.vertex_color_use_as_albedo=true;lit.roughness=.85
-	lit.emission_enabled=true;lit.emission=Color('e7d3aa');lit.emission_energy_multiplier=.30
+	var lit_tones:=[Color('ffd39a'),Color('ffb466'),Color('d6e6ff'),Color('ffe3b0'),Color('ffc07a')]
+	var lit_full:=[1.20,.85,1.35,.55,1.00]
+	lit.emission_enabled=true;lit.emission=lit_tones[night_tone%lit_tones.size()];lit.emission_energy_multiplier=0.0
+	_window_lit_mats.append({'mat':lit,'full':lit_full[night_tone%lit_full.size()]})
 	var band:Material=band887 if band887!=null else Harbour.plaster(Color('9d998e'),1.2)
 	var tank:=Timber.finish('green_metal_rust',.6,Color('6d8279'),.62)
 	by.merge({'arch_band':band,'arch_glass':glass,'arch_curtain':curtain,'arch_lit':lit,'arch_stain':stain,'arch_tank':tank})
@@ -1297,6 +1492,7 @@ func _village_scan()->void:
 	# Only the uphill houses use this kit. A missing import retains the baseline.
 	var hillside: HarbourVillage = _hillside_kit()
 	var village_ok: bool = hillside.prepare()
+	hillside.extra_window_lights=true
 	# Optional trio of ordinary row-zero shops only; cooperative and hall remain
 	# on the original route. Never changes the village or lot RNG.
 	var front887: RefCounted
@@ -1399,6 +1595,12 @@ func _village_scan()->void:
 					Harbour.house(put_tools,house_xf,Vector2(w,d),storeys,gable,200+n,row_hook,front887 if use_front else null)
 				if row==0 and n%2==0:
 					_village_board(front_sets.get(n,sets[n%5]),house_xf,Vector2(w,d),n,turn)
+			if row<=2:
+				var sx_off:float=(w*.5-.85) if (n%4==1) else -(w*.5-.85)
+				var lamp_at:Vector3=house_xf*Vector3(sx_off,2.55,d*.5+.10)
+				var lamp_out:Vector3=house_xf.basis.z.normalized()
+				var ground:Vector3=house_xf*Vector3(sx_off,house_at.y+.02,d*.5+1.15)
+				_wall_spots.append({'at':lamp_at,'out':lamp_out,'ground':ground,'row':row,'n':n})
 			if custom_house:
 				var roof_y:=house_at.y+hillside.house_height(row,n,gable,storeys)
 				var body_h:=maxf(.5,roof_y-at.y)
@@ -1416,13 +1618,13 @@ func _village_scan()->void:
 	var lane_arrays:Array=lanes.commit_to_arrays()
 	if not lane_arrays.is_empty() and lane_arrays[Mesh.ARRAY_VERTEX]!=null and not lane_arrays[Mesh.ARRAY_VERTEX].is_empty():
 		Timber.put(self,lanes,Harbour.wall(Color('8f8c84'),.75)).name='VillageLanes'
-	for i in 5: _house_put(sets[i],Harbour.plaster(Color(walls[i]).darkened(.20)),surface('corrugated_iron_02',.6,Color(roofs[i%4])))
+	for i in 5: _house_put(sets[i],Harbour.plaster(Color(walls[i]).darkened(.20)),surface('corrugated_iron_02',.6,Color(roofs[i%4])),null,i)
 	if front887!=null:
 		for k:int in front_sets:
 			var t:Dictionary=front_sets[k]
 			# Old opaque base/sill stain cards are excluded from these three lots only.
 			t.erase("arch_stain")
-			_house_put(t,front887.plain_wall(200+k),surface('corrugated_iron_02',.6,Color(roofs[k%4])),front887.plain_band())
+			_house_put(t,front887.plain_wall(200+k),surface('corrugated_iron_02',.6,Color(roofs[k%4])),front887.plain_band(),k)
 		front887.finish(self)
 	var posts:=Mesher.surface()
 	var wires:=Mesher.surface()
