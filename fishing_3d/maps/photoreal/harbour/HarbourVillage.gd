@@ -207,6 +207,9 @@ class Batch:
 		return result
 
 
+# Optional #862 facade kit. No dependency on those assets if absent or partial.
+const FACADE862_FIT := "res://assets/photoreal/harbour_village_facade_862/FacadeFit862.gd"
+var _facade862: RefCounted
 var _masonry_kit_active := false
 var _assets: Dictionary = {}
 var _batches: Dictionary = {}
@@ -263,6 +266,13 @@ func prepare() -> bool:
 				push_warning("HarbourVillage: missing/invalid %s_%s; using baseline village" % [id, lod])
 				_assets.clear()
 				return false
+	# The add-on is fitted to the complete r54 physical-window bodies, never the legacy shell.
+	if _room758_active and ResourceLoader.exists(FACADE862_FIT):
+		var fitter := load(FACADE862_FIT) as GDScript
+		if fitter != null and fitter.can_instantiate():
+			var candidate: RefCounted = fitter.new()
+			if candidate.prepare(self):
+				_facade862 = candidate
 	_ready = true
 	return true
 
@@ -716,6 +726,8 @@ func add_house(pose: Transform3D, size: Vector2, row: int, serial: int, gable: b
 		elif state == 2:
 			_lights_cool += 1
 	_append(id, lod, Transform3D(basis, pose.origin), serial, wall_idx, roof_style, window_states)
+	if _facade862 != null:
+		_facade862.record(id, lod, Transform3D(basis, pose.origin), _wall_paint(WALL_COLORS[wall_idx], float(_assets[id + "_" + lod]["wall_ref"])))
 	_style_history.append({"pos": pos, "wall": wall_idx, "roof": roof_style})
 	_house_count += 1
 	if lod == "near":
@@ -1220,6 +1232,10 @@ func finish(world: Node3D) -> Dictionary:
 	_finished = true
 	var triangles := 0
 	var calls := 0
+	# Stage first: legacy surfaces remain intact if any component of the add-on fails.
+	var facade: Dictionary = _facade862.seal() if _facade862 != null else {}
+	if not facade.is_empty():
+		_batches["wall"] = facade["static"] # real invariant shell, not an invisible backer
 	var keys := _batches.keys()
 	keys.sort()
 	for key: String in keys:
@@ -1229,7 +1245,9 @@ func finish(world: Node3D) -> Dictionary:
 		var instance := MeshInstance3D.new()
 		instance.name = "HarbourVillageBatch_" + key
 		instance.mesh = b.as_mesh()
-		instance.material_override = _material(key)
+		instance.material_override = facade["wall_material"] if key == "wall" and not facade.is_empty() else _material(key)
+		if key == "wall" and not facade.is_empty():
+			instance.add_child(facade["detail"]) # all mesh vertices are in village-local metric coordinates
 		instance.gi_mode = GeometryInstance3D.GI_MODE_STATIC
 		instance.visibility_range_end = 260.0
 		world.add_child(instance)
@@ -1263,6 +1281,9 @@ func finish(world: Node3D) -> Dictionary:
 		"masonry_step_width_min": (_masonry_step_width_min if _masonry_step_width_max > 0.0 else 0.0),
 		"masonry_step_width_max": _masonry_step_width_max,
 	}
+	# Existing direct-batch accounting stays comparable; record all extra cell geometry separately.
+	stats["facade_kit_active"] = not facade.is_empty()
+	stats["facade_details"] = facade.get("stats", {})
 	world.set_meta("harbour_village_batch_stats", stats)
 	# Optional fixed, decorative quay kit. Do not consume placement RNG, replace
 	# bollards, attach to boats, or add a collision body. finish runs off-tree.

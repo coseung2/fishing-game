@@ -459,3 +459,6 @@ blender --background --factory-startup --python tools/blender/angler_kit.py -- a
 
 ## Solbaram quay iron (QuayIron758, 2026-12-26)
 `harbour_quay_iron/`의 고리 2종·사다리 1종 near/mid/far GLB 9개와 `QuayIronFitments.tscn`. `tools/scenery/harbour_quay_iron/make_quay_iron.py`(Python·NumPy·Pillow)가 합성 PBR 텍스처까지 절차적으로 생성하며 재생성 시 동일 바이너리를 낸다. 검증·배치 수치는 `tools/scenery/harbour_quay_iron/{asset_manifest,godot_validation,mounts,composition}.json`. 외부 모델·사진·상표 없음. 참고 자료(미포함)와 라이선스는 `Credits.txt`와 `harbour_quay_iron/CREDITS.txt`에 적었다.
+
+## Solbaram hillside facade 862 (2026-12-26)
+`harbour_village_facade_862/`의 지붕설비 5종×3·실외설비 5종×3·갈라진 벽 5종×원 몸체 2×디테일 3 = GLB 60개와 `FacadeFit862.gd`, `FacadeWall862.gdshader`, `FacadeMetal862.gdshader`. 기준은 main `44ef33fd9b2353bea48d39585ebca8b05ff0e9b5`(r54/PR300)다. 닷츠2가 2026-12-26 Python 3·NumPy로 절차 생성한 색·UV·법선·인덱스 메시와 Blender 4.3.2 A/B 검수로 만들었고, 받은 ZIP의 `SHA256SUMS`로 파일을 확인했다. 기존 r54 주택·창·지붕·석축의 GLB는 바꾸지 않고, 벽 일부 면만 실제 홈과 국소 보수면으로 다시 만들며 `HarbourVillage.gd`의 선택형 로더가 설치한다. 테스트는 `tools/scenery/harbour_village/facade862/Facade862Trial.gd`. 외부 모델·사진 픽셀·스캔·텍스처·상표·로고는 넣지 않았다. 형상 참고(열람만)는 `Credits.txt`에 적은 Mobius6(CC BY-SA 4.0)·RHEINZINK·Kee Safety·Coerco·Mitsubishi Electric·Hubbell·Poly Haven(CC0)·US NPS Preservation Brief 22·Gamcheon Culture Village 사진이다. 검증 도구는 Godot 4.8 Linux headless, Python, NumPy, Pillow, Blender 4.3.2였다.
