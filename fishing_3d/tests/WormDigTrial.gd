@@ -342,11 +342,13 @@ func map_and_views() -> void:
 	var rng_state: int = map._construction_rng.state
 	var seed_before := 98765
 	seed(seed_before)
-	var roll_before := randi()
+	randi()
+	var roll_next := randi()
+	seed(seed_before)
+	randi()
 	sites = TidalWorms.find_sites(map)
 	check(map._construction_rng.state == rng_state, "finding worm places draws nothing from the map construction stream")
-	seed(seed_before)
-	check(randi() == roll_before, "nor from the global random stream")
+	check(randi() == roll_next, "nor from the global random stream")
 	var again := TidalWorms.find_sites(map)
 	check(str(again) == str(sites), "finding them again gives the same places")
 	TidalWorms._sites_ready = false
@@ -398,7 +400,7 @@ func map_and_views() -> void:
 			if d.kind == "skipper" and TidalWorms.SKIPPER_MARKS.find(str(d.mark)) < 0:
 				shape_ok = false
 	check(shape_ok and trace_bad == 0, "every colony has 8-15 distinct traces inside a 30-50 cm radius")
-	check(min_colony_gap >= TidalWorms.COLONY_GAP - 0.01, "colonies sit at least 4 m apart: %.2f m" % min_colony_gap)
+	check(min_colony_gap >= TidalWorms.COLONY_GAP - 0.01, "colonies sit at least %.1f m apart: %.2f m" % [TidalWorms.COLONY_GAP, min_colony_gap])
 	# Terrain rules.
 	var rule_ok := true
 	var bad_rule := ""
@@ -672,6 +674,11 @@ func lake_case() -> void:
 	check(g.worm_session.phase == "raised" and g.worm_session.current_key == key, "E raises the hoe at that colony")
 	check(g._helm_key_spec() == [[["icon:mouse_left"]]], "the existing left-mouse icon is the only keycap while digging")
 	check(g.worms.wants_mouse() and not g.worms.dragging(), "the hoe is up; the left button is not held yet")
+	check(g.worms._hand_rig != null and g.worms._hand_rig.visible and g.worms._hand_hands != null
+		and g.worms._hoe != null and g.worms._hoe.visible
+		and g.worms._hoe.get_parent() == g.worms._hand_hands.right
+		and not g.worms._hand_hands.left.visible and not g.gear.rod.visible,
+		"the existing AnglerHands right hand holds the hoe; left is hidden and the rod is put away")
 	# Hold the left button for 0.9 s.
 	await _mouse(true)
 	check(g.worm_session.phase == "digging", "holding the left button turns the soil")
@@ -818,5 +825,6 @@ func lake_case() -> void:
 	check(g.worm_session.reserve() == "", "nothing to put on the hook on another map")
 	check(g.worms == null and g.w.get_node_or_null("TidalWorms") == null, "the reservoir has no worm node")
 	check(g._helm_key_spec() == [], "no worm keycap on another map")
+	check(g.gear.rod.visible, "leaving the flat restores the real rod in the hand")
 	check(g.worm_session.sites.has(key), "the session remembers the pits for this run")
 	await _free_lake(g)

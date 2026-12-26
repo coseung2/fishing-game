@@ -667,4 +667,5 @@ Source originals, exact URLs, byte counts and SHA: [ground source manifest](../.
 - box: 독자 설계 경첩 미끼통(BaitBox.tscn·BaitBox_L0/L1.glb·TidalBox 1024² albedo/normal/orm). 보관재 색·형태 참고만 하고 사진·상표 픽셀 없음.
 - pit: 독자 생성 자국·되메움 GLB 4종과 `mud_fields.png`·`mud_normals.png`(1024² 공유 선형 아틀라스), `tidal_cut.gdshader`·`fit.gd`. 외부 텍스처 없음.
 - marks: 독자 생성 표면 흔적 12종과 `mud_field_1024.png` 데이터 아틀라스, `FieldMud*.gdshader`. 자연사 참고: 서울대 해양저서생태학연구실 서식굴 https://benthos.snu.ac.kr/our-data/our-benthos?md=v&bbsidx=10607 . 사진은 넣지 않음.
-- clods: 독자 생성 뒤집힌 흙덩이 3종과 `MudClod.gdshader`·`MudNormal/MudHeight/MudRoughness/MudOxidation.png`. 미세 요철 입력으로 Poly Haven `brown_mud_03`(Rob Tuytel, CC0 1.0, https://polyhaven.com/a/brown_mud_03) 노멀·거칠기·변위 가공. 갯벌 현장 실측 스캔이 아닙니다.
+- clods: 독자 생성 뒤집힌 흙덩이 3종과 `MudClod.gdshader`·`MudNormal/MudHeight/MudRoughness/MudOxidation.png`. 미세 요철 입력으로 Poly Haven `brown_mud_03`(Rob Tuytel, CC0 1.0, https://polyhaven.com/a/brown_mud_03) 노멀·거칠기·변위 가공. 갯벌 현장 실측 스캔이 아닙니다. 이 맵의 젖은 낮 조명에 맞추려고 `MudFinish.tres`의 `wet_linear`·`oxidized_linear`만 어둡게 낮췄습니다(0.052,0.044,0.036 / 0.058,0.046,0.035).
+- pit 셰이더 통합 조정: `tidal_cut.gdshader`의 광선 굴절 면 노멀을 밉 +2로 완만하게 읽어 가장자리 빗금을 없앴습니다. 깊이 추적 단계와 글자·알베도는 원본 그대로입니다.

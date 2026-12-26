@@ -83,7 +83,11 @@ void fragment(){
  }
  hit_uv=hit;hit_y=y;hit_lod=lv;
  vec4 m=dat(hit,lv);
- vec3 enc=textureLod(encoded_normals,atlas(hit,lv),lv).rgb*2.-1.;
+ // Ray-marched wall/floor texels magnify the grain-amplified normal map into
+ // hatch marks; sample those normals slightly filtered, keep the carrier sharp.
+ float nlv=min(lv+2.,5.);
+ if(hit_y>=-.0004)nlv=lv;
+ vec3 enc=textureLod(encoded_normals,atlas(hit,nlv),nlv).rgb*2.-1.;
  vec3 n=normalize(vec3(enc.x,enc.z,-enc.y));
  // Re-normalized material slopes in chart space are used ONCE; no double counting the rim mesh.
  NORMAL=normalize(n.x*ex+n.y*ey+n.z*ez);

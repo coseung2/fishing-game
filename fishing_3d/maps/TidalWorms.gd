@@ -43,7 +43,6 @@ const COLONY_GAP := 2.6
 const DECOY_GAP := 0.9
 const DECOY_FROM_COLONY := 0.85
 ## 고른 자리의 평평함(모형 외곽 표면이 그려진 지면에서 벗어나지 않는 범위, m).
-const COLONY_SPAN := 0.006
 const TRACE_SPAN := 0.004
 const DECOY_SPAN := 0.006
 const PIT_SPAN := 0.005
@@ -322,23 +321,6 @@ static func fit_plane(map: Node3D, x: float, z: float, radius: float, yaw: float
 
 static func _site_key(kind: String, x: float, z: float) -> String:
 	return "%s:%d:%d" % [kind, roundi(x * 100.0), roundi(z * 100.0)]
-
-
-## Cheap 5-point pre-fit before the full 21-point plane (center and four
-## cardinal points at the pit radius).
-static func _prefit_ok(x: float, z: float, radius: float, match_limit: float) -> bool:
-	for p: Vector2 in [Vector2(0, 0), Vector2(radius, 0), Vector2(-radius, 0), Vector2(0, radius), Vector2(0, -radius)]:
-		var px := x + p.x
-		var pz := z + p.y
-		if not _ground_point_ok(px, pz):
-			return false
-		if absf(visual_ground(px, pz) - scanned_drawn_height(px, pz)) > match_limit:
-			return false
-	return true
-
-
-static func _flat_ok(map: Node3D, x: float, z: float, radius: float, span_limit: float) -> bool:
-	return bool(_colony_fit(map, x, z, radius, span_limit, 0.0).get("ok", false))
 
 
 static func _colony_fit(map: Node3D, x: float, z: float, radius: float, span_limit: float, yaw: float, match_limit := GROUND_MATCH) -> Dictionary:
@@ -719,7 +701,6 @@ func _refresh_worms(key: String) -> void:
 		have.append(node)
 	view.worms = have
 	var center: Vector2 = site.pos
-	var normal: Vector3 = (site.xf as Transform3D).basis.y
 	var phase := float(Time.get_ticks_msec()) * 0.001
 	for i in have.size():
 		var node: Node3D = have[i]
@@ -727,15 +708,18 @@ func _refresh_worms(key: String) -> void:
 			continue
 		node.visible = true
 		var w: Dictionary = list[i]
-		var offset := Vector2(-0.045, 0.02) if i == 0 else Vector2(0.055, -0.035)
-		var px := center.x + offset.x
-		var pz := center.y + offset.y
-		var gy := visual_ground(px, pz) + 0.004
-		var yaw := 0.7 if i == 0 else 2.4
+		# Worms come up inside the turned pit but off the screen centre (where
+		# the view dot sits), lying across the lit and dark walls so the curl of
+		# the body can be read from standing height.
+		var place_at := Vector2(0.100, -0.030) if i == 0 else Vector2(-0.085, 0.070)
+		var yaw := 0.55 if i == 0 else 2.35
+		var body := 0.11255131
+		var head := center + place_at - Vector2(cos(yaw), sin(yaw)) * body * 0.5
+		var gy := visual_ground(head.x, head.y) + 0.005
 		var lifted := 0.0
 		if i == 0 and key == session.current_key and session.phase == "watch" and session.hold:
 			lifted = session.progress * 0.055
-		node.transform = Transform3D(Basis(Vector3.UP, yaw), Vector3(px, gy + lifted, pz))
+		node.transform = Transform3D(Basis(Vector3.UP, yaw), Vector3(head.x, gy + lifted, head.y))
 		if node.has_method("set_wiggle"):
 			var hurry := clampf(1.0 - float(w.get("left", 4.0)) / maxf(float(w.get("max", 4.0)), 0.1), 0.0, 1.0)
 			node.call("set_wiggle", phase * (2.2 + 1.5 * hurry) + float(i) * 1.7, 0.0038)
