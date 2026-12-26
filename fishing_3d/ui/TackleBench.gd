@@ -506,7 +506,7 @@ func refresh() -> void:
 	if game == null or not visible: return
 	var f = game.f
 	var hand: int = game.camp.hand
-	var state := {"rig": f.rig, "hook": f.hook_size, "alarm": f.alarm, "worn": snappedf(f.equipment.rows[maxi(hand, 0)][2], .05), "bait": f.chosen_bait(), "strong": _strong()}
+	var state := {"rig": f.rig, "hook": f.hook_size, "alarm": f.alarm, "worn": snappedf(f.equipment.rows[maxi(hand, 0)][2], .05), "bait": f.chosen_bait(), "strong": _strong(), "wire": f.wire_fitted()}
 	stage.show_rig(state)
 	for i in _tabs.size():
 		Kit.dress(_tabs[i], "leather" if i == hand else "wood", Vector2(12, 5))
