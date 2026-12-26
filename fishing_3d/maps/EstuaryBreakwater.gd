@@ -894,25 +894,6 @@ func _night_wash(spot:Dictionary, colour:Color, strength:float)->void:
 	var mi:=MeshInstance3D.new();mi.name='NightWallWash';mi.mesh=mesh;mi.material_override=m
 	mi.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF;mi.layers=2
 	_night_decor.add_child(mi)
-## A long broken column of light laid on the basin below a lamp or boat lantern.
-func _night_column(x:float, z0:float, z1:float, half_w:float, colour:Color, strength:float, phase:float)->void:
-	if _night_decor==null: return
-	var mesh:=ArrayMesh.new();var arr:=[];arr.resize(Mesh.ARRAY_MAX)
-	var y:=.16
-	var verts:=PackedVector3Array([Vector3(x-half_w,y,z0),Vector3(x+half_w,y,z0),Vector3(x-half_w,y,z1),Vector3(x+half_w,y,z1)])
-	var uvs:=PackedVector2Array([Vector2(0,0),Vector2(1,0),Vector2(0,1),Vector2(1,1)])
-	var norms:=PackedVector3Array([Vector3.UP,Vector3.UP,Vector3.UP,Vector3.UP])
-	var idx:=PackedInt32Array([0,2,1,1,2,3])
-	arr[Mesh.ARRAY_VERTEX]=verts;arr[Mesh.ARRAY_TEX_UV]=uvs;arr[Mesh.ARRAY_NORMAL]=norms;arr[Mesh.ARRAY_INDEX]=idx
-	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES,arr)
-	var m:=ShaderMaterial.new()
-	m.shader=preload('res://maps/photoreal/harbour/NightWaterGlow.gdshader')
-	m.set_shader_parameter('glow_color',colour)
-	m.set_shader_parameter('strength',strength)
-	m.set_shader_parameter('phase',phase)
-	var mi:=MeshInstance3D.new();mi.name='NightWaterColumn';mi.mesh=mesh;mi.material_override=m
-	mi.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF;mi.layers=2
-	_night_decor.add_child(mi)
 ## A small riding lamp on one moored boat. The pole and the glowing bulb ride
 ## the hull; the emissive bulb is drawn by the water's mirror as a broken column.
 func _boat_lamp(boat:Node3D, serial:int, colour:Color)->void:
@@ -1180,15 +1161,8 @@ func _night_lights()->void:
 		_wall_security_light(s,colour,false,wall_fitting)
 	if not picked.is_empty():
 		Timber.put(_night_decor,wall_fitting,paint('4a5052',.5,.55)).name='NightWallLampHoods'
-	# Light columns on the basin: quay lamps, the hall's front glow, and the four
-	# moored boat lanterns. They fade and break along the swell's own direction.
-	for x:float in [3.0,15.0,30.0]:
-		_night_column(x,ROOT_Z-.25,ROOT_Z-10.5,1.25,Color('ffb765'),.45,x*.13)
-	var boat_cols:Array=[Color('ffd39a'),Color('cfe2ff'),Color('ffd39a'),Color('ffb466'),Color('ffe0a8')]
-	for bi:int in [0,1,3,4]:
-		var bx:float=[10.62,19.18,0.0,8.98,23.42][bi]
-		var bz:float=(ROOT_Z-2.05) if bi<3 else (ROOT_Z-5.35)
-		_night_column(bx,bz-.7,bz-9.2,.92,boat_cols[bi],.48,bx*.17)
+	# The water's own mirror carries every lamp to whoever looks: a card laid on
+	# the basin for them turned into an orange bar from the side.
 	_show_lamps(_lamps)
 
 ## Armour units close to a lighthouse head receive its beacon lamp; farther
