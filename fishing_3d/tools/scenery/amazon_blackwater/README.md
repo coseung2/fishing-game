@@ -26,3 +26,5 @@ Godot 4.6.1 원본과 실제 플레이·캐스트·충돌·난수 비교 및 11�
 수목 494/494(야자 382 잎 접합 최대 0.000000954m, 수목 단독 11/11 예산 300만 이하, 최대 2,734,054). 지면 1,251/1,251, 소품 470/470, 생태 일반/스캔 각 24/24 및 실제 입력 43/43, 원경/하늘/수면 1,019/1,019. `FeatureTrial.gd` 438/438, CastDepthTrial 35/35, CastLineTrial 53/53. BakedPlacesTrial 24/25, 오직 amazon_blackwater 키 stale(로컬 실제 Forward+ 재굽기 필요). MapCatalogTrial 384/384 및 Fuji eligibility 4/4(240초 제한 재실행 통과). 최종 프로젝트 임포트 exit 0, ERROR 0.
 
 통합 독립 검증: 일반/스캔 모두 70,225 지형/캐스트 표본, 트렁크 70개 1,120 경계점, 충돌체 31개, 2대 계류 선박/건설·모션·글로벌 RNG, 실제 Lake WASD 200틱 및 LMB 78틱·어종 일치. 두 티어 모두 11 시점 실제 걸어 도착·정지면 유지. 동/서 공개 목표와 모래턱에서 실제 LMB 3건 flight→wait. 주+반사 CPU 제출 추정 최고 기둥집 약 11.97M→6.46M(−46%); 반사 해상도 픽셀 4배, 베란다 draw surface 후보 증가로 실제 RTX p95/VRAM 확인 필수.
+
+> 2026-12-26: 위 표와 문장은 이 소품을 처음 넣을 때의 기록이다. 그 뒤 다리 발판을 서로 이어 붙이고 모래톱 계단(`Negro_bank_steps`, 비탈 충돌 1개)을 더해 단차를 없앴다. 지금 상태는 `tests/NegroWalkTrial.gd`와 `docs/references/amazon_blackwater.md` 마지막 절을 본다.

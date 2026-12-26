@@ -46,6 +46,7 @@ func go(to: Vector3, most := 900) -> bool:
 
 func run() -> void:
 	map = load('res://maps/MapCatalog.gd').create('amazon_blackwater')
+	map.scanned = true
 	root.add_child(map)
 	man = load('res://Walker.gd').new()
 	root.add_child(man)
@@ -72,5 +73,8 @@ func run() -> void:
 		check(await go(Vector3(-4.2, 0, z), 1800), 'back from the kapok to the steps')
 		check(await go(Vector3(0, 0, z)), 'up on the gangway')
 	check(await go(Vector3(0, 0, 14.0), 1500), 'back on the dock')
+	# The third flock is no bird of this river; the weather may not bring it back.
+	map.hear('day', 'clear')
+	check(map._flocks[2].node.multimesh.visible_instance_count == 0, 'the unknown flock stays away on a clear day')
 	print('NEGRO_WALK_TRIAL checks=%d, failures=%d' % [checks, failures])
 	quit(1 if failures else 0)

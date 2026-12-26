@@ -49,3 +49,5 @@ godot --headless --audio-driver Dummy --fixed-fps 60 --path fishing_3d --script 
 * 소품만 연결한 사본에서 일반·강제 스캔 각각 같은 티어 원본과 비교: 충돌 31개, 18,942지점 지형·서기·캐스트, 70개 수몰목, 두 배, 건설/모션/무트 해제 RNG 모두 동일. 실제 Lake 입력으로 베란다 왕복·리셋·좌클릭 투척 → 비행 → 대기, 같은 착수 (.046789, 0, 3.390884).
 * 소품만 연결한 사본에서 스캔 강제 CPU 기록으로 ground_0을 2회 독립 생성했다. 사전 전체 4,257,920B / SHA-256 f5e86fbd91e881095124c9b2d601a0c5d7176f3bda3d03d5ee070e878dd71425, 원본 지도 파일 안의 같은 part와 일치. **Forward+ 공식 맵 베이크를 마친 것은 아니다.** 이 환경에서 공식 실행은 화면이 없어 «BAKE needs Forward+»로 중지한다.
 * 실기 1080p 11개 고정 시점, 특히 canoe_edge, palafita_front, veranda, west_recreio의 물선·접지·이엉·해먹·계류줄과 목줄 작업대 가독성, 실제 FPS·PresentMon p95·VRAM은 미검증이다. 헤드리스 수치 통과는 시각 승인이 아니다.
+
+> 2026-12-26: 위 표와 문장은 이 소품을 처음 넣을 때의 기록이다. 그 뒤 다리 발판을 서로 이어 붙이고 모래톱 계단(`Negro_bank_steps`, 비탈 충돌 1개)을 더해 단차를 없앴다. 지금 상태는 `tests/NegroWalkTrial.gd`와 `docs/references/amazon_blackwater.md` 마지막 절을 본다.

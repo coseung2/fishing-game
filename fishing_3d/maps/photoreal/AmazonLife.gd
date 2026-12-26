@@ -55,7 +55,9 @@ func install(place,firefly:MultiMeshInstance3D)->void:
 	tern.position=Vector3(6,4.1,-5)
 	tern.custom_aabb=AABB(Vector3(-42,-8,-42),Vector3(84,20,84))
 	# The unidentified high circling cards are not species evidence in this scene.
+	# WeatherLook shows every flock again by day, so it is empty, not only hidden.
 	place._flocks[2].node.visible=false
+	place._flocks[2].node.multimesh.visible_instance_count=0
 	flash=firefly
 	flash.visible=false # no verified local seasonal light display. Not a daytime glitter effect.
 	flash.multimesh.visible_instance_count=0
