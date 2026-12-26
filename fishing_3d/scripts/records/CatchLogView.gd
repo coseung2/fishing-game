@@ -30,6 +30,7 @@ static func word(field: String, id: String) -> String:
 		"spot":
 			return str(Spots.SPOTS[id].title) if Spots.SPOTS.has(id) else id
 		"rig":
+			if id == "yoyo": return "요요 릴"
 			return str(Rigs.info(id).title) if Rigs.valid(id) else id
 		"bait":
 			return str(BAIT_WORDS.get(id, id))
