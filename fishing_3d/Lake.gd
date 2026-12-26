@@ -1098,6 +1098,7 @@ func _bare_handed() -> bool:
 	return true
 
 func _reset_hand():
+	if worms!=null: worms.cancel_for_seat()
 	pointer.reset_gesture()
 	_bail_contacts.clear()
 	_closed_tap=false
@@ -1151,7 +1152,7 @@ func _layout_bail() -> void:
 ## calls the part the bail.) Its key is on the first lesson's cue.
 const REEL_UNLOCKED:=.5
 func _refresh_bail() -> void:
-	bail_control.visible=screen=='play' and camp.hand>=0
+	bail_control.visible=screen=='play' and camp.hand>=0 and not (worms!=null and worms.wants_mouse())
 	if not bail_control.visible: return
 	bail_control.modulate.a=REEL_UNLOCKED if f.bail_open else 1.0
 	var said:='릴 풀림, 누르면 잠가요' if f.bail_open else '릴 잠김, 누르면 풀어요'
@@ -1919,6 +1920,10 @@ func _physics_process(dt):
 	if _aquarium_walk_guard and not _aquarium_movement_held():
 		_aquarium_walk_guard=false
 	if camp.seated() and f.phase not in ['charge','flight','fight','land'] and not p.wait_for_keys and _wants_to_walk(): camp.stand_up()
+	# Bent over the hoe, the first walking key stands the angler up and leaves
+	# the work at once so the step is not delayed.
+	if worms!=null and p.get('work_eye')!=null and float(p.work_eye)>0.001 and _wants_to_walk():
+		worms.stand_for_walk()
 	if not _aquarium_walk_guard:
 		# On the open sea the helm drives the boat: W/S the lever, A/D the
 		# rudder while the angler is up there; the deck and the angler turn
@@ -2077,7 +2082,9 @@ func press_slot(slot:int) -> void:
 	if slot<camp.SLOTS:
 		_reset_hand()
 		camp.press(slot)
-	elif slot==camp.SLOTS: camp.sit()
+	elif slot==camp.SLOTS:
+		if worms!=null: worms.cancel_for_seat()
+		camp.sit()
 	else:
 		p.torch.toggle()
 		_play_tackle(TackleSounds.SWITCH)

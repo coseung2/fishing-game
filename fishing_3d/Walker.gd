@@ -12,6 +12,12 @@ const EYE_HEIGHT := 1.59
 var eye_height := EYE_HEIGHT
 ## Crouched with C (or on a seat): places that listen to steps read this.
 var low := false
+## Hoe work lowers the eye to work_eye (0.80 m) at work_eye_rate (m/s).
+## TidalWorms sets these while the hoe is up and clears them on leave/seat;
+## the seat and C crouch still take priority over work_eye.
+var work_eye := 0.0
+var work_eye_rate := 0.0
+var _work_was := false
 ## How deep the place lets the angler wade (m); water drags at the legs.
 var wade := .04
 const SUBMERGED_STALL_TIME := .15
@@ -125,6 +131,23 @@ func step(dt, can_walk, stance = null):
 		if planted: apply_floor_snap()
 	if footsteps.enabled: footsteps.travel(self, old, dir, grounded, dt)
 	if is_on_floor(): stride += position.distance_to(old)*2.7
-	low = seated or Input.is_key_pressed(KEY_C)
-	eye.position.y = lerpf(eye.position.y,(1.14 if seated else (1.12 if Input.is_key_pressed(KEY_C) else eye_height))+sin(stride)*.026,dt*11)
+	low = seated or Input.is_key_pressed(KEY_C) or work_eye > 0.0001 or _work_was
+	if seated:
+		eye.position.y = lerpf(eye.position.y, 1.14 + sin(stride)*.026, dt*11)
+	elif Input.is_key_pressed(KEY_C):
+		eye.position.y = lerpf(eye.position.y, 1.12 + sin(stride)*.026, dt*11)
+	elif work_eye > 0.0001:
+		# The hoe bends the body from standing height to 0.80 m in 0.35 s.
+		var rate := work_eye_rate if work_eye_rate > 0.0 else absf(eye_height - work_eye) / .35
+		eye.position.y = move_toward(eye.position.y, work_eye, rate * dt)
+		_work_was = true
+	elif _work_was:
+		# Straightening after filling, stepping back or standing from work.
+		var rise := (eye_height - .80) / .35
+		var stand_y := eye_height + sin(stride)*.026
+		eye.position.y = move_toward(eye.position.y, stand_y, maxf(rise, 1.2) * dt)
+		if absf(eye.position.y - stand_y) <= .001:
+			_work_was = false
+	else:
+		eye.position.y = lerpf(eye.position.y, eye_height + sin(stride)*.026, dt*11)
 	eye.fov = lerpf(eye.fov,39 if zoom else 68,dt*10)

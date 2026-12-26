@@ -11,6 +11,8 @@ const Shape := preload("res://maps/photoreal/TidalShape.gd")
 const GameClock := preload("res://scripts/fishing/GameClock.gd")
 const Baits := preload("res://scripts/fishing/Baits.gd")
 const BiteModel := preload("res://scripts/fishing/BiteModel.gd")
+const WeatherLook := preload("res://maps/photoreal/WeatherLook.gd")
+const AnglerHand := preload("res://assets/AnglerHand.gd")
 const LAKE := preload("res://Lake.tscn")
 const DT := 1.0 / 60.0
 const DIG_DAY := 300
@@ -336,6 +338,30 @@ func _ground_check(node: Node3D, label: String) -> void:
 		"%s outer edge (%.1f mm off drawn, %.1f mm off near ground; %d verts)" % [label, worst_edge_drawn * 1000.0, worst_edge_vis * 1000.0, edge_n])
 
 
+func _ground_material(node: Variant) -> ShaderMaterial:
+	if node == null or not is_instance_valid(node):
+		return null
+	for m: Node in (node as Node).find_children("*", "MeshInstance3D", true, false):
+		var mat := (m as MeshInstance3D).material_override
+		if mat is ShaderMaterial:
+			return mat as ShaderMaterial
+	return null
+
+
+func _lum(v: Vector3) -> float:
+	return 0.2126 * v.x + 0.7152 * v.y + 0.0722 * v.z
+
+
+## Relative luminance of a linear albedo against TidalMud's wet mud base under
+## the hour's warm light (WeatherLook.HOURS), used for day and dusk contrast.
+func _mud_contrast(patch: Vector3, period: String) -> float:
+	var warm: Color = WeatherLook.HOURS[period]["warm"]
+	var base: Color = Color(0.315, 0.305, 0.290).srgb_to_linear()
+	var ground := Vector3(base.r * warm.r, base.g * warm.g, base.b * warm.b)
+	var lit := Vector3(patch.x * warm.r, patch.y * warm.g, patch.z * warm.b)
+	return _lum(ground) / maxf(_lum(lit), 0.000001)
+
+
 func map_and_views() -> void:
 	map = await _make_map()
 	check(TidalWorms.models_ready(), "the delivered worm models are all there")
@@ -431,6 +457,105 @@ func map_and_views() -> void:
 	root.add_child(worms)
 	await process_frame
 	check(worms._views.size() == sites.size(), "every place has its view")
+	# Every placed model and ground mark hangs under one parent, and a tide
+	# lift applied to the ground height moves that whole parent.
+	var gro = worms.get("_ground_root")
+	check(gro != null and gro is Node3D and gro.get_parent() == worms,
+		"every placed worm thing hangs under one ground parent")
+	var under_one := true
+	for one: Dictionary in sites:
+		var vv: Dictionary = worms._views[str(one.key)]
+		if gro == null or (vv.node as Node).get_parent() != gro:
+			under_one = false
+	check(under_one, "all colony and decoy view holders are children of that parent")
+	var unleavened := true
+	for one: Dictionary in sites:
+		for m: Variant in (worms._views[str(one.key)].marks as Array):
+			if m != null and is_instance_valid(m) and not (m as Node3D).scale.is_equal_approx(Vector3.ONE):
+				unleavened = false
+	check(unleavened, "trace and decoy models keep their real size; the mud itself carries the contrast")
+	check(worms._box != null and is_instance_valid(worms._box) and (worms._box as Node3D).visible
+		and (worms._box as Node).get_parent() == worms and not (worms._box as Node).is_ancestor_of(gro)
+		if gro != null else false,
+		"the bait box stays visible on the apron, outside the mud-height parent")
+	var follows_tide := false
+	if gro != null and worms.has_method("_sync_ground_height") and worms.get("_base_ref_height") != null:
+		var y0: float = (gro as Node3D).position.y
+		var base: float = float(worms.get("_base_ref_height"))
+		worms.set("_base_ref_height", base - 0.45)
+		worms.call("_sync_ground_height")
+		follows_tide = absf((gro as Node3D).position.y - (y0 + 0.45)) < 0.002
+		worms.set("_base_ref_height", base)
+		worms.call("_sync_ground_height")
+	check(follows_tide, "a 0.45 m ground-height change moves the single parent at runtime")
+	# The muddy marks that make colonies and decoys readable.
+	var patch_ok := true
+	var patch_note := ""
+	var day_contrast_min := 99.0
+	var dusk_contrast_min := 99.0
+	for c: Dictionary in colonies:
+		var view: Dictionary = worms._views[str(c.key)]
+		var gnd = view.get("ground")
+		var mat: ShaderMaterial = _ground_material(gnd)
+		if gnd == null or mat == null:
+			patch_ok = false
+			patch_note = "missing colony ground at %s" % str(c.key)
+			continue
+		var meta: Dictionary = gnd.get_meta("worm_ground", {}) if gnd.has_meta("worm_ground") else {}
+		if str(meta.get("kind", "")) != "colony_blotch":
+			patch_ok = false
+			patch_note = "colony kind %s" % str(meta.get("kind", ""))
+		var pts: Array[Vector3] = []
+		for mi: MeshInstance3D in (gnd as Node).find_children("*", "MeshInstance3D", true, false):
+			for s in mi.mesh.get_surface_count():
+				for v: Vector3 in mi.mesh.surface_get_arrays(s)[Mesh.ARRAY_VERTEX]:
+					pts.append(mi.global_transform * v)
+		var rmax := 0.0
+		var rmin := 99.0
+		var y_err := 0.0
+		var root_y: float = (gro as Node3D).position.y if gro != null else 0.0
+		for p: Vector3 in pts:
+			var r := Vector2(p.x - (c.pos as Vector2).x, p.z - (c.pos as Vector2).y).length()
+			rmax = maxf(rmax, r)
+			rmin = minf(rmin, r)
+			y_err = maxf(y_err, absf(p.y - (TidalWorms.visual_ground(p.x, p.z) + root_y)))
+		if rmax * 2.0 < 0.60 or rmax * 2.0 > 1.00 or y_err > 0.004:
+			patch_ok = false
+			patch_note = "colony blotch radius %.2f yerr %.4f" % [rmax, y_err]
+		var mud: Vector3 = mat.get_shader_parameter("mud_linear")
+		day_contrast_min = minf(day_contrast_min, _mud_contrast(mud, "day"))
+		dusk_contrast_min = minf(dusk_contrast_min, _mud_contrast(mud, "dusk"))
+	check(patch_ok, "every colony has a 0.6-1.0 m wet dark blotch on the mud%s" % ("" if patch_ok else ": " + patch_note))
+	check(day_contrast_min >= 1.45, "colony blotch is clearly darker than the mud by day (min %.2fx)" % day_contrast_min)
+	check(dusk_contrast_min >= 1.45, "and at dusk (min %.2fx)" % dusk_contrast_min)
+	var decoy_ground_ok := true
+	var decoy_ground_note := ""
+	var crab_grounds := 0
+	var skipper_grounds := 0
+	for d: Dictionary in sites:
+		if d.kind == "worm":
+			continue
+		var view: Dictionary = worms._views[str(d.key)]
+		var gnd = view.get("ground")
+		var meta: Dictionary = gnd.get_meta("worm_ground", {}) if gnd != null and gnd.has_meta("worm_ground") else {}
+		var mat: ShaderMaterial = _ground_material(gnd)
+		var kind := str(meta.get("kind", ""))
+		if d.kind == "crab":
+			crab_grounds += 1
+			if kind != "crab_fan" or int(meta.get("pellet_count", 0)) < 16 \
+					or float(meta.get("radius_min", 0.0)) < 0.075 or float(meta.get("radius_max", 0.0)) > 0.155 \
+					or float(meta.get("fan_span_deg", 0.0)) < 70.0 or mat == null:
+				decoy_ground_ok = false
+				decoy_ground_note = "crab %s: %s" % [str(d.key), str(meta)]
+		else:
+			skipper_grounds += 1
+			if kind != "skipper_ring" or int(meta.get("pellet_count", -1)) != 0 or mat == null \
+					or float(meta.get("smooth_roughness", 1.0)) > 0.36 \
+					or float(meta.get("outer_radius", 0.0)) < 0.24:
+				decoy_ground_ok = false
+				decoy_ground_note = "skipper %s: %s" % [str(d.key), str(meta)]
+	check(crab_grounds > 0 and skipper_grounds > 0 and decoy_ground_ok,
+		"crab holes have a fan of scattered pellets (8-15 cm) and mudskippers a smooth pressed ring%s" % ("" if decoy_ground_ok else ": " + decoy_ground_note))
 	# Every trace and decoy mark sits on the drawn ground within 1 cm.
 	var trace_checked := 0
 	var worst_trace := 0.0
@@ -508,6 +633,63 @@ func map_and_views() -> void:
 		_ground_check(v0.pit, "colony pit")
 	var clods: Array = v0.clods
 	check(clods.size() == 2, "two clods of turned mud lie beside the pit (%d)" % clods.size())
+	# Clods: buried 3-4 cm, dark wet grey-black, glossy 0.35-0.5 roughness, with
+	# a contact shadow under each; pit rim/walls and the fill use the same colour.
+	var clod_mat := load("res://assets/photoreal/tidal_worms/clods/MudFinish.tres") as ShaderMaterial
+	var clod_wet = clod_mat.get_shader_parameter("wet_linear") if clod_mat != null else null
+	var clod_ox = clod_mat.get_shader_parameter("oxidized_linear") if clod_mat != null else null
+	var r_lo = clod_mat.get_shader_parameter("rough_min") if clod_mat != null else null
+	var r_hi = clod_mat.get_shader_parameter("rough_max") if clod_mat != null else null
+	var clod_rough_ok: bool = r_lo != null and r_hi != null \
+		and is_equal_approx(float(r_lo), 0.35) and is_equal_approx(float(r_hi), 0.5)
+	check(clod_rough_ok, "turned clods have wet roughness clamped to 0.35-0.5")
+	var clod_color_ok: bool = clod_wet is Vector3 and clod_ox is Vector3
+	var clod_contrast_day := 0.0
+	var clod_contrast_dusk := 0.0
+	if clod_color_ok:
+		var wet: Vector3 = clod_wet
+		var ox: Vector3 = clod_ox
+		clod_contrast_day = _mud_contrast(wet, "day")
+		clod_contrast_dusk = _mud_contrast(wet, "dusk")
+		clod_color_ok = _lum(wet) < _lum(ox) and clod_contrast_day >= 2.0 and clod_contrast_dusk >= 2.0
+	check(clod_color_ok, "turned clod inner mud is darker wet grey-black (day %.2fx, dusk %.2fx)" % [clod_contrast_day, clod_contrast_dusk])
+	var same_mud_ok: bool = clod_color_ok
+	var same_mud_note := ""
+	for path: String in ["res://assets/photoreal/tidal_worms/pit/cut_scoop.tres",
+			"res://assets/photoreal/tidal_worms/pit/cut_slump.tres",
+			"res://assets/photoreal/tidal_worms/pit/fill_crumb.tres"]:
+		var pm := load(path) as ShaderMaterial
+		var sub = pm.get_shader_parameter("substrate_linear") if pm != null else null
+		if not (sub is Vector3) or not (clod_wet is Vector3):
+			same_mud_ok = false
+			same_mud_note = "missing substrate colour on %s" % path.get_file()
+			continue
+		if (sub as Vector3).distance_to(clod_wet as Vector3) > 0.02 \
+				or _mud_contrast(sub as Vector3, "day") < 1.9 or _mud_contrast(sub as Vector3, "dusk") < 1.9:
+			same_mud_ok = false
+			same_mud_note = "%s colour %s" % [path.get_file(), str(sub)]
+	check(same_mud_ok, "pit rim, inner wall and filled mud share the dark clod colour%s" % ("" if same_mud_ok else ": " + same_mud_note))
+	var clod_ground_ok := clods.size() == 2
+	for clod: Node3D in clods:
+		var st := _point_states(clod)
+		if st.is_empty():
+			clod_ground_ok = false
+			continue
+		var root_y: float = (gro as Node3D).position.y if gro != null else 0.0
+		var low_off := 99.0
+		for p: Vector3 in st.pts:
+			low_off = minf(low_off, p.y - (TidalWorms.visual_ground(p.x, p.z) + root_y))
+		if low_off > -0.028 or low_off < -0.06:
+			clod_ground_ok = false
+	check(clod_ground_ok, "every turned clod is buried 3-4 cm into the wet ground")
+	var csh = v0.get("clod_shadows")
+	var shadow_ok: bool = csh is Array and (csh as Array).size() == clods.size()
+	if shadow_ok:
+		for sh: Variant in (csh as Array):
+			if sh == null or not is_instance_valid(sh) or not (sh is Node3D) or not (sh as Node3D).visible \
+					or (gro != null and (sh as Node).get_parent() != gro):
+				shadow_ok = false
+	check(shadow_ok, "each clod has a visible contact shadow on the ground")
 	# worms revealed by the pit appear as models.
 	check((v0.worms as Array).size() == WormDig.dig_count(key0, DIG_DAY), "revealed worms have models: %d" % (v0.worms as Array).size())
 	check((v0.worms as Array).size() == 0 or ((v0.worms[0] as Node3D).visible), "revealed worm models are shown")
@@ -537,6 +719,12 @@ func map_and_views() -> void:
 	check(v0.pit == null and v0.fill != null and is_instance_valid(v0.fill), "the filled mound replaces the open pit")
 	if v0.fill != null:
 		_ground_check(v0.fill, "filled mound")
+	check(v0.fill != null and v0.fill.has_meta("worm_scene") and str(v0.fill.get_meta("worm_scene")).ends_with("fill_crumb.tscn"),
+		"the filled patch uses only fill_crumb, never the ribbed fill_folds")
+	check(v0.fill != null and v0.fill.has_meta("height_scale") and is_equal_approx(float(v0.fill.get_meta("height_scale")), 0.5),
+		"the filled mound is lowered to half height")
+	check((v0.clods as Array).is_empty() and (v0.get("clod_shadows") as Array).is_empty() if v0.get("clod_shadows") is Array else (v0.clods as Array).is_empty(),
+		"filling removes the turned clods and their shadows from the pit")
 	check((v0.marks as Array).all(func(m: Node3D) -> bool: return not m.visible), "the traces stay hidden under the mound on that day")
 	var rec0 := sd.record(key0)
 	check(not WormDig.site_ready(rec0, DIG_DAY) and WormDig.site_ready(rec0, DIG_DAY + 1),
@@ -594,11 +782,27 @@ func _travel_prepared(g, prepared: Node3D, id: String) -> bool:
 
 func _key(code: Key) -> void:
 	for down in [true, false]:
-		var e := InputEventKey.new()
-		e.keycode = code
-		e.physical_keycode = code
-		e.pressed = down
-		root.push_input(e, true)
+		await _key_down(code, down)
+
+
+func _key_down(code: Key, down: bool) -> void:
+	var e := InputEventKey.new()
+	e.keycode = code
+	e.physical_keycode = code
+	e.pressed = down
+	root.push_input(e, true)
+	if down:
+		await physics_frame
+
+
+## Press for Walker's polled physical-key map (push_input alone does not update it).
+func _poll_key(code: Key, down: bool) -> void:
+	var e := InputEventKey.new()
+	e.keycode = code
+	e.physical_keycode = code
+	e.pressed = down
+	Input.parse_input_event(e)
+	Input.flush_buffered_events()
 	await physics_frame
 
 
@@ -623,6 +827,64 @@ func _place(g, at: Vector3) -> void:
 	g.p.position = Vector3(at.x, at.y + 0.04, at.z)
 	g.p.velocity = Vector3.ZERO
 	g.p.clear_walk_recovery()
+
+
+## Wrist bend in degrees: the hand's back (+Z) against wrist->elbow, as in
+## GyeonjiTrial.
+func _wrist_bend(g) -> float:
+	var hand = g.worms._hand_hands.right
+	var fore: Vector3 = ((hand.elbow as Vector3) - AnglerHand.WRIST).normalized()
+	return rad_to_deg(acos(clampf(fore.dot(Vector3.BACK), -1.0, 1.0)))
+
+
+## The hoe is held in the closed right hand: middle/ring/little fingertips sit
+## round the 15 mm handle, the thumb is over the handle's top side, and the
+## palm does not bend the wrist past 25 degrees.
+func _check_hoe_hand(g) -> void:
+	var hands = g.worms._hand_hands
+	var hoe: Node3D = g.worms._hoe
+	if hands == null or hands.right == null or hoe == null or not is_instance_valid(hoe):
+		check(false, "the right hand and hoe rig exist")
+		return
+	var hand = hands.right
+	var sk: Skeleton3D = hand.skeleton
+	var axis: Vector3 = (-hoe.global_basis.z).normalized()
+	var origin: Vector3 = hoe.global_position
+	var worst := 0.0
+	for fname in ["Middle", "Ring", "Little"]:
+		var bi := sk.find_bone("%s_Distal_R" % fname)
+		var tip: Vector3 = sk.to_global(sk.get_bone_global_pose(bi).origin)
+		var rel := tip - origin
+		var d := (rel - axis * rel.dot(axis)).length()
+		worst = maxf(worst, d)
+	check(worst <= 0.028, "middle, ring and little fingers close round the hoe handle (worst %.3f m from axis)" % worst)
+	var tb := sk.find_bone("Thumb_Distal_R")
+	var thumb: Vector3 = sk.to_global(sk.get_bone_global_pose(tb).origin)
+	var trel := thumb - origin
+	var taxis := (trel - axis * trel.dot(axis)).length()
+	var pb := sk.find_bone("Thumb_Proximal_R")
+	var prox: Vector3 = sk.to_global(sk.get_bone_global_pose(pb).origin)
+	var prel := prox - origin
+	var pperp := prel - axis * prel.dot(axis)
+	var paxis := pperp.length()
+	var topside := pperp.dot(hand.global_basis.y.normalized())
+	check(taxis <= 0.032 and paxis <= 0.03 and topside > 0.006,
+		"the thumb lies over the top of the handle and closes round it (distal %.3f, proximal %.3f, top %.3f)" % [taxis, paxis, topside])
+	var wb := _wrist_bend(g)
+	check(wb <= 25.0, "the wrist bends at most 25 degrees while holding the hoe (%.1f)" % wb)
+
+
+## Signed height of the hoe's tine tip above the near drawn mud (negative =
+## stuck into the mud).
+func _hoe_tip_dy(g) -> float:
+	var hoe: Node3D = g.worms._hoe
+	if hoe == null: return 99.0
+	var tip_node := hoe.get_node_or_null("tine_tip") as Node3D
+	if tip_node == null: return 99.0
+	var p: Vector3 = tip_node.global_position
+	var gro = g.worms.get("_ground_root")
+	var root_y: float = (gro as Node3D).position.y if gro != null else 0.0
+	return p.y - (TidalWorms.visual_ground(p.x, p.z) + root_y)
 
 
 func lake_case() -> void:
@@ -673,19 +935,72 @@ func lake_case() -> void:
 	await steps(1)
 	check(g.worm_session.phase == "raised" and g.worm_session.current_key == key, "E raises the hoe at that colony")
 	check(g._helm_key_spec() == [[["icon:mouse_left"]]], "the existing left-mouse icon is the only keycap while digging")
+	await process_frame
 	check(g.worms.wants_mouse() and not g.worms.dragging(), "the hoe is up; the left button is not held yet")
 	check(g.worms._hand_rig != null and g.worms._hand_rig.visible and g.worms._hand_hands != null
 		and g.worms._hoe != null and g.worms._hoe.visible
-		and g.worms._hoe.get_parent() == g.worms._hand_hands.right
+		and (g.worms._hoe.get_parent() == g.worms._hand_hands.right
+			or g.worms._hoe.get_parent() == g.worms._hand_rig.get_node_or_null("HoeRod"))
 		and not g.worms._hand_hands.left.visible and not g.gear.rod.visible,
 		"the existing AnglerHands right hand holds the hoe; left is hidden and the rod is put away")
-	# Hold the left button for 0.9 s.
+	# With the hoe out only the dug-worm count stays at the bottom right.
+	check(not g.bail_control.visible, "the spinning-reel icon is hidden while the hoe is held")
+	check(g.chrome.chip.visible and g.chrome._chip_text.text == "캔 갯지렁이 0",
+		"the tackle chip shows only the dug worm count while the hoe is held: '%s'" % g.chrome._chip_text.text)
+	# The body lowers to 0.80 m over 0.35 s once the hoe is up.
+	var stand_eye: float = g.p.eye.position.y
+	await steps(6)
+	var mid_eye: float = g.p.eye.position.y
+	check(mid_eye < stand_eye - 0.05 and mid_eye > 0.80,
+		"the eye starts lowering for the hoe (%.2f from %.2f)" % [mid_eye, stand_eye])
+	await steps(15)
+	check(absf(g.p.eye.position.y - 0.80) <= 0.03, "after 0.35 s the eye is at 0.80 m (%.3f)" % g.p.eye.position.y)
+	_check_hoe_hand(g)
+	# Walking while bent stands straight up and starts walking at once.
+	var walk_from: Vector3 = g.p.global_position
+	await _poll_key(KEY_W, true)
+	await steps(10)
+	var work_eye_after = g.p.get("work_eye")
+	var stood_walk: bool = (work_eye_after == null or float(work_eye_after) <= 0.001)
+	check(stood_walk and g.worm_session.phase == "idle", "starting to walk stands up and leaves the hoe work")
+	check(g.p.eye.position.y > 0.86, "walking raises the eye back up (%.2f)" % g.p.eye.position.y)
+	var walked: float = Vector2(g.p.global_position.x - walk_from.x, g.p.global_position.z - walk_from.z).length()
+	check(walked > 0.05, "and the angler walks immediately (%.3f m)" % walked)
+	await _poll_key(KEY_W, false)
+	await steps(2)
+	_place(g, Vector3(p.x, ground, p.y))
+	await steps(5)
+	await _key(KEY_E)
+	await steps(21)
+	check(absf(g.p.eye.position.y - 0.80) <= 0.03 and g.worm_session.phase == "raised",
+		"raising the hoe again lowers the eye (%.2f)" % g.p.eye.position.y)
+	# Sitting on the stool while bent cancels the hoe work and uses the stool pose.
+	g.press_slot(g.camp.SLOTS)
+	await steps(26)
+	check(g.camp.seated() and g.worm_session.phase == "idle",
+		"sitting on the stool cancels hoe work instead of fighting the seat")
+	check(g.p.eye.position.y > 0.95, "the seated eye is not pulled down by hoe work (%.2f)" % g.p.eye.position.y)
+	g.camp.stand_up()
+	await steps(34)
+	check(g.p.eye.position.y > 1.45,
+		"standing up from the stool returns to standing eye height (%.2f)" % g.p.eye.position.y)
+	await _key(KEY_E)
+	await steps(21)
+	check(absf(g.p.eye.position.y - 0.80) <= 0.03 and g.worm_session.phase == "raised",
+		"the hoe pose lowers again for the dig (%.2f)" % g.p.eye.position.y)
+	# Hold the left button for 0.9 s; the tines go into the mud and come out.
 	await _mouse(true)
 	check(g.worm_session.phase == "digging", "holding the left button turns the soil")
 	var guard := 0
+	var tip_min := 99.0
 	while g.worm_session.phase == "digging" and guard < 90:
 		await physics_frame
 		guard += 1
+		tip_min = minf(tip_min, _hoe_tip_dy(g))
+	await process_frame
+	var tip_end := _hoe_tip_dy(g)
+	check(tip_min <= -0.03, "the hoe tines enter the mud while turning (lowest %.3f m)" % tip_min)
+	check(tip_end >= 0.02, "and come back out of the mud before the worms show (%.3f m)" % tip_end)
 	check(g.worm_session.phase == "watch" and g.worm_session.worms_left(key) == WormDig.dig_count(key, day),
 		"after 0.9 s the worms are revealed: %d" % g.worm_session.worms_left(key))
 	check(g.worms._last_event == "dug", "the dig event was raised")
@@ -709,6 +1024,11 @@ func lake_case() -> void:
 		"the basket counts it and the chip note says 캔 갯지렁이 1")
 	var chip: Array = g.chrome._bait_now()
 	check(chip[0] == "worm" and chip[1] == "캔 갯지렁이 1", "the existing tackle chip shows the dug worms: %s" % str(chip))
+	await process_frame
+	check(g.chrome._chip_text.text == "캔 갯지렁이 1" and not g.chrome._chip_alarm.visible,
+		"while the hoe is out the chip text is only the dug count: '%s'" % g.chrome._chip_text.text)
+	check(not g.bail_control.visible, "the reel icon stays hidden while pulling")
+	check(absf(g.p.eye.position.y - 0.80) <= 0.03, "the angler stays bent while watching and pulling (%.2f)" % g.p.eye.position.y)
 	await _mouse(false)
 	check(not g.worm_session.hold, "letting go of the left button releases the pull")
 	# Bait effect on the existing Angling: 8% wait, 1.3x gobies and mullet;
@@ -813,10 +1133,50 @@ func lake_case() -> void:
 	check(view.fill != null and is_instance_valid(view.fill) and view.pit == null,
 		"the filled mound is shown in place of the pit")
 	check(g.worm_chip_note() == "캔 갯지렁이 1", "the basket still holds what was dug (%d)" % g.worm_session.total())
+	await steps(28)
+	check(g.p.get("work_eye") != null and float(g.p.get("work_eye")) <= 0.001 and g.p.eye.position.y > 1.45,
+		"after filling the angler stands back up (eye %.2f)" % g.p.eye.position.y)
+	check(g.bail_control.visible, "the reel icon comes back after the hoe is put away")
 	await _key(KEY_E)
 	await steps(1)
 	check(g.worm_session.phase == "idle", "the filled colony refuses E on the same day")
 	check(g.worm_session.total() == 1, "refusing does not empty the basket")
+	# A too-fast pull breaks the worm and shows the torn fragment model in the pit.
+	var site2: Dictionary = {}
+	for c2: Dictionary in g.worms.colonies:
+		if str(c2.key) != key and WormDig.dig_count(str(c2.key), day) > 0:
+			site2 = c2
+			break
+	check(not site2.is_empty(), "a second colony with a worm exists for the torn-piece shot")
+	if not site2.is_empty():
+		var p2: Vector2 = site2.pos
+		var g2 := TidalWorms.visual_ground(p2.x, p2.y)
+		_place(g, Vector3(p2.x, g2, p2.y))
+		await steps(5)
+		await _key(KEY_E)
+		await steps(22)
+		await _mouse(true)
+		guard = 0
+		while g.worm_session.phase == "digging" and guard < 90:
+			await physics_frame
+			guard += 1
+		_place(g, Vector3(p2.x, g2, p2.y))
+		guard = 0
+		while g.worm_session.phase == "watch" and guard < 4:
+			_motion(70.0)
+			await physics_frame
+			guard += 1
+		await _mouse(false)
+		await process_frame
+		var view2: Dictionary = g.worms._views[str(site2.key)]
+		var gro2 = g.worms.get("_ground_root")
+		var frag = view2.get("fragment")
+		var frag_ok: bool = g.worm_session.torn >= 1 and frag != null and is_instance_valid(frag) \
+			and (frag as Node3D).visible and str((frag as Node).get_meta("worm_role", "")) == "fragment" \
+			and str((frag as Node).get_meta("worm_scene", "")).ends_with("ragworm_fragment.tscn") \
+			and (gro2 == null or (frag as Node).get_parent() == gro2)
+		check(frag_ok, "a too-fast pull snaps one piece and shows the torn fragment model at the pit")
+		check(g.worm_session.torn == 1, "the snapped torn piece is counted once")
 	# Leaving the flat empties the basket; another map has no worm places.
 	check(g.travel("sanbit_reservoir"), "leaves for the reservoir")
 	await steps(3)

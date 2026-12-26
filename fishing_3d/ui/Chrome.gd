@@ -12,6 +12,7 @@ const MapCatalog=preload('res://maps/MapCatalog.gd')
 const Rigs=preload('res://scripts/fishing/Rigs.gd')
 const KeyGuide=preload('res://ui/KeyGuide.gd')
 const SettingsPage=preload('res://ui/SettingsPage.gd')
+const WormDig=preload('res://scripts/fishing/WormDig.gd')
 const TEAL=Color('34b39a')
 const AMBER=Color('d68917')
 const DARK=Color('07181d')
@@ -599,13 +600,21 @@ func _process(_dt:float) -> void:
 		_show_hotbar()
 		if chip.visible:
 			var now:=_bait_now()
-			var rig:String=str(Rigs.info(game.f.rig).get('title',''))
-			var said:String=now[1] if now[0]=='lure' or rig=='' else '%s · %s · 바늘 %d호' % [now[1],rig.trim_suffix(' 채비'),Rigs.STRING.hook if Rigs.strings(game.f.rig,game.map_id) else game.f.hook_size]
-			var tell:String=game.f.alarm
+			var hoe_out:bool=game.get('worms')!=null and game.worms.wants_mouse()
+			var said:String
+			if hoe_out:
+				var count:int=game.worm_session.total() if game.get('worm_session')!=null else 0
+				now=['worm',WormDig.basket_text(count)]
+				said=WormDig.basket_text(count)
+			else:
+				var rig:String=str(Rigs.info(game.f.rig).get('title',''))
+				said=now[1] if now[0]=='lure' or rig=='' else '%s · %s · 바늘 %d호' % [now[1],rig.trim_suffix(' 채비'),Rigs.STRING.hook if Rigs.strings(game.f.rig,game.map_id) else game.f.hook_size]
+			var tell:String='none' if hoe_out else game.f.alarm
 			if tell!=_chip_tell:
 				_chip_tell=tell
 				_chip_alarm.visible=tell!='none'
 				if tell!='none': _chip_alarm.texture=icon(tell)
+			if hoe_out: _chip_alarm.visible=false
 			if said!=_chip_said:
 				_chip_said=said
 				_chip_text.text=said

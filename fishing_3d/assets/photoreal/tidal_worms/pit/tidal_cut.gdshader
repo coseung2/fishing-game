@@ -7,7 +7,7 @@ uniform bool is_cut = true;
 uniform bool view_relief = true;
 uniform bool cavity_shadow = true;
 // Intentional linear RGB without source_color: set exactly the LOCAL wet-mud base, not UI sRGB.
-uniform vec3 substrate_linear = vec3(.055,.047,.040);
+uniform vec3 substrate_linear = vec3(.029,.028,.026);
 uniform float contrast : hint_range(0.,1.) = 1.;
 uniform float wetness : hint_range(0.,1.) = .6;
 const float SPAN = .56;
@@ -92,11 +92,11 @@ void fragment(){
  // Re-normalized material slopes in chart space are used ONCE; no double counting the rim mesh.
  NORMAL=normalize(n.x*ex+n.y*ey+n.z*ez);
  float reduct=m.b;float deep=smoothstep(.015,.145,-y);
- vec3 skin=substrate_linear*vec3(1.09,1.034,.978);
- vec3 inner=substrate_linear*vec3(.62,.685,.735);
+ vec3 skin=substrate_linear*vec3(1.06,1.0,.92);
+ vec3 inner=substrate_linear*vec3(.64,.60,.56);
  ALBEDO=mix(substrate_linear,mix(skin,inner,reduct),contrast);
  ROUGHNESS=clamp(m.g+(.60-wetness)*.16,.26,.8);
- METALLIC=0.; SPECULAR=.38;
+ METALLIC=0.; SPECULAR=.10;
  AO=1.-.32*deep; AO_LIGHT_AFFECT=0.; ALPHA=smoothstep(.015,.985,edge.a);
 }
 void light(){

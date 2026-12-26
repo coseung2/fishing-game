@@ -20,8 +20,13 @@ const WORM_WHOLE := DIR + "worm/ragworm_whole.tscn"
 const WORM_FRAGMENT := DIR + "worm/ragworm_fragment.tscn"
 const BOX_SCENE := DIR + "box/BaitBox.tscn"
 const PIT_OPEN := [DIR + "pit/cut_scoop.tscn", DIR + "pit/cut_slump.tscn"]
-const PIT_FILL := [DIR + "pit/fill_folds.tscn", DIR + "pit/fill_crumb.tscn"]
+## 되메운 자리는 부스러진 흙 한 가지만 쓴다(이랑 진 fill_folds는 쓰지 않는다).
+const PIT_FILL := [DIR + "pit/fill_crumb.tscn"]
 const CLOD_SCENES := [DIR + "clods/01_heave.tscn", DIR + "clods/02_ragged.tscn", DIR + "clods/03_parting.tscn"]
+const GROUND_DIR := DIR + "ground/"
+const GROUND_MUD_SHADER := GROUND_DIR + "WormGroundMud.gdshader"
+const PELLET_SHADER := GROUND_DIR + "WormPellet.gdshader"
+const CONTACT_SHADER := GROUND_DIR + "WormContactShadow.gdshader"
 const MARKS := DIR + "marks/"
 const WORM_TRACES := ["ragworm_cast_horse_shoe", "ragworm_cast_fan", "ragworm_cast_offset_grape"]
 const CRAB_MARKS := ["fiddler_chimney_crescent", "fiddler_chimney_crenel", "fiddler_chimney_collapsed",
@@ -68,6 +73,48 @@ const BOX_YAW := -0.55
 ## 호미 손 자세: 기존 Tackle의 로드 홈 자세와 같다.
 const ROD_HOME := Vector3(0.275, -0.295, -0.42)
 const HOME_TURN := Vector3(0.18, 0.096, 0.0)
+## 호미 자세(눈 공간): 들었을 때, 찌르는 중 가장 깊은 곳, 흙을 보며 당기기.
+const RAISED_POS := ROD_HOME + Vector3(0.0, 0.055, -0.02)
+const RAISED_RX := 0.66
+const DIG_DEEP_POS := ROD_HOME + Vector3(0.0, -0.20, -0.22)
+const DIG_DEEP_RX := -1.10
+const WATCH_POS := ROD_HOME + Vector3(0.0, 0.02, -0.06)
+const WATCH_RX := 0.42
+const FILL_POS := ROD_HOME + Vector3(0.0, -0.04, -0.10)
+const FILL_RX := 0.22
+## 흔적·헛자리를 읽히게 하는 젖은 펄 표식(선형 알베도, sRGB 아님).
+const COLONY_MUD := Vector3(0.021, 0.023, 0.024)
+const COLONY_ROUGH := 0.40
+const COLONY_RADIUS := Vector2(0.34, 0.45)
+const COLONY_BOUNDARY := Vector2(0.90, 1.10)
+const CRAB_MUD := Vector3(0.034, 0.031, 0.028)
+const CRAB_ROUGH := 0.50
+const CRAB_PELLET_MUD := Vector3(0.058, 0.050, 0.041)
+const CRAB_PELLET_ROUGH := 0.50
+const CRAB_FAN_RADIUS := Vector2(0.08, 0.15)
+const CRAB_FAN_SPAN_DEG := 112.0
+const CRAB_PELLETS := Vector2i(24, 32)
+const SKIPPER_MUD := Vector3(0.038, 0.038, 0.037)
+const SKIPPER_ROUGH := 0.30
+## 뒤집힌 흙덩이를 3~4 cm 묻고, 되메운 자리는 절반 높이로 낮춘다.
+const CLOD_SINK := 0.035
+const FILL_HEIGHT_SCALE := 0.5
+## 호미를 들면 0.35초 동안 눈높이를 0.80 m로 낮춘다.
+const WORK_EYE := 0.80
+const WORK_EYE_TIME := 0.35
+const WALK_EYE := 1.59
+## 물때 높이 변화를 재는 기준점(갯벌). _sync_ground_height 표를 본다.
+const GROUND_REF := Vector2(0.0, 0.0)
+## 실행 중 height()/그 높이를 만드는 Shape.height 호출 표:
+##   _sync_ground_height()               tick마다 1회  world.height(GROUND_REF) — 부모 높이 차
+##                                       (setup에서도 1회 초기 기준 높이를 잰다)
+##   find_sites / _fit_plane / _clod_xfs 맵 준비 때만   visual_ground·scanned_drawn_height
+##   _build_views                       맵 준비 때만   _worm_slot·_fragment_pose·
+##                                                     _colony_patch_mesh·_crab_ground_meshes·
+##                                                     _skipper_ground·_shadow_mesh의 visual_ground
+##   tick / _refresh_site / _refresh_worms / _show_fragment / _make_clods 실행 중 호출 없음
+##     (지렁이 자리·토막 자리·흙덩이 그림자 메시를 view에 캐시해 둔다)
+## 실행 중 매 프레임 도는 height 호출은 _sync_ground_height의 world.height 1회뿐이다.
 
 static var _sites_cache: Array = []
 static var _sites_map_id := 0
@@ -83,6 +130,9 @@ var decoys: Array = []
 var sites: Array = []
 var _by_key: Dictionary = {}
 var _views: Dictionary = {}
+var _ground_root: Node3D
+var _base_ref_height := 0.0
+var _has_base_ref := false
 var _box: Node3D
 var _hand_rig: Node3D
 var _hand_hands: Node3D
@@ -95,6 +145,11 @@ var _shown_day := -1
 var _last_event := ""
 var _rig_phase := ""
 var _fragments_seen: Array = []
+var _mat_colony: ShaderMaterial
+var _mat_crab: ShaderMaterial
+var _mat_skipper: ShaderMaterial
+var _mat_pellet: ShaderMaterial
+var _mat_shadow: ShaderMaterial
 
 
 static func models_ready() -> bool:
@@ -503,9 +558,418 @@ static func _clod_xfs(map: Node3D, x: float, z: float, key: String) -> Array:
 			var yaw := a + 0.6 * float(k)
 			var fit := fit_plane(map, px, pz, 0.15, yaw, CLOD_SPAN, 0.012)
 			if bool(fit.get("ok", false)):
-				out.append({"xf": fit.xf, "scene": CLOD_SCENES[(h + k) % CLOD_SCENES.size()]})
+				var ground_xf: Transform3D = fit.xf
+				var sunk := Transform3D(ground_xf.basis,
+					ground_xf.origin - ground_xf.basis.y.normalized() * CLOD_SINK)
+				out.append({"xf": sunk, "ground_xf": ground_xf, "scene": CLOD_SCENES[(h + k) % CLOD_SCENES.size()],
+					"sink": CLOD_SINK})
 				break
 	return out
+
+
+# --- 흙 표식과 한 부모 -------------------------------------------------------------
+
+func _sync_ground_height() -> void:
+	if _ground_root == null or world == null or not world.has_method("height"):
+		return
+	var h := float(world.height(GROUND_REF.x, GROUND_REF.y))
+	if not is_finite(h):
+		return
+	if not _has_base_ref:
+		_base_ref_height = h
+		_has_base_ref = true
+	_ground_root.position.y = h - _base_ref_height
+
+
+func _shader_mat(path: String, params: Dictionary) -> ShaderMaterial:
+	var m := ShaderMaterial.new()
+	m.shader = load(path) as Shader
+	for k: String in params:
+		m.set_shader_parameter(k, params[k])
+	return m
+
+
+func _ground_material(kind: String) -> ShaderMaterial:
+	match kind:
+		"colony":
+			if _mat_colony == null:
+				_mat_colony = _shader_mat(GROUND_MUD_SHADER, {"mud_linear": COLONY_MUD,
+					"roughness_base": COLONY_ROUGH, "mottle": 0.82, "grain": 0.55,
+					"alpha_base": 0.86, "wet_sheen": 0.14, "edge_break": 0.62})
+			return _mat_colony
+		"crab":
+			if _mat_crab == null:
+				_mat_crab = _shader_mat(GROUND_MUD_SHADER, {"mud_linear": CRAB_MUD,
+					"roughness_base": CRAB_ROUGH, "mottle": 0.80, "grain": 0.85,
+					"alpha_base": 0.74, "wet_sheen": 0.10, "edge_break": 0.55})
+			return _mat_crab
+		"skipper":
+			if _mat_skipper == null:
+				_mat_skipper = _shader_mat(GROUND_MUD_SHADER, {"mud_linear": SKIPPER_MUD,
+					"roughness_base": SKIPPER_ROUGH, "mottle": 0.10, "grain": 0.10,
+					"alpha_base": 0.72, "wet_sheen": 0.12, "edge_break": 0.45})
+			return _mat_skipper
+		"pellet":
+			if _mat_pellet == null:
+				_mat_pellet = _shader_mat(PELLET_SHADER, {"mud_linear": CRAB_PELLET_MUD,
+					"roughness": CRAB_PELLET_ROUGH, "wet_sheen": 0.10})
+			return _mat_pellet
+		"shadow":
+			if _mat_shadow == null:
+				_mat_shadow = _shader_mat(CONTACT_SHADER, {"strength": 0.55})
+			return _mat_shadow
+	return null
+
+
+static func _mesh_of(verts: PackedVector3Array, normals: PackedVector3Array,
+		colors: PackedColorArray, indices: PackedInt32Array) -> ArrayMesh:
+	var arrays := []
+	arrays.resize(Mesh.ARRAY_MAX)
+	arrays[Mesh.ARRAY_VERTEX] = verts
+	arrays[Mesh.ARRAY_NORMAL] = normals
+	arrays[Mesh.ARRAY_COLOR] = colors
+	arrays[Mesh.ARRAY_INDEX] = indices
+	var mesh := ArrayMesh.new()
+	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
+	return mesh
+
+
+static func _mesh_from_arrays(verts: PackedVector3Array, normals: PackedVector3Array,
+		indices: PackedInt32Array) -> ArrayMesh:
+	var arrays := []
+	arrays.resize(Mesh.ARRAY_MAX)
+	arrays[Mesh.ARRAY_VERTEX] = verts
+	arrays[Mesh.ARRAY_NORMAL] = normals
+	arrays[Mesh.ARRAY_INDEX] = indices
+	var mesh := ArrayMesh.new()
+	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
+	return mesh
+
+
+func _mesh_instance(nm: String, mesh: Mesh, mat: Material, shadows := false) -> MeshInstance3D:
+	var mi := MeshInstance3D.new()
+	mi.name = nm
+	mi.mesh = mesh
+	mi.material_override = mat
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON if shadows \
+		else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	mi.visibility_range_end = 34.0
+	mi.visibility_range_end_margin = 4.0
+	return mi
+
+
+func _colony_patch_mesh(site: Dictionary, key: String) -> ArrayMesh:
+	var center: Vector2 = site.pos
+	var rng := RandomNumberGenerator.new()
+	rng.seed = int(WormDig.stable_hash("blotch|" + key)) & 0x7fffffff
+	var base_r := clampf(float(site.radius), COLONY_RADIUS.x, COLONY_RADIUS.y)
+	var ph0 := rng.randf() * TAU
+	var ph1 := rng.randf() * TAU
+	var ph2 := rng.randf() * TAU
+	var segs := 48
+	var rings := 6
+	var verts := PackedVector3Array()
+	var norms := PackedVector3Array()
+	var cols := PackedColorArray()
+	var idx := PackedInt32Array()
+	var cy := visual_ground(center.x, center.y) + 0.00025
+	verts.append(Vector3(center.x, cy, center.y))
+	norms.append(Vector3.UP)
+	cols.append(Color(1, 1, 1, 1))
+	for j in range(1, rings + 1):
+		var s := float(j) / float(rings)
+		var alpha := 1.0 - smoothstep(0.70, 1.0, s)
+		for i in segs:
+			var a := TAU * float(i) / float(segs)
+			var bnd := 1.0 + 0.10 * sin(2.0 * a + ph0) + 0.08 * sin(3.0 * a + ph1) \
+				+ 0.055 * sin(5.0 * a + ph2) + 0.035 * sin(8.0 * a + ph0 * 1.7) \
+				+ 0.022 * sin(13.0 * a + ph1 * 2.3)
+			bnd = clampf(bnd, COLONY_BOUNDARY.x, COLONY_BOUNDARY.y)
+			var rr := base_r * s * bnd
+			var x := center.x + cos(a) * rr
+			var z := center.y + sin(a) * rr
+			verts.append(Vector3(x, visual_ground(x, z) + 0.00025, z))
+			norms.append(Vector3.UP)
+			cols.append(Color(1, 1, 1, alpha))
+	for i in segs:
+		var nxt := (i + 1) % segs
+		idx.append(0)
+		idx.append(1 + i)
+		idx.append(1 + nxt)
+	for j in range(1, rings):
+		var a0 := 1 + (j - 1) * segs
+		var a1 := 1 + j * segs
+		for i in segs:
+			var nxt := (i + 1) % segs
+			idx.append(a0 + i)
+			idx.append(a1 + i)
+			idx.append(a1 + nxt)
+			idx.append(a0 + i)
+			idx.append(a1 + nxt)
+			idx.append(a0 + nxt)
+	return _mesh_of(verts, norms, cols, idx)
+
+
+static func _append_pellet(v: PackedVector3Array, n: PackedVector3Array, idx: PackedInt32Array,
+		c: Vector3, rad: Vector3, yaw: float) -> void:
+	var rot := Basis(Vector3.UP, yaw)
+	var segs := 6
+	var lats: Array[float] = [-0.42 * PI, 0.0, 0.42 * PI]
+	var top := v.size()
+	v.append(c + rot * Vector3(0.0, rad.y, 0.0))
+	n.append((rot * Vector3(0.0, 1.0, 0.0)).normalized())
+	var rows: Array[int] = []
+	for lat: float in lats:
+		rows.append(v.size())
+		for j in segs:
+			var lon := TAU * float(j) / float(segs)
+			var d := Vector3(cos(lat) * cos(lon), sin(lat), cos(lat) * sin(lon))
+			v.append(c + rot * Vector3(d.x * rad.x, d.y * rad.y, d.z * rad.z))
+			n.append((rot * Vector3(d.x / rad.x, d.y / rad.y, d.z / rad.z)).normalized())
+	var bottom := v.size()
+	v.append(c + rot * Vector3(0.0, -rad.y, 0.0))
+	n.append((rot * Vector3(0.0, -1.0, 0.0)).normalized())
+	for j in segs:
+		var jn := (j + 1) % segs
+		idx.append(top)
+		idx.append(rows[0] + j)
+		idx.append(rows[0] + jn)
+	for r in range(lats.size() - 1):
+		var a0: int = rows[r]
+		var a1: int = rows[r + 1]
+		for j in segs:
+			var jn := (j + 1) % segs
+			idx.append(a0 + j)
+			idx.append(a1 + j)
+			idx.append(a1 + jn)
+			idx.append(a0 + j)
+			idx.append(a1 + jn)
+			idx.append(a0 + jn)
+	for j in segs:
+		var jn := (j + 1) % segs
+		idx.append(bottom)
+		idx.append(rows[lats.size() - 1] + jn)
+		idx.append(rows[lats.size() - 1] + j)
+
+
+func _crab_ground_meshes(site: Dictionary, key: String) -> Dictionary:
+	var center: Vector2 = site.pos
+	var rng := RandomNumberGenerator.new()
+	rng.seed = int(WormDig.stable_hash("crabground|" + key)) & 0x7fffffff
+	var dir := rng.randf() * TAU
+	var half := deg_to_rad(CRAB_FAN_SPAN_DEG) * 0.5
+	var av := 10
+	var rv := 4
+	var verts := PackedVector3Array()
+	var norms := PackedVector3Array()
+	var cols := PackedColorArray()
+	var idx := PackedInt32Array()
+	for j in range(rv + 1):
+		var s := float(j) / float(rv)
+		var rad := lerpf(0.070, 0.158, s)
+		for i in range(av + 1):
+			var t := float(i) / float(av)
+			var a := dir + (t - 0.5) * 2.0 * half
+			var x := center.x + cos(a) * rad
+			var z := center.y + sin(a) * rad
+			var edge := smoothstep(0.0, 0.16, t) * smoothstep(0.0, 0.16, 1.0 - t)
+			var ralpha := smoothstep(0.0, 0.18, s) * (1.0 - smoothstep(0.78, 1.0, s))
+			verts.append(Vector3(x, visual_ground(x, z) + 0.00025, z))
+			norms.append(Vector3.UP)
+			cols.append(Color(1, 1, 1, minf(edge, ralpha)))
+	for j in rv:
+		for i in av:
+			var a0 := j * (av + 1) + i
+			var a1 := (j + 1) * (av + 1) + i
+			idx.append(a0)
+			idx.append(a1)
+			idx.append(a1 + 1)
+			idx.append(a0)
+			idx.append(a1 + 1)
+			idx.append(a0 + 1)
+	var smear := _mesh_of(verts, norms, cols, idx)
+	var pv := PackedVector3Array()
+	var pn := PackedVector3Array()
+	var pi := PackedInt32Array()
+	var count := rng.randi_range(CRAB_PELLETS.x, CRAB_PELLETS.y)
+	var min_r := 99.0
+	var max_r := 0.0
+	var min_a := 99.0
+	var max_a := -99.0
+	for k in count:
+		var t := (float(k) + 0.5) / float(count) + rng.randf_range(-0.28, 0.28) / float(count)
+		t = clampf(t, 0.01, 0.99)
+		var a := dir + (t - 0.5) * 2.0 * half * 0.90
+		var rr := lerpf(CRAB_FAN_RADIUS.x, CRAB_FAN_RADIUS.y, 0.04 + 0.92 * rng.randf())
+		var x := center.x + cos(a) * rr
+		var z := center.y + sin(a) * rr
+		var gy := visual_ground(x, z)
+		var rad_x := rng.randf_range(0.0055, 0.0095)
+		var rad_z := rad_x * rng.randf_range(0.82, 1.18)
+		var rad_y := rad_x * rng.randf_range(0.55, 0.78)
+		_append_pellet(pv, pn, pi, Vector3(x, gy + rad_y * 0.45, z),
+			Vector3(rad_x, rad_y, rad_z), a + rng.randf_range(-0.65, 0.65))
+		min_r = minf(min_r, rr)
+		max_r = maxf(max_r, rr)
+		min_a = minf(min_a, a)
+		max_a = maxf(max_a, a)
+	return {"smear": smear, "pellets": _mesh_from_arrays(pv, pn, pi), "count": count,
+		"min_r": min_r, "max_r": max_r, "span_deg": rad_to_deg(max_a - min_a)}
+
+
+func _skipper_ground(site: Dictionary, key: String) -> Dictionary:
+	var center: Vector2 = site.pos
+	var xf: Transform3D = site.xf
+	var ax := Vector2(xf.basis.x.x, xf.basis.x.z).normalized()
+	var az := Vector2(xf.basis.z.x, xf.basis.z.z).normalized()
+	var rx := 0.255
+	var rz := 0.135
+	match str(site.get("mark", "")):
+		"mudskipper_pair_staggered":
+			rx = 0.285
+			rz = 0.160
+		"mudskipper_pair_opposed":
+			rx = 0.320
+			rz = 0.190
+	var segs := 36
+	var ss: Array[float] = [0.0, 0.45, 0.68, 0.82, 0.90, 0.98, 1.12]
+	var als: Array[float] = [0.16, 0.20, 0.48, 0.80, 0.90, 0.60, 0.0]
+	var verts := PackedVector3Array()
+	var norms := PackedVector3Array()
+	var cols := PackedColorArray()
+	var idx := PackedInt32Array()
+	verts.append(Vector3(center.x, visual_ground(center.x, center.y) + 0.00025, center.y))
+	norms.append(Vector3.UP)
+	cols.append(Color(1, 1, 1, als[0]))
+	for j in range(1, ss.size()):
+		var s: float = ss[j]
+		var bump := 0.0042 * exp(-pow((s - 0.88) / 0.14, 2.0)) * (1.0 - smoothstep(1.0, 1.12, s))
+		var lift := 0.00025 + bump
+		var alpha: float = als[j]
+		for i in segs:
+			var a := TAU * float(i) / float(segs)
+			var lx := cos(a) * rx * s
+			var lz := sin(a) * rz * s
+			var x := center.x + ax.x * lx + az.x * lz
+			var z := center.y + ax.y * lx + az.y * lz
+			verts.append(Vector3(x, visual_ground(x, z) + lift, z))
+			norms.append(Vector3.UP)
+			cols.append(Color(1, 1, 1, alpha))
+	for i in segs:
+		var nxt := (i + 1) % segs
+		idx.append(0)
+		idx.append(1 + i)
+		idx.append(1 + nxt)
+	for j in range(1, ss.size() - 1):
+		var a0 := 1 + (j - 1) * segs
+		var a1 := 1 + j * segs
+		for i in segs:
+			var nxt := (i + 1) % segs
+			idx.append(a0 + i)
+			idx.append(a1 + i)
+			idx.append(a1 + nxt)
+			idx.append(a0 + i)
+			idx.append(a1 + nxt)
+			idx.append(a0 + nxt)
+	return {"mesh": _mesh_of(verts, norms, cols, idx), "outer_radius": maxf(rx, rz) * 1.12}
+
+
+func _shadow_mesh(ground_xf: Transform3D) -> ArrayMesh:
+	var c: Vector3 = ground_xf.origin
+	var ax := Vector2(ground_xf.basis.x.x, ground_xf.basis.x.z).normalized()
+	var az := Vector2(ground_xf.basis.z.x, ground_xf.basis.z.z).normalized()
+	var rx := 0.175
+	var rz := 0.125
+	var segs := 20
+	var ss: Array[float] = [0.0, 0.55, 1.0]
+	var verts := PackedVector3Array()
+	var norms := PackedVector3Array()
+	var cols := PackedColorArray()
+	var idx := PackedInt32Array()
+	verts.append(Vector3(c.x, visual_ground(c.x, c.z) + 0.0003, c.z))
+	norms.append(Vector3.UP)
+	cols.append(Color(1, 1, 1, 1))
+	for j in range(1, ss.size()):
+		var s: float = ss[j]
+		var alpha := 1.0 - smoothstep(0.0, 1.0, s)
+		for i in segs:
+			var a := TAU * float(i) / float(segs)
+			var lx := cos(a) * rx * s
+			var lz := sin(a) * rz * s
+			var x := c.x + ax.x * lx + az.x * lz
+			var z := c.z + ax.y * lx + az.y * lz
+			verts.append(Vector3(x, visual_ground(x, z) + 0.0003, z))
+			norms.append(Vector3.UP)
+			cols.append(Color(1, 1, 1, alpha))
+	for i in segs:
+		var nxt := (i + 1) % segs
+		idx.append(0)
+		idx.append(1 + i)
+		idx.append(1 + nxt)
+	for j in range(1, ss.size() - 1):
+		var a0 := 1 + (j - 1) * segs
+		var a1 := 1 + j * segs
+		for i in segs:
+			var nxt := (i + 1) % segs
+			idx.append(a0 + i)
+			idx.append(a1 + i)
+			idx.append(a1 + nxt)
+			idx.append(a0 + i)
+			idx.append(a1 + nxt)
+			idx.append(a0 + nxt)
+	return _mesh_of(verts, norms, cols, idx)
+
+
+func _make_ground_feature(view: Dictionary, site: Dictionary, key: String) -> void:
+	var node := Node3D.new()
+	node.name = "Ground_" + key.replace(":", "_")
+	node.set_meta("worm_role", "ground")
+	node.set_meta("worm_site", key)
+	var meta := {}
+	match str(site.kind):
+		"worm":
+			var mi := _mesh_instance("ColonyBlotch", _colony_patch_mesh(site, key),
+				_ground_material("colony"))
+			node.add_child(mi)
+			meta = {"kind": "colony_blotch", "mud_linear": COLONY_MUD, "roughness": COLONY_ROUGH}
+		"crab":
+			var d := _crab_ground_meshes(site, key)
+			var smear := _mesh_instance("CrabFanSmear", d.smear as Mesh, _ground_material("crab"))
+			node.add_child(smear)
+			var pellets := _mesh_instance("CrabFanPellets", d.pellets as Mesh, _ground_material("pellet"), true)
+			node.add_child(pellets)
+			meta = {"kind": "crab_fan", "mud_linear": CRAB_MUD, "roughness": CRAB_ROUGH,
+				"pellet_count": int(d.count), "radius_min": float(d.min_r), "radius_max": float(d.max_r),
+				"fan_span_deg": float(d.span_deg)}
+		"skipper":
+			var d := _skipper_ground(site, key)
+			var pad := _mesh_instance("SkipperPressedRim", d.mesh as Mesh, _ground_material("skipper"))
+			node.add_child(pad)
+			meta = {"kind": "skipper_ring", "mud_linear": SKIPPER_MUD, "roughness": SKIPPER_ROUGH,
+				"smooth_roughness": SKIPPER_ROUGH, "pellet_count": 0,
+				"outer_radius": float(d.outer_radius)}
+	node.set_meta("worm_ground", meta)
+	_ground_root.add_child(node)
+	view["ground"] = node
+
+
+static func _worm_slot(site: Dictionary, i: int) -> Dictionary:
+	var center: Vector2 = site.pos
+	var place_at := Vector2(0.100, -0.030) if i == 0 else Vector2(-0.085, 0.070)
+	var yaw := 0.55 if i == 0 else 2.35
+	var body := 0.11255131
+	var head := center + place_at - Vector2(cos(yaw), sin(yaw)) * body * 0.5
+	var gy := visual_ground(head.x, head.y) + 0.005
+	return {"pos": Vector3(head.x, gy, head.y), "yaw": yaw}
+
+
+static func _fragment_pose(site: Dictionary) -> Dictionary:
+	var center: Vector2 = site.pos + Vector2(0.100, -0.030)
+	var yaw := 0.90
+	var body := 0.044
+	var head := center - Vector2(cos(yaw), sin(yaw)) * body * 0.5
+	var gy := visual_ground(head.x, head.y) + 0.006
+	return {"pos": Vector3(head.x, gy, head.y), "yaw": yaw}
 
 
 # --- 호수에 붙일 때 ---------------------------------------------------------------
@@ -527,6 +991,11 @@ func setup(owner_game, owner_world, owner_session) -> void:
 			colonies.append(one)
 		else:
 			decoys.append(one)
+	_ground_root = Node3D.new()
+	_ground_root.name = "GroundRoot"
+	add_child(_ground_root)
+	_has_base_ref = false
+	_sync_ground_height()
 	_build_views()
 	_place_box()
 	_shown_day = -1
@@ -542,6 +1011,9 @@ func _add_mark(view: Dictionary, name: String, xf: Transform3D, role: String, ke
 	if node == null:
 		return null
 	node.transform = xf
+	# The mud paint sits just above the scanned surface; lift the real-size
+	# marks by a hair so their spoil clumps still stand proud of it.
+	node.position.y += 0.0015
 	node.set_meta("worm_role", role)
 	node.set_meta("worm_site", key)
 	view.node.add_child(node)
@@ -559,10 +1031,17 @@ func _build_views() -> void:
 		var holder := Node3D.new()
 		holder.name = "Site_" + key.replace(":", "_")
 		holder.position = Vector3.ZERO
-		add_child(holder)
+		_ground_root.add_child(holder)
 		var view := {"node": holder, "site": one, "marks": [], "pit": null, "fill": null,
-			"clods": [], "worms": [], "zoom": one.xf}
+			"clods": [], "clod_shadows": [], "clod_shadow_meshes": [], "worms": [], "zoom": one.xf,
+			"ground": null, "fragment": null, "fragment_ttl": 0.0, "worm_slots": [], "fragment_pose": {}}
 		if one.kind == "worm":
+			view.worm_slots = [_worm_slot(one, 0), _worm_slot(one, 1)]
+			view.fragment_pose = _fragment_pose(one)
+			var shadow_meshes: Array = []
+			for c: Dictionary in one.get("clods", []):
+				shadow_meshes.append(_shadow_mesh(c.get("ground_xf", c.xf)))
+			view.clod_shadow_meshes = shadow_meshes
 			for t: Dictionary in one.traces:
 				var m := _add_mark(view, WORM_TRACES[int(t.variant) % WORM_TRACES.size()], t.xf, "trace", key)
 				if m != null:
@@ -571,12 +1050,14 @@ func _build_views() -> void:
 			var m := _add_mark(view, str(one.mark), one.xf, "decoy", key)
 			if m != null:
 				view.marks.append(m)
+		_make_ground_feature(view, one, key)
 		_views[key] = view
 
 
 func _exit_tree() -> void:
 	if session != null:
 		session.leave()
+	_clear_work_eye()
 	_free_node(_hand_rig)
 	_hand_rig = null
 	_hand_hands = null
@@ -611,17 +1092,42 @@ func _make_pit_node(view: Dictionary, scene_path: String, xf: Transform3D, role:
 	node.transform = xf
 	node.set_meta("worm_role", role)
 	node.set_meta("worm_site", key)
-	add_child(node)
+	node.set_meta("worm_scene", scene_path)
+	_ground_root.add_child(node)
 	return node
 
 
+func _clear_clods(view: Dictionary) -> void:
+	for c: Variant in view.clods:
+		_free_node(c)
+	view.clods = []
+	for sh: Variant in view.clod_shadows:
+		_free_node(sh)
+	view.clod_shadows = []
+
+
 func _make_clods(view: Dictionary, site: Dictionary, key: String) -> void:
+	var cached_shadows: Array = view.get("clod_shadow_meshes", [])
+	var k := 0
 	for c: Dictionary in site.get("clods", []):
 		if not ResourceLoader.exists(str(c.scene), "PackedScene"):
 			continue
 		var node := _make_pit_node(view, str(c.scene), c.xf, "clod", key)
 		if node != null:
+			node.set_meta("worm_sunk_m", float(c.get("sink", CLOD_SINK)))
 			view.clods.append(node)
+			var shadow_mesh: Mesh = null
+			if k < cached_shadows.size():
+				shadow_mesh = cached_shadows[k] as Mesh
+			else:
+				shadow_mesh = _shadow_mesh(c.get("ground_xf", c.xf))
+			var shadow := _mesh_instance("ClodShadow_%d" % view.clods.size(),
+				shadow_mesh, _ground_material("shadow"))
+			shadow.set_meta("worm_role", "clod_shadow")
+			shadow.set_meta("worm_site", key)
+			_ground_root.add_child(shadow)
+			view.clod_shadows.append(shadow)
+		k += 1
 
 
 func _free_node(node: Variant) -> void:
@@ -634,9 +1140,38 @@ func _clear_transient(view: Dictionary) -> void:
 	view.pit = null
 	_free_node(view.fill)
 	view.fill = null
-	for c: Variant in view.clods:
-		_free_node(c)
-	view.clods = []
+	_clear_clods(view)
+
+
+func _free_fragment(view: Dictionary) -> void:
+	_free_node(view.fragment)
+	view.fragment = null
+	view.fragment_ttl = 0.0
+
+
+func _show_fragment(key: String) -> void:
+	if not _views.has(key):
+		return
+	var view: Dictionary = _views[key]
+	if view.fragment != null and is_instance_valid(view.fragment):
+		(view.fragment as Node3D).visible = true
+		view.fragment_ttl = 3.0
+		return
+	if not ResourceLoader.exists(WORM_FRAGMENT, "PackedScene"):
+		return
+	var packed := load(WORM_FRAGMENT) as PackedScene
+	var node := packed.instantiate() as Node3D
+	if node == null:
+		return
+	node.name = "TornFragment_" + key.replace(":", "_")
+	node.set_meta("worm_role", "fragment")
+	node.set_meta("worm_site", key)
+	node.set_meta("worm_scene", WORM_FRAGMENT)
+	var pose: Dictionary = view.fragment_pose
+	node.transform = Transform3D(Basis(Vector3.UP, float(pose.yaw)), pose.pos as Vector3)
+	_ground_root.add_child(node)
+	view.fragment = node
+	view.fragment_ttl = 3.0
 
 
 ## 그 날의 흙 상태에 맞춰 흔적·구덩이·메운 자리를 바꾼다.
@@ -652,10 +1187,19 @@ func _refresh_site(key: String, day: int) -> void:
 	for m: Variant in view.marks:
 		if m != null and is_instance_valid(m):
 			(m as Node3D).visible = not disturbed
+	# The wet mud coat stays under the pit/fill as the fresh soil halo so the
+	# turned rim and crumb heap blend into the surrounding flat instead of
+	# ending on a hard edge.
 	if not disturbed:
-		if view.pit != null or view.fill != null or not (view.clods as Array).is_empty():
+		if view.pit != null or view.fill != null or not (view.clods as Array).is_empty() \
+				or not (view.clod_shadows as Array).is_empty():
 			_clear_transient(view)
+		if view.fragment != null:
+			_free_fragment(view)
+		_refresh_worms(key)
 		return
+	if fill_on and view.fragment != null:
+		_free_fragment(view)
 	var variant := int(WormDig.stable_hash("pit|" + key)) & 0x7fffffff
 	var pit_xf: Transform3D = site.get("pit_xf", site.xf)
 	if pit_on and view.pit == null:
@@ -668,14 +1212,21 @@ func _refresh_site(key: String, day: int) -> void:
 		_free_node(view.pit)
 		view.pit = null
 	if fill_on and view.fill == null:
-		var scene_path: String = PIT_FILL[(variant / 2) % PIT_FILL.size()]
-		view.fill = _make_pit_node(view, scene_path, pit_xf, "fill", key)
-	if (pit_on or fill_on) and (view.clods as Array).is_empty():
+		var scene_path: String = PIT_FILL[0]
+		var fill_xf := Transform3D(pit_xf.basis * Basis.from_scale(Vector3(1.0, FILL_HEIGHT_SCALE, 1.0)),
+			pit_xf.origin)
+		view.fill = _make_pit_node(view, scene_path, fill_xf, "fill", key)
+		if view.fill != null:
+			view.fill.set_meta("height_scale", FILL_HEIGHT_SCALE)
+	if pit_on and (view.clods as Array).is_empty():
 		_make_clods(view, site, key)
+	if not pit_on and not (view.clods as Array).is_empty():
+		_clear_clods(view)
 	_refresh_worms(key)
 
 
-## 드러난 지렁이 모형을 session.reveals에 맞춘다.
+## 드러난 지렁이 모형을 session.reveals에 맞춘다. 자리 높이는 만들 때 한 번
+## 재어 view.worm_slots에 두므로 매 프레임 height를 다시 부르지 않는다.
 func _refresh_worms(key: String) -> void:
 	if not _views.has(key):
 		return
@@ -697,10 +1248,9 @@ func _refresh_worms(key: String) -> void:
 		node.set_meta("worm_role", "worm")
 		node.set_meta("worm_site", key)
 		node.visible = false
-		add_child(node)
+		_ground_root.add_child(node)
 		have.append(node)
 	view.worms = have
-	var center: Vector2 = site.pos
 	var phase := float(Time.get_ticks_msec()) * 0.001
 	for i in have.size():
 		var node: Node3D = have[i]
@@ -708,18 +1258,16 @@ func _refresh_worms(key: String) -> void:
 			continue
 		node.visible = true
 		var w: Dictionary = list[i]
-		# Worms come up inside the turned pit but off the screen centre (where
-		# the view dot sits), lying across the lit and dark walls so the curl of
-		# the body can be read from standing height.
-		var place_at := Vector2(0.100, -0.030) if i == 0 else Vector2(-0.085, 0.070)
-		var yaw := 0.55 if i == 0 else 2.35
-		var body := 0.11255131
-		var head := center + place_at - Vector2(cos(yaw), sin(yaw)) * body * 0.5
-		var gy := visual_ground(head.x, head.y) + 0.005
+		var slot: Dictionary
+		if i < (view.worm_slots as Array).size():
+			slot = view.worm_slots[i]
+		else:
+			slot = _worm_slot(site, i)
 		var lifted := 0.0
 		if i == 0 and key == session.current_key and session.phase == "watch" and session.hold:
 			lifted = session.progress * 0.055
-		node.transform = Transform3D(Basis(Vector3.UP, yaw), Vector3(head.x, gy + lifted, head.y))
+		node.transform = Transform3D(Basis(Vector3.UP, float(slot.yaw)),
+			(slot.pos as Vector3) + Vector3(0.0, lifted, 0.0))
 		if node.has_method("set_wiggle"):
 			var hurry := clampf(1.0 - float(w.get("left", 4.0)) / maxf(float(w.get("max", 4.0)), 0.1), 0.0, 1.0)
 			node.call("set_wiggle", phase * (2.2 + 1.5 * hurry) + float(i) * 1.7, 0.0038)
@@ -787,6 +1335,54 @@ func interact(at: Vector3) -> bool:
 	return ok
 
 
+## 호미를 들고 흙을 만지는 동안 눈높이를 0.80 m로 낮춘다. 앉아 있으면
+## Walker의 앉은 자세가 우선하고, 되메우기·자리 뜨기·걷기에서는 풀린다.
+func _update_work_stance() -> void:
+	if game == null or game.get("p") == null:
+		return
+	var p = game.p
+	var seated: bool = false
+	if game.get("camp") != null:
+		var camp = game.camp
+		if camp.has_method("seated"):
+			seated = bool(camp.seated())
+	var want: bool = session != null and session.phase in ["raised", "digging", "watch", "dug"] and not seated
+	if want:
+		var cur = p.get("work_eye")
+		if cur == null:
+			return
+		if float(cur) <= 0.001:
+			p.set("work_eye", WORK_EYE)
+			p.set("work_eye_rate", absf(WALK_EYE - WORK_EYE) / WORK_EYE_TIME)
+	else:
+		_clear_work_eye()
+
+
+func _clear_work_eye() -> void:
+	if game != null and game.get("p") != null:
+		var p = game.p
+		var cur = p.get("work_eye")
+		if cur != null and float(cur) != 0.0:
+			p.set("work_eye", 0.0)
+			p.set("work_eye_rate", 0.0)
+
+
+## 걷기 입력이 들어오면 Lake가 부르고, 접은 자세로 서서 걷는다.
+func stand_for_walk() -> void:
+	if session != null and session.phase != "idle":
+		session.leave()
+		_refresh_rig()
+	_clear_work_eye()
+
+
+## 의자에 앉기 전에 호미 작업을 접는다.
+func cancel_for_seat() -> void:
+	if session != null and session.phase != "idle":
+		session.leave()
+		_refresh_rig()
+	_clear_work_eye()
+
+
 func _near(at: Vector3) -> int:
 	var best := -1
 	var best_d := WormDig.REACH + 0.0001
@@ -836,6 +1432,12 @@ func tick(dt: float) -> void:
 	_last_msec = now
 	if dt <= 0.0:
 		dt = elapsed
+	_sync_ground_height()
+	# 의자에 앉으면 호미 작업을 접고 앉은 자세에 맡긴다.
+	if game.get("camp") != null and game.camp.has_method("seated") and game.camp.seated():
+		if session.phase != "idle":
+			session.leave()
+			_refresh_rig()
 	var speed := 0.0
 	if elapsed > 0.0:
 		var instant := maxf(0.0, _down_px / elapsed / MOUSE_REF_PX)
@@ -866,14 +1468,28 @@ func tick(dt: float) -> void:
 			if ev in ["dug", "filled"] and not key_before.is_empty():
 				_refresh_site(key_before, day)
 				_refresh_worms(key_before)
+			elif ev == "snap" and not key_before.is_empty():
+				_refresh_worms(key_before)
+				_show_fragment(key_before)
 	if day != _shown_day:
 		_refresh_day(day, false)
 	# 모형 맞춤.
+	var phase_now := float(Time.get_ticks_msec()) * 0.001
 	for one: Dictionary in sites:
 		var key := str(one.key)
+		var view: Dictionary = _views[key]
+		if view.fragment != null:
+			if not is_instance_valid(view.fragment):
+				view.fragment = null
+				view.fragment_ttl = 0.0
+			else:
+				view.fragment_ttl = float(view.fragment_ttl) - dt
+				if view.fragment_ttl <= 0.0:
+					_free_fragment(view)
+				elif (view.fragment as Node).has_method("set_wiggle"):
+					(view.fragment as Node).call("set_wiggle", phase_now * 4.5, 0.0012)
 		_refresh_worms(key)
-	if session.phase == "idle" and not session.current_key.is_empty():
-		pass
+	_update_work_stance()
 	_refresh_rig()
 
 
@@ -916,20 +1532,15 @@ func _make_rig() -> void:
 	dummy.add_child(_hand_hands)
 	_hand_hands.setup(dummy, game.gear.reel)
 	_hand_hands.left.visible = false
+	if _hand_hands.has_method("pose_gyeonji"):
+		_hand_hands.call("pose_gyeonji")
 	_hand_hands.pose(0.0, 0.0, 1.0, 0.0)
 	_hand_hands.left.visible = false
 	_hoe = (load(HOE_SCENE) as PackedScene).instantiate() as Node3D
 	if _hoe != null:
-		var slant := deg_to_rad(22.0)
-		var frame := Basis(Vector3.BACK, deg_to_rad(24.0)) * Basis(Vector3.RIGHT,
-			Vector3(0, cos(slant), -sin(slant)), Vector3(0, sin(slant), cos(slant)))
-		var along := frame.inverse() * Vector3.FORWARD
-		var y := Vector3.UP
-		y = (y - along * y.dot(along)).normalized()
-		var z := -along
-		var x := y.cross(z).normalized()
-		_hoe.transform = Transform3D(Basis(x, y, z), Vector3(0.0315, 0.030, -0.070))
-		_hand_hands.right.add_child(_hoe)
+		# 견지 pose와 같은 손: 손바닥 가운데가 자루 중심에 오고 자루 축이 -Z.
+		_hoe.transform = Transform3D(Basis.IDENTITY, Vector3(0.0, 0.0, AnglerHands.GRIP_AT))
+		dummy.add_child(_hoe)
 		_hoe.visible = false
 	_hand_rig.visible = false
 
@@ -963,31 +1574,37 @@ func _refresh_rig() -> void:
 	var dummy := _hand_rig.get_node_or_null("HoeRod") as Node3D
 	if dummy == null:
 		return
-	var pose_x := HOME_TURN.x
-	var lift_y := 0.0
+	var dummy_pos := RAISED_POS
+	var dummy_rx := RAISED_RX
 	var lean_z := 0.0
 	match session.phase:
 		"raised":
-			pose_x += 0.82
-			lift_y = 0.045
+			dummy_pos = RAISED_POS
+			dummy_rx = RAISED_RX
 		"digging":
-			var u := smoothstep(0.0, 1.0, clampf(session.progress / WormDig.DIG_S, 0.0, 1.0))
-			pose_x += lerpf(0.95, -0.12, u)
-			lift_y = lerpf(0.12, -0.06, u)
+			# 0.9 s: the tines go down into the wet mud and come back out.
+			var u := clampf(session.progress / WormDig.DIG_S, 0.0, 1.0)
+			var dip := pow(sin(PI * u), 0.62)
+			dummy_pos = RAISED_POS.lerp(DIG_DEEP_POS, dip)
+			dummy_rx = lerpf(RAISED_RX, DIG_DEEP_RX, dip)
+			dummy_pos.z += 0.045 * smoothstep(0.25, 0.85, u)
 		"filling":
-			var u := smoothstep(0.0, 1.0, clampf(session.progress / WormDig.FILL_S, 0.0, 1.0))
-			pose_x += lerpf(0.55, 0.08, u)
-			lift_y = lerpf(0.05, -0.02, u)
+			var u := clampf(session.progress / WormDig.FILL_S, 0.0, 1.0)
+			var dip := pow(sin(PI * u), 0.72)
+			dummy_pos = WATCH_POS.lerp(FILL_POS, dip)
+			dummy_rx = lerpf(WATCH_RX, FILL_RX, dip)
 		"watch":
-			pose_x += 0.24
+			dummy_pos = WATCH_POS
+			dummy_rx = WATCH_RX
 			if session.hold:
-				pose_x += -0.10 * session.progress
-				lift_y = 0.03 * session.progress
-			lean_z = 0.10 * session.progress if session.hold else 0.0
+				dummy_rx += -0.10 * session.progress
+				dummy_pos.y += 0.03 * session.progress
+				lean_z = 0.10 * session.progress
 		"dug":
-			pose_x += 0.16
-	dummy.position = ROD_HOME + Vector3(0.0, lift_y, 0.0)
-	dummy.rotation = Vector3(pose_x, HOME_TURN.y, lean_z)
+			dummy_pos = WATCH_POS
+			dummy_rx = 0.34
+	dummy.position = dummy_pos
+	dummy.rotation = Vector3(dummy_rx, HOME_TURN.y, lean_z)
 	_hand_hands.pose(0.0, 0.0, 1.0, 0.0)
 	_hand_hands.left.visible = false
 	_rig_phase = session.phase
