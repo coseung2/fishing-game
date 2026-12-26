@@ -38,6 +38,7 @@ var _crabs := []
 var _crab_mm: MultiMesh
 var _skippers := []
 var _skipper_mm: Array[MultiMesh] = []
+var _skipper_nodes: Array[MultiMeshInstance3D] = []
 var _tunes := {}
 var _next_call := {'curlew': 5.0, 'dunlin': 9.0, 'tick': 1.0}
 var _crab_turn := 0
@@ -68,6 +69,10 @@ func _bank(a: float, off: float) -> Vector3:
 	var z := clampf(a * 9.0 if absf(a) < 2.0 else a, -90.0, 12.0)
 	return Vector3(Shape.cx(z) + side * (Shape.half_width(z) + absf(off) + 2.0), .8, z)
 func _set_shoals() -> void: pass
+## The tidal flat draws no expanding target-rings on its shallow film. The
+## base _stir() raises rings directly, so stop it here as well.
+func _stir(_dt: float) -> void: pass
+func _ring(_p: Vector3, _size: float, _strong: float, _seconds: float) -> void: pass
 func _set_skaters() -> void: pass
 func _skate(_dt: float) -> void: pass
 func _set_darters() -> void: pass
@@ -92,6 +97,24 @@ func set_night(on: bool) -> void:
 		var m: MultiMeshInstance3D = n
 		if m.material_override is ShaderMaterial and (m.material_override as ShaderMaterial).shader.resource_path.ends_with("TidalBird.gdshader"):
 			m.visible = not on
+	# The near clutter (shells, pellets, shards, clods) goes to the night mud's
+	# own dim blue-grey instead of glowing as white flecks on the dark flat.
+	for n: Node in world.find_children("*", "MultiMeshInstance3D", true, false):
+		var m: MultiMeshInstance3D = n
+		if m.material_override is ShaderMaterial:
+			var sm: ShaderMaterial = m.material_override
+			if sm.shader != null and (sm.shader.resource_path.ends_with("TidalNear.gdshader") or sm.shader.resource_path.ends_with("TidalBird.gdshader")):
+				sm.set_shader_parameter('night', 1.0 if on else 0.0)
+	# Mudskippers are diurnal; their pale flanks would read as white flecks at night.
+	for n: MultiMeshInstance3D in _skipper_nodes:
+		n.visible = not on
+	if on and world != null and world.water != null and world.water.material_override is ShaderMaterial:
+		# The creek keeps the night sky and moon path in its surface; TidalFlat's
+		# near-black night multiplier left it as a black plane.
+		var wm: ShaderMaterial = world.water.material_override
+		wm.set_shader_parameter('reflect_far', Vector3(1.10, 1.23, 1.52))
+		wm.set_shader_parameter('reflect_near', Vector3(.90, 1.04, 1.30))
+		wm.set_shader_parameter('night_reflect', 1.0)
 
 
 # --- Sounds worked out here ------------------------------------------------------
@@ -287,7 +310,7 @@ static func _bird(kind: String, flying: bool) -> ArrayMesh:
 
 ## Both wings: an arm and a pointed hand, arched, darker toward the tips.
 static func _wings(st: SurfaceTool, kind: String) -> void:
-	var span: float = BIRDS[kind].wing
+	var span: float = BIRDS[kind].wing * (0.82 if kind == 'egret' else 1.0)
 	var body: float = {'dunlin': .118, 'curlew': .320, 'egret': .520}[kind]
 	var arm := _lin({'dunlin': '6d675c', 'curlew': '806a4d', 'egret': 'dddcd6'}[kind])
 	var hand := _lin({'dunlin': '3c3833', 'curlew': '3d3226', 'egret': 'dddcd6'}[kind])
@@ -450,9 +473,9 @@ func _feed(p: Dictionary, b: Dictionary, spec: Dictionary, dt: float) -> void:
 static func _crab() -> ArrayMesh:
 	var st := SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
-	var shell := _lin('786c58')
-	var under := _lin('8d8068')
-	var claw := _lin('b0a289')
+	var shell := _lin('4a4335')
+	var under := _lin('5b5241')
+	var claw := _lin('7a6a4c')
 	const N := 12
 	for i in N:
 		for j in 6:
@@ -489,24 +512,37 @@ static func _crab() -> ArrayMesh:
 						st.set_color(shell * 1.15)
 						# How far out along the leg, and which one, for its step.
 						st.set_uv(Vector2((q + k.y) * .5, (l + 1.0) + (2.0 if side > 0.0 else 0.0)))
-						st.add_vertex((c if k.y == 1 else a) + n * (.024 - .008 * (q + k.y)))
+						st.add_vertex((c if k.y == 1 else a) + n * (.030 - .010 * (q + k.y)))
 	return st.commit()
 
 
 const CRABS := 230
 func _set_crabs() -> void:
-	_crab_mm = _animal(_crab(), CRABS, {'kind': 2.0, 'wet': .8})
+	_crab_mm = _animal(_crab(), CRABS, {'kind': 2.0, 'wet': .35})
 	var tries := 0
 	while _crabs.size() < CRABS and tries < 9000:
 		tries += 1
-		# Most live along the banks by the sluice and the walk, where they are seen.
+		# Terrain rule: crabs colony on firm mud and seepweed fringes along the
+		# tide line, wherever the ground makes room, never by view or walk.
 		var side := -1.0 if rng.randf() < .5 else 1.0
-		var z := rng.randf_range(-46.0, 17.0) if rng.randf() < .8 else rng.randf_range(-90.0, -46.0)
-		var x := Shape.cx(z) + side * (Shape.half_width(z) + 1.2 + absf(rng.randfn(0.0, 7.0)))
-		if absf(x) < 4.4 and z > 13.0: continue
+		var z := rng.randf_range(-86.0, 18.0)
+		var x := Shape.cx(z) + side * (Shape.half_width(z) + .8 + absf(rng.randfn(0.0, 8.0)))
+		if absf(x) < 9.2 and z > 13.0: continue
+		if absf(x - (24.0 + z * .12)) < 1.35 and z > -34.0 and z < 24.0: continue
+		var in_berth := false
+		for k in Shape.BERTHS.size():
+			var b: Array = Shape.BERTHS[k]
+			var at := Shape.berth(k)
+			var way := Vector2(-sin(b[4]), -cos(b[4]))
+			var off := Vector2(x - at.x, z - at.y)
+			if absf(off.dot(way)) < b[5] * .62 + 1.3 and absf(off.cross(way)) < b[6] * .5 + .9:
+				in_berth = true
+				break
+		if in_berth: continue
 		if Shape.n(x * .33 + 8.0, z * .33) < .46: continue
-		var home := Vector3(x, Shape.height(x, z) - .012, z)
-		if home.y < .10: continue
+		var h := Shape.height(x, z)
+		if h < .10 or Shape.cut(x, z) > .03: continue
+		var home := Vector3(x, h - .012, z)
 		_crabs.append({'home': home, 'at': home, 'yaw': rng.randf() * TAU, 'goal': home, 'wait': rng.randf() * 4.0, 'in': 0.0, 'step': 0.0, 'go': 0.0, 'size': rng.randf_range(.040, .064), 'hide': 0.0})
 	_crab_mm.visible_instance_count = _crabs.size()
 
@@ -571,6 +607,7 @@ func _set_skippers() -> void:
 		o.material_override = m
 		o.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
 		_skipper_mm.append(o.multimesh)
+		_skipper_nodes.append(o)
 	scene.free()
 	for i in SKIPPERS:
 		var at := Vector3.ZERO

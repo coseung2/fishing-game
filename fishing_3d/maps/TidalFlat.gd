@@ -23,12 +23,23 @@ const FRONT:=17.0
 const APRON_TOP:=1.1
 ## The dike crest behind the apron.
 const DIKE_TOP:=3.2
+## By day the lamp rises with the painted sun and takes daylight's colour (its
+## base is the low evening sun, so WeatherLook's shared day fix leaves it
+## orange here), the sky fill on the mud drops to a neutral fill, and the
+## sky's ambient light is held down so the sun, not blue sky light, gives the
+## mud its grey-brown colour. The day's thinner air comes from WeatherLook.
+const DAY_SUN_UP:=33.0
+const DAY_SUN_COLOUR:=Color(0.99, 0.94, 0.87)
+const DAY_AMBIENT:=0.55
+const DAY_SKY_AMBIENT:=0.42
+const DAY_FILL:=Vector3(0.13, 0.125, 0.115)
 ## The lamp's bearing. The sun is painted on the same bearing, lower: a lamp
 ## as low as an evening sun would lose every shadow that ties things down.
 const SUN_YAW:=230.0
 
 func _init():
 	super()
+	process_priority=1 # after WeatherLook, so the day lamp and sky fill are set last
 	walk_radius=60.0
 	# The hills across the bay stand far past the usual view.
 	view_far=5200.0
@@ -98,6 +109,10 @@ func build():
 		'tonemap':Environment.TONE_MAPPER_FILMIC,'exposure':1.02,'white':5.0,'bloom':.3,'bloom_threshold':.9,
 		'mirror_far':5200.0,
 	})
+	_env=env
+	_sun_base=sun.light_color
+	_fill_energy=env.ambient_light_energy
+	_sky_contribution=env.ambient_light_sky_contribution
 	if scanned: _evening(env)
 	life()
 	if scanned: _night_lamps()
@@ -137,6 +152,10 @@ func terrain():
 
 var _mud:ShaderMaterial
 var _sky:ShaderMaterial
+var _env:Environment
+var _sun_base:=Color.WHITE
+var _fill_energy:=0.0
+var _sky_contribution:=0.0
 var _far:Array[ShaderMaterial]=[]
 var _hour:={'noon':0.0,'dark':0.0}
 var _goal:={'noon':0.0,'dark':0.0}
@@ -165,6 +184,7 @@ func _evening(env:Environment)->void:
 	m.set_shader_parameter('silt',1.4)
 	m.set_shader_parameter('lake',2.4)
 	m.set_shader_parameter('chop',1.5)
+	m.set_shader_parameter('rise_broken',1.0)
 	# The same sky lies on it over the shelf as over the channel.
 	m.set_shader_parameter('shallow_mirror',1.0)
 	m.set_shader_parameter('refraction',.012)
@@ -277,18 +297,44 @@ func _tell()->void:
 	var light:Vector3=day_light+moon_light
 	_mud.set_shader_parameter('sun_to',to)
 	_mud.set_shader_parameter('sun_glint',(day_light+moon_light*.5*(1.0-.75*_hour.dark))*2.6)
-	_mud.set_shader_parameter('sky_fill',Vector3(.34,.36,.46).lerp(Vector3(.40,.46,.56),_hour.noon)*(1.0-.93*_hour.dark)*now.sky + Vector3(.42,.50,.64)*_hour.dark*1.75)
+	_mud.set_shader_parameter('sky_fill',Vector3(.34,.36,.46).lerp(DAY_FILL,_hour.noon)*(1.0-.93*_hour.dark)*now.sky + Vector3(.42,.50,.64)*_hour.dark*1.75)
+	# By day the lamp rises with the painted sun and whitens, and the blue sky
+	# ambient is held back, so direct daylight rather than sky fill colours the
+	# mud grey-brown. (WeatherLook is left as it is; this map only overrides its
+	# own lamp and environment for the day.)
+	if _hour.noon>0.0:
+		# WeatherLook leaves the lamp at the evening's ten degrees and (its own
+		# base being the low orange sun) orange at noon; by day it rises with
+		# the painted sun and takes daylight's colour.
+		var turn:Vector3=sun.rotation_degrees
+		turn.x=-lerpf(9.5,DAY_SUN_UP,_hour.noon)
+		sun.rotation_degrees=turn
+		sun.light_color=Color(_sun_base*now.warm).lerp(DAY_SUN_COLOUR,_hour.noon)
+	if _env!=null:
+		# More of the ambient comes from the warm ground colour and less from
+		# the blue sky by day; at dusk the place's own 0.9 sky share stands.
+		_env.ambient_light_sky_contribution=lerpf(_sky_contribution,DAY_SKY_AMBIENT,_hour.noon)
+		if _hour.noon>0.0:
+			var fill:float=float(_fill_energy)*float(now.sky)*lerpf(.55,1.0,minf(1.0,float(now.sun)))*lerpf(1.0,1.0/maxf(float(now.dome),.1),_env.ambient_light_sky_contribution)
+			_env.ambient_light_energy=fill*lerpf(1.0,DAY_AMBIENT,_hour.noon)
 	_mud.set_shader_parameter('night_wet',_hour.dark)
-	_mud.set_shader_parameter('sky_horizon',(Vector3(1.0,.62,.34).lerp(Vector3(.76,.84,.92),_hour.noon)*(1.0-_hour.dark)+Vector3(.12,.16,.24)*_hour.dark)*now.sky)
-	_mud.set_shader_parameter('sky_zenith',(Vector3(.26,.34,.58).lerp(Vector3(.34,.50,.80),_hour.noon)*(1.0-_hour.dark)+Vector3(.05,.07,.12)*_hour.dark)*now.sky)
+	_mud.set_shader_parameter('day_k',_hour.noon)
+	_mud.set_shader_parameter('sky_horizon', Vector3(1.0,.62,.34).lerp(Vector3(.76,.84,.92),_hour.noon)*(1.0-_hour.dark)*float(now.sky) + Vector3(.10,.14,.22)*_hour.dark)
+	_mud.set_shader_parameter('sky_zenith', Vector3(.26,.34,.58).lerp(Vector3(.34,.50,.80),_hour.noon)*(1.0-_hour.dark)*float(now.sky) + Vector3(.035,.050,.085)*_hour.dark)
 	# Silt throws back the light it gets: at night that is little, and blue.
 	var lit:Dictionary=look.air
 	for k in ['deep','shallow']:
 		var c:Vector3=_shader_value(lit[k])
-		water.material_override.set_shader_parameter(k,c.lerp(Vector3(.30,.38,.52)*c.y*1.85,_hour.dark))
+		water.material_override.set_shader_parameter(k,c.lerp(Vector3(.30,.38,.52)*c.y*2.25,_hour.dark))
 	water.material_override.set_shader_parameter('shore_foam',0.0)
 	water.material_override.set_shader_parameter('glint_to',to)
 	water.material_override.set_shader_parameter('glint',(day_light+moon_light*(1.0-.75*_hour.dark))*2.2)
+	# By night the lake's quiet wavelets are stirred into finer chop, so the
+	# moon's path breaks into glitter rather than one bright blade, and the
+	# glint fades across the last few centimetres of water at the wet edge.
+	water.material_override.set_shader_parameter('chop',lerpf(1.5,7.0,_hour.dark))
+	water.material_override.set_shader_parameter('glint_thin',_hour.dark)
+	water.material_override.set_shader_parameter('glint_sparkle',_hour.dark*.85)
 	# At night the creek still shows the clouded sky weakly outside the moonpath.
 	for k in ['reflect_far','reflect_near']:
 		var rc:Vector3=_shader_value(lit.get(k,Vector3(.86,.93,.94)))
@@ -363,20 +409,27 @@ func kit_keep(piece:String,at:Vector2,scale:float)->bool:
 	_kit_used[cell]=used+area
 	return true
 ## Only on the stretch, clear of where the angler stands and of the apron.
-## The close look's foreground at the west bank head, and the piece of that
-## bank the marsh and crabs looks cross, stay clear of tall kit stalks that
-## would read as bare rods or fallen blades: [x, z, radius] and [x0, z0, x1, z1].
-const KIT_NEAR_CLEAR := Vector3(-11.0, 2.0, 2.4)
-const KIT_WEST_CLEAR := Rect2(-60.0, 5.0, 52.0, 10.0)
+## Tall stalks follow the ground itself: firm low mud beside the marsh, off
+## dense seepweed, steep slumped banks and the driest crowns.
 func kit_clear(x:float,z:float,margin:float)->bool:
 	if z<KIT_FROM or z>KIT_TO: return false
 	# On mud the tide has left, not on the shelf under water or down a runnel.
-	if height(x,z)<.06 or Shape.cut(x,z)>.04: return false
+	var h: float = Shape.height(x,z)
+	if h<.075 or h>.215 or Shape.cut(x,z)>.03: return false
+	if Shape.marsh(x,z)>.28: return false
+	# Nothing tall on a steep bank face or standing in a hollow that holds water.
+	var dx := absf(float(Shape.height(x+.6,z))-float(Shape.height(x-.6,z)))
+	var dz := absf(float(Shape.height(x,z+.6))-float(Shape.height(x,z-.6)))
+	if dx>.15 or dz>.15: return false
+	if Shape.pool_field.size()>0 and _pool_above(x,z)>.012: return false
 	var stand:Dictionary=spawn()
 	if Vector2(x-stand.position.x,z-stand.position.z).length()<KIT_ROOM+margin: return false
-	if Vector2(x-KIT_NEAR_CLEAR.x,z-KIT_NEAR_CLEAR.y).length()<KIT_NEAR_CLEAR.z: return false
-	if KIT_WEST_CLEAR.has_point(Vector2(x,z)): return false
 	return not (absf(x)<3.6+margin and z>FRONT-.5-margin)
+## How far the nearest water sits above the ground at (x,z), zero when dry.
+func _pool_above(x:float,z:float)->float:
+	var i := clampi(int((x-Shape.RILL_AT.x)/.10),0,1039)
+	var j := clampi(int((z-Shape.RILL_AT.y)/.10),0,779)
+	return Shape.pool_field[j*1040+i]-Shape.ground_field[j*1040+i]
 
 ## What lives here (TidalLife.gd), gulls over the flats and mullet rolling in
 ## the creek.

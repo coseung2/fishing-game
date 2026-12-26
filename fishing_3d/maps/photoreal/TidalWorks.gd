@@ -592,8 +592,19 @@ static func _boats(w) -> void:
 	# Two skiffs farther down, one old and of wood, one of glass fibre.
 	var wx := Shape.berth(1).x
 	var wz := Shape.berth(1).y
-	var plank := _wood(w, 'weathered_planks', Color('8f887c'), {'grained': 0.0, 'scale': .7, 'silt': .8, 'silt_top': .95, 'relief': 1.3})
-	_boat(w, _aground(wx, wz, 1.2, 4.6, .13), Vector3(.03, 1.2, .14), 4.6, 1.45, .56, plank, plank, plank, .026)
+	# Only the visual child at berth 1 changes. The approved heel and mud contact stay exact.
+	var wooden := preload('res://assets/photoreal/nature/tidal_wooden_skiff.glb').instantiate() as Node3D
+	wooden.name = 'TidalOldWoodenSkiff'
+	wooden.position = _aground(wx, wz, 1.2, 4.6, .13)
+	wooden.rotation = Vector3(.03, 1.2, .14)
+	# Authored closed tier meshes share one scanned material. No collider or gameplay RNG.
+	for i in 3:
+		var g := wooden.get_node('TidalWoodenSkiff/BoatLOD%d' % i) as MeshInstance3D
+		g.visibility_range_begin = [0.0, 17.0, 40.0][i]
+		g.visibility_range_end = [17.0, 40.0, 0.0][i]
+		g.visibility_range_begin_margin = 0.0
+		g.visibility_range_end_margin = 0.0
+	w.add_child(wooden)
 	var fx := Shape.berth(2).x
 	var fz := Shape.berth(2).y
 	var blue: ShaderMaterial = gel.call(Color('5f8793'), Color('d8d4c6'), .46)

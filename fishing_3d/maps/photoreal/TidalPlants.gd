@@ -401,8 +401,8 @@ static func _pine(seed_value: int, light: bool) -> ArrayMesh:
 
 ## A flattened pad of needle tufts.
 static func _pad(st: SurfaceTool, rng: RandomNumberGenerator, at: Vector3, reach: float, crown: Vector3, light: bool) -> void:
-	var under := Wetland._lin('1b2417')
-	var upper := Wetland._lin('46532c')
+	var under := Wetland._lin('10170d')
+	var upper := Wetland._lin('2b3a20')
 	for i in (13 if light else 34):
 		var a := rng.randf() * TAU
 		var r := sqrt(rng.randf())
@@ -410,12 +410,15 @@ static func _pad(st: SurfaceTool, rng: RandomNumberGenerator, at: Vector3, reach
 		var foot := at + Vector3(cos(a) * r * reach, (lift - .40) * reach * .95 * (1.15 - r * r), sin(a) * r * reach)
 		var way := (Vector3(cos(a) * r, .55 + .5 * lift, sin(a) * r) + Vector3(rng.randfn(0.0, .3), 0, rng.randfn(0.0, .3))).normalized()
 		var soft := ((foot - crown).normalized() * .5 + Vector3.UP * .55 + way * .3).normalized()
-		var tone := under.lerp(upper, clampf(lift * .8 + .2 * r + rng.randfn(0.0, .12), 0.0, 1.0)) * rng.randf_range(.8, 1.15)
+		var tone := under.lerp(upper, clampf(lift * .8 + .2 * r + rng.randfn(0.0, .12), 0.0, 1.0)) * rng.randf_range(.62, 1.28)
 		for k in (5 if light else 9):
 			var needle := (way + Vector3(rng.randfn(0.0, .55), rng.randfn(0.0, .35), rng.randfn(0.0, .55))).normalized()
 			var long := rng.randf_range(.13, .22) * (1.25 if light else 1.0)
 			var wide := needle.cross(Vector3(rng.randfn(), rng.randfn(), rng.randfn())).normalized() * (.024 if light else .0115)
-			Wetland._tri(st, [foot - wide, soft, tone * .75], [foot + wide, soft, tone * .75], [foot + needle * long, soft, tone * 1.15])
+			# Each needle tilts its own way, so a pad catches the light in
+			# facets of dark and green rather than one flat olive sheet.
+			var soft_k := (soft + Vector3(rng.randfn(0.0, .34), rng.randfn(0.0, .22), rng.randfn(0.0, .34))).normalized()
+			Wetland._tri(st, [foot - wide, soft_k, tone * .75], [foot + wide, soft_k, tone * .75], [foot + needle * long, soft_k, tone * 1.15])
 
 
 static func windbreak(w, sets: Array) -> void:
