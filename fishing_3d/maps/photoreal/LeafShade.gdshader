@@ -1,37 +1,34 @@
 shader_type spatial;
 // renderer: forward_plus
-// SprayShade.gdshader for broad-leaved trees whose shadow meshes are few and
-// large: whole, each throws a diamond a metre wide on the white sand. Here
-// they are pierced leaf by leaf, still without reading a texture.
-render_mode cull_disabled, unshaded;
-#include "res://maps/Wind.gdshaderinc"
-uniform float model_height = 20.0;
-uniform float lean = 0.075;
-uniform float stiffness = 9.2;
-varying vec3 spot;
-
-float speck(vec3 c) {
-	return fract(sin(dot(c, vec3(127.1, 311.7, 74.7))) * 43758.5453);
-}
+// The shade a fallen leaf throws on the ground under it, drawn as a second
+// pass over GroundLeaf's own leaves: each is laid flat on the soil, pushed
+// away from the sun by how high that point of it stands, and softened as it
+// lifts. The sun's shadow map has no texels to spare for something that
+// stands a finger's breadth off the ground.
+render_mode blend_mix, unshaded, cull_disabled, depth_draw_never, shadows_disabled, fog_disabled;
+#include "res://maps/photoreal/GroundRelief.gdshaderinc"
+uniform sampler2D colour : source_color, filter_linear_mipmap, repeat_enable;
+uniform vec3 to_sun = vec3(0.4, 0.6, 0.4);
+uniform float sunlit = 1.0; // 0 under a closed sky: only the contact is left
+varying float high;
+varying float near;
 
 void vertex() {
-	vec3 root = MODEL_MATRIX[3].xyz;
-	spot = VERTEX * length(MODEL_MATRIX[1].xyz) + root * 3.7;
-	if (lean > 0.0) {
-		float tall = model_height * length(MODEL_MATRIX[1].xyz);
-		float u = clamp(VERTEX.y / model_height, 0.0, 1.0);
-		vec2 sway = wind_sway(root, tall, TIME, stiffness) * min(tall * lean, 1.45) * u * u;
-		VERTEX += inverse(mat3(MODEL_MATRIX)) * vec3(sway.x, -dot(sway, sway) * 0.12, sway.y);
-	}
+	vec3 at = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
+	float up = max(VERTEX.y * length(MODEL_MATRIX[1].xyz), 0.0);
+	high = up;
+	at.xz -= to_sun.xz / max(to_sun.y, 0.3) * up * mix(0.25, 1.0, sunlit);
+	at.y = ground_base(at.xz) + 0.004 + ground_lift(at.xz, 3.0);
+	vec4 eye = VIEW_MATRIX * vec4(at, 1.0);
+	near = 1.0 - smoothstep(6.0, 9.0, length(eye.xyz));
+	// A little toward the eye: the drawn soil is finer than the map read here.
+	eye.xyz *= 1.0 - 0.016 / max(length(eye.xyz), 0.2);
+	POSITION = near > 0.0 ? PROJECTION_MATRIX * eye : vec4(0.0, 0.0, -2.0, 1.0);
 }
 
 void fragment() {
-	// Blots the size of a leaf, longer than they are wide, a third of them light.
-	vec3 q = spot * vec3(11.0, 8.0, 11.0) + vec3(0.0, spot.x * 3.0, spot.y * 4.0);
-	vec3 c = floor(q), f = fract(q);
-	f = f * f * (3.0 - 2.0 * f);
-	float low = mix(mix(speck(c), speck(c + vec3(1, 0, 0)), f.x), mix(speck(c + vec3(0, 1, 0)), speck(c + vec3(1, 1, 0)), f.x), f.y);
-	float up = mix(mix(speck(c + vec3(0, 0, 1)), speck(c + vec3(1, 0, 1)), f.x), mix(speck(c + vec3(0, 1, 1)), speck(c + vec3(1, 1, 1)), f.x), f.y);
-	if (mix(low, up, f.z) > 0.56) discard;
-	ALBEDO = vec3(0.0);
+	float soft = clamp(high / 0.05, 0.0, 1.0);
+	float cover = textureLod(colour, UV, mix(2.0, 4.6, soft)).a;
+	ALBEDO = vec3(0.018, 0.013, 0.010);
+	ALPHA = smoothstep(0.08, 0.85, cover) * mix(0.92, 0.50, soft) * mix(0.62, 1.0, sunlit) * near;
 }

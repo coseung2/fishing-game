@@ -5,7 +5,7 @@ extends RefCounted
 const DIR := 'res://assets/photoreal/amazon_blackwater/trees/'
 const WOOD := preload('res://assets/photoreal/cypress/trees/BayouTree.gdshader')
 const LEAF := preload('res://maps/photoreal/CypressSprayLeaf.gdshader')
-const SHADE := preload('res://maps/photoreal/LeafShade.gdshader')
+const SHADE := preload('res://maps/photoreal/CrownShade.gdshader')
 ## Start metres, blend half-width, end metres, blend half-width of l0..l3.
 const LEVELS: Array[Vector4] = [Vector4(-1, 1, 14, 1.4), Vector4(14, 1.4, 29, 2.5), Vector4(29, 2.5, 58, 4), Vector4(58, 4, -1, 1)]
 const SPECIES := {
