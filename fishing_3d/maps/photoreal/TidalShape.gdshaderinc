@@ -123,11 +123,10 @@ float tidal_height_k(vec2 p, float soft, float ck) {
 	y = base - c;
 	if (rem > 0.0001 && c > rem) y = fl + rem * rem / c;
 	else if (rem <= 0.0001) y = max(y, fl);
-	// The tide's edge: the bank stands up as a small collapsed lip (2-4.5 cm
-	// above the waterline), and the mud beyond it clearly under water, so no
-	// shallow fringe hovers at zero and breaks into tongues at the water plane.
-	float near0 = 1.0 - smoothstep(0.010, 0.058, abs(y));
-	float lip_s = 0.020 + 0.024 * n(p * 1.9 + vec2(23.0, 11.0));
+	// The tide's edge: a low collapsed lip (1-2.2 cm, half the old height) with
+	// rounded shoulders, so the shore is a soft mud bank and not a black cliff.
+	float near0 = 1.0 - smoothstep(0.014, 0.105, abs(y));
+	float lip_s = 0.010 + 0.012 * n(p * 1.9 + vec2(23.0, 11.0));
 	y += (y >= 0.0 ? 1.0 : -1.0) * near0 * lip_s;
 	if (p.y > 22.0) y = max(y, smoothstep(22.0, 30.0, p.y) * DIKE_TOP - smoothstep(38.0, 44.0, p.y) * (DIKE_TOP - 1.0));
 	return y;

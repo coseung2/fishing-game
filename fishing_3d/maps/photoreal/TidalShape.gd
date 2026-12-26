@@ -128,11 +128,10 @@ static func height(x: float, z: float) -> float:
 		y2 = floor_y + rem * rem / c
 	elif rem <= 1e-4:
 		y2 = maxf(y2, floor_y)
-	# The tide's edge: the bank stands up as a small collapsed lip (2-4.5 cm
-	# above the waterline), and the mud beyond it clearly under water, so no
-	# shallow fringe hovers at zero and breaks into tongues at the water plane.
-	var near0 := 1.0 - smoothstep(0.010, 0.058, absf(y2))
-	var lip_s := 0.020 + 0.024 * n(x * 1.9 + 23.0, z * 1.9 + 11.0)
+	# The tide's edge: a low collapsed lip (1-2.2 cm, half the old height) with
+	# rounded shoulders, so the shore is a soft mud bank and not a black cliff.
+	var near0 := 1.0 - smoothstep(0.014, 0.105, absf(y2))
+	var lip_s := 0.010 + 0.012 * n(x * 1.9 + 23.0, z * 1.9 + 11.0)
 	y = y2 + (lip_s if y2 >= 0.0 else -lip_s) * near0
 	if z > 22.0: y = maxf(y, smoothstep(22.0, 30.0, z) * DIKE_TOP - smoothstep(38.0, 44.0, z) * (DIKE_TOP - 1.0))
 	return y

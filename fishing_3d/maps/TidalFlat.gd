@@ -184,6 +184,7 @@ func _evening(env:Environment)->void:
 	m.set_shader_parameter('silt',1.4)
 	m.set_shader_parameter('lake',2.4)
 	m.set_shader_parameter('chop',1.5)
+	m.set_shader_parameter('rise_broken',1.0)
 	# The same sky lies on it over the shelf as over the channel.
 	m.set_shader_parameter('shallow_mirror',1.0)
 	m.set_shader_parameter('refraction',.012)

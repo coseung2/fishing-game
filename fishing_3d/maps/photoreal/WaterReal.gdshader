@@ -402,11 +402,18 @@ void fragment() {
 		vec2 to_rise = wp.xz - risen.xy;
 		float r = length(to_rise);
 		// The other ripples push it out of true and break it here and there.
+		// With rise_broken the flow also drags the ring out of round and shifts
+		// it off centre, so one set of rings never reads as a perfect target.
+		float soft = clamp(rise_broken, 0.0, 1.0);
+		vec2 bend = vec2(n(wp.xz * 0.8 + vec2(3.0, 7.0)), n(wp.xz * 0.8 + vec2(11.0, 5.0))) - 0.5;
+		to_rise += soft * bend * 0.24 * min(risen.z, 2.0);
+		r = length(to_rise * vec2(1.0, 1.0 + 0.24 * soft));
 		r += (n(wp.xz * 1.4 + 5.0) - 0.5) * 0.30 * min(risen.z, 2.0) * rise_broken;
 		float off = r - risen.z * 0.62;
 		float left = (1.0 - smoothstep(0.4, mix(4.0, 2.4, rise_broken), risen.z)) * risen.w * (1.0 - live) * mix(1.0, smoothstep(0.30, 0.75, n(wp.xz * 0.9 - TIME * 0.2)), rise_broken);
 		float tight = mix(11.0, 7.0, rise_broken);
-		grad += to_rise / max(r, 0.001) * (cos(off * tight) * tight - 2.0 * sign(off) * sin(off * tight)) * exp(-abs(off) * 2.0) * mix(0.0085, 0.0024, rise_broken) * left * smoothstep(0.0, 0.35, r) * (1.0 - smoothstep(0.05, 0.22, px));
+		float amp = mix(0.0085, 0.0024, rise_broken) * mix(1.0, 0.72, soft);
+		grad += to_rise / max(r, 0.001) * (cos(off * tight) * tight - 2.0 * sign(off) * sin(off * tight)) * exp(-abs(off) * 2.0) * amp * left * smoothstep(0.0, 0.35, r) * (1.0 - smoothstep(0.05, 0.22, px));
 	}
 
 	if (rain > 0.0) grad += rain_gradient(wp.xz, px) + (rain * 0.10) * vec2(n(wp.xz * 9.0 + TIME * 7.0) - 0.5, n(wp.zx * 9.0 - TIME * 7.0) - 0.5);
