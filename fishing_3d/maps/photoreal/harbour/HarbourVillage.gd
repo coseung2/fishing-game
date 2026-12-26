@@ -13,6 +13,17 @@ const GlassShader := preload("res://maps/photoreal/harbour/HarbourBuildingGlass.
 const ROOT := "res://assets/photoreal/harbour_village/"
 const WINDOW_ROOT := "res://assets/photoreal/harbour_village_windows/"
 const FINISH_SHADER := "res://maps/photoreal/harbour/HarbourVillageFinish.gdshader"
+const MASONRY_SHADER := "res://maps/photoreal/harbour/HarbourMasonryFinish.gdshader"
+const STAIR_SHADER := "res://maps/photoreal/harbour/HarbourStairFinish.gdshader"
+## Drain outlet centre in each retaining module's local XY (from the masonry
+## kit metrics): the shader runs damp/moss below the real bore.
+const MASONRY_DRAIN := {
+	"shore_rubble": Vector2(0.551401, 0.469200),
+	"split_ledges": Vector2(-0.578642, 0.730501),
+	"mended_course": Vector2(0.754018, 0.479927),
+	"bonded_corner": Vector2(-0.065495, 0.152622),
+	"stacked_bond": Vector2(-1.095616, 0.517969),
+}
 const WINDOW758_ROOT := "res://assets/photoreal/harbour_window_inserts_758/"
 const WINDOW758_JOINERY := WINDOW758_ROOT + "HarbourRoomJoinery758.gdshader"
 const WINDOW758_GLASS := WINDOW758_ROOT + "HarbourRoomGlass758.gdshader"
@@ -224,6 +235,9 @@ var _far_count := 0
 var _style_history: Array[Dictionary] = []
 var _lights_warm := 0
 var _lights_cool := 0
+## Estuary sets this to light about half the rooms (as evening falls) instead
+## of the kit's default one in three. The kit's own trials keep it off.
+var extra_window_lights := false
 var _window_kit_active := false
 var _masonry_instances: Array[Dictionary] = []
 var _masonry_mesh_cache: Dictionary = {}
@@ -657,6 +671,8 @@ func _window_states(id: String, lod: String, serial: int, row: int) -> Array:
 	if groups.is_empty():
 		return states
 	var lit_count := maxi(1, floori((groups.size() + 1) / 3.))
+	if extra_window_lights:
+		lit_count = maxi(1, floori((groups.size() + 1) / 2.))
 	var order: Array[int] = []
 	for i in groups.size():
 		order.append(i)
@@ -706,6 +722,50 @@ func house_height(row: int, serial: int, gable: bool, storeys: int) -> float:
 	if not _ready or row <= 0:
 		return storeys * 3.0 + 1.0
 	return float(_assets[_variant(row, serial, gable, storeys) + "_" + _lod(row)]["height"])
+
+
+## Where the bare front wall of such a house stands (z, from its middle) at a
+## place (x, y) on its face, or NAN: its porches and side rooms stand back, and
+## doors, windows and awnings before it.
+func wall_front(size: Vector2, row: int, serial: int, gable: bool, storeys: int, at: Vector2) -> float:
+	if not _ready or row <= 0:
+		return NAN
+	var id := _variant(row, serial, gable, storeys)
+	var nominal: Vector2 = HOUSE_SIZE[id]
+	var wall := NAN
+	var first := -INF
+	for slice: Dictionary in _assets[id + "_" + _lod(row)]["slices"]:
+		if not slice.has("solid"):
+			var soup := ArrayMesh.new()
+			soup.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, slice["arrays"])
+			slice["solid"] = soup.generate_triangle_mesh()
+		var back: Transform3D = (slice["pose"] as Transform3D).affine_inverse()
+		var hit: Dictionary = (slice["solid"] as TriangleMesh).intersect_ray(
+			back * Vector3(at.x * nominal.x / size.x, at.y, nominal.y * .5 + 3.0), (back.basis * Vector3(0, 0, -1)).normalized())
+		if hit.is_empty():
+			continue
+		var z := ((slice["pose"] as Transform3D) * (hit["position"] as Vector3)).z * size.y / nominal.y
+		first = maxf(first, z)
+		if slice["tag"] == "wall":
+			wall = z if is_nan(wall) else maxf(wall, z)
+	return wall if not is_nan(wall) and first - wall < .05 else NAN
+
+
+## The nearest place in from one end of the front (x) where a thing of this
+## size, held at height y, has plain wall behind all of it: (x, z of the wall),
+## or NAN where the house has none.
+func wall_spot(size: Vector2, row: int, serial: int, gable: bool, storeys: int, from: float, y: float, thing: Vector2) -> Vector2:
+	for step in floori(size.x / .2):
+		var x := from - signf(from) * .2 * step
+		var z := wall_front(size, row, serial, gable, storeys, Vector2(x, y))
+		var plain := not is_nan(z)
+		for corner: Vector2 in [Vector2(-1, -1), Vector2(1, -1), Vector2(-1, 1), Vector2(1, 1)]:
+			if plain:
+				var other := wall_front(size, row, serial, gable, storeys, Vector2(x, y) + corner * thing * .5)
+				plain = not is_nan(other) and absf(other - z) < .03
+		if plain:
+			return Vector2(x, z)
+	return Vector2(NAN, NAN)
 
 
 func add_house(pose: Transform3D, size: Vector2, row: int, serial: int, gable: bool, storeys: int) -> bool:
@@ -852,6 +912,10 @@ func _masonry_slice_mesh(id: String, lod: String, tag: String) -> ArrayMesh:
 	return mesh
 
 
+func _masonry_material_key(id: String) -> String:
+	return "masonry_stairs" if id == "worn_flight" else "masonry_" + id
+
+
 ## Build per-type MultiMesh chunks in 8 m cells with near/mid/far visibility
 ## ranges measured on the cell's real geometry. Returns node/triangle totals.
 func _build_masonry(world: Node3D) -> Dictionary:
@@ -933,7 +997,7 @@ func _build_masonry(world: Node3D) -> Dictionary:
 					var node := MultiMeshInstance3D.new()
 					node.name = "Masonry_%s_%s_%s_%d_%d" % [id, lod, tag, key.x, key.y]
 					node.multimesh = mm
-					node.material_override = _material("masonry") if tag == "roof" else _material("joinery")
+					node.material_override = _material(_masonry_material_key(id) if tag == "roof" else "joinery")
 					node.transform = Transform3D(Basis.IDENTITY, center)
 					node.custom_aabb = local_box
 					node.gi_mode = GeometryInstance3D.GI_MODE_STATIC
@@ -1198,10 +1262,32 @@ func window758_ready(far: bool = false) -> bool:
 	return true
 
 
+func _scan_textures(mat:ShaderMaterial, prefix: String, scan: String) -> void:
+	var root := "res://assets/photoreal/"
+	for part: String in ["diff", "nor", "arm"]:
+		mat.set_shader_parameter(prefix + "_" + part, load(root + scan + "_" + part + ".webp"))
+
+
 func _material(key: String) -> Material:
 	if _material_cache.has(key):
 		return _material_cache[key]
 	var material: Material
+	if key.begins_with("masonry"):
+		var stone := ShaderMaterial.new()
+		if key == "masonry_stairs":
+			stone.shader = load(STAIR_SHADER)
+			_scan_textures(stone, "flr", "concrete_floor_02")
+			_scan_textures(stone, "wall6", "concrete_wall_006")
+			_scan_textures(stone, "wall7", "concrete_wall_007")
+		else:
+			stone.shader = load(MASONRY_SHADER)
+			_scan_textures(stone, "rock0", "seaside_rock")
+			_scan_textures(stone, "rock1", "dark_rock")
+			_scan_textures(stone, "rock2", "mossy_rock")
+			var kind := key.trim_prefix("masonry_")
+			stone.set_shader_parameter("mas_drain", MASONRY_DRAIN.get(kind, Vector2(0.551401, 0.469200)))
+		_material_cache[key] = stone
+		return stone
 	if key == "glass":
 		var glass := ShaderMaterial.new()
 		glass.shader = (load(WINDOW758_GLASS) as Shader) if _room758_active else GlassShader

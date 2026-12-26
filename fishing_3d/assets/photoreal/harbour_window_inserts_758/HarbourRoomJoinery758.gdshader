@@ -65,12 +65,38 @@ void fragment() {
         float attenuation = .103 / (.050 + r2);
         bool source = UV2.y > 2.50;
         bool is_cool = abs(UV2.y-2.) < .3 || abs(UV2.y-4.) < .3;
+        // One tone per house: warm bulbs range from amber to soft white, cool
+        // tubes from white to greenish or bluish, and a few lit rooms stay off.
+        // Snap world position to 1.5 cm before taking the house cell so tiny
+        // interpolation drift never flips the hash inside one house.
+        vec3 wpq = floor(wp * 64.0 + .5) / 64.0;
+        vec3 tone_cell = floor(wpq / vec3(10.0, 13.0, 10.0));
+        float th1 = h3(tone_cell + vec3(17.3, 5.1, 9.7));
+        float th2 = fract(th1 * 7.37 + .19);
         vec3 lamp = is_cool ? vec3(.73,.85,1.0) : vec3(1.,.59,.29);
+        if (is_cool) {
+            lamp = mix(vec3(.78,.88,1.0), vec3(.62,.78,1.0), th1);
+            lamp = mix(lamp, vec3(.84,1.0,.92), step(.72, th1));
+        } else {
+            lamp = mix(vec3(1.0,.73,.44), vec3(1.0,.50,.23), th1);
+            lamp = mix(lamp, vec3(1.0,.85,.60), step(.70, th1));
+        }
+        float gain = mix(.62, 1.55, th2);
+        if (th2 < .10) gain = .035;
         vec3 receiver = (.065 + .75*sqrt(max(COLOR.rgb,vec3(.006)))) * attenuation * (.065+.935*cosine);
-        EMISSION = lamp * (source ? vec3(2.40) : receiver) * night;
+        EMISSION = lamp * (source ? vec3(2.40) : receiver) * night * gain;
     } else {
         // Legacy homes (no lamp marker at all) still get their original fallback.
-        EMISSION = (vec3(.90,.61,.31)*warm + vec3(.72,.86,1.0)*cool)*night*.55;
+        // Snap world position to 1.5 cm before taking the house cell so tiny
+        // interpolation drift never flips the hash inside one house.
+        vec3 wpq = floor(wp * 64.0 + .5) / 64.0;
+        vec3 tone_cell = floor(wpq / vec3(10.0, 13.0, 10.0));
+        float th1 = h3(tone_cell + vec3(17.3, 5.1, 9.7));
+        float th2 = fract(th1 * 7.37 + .19);
+        vec3 warm_tone = mix(vec3(.95,.68,.42), vec3(1.0,.83,.58), th1);
+        vec3 cool_tone = mix(vec3(.74,.87,1.0), vec3(.84,1.0,.93), th1);
+        float gain = th2 < .10 ? .035 : mix(.68, 1.45, th2);
+        EMISSION = (warm_tone*warm + cool_tone*cool)*night*.55*gain;
     }
 	ROUGHNESS = clamp(.77 + (streak-.5)*.17 + near_mask*(grain-.5)*.08 - metal_mix*.23,.39,.95);
 	METALLIC = metal_mix*(.70+.26*broad);

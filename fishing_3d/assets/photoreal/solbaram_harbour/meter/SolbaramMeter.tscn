@@ -1,0 +1,23 @@
+[gd_scene load_steps=4 format=3]
+[ext_resource type="PackedScene" path="SolbaramMeter_LOD0.glb" id="1"]
+[ext_resource type="PackedScene" path="SolbaramMeter_LOD1.glb" id="2"]
+[ext_resource type="Material" path="solbaram_meter_acrylic.tres" id="3"]
+[node name="SolbaramMeter" type="Node3D"]
+[node name="Near" parent="." instance=ExtResource("1")]
+[node name="meter_enclosure_and_conduit" parent="Near/solbaram_meter_lod0" index="0"]
+custom_aabb = AABB(-0.21, 0, 0, 0.42, 0.56, 0.16)
+visibility_range_end = 12.0
+[node name="meter_clear_lens" parent="Near/solbaram_meter_lod0" index="1"]
+custom_aabb = AABB(-0.21, 0, 0, 0.42, 0.56, 0.16)
+visibility_range_end = 12.0
+material_override = ExtResource("3")
+[node name="Far" parent="." instance=ExtResource("2")]
+[node name="meter_enclosure_and_conduit" parent="Far/solbaram_meter_lod1" index="0"]
+custom_aabb = AABB(-0.21, 0, 0, 0.42, 0.56, 0.16)
+visibility_range_begin = 12.0
+[node name="meter_clear_lens" parent="Far/solbaram_meter_lod1" index="1"]
+custom_aabb = AABB(-0.21, 0, 0, 0.42, 0.56, 0.16)
+visibility_range_begin = 12.0
+[editable path="Near"]
+[editable path="Far"]
+
