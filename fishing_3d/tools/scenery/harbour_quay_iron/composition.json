@@ -1,0 +1,14 @@
+{
+  "baseline": "af2d0042d1df3c517a487d1c5098ff5b7b24876f",
+  "procedure": "git apply --check followed by git apply in order masonry -> window -> optional quay iron; then ran QuayIronTrial with --with-hook on composed code. Only iron and mocked apron checked by this test; full Windows scene not run.",
+  "patch_sha256_in_order": [
+    "72a198859f3a101d278621a4a537d7e73dd0b9b13b6be401ff8a7a25b1cea2c3",
+    "3136012198a3ed7898e6c3983def239dd219c61d6f1ffd3a5f6370004374fd99",
+    "6155b031d31a5d37cb6945325ab354ccc069a81599204ca4bddc5cfc840f2ce3"
+  ],
+  "composed_script_sha256": "81a2e2ae28a6924129f907e0449e8906e4238cea4815b158fd3474e5a3b518d8",
+  "godot_iron_checks": [
+    1917,
+    0
+  ]
+}

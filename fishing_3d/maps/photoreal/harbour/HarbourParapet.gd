@@ -1,7 +1,7 @@
 extends RefCounted
 ## Authored sea-side parapet, only the western primary cast (seed 13).
-## Caller supplies Harbour.cast's real rounded-block report, retaining the
-## original jitters, block lengths, gaps and recessed joint fillers.
+## Caller supplies Harbour.cast's real rounded-block report. Retain all raw
+## structural positions and hash ordering; visually level the imported skin.
 ## No collision objects, terrain, cast rules, camera-position exceptions, or RNG.
 const ROOT := "res://assets/photoreal/harbour_parapet/"
 const DETAIL_SHADER := "res://maps/photoreal/harbour/HarbourParapetDetail.gdshader"
@@ -10,6 +10,15 @@ const TAGS := ["concrete", "oxide", "bio"]
 const WIDTH := .92
 const HEIGHT := 1.52
 const LENGTH := 7.5
+## Existing structural datum of the western seed-13 cast; only its visible
+## imported skin is levelled. The original pose/report still drives the hash.
+const AXIS_X := -2.25
+const CENTRE_Y := 2.46
+const VISIBLE_GAP := .018
+## Pinned Wear.joint_fill subtracts 12mm per side, then _fill_box insets 10mm.
+## Reducing the input by 56mm gives a true 50mm recessed backing surface.
+const BACKER_WIDTH := WIDTH - .056
+const BACKER_HEIGHT := HEIGHT - .056
 ## Generic real-viewer LOD distance, not a review camera location or a spot id.
 ## Both envelopes are identical and transitions have zero fade margin.
 const NEAR_DISTANCE := 34.0
@@ -169,6 +178,16 @@ static func variants(blocks:Array)->Array[int]:
 	return result
 
 
+## Keep original structural z centres and lot order exactly: only the visible
+## parapet profile aligns to the common cast datum. No colliders/fixtures move.
+static func render_pose(block:Dictionary)->Transform3D:
+	var raw:Transform3D=block.pose
+	return Transform3D(Basis.IDENTITY,Vector3(AXIS_X,CENTRE_Y,raw.origin.z))
+
+static func render_size(block:Dictionary)->Vector3:
+	return Vector3(WIDTH,HEIGHT,float(block.nominal)-VISIBLE_GAP)
+
+
 static func _mesh(asset:Dictionary,length:float,materials:Dictionary)->ArrayMesh:
 	var mesh:=ArrayMesh.new()
 	var parts:Dictionary=asset.parts
@@ -199,7 +218,7 @@ static func place(world:Node3D,blocks:Array,cap_material:ShaderMaterial)->bool:
 		var size:Vector3=block.size
 		var pose:Transform3D=block.pose
 		var start:=float(block.start)
-		if absf(size.x-WIDTH)>.001 or absf(size.y-HEIGHT)>.001 or size.z<=0. or start<=prior_start or not pose.origin.is_finite():return false
+		if absf(size.x-WIDTH)>.001 or absf(size.y-HEIGHT)>.001 or size.z<=0. or float(block.nominal)<=VISIBLE_GAP or start<=prior_start or not pose.origin.is_finite():return false
 		prior_start=start
 	var concrete:=cap_material.duplicate() as ShaderMaterial
 	# Real profile and tie-hole geometry replaces the old painted form seams.
@@ -219,8 +238,8 @@ static func place(world:Node3D,blocks:Array,cap_material:ShaderMaterial)->bool:
 	var placement_report:Array[Dictionary]=[]
 	for i in blocks.size():
 		var b:Dictionary=blocks[i]
-		var pose:Transform3D=b.pose
-		var section:Vector3=b.size
+		var pose:=render_pose(b)
+		var section:=render_size(b)
 		var id:String=IDS[ids[i]]
 		var by:Dictionary=assets[id]
 		var at:=pose*Transform3D(Basis.IDENTITY,Vector3(0.,-section.y*.5,0.))
@@ -230,7 +249,7 @@ static func place(world:Node3D,blocks:Array,cap_material:ShaderMaterial)->bool:
 		prepared.append({"name":"HarbourParapet_%02d_%s"%[i,id],"at":at,"near":near_mesh,"far":far_mesh})
 		near_total+=int(by.near.triangles)
 		far_total+=int(by.far.triangles)
-		placement_report.append({"start":b.start,"nominal":b.nominal,"gap":b.gap,"size":section,"pose":pose,"variant":id,"near_triangles":by.near.triangles,"far_triangles":by.far.triangles})
+		placement_report.append({"start":b.start,"nominal":b.nominal,"gap":b.gap,"size":b.size,"pose":b.pose,"render_gap":VISIBLE_GAP,"render_size":section,"render_pose":pose,"variant":id,"near_triangles":by.near.triangles,"far_triangles":by.far.triangles})
 	# Assign near+far pair with identical origin/envelope. The runtime visibility
 	# range is distance-based for every block; no duplicate pass/fade overlap.
 	for item:Dictionary in prepared:

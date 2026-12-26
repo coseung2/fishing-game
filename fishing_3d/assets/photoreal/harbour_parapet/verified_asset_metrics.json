@@ -1,262 +1,338 @@
-[
-  {
-    "file": "cast_joint_near.glb",
-    "triangles": 4496,
-    "materials": [
-      "concrete"
-    ],
-    "aabb_m": [
-      [
-        -0.46,
-        0.0,
-        -3.75
+{
+  "assets": [
+    {
+      "file": "cast_joint_near.glb",
+      "triangles": 4596,
+      "materials": [
+        "concrete"
       ],
-      [
-        0.46,
-        1.52,
-        3.75
-      ]
-    ],
-    "sha256": "77c3881aaa80f5bda037472b676b39b0d4c4a7aa86dead7b3c14038697b67f1a",
-    "bytes": 436588
-  },
-  {
-    "file": "cast_joint_far.glb",
-    "triangles": 1138,
-    "materials": [
-      "concrete"
-    ],
-    "aabb_m": [
-      [
-        -0.46,
-        0.0,
-        -3.75
+      "aabb_m": [
+        [
+          -0.46,
+          0.0,
+          -3.75
+        ],
+        [
+          0.46,
+          1.52,
+          3.75
+        ]
       ],
-      [
-        0.46,
-        1.52,
-        3.75
+      "sha256": "6c416bc6fec51bcdeaa81bfe7ffe7dbcd25f5a1315d1080d5703c40932db011b",
+      "bytes": 449332,
+      "baseline_triangles": 4496,
+      "growth_percent": 2.224,
+      "real_crack_depth_mm": [
+        6.668,
+        16.88
       ]
-    ],
-    "sha256": "aa13ccae2d87e26dcbb3c0144145dcad52de77898e0def7e86cc03fba0c8fd75",
-    "bytes": 111424
-  },
-  {
-    "file": "spall_rebar_near.glb",
-    "triangles": 4784,
-    "materials": [
-      "concrete",
-      "oxide"
-    ],
-    "aabb_m": [
-      [
-        -0.46,
-        0.0,
-        -3.75
+    },
+    {
+      "file": "cast_joint_far.glb",
+      "triangles": 1188,
+      "materials": [
+        "concrete"
       ],
-      [
-        0.46,
-        1.52,
-        3.75
-      ]
-    ],
-    "sha256": "9e26d938a58d0507b563efbe625227adc4760060bf3ef7b0d222fdeb24b13334",
-    "bytes": 441888
-  },
-  {
-    "file": "spall_rebar_far.glb",
-    "triangles": 998,
-    "materials": [
-      "concrete",
-      "oxide"
-    ],
-    "aabb_m": [
-      [
-        -0.46,
-        0.0,
-        -3.75
+      "aabb_m": [
+        [
+          -0.46,
+          0.0,
+          -3.75
+        ],
+        [
+          0.46,
+          1.52,
+          3.75
+        ]
       ],
-      [
-        0.46,
-        1.52,
-        3.75
+      "sha256": "597207540d1b27e3ec3b0ac02e4d2629ffed7dd507082b59549a77f92be34ebb",
+      "bytes": 118148,
+      "baseline_triangles": 1138,
+      "growth_percent": 4.394,
+      "real_crack_depth_mm": [
+        9.05,
+        16.88
       ]
-    ],
-    "sha256": "29526f05957eefc3db65a16c005dec95e38886e3794d0846fc4f7260a2e930a9",
-    "bytes": 98472
-  },
-  {
-    "file": "drain_stain_near.glb",
-    "triangles": 3200,
-    "materials": [
-      "concrete"
-    ],
-    "aabb_m": [
-      [
-        -0.46,
-        0.0,
-        -3.75
+    },
+    {
+      "file": "spall_rebar_near.glb",
+      "triangles": 4885,
+      "materials": [
+        "concrete",
+        "oxide"
       ],
-      [
-        0.46,
-        1.52,
-        3.75
-      ]
-    ],
-    "sha256": "b30cae3e49ca11779c00ec472e6c0efc5da2f06add662c280d0474f40de06cfd",
-    "bytes": 313356
-  },
-  {
-    "file": "drain_stain_far.glb",
-    "triangles": 1450,
-    "materials": [
-      "concrete"
-    ],
-    "aabb_m": [
-      [
-        -0.46,
-        0.0,
-        -3.75
+      "aabb_m": [
+        [
+          -0.46,
+          0.0,
+          -3.75
+        ],
+        [
+          0.46,
+          1.52,
+          3.75
+        ]
       ],
-      [
-        0.46,
-        1.52,
-        3.75
+      "sha256": "6d07501fb7ddf3234254b66d6e6c5570bb6b52f6b3163761d8dcdd0cca336484",
+      "bytes": 454332,
+      "baseline_triangles": 4784,
+      "growth_percent": 2.111,
+      "real_crack_depth_mm": [
+        6.234,
+        16.951
       ]
-    ],
-    "sha256": "a319b55804efbc306c9c00d3eec21943c209a3ea2469098cf81a94b265079525",
-    "bytes": 144008
-  },
-  {
-    "file": "mortar_patch_near.glb",
-    "triangles": 2918,
-    "materials": [
-      "concrete"
-    ],
-    "aabb_m": [
-      [
-        -0.46,
-        0.0,
-        -3.75
+    },
+    {
+      "file": "spall_rebar_far.glb",
+      "triangles": 1050,
+      "materials": [
+        "concrete",
+        "oxide"
       ],
-      [
-        0.46,
-        1.52,
-        3.75
-      ]
-    ],
-    "sha256": "7736aa149226d3bdaf2b90cd038fdf4426200e37537f3013ebed9a2b178cb97a",
-    "bytes": 290368
-  },
-  {
-    "file": "mortar_patch_far.glb",
-    "triangles": 1724,
-    "materials": [
-      "concrete"
-    ],
-    "aabb_m": [
-      [
-        -0.46,
-        0.0,
-        -3.75
+      "aabb_m": [
+        [
+          -0.46,
+          0.0,
+          -3.75
+        ],
+        [
+          0.46,
+          1.52,
+          3.75
+        ]
       ],
-      [
-        0.46,
-        1.52,
-        3.75
+      "sha256": "76c5e10838de1fee75521bc75c1e8f5d9115c2f2afaf69c2fda3bde51856f66d",
+      "bytes": 105300,
+      "baseline_triangles": 998,
+      "growth_percent": 5.21,
+      "real_crack_depth_mm": [
+        9.099,
+        16.15
       ]
-    ],
-    "sha256": "2d2ce22799a14136f40ce421b65e201b842e3f7b8c71976d043db6b60a87d8bd",
-    "bytes": 168448
-  },
-  {
-    "file": "marine_band_near.glb",
-    "triangles": 4994,
-    "materials": [
-      "concrete",
-      "bio"
-    ],
-    "aabb_m": [
-      [
-        -0.46,
-        0.0,
-        -3.75
+    },
+    {
+      "file": "drain_stain_near.glb",
+      "triangles": 3297,
+      "materials": [
+        "concrete"
       ],
-      [
-        0.46,
-        1.52,
-        3.75
-      ]
-    ],
-    "sha256": "6aca60022f51f80a7b1d01f1e235bc5dc33996eb7be8e5457ff9b971064687fe",
-    "bytes": 504552
-  },
-  {
-    "file": "marine_band_far.glb",
-    "triangles": 1118,
-    "materials": [
-      "concrete",
-      "bio"
-    ],
-    "aabb_m": [
-      [
-        -0.46,
-        0.0,
-        -3.75
+      "aabb_m": [
+        [
+          -0.46,
+          0.0,
+          -3.75
+        ],
+        [
+          0.46,
+          1.52,
+          3.75
+        ]
       ],
-      [
-        0.46,
-        1.52,
-        3.75
+      "sha256": "a2446028c0087b4bb78d9739602f526c375a800e3195b0534a86ab201e7a5731",
+      "bytes": 325424,
+      "baseline_triangles": 3200,
+      "growth_percent": 3.031,
+      "real_crack_depth_mm": [
+        6.217,
+        16.9
       ]
-    ],
-    "sha256": "0786981203a073d12565befbf98ca1f2651b0038e37eff3b590990cad18c6d4c",
-    "bytes": 115028
-  },
-  {
-    "file": "mixed_weather_near.glb",
-    "triangles": 5558,
-    "materials": [
-      "concrete",
-      "oxide",
-      "bio"
-    ],
-    "aabb_m": [
-      [
-        -0.46,
-        0.0,
-        -3.75
+    },
+    {
+      "file": "drain_stain_far.glb",
+      "triangles": 1493,
+      "materials": [
+        "concrete"
       ],
-      [
-        0.46,
-        1.52,
-        3.75
-      ]
-    ],
-    "sha256": "4403f3daa4ae98b6b6dd6be1c0ec96d2a25bace1d2267e07912f993871950e9c",
-    "bytes": 540468
-  },
-  {
-    "file": "mixed_weather_far.glb",
-    "triangles": 1822,
-    "materials": [
-      "concrete",
-      "oxide",
-      "bio"
-    ],
-    "aabb_m": [
-      [
-        -0.46,
-        0.0,
-        -3.75
+      "aabb_m": [
+        [
+          -0.46,
+          0.0,
+          -3.75
+        ],
+        [
+          0.46,
+          1.52,
+          3.75
+        ]
       ],
-      [
-        0.46,
-        1.52,
-        3.75
+      "sha256": "2c765c316a5d8da269b5118c0ba57896191bd50b5f866147f9f2990a4b72c8dc",
+      "bytes": 150124,
+      "baseline_triangles": 1450,
+      "growth_percent": 2.966,
+      "real_crack_depth_mm": [
+        9.048,
+        16.836
       ]
-    ],
-    "sha256": "cd71a8bf04e6ea0c27e52bdb464951efa4b4beaffda19325a62ca8226054e638",
-    "bytes": 183276
-  }
-]
+    },
+    {
+      "file": "mortar_patch_near.glb",
+      "triangles": 3016,
+      "materials": [
+        "concrete"
+      ],
+      "aabb_m": [
+        [
+          -0.46,
+          0.0,
+          -3.75
+        ],
+        [
+          0.46,
+          1.52,
+          3.75
+        ]
+      ],
+      "sha256": "9300679aa733e457420faeb20258022102d72ac4b53ac6f731ab28c436e757a2",
+      "bytes": 303012,
+      "baseline_triangles": 2918,
+      "growth_percent": 3.358,
+      "real_crack_depth_mm": [
+        6.266,
+        16.953
+      ]
+    },
+    {
+      "file": "mortar_patch_far.glb",
+      "triangles": 1762,
+      "materials": [
+        "concrete"
+      ],
+      "aabb_m": [
+        [
+          -0.46,
+          0.0,
+          -3.75
+        ],
+        [
+          0.46,
+          1.52,
+          3.75
+        ]
+      ],
+      "sha256": "74d444f433d1cfd005f0edccb0120a7571648a246d4c952ed42df41bd1264348",
+      "bytes": 174572,
+      "baseline_triangles": 1724,
+      "growth_percent": 2.204,
+      "real_crack_depth_mm": [
+        9.101,
+        16.907
+      ]
+    },
+    {
+      "file": "marine_band_near.glb",
+      "triangles": 5106,
+      "materials": [
+        "concrete",
+        "bio"
+      ],
+      "aabb_m": [
+        [
+          -0.46,
+          0.0,
+          -3.75
+        ],
+        [
+          0.46,
+          1.52,
+          3.75
+        ]
+      ],
+      "sha256": "b44d83002d9a58712ad4704235ee1da7c9ba66095ef5fec878b1041c5c5ba3fa",
+      "bytes": 517896,
+      "baseline_triangles": 4994,
+      "growth_percent": 2.243,
+      "real_crack_depth_mm": [
+        6.287,
+        16.897
+      ]
+    },
+    {
+      "file": "marine_band_far.glb",
+      "triangles": 1172,
+      "materials": [
+        "concrete",
+        "bio"
+      ],
+      "aabb_m": [
+        [
+          -0.46,
+          0.0,
+          -3.75
+        ],
+        [
+          0.46,
+          1.52,
+          3.75
+        ]
+      ],
+      "sha256": "12f119fe285f61d39939fe2704cdd8124daf82a2c2bf2db83721be4f6397f6b9",
+      "bytes": 121952,
+      "baseline_triangles": 1118,
+      "growth_percent": 4.83,
+      "real_crack_depth_mm": [
+        9.046,
+        16.317
+      ]
+    },
+    {
+      "file": "mixed_weather_near.glb",
+      "triangles": 5670,
+      "materials": [
+        "concrete",
+        "oxide",
+        "bio"
+      ],
+      "aabb_m": [
+        [
+          -0.46,
+          0.0,
+          -3.75
+        ],
+        [
+          0.46,
+          1.52,
+          3.75
+        ]
+      ],
+      "sha256": "e3bae07746e41e542fee9cb823074cf902fa42be4066c928035bdf2e7488a82f",
+      "bytes": 553812,
+      "baseline_triangles": 5558,
+      "growth_percent": 2.015,
+      "real_crack_depth_mm": [
+        6.788,
+        16.91
+      ]
+    },
+    {
+      "file": "mixed_weather_far.glb",
+      "triangles": 1874,
+      "materials": [
+        "concrete",
+        "oxide",
+        "bio"
+      ],
+      "aabb_m": [
+        [
+          -0.46,
+          0.0,
+          -3.75
+        ],
+        [
+          0.46,
+          1.52,
+          3.75
+        ]
+      ],
+      "sha256": "98bab34cf0d6d3e50b419f045c64aefd830449446215a5683eff732dc0e2f409",
+      "bytes": 190100,
+      "baseline_triangles": 1822,
+      "growth_percent": 2.854,
+      "real_crack_depth_mm": [
+        9.104,
+        16.91
+      ]
+    }
+  ],
+  "crack_rays": 240,
+  "face_closure_rays": 1920
+}

@@ -66,14 +66,22 @@ static func glazed_opening(tools:Dictionary,turn:Transform3D,x:float,y:float,h:f
 		box(tools.frame,turn,Vector3(jx,y,deep-recess*.5+.004),Vector3(bar,h,recess+.012))
 	for edge:float in [-1.,1.]:
 		box(tools.frame,turn,Vector3(x,y+edge*(h*.5-bar*.5),deep-recess*.5+.004),Vector3(w-bar*2.,bar,recess+.012))
-static func window(tools:Dictionary,turn:Transform3D,x:float,low:float,sill:float,head:float,wide:float,bay:float,deep:float,seed_value:int,side:int,floor_no:int,bay_no:int,has_ac:bool)->void:
+static func window(tools:Dictionary,turn:Transform3D,x:float,low:float,sill:float,head:float,wide:float,bay:float,deep:float,seed_value:int,side:int,floor_no:int,bay_no:int,has_ac:bool,insert_hook:Callable=Callable())->void:
 	var mid:=low+(sill+head)*.5
 	var h:=head-sill
 	var style:=posmod(seed_value*31+side*17+floor_no*13+bay_no*7,11)
-	glazed_opening(tools,turn,x,mid,h,wide,deep-.04,2,style,.155)
-	if tools.has('arch_glass'):window_arch(tools,turn,x,low,sill,head,wide,deep,style)
-	box(tools.wall,turn,Vector3(x,low+sill-.044,deep-.02),Vector3(wide+.15,.07,.25),Basis(Vector3.RIGHT,.085))
-	box(tools.frame,turn,Vector3(x,low+sill-.081,deep+.103),Vector3(wide+.11,.025,.025))
+	# Optional deep-room window: the hook removes the old panes, curtains,
+	# backing card and sill in favour of its own modelled window. Shutters,
+	# AC units and the exterior rain stain remain.
+	var inserted:=insert_hook.is_valid() and bool(insert_hook.call(turn*Transform3D(Basis(),Vector3(x,low+sill,deep)),Vector2(wide,h),style,seed_value,side,floor_no,bay_no))
+	if not inserted:
+		glazed_opening(tools,turn,x,mid,h,wide,deep-.04,2,style,.155)
+		if tools.has('arch_glass'):window_arch(tools,turn,x,low,sill,head,wide,deep,style)
+		box(tools.wall,turn,Vector3(x,low+sill-.044,deep-.02),Vector3(wide+.15,.07,.25),Basis(Vector3.RIGHT,.085))
+		box(tools.frame,turn,Vector3(x,low+sill-.081,deep+.103),Vector3(wide+.11,.025,.025))
+	elif tools.has('arch_stain'):
+		var drop:=.27+float(style%4)*.075
+		box(tools.arch_stain,turn,Vector3(x,low+sill-drop*.5-.10,deep+.002),Vector3(wide*.74,drop,.006),Basis.IDENTITY,Color(.33,.34,.31,.66))
 	if style in [0,1,2] and wide>.8:
 		var sign_x:float=-1.0 if style==1 else 1.0
 		var panel_w:=wide*.42

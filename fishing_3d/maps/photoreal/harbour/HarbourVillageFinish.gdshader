@@ -6,6 +6,9 @@ render_mode cull_back, diffuse_burley, specular_schlick_ggx;
 global uniform vec3 day_light;
 uniform float metal_mix : hint_range(0., 1.) = 0.15;
 uniform float wall_mix : hint_range(0., 1.) = 0.0;
+// Weathered fieldstone chunks only: pull linear stone albedo down from the
+// sun-bleached chalk toward the slack grey of the authored masonry study.
+uniform float masonry_mix : hint_range(0., 1.) = 0.0;
 // Village walls only: spray texture, hairline cracks, sill damp and soil splash inside 12 m.
 uniform float near_detail : hint_range(0., 1.) = 0.0;
 varying vec3 wp;
@@ -48,6 +51,12 @@ void fragment() {
 	float tongue = val(vec3(wp.x*2.3,wp.y*.22,wp.z*2.3)+17.)*.65 + val(vec3(wp.x*6.7,wp.y*.5,wp.z*6.7)+5.)*.35;
 	finish *= mix(vec3(1.),vec3(.40,.39,.34),smoothstep(.42,.72,tongue)*upright*.80);
 	finish = mix(finish,finish*vec3(.62,.70,.48),smoothstep(.55,.75,val(wp*vec3(1.1,1.6,1.1)+41.))*upright*.55);
+	if(masonry_mix > 0.0) {
+		float stone_drift = val(wp*vec3(.27,.41,.27)+vec3(3.1,7.4,1.9))*.62+val(wp*vec3(.83,1.17,.83)+vec3(11.,2.,6.))*.38;
+		float stone_shift = smoothstep(.34,.70,stone_drift);
+		vec3 stone_grade = mix(vec3(.44,.51,.69),vec3(.55,.51,.58),stone_shift);
+		finish *= mix(vec3(1.),stone_grade,masonry_mix);
+	}
 	float night = 1.0 - smoothstep(.22,.70,dot(day_light,vec3(.333333)));
 	vec3 albedo = mix(finish, mix(finish*vec3(.80,.80,.74),vec3(.12,.122,.11),.12),salt*.37);
 	// Close-range mineral detail: only inside 12 m, so the far wall colour stays put.
@@ -61,12 +70,17 @@ void fragment() {
 			float mist = val(vec3(wp.x*17., wp.y*23., wp.z*17.) + 8.1);
 			// Cement spray coat: fine aggregate over coarser trowelled clouds.
 			albedo *= mix(1.0, (.74 + .42*spray)*(.86 + .26*mist), near*upright);
-			// Hairline cracks: sparse wandering ridges, mostly on the upper wall.
-			float c1 = abs(val(vec3(lx*1.30, ly*.42, 3.1)) - .5);
-			float c2 = abs(val(vec3(lx*4.2 + 7., ly*1.50, 9.3)) - .5);
-			float crack = max(1.0 - smoothstep(.006,.024,c1), .72*(1.0 - smoothstep(.004,.018,c2)));
-			crack *= smoothstep(.20,.52, val(vec3(lx*.55, ly*.38, 17.3)));
-			albedo = mix(albedo, albedo*.25, crack*near*.88*upright);
+			// Soft trowel mottling and rain wash instead of outline-like contours.
+			float mottle = val(vec3(wp.x*3.7, wp.y*2.1, wp.z*3.7) + 11.);
+			albedo *= mix(1.0, .84 + .30*mottle, near*upright*.40);
+			float wash = smoothstep(.55,.82, val(vec3(lx*2.3, ly*.50, 27.)));
+			albedo = mix(albedo, albedo*.80, wash*near*.28*upright);
+			// Short, broken hairline cracks high on the wall; no long loops.
+			float c1 = abs(val(vec3(lx*5.2, ly*4.4, 3.1)) - .5);
+			float c2 = abs(val(vec3(lx*11.0 + 7., ly*9.5, 9.3)) - .5);
+			float gate = smoothstep(.62,.78, val(vec3(lx*3.1, ly*2.7, 17.3)));
+			float crack = max(1.0 - smoothstep(.002,.011,c1), .55*(1.0 - smoothstep(.002,.009,c2)))*gate;
+			albedo = mix(albedo, albedo*.38, crack*near*.62*upright);
 			// Damp mineral trail below the three typical sill bands.
 			float sill = 0.0;
 			for(int k=0;k<3;k++) {

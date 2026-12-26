@@ -1,0 +1,126 @@
+{
+  "engine": "4.8.stable.official.6b1d9928d Linux headless --audio-driver Dummy (isolated imported project, optional hook applied)",
+  "python": "3.12.16",
+  "numpy": "2.3.5",
+  "pillow": "13.0.0",
+  "assets": {
+    "oval_eye_far": {
+      "normal_range": 0.46000000834465,
+      "surfaces": 1,
+      "triangles": 754,
+      "vertices_tested": 570
+    },
+    "oval_eye_mid": {
+      "normal_range": 0.46000000834465,
+      "surfaces": 1,
+      "triangles": 1484,
+      "vertices_tested": 996
+    },
+    "oval_eye_near": {
+      "normal_range": 0.46000000834465,
+      "surfaces": 1,
+      "triangles": 4240,
+      "vertices_tested": 2664
+    },
+    "pin_d_far": {
+      "normal_range": 0.46000000834465,
+      "surfaces": 1,
+      "triangles": 726,
+      "vertices_tested": 630
+    },
+    "pin_d_mid": {
+      "normal_range": 0.46000000834465,
+      "surfaces": 1,
+      "triangles": 1484,
+      "vertices_tested": 1118
+    },
+    "pin_d_near": {
+      "normal_range": 0.46000000834465,
+      "surfaces": 1,
+      "triangles": 3096,
+      "vertices_tested": 2203
+    },
+    "quay_ladder_far": {
+      "normal_range": 0.46000000834465,
+      "surfaces": 1,
+      "triangles": 1824,
+      "vertices_tested": 1588
+    },
+    "quay_ladder_mid": {
+      "normal_range": 0.46000000834465,
+      "surfaces": 1,
+      "triangles": 3872,
+      "vertices_tested": 2814
+    },
+    "quay_ladder_near": {
+      "normal_range": 0.46000000834465,
+      "surfaces": 1,
+      "triangles": 11960,
+      "vertices_tested": 8008
+    }
+  },
+  "errors": [],
+  "failed": 0,
+  "minimum": {
+    "cast_end_gap_x_m": 0.0768505096435548,
+    "kerb_gap_x_m": 0.0164998321533201,
+    "ladder_to_bed_m": 0.126014856998783,
+    "mount_embed_m": 0.0205986760556698,
+    "mount_face_outside_m": 0.0116453291848302,
+    "rope_clear_lower_bound_m": 0.299613652133942,
+    "tire_x_gap_m": 0.314192144543258
+  },
+  "mounts": {
+    "OvalEast": {
+      "block_joint_x_gap_m": 1.47987411022186,
+      "embedded_min_m": 0.0205986760556698,
+      "exposed_min_m": 0.0145992049947381,
+      "xyz": [
+        26.0,
+        0.769999980926514,
+        33.9609985351562
+      ]
+    },
+    "OvalWest": {
+      "block_joint_x_gap_m": 1.5867525100708,
+      "embedded_min_m": 0.0207407493144274,
+      "exposed_min_m": 0.0147375538945198,
+      "xyz": [
+        7.84000015258789,
+        0.800000011920929,
+        33.9771423339844
+      ]
+    },
+    "PinEast": {
+      "block_joint_x_gap_m": 0.517745232582094,
+      "embedded_min_m": 0.0206602402031422,
+      "exposed_min_m": 0.0156621001660824,
+      "xyz": [
+        33.0299987792969,
+        0.829999983310699,
+        33.9886093139648
+      ]
+    },
+    "PinWest": {
+      "block_joint_x_gap_m": 0.816159343719482,
+      "embedded_min_m": 0.0206854101270437,
+      "exposed_min_m": 0.0156876295804977,
+      "xyz": [
+        14.6999998092651,
+        0.850000023841858,
+        33.9624099731445
+      ]
+    },
+    "WestAccess": {
+      "block_joint_x_gap_m": 0.0768505096435548,
+      "embedded_min_m": 0.0227765180170536,
+      "exposed_min_m": 0.0116453291848302,
+      "xyz": [
+        3.14000010490417,
+        1.29999995231628,
+        33.980770111084
+      ]
+    }
+  },
+  "passed": 1917
+}

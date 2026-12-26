@@ -1,0 +1,154 @@
+--- a/fishing_3d/maps/photoreal/harbour/HarbourParapet.gd
++++ b/fishing_3d/maps/photoreal/harbour/HarbourParapet.gd
+@@ -1,7 +1,7 @@
+ extends RefCounted
+ ## Authored sea-side parapet, only the western primary cast (seed 13).
+-## Caller supplies Harbour.cast's real rounded-block report, retaining the
+-## original jitters, block lengths, gaps and recessed joint fillers.
++## Caller supplies Harbour.cast's real rounded-block report. Retain all raw
++## structural positions and hash ordering; visually level the imported skin.
+ ## No collision objects, terrain, cast rules, camera-position exceptions, or RNG.
+ const ROOT := "res://assets/photoreal/harbour_parapet/"
+ const DETAIL_SHADER := "res://maps/photoreal/harbour/HarbourParapetDetail.gdshader"
+@@ -10,6 +10,15 @@
+ const WIDTH := .92
+ const HEIGHT := 1.52
+ const LENGTH := 7.5
++## Existing structural datum of the western seed-13 cast; only its visible
++## imported skin is levelled. The original pose/report still drives the hash.
++const AXIS_X := -2.25
++const CENTRE_Y := 2.46
++const VISIBLE_GAP := .018
++## Pinned Wear.joint_fill subtracts 12mm per side, then _fill_box insets 10mm.
++## Reducing the input by 56mm gives a true 50mm recessed backing surface.
++const BACKER_WIDTH := WIDTH - .056
++const BACKER_HEIGHT := HEIGHT - .056
+ ## Generic real-viewer LOD distance, not a review camera location or a spot id.
+ ## Both envelopes are identical and transitions have zero fade margin.
+ const NEAR_DISTANCE := 34.0
+@@ -169,6 +178,16 @@
+ 	return result
+ 
+ 
++## Keep original structural z centres and lot order exactly: only the visible
++## parapet profile aligns to the common cast datum. No colliders/fixtures move.
++static func render_pose(block:Dictionary)->Transform3D:
++	var raw:Transform3D=block.pose
++	return Transform3D(Basis.IDENTITY,Vector3(AXIS_X,CENTRE_Y,raw.origin.z))
++
++static func render_size(block:Dictionary)->Vector3:
++	return Vector3(WIDTH,HEIGHT,float(block.nominal)-VISIBLE_GAP)
++
++
+ static func _mesh(asset:Dictionary,length:float,materials:Dictionary)->ArrayMesh:
+ 	var mesh:=ArrayMesh.new()
+ 	var parts:Dictionary=asset.parts
+@@ -199,7 +218,7 @@
+ 		var size:Vector3=block.size
+ 		var pose:Transform3D=block.pose
+ 		var start:=float(block.start)
+-		if absf(size.x-WIDTH)>.001 or absf(size.y-HEIGHT)>.001 or size.z<=0. or start<=prior_start or not pose.origin.is_finite():return false
++		if absf(size.x-WIDTH)>.001 or absf(size.y-HEIGHT)>.001 or size.z<=0. or float(block.nominal)<=VISIBLE_GAP or start<=prior_start or not pose.origin.is_finite():return false
+ 		prior_start=start
+ 	var concrete:=cap_material.duplicate() as ShaderMaterial
+ 	# Real profile and tie-hole geometry replaces the old painted form seams.
+@@ -219,8 +238,8 @@
+ 	var placement_report:Array[Dictionary]=[]
+ 	for i in blocks.size():
+ 		var b:Dictionary=blocks[i]
+-		var pose:Transform3D=b.pose
+-		var section:Vector3=b.size
++		var pose:=render_pose(b)
++		var section:=render_size(b)
+ 		var id:String=IDS[ids[i]]
+ 		var by:Dictionary=assets[id]
+ 		var at:=pose*Transform3D(Basis.IDENTITY,Vector3(0.,-section.y*.5,0.))
+@@ -230,7 +249,7 @@
+ 		prepared.append({"name":"HarbourParapet_%02d_%s"%[i,id],"at":at,"near":near_mesh,"far":far_mesh})
+ 		near_total+=int(by.near.triangles)
+ 		far_total+=int(by.far.triangles)
+-		placement_report.append({"start":b.start,"nominal":b.nominal,"gap":b.gap,"size":section,"pose":pose,"variant":id,"near_triangles":by.near.triangles,"far_triangles":by.far.triangles})
++		placement_report.append({"start":b.start,"nominal":b.nominal,"gap":b.gap,"size":b.size,"pose":b.pose,"render_gap":VISIBLE_GAP,"render_size":section,"render_pose":pose,"variant":id,"near_triangles":by.near.triangles,"far_triangles":by.far.triangles})
+ 	# Assign near+far pair with identical origin/envelope. The runtime visibility
+ 	# range is distance-based for every block; no duplicate pass/fade overlap.
+ 	for item:Dictionary in prepared:
+--- a/fishing_3d/maps/EstuaryBreakwater.gd
++++ b/fishing_3d/maps/EstuaryBreakwater.gd
+@@ -342,14 +342,14 @@
+ 	var parapet_report:Dictionary={'blocks':[],'fillers':[]}
+ 	Harbour.cast(tool,Vector3(-2.25,DECK-.30,0),.92,1.52,HEAD_Z-2.0,far,7.5,13,.06,true,parapet_report)
+ 	if HarbourParapet.place(self,parapet_report.blocks,cap):
+-		# Only the main parapet changes its drawn geometry. Keep the original
+-		# recessed backing pieces between modules and the landward toe below.
++		# Only the imported visible skin is levelled. Back every true 18mm
++		# joint 50mm inside the rendered top/side; body, toe and colliders stay.
+ 		tool=Mesher.surface()
+ 		var wear:=preload('res://maps/photoreal/harbour/HarbourConcreteWear.gd')
+ 		for i in range(1,parapet_report.blocks.size()):
+ 			var before:Dictionary=parapet_report.blocks[i-1]
+ 			var next:Dictionary=parapet_report.blocks[i]
+-			wear.joint_fill(tool,Vector3(-2.25,DECK-.30+1.52*.5,float(next.start)),.92,1.52,before.pose,next.pose)
++			wear.joint_fill(tool,Vector3(-2.25,DECK-.30+1.52*.5,float(next.start)),HarbourParapet.BACKER_WIDTH,HarbourParapet.BACKER_HEIGHT,HarbourParapet.render_pose(before),HarbourParapet.render_pose(next))
+ 	Harbour.cast(tool,Vector3(-1.62,DECK-.02,0),.42,.40,HEAD_Z-2.0,far,7.5,14,.04)
+ 	cap.set_shader_parameter('forms',1.0)
+ 	var cap_node:=Timber.put(self,tool,cap)
+--- a/fishing_3d/tools/scenery/harbour_parapet/ParapetModelTrial.gd
++++ b/fishing_3d/tools/scenery/harbour_parapet/ParapetModelTrial.gd
+@@ -197,7 +197,14 @@
+ 		seen[ids[i]]=true
+ 		if i>0:ck(ids[i]!=ids[i-1],"adjacent repeat")
+ 	ck(seen.size()==6,"all six variants represented")
+-	var fillers:=_rebuild_fillers(blocks,fills)
++	_rebuild_fillers(blocks,fills) # verify the original cast report is unmodified
++	var fill_tool:=Mesher.surface()
++	for i in range(1,blocks.size()):
++		var before:Dictionary=blocks[i-1]
++		var next:Dictionary=blocks[i]
++		var back:=Wear.joint_fill(fill_tool,Vector3(AT.x,AT.y+.76,float(next.start)),Model.BACKER_WIDTH,Model.BACKER_HEIGHT,Model.render_pose(before),Model.render_pose(next))
++		ck(back.ok,"rendered groove has recessed backing")
++	var fillers:=Mesher.finish(fill_tool)
+ 	var old_faces:PackedVector3Array=baseline.mesh.get_faces()
+ 	var cap:=Harbour.cast_concrete(Color("6a6862"),.38)
+ 	var world:=Node3D.new()
+@@ -216,8 +223,9 @@
+ 	var max_length:=0.
+ 	for i in blocks.size():
+ 		var b:Dictionary=blocks[i]
+-		var pose:Transform3D=b.pose
+-		var size:Vector3=b.size
++		var pose:=Model.render_pose(b)
++		var size:=Model.render_size(b)
++		ck(is_equal_approx(pose.origin.z,(b.pose as Transform3D).origin.z),"structural z centre changed")
+ 		min_length=minf(min_length,size.z)
+ 		max_length=maxf(max_length,size.z)
+ 		var base:=pose*Transform3D(Basis.IDENTITY,Vector3(0.,-size.y*.5,0.))
+@@ -226,7 +234,7 @@
+ 		var far:=world.get_node_or_null("HarbourParapet_%02d_%s_far"%[i,id]) as MeshInstance3D
+ 		ck(near!=null and far!=null,"expected actual near/far nodes")
+ 		if near==null or far==null:continue
+-		ck(near.transform==base and far.transform==base,"exact original block bottom transform")
++		ck(near.transform==base and far.transform==base,"exact levelled visual block bottom transform")
+ 		ck(near.visibility_range_begin==0. and near.visibility_range_end==Model.NEAR_DISTANCE and far.visibility_range_begin==Model.NEAR_DISTANCE and far.visibility_range_end==0.,"nonoverlapping normal runtime distance LOD")
+ 		ck(near.visibility_range_begin_margin==0. and near.visibility_range_end_margin==0. and far.visibility_range_begin_margin==0. and far.visibility_range_end_margin==0.,"zero fade margins")
+ 		ck(near.mesh.get_surface_count()<=3 and far.mesh.get_surface_count()<=3,"three rendered surfaces max")
+@@ -241,9 +249,9 @@
+ 				if absf(q.x)>size.x*.5+.002 or absf(q.y)>size.y*.5+.002 or absf(q.z)>size.z*.5+.002:
+ 					within=false
+ 					break
+-			ck(within,"placed actual geometry beyond original OBB")
++			ck(within,"placed actual geometry beyond aligned nominal visual OBB")
+ 			var aabb:=node.mesh.get_aabb()
+-			ck(absf(aabb.size.x-size.x)<.004 and absf(aabb.size.y-size.y)<.004 and absf(aabb.size.z-size.z)<.004,"scaled exact original envelope")
++			ck(absf(aabb.size.x-size.x)<.004 and absf(aabb.size.y-size.y)<.004 and absf(aabb.size.z-size.z)<.004,"scaled exact aligned nominal envelope")
+ 			if node==near:
+ 				near_faces.append_array(all)
+ 				near_triangles+=tris
+@@ -256,6 +264,8 @@
+ 	_check_mounts(old_faces,near_faces,far_faces)
+ 	ck(world.find_children("*","CollisionObject3D",true,false).is_empty(),"new nodes cannot change collision")
+ 	var stats:Dictionary=world.get_meta("solbaram_parapet_models")
++	for i in blocks.size():
++		ck(stats.blocks[i].pose==blocks[i].pose and stats.blocks[i].size==blocks[i].size and stats.blocks[i].gap==blocks[i].gap,"raw structural report changed")
+ 	ck(stats.all_near_triangles==near_triangles and stats.all_far_triangles==far_triangles,"actual drawn triangles agree with report")
+ 	var old_count:=world.get_child_count()
+ 	var incompatible:=blocks.duplicate(true)

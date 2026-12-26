@@ -1,0 +1,74 @@
+[
+  {
+    "file": "cast_joint_near.glb",
+    "blob": "1794531ffffc7b55445eca3153e6c2a8279c8fe2",
+    "sha256": "77c3881aaa80f5bda037472b676b39b0d4c4a7aa86dead7b3c14038697b67f1a",
+    "bytes": 436588
+  },
+  {
+    "file": "cast_joint_far.glb",
+    "blob": "f476d099c1359af6a03c0fe5d8950e214c629fd9",
+    "sha256": "aa13ccae2d87e26dcbb3c0144145dcad52de77898e0def7e86cc03fba0c8fd75",
+    "bytes": 111424
+  },
+  {
+    "file": "spall_rebar_near.glb",
+    "blob": "ab8d15e059ed4158e57c8c41c36eae0832b8afde",
+    "sha256": "9e26d938a58d0507b563efbe625227adc4760060bf3ef7b0d222fdeb24b13334",
+    "bytes": 441888
+  },
+  {
+    "file": "spall_rebar_far.glb",
+    "blob": "79c01d30ade093c9b6f31680a2ba0f9696cd3afe",
+    "sha256": "29526f05957eefc3db65a16c005dec95e38886e3794d0846fc4f7260a2e930a9",
+    "bytes": 98472
+  },
+  {
+    "file": "drain_stain_near.glb",
+    "blob": "9d2bea8ccf2acaeb943ff670ccb8c2b6b594afcd",
+    "sha256": "b30cae3e49ca11779c00ec472e6c0efc5da2f06add662c280d0474f40de06cfd",
+    "bytes": 313356
+  },
+  {
+    "file": "drain_stain_far.glb",
+    "blob": "adbc1f7faa5e0998f5640c3f22a29e6bf3a851c8",
+    "sha256": "a319b55804efbc306c9c00d3eec21943c209a3ea2469098cf81a94b265079525",
+    "bytes": 144008
+  },
+  {
+    "file": "mortar_patch_near.glb",
+    "blob": "dc6570226400200e2815a6e8ab127ff71ddd5316",
+    "sha256": "7736aa149226d3bdaf2b90cd038fdf4426200e37537f3013ebed9a2b178cb97a",
+    "bytes": 290368
+  },
+  {
+    "file": "mortar_patch_far.glb",
+    "blob": "769e8119728829bcabd530f9fc3a0ce4cd0334c6",
+    "sha256": "2d2ce22799a14136f40ce421b65e201b842e3f7b8c71976d043db6b60a87d8bd",
+    "bytes": 168448
+  },
+  {
+    "file": "marine_band_near.glb",
+    "blob": "25eea47a988d99f8f34bf62b9d37fca83e39b514",
+    "sha256": "6aca60022f51f80a7b1d01f1e235bc5dc33996eb7be8e5457ff9b971064687fe",
+    "bytes": 504552
+  },
+  {
+    "file": "marine_band_far.glb",
+    "blob": "7bae459411cb758cf4ed0a779a9517f3b64b5834",
+    "sha256": "0786981203a073d12565befbf98ca1f2651b0038e37eff3b590990cad18c6d4c",
+    "bytes": 115028
+  },
+  {
+    "file": "mixed_weather_near.glb",
+    "blob": "ceab091d9838d7db64cbafe4571a85cdf43aab52",
+    "sha256": "4403f3daa4ae98b6b6dd6be1c0ec96d2a25bace1d2267e07912f993871950e9c",
+    "bytes": 540468
+  },
+  {
+    "file": "mixed_weather_far.glb",
+    "blob": "6bbc8de50aa5fee9101c6c2d6bd3fc74bbdfd3d1",
+    "sha256": "cd71a8bf04e6ea0c27e52bdb464951efa4b4beaffda19325a62ca8226054e638",
+    "bytes": 183276
+  }
+]
