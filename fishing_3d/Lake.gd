@@ -542,7 +542,7 @@ func _kept_fish() -> Dictionary:
 func _ready_to_keep() -> void:
 	if f.purse==null: return
 	f.purse.ready_for_catch()
-	if market!=null: market.mind_day(FishMarket.today(),f.purse)
+	if market!=null: market.mind_day(FishMarket.today(),f.purse,_kept_fish())
 
 ## Fish kept while the purse could not be written.
 func _pay_what_is_owed() -> void:

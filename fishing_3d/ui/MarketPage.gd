@@ -168,6 +168,7 @@ func _process(_dt: float) -> void:
 ## page's pictures then come from the ready set when it opens.
 func _warm() -> void:
 	if market == null or portraits == null or game == null: return
+	if game.map_id != FishMarket.PLACE: return
 	var f = game.get("f")
 	if f == null or not (f.get("catalog") is Array): return
 	var today := FishMarket.today()

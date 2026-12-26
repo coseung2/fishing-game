@@ -68,6 +68,9 @@ var _day := {}
 var _unwritten := false
 ## The book as this game last read or wrote it, "" when there is none.
 var _digest := ""
+## True when a good backup could not be put back in place: the next save
+## replaces the hurt original without copying it over that backup.
+var _backup_hurt := false
 
 
 static func path_for(journal_path: String) -> String:
@@ -154,15 +157,21 @@ static func gain(row: Dictionary, cm: float, times: float) -> int:
 # --- The day's fish ---------------------------------------------------------------
 
 ## Called before a fish goes into the records: the day's first one starts its
-## page of the book.
-func mind_day(day: int, purse: Purse) -> void:
+## page of the book. `records` is what was already kept before the day began,
+## so a fish whose worth was settled late is not taken for today's.
+func mind_day(day: int, purse: Purse, records: Dictionary = {}) -> void:
 	if locked or purse == null: return
 	if int(_day.get("day", -1)) == day:
 		if _unwritten: _unwritten = not _write(_day)
 		return
 	var from := {}
 	for kind: String in purse.settled: from[kind] = purse.settled[kind].length() / Purse.MARK
-	_day = {"version": 1, "day": day, "from": from, "weighed": []}
+	var already := []
+	for kind: String in records:
+		var rows: Variant = records[kind]
+		if not rows is Array: continue
+		for mark: String in Purse._marks(rows): already.append(mark)
+	_day = {"version": 1, "day": day, "from": from, "weighed": [], "already": already}
 	_unwritten = not _write(_day)
 
 
@@ -227,6 +236,8 @@ func weigh(day: int, records: Dictionary, catalog: Array, purse: Purse) -> Dicti
 func _fresh(day: int, records: Dictionary, purse: Purse) -> Array:
 	var out := []
 	if locked or purse == null or int(_day.get("day", -1)) != day: return out
+	var already := {}
+	for mark: Variant in _day.get("already", []): already[str(mark)] = true
 	for kind: String in records:
 		if not _day.from.has(kind) or not purse.settled.has(kind): continue
 		var new := {}
@@ -236,7 +247,7 @@ func _fresh(day: int, records: Dictionary, purse: Purse) -> Array:
 		var marks := Purse._marks(records[kind])
 		for i in marks.size():
 			var rec: Dictionary = records[kind][i]
-			if new.has(marks[i]) and rec.get("place", "") == "bag": out.append({"row": int(rec.id), "cm": float(rec.cm), "mark": marks[i]})
+			if new.has(marks[i]) and not already.has(marks[i]) and rec.get("place", "") == "bag": out.append({"row": int(rec.id), "cm": float(rec.cm), "mark": marks[i]})
 	return out
 
 
@@ -246,10 +257,41 @@ func _load() -> void:
 	_day = {}
 	_digest = ""
 	locked = false
-	if path.is_empty() or not FileAccess.file_exists(path): return
-	_day = _read(path)
+	_backup_hurt = false
+	if path.is_empty(): return
+	var main := _read(path)
+	var from_bak := false
+	if main.is_empty():
+		var bak := _read(path + ".bak")
+		if not bak.is_empty():
+			main = bak
+			from_bak = true
+		else:
+			# A missing book with no backup is a fresh save; a hurt one is locked.
+			locked = FileAccess.file_exists(path) or FileAccess.file_exists(path + ".bak")
+			return
+	if from_bak:
+		# Put the good backup back in the original's place. If that cannot be
+		# written now, keep the backup whole and replace the original on save.
+		_backup_hurt = not _restore()
+	_day = main
 	_digest = _digest_of(path)
-	locked = _day.is_empty()
+
+
+## Writes the backup's own text back to the book's path.
+func _restore() -> bool:
+	var backup := path + ".bak"
+	if not FileAccess.file_exists(backup): return false
+	var text := FileAccess.get_file_as_string(backup)
+	if text.is_empty(): return false
+	var tmp := path + ".tmp"
+	var file := FileAccess.open(tmp, FileAccess.WRITE)
+	if file == null: return false
+	file.store_string(text)
+	var wrote := file.get_error() == OK
+	file.close()
+	if not wrote or FileAccess.get_file_as_string(tmp) != text: return false
+	return DirAccess.rename_absolute(tmp, path) == OK
 
 
 static func _digest_of(at: String) -> String:
@@ -272,9 +314,10 @@ func _write(data: Dictionary) -> bool:
 	var wrote := file.get_error() == OK
 	file.close()
 	if not wrote or FileAccess.get_file_as_string(tmp) != text: return false
-	if FileAccess.file_exists(path) and DirAccess.copy_absolute(path, path + ".bak") != OK: return false
+	if not _backup_hurt and FileAccess.file_exists(path) and DirAccess.copy_absolute(path, path + ".bak") != OK: return false
 	if DirAccess.rename_absolute(tmp, path) != OK: return false
 	_digest = text.sha256_text()
+	_backup_hurt = false
 	return true
 
 
@@ -288,6 +331,10 @@ static func _read(at: String) -> Dictionary:
 		if not (kind is String and Purse._whole(d.from[kind], 100000000)): return {}
 	for one: Variant in d.weighed:
 		if not (one is Dictionary and one.get("mark") is String and one.mark.length() == Purse.MARK and one.get("species") is String): return {}
+	if d.has("already"):
+		if not d.already is Array: return {}
+		for mark: Variant in d.already:
+			if not (mark is String and mark.length() == Purse.MARK): return {}
 	if d.has("open"):
 		if not (d.open is Dictionary and d.open.get("purse") is String and Purse._whole(d.open.get("count"), d.weighed.size())): return {}
 	return d
