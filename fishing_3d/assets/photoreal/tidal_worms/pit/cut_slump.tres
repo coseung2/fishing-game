@@ -10,4 +10,4 @@ shader_parameter/fields = ExtResource("2")
 shader_parameter/encoded_normals = ExtResource("3")
 shader_parameter/tile_origin = Vector2(0.5, 0.0)
 shader_parameter/is_cut = true
-shader_parameter/substrate_linear = Vector3(0.046, 0.043, 0.039)
+shader_parameter/substrate_linear = Vector3(0.027, 0.025, 0.023)

@@ -1,11 +1,11 @@
 shader_type spatial;
-// Wet worm-colony stain: darkens the mud already on screen (multiply) instead
-// of covering it with a flat colour, so the grain and cracks stay visible.
+// Wet worm-colony stain: darkens (multiplies) the mud already drawn behind it
+// instead of covering it with a flat colour, so the grain and cracks stay visible.
+// blend_mul writes the factor directly and needs no screen-texture copy.
 // Vertex colour alpha carries the distance-to-edge feather (0 outer, 1 inner);
 // world-space noise makes both the darkening strength and the 3-8 cm edge bleed
 // uneven.
-render_mode unshaded, blend_mix, depth_draw_never, cull_disabled;
-uniform sampler2D screen_tex : hint_screen_texture, filter_linear_mipmap, repeat_disable;
+render_mode blend_mul, unshaded, depth_draw_never, cull_disabled;
 uniform float dark_min = 0.45;
 uniform float dark_max = 0.60;
 uniform vec3 dark_tint = vec3(1.0, 0.97, 0.92);
@@ -50,7 +50,5 @@ void fragment() {
 	vec3 factor = dark_tint * dark;
 	float ragged = clamp(edge_a * 1.30 + (n2 - 0.5) * edge_break + (n1 - 0.5) * edge_break * 0.55, 0.0, 1.0);
 	float weight = smoothstep(0.03, 0.93, ragged) * alpha_base;
-	vec3 under = textureLod(screen_tex, SCREEN_UV, 0.0).rgb;
-	ALBEDO = under * factor;
-	ALPHA = weight;
+	ALBEDO = mix(vec3(1.0), factor, weight);
 }

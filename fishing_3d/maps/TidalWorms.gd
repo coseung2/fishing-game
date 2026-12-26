@@ -93,7 +93,7 @@ const COLONY_FEATHER := 0.16
 const COLONY_RADIUS := Vector2(0.34, 0.45)
 const COLONY_BOUNDARY := Vector2(0.90, 1.10)
 ## 파낸 속펄 하나의 색(흙덩이보다 조금 밝고 갈색 기가 덜한 어두운 회갈색).
-const TURNED_MUD := Vector3(0.046, 0.043, 0.039)
+const TURNED_MUD := Vector3(0.027, 0.025, 0.023)
 const CRAB_MUD := Vector3(0.034, 0.031, 0.028)
 const CRAB_ROUGH := 0.50
 const CRAB_PELLET_MUD := Vector3(0.058, 0.050, 0.041)
@@ -1080,7 +1080,36 @@ func setup(owner_game, owner_world, owner_session) -> void:
 	_sync_ground_height()
 	_build_views()
 	_place_box()
+	_sync_wet_sky()
 	_shown_day = -1
+
+
+## 파낸 흙·흙덩이도 둘레 펄처럼 해 질 녘 하늘빛을 조금 받게, 맵 지면의 sky_fill을
+## 재질 셰이더의 wet_sky로 옮긴다. 낮에는 거의 0이라 흙 색은 그대로다.
+var _wet_sky_mats: Array = []
+var _wet_sky := Vector3(-1.0, -1.0, -1.0)
+
+func _sync_wet_sky() -> void:
+	if world == null:
+		return
+	var mud = world.get("_mud")
+	if not (mud is ShaderMaterial):
+		return
+	var fill = (mud as ShaderMaterial).get_shader_parameter("sky_fill")
+	if not (fill is Vector3):
+		return
+	var want: Vector3 = fill
+	if want.is_equal_approx(_wet_sky):
+		return
+	_wet_sky = want
+	if _wet_sky_mats.is_empty():
+		for path: String in [DIR + "clods/MudFinish.tres", DIR + "pit/cut_scoop.tres",
+				DIR + "pit/cut_slump.tres", DIR + "pit/fill_crumb.tres"]:
+			var mat := load(path) as ShaderMaterial
+			if mat != null:
+				_wet_sky_mats.append(mat)
+	for mat: ShaderMaterial in _wet_sky_mats:
+		mat.set_shader_parameter("wet_sky", _wet_sky)
 
 
 func _mark_scene(name: String) -> Node3D:
@@ -1545,6 +1574,7 @@ func tick(dt: float) -> void:
 	if dt <= 0.0:
 		dt = elapsed
 	_sync_ground_height()
+	_sync_wet_sky()
 	# 의자에 앉으면 호미 작업을 접고 앉은 자세에 맡긴다.
 	if game.get("camp") != null and game.camp.has_method("seated") and game.camp.seated():
 		if session.phase != "idle":

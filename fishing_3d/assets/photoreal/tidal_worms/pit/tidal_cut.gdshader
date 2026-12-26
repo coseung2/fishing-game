@@ -7,9 +7,14 @@ uniform bool is_cut = true;
 uniform bool view_relief = true;
 uniform bool cavity_shadow = true;
 // Intentional linear RGB without source_color: set exactly the LOCAL wet-mud base, not UI sRGB.
-uniform vec3 substrate_linear = vec3(.046,.043,.039);
+uniform vec3 substrate_linear = vec3(.027,.025,.023);
 uniform float contrast : hint_range(0.,1.) = 1.;
 uniform float wetness : hint_range(0.,1.) = .6;
+// Wet dielectric glint from the sun; kept separate from engine sky reflection so
+// the mud stays grey-brown by day while low sun still glints on wet slopes at dusk.
+uniform float wet_glint : hint_range(0., 2.) = .05;
+// Cool sky fill shared with the wet mud at dusk; nearly zero in daylight.
+uniform vec3 wet_sky = vec3(0.0);
 const float SPAN = .56;
 const float MAXD = .151;
 varying vec3 ex; varying vec3 ey; varying vec3 ez;
@@ -95,8 +100,9 @@ void fragment(){
  vec3 skin=substrate_linear*vec3(1.05,1.0,.95);
  vec3 inner=substrate_linear*vec3(.72,.70,.68);
  ALBEDO=mix(substrate_linear,mix(skin,inner,reduct),contrast)*(1.0-.30*deep);
- ROUGHNESS=clamp(m.g+(.60-wetness)*.16-.16*deep,.22,.8);
- METALLIC=0.; SPECULAR=.10+.08*deep;
+ ROUGHNESS=clamp(0.40+(m.g-.50)*.16+(.60-wetness)*.04-.10*deep,.34,.44);
+ EMISSION=ALBEDO*wet_sky*1.35;
+ METALLIC=0.; SPECULAR=.05;
  AO=1.-.32*deep; AO_LIGHT_AFFECT=0.; ALPHA=smoothstep(.015,.985,edge.a);
 }
 void light(){
@@ -124,7 +130,7 @@ void light(){
   float dist=a2/(PI*pow(max(.003,nh*nh*(a2-1.)+1.),2.));
   float sv=nl*sqrt(nv*nv*(1.-a2)+a2),sl=nv*sqrt(nl*nl*(1.-a2)+a2);
   float fres=.028+(.972)*pow(1.-vh,5.);
-  SPECULAR_LIGHT+=L*nl*(dist*.5/max(.002,sv+sl))*fres*SPECULAR_AMOUNT;
+  SPECULAR_LIGHT+=L*nl*(dist*.5/max(.002,sv+sl))*fres*wet_glint;
  }
 }
 

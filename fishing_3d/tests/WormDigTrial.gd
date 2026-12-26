@@ -538,8 +538,10 @@ func map_and_views() -> void:
 				or not (edge_meta is Vector2) or absf((edge_meta as Vector2).x - 3.0) > 0.01 \
 				or absf((edge_meta as Vector2).y - 8.0) > 0.01 \
 				or not bool(meta.get("multiply_under", false)) \
-				or code.find("hint_screen_texture") < 0 or code.find("SCREEN_UV") < 0 \
-				or code.find("ALBEDO = under * factor") < 0:
+				or code.find("render_mode blend_mul, unshaded") < 0 \
+				or code.find("hint_screen_texture") >= 0 or code.find("SCREEN_UV") >= 0 \
+				or code.find("screen_tex") >= 0 \
+				or code.find("ALBEDO = mix(vec3(1.0), factor, weight)") < 0:
 			patch_ok = false
 			patch_note = "colony multiply stain settings at %s" % str(c.key)
 		else:
@@ -687,7 +689,7 @@ func map_and_views() -> void:
 		_ground_check(v0.pit, "colony pit")
 	var clods: Array = v0.clods
 	check(clods.size() == 2, "two clods of turned mud lie beside the pit (%d)" % clods.size())
-	# Clods: buried 3-4 cm, dark wet grey-black, glossy 0.35-0.5 roughness, with
+	# Clods: buried 3-4 cm, dark wet grey-black, wet-gloss roughness around 0.4, with
 	# a contact shadow under each; pit rim/walls and the fill use the same colour.
 	var clod_mat := load("res://assets/photoreal/tidal_worms/clods/MudFinish.tres") as ShaderMaterial
 	var clod_wet = clod_mat.get_shader_parameter("wet_linear") if clod_mat != null else null
@@ -695,8 +697,9 @@ func map_and_views() -> void:
 	var r_lo = clod_mat.get_shader_parameter("rough_min") if clod_mat != null else null
 	var r_hi = clod_mat.get_shader_parameter("rough_max") if clod_mat != null else null
 	var clod_rough_ok: bool = r_lo != null and r_hi != null \
-		and is_equal_approx(float(r_lo), 0.35) and is_equal_approx(float(r_hi), 0.5)
-	check(clod_rough_ok, "turned clods have wet roughness clamped to 0.35-0.5")
+		and float(r_lo) >= 0.36 - 0.001 and float(r_hi) <= 0.44 + 0.001 \
+		and absf((float(r_lo) + float(r_hi)) * 0.5 - 0.40) <= 0.051
+	check(clod_rough_ok, "turned clods have wet roughness around 0.4 (clamped 0.36-0.44)")
 	var clod_color_ok: bool = clod_wet is Vector3 and clod_ox is Vector3
 	var clod_contrast_day := 0.0
 	var clod_contrast_dusk := 0.0
@@ -733,8 +736,9 @@ func map_and_views() -> void:
 			same_mud_note = "%s colour %s" % [path.get_file(), str(sv)]
 	check(same_mud_ok, "pit rim, inner wall and filled mud share one grey-brown turned mud, a little lighter and less brown than clods%s" % ("" if same_mud_ok else ": " + same_mud_note))
 	var pit_code := FileAccess.get_file_as_string("res://assets/photoreal/tidal_worms/pit/tidal_cut.gdshader")
-	check(pit_code.find("*(1.0-.30*deep)") >= 0 and pit_code.find("+(.60-wetness)*.16-.16*deep") >= 0,
-		"pit inner walls darken and stay wetter toward the bottom")
+	check(pit_code.find("*(1.0-.30*deep)") >= 0 and pit_code.find("ROUGHNESS=clamp(0.40+(m.g-.50)*.16+(.60-wetness)*.04-.10*deep,.34,.44)") >= 0
+		and pit_code.find("fres*wet_glint") >= 0,
+		"pit inner walls darken and stay wet (roughness about 0.4, sun glint) toward the bottom")
 	var clod_ground_ok := clods.size() == 2
 	for clod: Node3D in clods:
 		var st := _point_states(clod)
