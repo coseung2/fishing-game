@@ -581,6 +581,14 @@ func _start_fight(hooked: Dictionary) -> void:
 	phase = "fight"
 
 
+## 화면 쪽 대 끝 거리가 한계에 닿기 전에 거둔 것으로 넘긴다.
+func land_early() -> void:
+	if phase != "fight": return
+	fight_state["result"] = "caught"
+	freshness = fresh_wear(freshness, TAKEN_WEAR)
+	phase = "done"
+
+
 func _fight_data() -> Dictionary:
 	return {"rod_tier": FIGHT_ROD_TIER, "line_strength": float(ShopCatalog.STARTER_STRENGTH), "line_control": FIGHT_LINE_CONTROL}
 

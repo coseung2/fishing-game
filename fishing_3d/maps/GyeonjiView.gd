@@ -29,6 +29,12 @@ const HANDLE_RADIUS := 0.0075
 ## 고기가 보이고 수면에서 퍼덕이기 시작하는 거리(m).
 const FISH_SHOW_M := 3.0
 const FISH_TOP_M := 1.2
+## 마지막 끌어오기: 2.5 m 안에서 시선 앞 1.55 m(화면 46%, 69%)로 휘어 들어오고,
+## 시선을 돌리면 초당 0.5 m 안쪽으로만 따라온다.
+const FACE_PULL_M := 2.5
+const FACE_DIST_M := 1.62
+const FACE_SCREEN := Vector2(0.38, 0.75)
+const FACE_FOLLOW := 0.5
 ## 대 끝이 휘는 방향(견지대 로컬 XZ): 아래·왼쪽으로 꺾여 화면에서 잘 보인다.
 const BEND_DIR := Vector2(-0.55, -0.85)
 ## 채고 내리는 회전 폭(rad).
@@ -57,6 +63,8 @@ var _entry_pos := Vector3.ZERO
 var _fish_model: Node3D
 var _fish_splash_acc := 0.0
 var _fish_splash_next := 0.0
+var _face_on := false
+var _face_pos := Vector3.ZERO
 var _wake_acc := 0.0
 var _rod_l0: Array = []
 var _rod_l1: Array = []
@@ -326,6 +334,12 @@ func step_tick(dt: float) -> void:
 			lake.play_tackle(TackleSounds.SWITCH)
 	_update_pose(dt)
 	_update_rig(dt)
+	if session.phase == "fight" and not _resolved and rod != null:
+		var tip_now := (rod.get_node("tip") as Node3D).global_position
+		if _hook_pos.distance_to(tip_now) < 0.92:
+			# 대 끝 0.83 m 안으로 오기 전에 거둔다(줄·바늘을 당겨 접지 않는다).
+			session.land_early()
+			_finish_fight("caught")
 	_update_fight_fish(dt)
 	_draw_line()
 	_apply_lod()
@@ -549,6 +563,25 @@ func _update_pose(dt: float) -> void:
 		rod.set_spool_angle(_spool_angle)
 
 
+## 끌어올 때 고기가 들어올 화면 속 한 점(시선 앞 1.55 m). 실제 카메라의
+## 시야각·화면 비율로 화면 (46%, 69%)가 되는 세계 좌표다.
+func _face_aim() -> Vector3:
+	var cam: Camera3D = player.eye if player != null and player.get("eye") != null else null
+	if cam == null:
+		return _hook_pos
+	var fov := cam.fov if cam.fov > 1.0 else 68.0
+	var aspect := 1920.0 / 1080.0
+	var vp := get_viewport()
+	if vp != null:
+		var size := vp.get_visible_rect().size
+		if size.y > 1.0 and size.x > 1.0: aspect = size.x / size.y
+	var t := tan(deg_to_rad(fov * 0.5))
+	var nx := FACE_SCREEN.x * 2.0 - 1.0
+	var ny := 1.0 - FACE_SCREEN.y * 2.0
+	var local := Vector3(nx * FACE_DIST_M * t * aspect, ny * FACE_DIST_M * t, -FACE_DIST_M)
+	return cam.global_transform * local
+
+
 func _fish_bend_strength() -> float:
 	if session == null or session.fish.is_empty():
 		return 0.5
@@ -620,6 +653,17 @@ func _update_rig(dt: float) -> void:
 		var mouth := Vector3(p.x, -hook_depth, p.y)
 		var bed_mouth := float(world.height(mouth.x, mouth.z)) + 0.025
 		mouth.y = maxf(mouth.y, bed_mouth)
+		if distance <= FACE_PULL_M:
+			var aim := _face_aim()
+			if not _face_on:
+				_face_on = true
+				_face_pos = aim
+			else:
+				_face_pos = _face_pos.move_toward(aim, FACE_FOLLOW * maxf(dt, 0.0))
+			var k := 1.0 - smoothstep(2.0, FACE_PULL_M, distance)
+			mouth = mouth.lerp(_face_pos, k)
+		else:
+			_face_on = false
 		var tip := (rod.get_node("tip") as Node3D).global_position
 		var to_mouth := mouth - tip
 		var span := to_mouth.length()
@@ -627,13 +671,15 @@ func _update_rig(dt: float) -> void:
 		if span < min_span:
 			# 대 끝 0.83 m 안으로 오기 전에 거둔다: 이번 프레임은 그 선에서 멈춘다.
 			var safe := to_mouth / maxf(span, 0.001)
-			mouth = tip + safe * min_span
-			to_mouth = safe
+			to_mouth = safe * min_span
+			mouth = tip + to_mouth
 			span = min_span
 		var along := to_mouth / span
 		_place_tackle(along, mouth - along * rig_len)
 		_hook_pos = mouth
 		return
+	else:
+		_face_on = false
 	# 흘리는 동안: leader_in에서 물살·아래 방향으로 tube_out(8 cm)·hook(83 cm).
 	var drop := minf(hook_depth - leader_depth, 0.70)
 	var horiz := sqrt(maxf(rig_len * rig_len - drop * drop, 0.01))
@@ -710,9 +756,10 @@ func _draw_line() -> void:
 	_push_tube(_line_mesh, above, cam_pos, LINE_MIN_ABOVE, LINE_K_ABOVE)
 	_line_mesh.surface_end()
 	_under_mesh.clear_surfaces()
-	_under_mesh.surface_begin(Mesh.PRIMITIVE_TRIANGLES)
-	_push_tube(_under_mesh, under, cam_pos, LINE_MIN_UNDER, LINE_K_UNDER)
-	_under_mesh.surface_end()
+	if under.size() >= 2:
+		_under_mesh.surface_begin(Mesh.PRIMITIVE_TRIANGLES)
+		_push_tube(_under_mesh, under, cam_pos, LINE_MIN_UNDER, LINE_K_UNDER)
+		_under_mesh.surface_end()
 	_line_node.visible = _on
 	_under_node.visible = _on
 

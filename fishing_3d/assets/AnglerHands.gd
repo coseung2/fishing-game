@@ -10,6 +10,9 @@ const GYEONJI_AXIS := Vector3(0.0, 0.62, -0.78)
 const GYEONJI_CENTRE := Vector3(-0.014, -0.020, -0.050)
 ## 손가락을 살짝 더 조여 실제 반지름 7.5 mm 바깥에 손끝이 닿게 하는 닫힘 반경.
 const GYEONJI_CLOSE := 0.0058
+## 손잡이 축 둘레 손 회전: 엄지를 손잡이 위에 두고 검지를 스풀 곁에 얹은 채
+## 손등과 손가락 마디가 화면에 보이고, 팔뚝이 손 오른쪽 아래로 이어지는 각.
+const GYEONJI_ROLL := 1.5707963267948966
 ## Where the grip lies in the right hand, and where on the rod that is.
 const HELD := Vector3(-.0315, .030, -.070)
 const GRIP_AT := -.214
@@ -67,25 +70,30 @@ func knob() -> Vector3:
 ## rested against by fingers shaped for the spinning rod's cork.
 var _grip_along := Vector3.FORWARD
 var _right_spin := Transform3D.IDENTITY
+var _holding_gyeonji := false
 func grip_right(radius: float) -> void:
 	right.grip(HELD, _grip_along, radius, Hand.FINGERS, {'Index': .10, 'Middle': .07, 'Ring': -.10, 'Little': -.10})
 	right.oppose(HELD, _grip_along, radius, .10)
 
 ## Spinning rod's cork grip (reel stem between middle and ring fingers).
 func pose_spinning() -> void:
+	_holding_gyeonji = false
 	right.transform = _right_spin
 	right.open()
 	grip_right(GRIP_RADIUS)
 
 ## Gyeonji rod's 15 mm handle: across the palm toward the little finger, middle,
 ## ring and little fingers closed round it, the index extending forward on top.
-func pose_gyeonji() -> void:
+func pose_gyeonji(roll := GYEONJI_ROLL) -> void:
+	_holding_gyeonji = true
 	var axis := GYEONJI_AXIS.normalized()
 	var spin_b := _right_spin.basis.orthonormalized()
 	# Roll the hand about its own X so the parent rod axis (-Z) runs along the
-	# palm-crossing GYEONJI_AXIS while the palm keeps its camera-facing turn.
+	# palm-crossing GYEONJI_AXIS; then an optional twist round the handle.
 	var signed := atan2(_grip_along.cross(axis).dot(Vector3.RIGHT), _grip_along.dot(axis))
 	var b := spin_b * Basis(Vector3.RIGHT, -signed)
+	if is_finite(roll):
+		b = b * Basis(axis, roll)
 	right.transform = Transform3D(b, Vector3(0, 0, GRIP_AT) - b * GYEONJI_CENTRE)
 	right.open()
 	right.grip(GYEONJI_CENTRE, axis, GYEONJI_CLOSE, ["Middle", "Ring", "Little"], {"Middle": .07, "Ring": -.10, "Little": -.10})
@@ -156,8 +164,16 @@ func preview() -> void:
 ## hangs clear of the cast (0).
 func pose(back: float, out: float, on_crank: float, turns: float) -> void:
 	var eye: Transform3D = right.get_parent().transform.affine_inverse()
-	right.reach_from(eye * SHOULDER_RIGHT.lerp(SHOULDER_BACK, back).lerp(SHOULDER_OUT, out),
-		eye.basis * ELBOW_DOWN.lerp(ELBOW_AHEAD, smoothstep(.15, .85, back)))
+	if _holding_gyeonji:
+		# 견지: 팔꿈치를 옆구리·화면 오른쪽 아래에 두고 팔뚝을 손등(+Z) 방향과
+		# 거의 한 줄로 맞춘다. 손목 굽힘은 15도 안팎.
+		var wrist_r: Vector3 = right.transform * Hand.WRIST
+		var back_r: Vector3 = right.transform.basis.z.normalized()
+		var span: float = (Hand.FOREARM + Hand.UPPER_ARM) * .97
+		right.reach_from(wrist_r + back_r * span, eye.basis * Vector3(.2, -.6, .4))
+	else:
+		right.reach_from(eye * SHOULDER_RIGHT.lerp(SHOULDER_BACK, back).lerp(SHOULDER_OUT, out),
+			eye.basis * ELBOW_DOWN.lerp(ELBOW_AHEAD, smoothstep(.15, .85, back)))
 	# The hand carries the knob round; the wrist gives a little each turn.
 	var a := turns * TAU
 	var wrist := Basis(Vector3.RIGHT, .13 * sin(a)) * Basis(Vector3.UP, .10 * cos(a))

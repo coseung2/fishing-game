@@ -14,6 +14,7 @@ const MistValley := preload("res://maps/MistValley.gd")
 const Walker := preload("res://Walker.gd")
 const Angling := preload("res://Angling.gd")
 const AnglerHands := preload("res://assets/AnglerHands.gd")
+const AnglerHand := preload("res://assets/AnglerHand.gd")
 const LAKE := preload("res://Lake.tscn")
 const DT := 1.0 / 60.0
 const SITE_KEYS := ["90:350", "-20:360", "40:630"]
@@ -667,6 +668,10 @@ func scene_flow() -> void:
 		if axis_dist > GyeonjiView.HANDLE_RADIUS + 0.012:
 			finger_out += "%s=%.3f " % [fname, axis_dist]
 	check(finger_out == "", "middle, ring and little finger ends close round the handle axis (<= 0.0195 m): %s" % finger_out)
+	var wrist_bend := _wrist_bend(g)
+	check(wrist_bend <= 25.0, "the wrist bends at most 25 degrees between hand and forearm (%.1f)" % wrist_bend)
+	var sleeve_gap := _sleeve_to_knuckle(g)
+	check(sleeve_gap >= 0.07, "the sleeve ends at least 7 cm behind the middle knuckle (%.3f m)" % sleeve_gap)
 	check(not g.bail_control.visible, "the spinning-reel icon is gone while the gyeonji rod is held")
 	check(g.gv.rod.get_parent() == g.gear.rod and g.gv.rod.position.distance_to(Vector3(0, 0, AnglerHands.GRIP_AT)) < 0.001,
 		"the gyeonji rod is mounted at the rod's grip")
@@ -755,6 +760,7 @@ func scene_flow() -> void:
 	var min_tip_mouth := 99.0
 	var fight_bad_order := 0
 	var line_dev := 0.0
+	var tail_samples: Array = []
 	while g.gv.session.phase == "fight" and frames < 4000:
 		var tension := float(g.gv.session.fight_state.get("tension", 0.0))
 		var wind := tension < 78.0
@@ -786,6 +792,10 @@ func scene_flow() -> void:
 				var rel := v - tip_w
 				line_dev = maxf(line_dev, (rel - line_dir * rel.dot(line_dir)).length())
 		var live_m: float = float(g.gv.session.fight_state.get("distance", 0.0)) * float(g.gv.session.fight_per_unit)
+		if g.gv.held_fish_visible() and g.gv._fish_model != null:
+			var eye_cam: Camera3D = g.p.eye
+			tail_samples.append([frames, _screen_frac(eye_cam, g.gv._fish_model.global_position),
+				eye_cam.global_position.distance_to(g.gv._hook_pos), _screen_frac(eye_cam, g.gv._hook_pos)])
 		if live_m > GyeonjiView.FISH_SHOW_M + 0.15 and g.gv.held_fish_visible(): fish_far_hidden = false
 		if live_m <= GyeonjiView.FISH_SHOW_M and g.gv.session.phase == "fight":
 			if g.gv.held_fish_visible():
@@ -795,6 +805,25 @@ func scene_flow() -> void:
 	check(min_angle > 170.0, "while fighting the line is straight: tip-leader_in-hook stays above 170 degrees (min %.1f)" % min_angle)
 	check(min_tip_mouth > 0.83 and fight_bad_order == 0, "leader_in, tube_out and hook lie in order on that line and the fish lands before it comes nearer than 0.83 m to the tip (min %.2f m, %d bad)" % [min_tip_mouth, fight_bad_order])
 	check(line_dev < 0.02, "the drawn line stays on that straight line, not bent at the surface (max %.3f m off)" % line_dev)
+	var tail_bad := 0
+	var tail_n := 0
+	var tail_dist_min := 99.0
+	var tail_dist_max := 0.0
+	var tail_min := Vector2(9.0, 9.0)
+	var tail_max := Vector2(-9.0, -9.0)
+	for row: Array in tail_samples:
+		if int(row[0]) <= frames - 120: continue
+		tail_n += 1
+		var sp: Vector2 = row[1]
+		tail_min = Vector2(minf(tail_min.x, sp.x), minf(tail_min.y, sp.y))
+		tail_max = Vector2(maxf(tail_max.x, sp.x), maxf(tail_max.y, sp.y))
+		if sp.x < 0.35 or sp.x > 0.55 or sp.y < 0.60 or sp.y > 0.78: tail_bad += 1
+		var mouth_sp: Vector2 = row[3]
+		if mouth_sp.x < 0.35 or mouth_sp.x > 0.55 or mouth_sp.y < 0.60 or mouth_sp.y > 0.78: tail_bad += 1
+		tail_dist_min = minf(tail_dist_min, float(row[2]))
+		tail_dist_max = maxf(tail_dist_max, float(row[2]))
+	check(tail_n >= 90 and tail_bad == 0, "during the last 2 s the fish is inside the screen box x 35-55%%, y 60-78%% (%d samples, %d bad, x %.2f-%.2f, y %.2f-%.2f)" % [tail_n, tail_bad, tail_min.x, tail_max.x, tail_min.y, tail_max.y])
+	check(tail_n > 0 and tail_dist_min >= 1.4 and tail_dist_max <= 1.8, "in that pull the fish mouth stays 1.4-1.8 m ahead of the eye (%.2f-%.2f m)" % [tail_dist_min, tail_dist_max])
 	check(fish_far_hidden, "the hooked fish stays out of sight beyond 3 m")
 	check(saw_fish_near and fish_moved, "inside 3 m the hooked fish is shown at the hook and moves with the fight")
 	check(frames > 60 and frames < 4000, "the real fight takes seconds to tens of seconds (%d frames)" % frames)
@@ -808,6 +837,62 @@ func scene_flow() -> void:
 	await process_frame
 	_remove_tree(folder)
 	check(not DirAccess.dir_exists_absolute(folder), "the scene trial folder is removed")
+
+
+## 손목 굽힘(도): 손등/손목 뒤쪽(+Z) 축과 손목→팔꿈치 뼈 방향의 각.
+func _wrist_bend(g) -> float:
+	var hand = g.gear.hands.right
+	var elbow_local: Vector3 = hand.elbow
+	var fore := (elbow_local - AnglerHand.WRIST).normalized()
+	return rad_to_deg(acos(clampf(fore.dot(Vector3.BACK), -1.0, 1.0)))
+
+
+## 소매 끝(손목 쪽 소매 메시 표면)에서 가운뎃손가락 첫 마디(Proximal)까지 최단 거리(m).
+## 소매는 뼈 가중치로 구부러지므로 실제 스키닝 위치를 계산한다.
+func _sleeve_to_knuckle(g) -> float:
+	var hand = g.gear.hands.right
+	var sk: Skeleton3D = hand.skeleton
+	var sleeve: MeshInstance3D = hand.sleeve
+	# 소매는 손가락 뼈(glove)가 아니라 손의 팔 뼈(_arm)로 스키닝된다.
+	var arm_sk: Skeleton3D = sleeve.get_node(sleeve.skeleton) as Skeleton3D
+	if arm_sk == null: arm_sk = sleeve.get_parent() as Skeleton3D
+	var bi := sk.find_bone("Middle_Proximal_R")
+	var mcp: Vector3 = sk.to_global(sk.get_bone_global_pose(bi).origin)
+	var arrays: Array = sleeve.mesh.surface_get_arrays(0)
+	var verts: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
+	var bones = arrays[Mesh.ARRAY_BONES]
+	var weights = arrays[Mesh.ARRAY_WEIGHTS]
+	var skin: Skin = sleeve.skin
+	var skx: Transform3D = arm_sk.global_transform
+	var bpose: Array[Transform3D] = []
+	var bbind: Array[Transform3D] = []
+	for b in arm_sk.get_bone_count():
+		bpose.append(arm_sk.get_bone_global_pose(b))
+		bbind.append(skin.get_bind_pose(b) if skin != null and b < skin.get_bind_count() else Transform3D.IDENTITY)
+	var nearest := INF
+	var stride: int = 4 if bones.size() == verts.size() * 4 else (bones.size() / maxi(1, verts.size()))
+	for i in verts.size():
+		var v := verts[i]
+		var acc := Vector3.ZERO
+		for k in mini(4, stride):
+			var bi_idx := int(bones[i * stride + k])
+			var w := float(weights[i * stride + k])
+			if w <= 0.0: continue
+			var bone_i := clampi(bi_idx, 0, bpose.size() - 1)
+			acc += w * (bpose[bone_i] * bbind[bone_i] * v)
+		var wp: Vector3 = skx * acc
+		nearest = minf(nearest, wp.distance_to(mcp))
+	return nearest
+
+
+## 화면 정규 좌표(0..1): 카메라 시야각과 1920x1080 비율로 투영한다.
+func _screen_frac(cam: Camera3D, p: Vector3) -> Vector2:
+	var cp: Vector3 = cam.global_transform.affine_inverse() * p
+	var z := maxf(-cp.z, 0.01)
+	var t := tan(deg_to_rad(cam.fov * 0.5))
+	var nx := cp.x / (z * t * (1920.0 / 1080.0))
+	var ny := cp.y / (z * t)
+	return Vector2((nx + 1.0) * 0.5, (1.0 - ny) * 0.5)
 
 
 ## 흘리는 동안: 관(tube_out)이 원줄(leader_in)보다 상류·내 쪽으로 오지 않고,
