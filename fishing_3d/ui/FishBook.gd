@@ -7,6 +7,8 @@ signal tank_requested(row: int)
 
 const Sheet := preload("res://ui/FishSheet.gd")
 const Portraits := preload("res://ui/FishPortraits.gd")
+const FishStamp := preload("res://ui/FishStamp.gd")
+const MarketStamps := preload("res://scripts/shop/MarketStamps.gd")
 const BookHints := preload("res://scripts/records/BookHints.gd")
 const SizeClass := preload("res://scripts/data/SizeClass.gd")
 const Profile := preload("res://scripts/data/SanbitCatchProfile.gd")
@@ -27,6 +29,7 @@ const ROW_HEIGHT := 38
 ## The game (Lake): catalog, catches, place, hour and weather.
 var game
 var portraits: Portraits
+var stamps
 var page := 0
 var picked := 0
 var filter := &"all"
@@ -37,6 +40,8 @@ var _counts := {}
 var _trophies := 0
 var _in_tank := {}
 var _progress: Label
+var _stamps_mark: Label
+var _stamp
 var _filters := {}
 var _grid := GridContainer.new()
 var _empty := Label.new()
@@ -64,9 +69,10 @@ func _init() -> void:
 	hide()
 
 
-func setup(owner_game, pictures: Portraits) -> void:
+func setup(owner_game, pictures: Portraits, earned_stamps = null) -> void:
 	game = owner_game
 	portraits = pictures
+	stamps = earned_stamps
 	portraits.ready_for.connect(_portrait_ready)
 	_build()
 
@@ -162,6 +168,9 @@ func _read() -> void:
 		if id < game.f.catalog.size():
 			met += 1
 	_progress.text = "%d종 중 %d종 발견     트로피 %d마리" % [game.f.catalog.size(), met, _trophies]
+	if _stamps_mark != null:
+		var stamped: int = stamps.count(game.f.catalog) if stamps != null else 0
+		_stamps_mark.text = "위판장 %d/%d" % [stamped, MarketStamps.known_in(game.f.catalog).size()]
 
 
 func _sift() -> void:
@@ -354,6 +363,7 @@ func _fill_page(row: int) -> void:
 	_frame(_picture, met)
 	_picture.texture = portraits.picture(_key_of(row))
 	var cm := float(_best[row].cm) if met else 0.0
+	_stamp.set_stamp(stamps.stamp(id) if stamps != null else {})
 	_sheet.clear_rows()
 	_record = _sheet.add_row("기록", "내 기록  %.1f cm     %d마리" % [cm, int(_counts[row])] if met else "아직 만나지 못했어요")
 	_scale.show_length(row, cm)
@@ -499,6 +509,9 @@ func _build() -> void:
 	_left.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_left.add_theme_constant_override(&"separation", 8)
 	spread.add_child(_left)
+	_stamps_mark = _text("", 14, Kit.CREAM_SOFT)
+	_stamps_mark.name = &"Stamps"
+	_left.add_child(_stamps_mark)
 	var sieve := GridContainer.new()
 	sieve.columns = COLUMNS
 	sieve.add_theme_constant_override(&"h_separation", 8)
@@ -556,6 +569,14 @@ func _build() -> void:
 	_name = _sheet.title
 	_number = _sheet.note
 	_picture = _sheet.picture
+	_stamp = FishStamp.new(true)
+	_stamp.name = &"Stamp"
+	_picture.add_child(_stamp)
+	_stamp.set_anchors_and_offsets_preset(Control.PRESET_TOP_RIGHT)
+	_stamp.offset_left = -FishStamp.BIG.x - 4.0
+	_stamp.offset_right = -4.0
+	_stamp.offset_top = 4.0
+	_stamp.offset_bottom = FishStamp.BIG.y + 4.0
 	_scale = _sheet.size_scale
 	_table = _sheet.rows
 	_visit = _sheet.add_action("수족관에서 보기", func() -> void: tank_requested.emit(picked))

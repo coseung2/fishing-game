@@ -16,6 +16,8 @@ const INK_SOFT := Color('c9d1cf')
 ## A warning that is not yet a danger.
 const INK_WARM := Color('f2b35c')
 const RED := Color('ff6b57')
+## The quieter red ink of the auction hall's scale stamp.
+const STAMP := Color('d65a4b')
 ## Quieter words: the names of figures, second lines.
 const CREAM_SOFT := Color('c9d1cf')
 const SHADOW := Color('00000066')
@@ -57,6 +59,17 @@ static func skin(sheet: String, light := Color.WHITE) -> StyleBoxFlat:
 		s.set_border_width(side, sides[side])
 		s.set_content_margin(side, cut.room.x if side in [SIDE_LEFT, SIDE_RIGHT] else cut.room.y)
 	s.set_corner_radius_all(int(cut.get('corner', 2)))
+	s.anti_aliasing = true
+	return s
+
+
+## A rounded stamp border and wash in one ink, for the auction scale's mark.
+static func stamp_box(ink: Color, fill := 0.0, width := 2, corner := 4) -> StyleBoxFlat:
+	var s := StyleBoxFlat.new()
+	s.bg_color = Color(ink.r, ink.g, ink.b, fill)
+	s.border_color = ink
+	s.set_border_width_all(width)
+	s.set_corner_radius_all(corner)
 	s.anti_aliasing = true
 	return s
 

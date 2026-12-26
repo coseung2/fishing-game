@@ -198,8 +198,9 @@ func lines(day: int, records: Dictionary, catalog: Array, purse: Purse) -> Array
 
 
 ## Weighs everything the desk takes today: {count, points, why}, why being
-## "" when it went well. Both files change or neither does.
-func weigh(day: int, records: Dictionary, catalog: Array, purse: Purse) -> Dictionary:
+## "" when it went well. Both files change or neither does. When a stamp book
+## is given, the species and lengths just weighed are written there too.
+func weigh(day: int, records: Dictionary, catalog: Array, purse: Purse, stamps = null) -> Dictionary:
 	var out := {"count": 0, "points": 0, "why": ""}
 	if locked or purse == null or purse.locked:
 		out.why = UNREAD if locked else "지갑 파일을 읽지 못해 점수를 드릴 수 없어요"
@@ -208,10 +209,12 @@ func weigh(day: int, records: Dictionary, catalog: Array, purse: Purse) -> Dicti
 	var next := _day.duplicate(true)
 	var sum := 0
 	var count := 0
+	var stamped := []
 	for line: Dictionary in lines(day, records, catalog, purse):
 		sum += line.points
 		for one: Dictionary in line.ready:
 			next.weighed.append({"mark": one.mark, "species": line.species})
+			stamped.append({"species": line.species, "cm": float(one.cm)})
 			count += 1
 	if count == 0: return out
 	next.open = {"purse": _digest_of(purse.path), "count": count}
@@ -227,6 +230,7 @@ func weigh(day: int, records: Dictionary, catalog: Array, purse: Purse) -> Dicti
 	next.erase("open")
 	_day = next
 	_write(next)
+	if stamps != null: stamps.record(day, stamped)
 	out.count = count
 	out.points = sum
 	return out

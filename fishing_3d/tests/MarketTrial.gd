@@ -426,6 +426,7 @@ func harbour() -> void:
 	check(not page._weigh.disabled and page._rows[0].ready.size() == 1 and page._rows[1].ready.is_empty(), "with the one in the bag ready")
 	var gain := FishMarket.gain(catalog[wants[0].row], size_for(wants[0]), wants[0].times)
 	check(page._sum.text == "+%d점" % gain, "and what it adds: " + page._sum.text)
+	check(page._row_stamps.size() == 3 and page._row_stamps.values().all(func(mark) -> bool: return mark.stamp().is_empty()), "before weighing, the three stamp places are empty")
 	await process_frame
 	await process_frame
 	var rail: Vector3 = g.w.market_board * Vector3(0.0, -stall.SIZE.y * .5 - .03, .06)
@@ -437,6 +438,9 @@ func harbour() -> void:
 	press(KEY_ENTER)
 	press(KEY_ENTER, false)
 	check(g.f.purse.points == had + gain and page._weigh.disabled and page._said.text.contains("+%d점" % gain), "Enter weighs it: " + page._said.text)
+	check(g.market_stamps != null and g.market_stamps.stamp(str(wants[0].species)).get("day", -1) == today \
+		and is_equal_approx(float(g.market_stamps.stamp(str(wants[0].species)).get("cm", 0.0)), size_for(wants[0])), "and leaves its stamp in the book: %s" % g.market_stamps.stamp(str(wants[0].species)))
+	check(page._row_stamps.get(str(wants[0].species), null) != null and not page._row_stamps[str(wants[0].species)].stamp().is_empty(), "with the stamp shown on its line")
 	press(KEY_ENTER)
 	press(KEY_ENTER, false)
 	check(g.f.purse.points == had + gain and Purse.new(g.f.purse.path).points == had + gain, "once")
