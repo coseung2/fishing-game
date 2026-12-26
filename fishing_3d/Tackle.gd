@@ -1,4 +1,7 @@
 extends Node3D
+const Teeth := preload('res://scripts/fishing/Teeth.gd')
+const HookRig := preload('res://assets/HookRig.gd')
+const TackleFinish := preload('res://assets/TackleFinish.gd')
 var reel := preload('res://assets/SpinningReel.gd').new()
 var pieces=[]
 var rod=Node3D.new()
@@ -6,6 +9,14 @@ var bob=Node3D.new()
 var _lying:=0.0
 const Chemlight := preload('res://assets/Chemlight.gd')
 const FLOAT_TOP := 0.203 + .017
+## The float's bottom (StrikeFloat.PROFILE) and the leader hanging under it
+## to the hook; the leader length is chosen inside the 25-45 cm brief.
+const FLOAT_BOTTOM := -.103
+const LEADER_LEN := .36
+const LEADER_SIDES := 5
+## HookRig is modelled at true size for the tackle close-up; in the wide
+## first-person view it is drawn slightly larger so the hook still reads.
+const HOOK_WORLD_SCALE := 1.7
 var _tip_light: Node3D
 var _float_light: Node3D
 var _dark := 0.0
@@ -16,6 +27,19 @@ var tip: Marker3D = Marker3D.new()
 var line=MeshInstance3D.new()
 var straight_line:=CylinderMesh.new()
 var cast_line:=ImmediateMesh.new()
+## The leader under the float: its own tube, short lint fibers and the hook.
+## Intact and damaged leaders share leader_line; a wire leader has its own
+## straight silver line and no damage.
+var leader_line := MeshInstance3D.new()
+var leader_fuzz := MeshInstance3D.new()
+var wire_line := MeshInstance3D.new()
+var _leader_mesh := ImmediateMesh.new()
+var _fuzz_mesh := ImmediateMesh.new()
+var _wire_mesh := ImmediateMesh.new()
+var _leader_mat: StandardMaterial3D
+var _fuzz_mat: StandardMaterial3D
+var _hook_rig: Node3D
+var _hook_size := 0
 var _guide_thread := ImmediateMesh.new()
 var _guide_eyes: Array[Node3D] = []
 var _last_thread_bend := INF
@@ -68,6 +92,8 @@ var nod := 0.0
 var slack := 1.0
 var strain := 0.0
 var _shiver := 0.0
+## How much of the tooth-frayed line end is drawn, 0 when none (Teeth).
+var _frayed := 0.0
 ## The slack line's lowest hang, by its length and at most (m).
 const HANG := Vector2(.085, 1.5)
 const LINE_SECTIONS := 18
@@ -131,6 +157,41 @@ func setup(w,cam,bare:=false):
 	line.material_override=w.material('e5d2a6')
 	add_child(line)
 	line.hide()
+	_leader_mat = StandardMaterial3D.new()
+	_leader_mat.albedo_color = Color.WHITE
+	_leader_mat.vertex_color_use_as_albedo = true
+	_leader_mat.roughness = .78
+	_leader_mat.metallic = 0.0
+	_leader_mat.cull_mode = BaseMaterial3D.CULL_DISABLED
+	_fuzz_mat = StandardMaterial3D.new()
+	_fuzz_mat.albedo_color = Color('f3f1e8')
+	_fuzz_mat.roughness = .95
+	_fuzz_mat.metallic = 0.0
+	_fuzz_mat.emission_enabled = true
+	_fuzz_mat.emission = Color('f3f1e8')
+	_fuzz_mat.emission_energy_multiplier = .16
+	_fuzz_mat.cull_mode = BaseMaterial3D.CULL_DISABLED
+	leader_line.name = 'LeaderLine'
+	leader_line.mesh = _leader_mesh
+	leader_line.material_override = _leader_mat
+	leader_line.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	leader_line.layers = 2
+	leader_line.hide()
+	add_child(leader_line)
+	leader_fuzz.name = 'LeaderFuzz'
+	leader_fuzz.mesh = _fuzz_mesh
+	leader_fuzz.material_override = _fuzz_mat
+	leader_fuzz.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	leader_fuzz.layers = 2
+	leader_fuzz.hide()
+	add_child(leader_fuzz)
+	wire_line.name = 'WireLeader'
+	wire_line.mesh = _wire_mesh
+	wire_line.material_override = TackleFinish.of('metal')
+	wire_line.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	wire_line.layers = 2
+	wire_line.hide()
+	add_child(wire_line)
 	for child in rod.get_children():
 		if child is MeshInstance3D: child.layers=2
 	line.layers=2
@@ -246,6 +307,7 @@ func _swing(f) -> float:
 	return ring * might * (1.0 - smoothstep(.40, .68, after))
 
 func update_gear(f, dt := 0.0):
+	_frayed = _fray_amount(f)
 	reel.set_bail(f.bail_open, dt)
 	var crank_dt:float=dt*float(f.get('wind_scale') if f.get('wind_scale')!=null else 1.0)
 	if dt > 0 and f.phase in ['fight','land'] and f.tech.winding and not f.bail_open:
@@ -323,8 +385,11 @@ func update_gear(f, dt := 0.0):
 	for i in pieces.size():
 		var angle=-bend*pow(i/11.,1.85)
 		if curve.size()==17: angle=_native_pitch(curve,roundi(i*15.0/11.0))-root_pitch
-		# About to part, the tip shivers with the line.
+		# About to part, the tip shivers with the line; a tooth-frayed leader
+		# keeps its own smaller tremble even short of that limit.
 		if strain>0.0 and i>5: angle+=strain*.022*(i-5)/6.0*sin(_shiver*88.0+i*.7)
+		if _frayed>0.0 and i>5:
+			angle+=_frayed*.028*(i-5)/6.0*(sin(_shiver*71.0+i*1.1)+.45*sin(_shiver*113.0+i*.4))
 		var segment=Vector3(0,sin(angle),-cos(angle))*.18
 		pieces[i].position=cursor+segment*.5
 		pieces[i].rotation.x=-PI/2+angle
@@ -364,8 +429,14 @@ func update_gear(f, dt := 0.0):
 		bob.global_rotation = Vector3(_lying, 0, 0)
 		if f.phase=='flight': _connect_cast_line(out,cast_heading,travel,f.power)
 		else: connect_hanging_line(out,surface)
-	elif line.mesh==cast_line:
-		line.mesh=straight_line
+		if spun:
+			_hide_leader()
+		else:
+			_update_leader(f, dt)
+	else:
+		_hide_leader()
+		if line.mesh==cast_line:
+			line.mesh=straight_line
 # Only the tiny line on the rod; the existing free span/physical tip are
 # unchanged. Camera movement and the whole-rod swing inherit the parent
 # transform, so straight charge/rest frames never rebuild these vertices.
@@ -602,6 +673,232 @@ func connect_hanging_line(end: Vector3, surface: float) -> void:
 		line.transform = Transform3D.IDENTITY
 		line.mesh = cast_line
 	line.show()
+
+
+## The leader under the float, at the float's hanging point: 36 cm of line
+## and the existing HookRig at its end. A wire leader is straight silver and
+## never damaged. A tooth-worn leader scuffs white, kinks toward its lower
+## end with a few 5-15 mm lint fibers at 70%, and when broken leaves a short
+## curled end with no hook. No sentence and no hand close-up.
+func _leader_state(f) -> Dictionary:
+	var wire := false
+	var purse = f.get('purse')
+	if purse is Object and purse.has_method('wire_fitted'):
+		wire = bool(purse.wire_fitted())
+	var broken := false
+	var damage := 0.0
+	if not wire:
+		var phase: String = str(f.get('phase') if f.get('phase') != null else '')
+		var st: Dictionary = f.get('state') if f.get('state') is Dictionary else {}
+		var saved_damage := 0.0
+		var saved_broken := false
+		if f is Object and f.has_method('hand_slot'):
+			var slot: int = f.hand_slot()
+			var equip = f.get('equipment')
+			if slot >= 0 and equip != null and slot < equip.rows.size():
+				saved_damage = clampf(float(equip.rows[slot][2]), 0.0, 1.0)
+				if saved_damage >= .999:
+					saved_broken = true
+					saved_damage = 1.0
+		if phase in ['fight', 'land']:
+			var state_broken: bool = str(st.get('broken_part', '')) == 'leader'
+			var state_damage := 0.0
+			if str(st.get('fray_from', '')) == Teeth.FRAY_FROM:
+				state_damage = clampf(Teeth.fray_amount(st), 0.0, 1.0)
+				if not state_broken and state_damage >= .999:
+					state_damage = .95
+			broken = state_broken or saved_broken
+			damage = maxf(saved_damage, state_damage)
+		else:
+			# Between fights the rod shows the leader now tied on it: saved
+			# tooth wear stays visible until replaced, and a fresh one is clean.
+			broken = saved_broken
+			damage = saved_damage
+		if broken:
+			damage = 1.0
+	return {'wire': wire, 'broken': broken, 'damage': damage}
+
+
+func _hide_leader() -> void:
+	leader_line.visible = false
+	leader_fuzz.visible = false
+	wire_line.visible = false
+	if _hook_rig != null:
+		_hook_rig.visible = false
+
+
+func _leader_path(anchor: Vector3, length: float, damage: float, broken: bool) -> PackedVector3Array:
+	var pts := PackedVector3Array()
+	var count := 20
+	for i in count:
+		var s := float(i) / float(count - 1)
+		var x := 0.0
+		var z := 0.0
+		if broken:
+			var curl := smoothstep(.12, 1.0, s)
+			x = length * (.55 * curl * sin(s * 11.0 + 1.0)) + length * .12 * s * s * sin(s * 17.0)
+			z = length * (.34 * curl * sin(s * 9.0 + .4))
+		elif damage > 0.0:
+			var lower := smoothstep(.28, 1.0, s)
+			x = damage * .060 * lower * (sin(s * 7.0 + 1.0) + .45 * sin(s * 13.0 + .3))
+			z = damage * .030 * lower * sin(s * 10.0 + .7)
+		pts.append(anchor + Vector3(x, -length * s, z))
+	return pts
+
+
+func _add_tube(im: ImmediateMesh, local: Transform3D, pts: PackedVector3Array, radius: float, damage: float, broken: bool) -> void:
+	if pts.size() < 2:
+		return
+	var last := pts.size() - 1
+	var base_col := Color('d8c8a0')
+	var scuff_col := Color('f3f1e9')
+	var positions := PackedVector3Array()
+	var normals := PackedVector3Array()
+	var colors := PackedColorArray()
+	for i in pts.size():
+		var tangent := (pts[mini(i + 1, last)] - pts[maxi(i - 1, 0)]).normalized()
+		var right := tangent.cross(Vector3.FORWARD)
+		if right.length_squared() < 1e-5:
+			right = tangent.cross(Vector3.RIGHT)
+		if right.length_squared() < 1e-5:
+			right = Vector3.RIGHT
+		right = right.normalized()
+		var across := tangent.cross(right).normalized()
+		var s := float(i) / float(last)
+		var scuff := 1.0 if broken else clampf(damage * (.35 + .95 * s * s), 0.0, 1.0)
+		var col := base_col.lerp(scuff_col, scuff)
+		for j in LEADER_SIDES:
+			var a := TAU * float(j) / float(LEADER_SIDES)
+			var n := right * cos(a) + across * sin(a)
+			positions.append(pts[i] + n * radius)
+			normals.append(n)
+			colors.append(col)
+	for i in last:
+		for j in LEADER_SIDES:
+			var a := i * LEADER_SIDES + j
+			var b := i * LEADER_SIDES + (j + 1) % LEADER_SIDES
+			for v in [a, b + LEADER_SIDES, b, a, a + LEADER_SIDES, b + LEADER_SIDES]:
+				im.surface_set_normal(local.basis * normals[v])
+				im.surface_set_color(colors[v])
+				im.surface_add_vertex(local * positions[v])
+
+
+func _fuzz_count(damage: float, broken: bool) -> int:
+	if broken:
+		return 2
+	if damage < .5:
+		return 0
+	return roundi(lerpf(6.0, 10.0, clampf((damage - .5) / .5, 0.0, 1.0)))
+
+
+func _add_fuzz(im: ImmediateMesh, local: Transform3D, pts: PackedVector3Array, damage: float, broken: bool) -> void:
+	var count := _fuzz_count(damage, broken)
+	if count <= 0 or pts.size() < 2:
+		return
+	var last := pts.size() - 1
+	var col := Color('f4f2ea')
+	for k in count:
+		var s := clampf(lerpf(.34, .96, (float(k) + .5) / float(count)) + .035 * sin(float(k) * 2.3), 0.0, .995)
+		var at := s * float(last)
+		var i0 := int(floor(at))
+		var i1 := mini(i0 + 1, last)
+		var root := pts[i0].lerp(pts[i1], at - i0)
+		var a := TAU * (float(k) * .61803 + .4)
+		var dir := Vector3(cos(a), .18 + .22 * sin(a * 2.0), sin(a)).normalized()
+		var length := .007 + .008 * absf(sin(float(k) * 1.7 + damage * 3.0 + .4))
+		var tip := root + dir * length
+		var width_dir := dir.cross(Vector3.UP)
+		if width_dir.length_squared() < .01:
+			width_dir = Vector3.RIGHT
+		width_dir = width_dir.normalized() * .00065
+		var rl := root - width_dir
+		var rr := root + width_dir
+		for wind in [0, 1]:
+			var tri := [rl, rr, tip] if wind == 0 else [rr, rl, tip]
+			for p: Vector3 in tri:
+				im.surface_set_normal(local.basis * dir)
+				im.surface_set_color(col)
+				im.surface_add_vertex(local * p)
+
+
+func _place_hook(at: Vector3, size: int, angle: float, shown: bool) -> void:
+	if not shown:
+		if _hook_rig != null:
+			_hook_rig.visible = false
+		return
+	if _hook_rig == null or _hook_size != size:
+		if _hook_rig != null:
+			_hook_rig.queue_free()
+			_hook_rig = null
+		_hook_rig = HookRig.build(size)
+		_hook_size = size
+		add_child(_hook_rig)
+		for part: GeometryInstance3D in _hook_rig.find_children('*', 'GeometryInstance3D', true, false):
+			part.layers = 2
+			part.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	_hook_rig.visible = true
+	var turn := Basis(Vector3.UP, angle) * Basis(Vector3.RIGHT, PI * .5)
+	_hook_rig.global_transform = Transform3D(turn * Basis.from_scale(Vector3.ONE * HOOK_WORLD_SCALE), at)
+
+
+func _update_leader(f, _dt: float) -> void:
+	var info := _leader_state(f)
+	var hook_size := 5
+	if f.get('hook_size') != null:
+		hook_size = int(f.get('hook_size'))
+	var anchor: Vector3 = bob.global_transform * Vector3(0.0, FLOAT_BOTTOM, 0.0)
+	var cam := get_viewport().get_camera_3d()
+	var radius := .0014
+	if cam != null:
+		radius = maxf(.00135, cam.global_position.distance_to(anchor) * .00028)
+	if info.wire:
+		leader_line.visible = false
+		leader_fuzz.visible = false
+		_fuzz_mesh.clear_surfaces()
+		wire_line.visible = true
+		var wlocal := wire_line.global_transform.affine_inverse()
+		var wpts := PackedVector3Array()
+		for i in 12:
+			wpts.append(anchor + Vector3.DOWN * (LEADER_LEN * float(i) / 11.0))
+		_wire_mesh.clear_surfaces()
+		_wire_mesh.surface_begin(Mesh.PRIMITIVE_TRIANGLES)
+		_add_tube(_wire_mesh, wlocal, wpts, radius * 1.05, 0.0, false)
+		_wire_mesh.surface_end()
+		_place_hook(anchor + Vector3.DOWN * LEADER_LEN, hook_size, .35 + _shiver * .035, true)
+		return
+	wire_line.visible = false
+	var broken: bool = bool(info.broken)
+	var damage: float = float(info.damage)
+	var length := .10 if broken else LEADER_LEN
+	var pts := _leader_path(anchor, length, damage, broken)
+	var local := leader_line.global_transform.affine_inverse()
+	_leader_mesh.clear_surfaces()
+	_leader_mesh.surface_begin(Mesh.PRIMITIVE_TRIANGLES)
+	_add_tube(_leader_mesh, local, pts, radius, damage, broken)
+	_leader_mesh.surface_end()
+	leader_line.visible = true
+	var fuzz_count := _fuzz_count(damage, broken)
+	if fuzz_count > 0:
+		var flocal := leader_fuzz.global_transform.affine_inverse()
+		_fuzz_mesh.clear_surfaces()
+		_fuzz_mesh.surface_begin(Mesh.PRIMITIVE_TRIANGLES)
+		_add_fuzz(_fuzz_mesh, flocal, pts, damage, broken)
+		_fuzz_mesh.surface_end()
+		leader_fuzz.visible = true
+	else:
+		_fuzz_mesh.clear_surfaces()
+		leader_fuzz.visible = false
+	_place_hook(pts[pts.size() - 1], hook_size, .35 + _shiver * .035, not broken)
+
+
+func _fray_amount(f) -> float:
+	if f == null:
+		return 0.0
+	var phase: String = str(f.get('phase') if f.get('phase') != null else '')
+	if phase not in ['fight', 'land']:
+		return 0.0
+	var st: Variant = f.get('state')
+	return Teeth.fray_amount(st) if st is Dictionary else 0.0
 
 ## The line's sections laid from one end to the other over the points it bends
 ## at, each of them kept, however many they are.

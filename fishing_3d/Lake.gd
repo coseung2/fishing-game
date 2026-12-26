@@ -2,6 +2,7 @@ extends Node3D
 const SanbitReservoir=preload('res://Reservoir.gd')
 var w=SanbitReservoir.new()
 const MapCatalog=preload('res://maps/MapCatalog.gd')
+const Teeth=preload('res://scripts/fishing/Teeth.gd')
 const MapPicker=preload('res://maps/MapPicker.gd')
 ## The place being fished. It is not saved: every visit starts at the reservoir.
 var map_id:=MapCatalog.DEFAULT
@@ -1888,6 +1889,15 @@ func _physics_process(dt):
 	f.ground.tick(dt)
 	chum_drift.tick(dt)
 	f.tick(dt,p,gear.tip.global_position,w)
+	# While a fish turns for the drowned trees, the tree shakes and the water
+	# moves against it; when the window ends the map restores the trunk.
+	if w.has_method('cover_cue'):
+		var covering:bool=f.phase=='fight' and f.cover != null and f.cover.active
+		if covering or _cover_cue_on:
+			w.cover_cue(f.target,1.0 if covering else 0.0,dt)
+			_cover_cue_on=covering
+	elif _cover_cue_on:
+		_cover_cue_on=false
 	# Wading, the legs push a wake before them.
 	if p.position.y<-.04: w.pass_water(&'legs',p.position,0.0,.15,dt)
 	if w.has_method('tread'): w.tread(p.position,Vector2(p.velocity.x,p.velocity.z).length(),dt,p.low,f.phase in ['wait','bite','retrieve','fight','land'])
@@ -2115,18 +2125,37 @@ func _play_tackle(kind:StringName) -> void:
 
 ## Near what it can take the line sings, oftener and higher the nearer it is.
 var _next_creak:=0.0
+var _cover_cue_on:=false
 func _sing() -> void:
+	if f.cover != null and f.cover.active:
+		var at_now:float=Time.get_ticks_msec()*.001
+		if at_now<_next_creak: return
+		_next_creak=at_now+.30
+		tackle_news=TackleSounds.SCRAPE
+		creak_audio.stream=tackle_clip(TackleSounds.SCRAPE)
+		if not audible: return
+		creak_audio.pitch_scale=.92+.10*sin(at_now*11.0)
+		creak_audio.volume_db=-15.0
+		creak_audio.play()
+		return
 	if not f.state.has('tension'): return
+	var gnaw:bool=(str(f.state.get(Teeth.CAUSE_FIELD,''))==Teeth.FRAY_FROM
+		and float(f.state.get('leader',1e9))<float(f.state.get('leader_new',0.0)))
 	var view:Vector2=f.strain_view()
 	var near:float=smoothstep(.74,1.0,view.x/maxf(view.y,.01))
 	var now:float=Time.get_ticks_msec()*.001
-	if near<=0.0 or now<_next_creak: return
-	_next_creak=now+lerpf(.62,.20,near)
-	tackle_news=TackleSounds.CREAK
-	creak_audio.stream=tackle_clip(TackleSounds.CREAK)
+	if (near<=0.0 and not gnaw) or now<_next_creak: return
+	_next_creak=now+(.28 if gnaw else lerpf(.62,.20,near))
+	var kind:StringName=TackleSounds.FRAY if gnaw else TackleSounds.CREAK
+	tackle_news=kind
+	creak_audio.stream=tackle_clip(kind)
 	if not audible: return
-	creak_audio.pitch_scale=lerpf(.86,1.5,near)
-	creak_audio.volume_db=lerpf(-22.0,-8.0,near)
+	if gnaw:
+		creak_audio.pitch_scale=1.0+.07*sin(now*13.0)
+		creak_audio.volume_db=-15.0
+	else:
+		creak_audio.pitch_scale=lerpf(.86,1.5,near)
+		creak_audio.volume_db=lerpf(-22.0,-8.0,near)
 	creak_audio.play()
 
 ## The line running off the spool, from the float's letting go to the water:
