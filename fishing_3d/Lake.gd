@@ -353,6 +353,7 @@ func _ready():
 		f.purse=Purse.new(Purse.path_for(save_path))
 		market=FishMarket.new(FishMarket.path_for(save_path),f.purse)
 		market_stamps=MarketStamps.new(MarketStamps.path_for(save_path))
+		market.attach_stamps(market_stamps)
 		if f.purse.notice!='': _later_notices.append(f.purse.notice)
 		f.catch_log.purse=f.purse
 		f.purse.begin(_kept_fish())

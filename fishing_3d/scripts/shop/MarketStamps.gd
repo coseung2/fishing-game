@@ -73,7 +73,9 @@ func count(catalog: Array = []) -> int:
 
 
 ## Marks the kinds put on the scale on `day`: the first day sticks and only a
-## longer fish replaces the length. Returns false when nothing could be saved.
+## longer fish replaces the length. An entry may carry its own `day` (a
+## weighing recovered from the day's book), and an older day still becomes the
+## first. Returns false when nothing could be saved.
 func record(day: int, weighed: Array) -> bool:
 	if locked or day < 0: return false
 	var next := stamped.duplicate(true)
@@ -82,10 +84,18 @@ func record(day: int, weighed: Array) -> bool:
 		if not one is Dictionary: continue
 		var id := str(one.get("species", ""))
 		var cm := float(one.get("cm", 0.0))
+		var when := day
+		if one.has("day"):
+			var said: Variant = one.get("day")
+			if not (typeof(said) in [TYPE_INT, TYPE_FLOAT] and is_finite(float(said)) and float(said) >= 0.0 and floorf(float(said)) == float(said)): continue
+			when = int(said)
 		if id.is_empty() or id not in FishMarket.KNOWN or not is_finite(cm) or cm <= 0.0: continue
 		var old: Dictionary = next.get(id, {})
-		var first := int(old.get("day", day)) if not old.is_empty() else day
-		var best := maxf(float(old.get("cm", 0.0)), cm) if not old.is_empty() else cm
+		var first := when
+		var best := cm
+		if not old.is_empty():
+			first = mini(int(old.get("day", when)), when)
+			best = maxf(float(old.get("cm", 0.0)), cm)
 		if not old.is_empty() and int(old.get("day", first)) == first and is_equal_approx(float(old.get("cm", best)), best): continue
 		next[id] = {"day": first, "cm": best}
 		changed = true

@@ -55,6 +55,10 @@ func run() -> void:
 	DirAccess.make_dir_absolute(here)
 	book()
 	weighing()
+	recover()
+	next_weigh()
+	replayed()
+	rollback()
 	legacy()
 	await pages()
 	for file in DirAccess.get_files_at(here):
@@ -135,6 +139,153 @@ func weighing() -> void:
 	check(done.why == "" and done.count == 1 and done.points > 0, "the scale weighs the fish: %s" % done)
 	check(same(st, str(want.species), day, cm), "and its stamp carries the same day and length: %s" % st.stamp(str(want.species)))
 	check(purse.points == had + int(done.points), "the stamp adds no points of its own")
+
+
+## A stamp write that fails once is recovered from the day's book on the next start.
+func recover() -> void:
+	var save := here.path_join("recover.json")
+	var book_path := FishMarket.path_for(save)
+	var stamps_path := MarketStamps.path_for(save)
+	var day := FROM
+	for on in range(FROM, FROM + DAYS):
+		if FishMarket.board(on, catalog).scarce[0].most >= 2:
+			day = on
+			break
+	var want: Dictionary = FishMarket.board(day, catalog).scarce[0]
+	var cm := maxf(float(catalog[want.row].nominal_cm) + 1.7, size_for(want))
+	var records := {"extended": []}
+	var purse := Purse.new(Purse.path_for(save))
+	purse.begin(records)
+	var hall := FishMarket.new(book_path, purse)
+	hall.mind_day(day, purse, records)
+	records.extended.append(fish(want, cm, 1))
+	purse.settle(records, catalog)
+	var had := purse.points
+	var st := MarketStamps.new(stamps_path)
+	st.path = here.path_join("blocked-" + Crypto.new().generate_random_bytes(4).hex_encode()).path_join("journal.market-stamps-v1.json")
+	var done: Dictionary = hall.weigh(day, records, catalog, purse, st)
+	check(done.why == "" and done.count == 1 and done.points > 0, "a failed stamp write still weighs the fish: %s" % done)
+	check(purse.points == had + int(done.points), "its points are given once")
+	check(st.stamped.is_empty() and not FileAccess.file_exists(stamps_path), "the stamp was not saved")
+	var kept: Dictionary = FishMarket._read(book_path)
+	check(kept.get("pending_stamps") is Array and kept.pending_stamps.size() == 1, "the day's book keeps the failed stamp's values: %s" % kept.get("pending_stamps"))
+	if kept.get("pending_stamps") is Array and not kept.pending_stamps.is_empty():
+		var pending: Dictionary = kept.pending_stamps[0]
+		check(pending.get("species") == str(want.species) and int(pending.get("day", -1)) == day and is_equal_approx(float(pending.get("cm", 0.0)), cm), "with kind, day and real length: %s" % pending)
+	# Reopen the game: the stamp comes back from the book, points do not.
+	var again := Purse.new(Purse.path_for(save))
+	var hall2 := FishMarket.new(book_path, again)
+	var st2 := MarketStamps.new(stamps_path)
+	check(hall2.attach_stamps(st2) and same(st2, str(want.species), day, cm), "reopening fills the stamp with its first day and length: %s" % st2.stamp(str(want.species)))
+	check(st2.stamped.size() == 1 and again.points == had + int(done.points), "one kind stamped and no points again")
+	check(not FishMarket._read(book_path).has("pending_stamps"), "the recovered stamp is cleared from the book")
+	check(hall2.weigh(day, records, catalog, again, st2).count == 0 and again.points == had + int(done.points) and st2.stamped.size() == 1, "a restart neither weighs nor stamps it again")
+
+
+## A recovered stamp is also filled on the next weighing in the same game.
+func next_weigh() -> void:
+	var save := here.path_join("next.json")
+	var book_path := FishMarket.path_for(save)
+	var stamps_path := MarketStamps.path_for(save)
+	var day := FROM
+	var want := {}
+	for on in range(FROM, FROM + DAYS):
+		for one: Dictionary in FishMarket.board(on, catalog).scarce:
+			if one.most >= 2:
+				day = on
+				want = one
+				break
+		if not want.is_empty(): break
+	var cm1 := maxf(float(catalog[want.row].nominal_cm) + .2, size_for(want))
+	var cm2 := cm1 + .7
+	var records := {"extended": []}
+	var purse := Purse.new(Purse.path_for(save))
+	purse.begin(records)
+	var hall := FishMarket.new(book_path, purse)
+	hall.mind_day(day, purse, records)
+	records.extended.append(fish(want, cm1, 1))
+	purse.settle(records, catalog)
+	var st := MarketStamps.new(stamps_path)
+	var real_path := st.path
+	st.path = here.path_join("blocked-next").path_join("journal.market-stamps-v1.json")
+	var first: Dictionary = hall.weigh(day, records, catalog, purse, st)
+	check(first.why == "" and first.count == 1 and st.stamped.is_empty(), "the first weighing's stamp fails")
+	st.path = real_path
+	records.extended.append(fish(want, cm2, 2))
+	purse.settle(records, catalog)
+	var after_keep := purse.points
+	var second: Dictionary = hall.weigh(day, records, catalog, purse, st)
+	check(second.why == "" and second.count == 1 and second.points > 0, "the next weighing goes on: %s" % second)
+	check(purse.points == after_keep + int(second.points) and same(st, str(want.species), day, cm2), "the waiting stamp is filled then, with the longer real length: %s" % st.stamp(str(want.species)))
+	check(st.stamped.size() == 1 and not FishMarket._read(book_path).has("pending_stamps"), "one stamp and nothing left pending")
+
+
+## A stamp saved before the book's pending entry was cleared is not stamped twice.
+func replayed() -> void:
+	var save := here.path_join("replayed.json")
+	var book_path := FishMarket.path_for(save)
+	var stamps_path := MarketStamps.path_for(save)
+	var day := FROM
+	var want: Dictionary = FishMarket.board(day, catalog).scarce[0]
+	var cm := maxf(float(catalog[want.row].nominal_cm) + .6, size_for(want))
+	var records := {"extended": []}
+	var purse := Purse.new(Purse.path_for(save))
+	purse.begin(records)
+	var hall := FishMarket.new(book_path, purse)
+	hall.mind_day(day, purse, records)
+	records.extended.append(fish(want, cm, 1))
+	purse.settle(records, catalog)
+	var st := MarketStamps.new(stamps_path)
+	var done: Dictionary = hall.weigh(day, records, catalog, purse, st)
+	check(done.count == 1 and same(st, str(want.species), day, cm), "the weighing stamps the kind")
+	var before_hash := FileAccess.get_sha256(stamps_path)
+	var before_text := FileAccess.get_file_as_string(stamps_path)
+	# As if the stamp was written and the game closed before the book dropped
+	# the pending entry.
+	var ledger: Dictionary = FishMarket._read(book_path)
+	var mark: String = str(ledger.weighed[0].mark)
+	ledger["pending_stamps"] = [{"mark": mark, "species": str(want.species), "day": day, "cm": cm}]
+	write(book_path, JSON.stringify(ledger, "", true, true))
+	var again := Purse.new(Purse.path_for(save))
+	var hall2 := FishMarket.new(book_path, again)
+	var st2 := MarketStamps.new(stamps_path)
+	check(hall2.attach_stamps(st2) and st2.stamped.size() == 1 and same(st2, str(want.species), day, cm), "a stamp already saved stays one stamp")
+	check(FileAccess.get_sha256(stamps_path) == before_hash and FileAccess.get_file_as_string(stamps_path) == before_text, "and the stamp file is not written again")
+	check(not FishMarket._read(book_path).has("pending_stamps"), "the replayed pending entry is cleared")
+	check(again.points == purse.points, "replaying a stamp adds no points")
+
+
+## A weighing cut off before the purse changed rolls back its pending stamp too.
+func rollback() -> void:
+	var save := here.path_join("rollback.json")
+	var book_path := FishMarket.path_for(save)
+	var stamps_path := MarketStamps.path_for(save)
+	var day := FROM
+	var want: Dictionary = FishMarket.board(day, catalog).scarce[0]
+	var cm := maxf(float(catalog[want.row].nominal_cm) + .4, size_for(want))
+	var records := {"extended": []}
+	var purse := Purse.new(Purse.path_for(save))
+	purse.begin(records)
+	var hall := FishMarket.new(book_path, purse)
+	hall.mind_day(day, purse, records)
+	records.extended.append(fish(want, cm, 1))
+	purse.settle(records, catalog)
+	var had := purse.points
+	var mark: String = Purse._marks(records.extended)[0]
+	var cut: Dictionary = hall._day.duplicate(true)
+	cut.weighed.append({"mark": mark, "species": str(want.species)})
+	cut["pending_stamps"] = [{"mark": mark, "species": str(want.species), "day": day, "cm": cm}]
+	cut.open = {"purse": FileAccess.get_sha256(purse.path), "count": 1}
+	check(hall._write(cut), "a book cut off before the purse changed")
+	var again := Purse.new(Purse.path_for(save))
+	var hall2 := FishMarket.new(book_path, again)
+	var st := MarketStamps.new(stamps_path)
+	check(hall2._day.weighed.is_empty() and not hall2._day.has("pending_stamps"), "reopening rolls back the unpaid fish's pending stamp")
+	check(hall2.attach_stamps(st) and st.stamped.is_empty(), "and no ghost stamp is filled")
+	var line: Dictionary = hall2.lines(day, records, catalog, again)[0]
+	var gain := int(line.points)
+	var done: Dictionary = hall2.weigh(day, records, catalog, again, st)
+	check(line.ready.size() == 1 and done.count == 1 and again.points == had + gain and same(st, str(want.species), day, cm), "the fish can still be weighed and stamped once: %s" % done)
 
 
 ## A save from before stamps starts empty and keeps its old day book readable.
