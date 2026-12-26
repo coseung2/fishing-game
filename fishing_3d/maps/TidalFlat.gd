@@ -318,8 +318,15 @@ func _tell()->void:
 			_env.ambient_light_energy=fill*lerpf(1.0,DAY_AMBIENT,_hour.noon)
 	_mud.set_shader_parameter('night_wet',_hour.dark)
 	_mud.set_shader_parameter('day_k',_hour.noon)
-	_mud.set_shader_parameter('sky_horizon', Vector3(1.0,.62,.34).lerp(Vector3(.76,.84,.92),_hour.noon)*(1.0-_hour.dark)*now.sky + Vector3(.10,.14,.22)*_hour.dark)
-	_mud.set_shader_parameter('sky_zenith', Vector3(.26,.34,.58).lerp(Vector3(.34,.50,.80),_hour.noon)*(1.0-_hour.dark)*now.sky + Vector3(.035,.050,.085)*_hour.dark)
+	# The night sky the pools mirror, in the same linear radiance the sky shader
+	# draws: open air horizon (.105,.120,.150) and zenith (.016,.026,.055),
+	# times the hour's tint and the sky's own energy.
+	var sky_tint:Vector3=Vector3(now.tint.r,now.tint.g,now.tint.b)
+	var sky_energy:float=float(now.sky)*float(now.dome)
+	var night_h:Vector3=Vector3(.105,.120,.150)*sky_tint*sky_energy
+	var night_z:Vector3=Vector3(.016,.026,.055)*sky_tint*sky_energy
+	_mud.set_shader_parameter('sky_horizon', Vector3(1.0,.62,.34).lerp(Vector3(.76,.84,.92),_hour.noon)*(1.0-_hour.dark)*float(now.sky) + night_h*_hour.dark)
+	_mud.set_shader_parameter('sky_zenith', Vector3(.26,.34,.58).lerp(Vector3(.34,.50,.80),_hour.noon)*(1.0-_hour.dark)*float(now.sky) + night_z*_hour.dark)
 	# Silt throws back the light it gets: at night that is little, and blue.
 	var lit:Dictionary=look.air
 	for k in ['deep','shallow']:
@@ -327,7 +334,9 @@ func _tell()->void:
 		water.material_override.set_shader_parameter(k,c.lerp(Vector3(.30,.38,.52)*c.y*2.25,_hour.dark))
 	water.material_override.set_shader_parameter('shore_foam',0.0)
 	water.material_override.set_shader_parameter('glint_to',to)
-	water.material_override.set_shader_parameter('glint',(day_light+moon_light*(1.0-.75*_hour.dark))*2.2)
+	# The moon's glint on the open water is kept from throwing a white blade
+	# across the night mud: the creek keeps its mirror of the night sky instead.
+	water.material_override.set_shader_parameter('glint',(day_light+moon_light*(1.0-_hour.dark)*.5)*2.2)
 	# At night the creek still shows the clouded sky weakly outside the moonpath.
 	for k in ['reflect_far','reflect_near']:
 		var rc:Vector3=_shader_value(lit.get(k,Vector3(.86,.93,.94)))

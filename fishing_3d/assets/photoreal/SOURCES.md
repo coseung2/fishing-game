@@ -407,4 +407,4 @@ blender --background --factory-startup --python tools/blender/angler_kit.py -- a
 
 ## 갯벌 갑문 문짝 (`tidal_sluice/leaf.glb`)
 
-닷츠 직접 제작(2026-12-26, r34). `tools/scenery/tidal/make_sluice_leaf.py`가 실제 H단면 보강재와 삼각 지지판, 3등급 문짝(8,712 / 5,184 / 1,228 삼각형)을 만든다. 외부 모델·로고·신규 텍스처 없음. 녹·용접·물때 마감은 `TidalLeafFinish.gdshader`가 기존 Poly Haven CC0 `rusty_metal_02` 2K Albedo/Normal/ARM(위 표의 2K)으로 입힌다. 형태 참고는 `tools/scenery/tidal/SLUICE.md`와 `SLUICE_R34.md`에 적은 공개 배수문 사진 링크이며 사진을 텍스처로 쓰지 않았다.
+닷츠 직접 제작(2026-12-26, r34). `tools/scenery/tidal/make_sluice_leaf.py`가 실제 H단면 보강재와 삼각 지지판, 3등급 문짝(8,712 / 5,184 / 1,228 삼각형)을 만든다. 외부 모델·로고·신규 텍스처 없음. 녹·용접·물때 마감은 `TidalLeafFinish.gdshader`가 기존 Poly Haven CC0 `rusty_metal_02` 2K Albedo/Normal/ARM(위 표의 2K)으로 입힌다. 형태 참고는 `tools/scenery/tidal/SLUICE.md`와 `SLUICE_R34.md`에 적은 공개 배수문 사진 링크이며 사진을 텍스처로 쓰지 않았다. r36(2026-12-26): 닷츠 Local #823 후보 패치(기준 207af3e6)로 `TidalLeafFinish.gdshader`만 바꿔 밝은 민트 도막 대신 회녹색 도막 위 절단면·용접·홈과 하부 30~55 cm 물튀김에 녹·물때가 모이게 했다. 실제 강판 5.50×2.36 m 좌표와 용접·볼트 위치를 제작기에서 읽었고 새 텍스처·모델·공용 수정은 없다. 출처는 기존 Poly Haven CC0 `rusty_metal_02` 그대로다.

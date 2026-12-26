@@ -97,6 +97,14 @@ func set_night(on: bool) -> void:
 		var m: MultiMeshInstance3D = n
 		if m.material_override is ShaderMaterial and (m.material_override as ShaderMaterial).shader.resource_path.ends_with("TidalBird.gdshader"):
 			m.visible = not on
+	# The near clutter (shells, pellets, shards, clods) goes to the night mud's
+	# own dim blue-grey instead of glowing as white flecks on the dark flat.
+	for n: Node in world.find_children("*", "MultiMeshInstance3D", true, false):
+		var m: MultiMeshInstance3D = n
+		if m.material_override is ShaderMaterial:
+			var sm: ShaderMaterial = m.material_override
+			if sm.shader != null and (sm.shader.resource_path.ends_with("TidalNear.gdshader") or sm.shader.resource_path.ends_with("TidalBird.gdshader")):
+				sm.set_shader_parameter('night', 1.0 if on else 0.0)
 	# Mudskippers are diurnal; their pale flanks would read as white flecks at night.
 	for n: MultiMeshInstance3D in _skipper_nodes:
 		n.visible = not on
@@ -465,9 +473,9 @@ func _feed(p: Dictionary, b: Dictionary, spec: Dictionary, dt: float) -> void:
 static func _crab() -> ArrayMesh:
 	var st := SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
-	var shell := _lin('786c58')
-	var under := _lin('8d8068')
-	var claw := _lin('b0a289')
+	var shell := _lin('4a4335')
+	var under := _lin('5b5241')
+	var claw := _lin('7a6a4c')
 	const N := 12
 	for i in N:
 		for j in 6:
@@ -504,13 +512,13 @@ static func _crab() -> ArrayMesh:
 						st.set_color(shell * 1.15)
 						# How far out along the leg, and which one, for its step.
 						st.set_uv(Vector2((q + k.y) * .5, (l + 1.0) + (2.0 if side > 0.0 else 0.0)))
-						st.add_vertex((c if k.y == 1 else a) + n * (.024 - .008 * (q + k.y)))
+						st.add_vertex((c if k.y == 1 else a) + n * (.030 - .010 * (q + k.y)))
 	return st.commit()
 
 
 const CRABS := 230
 func _set_crabs() -> void:
-	_crab_mm = _animal(_crab(), CRABS, {'kind': 2.0, 'wet': .8})
+	_crab_mm = _animal(_crab(), CRABS, {'kind': 2.0, 'wet': .35})
 	var tries := 0
 	while _crabs.size() < CRABS and tries < 9000:
 		tries += 1

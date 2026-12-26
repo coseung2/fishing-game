@@ -8,6 +8,9 @@ uniform float wet = 0.05;
 // and shell); a clod of mud keeps its full mud colour.
 uniform float gain = 0.5;
 uniform vec3 tint = vec3(0.30, 0.25, 0.21);
+// 0 by day, 1 at night: pale shell, shards and pellets drop to the same dim
+// blue-grey as the night mud instead of standing up as white flecks.
+uniform float night = 0.0;
 varying vec3 own;
 varying float rnd;
 varying vec3 vcol;
@@ -22,6 +25,10 @@ void fragment() {
 	float g = fract(sin(rnd * 91.7 + 3.1) * 43758.5);
 	// Mesh colours carry rim/dark burrow mouths, pellets and shell bands.
 	vec3 c = vcol * gain * (0.86 + 0.28 * g);
+	if (night > 0.0) {
+		float nl = dot(c, vec3(0.30, 0.59, 0.11));
+		c = mix(c, vec3(nl) * vec3(0.34, 0.40, 0.54), night);
+	}
 	float grain = fract(sin(dot(floor(FRAGCOORD.xy * 0.7), vec2(12.9898, 78.233))) * 43758.5);
 	ALBEDO = c * (0.92 + 0.16 * grain);
 	ROUGHNESS = mix(0.98, 0.86, wet);

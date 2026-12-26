@@ -14,6 +14,9 @@ uniform float kind = 0.0;
 uniform float wet = 0.0;
 // Feathers edged pale over darker middles, as waders are.
 uniform float mottled = 0.0;
+// 0 by day, 1 at night: crabs and birds drop to the dim blue-grey of the night
+// mud and lose their wet gloss, instead of glowing as pale specks.
+uniform float night = 0.0;
 varying vec3 own_at;
 
 float hash(vec2 p) { vec3 q = fract(p.xyx * 0.1031); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); }
@@ -71,9 +74,10 @@ void fragment() {
 		coat *= mix(pale, barred, clamp(mottled, 0.0, 1.0));
 		coat = mix(coat, vec3(0.58, 0.53, 0.45) * (0.8 + 0.3 * shaft), 0.6 * mottled * (FRONT_FACING ? 0.0 : 1.0));
 	}
+	coat = mix(coat, vec3(dot(coat, vec3(0.30, 0.59, 0.11))) * vec3(0.34, 0.40, 0.54), night);
 	ALBEDO = coat * mix(1.0, 0.75, rain_wet);
-	ROUGHNESS = mix(0.85, 0.32, wet);
-	SPECULAR = mix(0.12, 0.45, wet);
-	BACKLIGHT = tone * (kind > 0.5 && kind < 1.5 ? 0.35 : 0.0);
+	ROUGHNESS = mix(mix(0.85, 0.32, wet), 0.92, night);
+	SPECULAR = mix(mix(0.12, 0.45, wet), 0.03, night);
+	BACKLIGHT = tone * (kind > 0.5 && kind < 1.5 ? 0.35 : 0.0) * (1.0 - night);
 	if (!FRONT_FACING) NORMAL = -NORMAL;
 }

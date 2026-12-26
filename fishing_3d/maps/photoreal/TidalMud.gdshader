@@ -496,11 +496,14 @@ void fragment() {
 	// Soft, wandering waterline: depth noise keeps shallow rims from cutting
 	// crisp paper shapes or a hairline along the mud.
 	float w_wob = (n(p * 2.3 + 19.0) - 0.5) * 0.016 + (n(p * 5.1 + 2.0) - 0.5) * 0.007;
-	float wband = smoothstep(-0.032, 0.014, pdepth + w_wob); // shallow wet rim below the waterline
+	float wband = smoothstep(mix(-0.052, -0.050, night_wet), mix(0.016, 0.026, night_wet), pdepth + w_wob); // wide shallow wet rim below the waterline
 	// 0-6 cm: the mud shows -> 0%; the mirror grows in over 2-6 cm. At night the
-	// film starts shallower (1-5 cm), so the pans the ebb leaves read as water.
-	float wfilm = smoothstep(mix(0.022, 0.012, night_wet), mix(0.076, 0.048, night_wet), pdepth + w_wob * 0.8);
-	float refl_k = smoothstep(mix(0.030, 0.020, night_wet), mix(0.080, 0.050, night_wet), pdepth);
+	// film starts shallower and softer, so the pans blend into the wet mud
+	// instead of cutting white blades along their rims.
+	float wfilm = smoothstep(mix(0.022, 0.006, night_wet), mix(0.076, 0.060, night_wet), pdepth + w_wob * 0.8);
+	// The mirror starts before the wet band is full, so the shallow rim never
+	// sits dark between wet mud and reflected sky.
+	float refl_k = smoothstep(mix(-0.030, -0.040, night_wet), mix(0.064, 0.070, night_wet), pdepth);
 	float velev = clamp(dot(v, vec3(0.0, 1.0, 0.0)), 0.0, 1.0);
 	float fres_film = 0.02 + 0.98 * pow(1.0 - velev, 5.0);
 	fres_film = min(fres_film, mix(1.0, 0.25, smoothstep(0.35, 0.423, velev)));
@@ -516,21 +519,29 @@ void fragment() {
 	float land = smoothstep(22.2, 23.5, p.y + (n(p * 1.9) - 0.5) * 1.4);
 	// The last tide left a wet margin up the bank: dark at the water and drying
 	// by degrees over a hand to a forearm of mud, not a line drawn round the shore.
-	float shore_up = y0 + 0.060 * (n(p * 1.5 + 9.0) - 0.5) - wet_level;
+	// The wet margin rose a tide up the bank: a band 30 to 80 cm wide above the
+	// waterline, following the wandering edge the ground's collapsed lip draws.
+	// Darker toward the water and drying by degrees over the band, not a line
+	// drawn round the shore.
 	float shore_aa = clamp(px * 0.7, 0.006, 0.06);
-	float shore_band = 0.08 + 0.50 * n(p * 0.37 + 31.0);
-	float shore_wet = (1.0 - smoothstep(shore_band - shore_aa, shore_band + shore_aa, shore_up)) * (1.0 - land_near(p.y));
-	shore_wet *= 1.0 - 0.35 * smoothstep(0.015, 0.050, px);
+	float jag_w = (n(p * 0.61 + vec2(13.0, 7.0)) - 0.5) * 0.28 + (n(p * 1.45 + vec2(3.0, 11.0)) - 0.5) * 0.10;
+	float shore_dj = edge_d + jag_w + (n(p * 3.1 + vec2(7.0, 19.0)) - 0.5) * 0.07;
+	float band_w = 0.30 + 0.50 * (n(p * 0.37 + 31.0) * 0.62 + n(p * 1.1 + vec2(5.0, 17.0)) * 0.38);
+	float shore_wet = (1.0 - smoothstep(band_w + 0.12 - shore_aa, band_w + 0.12 + shore_aa, shore_dj)) * smoothstep(0.02, 0.14, shore_dj) * (1.0 - land_near(p.y));
+	shore_wet *= 1.0 - 0.30 * smoothstep(0.015, 0.050, px);
 	// Under the riprap at the dike's foot the mud lies wet.
 	float foot = smoothstep(21.35, 21.95, p.y) * (1.0 - smoothstep(22.25, 22.95, p.y));
 	float wet_base = max(max(shore_wet, 0.85 * foot), 0.70 * wet_pool);
 
 	float patchy = n(p * 0.31 + 4.0) * 0.65 + n(p * 1.23) * 0.35;
 	float dry_skin = smoothstep(0.42, 0.84, n(p * 0.42 + 91.0) * 0.65 + n(p * 1.7 + 17.0) * 0.35 + 2.2 * clamp(m0, -0.02, 0.02) + 0.08 * drained);
-	float damp = clamp(soaked + 0.26 * (patchy - 0.5) + 0.50 * wet_pool + 0.24 * smoothstep(0.0, 0.012, rill_raw), 0.0, 1.0);
+	float damp = clamp(soaked + 0.26 * (patchy - 0.5) + 0.46 * wband + 0.24 * smoothstep(0.0, 0.012, rill_raw), 0.0, 1.0);
 	damp = max(damp, wet_base);
 	damp = mix(damp, damp * 0.52, dry_skin * (1.0 - rain_wet) * smoothstep(0.18, 0.65, y0));
-	vec3 mud = mix(dry_mud * 1.08, wet_mud * 0.96, clamp(0.05 + 0.95 * damp, 0.0, 1.0));
+	// By day dry mud keeps a grey-brown tone in full sun instead of washing out
+	// to a pale sand; at dusk it keeps the colour the evening gives it.
+	vec3 dry_c = dry_mud * mix(vec3(1.0), vec3(0.38, 0.355, 0.30), day_k);
+	vec3 mud = mix(dry_c * 1.08, wet_mud * 0.96, clamp(0.05 + 0.95 * damp, 0.0, 1.0));
 	mud *= (0.88 + 0.26 * patchy) * mix(1.0, clamp(grit, 0.42, 1.75), 0.45 + 0.30 * crumb);
 	mud = mix(mud, diatoms * (0.75 + 0.4 * patchy), 0.14 * smoothstep(0.52, 0.72, n(p * 0.17 + 80.0)) * (1.0 - film));
 	// Damp sheets are a low uneven sheen, not a smooth plastic film: their edge
@@ -556,9 +567,9 @@ void fragment() {
 	mud = mix(mud, wet_mud * (0.80 + 0.45 * beds) * (0.8 + 0.4 * patchy), 0.10 * steep);
 	// Pellet heaps dry paler; a burrow is dark inside, its rim pale and pressed.
 	mud *= 1.0 - 0.30 * n_crack * dry_skin * (1.0 - film);
-	mud = mix(mud, dry_mud * 1.10, 0.10 * n_grain * (1.0 - film));
-	mud = mix(mud, dry_mud * 0.80, 0.06 * n_grain * (1.0 - film) * (0.4 + 0.6 * (1.0 - damp)));
-	mud = mix(mud, dry_mud * (0.80 + 0.30 * n(p * 61.0)), 0.09 * extra.z * (1.0 - film));
+	mud = mix(mud, dry_c * 1.10, 0.10 * n_grain * (1.0 - film));
+	mud = mix(mud, dry_c * 0.80, 0.06 * n_grain * (1.0 - film) * (0.4 + 0.6 * (1.0 - damp)));
+	mud = mix(mud, dry_c * (0.80 + 0.30 * n(p * 61.0)), 0.09 * extra.z * (1.0 - film));
 	mud = mix(mud, mud * 0.18, hole);
 	// Gullies deeper than 5 cm hold a thin ribbon of water over the middle
 	// half of their bed; their walls are wet slumped mud, no raised pale rim.
@@ -591,14 +602,32 @@ void fragment() {
 	// read as a flat pour of one colour, especially between relief lumps.
 	float wetg = max(wband, smoothstep(0.55, 0.90, damp));
 	mud *= mix(1.0, clamp(0.56 + 0.66 * clamp(grit, 0.45, 1.65), 0.70, 1.80), wetg);
+	// In full daylight the palest silt (double-brightened by grain and wetness)
+	// washed out to a pale sand; its albedo is held to a grey-brown while dusk
+	// keeps the evening's own colour.
+	float paleness = smoothstep(0.105, 0.235, dot(mud, vec3(0.30, 0.59, 0.11)));
+	mud = mix(mud, mud * vec3(0.66, 0.63, 0.56), day_k * paleness);
 	float rough = mix(0.90, 0.72, clamp(damp + 0.20 * (n(p * 2.3 + 60.0) - 0.5), 0.0, 1.0));
 	rough = mix(rough, 0.85, extra.z * 0.7);
 	float shine = mix(0.04, 0.12, damp);
 	vec3 up = normalize(macro + vec3(tilt.x + rgrad.x, 0.0, tilt.y + rgrad.y) * (1.0 - 0.10 * wet_sheet - 0.06 * wfilm));
 	// Pools lie dead level; shallow water keeps the mud showing through.
+	// Quiet wavelets (6-20 cm, slope .01-.04) ripple the sky's reflection across
+	// a pool, so it reads as moving water over the mud, not one flat plane.
 	float still = (n(p * 5.0 + 0.4 * swell_time * vec2(0.3, 0.1)) - 0.5) * 0.003;
-	vec3 flat_up = normalize(vec3(still, 1.0, still * 0.6));
-	vec3 world_n = normalize(mix(up, flat_up, wfilm * 0.10));
+	vec2 drift_w = vec2(swell_time * 0.045, swell_time * 0.03);
+	vec2 wa = p * mat2(vec2(0.82, 0.57), vec2(-0.57, 0.82));
+	vec2 wv = vec2(n(wa * vec2(3.1, 7.3) + drift_w * 5.0), n(p * vec2(6.1, 3.7) - drift_w * 6.0 + 31.0)) - 0.5;
+	wv += 0.6 * (vec2(n(p * 13.0 + drift_w * 14.0 + 5.0), n(wa * 15.0 - drift_w * 12.0 + 47.0)) - 0.5) * (1.0 - smoothstep(0.012, 0.05, px));
+	wv *= 1.5 * mix(0.35, 1.0, smoothstep(0.30, 0.66, n(p * 0.55 + 71.0)));
+	vec2 wslope = wv * mix(0.024, 0.055, wind) * clamp(pdepth / 0.020, 0.0, 1.0);
+	vec3 flat_up = normalize(vec3(-wslope.x + still, 1.0, -wslope.y + still * 0.6));
+	vec3 world_n = normalize(mix(up, flat_up, wfilm * 0.55));
+	// A day pool shows its bed looked down on, and opens to the sky as the view
+	// rakes across it; by night the mirror is kept at any angle.
+	float look_flat = clamp(dot(v, flat_up), 0.0, 1.0);
+	float day_open = mix(0.28, 1.0, smoothstep(0.28, 0.78, 1.0 - look_flat));
+	float day_mirror = mix(day_open, 1.0, night_wet);
 	// A damp sheet lowers roughness by degrees and keeps its local variation:
 	// damp patches, scan grain and lumps still read instead of one gloss level.
 	float sheet_rough = clamp(rough * (1.0 - 0.38 * wet_sheet) * mix(1.0, 0.72, sheet_var - 0.8), 0.22, 0.9);
@@ -613,48 +642,45 @@ void fragment() {
 	// Wet zones from pool depth: wet mud rough .35; shallow turning to mirror .03.
 	// At night the pans keep a real water sheen (rough .46, shine .18-.20), so
 	// the moon and the night sky lie on them without turning them white plates.
-	rough = mix(rough, clamp(mix(rough, mix(0.80, 0.46, night_wet), 0.36) * mix(1.0, 0.86, night_wet) * (0.90 + 0.20 * sheet_var), mix(0.42, 0.28, night_wet), 0.95), wband * 0.85);
-	shine = mix(shine, clamp(mix(shine + 0.025, mix(0.08, 0.18, night_wet), night_wet) * (0.85 + 0.22 * sheet_var), 0.02, mix(0.17, 0.26, night_wet)), wband * 0.70);
-	float film_rough = clamp(mix(0.32, 0.42, night_wet) * (0.84 + 0.30 * sheet_var), mix(0.16, 0.12, night_wet), 0.92);
+	rough = mix(rough, clamp(mix(rough, mix(0.80, 0.58, night_wet), 0.36) * mix(1.0, 0.90, night_wet) * (0.90 + 0.20 * sheet_var), mix(0.42, 0.58, night_wet), 0.95), wband * 0.85);
+	shine = mix(shine, clamp(mix(shine + 0.025, mix(0.08, 0.05, night_wet), night_wet) * (0.85 + 0.22 * sheet_var), 0.02, mix(0.17, 0.09, night_wet)), wband * 0.70);
+	float film_rough = clamp(mix(0.32, 0.60, night_wet) * (0.84 + 0.30 * sheet_var), mix(0.16, 0.52, night_wet), 0.92);
 	rough = mix(rough, film_rough, wfilm);
-	shine = mix(shine, clamp(mix(0.16, 0.20, night_wet) * sheet_var, 0.03, mix(0.26, 0.34, night_wet)), wfilm);
+	shine = mix(shine, clamp(mix(0.16, 0.06, night_wet) * sheet_var, 0.03, mix(0.26, 0.10, night_wet)), wfilm);
 	rough = mix(rough, clamp(mix(rough, 0.66, 0.30) * sheet_var, 0.12, 0.9), wfilm * wind * 0.5);
 	shine = mix(shine, mix(0.20, 0.08, night_wet) * sheet_var, wfilm * wind * 0.4);
+	// By day the polish of a pool gives way to the matt bed when looked down on;
+	// from a raking view the wet gloss returns.
+	shine *= day_mirror;
+	rough = mix(rough, 0.90, wband * (1.0 - day_mirror) * 0.90);
 	// Thin wet edges far off sparkle into dots; floor their roughness.
 	float alias_w = smoothstep(0.008, 0.030, px);
 	float wet_any = clamp(rill_w + wet_base + wet_pool + wet_sheet, 0.0, 1.0);
 	rough = mix(rough, max(rough, 0.55), alias_w * wet_any);
 	vec3 water_sky_d = (sky_fill * 1.25 + sun_glint * 0.012) * vec3(0.55, 0.68, 0.90);
-	// At night the sheet shows a dim grey-blue sky rather than a bright blue plate.
-	vec3 water_sky = mix(water_sky_d, vec3(dot(water_sky_d, vec3(0.3, 0.59, 0.11))) * vec3(0.84, 0.94, 1.08) * 0.28, night_wet);
-	// Quiet wavelets (6-20 cm, slope .01-.03) shake the sky reflection; only
-	// the 1-3 m wind patches turn the mirror rough.
-	vec2 drift_w = vec2(swell_time * 0.045, swell_time * 0.03);
-	vec2 wa = p * mat2(vec2(0.82, 0.57), vec2(-0.57, 0.82));
-	vec2 wv = vec2(n(wa * vec2(3.1, 7.3) + drift_w * 5.0), n(p * vec2(6.1, 3.7) - drift_w * 6.0 + 31.0)) - 0.5;
-	wv += 0.6 * (vec2(n(p * 13.0 + drift_w * 14.0 + 5.0), n(wa * 15.0 - drift_w * 12.0 + 47.0)) - 0.5) * (1.0 - smoothstep(0.012, 0.05, px));
-	wv *= 1.5 * mix(0.35, 1.0, smoothstep(0.30, 0.66, n(p * 0.55 + 71.0)));
-	vec2 wslope = wv * mix(0.012, 0.030, wind) * clamp(pdepth / 0.020, 0.0, 1.0);
-	vec3 wn = normalize(vec3(-wslope.x, 1.0, -wslope.y));
-	vec3 rdir = reflect(-v, wn);
-	float sky_up = smoothstep(0.02, 0.42, clamp(rdir.y, 0.0, 1.0));
-	rdir = normalize(rdir + vec3(wv.x, wv.y * 0.55, 0.0) * mix(0.06, 0.16, wind) * clamp(pdepth / 0.020, 0.0, 1.0));
-	sky_up = smoothstep(0.02, 0.36, clamp(rdir.y, 0.0, 1.0));
+	// At night the sheet shows the dim horizon sky the pool mirrors, never more
+	// than the sky itself.
+	vec3 water_sky = mix(water_sky_d, sky_horizon * 0.60 * vec3(0.88, 0.96, 1.08), night_wet);
+	vec3 rdir = reflect(-v, flat_up);
+	rdir = normalize(rdir + vec3(wv.x, wv.y * 0.55, 0.0) * mix(0.03, 0.08, wind) * clamp(pdepth / 0.020, 0.0, 1.0));
+	float sky_up = smoothstep(0.00, 0.72, clamp(rdir.y, 0.0, 1.0));
 	// The sky is bright only on the sun's side: water looked across toward the
 	// other quarter gives back its dusk, blue-grey and half as light.
 	float sunward = 0.5 + 0.5 * dot(normalize(rdir.xz + vec2(1e-5)), normalize(sun_to.xz + vec2(1e-5)));
 	vec3 low_sky = mix(sky_horizon * vec3(0.50, 0.55, 0.68), sky_horizon * 1.05, smoothstep(0.45, 1.0, sunward));
 	vec3 sky_refl_d = mix(low_sky, sky_zenith * 0.65, sky_up) * 0.75;
-	// Night pools hold a faint cool sky, with less blue than the day's dusk.
-	vec3 sky_refl = mix(sky_refl_d, vec3(dot(sky_refl_d, vec3(0.3, 0.59, 0.11))) * vec3(0.82, 0.92, 1.08) * 0.55, night_wet * 0.85);
+	// Night pools mirror the same horizon sky the camera sees, no brighter.
+	vec3 sky_refl = mix(sky_refl_d, vec3(dot(sky_refl_d, vec3(0.3, 0.59, 0.11))) * vec3(0.86, 0.95, 1.06), night_wet * 0.55);
 	// Thin water over mud is never a clean mirror: scum, algal film and the bed
-	// itself take the shine off in patches, most toward the edges.
+	// itself take the shine off in patches, most toward the edges. Slow wind
+	// patches brighten and dim the sky it holds, so a pool is no one flat pane.
 	float dull = smoothstep(0.40, 0.66, n(p * 0.80 + 17.0) * 0.55 + n(p * vec2(2.3, 3.4) + 41.0) * 0.30 + n(p * 9.0) * 0.15);
-	sky_refl *= mix(1.0, 0.62, dull * (1.0 - 0.45 * smoothstep(0.03, 0.12, pdepth)));
+	sky_refl *= mix(1.0, 0.58, dull * (1.0 - 0.45 * smoothstep(0.03, 0.12, pdepth)));
+	sky_refl *= 0.80 + 0.36 * smoothstep(0.34, 0.74, n(p * 0.85 + 13.0) * 0.62 + n(p * 2.6 + 5.0) * 0.38);
 	// Wet at the water's edge: the dark toe dries up the bank by degrees, matt
 	// and soft, without a polished line shining along the shore. Its width
 	// varies along the bank.
-	mud *= 1.0 - 0.20 * wet_base * (1.0 - land);
+	mud *= 1.0 - (0.38 * max(shore_wet, 0.85 * foot) + 0.24 * wet_pool) * (1.0 - land);
 	rough = mix(rough, mix(0.34, 0.58, night_wet), wet_base * 0.65);
 	shine = mix(shine, mix(0.46, 0.20, night_wet) * night_k, wet_base * 0.75);
 	// By day the open sky is bright: wet faces give its blue-grey back only as
@@ -719,19 +745,28 @@ void fragment() {
 	float mirrored_k = smoothstep(0.03, 0.30, fres_world);
 	// Day sky light only; the night's shared ground light is added below instead
 	// of the dry-mud 3.2x boost that turned the open flat into a snowfield.
-	EMISSION = mud * sky_fill * (0.35 + 0.65 * steep) * (1.0 - 0.8 * hole) * (1.0 - 0.55 * wband * mirrored_k) * (1.0 + 2.2 * night_wet * (1.0 - nwet)) * (1.0 - 0.95 * nwet) * (1.0 - land) * (1.0 - night_wet);
+	EMISSION = mud * sky_fill * (0.35 + 0.65 * steep) * (1.0 - 0.8 * hole) * (1.0 - 0.45 * wband * refl_k * mirrored_k) * (1.0 + 2.2 * night_wet * (1.0 - nwet)) * (1.0 - 0.95 * nwet) * (1.0 - land) * (1.0 - night_wet);
 	float n_mid = mix(0.72, 1.22, night_tex) * (0.86 + 0.28 * patchy);
 	vec3 night_e = vec3(0.0029, 0.0035, 0.0045) * n_mid;
 	night_e *= (1.0 - 0.30 * wet_sheet) * (1.0 - 0.55 * wband) * (1.0 - 0.8 * hole) * (1.0 - 0.45 * under) * (1.0 - 0.35 * drowned);
 	EMISSION += night_e * night_wet * (1.0 - land);
 	// Weak moon/sky sheen on damp and shallow-wet mud; dry crowns stay dark.
-	EMISSION += mix(sky_refl, low_sky * 0.60, 0.40) * (0.12 + 0.72 * fres_world) * clamp(0.50 * wet_sheet + 0.46 * wband + 0.34 * wet_base + 0.14 * wfilm, 0.0, 0.90) * night_wet * (1.0 - 0.55 * wfilm) * (0.62 + 0.38 * clamp(grit, 0.45, 1.5)) * (1.0 - land) * (1.0 - drowned);
-	// Shallow pools show the bed looking down; the sky mirror strengthens as
-	// the view flattens toward grazing. At night even a looked-down pan keeps a
-	// faint floor of reflected sky, so the water reads in the dark.
-	float pool_graze = mix(0.85, 1.14, smoothstep(0.35, 0.90, 1.0 - clamp(dot(v, flat_up), 0.0, 1.0)));
-	EMISSION += sky_refl * max(fres_world, 0.045 * night_wet * smoothstep(0.012, 0.045, pdepth)) * refl_k * wband * pool_graze * mix(0.22, 1.0, smoothstep(mix(0.030, 0.018, night_wet), mix(0.075, 0.050, night_wet), pdepth)) * (0.78 + 0.22 * clamp(grit, 0.45, 1.5)) * (1.0 - land) * (1.0 - drowned);
+	vec3 add_sheen = mix(sky_refl, low_sky * 0.60, 0.40) * (0.12 + 0.72 * fres_world) * clamp(0.50 * wet_sheet + 0.16 * wband * refl_k + 0.34 * wet_base + 0.14 * wfilm, 0.0, 0.90) * (0.62 + 0.38 * clamp(grit, 0.45, 1.5)) * (1.0 - 0.55 * wfilm) * (1.0 - land) * (1.0 - drowned);
+	// At night even a looked-down pan keeps a faint mirror, its far thin sheets
+	// dimmed so they sink into the wet mud instead of white blades.
+	float pool_graze = mix(0.85, 1.0, smoothstep(0.35, 0.90, 1.0 - look_flat));
+	float pool_fres = 0.02 + 0.98 * pow(1.0 - look_flat, 4.0);
+	float pool_mirror = max(pool_fres * day_mirror, 0.045 * night_wet * smoothstep(0.012, 0.045, pdepth));
+	float far_dim = mix(1.0, 1.0 - 0.55 * smoothstep(0.0035, 0.016, px), night_wet);
+	vec3 add_pool = sky_refl * pool_mirror * refl_k * wband * pool_graze * mix(0.22, 1.0, smoothstep(mix(0.030, 0.012, night_wet), mix(0.075, 0.060, night_wet), pdepth)) * (0.78 + 0.22 * clamp(grit, 0.45, 1.5)) * mix(0.78, 1.0, night_wet) * (1.0 - land) * (1.0 - drowned);
+	vec3 refl_night = (add_sheen + add_pool) * night_wet * far_dim;
+	// The pans mirror the night horizon sky but never outshine it: the whole wet
+	// reflection is held under the horizon's own luminance.
+	float sky_l = dot(sky_horizon, vec3(0.30, 0.59, 0.11));
+	float rn_l = dot(refl_night, vec3(0.30, 0.59, 0.11));
+	refl_night *= min(1.0, 0.72 * sky_l / max(rn_l, 1e-6));
+	EMISSION += refl_night + add_pool * (1.0 - night_wet);
 	EMISSION += water_sky * (0.018 + 0.11 * fres_film) * (0.55 + 0.45 * clamp(grit, 0.45, 1.6)) * wet_sheet * 0.55 * night_k * (1.0 - wband) * (1.0 - land) * (1.0 - drowned);
 	EMISSION += water_sky * fres_film * rill_water * 0.11 * (1.0 - wband) * (1.0 - land) * (1.0 - drowned);
-	EMISSION += sun_glint * min(lobe * fresnel * seen, 6.0) * (0.26 + 0.74 * clamp(grit, 0.45, 1.5)) * (1.0 - land) * (1.0 - 0.8 * marsh) * (1.0 - drowned) * (1.0 - 0.7 * under) * (1.0 - wband * mix(0.45, 0.95, max(mirrored_k, wfilm))) * mix(1.0, night_k, 0.7);
+	EMISSION += sun_glint * min(lobe * fresnel * seen, 6.0) * (0.26 + 0.74 * clamp(grit, 0.45, 1.5)) * (1.0 - land) * (1.0 - 0.8 * marsh) * (1.0 - drowned) * (1.0 - 0.7 * under) * (1.0 - wband * mix(0.45, 0.95, max(mirrored_k, wfilm))) * mix(1.0, 0.18, night_wet) * (1.0 - 0.94 * night_wet * wband * refl_k);
 }

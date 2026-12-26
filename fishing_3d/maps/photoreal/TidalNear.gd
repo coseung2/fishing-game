@@ -11,8 +11,8 @@ const CELL := 2.0
 const BOUND := 60.0 # TidalFlat.walk_radius: the mud the angler can reach.
 const LAND_Z := 21.0 # Foot of the dike; above it is turf and concrete.
 const TILE := 6.0
-const RANGES := [14.0, 7.0, 20.0, 11.0, 18.0] # burrows, pellets, shells, shards, clods: metres from the tile centre.
-const FADES := [1.4, 0.9, 2.0, 1.2, 2.0]
+const RANGES := [14.0, 7.0, 15.0, 15.0, 9.0, 15.0] # burrows, pellets, clams, oysters, shards, shell mud rims: metres from the tile centre.
+const FADES := [1.4, 0.9, 1.8, 1.8, 1.2, 1.8]
 
 
 static func _mat(tint: Color, wet := .05, gain := .5) -> ShaderMaterial:
@@ -27,7 +27,7 @@ static func _mat(tint: Color, wet := .05, gain := .5) -> ShaderMaterial:
 static func _hole() -> ArrayMesh:
 	var st := SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
-	var rim := Color(.30, .25, .21)
+	var rim := Color(.16, .135, .11)
 	var dark := Color(.055, .045, .036)
 	var seg := 12
 	for i in seg:
@@ -54,7 +54,7 @@ static func _hole() -> ArrayMesh:
 static func _pellet() -> ArrayMesh:
 	var st := SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
-	var c := Color(.40, .34, .27)
+	var c := Color(.22, .185, .145)
 	var seg := 6
 	for i in seg:
 		var a0 := TAU * i / seg
@@ -68,48 +68,146 @@ static func _pellet() -> ArrayMesh:
 	return st.commit()
 
 
-static func _shell() -> ArrayMesh:
-	# A convex scallop fan: 16 segments round its rim, ribs radiating from the
-	# hinge, top rising to a dome. Lies half buried, never a square plate.
+static func _clam() -> ArrayMesh:
+	# A half-buried clam valve (바지락, 동죽): 3.4-4 cm long when placed. A
+	# curved oval fan with nine ribs radiating from the hinge, concentric
+	# growth bands, mud-stained at the hinge and in the grooves, worn pale on
+	# the crests. Colours are albedo after the material's half gain.
 	var st := SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
-	var pale := Color(.62, .59, .53)
-	var seg := 16
-	var rings := [.16, .40, .68, .90, 1.0]
-	var hinge := Vector3(0, .03, 0)
+	var seg := 26
+	var rings := [.08, .24, .44, .64, .82, .94, 1.0]
+	var ribs := 9.0
+	var hinge := Vector3(0, .02, .42)
 	var pt := func(a: float, r: float) -> Vector3:
-		var wob := 1.0 + .045 * sin(a * 11.0)
-		var y := .40 * sin(r * PI * .5) * (.82 + .18 * cos(a * 2.5)) + .050 * sin(a * 10.0) * r
-		return Vector3(sin(a) * r * wob, y, cos(a) * r * wob)
+		var wob := 1.0 + .035 * sin(a * 7.0 + .6) + .018 * sin(a * 13.0)
+		var x := sin(a) * r * .78 * wob
+		var z := .42 - cos(a) * r * 1.42
+		var rib := .5 + .5 * cos(a * ribs)
+		var y := .32 * sin(r * PI * .5) * (.86 + .14 * cos(a * 2.0)) + .095 * rib * r + .024 * cos(r * 19.0) * r
+		return Vector3(x, y, z)
+	var shade := func(a: float, r: float) -> Color:
+		var rib := .5 + .5 * cos(a * ribs)
+		var crest := Color(.26, .225, .165)
+		var trough := Color(.115, .098, .072)
+		var stain := Color(.062, .052, .040)
+		var c := trough.lerp(crest, smoothstep(.40, .82, rib) * (.58 + .42 * r))
+		var mud := smoothstep(.58, 1.0, 1.0 - r) * .60 + smoothstep(.82, 1.0, r) * .55
+		c = c.lerp(stain, clamp(mud, 0.0, 1.0))
+		# Growth lines: a faint pale band every few millimetres of the valve.
+		return c * (.90 + .12 * sin(r * 21.0 + .4))
+	var a0 := -1.42
 	for i in seg:
-		var a0 := lerpf(-1.22, 1.22, float(i) / seg)
-		var a1 := lerpf(-1.22, 1.22, float(i + 1) / seg)
+		var a1: float = lerpf(-1.42, 1.42, float(i + 1) / seg)
 		var q0: Vector3 = pt.call(a0, rings[0])
 		var q1: Vector3 = pt.call(a1, rings[0])
-		for tri in [[hinge, q0, q1]]:
-			for q: Vector3 in tri:
-				st.set_color(pale * (.90 + .10 * cos(a0 * 8.0)))
-				st.add_vertex(q)
+		for q: Vector3 in [hinge, q0, q1]:
+			st.set_color(shade.call(a0, .1))
+			st.add_vertex(q)
 		for j in rings.size() - 1:
 			var p00: Vector3 = pt.call(a0, rings[j])
 			var p01: Vector3 = pt.call(a1, rings[j])
 			var p10: Vector3 = pt.call(a0, rings[j + 1])
 			var p11: Vector3 = pt.call(a1, rings[j + 1])
-			var tone := .86 + .14 * cos(a0 * 8.0 + j * .7)
-			for q: Vector3 in [p00, p10, p01, p10, p11, p01]:
-				st.set_color(pale * tone)
-				st.add_vertex(q)
+			var c0: Color = shade.call(a0, rings[j])
+			var c1: Color = shade.call(a1, rings[j])
+			var c2: Color = shade.call(a0, rings[j + 1])
+			var c3: Color = shade.call(a1, rings[j + 1])
+			for q: Array in [[p00, c0], [p10, c2], [p01, c1], [p10, c2], [p11, c3], [p01, c1]]:
+				st.set_color(q[1])
+				st.add_vertex(q[0])
+		a0 = a1
+	st.generate_normals()
+	return st.commit()
+
+
+static func _oyster() -> ArrayMesh:
+	# An oyster valve (굴): 6-7 cm long, rough and fluted, thin at the rim and
+	# thicker/whiter at the hinge, grey-brown with mud lodged between the
+	# five flutes. Curved, so only a tilted, half-buried part shows above mud.
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var seg := 24
+	var rings := [.10, .28, .50, .72, .89, 1.0]
+	var flutes := 5.0
+	var hinge := Vector3(0, .02, .34)
+	var pt := func(a: float, r: float) -> Vector3:
+		var wob := 1.0 + .17 * sin(a * 5.0 + .4) + .08 * sin(a * 9.0 + 1.1)
+		var x := sin(a) * r * .60 * wob
+		var z := .34 - cos(a) * r * 1.16 * wob
+		var flute := .5 + .5 * cos(a * flutes + .4)
+		var y := .28 * sin(r * PI * .5) * (.80 + .20 * cos(a * 2.2)) + .125 * flute * r + .030 * cos(r * 15.0) * r
+		return Vector3(x, y, z)
+	var shade := func(a: float, r: float) -> Color:
+		var flute := .5 + .5 * cos(a * flutes + .4)
+		var crest := Color(.215, .185, .140)
+		var trough := Color(.105, .090, .070)
+		var stain := Color(.055, .046, .036)
+		var c := trough.lerp(crest, smoothstep(.34, .78, flute) * (.52 + .48 * r))
+		var mud := smoothstep(.55, 1.0, 1.0 - r) * .62 + smoothstep(.84, 1.0, r) * .58
+		c = c.lerp(stain, clamp(mud, 0.0, 1.0))
+		return c * (.86 + .18 * sin(r * 13.0 + a * 2.0))
+	var a0 := -1.36
+	for i in seg:
+		var a1: float = lerpf(-1.36, 1.36, float(i + 1) / seg)
+		var q0: Vector3 = pt.call(a0, rings[0])
+		var q1: Vector3 = pt.call(a1, rings[0])
+		for q: Vector3 in [hinge, q0, q1]:
+			st.set_color(shade.call(a0, .1))
+			st.add_vertex(q)
+		for j in rings.size() - 1:
+			var p00: Vector3 = pt.call(a0, rings[j])
+			var p01: Vector3 = pt.call(a1, rings[j])
+			var p10: Vector3 = pt.call(a0, rings[j + 1])
+			var p11: Vector3 = pt.call(a1, rings[j + 1])
+			var c0: Color = shade.call(a0, rings[j])
+			var c1: Color = shade.call(a1, rings[j])
+			var c2: Color = shade.call(a0, rings[j + 1])
+			var c3: Color = shade.call(a1, rings[j + 1])
+			for q: Array in [[p00, c0], [p10, c2], [p01, c1], [p10, c2], [p11, c3], [p01, c1]]:
+				st.set_color(q[1])
+				st.add_vertex(q[0])
+		a0 = a1
+	st.generate_normals()
+	return st.commit()
+
+
+static func _shell_rim() -> ArrayMesh:
+	# The mud the shell pressed up as it settled: a low, broken collar darker
+	# and wetter than the ground around it, so the valve sits in the mud rather
+	# than on it. Radius 1.3, about 0.3 high before the flat placement.
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var prof := [[1.28, -.10], [1.10, .03], [.94, .17], [.78, .28], [.62, .25], [.50, .12], [.42, -.04]]
+	var cols := [Color(.060, .051, .041), Color(.082, .070, .057), Color(.112, .097, .080), Color(.124, .108, .090), Color(.110, .096, .080), Color(.078, .068, .056), Color(.056, .048, .040)]
+	var seg := 14
+	var rows := []
+	for j in prof.size():
+		var row := []
+		var rr: float = prof[j][0]
+		var yy: float = prof[j][1]
+		for i in seg + 1:
+			var a := TAU * i / seg
+			var wob := 1.0 + .17 * sin(a * 2.0 + .8) + .10 * sin(a * 5.0 + 2.3)
+			row.append([Vector3(cos(a) * rr * wob, yy + .035 * sin(a * 3.0 + 1.1) * rr, sin(a) * rr * wob * .84), cols[j]])
+		rows.append(row)
+	for j in prof.size() - 1:
+		for i in seg:
+			for k: Vector2i in [Vector2i(0, 0), Vector2i(1, 0), Vector2i(1, 1), Vector2i(0, 0), Vector2i(1, 1), Vector2i(0, 1)]:
+				var v: Array = rows[j + k.y][i + k.x]
+				st.set_color(v[1])
+				st.add_vertex(v[0])
 	st.generate_normals()
 	return st.commit()
 
 
 static func _shard() -> ArrayMesh:
 	# A broken shell chip: an irregular fan, thin and a little domed, with a
-	# jagged rim. Lies flat like a splinter of shell beside the whole ones.
+	# jagged rim; grey and mud-stained rather than a white flake.
 	var st := SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
-	var pale := Color(.56, .53, .47)
-	var inner := Color(.42, .39, .34)
+	var pale := Color(.195, .168, .128)
+	var inner := Color(.105, .090, .070)
 	var seg := 7
 	var pts: Array = []
 	for i in seg:
@@ -119,9 +217,9 @@ static func _shard() -> ArrayMesh:
 	for i in seg:
 		var p0: Array = pts[i]
 		var p1: Array = pts[(i + 1) % seg]
-		var tone := .80 + .20 * cos(float(p0[1]) * 3.0 + .5)
-		for q: Array in [[Vector3(0, .16, 0), pale * tone, 1], [p0[0], pale * tone * .84, 1], [p1[0], pale * tone * .84, 1],
-				[Vector3(0, -.05, 0), inner, 0], [p1[0], inner * 1.1, 0], [p0[0], inner * 1.1, 0]]:
+		var tone := .78 + .22 * cos(float(p0[1]) * 3.0 + .5)
+		for q: Array in [[Vector3(0, .16, 0), pale * tone, 1], [p1[0], pale * tone * .78, 1], [p0[0], pale * tone * .78, 1],
+				[Vector3(0, -.05, 0), inner, 0], [p0[0], inner * 1.0, 0], [p1[0], inner, 0]]:
 			st.set_color(q[1])
 			st.add_vertex(q[0])
 	st.generate_normals()
@@ -135,7 +233,7 @@ static func _clod() -> ArrayMesh:
 	var st := SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
 	var prof := [[.72, -.16], [.94, -.05], [1.0, .10], [.90, .28], [.68, .44], [.42, .555], [.22, .585]]
-	var cols := [Color(.29, .275, .255), Color(.37, .35, .325), Color(.43, .41, .38), Color(.465, .445, .41), Color(.48, .46, .42), Color(.49, .47, .43), Color(.49, .47, .43)]
+	var cols := [Color(.070, .064, .057), Color(.086, .079, .070), Color(.102, .094, .083), Color(.114, .105, .092), Color(.120, .110, .096), Color(.124, .114, .099), Color(.124, .114, .099)]
 	var seg := 12
 	var rings := []
 	for j in prof.size():
@@ -265,12 +363,16 @@ static func _tide(x: float, z: float) -> float:
 	return clampf(maxf(band, maxf(pool, rill)), 0.0, 1.0)
 
 
-static func _put(tiles: Dictionary, kind: int, pos: Vector3, turn: float, s: float) -> void:
+static func _put(tiles: Dictionary, kind: int, pos: Vector3, turn: float, s: float, tilt := 0.0, wide := 1.0, squash := 1.0) -> void:
 	var key := Vector2i(floori(pos.x / TILE), floori(pos.z / TILE))
-	if not tiles.has(key): tiles[key] = [[], [], [], []]
+	if not tiles.has(key):
+		var blank := []
+		for k in 6: blank.append([])
+		tiles[key] = blank
 	var flat := .45 if kind == 0 else (.80 if kind == 1 else 1.0)
 	var bucket: Array = tiles[key]
-	bucket[kind].append(Transform3D(Basis(Vector3.UP, turn).scaled(Vector3(s, s * flat, s)), pos))
+	var lean := Basis.from_euler(Vector3(tilt * sin(turn * 1.7 + .3), turn, tilt * cos(turn * 2.3 + .7)))
+	bucket[kind].append(Transform3D(lean.scaled(Vector3(s * wide, s * flat * squash, s)), pos))
 
 
 static func _grow(ix: int, iz: int, cx: float, cz: float, tiles: Dictionary) -> void:
@@ -306,10 +408,12 @@ static func _grow(ix: int, iz: int, cx: float, cz: float, tiles: Dictionary) -> 
 			var ps := rng.randf_range(.0034, .0074)
 			# Each pellet sits on its own ground; never reuse another hole's height.
 			_put(tiles, 1, Vector3(px, Shape.height(px, pz) + ps * .55, pz), rng.randf() * TAU, ps)
+	# Whole shells, fewer with distance: clams 3.4-4.2 cm, oysters 6-7.5 cm,
+	# half buried, tilted and sitting in the mud each pressed up around itself.
 	var sh := 0
-	if rng.randf() < .45: sh += 1
-	if tide > .40 and rng.randf() < .74: sh += rng.randi_range(1, 3)
-	sh = mini(sh, 6)
+	if rng.randf() < .30: sh += 1
+	if tide > .40 and rng.randf() < .62: sh += rng.randi_range(1, 2)
+	sh = mini(sh, 4)
 	for s in sh:
 		for attempt in 12:
 			var sa := rng.randf() * TAU
@@ -317,11 +421,28 @@ static func _grow(ix: int, iz: int, cx: float, cz: float, tiles: Dictionary) -> 
 			var sx := cx + cos(sa) * sr
 			var sz := cz + sin(sa) * sr
 			if not _particle_ok(sx, sz): continue
-			_put(tiles, 2, Vector3(sx, Shape.height(sx, sz) - .008, sz), rng.randf() * TAU, rng.randf_range(.017, .030))
+			var kind := 2
+			var sc := 0.0
+			var tilt := 0.0
+			var wide := 1.0
+			if rng.randf() < clampf(.18 + .34 * tide, 0.0, .55):
+				kind = 3
+				sc = rng.randf_range(.031, .038)
+				tilt = rng.randf_range(.14, .52)
+				wide = rng.randf_range(.88, 1.12)
+			else:
+				sc = rng.randf_range(.0185, .0225)
+				tilt = rng.randf_range(.08, .40)
+				wide = rng.randf_range(.90, 1.10)
+			var gy := Shape.height(sx, sz)
+			# The value leans out of the mud, its lower rim below the surface;
+			# the collar of pushed-up mud sits under it.
+			_put(tiles, kind, Vector3(sx, gy - sc * .15, sz), rng.randf() * TAU, sc, tilt, wide)
+			_put(tiles, 5, Vector3(sx, gy - .0015, sz), rng.randf() * TAU, sc * 1.42, 0.0, rng.randf_range(.85, 1.18), .78)
 			break
 	# Broken shell chips collect at the same tide line and round the clusters.
 	var fr := 0
-	if tide > .26 and rng.randf() < .55: fr = 1 + (1 if rng.randf() < .35 else 0)
+	if tide > .26 and rng.randf() < .45: fr = 1
 	for f in fr:
 		for attempt in 8:
 			var fa := rng.randf() * TAU
@@ -329,7 +450,7 @@ static func _grow(ix: int, iz: int, cx: float, cz: float, tiles: Dictionary) -> 
 			var fx := cx + cos(fa) * fd
 			var fz := cz + sin(fa) * fd
 			if not _particle_ok(fx, fz): continue
-			_put(tiles, 3, Vector3(fx, Shape.height(fx, fz) + .001, fz), rng.randf() * TAU, rng.randf_range(.009, .024))
+			_put(tiles, 4, Vector3(fx, Shape.height(fx, fz) - .0012, fz), rng.randf() * TAU, rng.randf_range(.0055, .014), rng.randf_range(.04, .22))
 			break
 
 
@@ -387,10 +508,10 @@ static func _clods(life) -> void:
 				var x := cx + cos(a) * r
 				var z := cz + sin(a) * r
 				if not _clod_ok(x, z): continue
-				var s := .042 + .085 * _rnd(ix, iz, 34 + k)
-				var squash := .50 + .38 * _rnd(ix, iz, 38 + k)
+				var s := .038 + .075 * _rnd(ix, iz, 34 + k)
+				var squash := .44 + .34 * _rnd(ix, iz, 38 + k)
 				var wide := .82 + .40 * _rnd(ix, iz, 42 + k)
-				var xf := Transform3D(Basis(Vector3.UP, _rnd(ix, iz, 46 + k) * TAU).scaled(Vector3(s * wide, s * squash, s)), Vector3(x, Shape.height(x, z) - s * .10, z))
+				var xf := Transform3D(Basis(Vector3.UP, _rnd(ix, iz, 46 + k) * TAU).scaled(Vector3(s * wide, s * squash, s)), Vector3(x, Shape.height(x, z) - s * .15, z))
 				var key := Vector2i(floori(x / TILE), floori(z / TILE))
 				if not tiles.has(key): tiles[key] = []
 				(tiles[key] as Array).append(xf)
@@ -432,12 +553,12 @@ static func build(life) -> void:
 			var c := center_at(ix, iz)
 			if c.is_finite(): _grow(ix, iz, c.x, c.y, tiles)
 	if tiles.is_empty(): return
-	var meshes: Array = [_hole(), _pellet(), _shell(), _shard(), _clod()]
-	var names := ['burrow', 'pellet', 'shell', 'shard', 'clod']
-	var tints := [Color(.030, .028, .025), Color(.27, .23, .19), Color(.27, .255, .225), Color(.33, .31, .28), Color(.45, .43, .40)]
-	var wets := [.95, .90, .35, .30, .62]
-	var gains := [.5, .5, .5, .5, 1.0]
-	for kind in 4:
+	var meshes: Array = [_hole(), _pellet(), _clam(), _oyster(), _shard(), _shell_rim()]
+	var names := ['burrow', 'pellet', 'clam', 'oyster', 'shard', 'shellrim']
+	var tints := [Color(.030, .028, .025), Color(.27, .23, .19), Color(.27, .255, .225), Color(.27, .255, .225), Color(.25, .23, .20), Color(.20, .175, .15)]
+	var wets := [.95, .90, .45, .55, .35, .85]
+	var gains := [.5, .5, .5, .5, .5, .5]
+	for kind in 6:
 		var mesh: ArrayMesh = meshes[kind]
 		var mat := _mat(tints[kind], wets[kind], gains[kind])
 		mesh.surface_set_material(0, mat)

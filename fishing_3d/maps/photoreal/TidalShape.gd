@@ -90,11 +90,12 @@ static func bed(x: float, z: float) -> float:
 	var band := smoothstep(.03, .22, dj) * (1.0 - smoothstep(.35, 1.5, dj))
 	y += (.032 + .055 * n(x * 3.7 + 9.0, z * 3.7 + 31.0)) * smoothstep(.48, .72, n(x * 1.7 + 13.0, z * 1.7 + 57.0) * .62 + n(x * 4.3 + 3.0, z * 4.3 + 4.0) * .38) * band
 	y -= .030 * smoothstep(.52, .76, n(x * .71 + 57.0, z * .71 + 23.0) * .60 + n(x * 2.2 + 7.0, z * 2.2) * .40) * band
-	# Slumped clods 5 to 40 cm across, in clusters along the waterline.
-	var shore_band := smoothstep(-.15, .03, d) * (1.0 - smoothstep(.45, 1.65, d))
+	# Slumped clods 5 to 25 cm across, in clusters on the bank above the tide's
+	# lip, kept off the waterline so no shallow tongue breaks the edge.
+	var shore_band := smoothstep(.14, .38, d) * (1.0 - smoothstep(.85, 1.75, d))
 	var cluster := smoothstep(.38, .62, n(x * .47 + 31.0, z * .47 + 17.0) * .65 + n(x * 1.3 + 7.0, z * 1.3 + 11.0) * .35)
 	var clod := smoothstep(.44, .68, n(x * 1.15 + 13.0, z * 1.15 + 7.0) * .55 + n(x * 3.6 + 5.0, z * 3.6 + 11.0) * .45)
-	y += ((n(x * 2.8 + 17.0, z * 2.8 + 29.0) - .5) * .14 + (n(x * 6.4 + 11.0, z * 6.4 + 7.0) - .5) * .06) * clod * cluster * shore_band
+	y += ((n(x * 2.8 + 17.0, z * 2.8 + 29.0) - .5) * .070 + (n(x * 6.4 + 11.0, z * 6.4 + 7.0) - .5) * .030) * clod * cluster * shore_band
 	# Shallow pans that the ebb leaves full.
 	y -= .016 * smoothstep(.66, .84, n(x * .15 + 110.0, z * .19 + 23.0) * .75 + n(x * .62 + 5.0, z * .62 + 90.0) * .25) * smoothstep(3.0, 6.0, d) * (1.0 - smoothstep(19.0, 21.0, z))
 	var lift := lerpf(.045, .085, n(x * .17 + 5.0, z * .17 + 71.0))
@@ -127,7 +128,12 @@ static func height(x: float, z: float) -> float:
 		y2 = floor_y + rem * rem / c
 	elif rem <= 1e-4:
 		y2 = maxf(y2, floor_y)
-	y = y2
+	# The tide's edge: the bank stands up as a small collapsed lip (2-4.5 cm
+	# above the waterline), and the mud beyond it clearly under water, so no
+	# shallow fringe hovers at zero and breaks into tongues at the water plane.
+	var near0 := 1.0 - smoothstep(0.010, 0.058, absf(y2))
+	var lip_s := 0.020 + 0.024 * n(x * 1.9 + 23.0, z * 1.9 + 11.0)
+	y = y2 + (lip_s if y2 >= 0.0 else -lip_s) * near0
 	if z > 22.0: y = maxf(y, smoothstep(22.0, 30.0, z) * DIKE_TOP - smoothstep(38.0, 44.0, z) * (DIKE_TOP - 1.0))
 	return y
 
