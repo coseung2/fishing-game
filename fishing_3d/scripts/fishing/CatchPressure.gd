@@ -99,6 +99,8 @@ func _on_strike(_distance: float) -> void:
 			rod.wear_slot = rod.hand_slot()
 			var worn: float = rod.equipment.rows[rod.wear_slot][2] if rod.wear_slot >= 0 else 0.0
 			rod.state['leader'] = limits.leader - worn * rod.LEADER_UNITS
+			rod.state[Teeth.START_FIELD] = rod.state['leader']
+			rod.state[Teeth.WORN_FIELD] = clampf(worn, 0.0, .95)
 			rod.state['whole'] = limits[part]
 			if rod.state.leader < float(rod.state.break_limit):
 				rod.state['break_limit'] = rod.state.leader

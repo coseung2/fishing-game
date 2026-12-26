@@ -188,6 +188,10 @@ var fish_portraits=preload('res://ui/FishPortraits.gd').new()
 var fish_book=preload('res://ui/FishBook.gd').new()
 var tackle_bench=preload('res://ui/TackleBench.gd').new()
 var bag_page=preload('res://ui/BagPage.gd').new()
+## The auction hall at Solbaram harbour: its book of the day and its page.
+const FishMarket=preload('res://scripts/shop/FishMarket.gd')
+var market: FishMarket
+var market_page=preload('res://ui/MarketPage.gd').new()
 ## Where the book was opened from, and the aquarium fish it was opened on.
 var _book_from := 'play'
 var _book_fish := ''
@@ -345,6 +349,7 @@ func _ready():
 	if is_instance_valid(door_chime): door_chime.called=not needs_lesson()
 	if _uses_ordinary_bait():
 		f.purse=Purse.new(Purse.path_for(save_path))
+		market=FishMarket.new(FishMarket.path_for(save_path),f.purse)
 		if f.purse.notice!='': _later_notices.append(f.purse.notice)
 		f.catch_log.purse=f.purse
 		f.purse.begin(_kept_fish())
@@ -382,6 +387,9 @@ func _ready():
 	ui.add_child(bag_page)
 	bag_page.setup(self,fish_portraits)
 	bag_page.closed.connect(func(): start_from_title(true))
+	ui.add_child(market_page)
+	market_page.setup(self,fish_portraits,market)
+	market_page.closed.connect(func(): start_from_title(true))
 	ui.add_child(tackle_bench)
 	tackle_bench.setup(self)
 	tackle_bench.closed.connect(func(): start_from_title(true))
@@ -530,6 +538,12 @@ func _kept_fish() -> Dictionary:
 	if collection.readable(): out['extended']=ext_records
 	return out
 
+## What has to be on the disk before a fish goes into the records.
+func _ready_to_keep() -> void:
+	if f.purse==null: return
+	f.purse.ready_for_catch()
+	if market!=null: market.mind_day(FishMarket.today(),f.purse)
+
 ## Fish kept while the purse could not be written.
 func _pay_what_is_owed() -> void:
 	_pay_hauls()
@@ -606,7 +620,7 @@ func decide(place):
 			rec.receipt_id=_pending_receipt
 	if rec.has('receipt_id'):
 		_previous_receipt_submission=rec.duplicate()
-	if f.purse!=null: f.purse.ready_for_catch()
+	_ready_to_keep()
 	var error=target.append(rec)
 	if error!=OK:
 		var failure='저장하지 못했어요. 공간과 권한을 확인한 뒤 다시 선택해 주세요.'
@@ -893,12 +907,18 @@ func menu(next, capture_click=false):
 			hint.hide()
 			status.hide()
 			bag_page.open()
+		'market':
+			title.hide()
+			hint.hide()
+			status.hide()
+			market_page.open()
 		'log':
 			title.hide()
 			hint.hide()
 			status.hide()
 			_render_log()
 	if next!='bag': bag_page.close()
+	if next!='market': market_page.close()
 	if next!='book': fish_book.close()
 	if next!='gear': tackle_bench.close()
 	chrome.travel_open=screen=='pause' and _from_sign
@@ -1691,6 +1711,9 @@ func _input(e):
 	if screen=='bag':
 		if bag_page.handle_input(e): get_viewport().set_input_as_handled()
 		return
+	if screen=='market':
+		if market_page.handle_input(e): get_viewport().set_input_as_handled()
+		return
 	if chrome.settings_open:
 		if e is InputEventKey and e.pressed and not e.echo and e.keycode==KEY_F1:
 			_toggle_keys()
@@ -1776,6 +1799,7 @@ func _input(e):
 			KEY_E:
 				if _near_travel_sign(): _open_travel_picker()
 				elif _helm_toggle(): pass
+				elif market_page.offered(): menu('market')
 	if e is InputEventMouseButton:
 		if screen!='play':
 			if screen=='log': return # Its own close button takes the click, as on the other pages.
@@ -2404,7 +2428,7 @@ func _load_collection() -> void:
 	ext_records=collection.view()
 
 func _species_weights_here() -> Array:
-	return catchable_species_weights(w.species_weights())
+	return FishMarket.odds_here(map_id,catchable_species_weights(w.species_weights()),FishMarket.today(),f.catalog)
 
 ## Also used by the destination preview before the selected world is built.
 func catchable_species_weights(weights: Array) -> Array:
@@ -2418,7 +2442,7 @@ func _decide_extended(place: String) -> void:
 	if not collection.readable():
 		card.save_failed('신규 어종 기록 파일을 읽지 못했어요. 파일은 그대로 둘게요.')
 		return
-	if f.purse!=null: f.purse.ready_for_catch()
+	_ready_to_keep()
 	# Off the line one by one; each is safe in the file before the next.
 	if not _keep_extended(place): return
 	while not strung.is_empty():
@@ -2437,6 +2461,7 @@ func _keep_extended(place: String) -> bool:
 	if _retry_from_disk:
 		store=collection.reopen()
 	var row: Dictionary=store.row_for(pending,place)
+	_ready_to_keep()
 	var error: int=store.append(row)
 	if error!=OK:
 		landing.show_left(1+strung.size())
