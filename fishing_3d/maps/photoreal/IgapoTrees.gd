@@ -9,7 +9,7 @@ const SHADE := preload('res://maps/photoreal/CrownShade.gdshader')
 ## Start metres, blend half-width, end metres, blend half-width of l0..l3.
 const LEVELS: Array[Vector4] = [Vector4(-1, 1, 14, 1.4), Vector4(14, 1.4, 29, 2.5), Vector4(29, 2.5, 58, 4), Vector4(58, 4, -1, 1)]
 const SPECIES := {
-	'arapari': {'forms': ['spread', 'fork', 'lean'], 'high': 11.0, 'tint': ['eef2dc', 'd3e0b4'], 'gain': .82, 'through': .75, 'waxy': .10, 'wood': .55},
+	'arapari': {'forms': ['spread', 'fork', 'lean'], 'high': 11.0, 'tint': ['eef2dc', 'd3e0b4'], 'gain': .82, 'through': .75, 'waxy': .10, 'wood': .55, 'tone': .95},
 	'jacareuba': {'forms': ['column', 'fork', 'edge', 'slender', 'leaner'], 'high': 21.0, 'tint': ['f0f4ec', 'd7e4d3'], 'gain': .94, 'through': .70, 'waxy': .24, 'wood': .75},
 	'ucuuba': {'forms': ['mature', 'twin', 'bend'], 'high': 18.3, 'tint': ['edf2de', 'd6dfc3'], 'gain': .93, 'through': .68, 'waxy': .17, 'wood': .85},
 	'camu': {'forms': ['flood_vase', 'channel_lean', 'low_stool'], 'high': 3.0, 'tint': ['f1f0dc', 'dce9ca'], 'gain': 1.0, 'through': .84, 'waxy': .30, 'wood': .78},
@@ -17,7 +17,7 @@ const SPECIES := {
 	# cypress knees; 'end' and 'shade' are where so low a plant stops being drawn.
 	'aruma': {'forms': ['thicket', 'splay', 'rise'], 'high': 3.0, 'end': 135.0, 'shade': 26.0, 'plain_stems': true, 'tint': ['eef0e2', 'cfe0c2'], 'gain': .76, 'through': .60, 'waxy': .19, 'wood': .91},
 	'jara': {'forms': ['sapling', 'fan', 'pair'], 'high': 3.5, 'end': 135.0, 'shade': 32.0, 'plain_stems': true, 'tint': ['edf0de', 'd7e3c3'], 'gain': .92, 'through': .79, 'waxy': .18, 'wood': .90},
-	'kapok': {'forms': ['giant'], 'high': 40.72, 'tint': ['eaf1dd', 'd8e7b9'], 'gain': .91, 'through': .82, 'waxy': .19, 'wood': .92},
+	'kapok': {'forms': ['giant'], 'high': 40.72, 'tint': ['eaf1dd', 'd8e7b9'], 'gain': .91, 'through': .82, 'waxy': .19, 'wood': .92, 'tone': .80},
 	'eugenia': {'forms': ['skirt', 'sweep'], 'high': 3.4, 'tint': ['eef4e4', 'cadba9'], 'gain': .92, 'through': .76, 'waxy': .24, 'wood': .68},
 	'jauari': {'forms': ['waterline', 'lean', 'young'], 'high': 8.5, 'tint': ['edf2df', 'cdddb0'], 'gain': .90, 'through': .85, 'waxy': .22, 'wood': .70},
 }
@@ -96,10 +96,15 @@ static func _wood(world, id: String, level: int) -> ShaderMaterial:
 	m.set_shader_parameter('modeled_bole', true)
 	m.set_shader_parameter('model_height', SPECIES[id].high)
 	m.set_shader_parameter('unbleached', SPECIES[id].wood)
-	m.set_shader_parameter('tone', SPECIES[id].get('tone', 1.0))
+	# Bark gives back a fifth of the light: the scans, taken in the open, glowed
+	# in the shade of the wood. By night the tone is given back.
+	var tone: float = SPECIES[id].get('tone', .66)
+	m.set_shader_parameter('tone', tone)
+	m.set_shader_parameter('day_fill', .35)
+	m.set_shader_parameter('motley', 1.0)
 	# By night the stems stood out paler than the sky through the wood.
-	m.set_shader_parameter('night_fill', .22)
-	m.set_shader_parameter('night_bark', SPECIES[id].get('night', .40))
+	m.set_shader_parameter('night_fill', .22 / tone)
+	m.set_shader_parameter('night_bark', SPECIES[id].get('night', .40) / tone)
 	m.set_shader_parameter('washed_colour', not SPECIES[id].has('plain_stems'))
 	m.set_shader_parameter('ranges', _band(id, level))
 	m.set_shader_parameter('flood_level', FLOOD)
@@ -131,6 +136,7 @@ static func _dressed(world, id: String) -> Array:
 	var dark := ShaderMaterial.new()
 	dark.shader = SHADE
 	dark.set_shader_parameter('model_height', SPECIES[id].high)
+	dark.set_shader_parameter('gaps', load(DIR + 'canopy_gaps.png'))
 	world.windy(dark)
 	var out := []
 	for form: String in SPECIES[id].forms:
@@ -292,9 +298,9 @@ static func _broad(world, places: Array, forms: Array) -> Array:
 		for o: Transform3D in out:
 			if Vector2(o.origin.x - p.x, o.origin.z - p.z).length() < 6.2: free = false
 		if not free: continue
-		var yaw := _footing(world, kind, p, k, luck * TAU * 9.0)
-		if is_nan(yaw): continue
-		out.append(Transform3D(Basis(Vector3.UP, yaw).scaled(Vector3.ONE * k), Vector3(p.x, world.drawn_height(p.x, p.z) - .02, p.z)))
+		var set_in := _footing(world, kind, p, k, luck * TAU * 9.0)
+		if is_nan(set_in.x): continue
+		out.append(Transform3D(Basis(Vector3.UP, set_in.x).scaled(Vector3.ONE * k), Vector3(p.x, world.drawn_height(p.x, p.z) - .02 - set_in.y, p.z)))
 		forms.append(kind)
 	# For the trials: a headless renderer gives no pose back.
 	world.set_meta(&'ucuuba', [out, forms])
@@ -304,26 +310,29 @@ static func _broad(world, places: Array, forms: Array) -> Array:
 ## Whether this foot is between a ucuuba's plank roots.
 static func _among(at: Vector3, broad: Array) -> bool:
 	for t: Transform3D in broad:
-		if Vector2(t.origin.x - at.x, t.origin.z - at.z).length() < 1.75 * t.basis.get_scale().x + .35: return true
+		if Vector2(t.origin.x - at.x, t.origin.z - at.z).length() < 2.15 * t.basis.get_scale().x + .35: return true
 	return false
 
 
-## The turn at which no plank root of this form hangs in the air or is buried
-## deep, or NAN where the ground falls too steeply for any.
-static func _footing(world, form: int, at: Vector3, k: float, first: float) -> float:
+## The turn at which the plank roots of this form follow the ground best, and how
+## far the tree is let into it so that the upper edge of none ends in the air.
+## NAN where the ground falls too steeply for any.
+static func _footing(world, form: int, at: Vector3, k: float, first: float) -> Vector2:
 	var mid: float = world.drawn_height(at.x, at.z)
-	var best := NAN
+	var best := Vector2(NAN, 0)
 	var least := .19 * k
 	for i in 16:
 		var yaw := first + i * TAU / 16.0
 		var worst := 0.0
+		var deepest := 0.0
 		for root: Vector3 in UCUUBA_ROOTS[form]:
 			var tip := Vector3(root.x, 0, root.z).rotated(Vector3.UP, yaw) * k
 			var drop: float = mid - world.drawn_height(at.x + tip.x, at.z + tip.z)
 			worst = maxf(worst, maxf(drop, -drop * .7))
+			deepest = maxf(deepest, drop)
 		if worst < least:
 			least = worst
-			best = yaw
+			best = Vector2(yaw, deepest)
 	return best
 
 
@@ -341,24 +350,25 @@ static func planks(world, poses: Array, forms: Array) -> void:
 	var body := _body(world)
 	for i in poses.size():
 		var t: Transform3D = poses[i]
-		if t.origin.z < 0.0 or Vector2(t.origin.x, t.origin.z).length() > float(world.walk_radius) + 2.5: continue
+		if t.origin.z < 0.0 or Vector2(t.origin.x, t.origin.z).length() > float(world.walk_radius) + 2.9: continue
 		for stem: Array in UCUUBA_STEMS[int(forms[i])]: _stem(body, t, stem[0], stem[1])
 		for root: Vector3 in UCUUBA_ROOTS[int(forms[i])]:
 			var out := Vector3(root.x, 0, root.z)
 			var side := out.cross(Vector3.UP).normalized()
-			var fin := PackedVector3Array()
-			# The root's upper edge hollows on its way down: a straight wedge
-			# from two thirds of its height keeps inside the drawn wood.
-			for s: float in [-1.0, 1.0]:
-				fin.append(t * (side * s * .13 + Vector3(0, root.y * .66, 0)))
-				fin.append(t * (side * s * .13 + Vector3(0, -.25, 0)))
-				fin.append(t * (out * .94 + side * s * .05 + Vector3(0, .04, 0)))
-				fin.append(t * (out * .94 + side * s * .05 + Vector3(0, -.25, 0)))
-			var wedge := ConvexPolygonShape3D.new()
-			wedge.points = fin
-			var piece := CollisionShape3D.new()
-			piece.shape = wedge
-			body.add_child(piece)
+			# The root's upper edge hollows on its way down: two wedges, one steep
+			# and one low, keep under it. [share of the way out, height, half width]
+			var knee := minf(.44, root.y * .62)
+			for run: Array in [[0.0, root.y * .72, .13, .55, knee * .95, .09], [.50, knee, .10, .94, .06, .05]]:
+				var fin := PackedVector3Array()
+				for s: float in [-1.0, 1.0]:
+					for e: int in [0, 3]:
+						fin.append(t * (out * run[e] + side * s * run[e + 2] + Vector3(0, run[e + 1], 0)))
+						fin.append(t * (out * run[e] + side * s * run[e + 2] + Vector3(0, -.25, 0)))
+				var wedge := ConvexPolygonShape3D.new()
+				wedge.points = fin
+				var piece := CollisionShape3D.new()
+				piece.shape = wedge
+				body.add_child(piece)
 
 
 ## Solid stems wherever the angler can walk: nobody passes through a tree.
@@ -523,11 +533,19 @@ static func jara(world, bushes: Array) -> void:
 		var at := Vector3(x, world.drawn_height(x, z), z)
 		var crowded := false
 		for t: Transform3D in poses:
-			if Vector2(x - t.origin.x, z - t.origin.z).length() < 1.5: crowded = true
+			if Vector2(x - t.origin.x, z - t.origin.z).length_squared() < 2.25:
+				crowded = true
+				break
+		if crowded: continue
 		for foot in feet:
-			if absf(x - foot.x) < 1.3 and absf(z - foot.z) < 1.3: crowded = true
+			if absf(x - foot.x) < 1.3 and absf(z - foot.z) < 1.3:
+				crowded = true
+				break
+		if crowded: continue
 		for t: Transform3D in bushes:
-			if absf(x - t.origin.x) < 1.2 and absf(z - t.origin.z) < 1.2: crowded = true
+			if absf(x - t.origin.x) < 1.2 and absf(z - t.origin.z) < 1.2:
+				crowded = true
+				break
 		if crowded or _among(at, world.get_meta(&'ucuuba', [[], []])[0]): continue
 		var turn := Basis(Vector3.RIGHT, tip.x) * Basis(Vector3.BACK, tip.y) * Basis(Vector3.UP, yaw)
 		poses.append(Transform3D(turn.scaled(Vector3.ONE * k), at - Vector3(0, .01, 0)))
