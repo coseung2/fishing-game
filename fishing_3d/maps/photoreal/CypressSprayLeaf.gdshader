@@ -119,7 +119,7 @@ void fragment() {
 	// fills the whole card and it stands there as a single lobed leaf. From
 	// there as many grains of it are left out as it lets light through.
 	float fine = fine_far * smoothstep(1.2, 2.6, mip);
-	float open_share = clamp(texture(base_map, UV, -0.8).a * (moss ? ALPHA / max(leaf.a, 0.02) * 1.25 : 1.15), 0.0, 1.0);
+	float open_share = clamp(texture(base_map, UV, -0.8).a * (moss ? ALPHA / max(leaf.a, 0.02) * 0.95 : 1.15), 0.0, 1.0);
 	// (Moss is left out thread by thread, long ways, not in dots.)
 	float grain = clamp(grain_of(in_crown * (moss ? vec3(1.0, 0.11, 1.0) : vec3(1.0)), max(length(fwidth(in_crown)) * 0.6, 0.0015)), 0.04, 0.97);
 	ALPHA = mix(ALPHA, open_share, fine);
@@ -151,7 +151,7 @@ void fragment() {
 		float lum=dot(base, vec3(0.3, 0.59, 0.11));
 		vec3 grey=mix(vec3(lum), base, 0.40);
 		// (Most of its light is the blue of the sky: a straw tint keeps it grey-green.)
-		ALBEDO = min(grey * mix(vec3(0.62, 0.555, 0.335), vec3(0.53, 0.54, 0.43), rain_wet) * mix(0.55, 1.0, smoothstep(0.25, 0.85, open)) * mix(0.72, 1.18, fract(COLOR.b * 23.7)) * mix(1.0, 0.84, rain_wet), vec3(0.21));
+		ALBEDO = min(grey * mix(vec3(0.37, 0.352, 0.252), vec3(0.47, 0.48, 0.385), rain_wet) * mix(0.55, 1.0, smoothstep(0.25, 0.85, open)) * mix(0.72, 1.18, fract(COLOR.b * 23.7)) * mix(1.0, 0.84, rain_wet), vec3(0.21));
 		float nl=dot(ALBEDO, vec3(0.3, 0.59, 0.11));
 		ALBEDO = mix(vec3(nl), ALBEDO, mix(1.0, 0.40, night)) * mix(1.0, 0.70, night);
 	}

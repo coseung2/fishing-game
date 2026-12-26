@@ -530,7 +530,7 @@ static func understory(world,skin=null) -> void:
 		bed_n[kind]+=1
 		# A bed is tallest in its middle.
 		var heart := smoothstep(.47,.70,damp if kind=="fern" else loose)
-		var size:float = {"fern":lerpf(.75,1.55,heart),"shrub":lerpf(.7,2.1,heart*beds.randf()),"herb":lerpf(.8,1.5,heart),"grass":lerpf(.6,1.1,heart)}[kind]*beds.randf_range(.8,1.2)
+		var size:float = {"fern":lerpf(.65,1.30,heart),"shrub":lerpf(.6,1.7,heart*beds.randf()),"herb":lerpf(.8,1.5,heart),"grass":lerpf(.6,1.1,heart)}[kind]*beds.randf_range(.8,1.2)
 		by[kind].append(_pose(p,y-.03,size,beds.randf()*TAU,beds.randf_range(.85,1.15)))
 	if not litter_poses.is_empty() and skin!=null:
 		cover.spread(world,"litter",litter_poses,9.0,30.0,true)
