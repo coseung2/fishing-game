@@ -130,6 +130,62 @@ func _trail_distance(x:float,z:float)->float:
 	for i in TRAIL_PTS.size()-1:
 		best=minf(best,p.distance_to(Geometry2D.get_closest_point_to_segment(p,TRAIL_PTS[i],TRAIL_PTS[i+1])))
 	return best
+## A bough crossing the footpath at eye height reads as a rubber pipe at arm's
+## length. Test the scan's own bark geometry in the 1.2-2.2 m band and turn the
+## tree until that band leaves the lane, or drop it when no turn clears.
+func _bark_path_points(trees,id:String)->PackedVector3Array:
+	var out:=PackedVector3Array()
+	var meshes:Array=trees.meshes(self,id,.01)
+	if meshes.is_empty(): return out
+	var mesh:ArrayMesh=meshes[0]
+	for s in mesh.get_surface_count():
+		var m:=mesh.surface_get_material(s) as ShaderMaterial
+		if m==null or m.shader==null or not m.shader.resource_path.ends_with('TreeBark.gdshader'): continue
+		var arr:=mesh.surface_get_arrays(s)
+		var vs:Variant=arr[Mesh.ARRAY_VERTEX]
+		if vs is PackedVector3Array:
+			for v:Vector3 in vs:
+				if v.y>=0.0 and v.y<=7.5: out.append(v)
+	return out
+func _tree_clears_path(pts:PackedVector3Array,tree_h:float,hx:float,hz:float,xf:Transform3D)->bool:
+	if pts.is_empty(): return true
+	var unit:=1.0/maxf(tree_h,.01)
+	var wt:=Transform3D(xf.basis*unit,xf.origin)
+	var ground:=float(drawn_height(xf.origin.x,xf.origin.z))
+	for v in pts:
+		var wv:=wt*v
+		var hy:=wv.y-ground
+		if hy<1.15 or hy>2.25: continue
+		if _trail_distance(wv.x,wv.z)<hx: return false
+	return true
+func _turn_trees_off_path(poses:Dictionary)->Dictionary:
+	var trees=load("res://maps/photoreal/ScanTrees.gd")
+	var bark:={}
+	var heights:={}
+	for id:String in ["broad_a","broad_b","pine_a","pine_b"]:
+		var meshes:Array=trees.meshes(self,id,.01)
+		heights[id]=trees.height(id)
+		bark[id]=_bark_path_points(trees,id)
+	var turned:=0;var dropped:=0
+	for id:String in poses:
+		if not bark.has(id): continue
+		var stay:Array=[]
+		for xf:Transform3D in poses[id]:
+			var x:=xf.origin.x;var z:=xf.origin.z
+			if x<-58.0 or x>50.0 or z<40.0 or z>100.0 or _trail_distance(x,z)>7.0:
+				stay.append(xf);continue
+			var pts:PackedVector3Array=bark[id]
+			if _tree_clears_path(pts,float(heights[id]),1.50,1.50,xf):
+				stay.append(xf);continue
+			var placed:=false
+			for k in [1,-1,2,-2,3,-3]:
+				var nb:=Basis(Vector3.UP,float(k)*PI*.25)*xf.basis
+				var nxf:=Transform3D(nb,xf.origin)
+				if _tree_clears_path(pts,float(heights[id]),1.50,1.50,nxf):
+					stay.append(nxf);turned+=1;placed=true;break
+			if not placed: dropped+=1
+		poses[id]=stay
+	return {"rotated":turned,"removed":dropped}
 func shore(x,z):
 	if on_breakwater(x,z): return 1.0
 	var d=z-zs(x)-_east_shore(x)
@@ -1553,6 +1609,7 @@ func _woods()->void:
 		solid(Vector3(cx,drawn_height(cx,cz)+.55,cz),Vector3(3.8,1.1,3.8))
 		blocked_colonies+=1
 	set_meta('forest_path_report',{'low':low_n,'tall':tall_n,'tall_colonies':colonies.size(),'blocked_colonies':blocked_colonies,'trail_width':1.6})
+	set_meta('forest_branch_clear',_turn_trees_off_path(poses))
 	# Sea wind and salt: a duller, darker green than the lake's trees. (The odd
 	# turning value keeps this place's leaves apart from the shared ones.)
 	var trees=load('res://maps/photoreal/ScanTrees.gd')
@@ -1572,6 +1629,13 @@ func _woods()->void:
 					var bark_tex=m.get_shader_parameter('colour')
 					if bark_tex is Texture2D and (bark_tex as Texture2D).resource_path.contains('twig_'):
 						m.set_shader_parameter('near_fade',1.35)
+					# Pines carry thick bare boughs low on the trunk; they read as
+					# flat pipes across the eye band. Clear those boughs while
+					# keeping the trunk and root flare.
+					if leaf[0].begins_with('pine'):
+						m.set_shader_parameter('prune_lo',.75)
+						m.set_shader_parameter('prune_hi',3.30)
+						m.set_shader_parameter('prune_trunk',.55)
 				m.set_shader_parameter('backlight_gain',1.30)
 				if m==null or m.get_shader_parameter('tint_a')==null: continue
 				m.set_shader_parameter('tint_a',Color(leaf[1]))

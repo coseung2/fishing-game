@@ -26,10 +26,10 @@ const KIND_TINT := {
 	"shrub": [Color("b6c19a"), Color("82966e"), .27],
 	"grass": [Color("b0b78c"), Color("84966a"), .28],
 	"meadow": [Color("b7b88c"), Color("8e9872"), .35],
-	# Bracken-like olive with a dry straw cast; kept dark so it does not glow
-	# against the yellow earth and pines of the May slope.
-	"fern": [Color("777346"), Color("4d5539"), .56],
-	"fern_dry": [Color("857651"), Color("5f563e"), .74],
+	# Bracken-like olive with a dry straw cast; kept darker than the broadleaf
+	# crowns but still readable in shade and under the moon, like the tree leaves.
+	"fern": [Color("99905a"), Color("626b45"), .56],
+	"fern_dry": [Color("a69666"), Color("766b4d"), .74],
 	"herb": [Color("b4bc90"), Color("7d9068"), .30],
 	"dock": [Color("b0ba8a"), Color("788b64"), .32],
 }
@@ -85,6 +85,7 @@ static func _cover(w,kind:String,cells:Dictionary,r55:=false,patch:float=PATCH)-
 	mat.set_shader_parameter("tint_a",tint[0])
 	mat.set_shader_parameter("tint_b",tint[1])
 	mat.set_shader_parameter("season",float(tint[2]))
+	_leaf_fill(mat)
 	w.windy(mat)
 	var near:float=float(KIND_NEAR.get(kind,8.0))
 	var far:float=float(KIND_FAR.get(kind,66.0))
@@ -114,6 +115,12 @@ static func _cover(w,kind:String,cells:Dictionary,r55:=false,patch:float=PATCH)-
 ## Forest floor cover uses only the scan's light LOD per MultiMesh cell: no
 ## whole-cell high-LOD switch when the eye passes a cell centre, and well under
 ## the old near/far node count.
+## Share the tree leaves' understory light layer: the scan's own backlight and
+## a night fill like _woods' leaf material, so shaded ferns keep their form
+## instead of cutting out as black silhouettes.
+static func _leaf_fill(mat:ShaderMaterial)->void:
+	mat.set_shader_parameter("night_lift",0.78)
+	mat.set_shader_parameter("backlight_gain",1.30)
 static func _cover_far(w,kind:String,cells:Dictionary,patch:float,look:String="")->void:
 	if cells.is_empty(): return
 	var forms:Array=COVER.forms(w,kind)
@@ -123,6 +130,7 @@ static func _cover_far(w,kind:String,cells:Dictionary,patch:float,look:String=""
 	mat.set_shader_parameter("tint_a",tint[0])
 	mat.set_shader_parameter("tint_b",tint[1])
 	mat.set_shader_parameter("season",float(tint[2]))
+	_leaf_fill(mat)
 	w.windy(mat)
 	var far:float=float(KIND_FAR.get(kind,66.0))
 	var label:=look if look!="" else kind
@@ -205,6 +213,7 @@ static func _cover_clumps(w,clumps:Dictionary,forms:Array)->int:
 	mat.set_shader_parameter("tint_a",Color("aab592"))
 	mat.set_shader_parameter("tint_b",Color("7b9068"))
 	mat.set_shader_parameter("season",.28)
+	_leaf_fill(mat)
 	w.windy(mat)
 	var count:=0
 	for key:Vector3i in clumps:
@@ -301,7 +310,7 @@ static func forest_floor(w, poses:Dictionary = {}) -> void:
 	# Ground cover: fern and meadow carry the shade and open slopes, grass fills
 	# the dry coastal fringe and bright gaps. The footpath keeps a 1.6 m lane.
 	var fp:=88.0
-	var step:=1.62
+	var step:=1.02
 	var z:=50.0
 	while z<=148.0:
 		var x:float=-148.0
@@ -313,26 +322,35 @@ static func forest_floor(w, poses:Dictionary = {}) -> void:
 			if _blocked(keepout,jx,jz): continue
 			if w._trail_distance(jx,jz)<0.80: continue
 			var bank:float=float(w.shore(jx,jz))
-			if bank<12.0: continue
 			var canopy:=_canopy(tgrid,jx,jz)
 			var slope:=_slope(w,jx,jz)
-			var roll:=rng.randf()
 			var kind:=""
-			if bank<16.0:
-				if roll>.86: continue
-				kind="meadow" if rng.randf()<.68 else "grass"
-			elif canopy>.55:
-				if roll>.97: continue
-				var r:=rng.randf()
-				kind="fern" if r<.51 else ("meadow" if r<.95 else "grass")
-			elif slope>.44:
-				if roll>.96: continue
-				var r:=rng.randf()
-				kind="fern" if r<.49 else ("meadow" if r<.94 else "grass")
+			if bank<12.0:
+				# Shaded back-dune under the coastal pines keeps ferns and meadow
+				# up to the sand's edge; open beach stays bare.
+				if bank<7.5 or canopy<.35: continue
+				if rng.randf()>.58: continue
+				kind="fern" if rng.randf()<.62 else "meadow"
 			else:
-				if roll>.96: continue
-				var r:=rng.randf()
-				kind="meadow" if r<.52 else ("fern" if r<.94 else "grass")
+				var roll:=rng.randf()
+				if bank<16.0:
+					if roll>.86: continue
+					kind="meadow" if rng.randf()<.68 else "grass"
+				elif canopy>.55:
+					if roll>.985: continue
+					var r:=rng.randf()
+					kind="fern" if r<.68 else ("meadow" if r<.95 else "grass")
+				elif slope>.44:
+					if roll>.98: continue
+					var r:=rng.randf()
+					kind="fern" if r<.66 else ("meadow" if r<.95 else "grass")
+				else:
+					if roll>.98: continue
+					var r:=rng.randf()
+					kind="meadow" if r<.42 else ("fern" if r<.95 else "grass")
+			# A giant frond at the path's edge reads as a cut-out leaf; keep the
+			# broad ferns and meadow just back from the lane while grass stays.
+			if kind in ["fern","meadow"] and w._trail_distance(jx,jz)<1.55: continue
 			var boost:=1.50 if kind in ["fern","meadow"] else 1.34
 			var use_slots:Dictionary=slots
 			if kind=="fern" and M.salt(jx*1.73+jz*.91)<.24:
@@ -342,7 +360,7 @@ static func forest_floor(w, poses:Dictionary = {}) -> void:
 		z+=step
 	# True shrubs in the gaps and on the slopes, where their crowns stay clear
 	# of the footpath and the sea/stream margin.
-	var sstep:=2.9
+	var sstep:=2.0
 	var sspacing:={}
 	var sz:=52.0
 	while sz<=146.0:
@@ -357,7 +375,7 @@ static func forest_floor(w, poses:Dictionary = {}) -> void:
 			if float(w.shore(jx,jz))<13.0: continue
 			var canopy:=_canopy(tgrid,jx,jz)
 			var slope:=_slope(w,jx,jz)
-			var p:=.12+.08*(1.0-clampf(canopy,0.0,1.0))+.10*clampf((slope-.22)/.40,0.0,1.0)
+			var p:=.24+.12*(1.0-clampf(canopy,0.0,1.0))+.15*clampf((slope-.22)/.40,0.0,1.0)
 			if rng.randf()>p: continue
 			if _plant(w,slots,sspacing,"shrub",Transform3D(Basis(Vector3.UP,TAU*M.salt(jx*.41-jz*.19)),Vector3(jx,float(w.drawn_height(jx,jz)),jz)),fp):
 				counts["shrub"]=int(counts["shrub"])+1
@@ -385,7 +403,7 @@ static func forest_floor(w, poses:Dictionary = {}) -> void:
 	# 12 m so the hillside gains real leafy cover between the trees.
 	var clumps:={}
 	var cforms:Array=COVER.forms(w,"shrub")
-	var cstep:=3.8
+	var cstep:=2.7
 	var cz:=50.0
 	while cz<=148.0 and not cforms.is_empty():
 		var cx:float=-148.0
@@ -400,7 +418,7 @@ static func forest_floor(w, poses:Dictionary = {}) -> void:
 			if bank<11.5: continue
 			var canopy:=_canopy(tgrid,jx,jz)
 			var slope:=_slope(w,jx,jz)
-			var cp:=.58+.20*clampf((slope-.20)/.38,0.0,1.0)-.14*clampf(canopy,0.0,1.0)
+			var cp:=.80+.20*clampf((slope-.20)/.38,0.0,1.0)-.10*clampf(canopy,0.0,1.0)
 			if rng.randf()>cp: continue
 			var fi:=0
 			var mesh:ArrayMesh=cforms[0][1]

@@ -6,6 +6,12 @@ uniform float night_lift = 0.0;
 // darken pale twig bark at night so thin branches stay inside the crown.
 uniform float twig_night_w = 0.0;
 uniform float near_fade = 0.0;
+// Place-set option (0 keeps the original shader): hide low pine boughs in the
+// walking eye band while keeping the trunk and the root flare. pine scans
+// carry thick bare lower branches, flat and pipe-like at arm's length.
+uniform float prune_lo = 0.0;
+uniform float prune_hi = 0.0;
+uniform float prune_trunk = 0.0;
 // renderer: forward_plus
 // Photoscanned trees (tools/scenery/trees): the scan's own bark on the near
 // mesh, moving with the sprays of TreeScan.gdshader.
@@ -25,6 +31,7 @@ uniform sampler2D plate_relief : hint_normal, filter_linear_mipmap_anisotropic, 
 varying vec3 grown;
 varying vec3 side;
 varying vec3 bark_wp;
+varying vec3 bark_local_m;
 
 void vertex() {
 	if (flare > 0.0) {
@@ -48,9 +55,11 @@ void vertex() {
 	float bough = wind_bough(at, COLOR.b, root, TIME) * COLOR.g * 0.055 * min(1.0, tall * 0.2);
 	VERTEX += inverse(mat3(MODEL_MATRIX)) * vec3(push.x, bough - dot(push, push) * 0.4, push.y);
 	bark_wp = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
+	bark_local_m = vec3(VERTEX.x * length(MODEL_MATRIX[0].xyz), VERTEX.y * length(MODEL_MATRIX[1].xyz), VERTEX.z * length(MODEL_MATRIX[2].xyz));
 }
 
 void fragment() {
+	if (prune_hi > 0.0 && bark_local_m.y > prune_lo && bark_local_m.y < prune_hi && length(bark_local_m.xz) > prune_trunk) discard;
 	if (near_fade > 0.0) {
 		float fd = length(CAMERA_POSITION_WORLD - bark_wp);
 		float fade = smoothstep(near_fade * 0.72, near_fade, fd);
