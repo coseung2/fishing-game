@@ -12,14 +12,32 @@ extends SceneTree
 const Weir := preload("res://scripts/fishing/Weir.gd")
 const WeirLog := preload("res://scripts/records/WeirLog.gd")
 const Shape := preload("res://maps/photoreal/TidalShape.gd")
+const TidalMud := preload("res://maps/photoreal/TidalMud.gd")
 const MapCatalog := preload("res://maps/MapCatalog.gd")
 const GameClock := preload("res://scripts/fishing/GameClock.gd")
 const Baked := preload("res://maps/Baked.gd")
 const DT := 1.0 / 60.0
+## The 1.2 m close-up eye. The drawn-ground checks sample the ground mesh
+## through the same ring and triangles the camera shows from here.
+const PAINTED_EYE := Vector2(7.398, -11.501)
+const EXPOSE_TOP := 0.25
+const EXPOSE_R := 7.85
+const BURY_MIN := 0.030
+const BURY_MAX := 0.080
 
 var checks := 0
 var failures := 0
 var catalog: Array = []
+var _shape_fn: Callable = Callable()
+
+
+func _weir_shape(x: float, z: float) -> float:
+	return Weir.pool_ground(Shape.height(x, z), x, z)
+
+
+func _painted_ground(x: float, z: float) -> float:
+	if not _shape_fn.is_valid(): _shape_fn = Callable(self, "_weir_shape")
+	return TidalMud.drawn_at(PAINTED_EYE, x, z, _shape_fn)
 
 
 func _initialize() -> void:
@@ -304,7 +322,7 @@ func _wall_scan(w) -> Dictionary:
 			cover[k] = 1
 	for i in w._stones.size():
 		var xf: Transform3D = w._stones[i]
-		var g: float = Shape.height(xf.origin.x, xf.origin.z)
+		var g: float = _painted_ground(xf.origin.x, xf.origin.z)
 		var ca := atan2(xf.origin.z - Weir.SITE.y, xf.origin.x - Weir.SITE.x)
 		var amin := 99.0
 		var amax := -99.0
@@ -472,7 +490,7 @@ func _no_floating(w) -> Dictionary:
 			var p: Vector3 = v[k]
 			if p.y > com.y + SUPPORT_UP: continue
 			var hit := false
-			var g := Shape.height(p.x, p.z)
+			var g := _painted_ground(p.x, p.z)
 			if p.y - g <= 0.028 and p.y - g >= -0.08:
 				hit = true
 			else:
@@ -505,7 +523,7 @@ func _no_floating(w) -> Dictionary:
 			var p: Vector3 = v[k]
 			if p.y > com.y + SUPPORT_UP: continue
 			var hit := false
-			var g := Shape.height(p.x, p.z)
+			var g := _painted_ground(p.x, p.z)
 			if p.y - g <= 0.028 and p.y - g >= -0.08:
 				hit = true
 			if not hit:
@@ -686,7 +704,7 @@ func map_checks(folder: String) -> void:
 		if dm >= 0.25 and dm <= 0.50: big_n += 1
 		elif dm >= 0.08 and dm <= 0.17: fill_n += 1
 		else: dims_ok = false
-		var g: float = Shape.height(xf.origin.x, xf.origin.z)
+		var g: float = _painted_ground(xf.origin.x, xf.origin.z)
 		var lo := 99.0
 		var hi := -99.0
 		for lp in _local_verts(w, i):
@@ -700,7 +718,7 @@ func map_checks(folder: String) -> void:
 	for i in stone_n:
 		for lp in _local_verts(w, i):
 			var p: Vector3 = (w._stones[i] as Transform3D) * lp
-			var g: float = Shape.height((w._stones[i] as Transform3D).origin.x, (w._stones[i] as Transform3D).origin.z)
+			var g: float = _painted_ground((w._stones[i] as Transform3D).origin.x, (w._stones[i] as Transform3D).origin.z)
 			var rel: float = p.y - g
 			var rr: float = Vector2(p.x - Weir.SITE.x, p.z - Weir.SITE.y).length()
 			if rel <= 0.18:
@@ -720,7 +738,53 @@ func map_checks(folder: String) -> void:
 	var scan := _wall_scan(w)
 	check(int(scan.max_run) <= 1, "no gap wider than 6 cm below 0.35 m around the ring (longest empty run %d x 5 cm, entrance excluded)" % int(scan.max_run))
 	var floaty := _no_floating(w)
-	check(int(floaty.bad) == 0, "no stone floats: two or more near-mesh contacts with the centre of mass above and inside them (%d unsupported %s)" % [int(floaty.bad), str(floaty.get("ids", []))])
+	check(int(floaty.bad) == 0, "no stone floats: two or more near-mesh contacts on the drawn ground with the centre of mass above and inside them (%d unsupported %s)" % [int(floaty.bad), str(floaty.get("ids", []))])
+	# Ground-touching stones sit 3-8 cm in the drawn mud; every stone is on the
+	# packed footing where the drawn ground and the analytic shape agree.
+	var bury_bad := 0
+	var bury_n := 0
+	var bury_lo := 99.0
+	var bury_hi := -99.0
+	var pack_bad := 0
+	for i in stone_n:
+		var xf: Transform3D = w._stones[i]
+		if Shape.weir_packed(xf.origin.x, xf.origin.z) < 0.999: pack_bad += 1
+		var low_y := INF
+		var low_p := Vector3.ZERO
+		for lp in _local_verts(w, i):
+			var p: Vector3 = xf * lp
+			if p.y < low_y:
+				low_y = p.y; low_p = p
+		var gap: float = low_y - _painted_ground(low_p.x, low_p.z)
+		if gap <= 0.002:
+			bury_n += 1
+			bury_lo = minf(bury_lo, gap); bury_hi = maxf(bury_hi, gap)
+			if gap < -BURY_MAX or gap > -BURY_MIN: bury_bad += 1
+	check(pack_bad == 0, "every stone stands on the packed mud footing around the weir (%d outside)" % pack_bad)
+	check(bury_bad == 0 and bury_n > 100, "ground-touching stones sit 3-8 cm in the drawn mud (%d stones, deepest %.1f cm, shallowest %.1f cm below)" % [bury_n, -bury_lo * 100.0, -bury_hi * 100.0])
+	# Exposed stones (top rows and the outer face) lie with their longest axis
+	# within 25 degrees of the horizontal; spilled stones too.
+	var tilt_bad := 0
+	var tilt_n := 0
+	for i in stone_n:
+		var xf: Transform3D = w._stones[i]
+		var rel: float = xf.origin.y - _painted_ground(xf.origin.x, xf.origin.z)
+		var rad := Vector2(xf.origin.x - Weir.SITE.x, xf.origin.z - Weir.SITE.y).length()
+		if rel >= EXPOSE_TOP or rad >= EXPOSE_R:
+			tilt_n += 1
+			var tilt := rad_to_deg(asin(clampf(absf(xf.basis.x.normalized().y), 0.0, 1.0)))
+			if tilt > 25.0: tilt_bad += 1
+	check(tilt_bad == 0 and tilt_n > 100, "top and outer stones lie flat with the longest axis within 25 degrees of horizontal (%d bad of %d)" % [tilt_bad, tilt_n])
+	# A check that passes a lifted stone would be no check: raise the top stone
+	# 10 cm into open air, where nothing can hold it from below or the side.
+	var lift_i := 0
+	for i in stone_n:
+		if (w._stones[i] as Transform3D).origin.y > (w._stones[lift_i] as Transform3D).origin.y: lift_i = i
+	var keep_xf: Transform3D = w._stones[lift_i]
+	w._stones[lift_i] = Transform3D(keep_xf.basis, keep_xf.origin + Vector3(0.0, 0.10, 0.0))
+	var sabotage := _no_floating(w)
+	w._stones[lift_i] = keep_xf
+	check(int(sabotage.bad) >= 1, "sabotage: lifting the top stone 10 cm fails the floating check (%d flagged)" % int(sabotage.bad))
 	# Doksal dry/wet blend with a per-stone wobble of +/-8 cm and no old crust.
 	var wob_lo := 2.0
 	var wob_hi := -1.0
@@ -751,8 +815,9 @@ func map_checks(folder: String) -> void:
 			var sp: Transform3D = one.xf
 			var rr2 := Vector2(sp.origin.x - Weir.SITE.x, sp.origin.z - Weir.SITE.y).length()
 			if rr2 <= Weir.R_OUT + 0.15: spill_ok = false
+			if rad_to_deg(asin(clampf(absf(sp.basis.x.normalized().y), 0.0, 1.0))) > 25.0: spill_ok = false
 	check(groups_ok, "each of the 74 collapse slots drops a group of 3-5 upper stones")
-	check(spill_ok, "the fallen stones scatter on the outer foot of the wall")
+	check(spill_ok, "the fallen stones scatter flat (longest axis within 25 degrees) on the outer foot of the wall")
 	w._state.down = saved_down
 	w._apply_stones()
 	# The collision ring leaves the entrance open and blocks elsewhere.
@@ -776,11 +841,8 @@ func map_checks(folder: String) -> void:
 		var ff: float = float(fish_node.position.y) + float(w._fish_top[i].fin) * fish_node.scale.y
 		if not fish_node.visible or fb > 0.0005 or ff < 0.002: swim_ok = false
 	check(swim_ok, "body and eyes of every fish are just under the water and the fins cut it")
-	var wake_count := 0
 	var dark_ok := true
 	for i in w._fish_nodes.size():
-		if i < w._wake_nodes.size() and is_instance_valid(w._wake_nodes[i]) and (w._wake_nodes[i] as MeshInstance3D).visible:
-			wake_count += 1
 		for mi: Node in (w._fish_nodes[i] as Node3D).find_children("*", "MeshInstance3D", true, false):
 			var sk := (mi as MeshInstance3D).material_override as ShaderMaterial
 			if sk != null:
@@ -788,7 +850,7 @@ func map_checks(folder: String) -> void:
 				if tv is Vector3 and not (float((tv as Vector3).z) > float((tv as Vector3).x) * 1.15 and float((tv as Vector3).x) < 0.5):
 					dark_ok = false
 	check(dark_ok, "the fish show a dark blue-grey mullet back")
-	check(wake_count == w._state.present_count() and wake_count > 0, "each fish trails a V wake on the water")
+	check(w.find_children("Weir_wake*", "", true, false).is_empty() and w._pass_drawn >= w._state.present_count() and w._state.present_count() > 0, "each fish draws a soft V wake in the water surface only, with no ribbon mesh")
 	check(w._bird_node != null and w._bird_node.visible, "the egret sits on the wall while fish are in the pool")
 	for i in w._state.fish.size(): w._state.scoop(i)
 	w._update_bird()

@@ -49,6 +49,10 @@ GAP_HALF = 0.110     # entrance half-angle about local angle 0
 FPS = 24
 MAX_REL_TOP = 0.86   # stones higher than this above local ground are cut
 MIN_REL_BOT = -0.10  # stones sunk deeper than this are cut
+SINK = 0.055         # every stone settles this deep into soft mud
+FLAT_LIMIT = 25.0    # degrees the longest axis may rise from the horizontal
+EXPOSE_TOP = 0.25    # final centre height above ground: top rows must lie flat
+EXPOSE_R = 7.85      # centre radius: outer stones must lie flat
 
 
 def args():
@@ -211,8 +215,8 @@ def make_passive(obj, friction=0.95):
 def build_ground_slab(ground):
     """Passive collision surface of the real ground under the wall footprint."""
     bm = bmesh.new()
-    n = 110
-    lo, hi = -10.0, 10.0
+    n = 180
+    lo, hi = -9.6, 9.6
     rows = []
     for j in range(n + 1):
         y = lo + (hi - lo) * j / n
@@ -426,17 +430,17 @@ def simulate(sc, forms, ground):
     waves = []
     waves.append(('base', big_rows(rng, forms, ground, True, base_pref, 0, 4, 0.0, 1.0,
                                    0.0, 0.026, 4.0, 3.0, 'base'), 46))
-    waves.append(('base_fill', filler_specs(rng, forms, ground, 105, 0.10, 0.025, 0.03,
+    waves.append(('base_fill', filler_specs(rng, forms, ground, 150, 0.10, 0.025, 0.03,
                                            radial_lo=0.02, radial_hi=0.98, wave='base_fill'), 20))
     waves.append(('course2', big_rows(rng, forms, ground, True, mid_pref, 1, 3, 0.05, 0.95,
                                       0.165, 0.034, 6.0, 4.0, 'course2'), 38))
-    waves.append(('fill2', filler_specs(rng, forms, ground, 70, 0.34, 0.025, 0.025,
+    waves.append(('fill2', filler_specs(rng, forms, ground, 105, 0.34, 0.025, 0.025,
                                         radial_lo=0.10, radial_hi=0.90, wave='fill2'), 20))
     waves.append(('course3', big_rows(rng, forms, ground, True, mid_pref, 2, 2, 0.14, 0.86,
                                       0.315, 0.052, 8.0, 5.0, 'course3'), 32))
-    waves.append(('fill3', filler_specs(rng, forms, ground, 50, 0.47, 0.025, 0.025,
+    waves.append(('fill3', filler_specs(rng, forms, ground, 75, 0.47, 0.025, 0.025,
                                         radial_lo=0.16, radial_hi=0.84, wave='fill3'), 20))
-    waves.append(('fill4', filler_specs(rng, forms, ground, 40, 0.57, 0.02, 0.025,
+    waves.append(('fill4', filler_specs(rng, forms, ground, 60, 0.57, 0.02, 0.025,
                                         radial_lo=0.22, radial_hi=0.78, wave='fill4'), 20))
 
     all_specs = []
@@ -504,9 +508,12 @@ def filter_rocks(rocks, forms, ground, label):
     return kept
 
 
-def shifted_visual(obj, form, drop):
+def shifted_visual(obj, form, drop, rot=None):
     off = Vector((0.0, 0.0, -drop))
     mw = obj.matrix_world
+    if rot is not None:
+        o = mw.translation
+        return [o + rot @ p + off for p in form['vis_b']]
     return [mw @ p + off for p in form['vis_b']]
 
 
@@ -524,7 +531,7 @@ def lower_floating(rocks, forms, ground, drops, passes=5, target=0.004, min_gap=
         bvhs = []
         for i, r in enumerate(rocks):
             f = forms[r['kind']]
-            verts = shifted_visual(r['obj'], f, drops[i])
+            verts = shifted_visual(r['obj'], f, drops[i], r.get('flat'))
             wv.append(verts)
             boxes.append((Vector((min(p.x for p in verts), min(p.y for p in verts), min(p.z for p in verts))),
                           Vector((max(p.x for p in verts), max(p.y for p in verts), max(p.z for p in verts)))))
@@ -593,6 +600,77 @@ def _hull2d_py(pts):
     return lo[:-1] + hi[:-1]
 
 
+def cap_crest(rocks, forms, ground, drops, cap):
+    """Keep the crest within `cap` above the mud the test measures: any stone
+    standing higher is pressed down into the stones under it (a few cm)."""
+    moved = 0
+    for i, r in enumerate(rocks):
+        obj = r['obj']
+        vs = shifted_visual(obj, forms[r['kind']], drops[i], r.get('flat'))
+        g = ground.at(obj.matrix_world.translation.x, obj.matrix_world.translation.y)
+        top = max(p.z for p in vs) - g
+        if top > cap:
+            drops[i] += top - cap
+            moved += 1
+    print('CAP crest lowered %d stones above %.3f' % (moved, cap), flush=True)
+
+
+def flat_tilt_deg(obj, rot=None):
+    """Angle of the stone's longest axis (local X) above the horizontal."""
+    m = rot if rot is not None else obj.matrix_world.to_3x3().normalized()
+    x_axis = m.col[0]
+    return math.degrees(math.asin(max(-1.0, min(1.0, abs(x_axis.z)))))
+
+
+def seat_ground(rocks, forms, ground, drops, touch=0.075):
+    """Put every stone that touches the ground exactly on its drawn surface
+    before the uniform mud sink: its lowest vertex becomes level with the mud
+    at its own x, y, whatever the remainder of its footprint does."""
+    moved = 0
+    max_shift = 0.0
+    for i, r in enumerate(rocks):
+        vs = shifted_visual(r['obj'], forms[r['kind']], drops[i], r.get('flat'))
+        low = min(vs, key=lambda p: p.z)
+        gap = low.z - ground.at(low.x, low.y)
+        if gap <= touch and abs(gap) > 0.0005:
+            drops[i] += gap
+            moved += 1
+            max_shift = max(max_shift, abs(gap))
+    print('SEAT %d ground stones, max shift %.3f' % (moved, max_shift), flush=True)
+
+
+def flatten_exposed(rocks, forms, ground, drops, rng):
+    """Lay down exposed stones whose long axis has tipped up: top rows and the
+    outer face. Keeps each stone's lowest point so it still rests on what held
+    it, with a small random roll/pitch; the lower inner core is left alone."""
+    changed = 0
+    for i, r in enumerate(rocks):
+        obj = r['obj']; f = forms[r['kind']]
+        if flat_tilt_deg(obj) <= FLAT_LIMIT:
+            continue
+        mw = obj.matrix_world
+        c = mw.translation
+        g = ground.at(c.x, c.y)
+        rel = c.z - drops[i] - SINK - g
+        rad = math.hypot(c.x, c.y)
+        if rel < EXPOSE_TOP - 0.02 and rad < EXPOSE_R - 0.02:
+            continue
+        xw = mw.to_3x3().normalized().col[0]
+        hx = Vector((xw.x, xw.y, 0.0))
+        if hx.length < 0.15:
+            hx = Vector((c.x, c.y, 0.0))
+        ang = math.atan2(hx.y, hx.x)
+        crng = random.Random(SEED * 31 + i * 7919)
+        rnew = rock_quat(ang, crng, 8.0, 8.0).to_matrix()
+        old_low = min(p.z for p in shifted_visual(obj, f, drops[i], r.get('flat')))
+        new_rel_low = min((rnew @ p).z for p in f['vis_b'])
+        r['flat'] = rnew
+        drops[i] = c.z + new_rel_low - old_low
+        changed += 1
+    print('FLAT laid down %d exposed stones' % changed, flush=True)
+    return changed
+
+
 def support_pass(rocks, forms, ground, drops, touch=0.035):
     """Remove stones whose visual mesh has fewer than two real contacts below
     its centre of mass, or whose centre projects outside those contacts."""
@@ -602,7 +680,7 @@ def support_pass(rocks, forms, ground, drops, touch=0.035):
     bvhs = []
     for i, r in enumerate(rocks):
         f = forms[r['kind']]
-        vs = shifted_visual(r['obj'], f, drops[i])
+        vs = shifted_visual(r['obj'], f, drops[i], r.get('flat'))
         world_v.append(vs)
         boxes.append((Vector((min(p.x for p in vs), min(p.y for p in vs), min(p.z for p in vs))),
                       Vector((max(p.x for p in vs), max(p.y for p in vs), max(p.z for p in vs)))))
@@ -665,7 +743,7 @@ def export_stones(rocks, forms, ground, drops):
     for i, r in enumerate(rocks):
         obj = r['obj']
         mw = obj.matrix_world
-        rot = mw.to_3x3().normalized()
+        rot = (r.get('flat') if r.get('flat') is not None else mw.to_3x3()).normalized()
         cols = g_basis(rot)
         flat = []
         for c in cols:
@@ -728,9 +806,10 @@ def build_collapses(rocks, stones, forms, ground, rng):
             ang = a_slot + spread * 0.075 + rng.uniform(-0.018, 0.018)
             rad = R_OUT + 0.36 + (k % 3) * 0.20 + rng.uniform(-0.04, 0.10)
             x = rad * math.cos(ang); y = rad * math.sin(ang)
+            # Flat spill: long axis within ~14 degrees of horizontal.
             rot = (Matrix.Rotation(ang + rng.uniform(-0.4, 0.4), 4, 'Z') @
-                   Matrix.Rotation(rng.uniform(-0.55, 0.55), 4, 'X') @
-                   Matrix.Rotation(rng.uniform(-0.55, 0.55), 4, 'Y')).to_3x3()
+                   Matrix.Rotation(rng.uniform(-0.24, 0.24), 4, 'X') @
+                   Matrix.Rotation(rng.uniform(-0.24, 0.24), 4, 'Y')).to_3x3()
             low = min((rot @ p).z for p in f['vis_b'])
             origin = Vector((x, y, ground.at(x, y) + 0.012 - low))
             cols = g_basis(rot)
@@ -804,6 +883,37 @@ def main():
     print('TOP trim keeps %d of %d' % (len(keep), len(rocks)), flush=True)
     rocks = [k[0] for k in keep]
     drops = [k[1] for k in keep]
+    # Lay the tipped top and outer stones flat, then check what still rests on
+    # two real contacts; remove the rest.
+    flatten_exposed(rocks, forms, ground, drops, random.Random(SEED + 11))
+    lower_floating(rocks, forms, ground, drops, passes=3)
+    for it in range(4):
+        bad = support_pass(rocks, forms, ground, drops)
+        if not bad:
+            break
+        print('FLAT support pass %d drops %d stones' % (it + 1, len(bad)), flush=True)
+        badset = set(bad)
+        for i in sorted(bad, reverse=True):
+            bpy.data.objects.remove(rocks[i]['obj'], do_unlink=True)
+        rocks = [r for i, r in enumerate(rocks) if i not in badset]
+        drops = [d for i, d in enumerate(drops) if i not in badset]
+        lower_floating(rocks, forms, ground, drops, passes=2)
+    seat_ground(rocks, forms, ground, drops)
+    # A stone pulled down to the mud can leave the one resting on it in the air:
+    # keep only stones that still rest on two real contacts.
+    for it in range(4):
+        bad = support_pass(rocks, forms, ground, drops)
+        if not bad:
+            break
+        print('SEAT support pass %d drops %d stones' % (it + 1, len(bad)), flush=True)
+        badset = set(bad)
+        for i in sorted(bad, reverse=True):
+            bpy.data.objects.remove(rocks[i]['obj'], do_unlink=True)
+        rocks = [r for i, r in enumerate(rocks) if i not in badset]
+        drops = [d for i, d in enumerate(drops) if i not in badset]
+    cap_crest(rocks, forms, ground, drops, 0.620 + SINK)
+    # Soft mud: every stone settles several centimetres into the ground it rests on.
+    drops = [d + SINK for d in drops]
     stones, stats = export_stones(rocks, forms, ground, drops)
     print('STONES total %d big %d fill %d y %.3f..%.3f rel %.3f..%.3f r %.3f..%.3f' % (
         len(stones), stats['big'], stats['fill'], stats['y_lo'], stats['y_hi'],

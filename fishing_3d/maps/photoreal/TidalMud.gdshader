@@ -280,6 +280,7 @@ void vertex() {
 	if (part > 0.5) {
 		float y = lay(wp.xz);
 		bare = y;
+		float weir_pack = weir_packed(wp.xz);
 		if (part < 4.5) {
 			float e = part < 1.5 ? 0.03 : (part < 2.5 ? 0.06 : 0.14);
 			form = normalize(vec3(y - lay(wp.xz + vec2(e, 0.0)), e, y - lay(wp.xz + vec2(0.0, e))));
@@ -287,7 +288,7 @@ void vertex() {
 			// Cells are about 1.5 cm: only the broad lumps go into the
 			// ground mesh; ripples, rills, holes and grain are drawn per
 			// pixel, or the mesh itself would kink and its normals stipple.
-			if (part < 2.5) y += lumps(wp.xz, bare);
+			if (part < 2.5) y += lumps(wp.xz, bare) * (1.0 - weir_pack);
 			// Drained rills are cut into the nearest meshes as real hollows, at
 			// the same depth the baked rill map gives their colour and normal;
 			// beyond a few paces the normal and colour carry them.
@@ -296,10 +297,11 @@ void vertex() {
 				if (ruv.x > 0.004 && ruv.y > 0.004 && ruv.x < 0.996 && ruv.y < 0.996) {
 					float rd = textureLod(rills_map, ruv, 0.0).r * 0.20;
 					float redge = smoothstep(0.0, 0.05, min(min(ruv.x, ruv.y), min(1.0 - ruv.x, 1.0 - ruv.y)));
-					y -= min(rd * redge * 0.72, 0.10);
+					y -= min(rd * redge * 0.72, 0.10) * (1.0 - weir_pack);
 				}
 			}
-			float reach = part < 0.9 ? close_reach : part < 1.5 ? reaches.x : (part < 2.5 ? reaches.y : (part < 3.5 ? reaches.z : reaches.w));
+			bool weir_patch = part > 0.55 && part < 0.65;
+			float reach = weir_patch ? 1.0e5 : (part < 0.9 ? close_reach : part < 1.5 ? reaches.x : (part < 2.5 ? reaches.y : (part < 3.5 ? reaches.z : reaches.w)));
 			if (max(off.x, off.y) > reach - 0.02) y -= 0.06;
 			else {
 				// Standing water is flat: the mesh is filled up to it. Left to its bed,
@@ -325,6 +327,12 @@ void vertex() {
 void fragment() {
 	bool mirrored = CAMERA_POSITION_WORLD.y < mirror_level;
 	if (mirrored && wp.y < mirror_level) discard;
+	// The weir's fine footing patch replaces every moving ring round the site,
+	// in the mirror view too, so no two ground meshes fight for the same depth.
+	bool weir_patch = part > 0.55 && part < 0.65;
+	float weir_here = weir_packed(wp.xz);
+	if (weir_here > 0.002) { if (!weir_patch) discard; }
+	else if (weir_patch) discard;
 	vec2 p = wp.xz;
 	vec2 off = abs(p - eye_at);
 	float away = max(off.x, off.y);

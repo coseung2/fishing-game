@@ -16,6 +16,24 @@ const vec2 WEIR_POOL = vec2(9.25, -8.25);
 const float WEIR_POOL_IN = 0.95;
 const float WEIR_POOL_OUT = 2.85;
 const float WEIR_POOL_DEPTH = 0.29;
+// The stone weir stands here: the mud under and around it is packed flat, so
+// the broad lumps and the rills drawn into the close ground meshes stop at
+// its edge instead of cutting under the stones. TidalShape.gd packs the same.
+const vec2 WEIR_AT = vec2(13.0, -10.0);
+const float WEIR_PACK_IN = 10.2;
+const float WEIR_PACK_OUT = 12.0;
+
+// 1 at the packed footing, 0 beyond the fade.
+float weir_packed(vec2 p) {
+	return 1.0 - smoothstep(WEIR_PACK_IN, WEIR_PACK_OUT, length(p - WEIR_AT));
+}
+
+// Packed mud footing under the weir: a broad, almost level plane fitting the
+// flat round the stones. A plane interpolates exactly on every mesh ring.
+float weir_bed(vec2 p) {
+	vec2 d = p - WEIR_AT;
+	return 0.1728 + 0.00606 * d.x - 0.0029 * d.y;
+}
 
 float weir_pool_q(vec2 p) {
 	vec2 d = p - WEIR_POOL;
@@ -91,10 +109,15 @@ float tidal_pool(vec2 p) {
 // lies only past the creek's own edge, where tidal_shore() is 0.
 float tidal_height_k(vec2 p, float soft, float ck) {
 	float d = tidal_shore(p);
+	// Packed weir footing: the short bumps and slumps are pressed out in both
+	// height fields, so every mesh ring draws the same smooth ground there.
+	float wpk = weir_packed(p);
+	float wkeep = 1.0 - wpk;
 	if (d < 0.0) {
 		float brink = mix(0.2, 1.9, smoothstep(0.25, 0.75, n(p * 0.16 + vec2(13.0, 5.0)))) + (n(p * 0.6 + vec2(0.0, 80.0)) - 0.5) * 2.2 + (n(p * 1.9 + vec2(0.0, 33.0)) - 0.5) * 0.9;
 		float past = max(0.0, -d - brink);
-		return -(0.121 + 0.05 * min(-d, 3.0) + min(3.2, 0.60 * past * past / (past + 1.1)) + n(p * 0.8) * 0.035 * smoothstep(0.0, 1.0, -d));
+		float deep = -(0.121 + 0.05 * min(-d, 3.0) + min(3.2, 0.60 * past * past / (past + 1.1)) + n(p * 0.8) * 0.035 * smoothstep(0.0, 1.0, -d));
+		return mix(deep, weir_bed(p), wpk);
 	}
 	float cove = max(0.0, 5.6 * n(p * 0.083 + vec2(3.0, 9.0)) + 2.0 * n(p * 0.27 + vec2(51.0, 0.0)) + 0.7 * n(p * 0.93 + vec2(0.0, 27.0)) - 2.7);
 	float s = d - cove;
@@ -104,34 +127,34 @@ float tidal_height_k(vec2 p, float soft, float ck) {
 	// fall more than a hand's width between the channels.
 	float rise = s < 0.0 ? -0.09 * (1.0 - exp(s * 0.8)) : 0.16 * t * (2.0 - t);
 	rise += (n(p * 0.31 + vec2(12.0, 7.0)) - 0.5) * 0.036 * smoothstep(0.1, 0.8, d);
-	if (s < 0.0) rise += 0.012 * n(p * 1.7 + vec2(3.0, 11.0)) * smoothstep(0.0, 0.5, d);
+	if (s < 0.0) rise += 0.012 * n(p * 1.7 + vec2(3.0, 11.0)) * smoothstep(0.0, 0.5, d) * wkeep;
 	float y = -0.012 + rise;
 	// The creek's bank is a gentle low step at least four cut-grid cells wide.
 	float sw = mix(0.86, 2.20, smoothstep(0.18, 0.82, n(p * 0.19 + vec2(47.0, 13.0)) * 0.65 + n(p * 0.55 + vec2(3.0, 71.0)) * 0.35));
 	float jag = (n(p * 0.61 + vec2(13.0, 7.0)) - 0.5) * 0.28 + (n(p * 1.45 + vec2(3.0, 11.0)) - 0.5) * 0.10;
 	float dj = d + jag;
 	float quiet = smoothstep(sw * 0.28, sw * 1.6, dj);
-	y += ((n(p * 0.55 + 40.0) - 0.5) * 0.026 + (n(p * 1.9 + 40.0) - 0.5) * 0.018 * smoothstep(-1.0, 1.0, s) * (1.0 - smoothstep(6.0, 12.0, dj))) * quiet;
+	y += ((n(p * 0.55 + 40.0) - 0.5) * 0.026 + (n(p * 1.9 + 40.0) - 0.5) * 0.018 * smoothstep(-1.0, 1.0, s) * (1.0 - smoothstep(6.0, 12.0, dj)) * wkeep) * quiet;
 	y += 0.035 * smoothstep(7.0, 45.0, d) + (n(p * 0.06) - 0.5) * 0.034 * smoothstep(4.0, 12.0, d);
 	// Roughness of 5 to 15 cm breaks the smooth surface; the rills themselves
 	// are grown into the baked map on top of this.
-	y += ((n(p * 0.58 + vec2(17.0, 43.0)) - 0.5) * 0.060 + (n(p * 1.21 + vec2(71.0, 9.0)) - 0.5) * 0.040 + (n(p * 2.35 + vec2(3.0, 29.0)) - 0.5) * 0.020) * smoothstep(0.45, 1.5, dj);
+	y += ((n(p * 0.58 + vec2(17.0, 43.0)) - 0.5) * 0.060 + (n(p * 1.21 + vec2(71.0, 9.0)) - 0.5) * 0.040 + (n(p * 2.35 + vec2(3.0, 29.0)) - 0.5) * 0.020) * smoothstep(0.45, 1.5, dj) * wkeep;
 	// A few slipped clods on the bank itself and heaped at the foot below it.
 	float band = smoothstep(0.03, 0.22, dj) * (1.0 - smoothstep(0.35, 1.5, dj));
-	y += (0.032 + 0.055 * n(p * 3.7 + vec2(9.0, 31.0))) * smoothstep(0.48, 0.72, n(p * 1.7 + vec2(13.0, 57.0)) * 0.62 + n(p * 4.3 + vec2(3.0, 4.0)) * 0.38) * band;
+	y += (0.032 + 0.055 * n(p * 3.7 + vec2(9.0, 31.0))) * smoothstep(0.48, 0.72, n(p * 1.7 + vec2(13.0, 57.0)) * 0.62 + n(p * 4.3 + vec2(3.0, 4.0)) * 0.38) * band * wkeep;
 	y -= 0.030 * smoothstep(0.52, 0.76, n(p * 0.71 + vec2(57.0, 23.0)) * 0.60 + n(p * 2.2 + vec2(7.0, 0.0)) * 0.40) * band;
 	// Slumped clods 5 to 25 cm across, in clusters on the bank above the tide's
 	// lip, kept off the waterline so no shallow tongue breaks the edge.
 	float shore_band = smoothstep(0.14, 0.38, d) * (1.0 - smoothstep(0.85, 1.75, d));
 	float cluster = smoothstep(0.38, 0.62, n(p * 0.47 + vec2(31.0, 17.0)) * 0.65 + n(p * 1.3 + vec2(7.0, 11.0)) * 0.35);
 	float clod = smoothstep(0.44, 0.68, n(p * 1.15 + vec2(13.0, 7.0)) * 0.55 + n(p * 3.6 + vec2(5.0, 11.0)) * 0.45);
-	y += ((n(p * 2.8 + vec2(17.0, 29.0)) - 0.5) * 0.070 + (n(p * 6.4 + vec2(11.0, 7.0)) - 0.5) * 0.030) * clod * cluster * shore_band;
+	y += ((n(p * 2.8 + vec2(17.0, 29.0)) - 0.5) * 0.070 + (n(p * 6.4 + vec2(11.0, 7.0)) - 0.5) * 0.030) * clod * cluster * shore_band * wkeep;
 	y -= 0.016 * smoothstep(0.66, 0.84, n(p * vec2(0.15, 0.19) + vec2(110.0, 23.0)) * 0.75 + n(p * 0.62 + vec2(5.0, 90.0)) * 0.25) * smoothstep(3.0, 6.0, d) * (1.0 - smoothstep(19.0, 21.0, p.y));
 	float lift = mix(0.045, 0.085, n(p * 0.17 + vec2(5.0, 71.0)));
 	// Nothing outside a cut runnel lies below the tide: the flat's lowest mud
 	// stays a hand above the water, so no chain of shallows beads along a contour.
 	float base = mix(-0.112, max(y + lift, 0.085), smoothstep(0.0, sw, dj));
-	float c = ck > 0.0 ? tidal_cut(p, soft) * ck : 0.0;
+	float c = ck > 0.0 ? tidal_cut(p, soft) * ck * wkeep : 0.0;
 	float fl = mix(-0.112, 0.092, smoothstep(0.35, 0.9, d));
 	float rem = base - fl;
 	y = base - c;
@@ -143,6 +166,7 @@ float tidal_height_k(vec2 p, float soft, float ck) {
 	float lip_s = 0.010 + 0.012 * n(p * 1.9 + vec2(23.0, 11.0));
 	y += (y >= 0.0 ? 1.0 : -1.0) * near0 * lip_s;
 	if (p.y > 22.0) y = max(y, smoothstep(22.0, 30.0, p.y) * DIKE_TOP - smoothstep(38.0, 44.0, p.y) * (DIKE_TOP - 1.0));
+	y = mix(y, weir_bed(p), wpk);
 	// The weir's pool: outside its outer rim y is untouched (k is exactly 0).
 	float weir_k = 1.0 - smoothstep(WEIR_POOL_IN, WEIR_POOL_OUT, weir_pool_q(p));
 	y = mix(y, min(y, -WEIR_POOL_DEPTH), weir_k);

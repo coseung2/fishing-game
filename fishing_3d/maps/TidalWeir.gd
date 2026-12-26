@@ -21,7 +21,6 @@ const KeyGuide := preload("res://ui/KeyGuide.gd")
 const DOKSAL := "res://assets/Doksal/"
 const WALL_JSON := "res://maps/photoreal/weir_wall.json"
 const WALL_SHADER := preload("res://assets/Doksal/DoksalBlend.gdshader")
-const WEIR_WAKE_SHADER := preload("res://maps/photoreal/WeirWake.gdshader")
 const SHELL_DIR := "res://assets/tidal_shells/"
 const SHELL_NAMES := ["acorn_crescent", "oyster_with_settlers", "oyster_shingle"]
 const SHELL_MAT := "res://assets/tidal_shells/weir_shell_shared.tres"
@@ -87,10 +86,7 @@ var _perch_angle := 0.0
 var _fish_nodes: Array = []
 var _fish_top: Array = []
 var _fish_rate: Array = []
-var _wake_timer: Array = []
-var _wake_nodes: Array = []
-var _wake_mesh: ArrayMesh = null
-var _wake_mat: ShaderMaterial = null
+var _pass_drawn := 0
 var _fx_rng := RandomNumberGenerator.new()
 var _swim_t := 0.0
 
@@ -814,6 +810,7 @@ func _process(dt: float) -> void:
 	_update_fish_visuals(dt)
 	_update_repair(dt)
 	_update_bird()
+	_update_night()
 	_update_leak()
 	_update_wall_lod()
 	_ensure_keycap(host)
@@ -968,14 +965,8 @@ func _update_repair(dt: float) -> void:
 func _build_fish_nodes() -> void:
 	for n in _fish_nodes:
 		if is_instance_valid(n): n.queue_free()
-	for w in _wake_nodes:
-		if is_instance_valid(w): w.queue_free()
-	_fish_nodes.clear(); _fish_top.clear(); _fish_rate.clear(); _wake_timer.clear(); _wake_nodes.clear()
+	_fish_nodes.clear(); _fish_top.clear(); _fish_rate.clear()
 	if _state == null: return
-	if _wake_mesh == null: _wake_mesh = _make_wake_mesh()
-	if _wake_mat == null:
-		_wake_mat = ShaderMaterial.new()
-		_wake_mat.shader = WEIR_WAKE_SHADER
 	for i in _state.fish.size():
 		var one: Dictionary = _state.fish[i]
 		var node: MeshInstance3D = Specimen.new()
@@ -996,16 +987,6 @@ func _build_fish_nodes() -> void:
 		_fish_nodes.append(node)
 		_fish_top.append(_model_profile(node))
 		_fish_rate.append(-1.0)
-		_wake_timer.append(0.3 + 0.45 * float(i))
-		var wake := MeshInstance3D.new()
-		wake.name = "Weir_wake_%d" % i
-		wake.mesh = _wake_mesh
-		wake.material_override = _wake_mat
-		wake.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		wake.visible = false
-		wake.set_instance_shader_parameter("phase", float(i) * 0.37)
-		add_child(wake)
-		_wake_nodes.append(wake)
 
 
 ## The fish's own top in model units: the fins' highest point (dorsal fin)
@@ -1032,44 +1013,6 @@ func _model_profile(node: Node3D) -> Dictionary:
 	return {"fin": fin, "body": body}
 
 
-## A V-shaped pair of foam ribbons lying at the water surface. The apex is at
-## the fish (+X), the two arms run back and out; UV.x runs along an arm.
-func _make_wake_mesh() -> ArrayMesh:
-	var verts := PackedVector3Array()
-	var norms := PackedVector3Array()
-	var uvs := PackedVector2Array()
-	var idx := PackedInt32Array()
-	for side in [-1.0, 1.0]:
-		var s: float = float(side)
-		var steps := 5
-		for i in steps + 1:
-			var t := float(i) / float(steps)
-			var x: float = lerpf(0.08, -0.82, t)
-			var z: float = s * lerpf(0.012, 0.34, t)
-			# Width of each foam ribbon; the apex tapers to a point.
-			var w: float = lerpf(0.004, 0.020, t)
-			var dx := Vector3(-0.90, 0.0, s * 0.328).normalized()
-			var side_v := Vector3(-dx.z, 0.0, dx.x)
-			for e in 2:
-				var off := side_v * (w if e == 0 else -w)
-				verts.append(Vector3(x, 0.0, z) + off)
-				norms.append(Vector3(0.0, 1.0, 0.0))
-				uvs.append(Vector2(t, 0.0 if e == 0 else 1.0))
-		var base := 0 if s < 0.0 else (steps + 1) * 2
-		for i in steps:
-			var a := base + i * 2
-			idx.append_array(PackedInt32Array([a, a + 1, a + 2, a + 2, a + 1, a + 3]))
-	var arrays := []
-	arrays.resize(Mesh.ARRAY_MAX)
-	arrays[Mesh.ARRAY_VERTEX] = verts
-	arrays[Mesh.ARRAY_NORMAL] = norms
-	arrays[Mesh.ARRAY_TEX_UV] = uvs
-	arrays[Mesh.ARRAY_INDEX] = idx
-	var mesh := ArrayMesh.new()
-	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
-	return mesh
-
-
 func _update_fish_visuals(dt: float) -> void:
 	if _state == null: return
 	var present := 0
@@ -1079,8 +1022,6 @@ func _update_fish_visuals(dt: float) -> void:
 		var one: Dictionary = _state.fish[i] if i < _state.fish.size() else {}
 		var show := not one.is_empty() and not bool(one.caught) and not bool(one.lost)
 		node.visible = show
-		if i < _wake_nodes.size() and is_instance_valid(_wake_nodes[i]):
-			_wake_nodes[i].visible = show
 		if not show: continue
 		present += 1
 		var scale := float(one.cm) * 0.01
@@ -1105,19 +1046,25 @@ func _update_fish_visuals(dt: float) -> void:
 			if absf(rate - float(_fish_rate[i])) > 1.0:
 				_fish_rate[i] = rate
 				node.motion(rate, .15)
-		if i < _wake_nodes.size() and is_instance_valid(_wake_nodes[i]):
-			var wake: MeshInstance3D = _wake_nodes[i]
-			var elong := clampf(0.28 + float(one.cm) * 0.010, 0.42, 0.74)
-			wake.transform = Transform3D(Basis(Vector3.UP, yaw).scaled(Vector3(elong, 1.0, elong)), Vector3(float(one.pos.x), 0.012, float(one.pos.y)))
-		# A faint ring now and then behind the V wake.
-		_wake_timer[i] = float(_wake_timer[i]) - dt
-		if float(_wake_timer[i]) <= 0.0:
-			_wake_timer[i] = _fx_rng.randf_range(.85, 1.7)
-			if _world != null and _world.has_method("touch_water"):
-				var force: float = .042 if float(one.panic) > 0.0 else .012
-				_world.touch_water(Vector3(float(one.pos.x), 0.0, float(one.pos.y)), force)
+		# Only the water surface answers: the fish draws a soft V wake through
+		# LiveWater's shader grid (no ribbon mesh), and nothing on dry mud.
+		if _world != null and _world.has_method("pass_water"):
+			var broad := clampf(0.08 + float(one.cm) * 0.0025, 0.08, 0.17)
+			_world.pass_water(StringName("weir_fish_%d" % i), Vector3(float(one.pos.x), 0.0, float(one.pos.y)), 0.0, broad, dt)
+			_pass_drawn += 1
 	if _bird_node != null:
 		_bird_node.visible = present > 0
+
+
+## The wall material shares the flat's night level: its faint emission floor
+## keeps shaded rock just above black like the shaded mud beside it.
+func _update_night() -> void:
+	if _wall_mat == null: return
+	var dark := 0.0
+	if _world != null:
+		var h: Variant = _world.get("_hour")
+		if h is Dictionary: dark = float((h as Dictionary).get("dark", 0.0))
+	_wall_mat.set_shader_parameter("night_wet", clampf(dark, 0.0, 1.0))
 
 
 # --- The bird ---------------------------------------------------------------------
