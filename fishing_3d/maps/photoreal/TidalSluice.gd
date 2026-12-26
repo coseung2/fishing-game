@@ -3,6 +3,7 @@ extends RefCounted
 ## Original concrete, deck, safety rails and collision stay in TidalWorks.
 const Mesher := preload('res://assets/AquariumMeshes.gd')
 const Timber := preload('res://maps/photoreal/Timber.gd')
+const LEAF := preload('res://maps/photoreal/TidalGateLeaf.gd')
 const COAT := preload('res://maps/photoreal/TidalSluiceCoat.gdshader')
 const TOP := 1.1
 const GATE_Z := 25.62
@@ -128,36 +129,10 @@ static func build(w) -> Node3D:
 	var root:=Node3D.new()
 	root.name='TidalSluice'
 	w.add_child(root)
-	var leaf:=Mesher.surface()
+	LEAF.place(root)
 	var hardware:=Mesher.surface()
-	var seal:=Mesher.surface()
 	var hoist:=Mesher.surface()
-	# Original 5.5m leaf, vertical weld stiffeners, pressed steel skin.
-	_piece(leaf,Vector3(0,TOP+GATE_HEIGHT*.5,GATE_Z),Vector3(GATE_WIDTH,GATE_HEIGHT,.036),.007)
-	for y: float in [.10,.66,1.22,1.78,2.28]:
-		# T-section welded into skin: web of rib then outward flange.
-		_piece(leaf,Vector3(0,TOP+y,GATE_Z-.095),Vector3(5.12,.028,.16),.006)
-		_piece(leaf,Vector3(0,TOP+y,GATE_Z-.173),Vector3(5.12,.104,.028),.005)
-	for x: float in [-2.40,-1.60,-.80,0,.80,1.60,2.40]:
-		for y: float in [.38,.94,1.50,2.03]:
-			_piece(leaf,Vector3(x,TOP+y,GATE_Z-.070),Vector3(.052,.42,.11),.008)
-	# The black resilient strip seals the bottom edge against the sill.
-	_piece(seal,Vector3(0,TOP+.018,GATE_Z+.024),Vector3(5.24,.045,.034),.006)
 	for sign_x: float in [-1.0,1.0]:
-		var x:=GUIDE_X*sign_x
-		# Slot rails with front and back flanges, plus a side wall. Existing
-		# concrete has a physical groove in z; this lining sits inside it.
-		_piece(hardware,Vector3(x+sign_x*.075,TOP+1.24,25.58),Vector3(.05,2.49,.34),.006)
-		_piece(hardware,Vector3(x-sign_x*.015,TOP+1.24,25.43),Vector3(.17,2.49,.034),.006)
-		_piece(hardware,Vector3(x-sign_x*.015,TOP+1.24,25.73),Vector3(.17,2.49,.034),.006)
-		_piece(seal,Vector3(x-sign_x*.045,TOP+1.18,GATE_Z+.027),Vector3(.026,2.36,.043),.005)
-		for y: float in [.18,.60,1.03,1.46,1.89,2.29]:
-			_bolt(hardware,Vector3(x-sign_x*.015,TOP+y,25.411),Vector3.FORWARD,.018)
-		# Wheels and axle hubs are partly tucked into the concrete guide.
-		for y: float in [.34,2.04]:
-			var c:=Vector3(sign_x*2.59,TOP+y,25.57)
-			_turn(hardware,c-Vector3.RIGHT*.045,Vector3.RIGHT,[Vector2(.102,0),Vector2(.111,.012),Vector2(.111,.076),Vector2(.102,.09)],20)
-			_turn(hardware,c-Vector3.RIGHT*.060,Vector3.RIGHT,[Vector2(.045,0),Vector2(.045,.12)],16)
 		# Bolt-down bearing plate on the upper deck for the transverse shaft.
 		_piece(hoist,Vector3(sign_x*1.90,DECK_TOP+.028,SHAFT_Z),Vector3(.32,.056,.35),.012)
 		_turn(hoist,Vector3(sign_x*1.90-.07,DECK_TOP+.135,SHAFT_Z),Vector3.RIGHT,[Vector2(.075,0),Vector2(.083,.025),Vector2(.083,.115),Vector2(.075,.14)],16)
@@ -165,7 +140,6 @@ static func build(w) -> Node3D:
 			for dz: float in [-.11,.11]: _bolt(hardware,Vector3(sign_x*1.90+dx,DECK_TOP+.058,SHAFT_Z+dz),Vector3.UP,.015)
 	# The real screw joins the top clevis, passes up through cover and deck,
 	# through the gear reducer and ends at the threaded guide sleeve.
-	_piece(leaf,Vector3(0,TOP+2.30,GATE_Z-.08),Vector3(.29,.18,.20),.015)
 	for x: float in [-.084,.084]:
 		_piece(hardware,Vector3(x,TOP+2.40,SHAFT_Z),Vector3(.06,.22,.15),.013)
 	_turn(hardware,Vector3(-.13,TOP+2.43,SHAFT_Z),Vector3.RIGHT,[Vector2(.046,0),Vector2(.046,.26)],16)
@@ -195,9 +169,8 @@ static func build(w) -> Node3D:
 		var v:=Vector3(0,cos(a),sin(a))
 		_turn(hardware,wheel_c+v*.052,v,[Vector2(.015,0),Vector2(.015,.168)],12)
 	_turn(hardware,wheel_c+Vector3(0,.222,0),Vector3.RIGHT,[Vector2(.022,0),Vector2(.023,.09),Vector2(.017,.11)],12)
-	# Paint/rust and bare hardware have separate physically plausible PBR.
-	Timber.put(root,leaf,_steel(Color('424f50'),.72,.86)).name='RibbedLeaf'
-	Timber.put(root,hardware,_steel(Color('6c6d69'),.32,.24,2.1)).name='GuideBoltsAndShaft'
-	Timber.put(root,hoist,_steel(Color('5a7365'),.30,.78)).name='Reducer'
-	Timber.put(root,seal,_coat('rusty_metal_02',Color('181c19'),{'painted':.96,'rust':.0,'rough':.94,'shine':.12,'relief':.20})).name='Gasket'
+	# Keep the fixed upper operating mechanism, its meshes, coating and position.
+	var reducer:=Timber.put(root,hoist,_steel(Color('5a7365'),.30,.78))
+	reducer.name='Reducer'
+	Timber.put(reducer,hardware,_steel(Color('6c6d69'),.32,.24,2.1)).name='FixedDriveAndShaft'
 	return root
