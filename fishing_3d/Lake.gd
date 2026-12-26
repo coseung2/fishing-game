@@ -1253,10 +1253,7 @@ func _refresh_lesson() -> void:
 ## and, where a key needs one short word, the word itself. Nothing at other
 ## places, and nothing that reads as a paragraph.
 func _helm_key_spec() -> Array:
-	if screen!='play' or w==null: return []
-	# 요요 자리 곁에서는 짧은 [E] 표시 하나만(문구 없음).
-	if yoyo!=null and f.phase=='idle' and yoyo.offers(p.global_position): return [[['E']]]
-	if not w.has_method('helm_step'): return []
+	if screen!='play' or w==null or not w.has_method('helm_step'): return []
 	if _helm_up:
 		var keys: Array = [['W','S'],['A','D'],['E']]
 		if _helm_lines_blocked(): return [keys, [['Q'],'채비 거두기']]

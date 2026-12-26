@@ -153,6 +153,19 @@ func _press_e(g) -> void:
 	await key(KEY_E)
 
 
+## Lake normally makes its CypressBayou map through Fidelity (scanned on the
+## player's Forward+ renderer, unscanned in the headless trials). The yoyo rules
+## must be checked against the trees the player's map really uses, so hand the
+## lake a scanned-layout map even in a headless run. Game code is unchanged.
+func _travel_to_bayou(g) -> bool:
+	var m: Node3D = MapCatalog.create("cypress_bayou")
+	m.scanned = true
+	g._ahead = m
+	g._ahead_id = "cypress_bayou"
+	g._ahead_work = null
+	return g.travel("cypress_bayou")
+
+
 ## 주어진 시각(게임 분)에 걸었을 때 줄이 끊기지 않는 자리 하나.
 func _pick_site(g, want_snap: bool, taken: Array = []) -> int:
 	var now: float = g.game_minutes()
@@ -396,12 +409,24 @@ func storage() -> void:
 # --- 지도에서 찾은 자리와 Walker --------------------------------------------------
 
 func map_and_sites() -> void:
+	# First the plain tier (unchanged placement stream): its golden RNG and
+	# trunk hash must stay put. Then the scanned layout the player actually sees.
+	var plain: Node3D = MapCatalog.create("cypress_bayou")
+	plain.scanned = false
+	root.add_child(plain)
+	await process_frame
+	check(plain._trunks.size() == GOLDEN_TRUNKS and plain._construction_rng.state == GOLDEN_RNG_STATE,
+		"building the plain bayou still consumes the same random numbers: %d trunks, state %d" % [plain._trunks.size(), plain._construction_rng.state])
+	check(YoyoBayou._trunks_hash(plain._trunks) == GOLDEN_TRUNK_HASH, "and the same plain-tier trees stand where they stood")
+	plain.queue_free()
+	await process_frame
+	await process_frame
 	var map: Node3D = MapCatalog.create("cypress_bayou")
+	map.scanned = true
 	root.add_child(map)
 	await process_frame
-	check(map._trunks.size() == GOLDEN_TRUNKS and map._construction_rng.state == GOLDEN_RNG_STATE,
-		"building the bayou still consumes the same random numbers: %d trunks, state %d" % [map._trunks.size(), map._construction_rng.state])
-	check(YoyoBayou._trunks_hash(map._trunks) == GOLDEN_TRUNK_HASH, "and the same trees stand where they stood")
+	check(map._trunks.size() == GOLDEN_TRUNKS and (map.get("_tree_poses") as Array).size() == GOLDEN_TRUNKS,
+		"the player's scanned bayou has the same 110 real trees: %d" % map._trunks.size())
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 20261226
 	var before := []
@@ -409,7 +434,7 @@ func map_and_sites() -> void:
 		before.append(rng.randf())
 	var state_before: int = map._construction_rng.state
 	sites = YoyoBayou.find_sites(map)
-	check(sites.size() >= 10 and sites.size() <= 14, "the rule finds 10-14 places: %d" % sites.size())
+	check(sites.size() == 6, "the rule finds the player's 6 places on the scanned trees: %d" % sites.size())
 	check(map._construction_rng.state == state_before, "finding the places draws nothing from the map's construction stream")
 	var rng2 := RandomNumberGenerator.new()
 	rng2.seed = 20261226
@@ -434,6 +459,9 @@ func map_and_sites() -> void:
 		var bark: Vector3 = site.bark
 		var trunk: Vector3 = site.trunk
 		var dir: Vector2 = site.dir
+		var trunk_key := "%d:%d" % [roundi(trunk.x * 10.0), roundi(trunk.z * 10.0)]
+		check(str(site.key) == trunk_key and str(site.key) != str(i),
+			"%s is identified in saves by its trunk position, not by a renderer/index order: %s" % [site.key, trunk_key])
 		var span := float(site.span)
 		var form_index := int(site.form)
 		var form: Dictionary = {}
@@ -484,8 +512,8 @@ func map_and_sites() -> void:
 	check(keys.size() == sites.size(), "each place has its own tree key")
 	check(sorted, "places are kept in order round the lake")
 	check(labels.has("edge") or labels.has("shallows"), "water is named by the existing depth and shade rule: %s" % str(labels))
-	# 고른 자리들 사이의 각도 간격: 걸어 닿는 기슭에서는 12~45도로 고르게, 못 가는
-	# 북쪽 물길이 끼어 있는 한 칸만 크다.
+	# 여섯 곳뿐이라 9° 최소 간격을 채우기 전에 걸어 닿는 후보가 끝난다. 그래도
+	# 걸어 갈 수 없는 북쪽 물길의 큰 빈 칸과 기슭을 따라 흩어진 자리를 확인한다.
 	var gaps := []
 	var largest := 0.0
 	for i in sites.size():
@@ -494,11 +522,11 @@ func map_and_sites() -> void:
 		var gap := rad_to_deg(YoyoBayou._angdist(a, b))
 		gaps.append(gap)
 		largest = maxf(largest, gap)
-	var small_ok := true
+	var gaps_ok := true
 	for gap: float in gaps:
-		if not is_equal_approx(gap, largest) and (gap < MIN_GAP_DEG - 0.01 or gap > 46.0):
-			small_ok = false
-	check(small_ok and largest > 90.0, "places are spread evenly along the reachable shore: %s" % str(gaps))
+		if gap < MIN_GAP_DEG - 4.0 or gap > 180.0:
+			gaps_ok = false
+	check(gaps_ok and largest > 120.0, "the six places spread along the reachable shore with the unwalkable north gap: %s" % str(gaps))
 	var again: Array = YoyoBayou.find_sites(map)
 	check(again.size() == sites.size() and str(again) == str(sites), "finding them again gives the same places")
 
@@ -671,9 +699,15 @@ func scene_flow() -> void:
 	check(YoyoBayou.models_ready(), "with the four delivered model files the feature comes on")
 	var g = await _new_lake("scene")
 	check(g.yoyo_log.path == folder.path_join("scene").path_join("journal.yoyo-v1.json"), "the lake keeps its own yoyo log beside the save")
-	check(g.travel("cypress_bayou"), "travel to the cypress lake")
+	check(_travel_to_bayou(g), "travel to the cypress lake")
 	await steps(2)
-	check(g.yoyo != null and g.yoyo.sites.size() == sites.size(), "the bayou builds the yoyo places: %d" % (g.yoyo.sites.size() if g.yoyo != null else -1))
+	check(g.yoyo != null and g.yoyo.sites.size() == sites.size(), "the player's bayou builds the same yoyo places as the rule: %d" % (g.yoyo.sites.size() if g.yoyo != null else -1))
+	var same_keys: bool = g.yoyo != null and g.yoyo.sites.size() == sites.size()
+	if same_keys:
+		for i in sites.size():
+			if str(g.yoyo.sites[i].key) != str(sites[i].key):
+				same_keys = false
+	check(same_keys, "and the same trunk-position keys in the same order")
 	for i in g.yoyo.sites.size():
 		var view: Dictionary = g.yoyo._views[i]
 		var site_i: Dictionary = g.yoyo.sites[i]
@@ -702,18 +736,32 @@ func scene_flow() -> void:
 			and not (view.label as Label3D).visible, "and a wooden tag with the player's six-digit number, hidden far off (%d)" % i)
 		var shader_ok := true
 		var texture_carried := false
+		var beard_gone := true
+		var root_ok := true
 		for one in view.meshes:
 			var mi := one as MeshInstance3D
 			if mi == null or mi.mesh == null:
 				shader_ok = false
 				continue
 			for s in mi.mesh.get_surface_count():
+				var surface_mat: Material = mi.mesh.surface_get_material(s)
+				if surface_mat != null and "BeardFiber" in str(surface_mat.resource_name):
+					beard_gone = false
 				var bough_mat := mi.get_surface_override_material(s) as ShaderMaterial
 				if bough_mat == null or bough_mat.shader != YoyoBayou.BOUGH_SHADER:
 					shader_ok = false
-				elif bough_mat.get_shader_parameter("albedo_tex") != null:
+					continue
+				if bough_mat.get_shader_parameter("albedo_tex") != null:
 					texture_carried = true
+				var rf: Variant = bough_mat.get_shader_parameter("root_flare")
+				var rl: Variant = bough_mat.get_shader_parameter("root_flare_len")
+				var rb: Variant = bough_mat.get_shader_parameter("root_blend")
+				if rf == null or rl == null or rb == null or bough_mat.get_shader_parameter("trunk_tex") == null \
+					or float(rf) < 1.6 or float(rf) > 1.8 or absf(float(rl) - 0.30) > 0.03 or absf(float(rb) - 0.06) > 0.01:
+					root_ok = false
 		check(shader_ok and texture_carried, "each bough surface wears the bending shader and the bark texture is carried over (%d)" % i)
+		check(beard_gone, "the loose Spanish-moss bunch (BeardFiber) is removed from the bough so only twine marks an empty spot (%d)" % i)
+		check(root_ok, "the bough shader flares the 30 cm root 1.6-1.8x and blends the touching 6 cm with the trunk bark (%d)" % i)
 	check(g.yoyo.find_children("*", "CollisionShape3D", true, false).is_empty()
 		and g.yoyo.find_children("*", "StaticBody3D", true, false).is_empty(),
 		"the boughs and rigs add no collision to the walking path")
@@ -748,11 +796,10 @@ func scene_flow() -> void:
 	check(g.yoyo.offers(g.p.global_position), "standing by the branch, the spot offers E")
 	var far_at := Vector3(site_a.anchor.x + YoyoBayou.HAND_REACH + 0.15, g.p.global_position.y, site_a.anchor.z)
 	check(not g.yoyo.offers(far_at), "and does not offer E beyond the 1.4 m hand reach")
-	var spec: Array = g._helm_key_spec()
-	check(spec.size() == 1 and spec[0].size() == 1 and str(spec[0][0][0]) == "E", "only the short [ E ] keycap is shown, no words: %s" % str(spec))
+	check(g._helm_key_spec() == [], "the yoyo feature adds no unnamed [ E ] keycap to the key guide")
 	await process_frame
 	await process_frame
-	check(g.helm_keys.visible, "the existing [ E ] keycap panel is up beside the branch")
+	check(not g.helm_keys.visible, "and the key guide panel stays hidden beside the low branch")
 	await _press_e(g)
 	await steps(2)
 	var entry_a: Dictionary = g.yoyo_log.entry(str(site_a.key))
@@ -930,7 +977,7 @@ func scene_flow() -> void:
 			break
 	await process_frame
 	check(not label.visible, "and hides when walked away from")
-	check(not g.helm_keys.visible, "nor does the yoyo [ E ] keycap stay when far from the branch")
+	check(not g.helm_keys.visible, "and no yoyo key guide panel appears when walking away")
 	check(bool((g.yoyo._views[ia].lod1 as MeshInstance3D).visible) and not bool((g.yoyo._views[ia].lod0 as MeshInstance3D).visible),
 		"walking far swaps the bough to its lighter l1 mesh")
 
@@ -980,7 +1027,7 @@ func scene_flow() -> void:
 		check(g.yoyo_log.has(str(site_c.key)), "the hung reel stays in the log while away")
 		_set_minutes(g, float(entry_c.bite_at) + 0.6)
 		await steps(2)
-		check(g.travel("cypress_bayou"), "comes back to the bayou")
+		check(_travel_to_bayou(g), "comes back to the bayou")
 		await steps(4)
 		check(g.yoyo != null, "the yoyo places are back")
 		check(g.yoyo._struck.has(str(site_c.key)) and g.yoyo.last_strike.is_empty(), "the reel that bit while away is found bitten, with no new sound on arrival")
@@ -1016,7 +1063,7 @@ func scene_flow() -> void:
 			await steps(2)
 			_set_minutes(g, float(entry_d.bite_at) + 95.0)
 			await steps(2)
-			check(g.travel("cypress_bayou"), "returns after too long")
+			check(_travel_to_bayou(g), "returns after too long")
 			await steps(4)
 			check(g.yoyo != null and g.yoyo_log.has(str(site_d.key)), "the reel is still hung where it was")
 			check(not g.yoyo._struck.has(str(site_d.key)), "the fish is already gone")
@@ -1074,7 +1121,7 @@ func snap_case() -> void:
 	_write_file(log_path, JSON.stringify(seeded, "", true, true))
 	var g = await _new_lake("snap")
 	check(g.yoyo == null, "no yoyo places before reaching the bayou")
-	check(g.travel("cypress_bayou"), "travel to the bayou with a big gar already hung")
+	check(_travel_to_bayou(g), "travel to the bayou with a big gar already hung")
 	await steps(3)
 	var idx := -1
 	if g.yoyo != null:

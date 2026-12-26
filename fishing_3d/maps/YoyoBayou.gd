@@ -15,6 +15,13 @@ const Baits := preload("res://scripts/fishing/Baits.gd")
 const GameClock := preload("res://scripts/fishing/GameClock.gd")
 const YoyoSounds := preload("res://scripts/audio/YoyoSounds.gd")
 const BOUGH_SHADER := preload("res://maps/photoreal/BoughBend.gdshader")
+const TRUNK_BARK := preload("res://assets/photoreal/cypress/trees/bark_diff.webp")
+## 밑동 30 cm를 줄기 쪽으로 1.72배까지 벌리고, 닿는 6 cm에서 줄기 껍질 색으로 섞는다.
+const ROOT_FLARE := 1.72
+const ROOT_FLARE_LEN := 0.30
+const ROOT_BLEND := 0.06
+const CypressRootShapes := preload("res://maps/photoreal/CypressRootShapes.gd")
+const WET_TREES := "res://assets/photoreal/cypress/trees/"
 
 const DIR := "res://assets/photoreal/cypress/yoyo/"
 const MODEL_FILES := {
@@ -64,7 +71,7 @@ const GRID_STEP := 0.8
 const TAG_SHOW := 6.5
 const TAG_ZONE := Vector2(0.100, 0.043)
 const TAG_FIT := Vector2(0.094, 0.036)
-const TAG_FONT_SIZE := 64
+const TAG_FONT_SIZE := 128
 const TAG_SINGLE_EM := 0.009
 const TAG_NUMBER_EM := 0.016
 ## 이름표는 가지 끝에서 이만큼 안쪽 아래에 건다(릴 고리보다 바깥쪽이라 서 있는
@@ -95,6 +102,8 @@ static var _tree_cache := {}
 static var _scan_index := {}
 static var _scan_index_ready := false
 static var _scan_templates := {}
+static var _wet_templates := {}
+static var _tag_font_cache: FontFile
 static var _line_mesh_cache: CylinderMesh
 static var _line_mat_cache: StandardMaterial3D
 
@@ -343,12 +352,118 @@ static func _tree(map: Node3D, trunks: PackedVector3Array, ti: int) -> Dictionar
 		return _tree_cache[ti]
 	var d := {}
 	if ti >= 0 and ti < trunks.size():
-		if bool(map.get("scanned")):
-			d = _build_scanned_tree(map, trunks[ti])
-		else:
-			d = _build_mesh_tree(map, trunks[ti])
+		# Both renderers read the same wet-stand poses saved by CypressBayou and
+		# the real tree template, so the player sees exactly the trees the rule
+		# tests. Older/synthetic maps without poses fall back to their own mesh.
+		d = _build_wet_tree(map, trunks[ti], ti)
+		if d.is_empty():
+			if bool(map.get("scanned")):
+				d = _build_scanned_tree(map, trunks[ti])
+			else:
+				d = _build_mesh_tree(map, trunks[ti])
 	_tree_cache[ti] = d
 	return d
+
+
+## 두 렌더러가 함께 쓰는 실제 낙우송 껍질: CypressBayou의 wet-stand pose와
+## CypressTrees.wet의 기울기·굵기·종·per_root를 같은 식으로 계산한다.
+static func _build_wet_tree(map: Node3D, t: Vector3, ti: int) -> Dictionary:
+	var poses: Variant = map.get("_tree_poses")
+	if not poses is Array or ti < 0 or ti >= (poses as Array).size():
+		return {}
+	var pose: Transform3D = poses[ti]
+	if absf(pose.origin.x - t.x) > 0.02 or absf(pose.origin.z - t.z) > 0.02:
+		return {}
+	var h1 := fposmod(sin(pose.origin.x * 3.17 + pose.origin.z * 5.43) * 43758.5, 1.0)
+	var h2 := fposmod(sin(pose.origin.x * 7.13 + pose.origin.z * 2.71) * 9183.1, 1.0)
+	var lean := Basis(Vector3(cos(h2 * TAU), 0.0, sin(h2 * TAU)), deg_to_rad(8.0) * h1)
+	var h3 := fposmod(sin(pose.origin.x * 2.03 + pose.origin.z * 9.11) * 3719.3, 1.0)
+	var thick := 0.5 + 1.1 * h3
+	var xf := Transform3D(lean * pose.basis * Basis.from_scale(Vector3(thick, 1.0, thick)) * (1.0 / 13.0),
+		pose.origin + Vector3.UP * 0.37)
+	var species := "bald_fluted" if posmod(floori(pose.origin.x * 3.31) + floori(pose.origin.z * 5.27), 2) == 0 else "bald_fork"
+	var pt := xf.origin
+	var tone := fposmod(sin(pt.x * 6.13 + pt.z * 13.27) * 5135.9, 1.0)
+	var stain := fposmod(sin(pt.z * 5.49 + pt.x * 0.81) * 4815.2, 1.0)
+	var tpl := _wet_template(species)
+	if tpl.is_empty():
+		return {}
+	var high := float(tpl.high)
+	var y_scale := maxf(absf(xf.basis.y.y), 0.001)
+	var y1 := (1.0 - xf.origin.y) / y_scale - 0.7
+	var y2 := (1.8 - xf.origin.y) / y_scale + 0.7
+	var y_lo := minf(y1, y2)
+	var y_hi := maxf(y1, y2)
+	var per_root := Vector2(tone, stain)
+	var sa: PackedVector3Array = tpl.a
+	var sb: PackedVector3Array = tpl.b
+	var sc: PackedVector3Array = tpl.c
+	var a := PackedVector3Array()
+	var b := PackedVector3Array()
+	var c := PackedVector3Array()
+	for i in sa.size():
+		var v0: Vector3 = sa[i]
+		var v1: Vector3 = sb[i]
+		var v2: Vector3 = sc[i]
+		var cy := (v0.y + v1.y + v2.y) / 3.0
+		if cy < y_lo or cy > y_hi:
+			continue
+		a.append(_deform_bark(v0, per_root, high))
+		b.append(_deform_bark(v1, per_root, high))
+		c.append(_deform_bark(v2, per_root, high))
+	if a.is_empty():
+		return {}
+	return {"kind": "wet", "xf": xf, "inv": xf.affine_inverse(), "a": a, "b": b, "c": c,
+		"species": species, "tone": tone, "stain": stain, "high": high, "root_tint": Color(tone, tone, tone, 1.0)}
+
+
+## 실제 낙우송 l0 껍질 메시(CypressRootShapes.tree를 거친 것)에서 낮은 구간
+## 삼각형을 읽는다. 화면 재질 교체만 빠지고 스캔 지도와 기하가 같다.
+static func _wet_template(species: String) -> Dictionary:
+	if _wet_templates.has(species):
+		return _wet_templates[species]
+	var scene := load(WET_TREES + species + ".glb") as PackedScene
+	if scene == null:
+		return {}
+	var inst := scene.instantiate()
+	var mi := inst.find_child("l0", true, false) as MeshInstance3D
+	if mi == null or not mi.mesh is ArrayMesh:
+		inst.free()
+		return {}
+	var shaped: ArrayMesh = CypressRootShapes.tree(mi.mesh as ArrayMesh, species)
+	var high := shaped.get_aabb().end.y
+	var a := PackedVector3Array()
+	var b := PackedVector3Array()
+	var c := PackedVector3Array()
+	for s in shaped.get_surface_count():
+		var arrays: Array = shaped.surface_get_arrays(s)
+		var vv: Variant = arrays[Mesh.ARRAY_VERTEX]
+		if not vv is PackedVector3Array:
+			continue
+		var verts: PackedVector3Array = vv
+		var idx: Variant = arrays[Mesh.ARRAY_INDEX]
+		var ids := PackedInt32Array()
+		if idx is PackedInt32Array:
+			ids = idx
+		var count := ids.size() / 3 if not ids.is_empty() else verts.size() / 3
+		for j in count:
+			var i0 := ids[j * 3] if not ids.is_empty() else j * 3
+			var i1 := ids[j * 3 + 1] if not ids.is_empty() else j * 3 + 1
+			var i2 := ids[j * 3 + 2] if not ids.is_empty() else j * 3 + 2
+			var v0: Vector3 = verts[i0]
+			var v1: Vector3 = verts[i1]
+			var v2: Vector3 = verts[i2]
+			var cy := (v0.y + v1.y + v2.y) / 3.0
+			if cy < -0.5 or cy > 8.0:
+				continue
+			if maxf(maxf(Vector2(v0.x, v0.z).length(), Vector2(v1.x, v1.z).length()),
+					Vector2(v2.x, v2.z).length()) > 4.2:
+				continue
+			a.append(v0); b.append(v1); c.append(v2)
+	inst.free()
+	var tpl := {"a": a, "b": b, "c": c, "high": high, "buttress": true}
+	_wet_templates[species] = tpl
+	return tpl
 
 
 ## 일반(비포토리얼) 지도: 그 줄기 자리에 그려진 회전체 나무 메시 그대로.
@@ -705,6 +820,8 @@ static func find_sites(map: Node3D, forms := []) -> Array:
 			"form": int(c.form),
 			"hang_local": c.hang_local,
 			"embed": c.embed,
+			"tone": float(c.get("tone", 1.0)),
+			"stain": float(c.get("stain", 0.0)),
 		}
 		out.append(site)
 	_sites_cache[sig] = out.duplicate(true)
@@ -837,6 +954,7 @@ static func _best_branch(map: Node3D, t: Vector3, trunks: PackedVector3Array, ti
 							"p": p, "q": q, "qy": ground_y, "r": r, "k": k, "depth": depth,
 							"dir": dir, "form": fi, "reach_add": reach_add, "span": span,
 							"pivot_y": pivot_y, "hang_local": hang_local, "embed": emb,
+							"tone": float(tree.get("tone", 1.0)), "stain": float(tree.get("stain", 0.0)),
 							"ang": atan2(t.z - float(map.get("CENTER").z), t.x - float(map.get("CENTER").x)),
 							"label": label,
 						}
@@ -991,10 +1109,45 @@ func _channel(c: int) -> Vector4:
 	return Vector4(1, 1, 1, 0) / 3.0
 
 
+## 가지 모델에 붙은 스패니시모스 수염(BeardFiber)은 빈 자리의 끈 고리와 헷갈리므로
+## 그 표면만 뺀 메시 사본을 쓴다. 줄기·부러진 가지 표면과 밑동 꼬리는 그대로 둔다.
+static func _without_beard(mesh: Mesh) -> Mesh:
+	if mesh == null:
+		return mesh
+	var beard := false
+	for s in mesh.get_surface_count():
+		var mat: Material = mesh.surface_get_material(s)
+		if mat != null and "BeardFiber" in str(mat.resource_name):
+			beard = true
+			break
+	if not beard:
+		return mesh
+	var out := ArrayMesh.new()
+	for s in mesh.get_surface_count():
+		var mat: Material = mesh.surface_get_material(s)
+		if mat != null and "BeardFiber" in str(mat.resource_name):
+			continue
+		var arrays: Array = mesh.surface_get_arrays(s)
+		if arrays.is_empty():
+			continue
+		var idx := out.get_surface_count()
+		out.add_surface_from_arrays(mesh.surface_get_primitive_type(s), arrays)
+		if mat != null:
+			out.surface_set_material(idx, mat)
+		out.surface_set_name(idx, mesh.surface_get_name(s))
+	return out
+
+
 ## 가지 모델의 재질(껍질 색·결·거칠기·홈)을 굽힘 셰이더로 옮긴다.
-func _bend_material(base: Material) -> ShaderMaterial:
+func _bend_material(base: Material, tone := 1.0, stain := 0.0) -> ShaderMaterial:
 	var m := ShaderMaterial.new()
 	m.shader = BOUGH_SHADER
+	m.set_shader_parameter("root_flare", ROOT_FLARE)
+	m.set_shader_parameter("root_flare_len", ROOT_FLARE_LEN)
+	m.set_shader_parameter("root_blend", ROOT_BLEND)
+	m.set_shader_parameter("trunk_tex", TRUNK_BARK)
+	m.set_shader_parameter("trunk_tone", tone)
+	m.set_shader_parameter("trunk_stain", stain)
 	var b := base as BaseMaterial3D
 	if b == null:
 		return m
@@ -1125,6 +1278,16 @@ func _bough_weight(mesh: Mesh, x: float, span: float) -> float:
 	return clampf(x / maxf(span, 0.1), 0.0, 1.0)
 
 
+## 같은 Gowun 글꼴을 MSDF로 만들어 100x43 mm 이름표의 작은 글자가 1 m 밖과
+## 손전등 아래에서도 번지지 않게 한다. 미리 크기를 정하지 않아도 선명하다.
+static func _tag_font() -> FontFile:
+	if _tag_font_cache == null:
+		var f := (preload("res://Gowun.ttf") as FontFile).duplicate() as FontFile
+		f.multichannel_signed_distance_field = true
+		_tag_font_cache = f
+	return _tag_font_cache
+
+
 ## 이름표 글자를 100x43 mm 빈 면 안에 실제 글자 폭으로 맞춘다. 짧은 이름은
 ## 한 줄, 길면 번호와 물고기 두 줄로 나눈다. {text, pixel_size}.
 static func _tag_layout(top: Dictionary, number: String) -> Dictionary:
@@ -1137,7 +1300,7 @@ static func _tag_layout(top: Dictionary, number: String) -> Dictionary:
 	var total_h := font.get_height(fs)
 	if fish.is_empty():
 		if num.is_empty():
-			return {"text": "", "pixel_size": 0.00015}
+			return {"text": "", "pixel_size": 0.000075}
 		var nw := font.get_string_size(num, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x
 		var npx := minf(minf(TAG_FIT.x / maxf(nw, 1.0), TAG_FIT.y / maxf(total_h, 1.0)),
 			TAG_NUMBER_EM / float(fs))
@@ -1205,8 +1368,10 @@ func _build_view(site: Dictionary, i: int, forms: Array) -> void:
 			mi.visible = false
 			mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 			continue
+		mi.mesh = _without_beard(mi.mesh)
 		for s in mi.mesh.get_surface_count():
-			mi.set_surface_override_material(s, _bend_material(mi.get_active_material(s)))
+			mi.set_surface_override_material(s, _bend_material(mi.get_active_material(s),
+				float(site.get("tone", 1.0)), float(site.get("stain", 0.0))))
 		if nm == tag_name0:
 			lod0 = mi
 		else:
@@ -1264,11 +1429,13 @@ func _build_view(site: Dictionary, i: int, forms: Array) -> void:
 
 	var label := Label3D.new()
 	label.name = "NameTagText"
-	label.font = preload("res://Gowun.ttf")
+	label.font = _tag_font()
 	label.font_size = TAG_FONT_SIZE
-	label.pixel_size = 0.00015
-	label.modulate = Color("2a2118")
-	label.outline_size = 0
+	label.pixel_size = 0.000075
+	label.modulate = Color("1a130d")
+	label.outline_size = 2
+	label.outline_modulate = Color("1a130d")
+	label.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR
 	label.shaded = false
 	label.double_sided = true
 	label.width = 0.0
