@@ -678,3 +678,13 @@ Source originals, exact URLs, byte counts and SHA: [ground source manifest](../.
 
 ## 솔바람항 생활 소품 (2026-12-26, 닷츠 제작)
 `solbaram_harbour/drums/` 드럼통 2종(L0/L1/L2, 자체 1024² basecolor·512² normal·ORM), `solbaram_harbour/meter/` 벽걸이 계량기함(L0/L1, 896² 3맵), `solbaram_harbour/aframe/` 접이식 입간판(L0/L1, 내장 공용 아틀라스), `solbaram_laundry/` 빨랫줄 씬(LaundryWind 셰이더, L0/L1/L2, 1024² 3맵)은 모두 이 프로젝트를 위해 새로 만든 절차적 에셋입니다. 외부 모델·사진 픽셀·스캔·상표·로고·문구는 포함하지 않았습니다. 참고 사진/PDF와 라이선스는 `fishing_3d/Credits.txt`의 “Solbaram harbour life props”에 적었으며 사진·문서 자체는 저장소에 넣지 않았습니다. 받은 패키지의 생성 스크립트·증거·fixture는 넣지 않았습니다.
+
+## 물안개 계곡 폭포 (`maps/photoreal/mist/`, 2026-12-27, 닷츠 r2)
+
+한 줄기로 떨어지는 폭포의 물길 코드(`MistFallsFlow.gd`), 셰이더(`Falls*.gdshader`)와 데이터 텍스처를 닷츠가 이 프로젝트를 위해 만들었고, 화면을 보며 물의 폭과 흰 가닥, 발치 거품을 로컬에서 맞췄습니다. 외부 사진이나 텍스처를 쓰지 않았습니다. `FallsGranite.gdshader`는 이 저장소의 `BankFace` 셰이더를 고친 것이고, 바위 스캔은 기존 출처를 따릅니다. 형태는 `docs/references/mist_valley.md`의 사진 A, B, E를 눈으로 참고했습니다.
+
+| 파일 | 바이트 | SHA-256 |
+|---|---|---|
+| maps/photoreal/mist/falls_field.png | 584848 | 4a30120074af5e097ad696acbf3ccca0db454f4e552d6bbd105f2a8f4db60767 |
+
+텍스처 생성기: `tools/scenery/mist/make_mist_falls_field.py`(PCG64 시드 7042163).

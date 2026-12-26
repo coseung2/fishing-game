@@ -163,8 +163,8 @@ func terrain():
 		ground(200,1.0,preload('res://nature/forest_floorDiffuse.webp'),preload('res://nature/forest_floornor_gl.webp'))
 
 ## The rock the stream comes over and the water on it: a bedded face across the
-## valley's head, sheets that leave the lip in tongues, and the white water and
-## spray where they land.
+## valley's head, and one stream that fills its notch, leaves the lip and lands in
+## froth and spray (MistFallsFlow).
 func _cascade()->void:
 	var x:=cx(FALL_Z)
 	# One narrow fall down the rock, not the whole stream's width.
@@ -201,20 +201,14 @@ func _cascade()->void:
 		by[id].append(Transform3D((Basis(Quaternion(Vector3.UP,up))*Basis(Vector3.UP,rng.randf()*TAU)).scaled(Vector3.ONE*rng.randf_range(.7,1.25)*(.6 if id=='shrub' else 1.0)),at-up*.03))
 	for id:String in by:
 		if not by[id].is_empty(): cover.spread(self,id,by[id],24.0,110.0,id!='grass')
-	# The stream above.
+	# Upper reach only: its last 5 m now narrow into the measured granite cleft.
 	var upper:=PlaneMesh.new()
-	upper.size=Vector2(w,60)
+	upper.size=Vector2(w,55)
 	var stream=shaded('res://maps/Stream.gdshader',{'speed':.35,'foam':.15,'opacity':.96,'stretch':Vector2(10,14),'water_color':Color('1f322c')})
-	draw_mesh(self,upper,Vector3(x,LEDGE-.17,FALL_Z-32.3),stream).cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	# Narrow main cascade and two secondary runnels over the new mass.
-	var feet:PackedVector3Array=Cliff.water(self,cliff.grid,x,FALL_Z,LEDGE)
-	# Where it comes down the pool boils, and strings of bubbles run out of it.
-	for i in feet.size():
-		var big:=3.6 if i==0 else 1.8
-		_foam(Vector3(feet[i].x,.034+.004*i,feet[i].z+big*.30),Vector2(big*1.15,big),.78,.8,.95)
-		_foam(Vector3(feet[i].x+.3*i,.026+.004*i,feet[i].z+big*1.15),Vector2(big*1.5,big*2.3),.36,.55,.8)
-	load('res://maps/photoreal/MistVolumes.gd').add(self,Vector3(x,2.2,FALL_Z+4.8),Vector3(w+3.5,5.0,7.0),
-		{'density':.52,'scale':.45,'drift':Vector3(.03,.45,.12),'tint':Color('eef4f2'),'pool':.75,'edge':.6,'glow':.6},true)
+	draw_mesh(self,upper,Vector3(x,LEDGE-.17,FALL_Z-34.8),stream).cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	# The impact rides over _breaks()' existing broad white water; don't stack
+	# the former six alpha foam plates or the self-lit plunge fog on it.
+	preload('res://maps/photoreal/mist/MistFallsFlow.gd').add(self,cliff.grid,x,FALL_Z,LEDGE,face,cliff.mesh)
 
 func falls():
 	if dress!=null:
@@ -492,13 +486,6 @@ func riverbed():
 		var size=_build_randf_range(1.2,3.2)
 		_bank_rocks.append(Vector3(x,size,z))
 		scenery(['rock_moss_set_01','rock_moss_set_02','boulder_01','rock_07','rock_09'][i%5],Vector3(x,height(x,z)-.15,z),size,_build_randf()*TAU)
-
-## Broken water lying on the stream (RiffleFoam): middle, metres across and along.
-func _foam(at:Vector3,size:Vector2,cover:float,speed:float,opacity:float)->void:
-	var plane:=PlaneMesh.new()
-	plane.size=size
-	var o:MeshInstance3D=draw_mesh(self,plane,at,shaded('res://maps/photoreal/RiffleFoam.gdshader',{'cover':cover,'speed':speed,'opacity':opacity}))
-	o.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 
 func _riffle(z:float):
 	# Photoreal tier riffle: three narrow braided ribbons that follow the
@@ -914,6 +901,7 @@ func _run_water(m:ShaderMaterial)->void:
 	m.set_shader_parameter('run_map',ImageTexture.create_from_image(map))
 	m.set_shader_parameter('run_width',float(ROW))
 	m.set_shader_parameter('running',1.0)
+	m.set_shader_parameter('white_hour',1.0)
 	m.set_shader_parameter('break_map',ImageTexture.create_from_image(_breaks(map,HALF)))
 
 ## White water: a cushion before each stone that breaks the stream, a line off
