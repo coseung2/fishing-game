@@ -11,6 +11,7 @@ const LEVELS: Array[Vector4] = [Vector4(-1, 1, 14, 1.4), Vector4(14, 1.4, 29, 2.
 const SPECIES := {
 	'arapari': {'forms': ['spread', 'fork', 'lean'], 'high': 11.0, 'tint': ['eef2dc', 'd3e0b4'], 'gain': .82, 'through': .75, 'waxy': .10, 'wood': .55},
 	'jacareuba': {'forms': ['column', 'fork', 'edge'], 'high': 21.0, 'tint': ['f0f4ec', 'd7e4d3'], 'gain': .94, 'through': .70, 'waxy': .24, 'wood': .75},
+	'camu': {'forms': ['flood_vase', 'channel_lean', 'low_stool'], 'high': 3.0, 'tint': ['f1f0dc', 'dce9ca'], 'gain': 1.0, 'through': .84, 'waxy': .30, 'wood': .78},
 	'jauari': {'forms': ['waterline', 'lean', 'young'], 'high': 8.5, 'tint': ['edf2df', 'cdddb0'], 'gain': .90, 'through': .85, 'waxy': .22, 'wood': .70},
 }
 ## Metres to the top of each jacareuba, and of bare stem on each jauari.
@@ -179,6 +180,42 @@ static func palms(world, stems: Array, fronds: Array) -> void:
 		poses.append(Transform3D(turn.scaled(Vector3(k, k, k)), foot + Vector3(0, .12, 0)))
 		forms.append(form)
 	grove(world, 'jauari', poses, forms)
+
+
+## Camu-camu along both banks: thickets standing in the shallows and at the foot
+## of the wood, wherever the bank's own noise runs high, with open white sand
+## between them. None where the dock's angler, the canoe or the boat need room.
+static func shrubs(world) -> void:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 90611
+	var thick := FastNoiseLite.new()
+	thick.seed = 41
+	thick.frequency = .045
+	var poses := []
+	var forms := []
+	for i in 9000:
+		var x := rng.randf_range(-112.0, 112.0)
+		var near := rng.randf() < .4
+		var wet := rng.randf() < .55
+		var d := rng.randf_range(-2.2, .7) if wet else rng.randf_range(4.6, 9.5)
+		var size := rng.randf_range(.62, 1.08)
+		var yaw := rng.randf() * TAU
+		var form := rng.randi_range(0, 1) if wet else rng.randi_range(0, 2)
+		var chance := rng.randf()
+		if poses.size() >= 760: continue
+		var z: float = world.zb(x) + d if near else world.zf(x) - d
+		if thick.get_noise_2d(x, 60.0 if near else -60.0) + (.0 if wet else .08) < lerpf(-.10 if near else -.22, .26, chance): continue
+		if near and absf(x) < 15.0: continue
+		if Vector2(x + 46.0, z - 4.0).length() < 17.0 or Vector2(x, z - world.HOUSE_Z).length() < 9.0: continue
+		var crowded := false
+		for t: Vector3 in world._trunks:
+			if Vector2(x - t.x, z - t.z).length() < t.y + .9: crowded = true
+		for p: Transform3D in poses:
+			if Vector2(x - p.origin.x, z - p.origin.z).length() < 1.15: crowded = true
+		if crowded: continue
+		poses.append(Transform3D(Basis(Vector3.UP, yaw).scaled(Vector3(size, size, size)), Vector3(x, world.drawn_height(x, z) - .04, z)))
+		forms.append(form)
+	grove(world, 'camu', poses, forms)
 
 
 ## A wood of them, in tiles: smaller ones where the near meshes are drawn.
