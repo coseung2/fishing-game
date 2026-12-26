@@ -151,7 +151,7 @@ void fragment() {
 		float lum=dot(base, vec3(0.3, 0.59, 0.11));
 		vec3 grey=mix(vec3(lum), base, 0.40);
 		// (Most of its light is the blue of the sky: a straw tint keeps it grey-green.)
-		ALBEDO = min(grey * vec3(0.62, 0.555, 0.335) * mix(0.55, 1.0, smoothstep(0.25, 0.85, open)) * mix(0.72, 1.18, fract(COLOR.b * 23.7)) * mix(1.0, 0.84, rain_wet), vec3(0.21));
+		ALBEDO = min(grey * mix(vec3(0.62, 0.555, 0.335), vec3(0.53, 0.54, 0.43), rain_wet) * mix(0.55, 1.0, smoothstep(0.25, 0.85, open)) * mix(0.72, 1.18, fract(COLOR.b * 23.7)) * mix(1.0, 0.84, rain_wet), vec3(0.21));
 		float nl=dot(ALBEDO, vec3(0.3, 0.59, 0.11));
 		ALBEDO = mix(vec3(nl), ALBEDO, mix(1.0, 0.40, night)) * mix(1.0, 0.70, night);
 	}
