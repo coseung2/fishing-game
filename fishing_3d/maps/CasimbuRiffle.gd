@@ -130,7 +130,6 @@ func sight_state():
 func hear(period:String,weather_id:String,rod_tip:=Vector3.INF)->void:
 	super.hear(period,weather_id,rod_tip)
 	_period=period
-	_weather_id=weather_id
 func ambience()->Dictionary:
 	return {'birds':-17.0,'wind':-27.0,'shore':-9.0,
 		'birds_stream':'res://maps/audio/jungle.ogg','shore_stream':'res://maps/audio/riffle.ogg'}
@@ -743,7 +742,6 @@ var _sight=null
 var _sight_view=null
 var _features:={}
 var _period:='day'
-var _weather_id:='clear'
 var _last_sight_rise_msec:=-1
 
 func life():
@@ -894,7 +892,11 @@ func shoal_heading()->Vector3:
 ## Feet on the bank (Lake calls this every physics frame). Visible fish flee
 ## by their footstep and shadow distances; invisible ones are not listed.
 func tread(at:Vector3,speed:float,dt:float,low:=false,line_out:=false)->void:
-	if _sight!=null: _sight.tread(at,speed,dt,low,line_out)
+	if _sight==null: return
+	# WeatherLook turns the sun at dawn, dusk and night; the shadow lantern
+	# must follow the sun that is actually drawn, not the one at setup.
+	_sight.shadow_dir=_shadow_dir()
+	_sight.tread(at,speed,dt,low,line_out)
 
 ## Only payara rise in the deep pool at dawn and dusk; other rises keep
 ## their ordinary spot bonus and nothing hidden is started.
