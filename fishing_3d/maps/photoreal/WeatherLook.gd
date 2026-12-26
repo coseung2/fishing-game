@@ -113,7 +113,7 @@ static func _light_of(painted: ShaderMaterial) -> float:
 func _learn() -> void:
 	_base = {'sun': world.sun.light_energy, 'warm': world.sun.light_color, 'turn': world.sun.rotation_degrees, 'fog': env.fog_density,
 		'air': env.fog_light_color, 'haze_sky': env.fog_sky_affect, 'exposure': env.tonemap_exposure, 'colour': env.adjustment_saturation, 'bounce': env.ambient_light_energy, 'energy': _photo.energy_multiplier if _photo != null else 1.0,
-		'night': float(world.look.get('air', {}).get('night', 1.0)), 'night_sun': float(world.look.get('air', {}).get('night_sun', 1.0)), 'night_exposure': float(world.look.get('air', {}).get('night_exposure', 1.0)), 'night_sky': float(world.look.get('air', {}).get('night_sky', 1.0)), 'moon': world.look.get('air', {}).get('moon'), 'fill': env.ambient_light_color, 'gust': world.gust, 'deck': .60 if _photo != null else _light_of(_sky)}
+		'night': float(world.look.get('air', {}).get('night', 1.0)), 'night_sun': float(world.look.get('air', {}).get('night_sun', 1.0)), 'night_exposure': float(world.look.get('air', {}).get('night_exposure', 1.0)), 'noon_elevation': float(world.look.get('air', {}).get('noon_elevation', 0.0)), 'noon_sun': float(world.look.get('air', {}).get('noon_sun', 1.0)), 'night_sky': float(world.look.get('air', {}).get('night_sky', 1.0)), 'moon': world.look.get('air', {}).get('moon'), 'fill': env.ambient_light_color, 'gust': world.gust, 'deck': .60 if _photo != null else _light_of(_sky)}
 
 
 ## The colour the place keeps at noon, whatever the hour has taken from it now.
@@ -149,11 +149,6 @@ static func state(period: String, weather: String, base_period := 'day') -> Dict
 ## How much of the way back from its own hour a place goes: its spec is seldom
 ## as deep in the evening as HOURS has it.
 const AWAY := .6
-## How high the midday sun stands over a place built in a low one, in degrees.
-const NOON := 58.0
-## And how much of its strength it keeps there: level ground takes nearly twice
-## the light from a sun so high, and boards and dry leaves bleached.
-const NOON_SUN := .66
 static func _since(h: Dictionary, b: Dictionary, deep := false) -> Dictionary:
 	if b == HOURS.day: return h
 	var out := h.duplicate()
@@ -211,7 +206,9 @@ func _process(dt: float) -> void:
 ## and how high: over the water before them, it lays its path on it.
 func _light_turn() -> Vector3:
 	var turn: Vector3 = _base.turn + Vector3(0, now.yaw, 0)
-	turn.x = lerpf(turn.x, minf(turn.x, -NOON), smoothstep(0.0, 1.0, now.noon))
+	# How high the midday sun stands over a place built in a low one is the
+	# place's own to say (air.noon_elevation, degrees): it may draw a sun itself.
+	turn.x = lerpf(turn.x, minf(turn.x, -float(_base.get('noon_elevation', 0.0))), smoothstep(0.0, 1.0, now.noon))
 	if _base.moon == null or now.moon <= 0.0: return turn
 	var facing := rad_to_deg(float(world.spawn().get('yaw', 0.0)))
 	var over := Vector3(-float(_base.moon[1]), facing + 180.0 + float(_base.moon[0]), 0)
@@ -225,11 +222,13 @@ func _light_turn() -> Vector3:
 ## cool: a share of the red), nor brighter in any colour than white.
 func _noon(light: Color, dark: float, blue := .95) -> Color:
 	if _made_at == 'day': return light
+	var was := light
 	var free := lerpf(1.0, 4.0, dark)
 	light.b = minf(light.b, light.r * blue * free)
 	light.g = minf(light.g, light.r * lerpf(blue, 1.0, .5) * free)
 	var most := maxf(light.r, maxf(light.g, light.b))
-	return Color(light.r, light.g, light.b) / maxf(most, 1.0)
+	# (Only as far as it is noon: the evening keeps its own colours untouched.)
+	return was.lerp(Color(light.r, light.g, light.b) / maxf(most, 1.0), clampf(now.noon, 0.0, 1.0))
 
 
 ## sky: also redraw the sky, whose light on everything has to be gathered
@@ -237,7 +236,7 @@ func _noon(light: Color, dark: float, blue := .95) -> Color:
 func _apply(sky: bool) -> void:
 	var sun: DirectionalLight3D = world.sun
 	var dark_n := 1.0 - smoothstep(.10, .45, now.sky)
-	sun.light_energy = _base.sun * now.sun * lerpf(1.0, _base.get('night_sun', 1.0), dark_n) * lerpf(1.0, NOON_SUN, now.noon)
+	sun.light_energy = _base.sun * now.sun * lerpf(1.0, _base.get('night_sun', 1.0), dark_n) * lerpf(1.0, _base.get('noon_sun', 1.0), now.noon)
 	sun.light_color = _noon(_base.warm * now.warm, dark_n)
 	sun.rotation_degrees = _light_turn()
 	# So much air more than a clear day's, the same in every place.

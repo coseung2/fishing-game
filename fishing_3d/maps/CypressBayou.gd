@@ -244,6 +244,9 @@ func build():
 		'murk':.45,'clarity':.6,'water_size':360.0,
 		'tonemap':Environment.TONE_MAPPER_FILMIC,'exposure':1.05,'white':5.0,'bloom':.32,'bloom_threshold':.9,
 		'night_sun':.40,'night_exposure':.70,
+		# Level ground takes nearly twice the light from a sun so high: with all
+		# of its strength boards and dry leaves bleached.
+		'noon_elevation':58.0,'noon_sun':.66,
 	}
 	if scanned:
 		# Photoreal tier: the sky fills the shade cool and the haze turns paler,
