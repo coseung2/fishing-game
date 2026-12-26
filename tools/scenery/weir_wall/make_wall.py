@@ -1205,6 +1205,27 @@ def main():
             bpy.data.objects.remove(rocks[i]['obj'], do_unlink=True)
         rocks = [r for i, r in enumerate(rocks) if i not in badset]
         drops = [d for i, d in enumerate(drops) if i not in badset]
+    # Loose chips perched on the crest read as evenly spaced little stone
+    # stacks. Remove about half of them by a fixed roll so the remaining
+    # crest chips sit unevenly; they were dropped last and carry no stone
+    # above them, so the rest of the wall stays put.
+    chip_rng = random.Random(SEED + 29)
+    chip_gone = []
+    for i, r in enumerate(rocks):
+        if r['large']:
+            continue
+        f = forms[r['kind']]
+        mw = r['obj'].matrix_world
+        g0 = ground.at(mw.translation.x, mw.translation.y)
+        top = max((mw @ p).z for p in f['vis_b']) - g0
+        if top > 0.40 and chip_rng.random() < 0.52:
+            chip_gone.append(i)
+    for i in sorted(chip_gone, reverse=True):
+        bpy.data.objects.remove(rocks[i]['obj'], do_unlink=True)
+    gone = set(chip_gone)
+    rocks = [r for i, r in enumerate(rocks) if i not in gone]
+    drops = [d for i, d in enumerate(drops) if i not in gone]
+    print('CREST chips removed %d' % len(chip_gone), flush=True)
     # Soft mud: every stone settles several centimetres into the ground it rests on.
     drops = [d + SINK for d in drops]
     stones, stats = export_stones(rocks, forms, ground, drops)

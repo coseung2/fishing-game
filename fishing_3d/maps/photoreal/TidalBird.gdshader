@@ -27,6 +27,7 @@ float noise(vec2 p) {
 }
 varying vec3 tone;
 varying vec2 wing;
+varying vec3 world_at;
 
 void vertex() {
 	vec3 p = VERTEX;
@@ -55,11 +56,15 @@ void vertex() {
 		p.x += cos(beat) * 0.09 * INSTANCE_CUSTOM.z * UV.x;
 	}
 	VERTEX = p;
+	world_at = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
 	wing = UV;
 	tone = COLOR.rgb * (0.85 + 0.3 * fract(own * 7.7));
 }
 
 void fragment() {
+	// Not in the water's mirror, whose eye is under the water plane: drowned
+	// crabs, mudskippers and bird legs are not part of the reflected picture.
+	if (CAMERA_POSITION_WORLD.y < 0.0 && world_at.y < 0.0) discard;
 	float quill = noise(vec2(own_at.x * 95.0 + own_at.y * 130.0, own_at.z * 42.0)) * 0.6 + noise(vec2(own_at.x * 260.0, own_at.z * 120.0 + own_at.y * 200.0)) * 0.4;
 	vec3 coat = tone * mix(1.0, 0.42 + 1.1 * quill, mottled);
 	if (kind > 0.5 && kind < 1.5 && wing.x > 0.0) {

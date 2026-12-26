@@ -16,17 +16,22 @@ uniform float night_wet = 0.0;
 instance uniform float fixed_wetness : hint_range(-1.0,1.0,0.01) = -1.0;
 varying float world_y;
 varying float wet_wobble;
+varying float cap_stone;
 void vertex(){
 	world_y=(MODEL_MATRIX*vec4(VERTEX,1.0)).y;
 	// The weir wall packs one value per stone into INSTANCE_CUSTOM.r (0..1):
 	// its own +/-8 cm shift so the tide line is never a ruled ring.
 	wet_wobble=(INSTANCE_CUSTOM.r*2.0-1.0)*0.08;
+	cap_stone=clamp(INSTANCE_CUSTOM.g,0.0,1.0);
 }
 void fragment(){
     float tide=tide_y+wet_wobble;
     float w=fixed_wetness>=0.0 ? clamp(fixed_wetness,0.0,1.0) : (1.0-smoothstep(tide-transition_m*0.5,tide+transition_m*0.5,world_y));
     vec3 p=mix(texture(dry_orm,UV).rgb,texture(wet_orm,UV).rgb,w);
     ALBEDO=mix(texture(dry_color,UV).rgb,texture(wet_color,UV).rgb,w);
+    // Loose chips resting on the crest keep the wall's own damp darkness; the
+    // sun still catches their dry upper faces through the lighting.
+    ALBEDO*=mix(1.0,0.42,cap_stone);
     AO=p.r; ROUGHNESS=max(0.70,p.g); METALLIC=0.0; SPECULAR=0.05;
     EMISSION=vec3(0.0022,0.0034,0.0056)*night_wet*(0.80+0.25*AO);
     vec3 a=texture(dry_normal,UV).rgb*2.0-1.0;

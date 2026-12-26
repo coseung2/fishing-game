@@ -75,6 +75,8 @@ var _stone_kind: PackedInt32Array = PackedInt32Array()
 var _kind_stones: Array = []
 var _stone_kind_idx: PackedInt32Array = PackedInt32Array()
 var _stone_wobble: PackedFloat32Array = PackedFloat32Array()
+## Small loose chips perched on the crest (1) or stones pressed into the wall (0).
+var _stone_cap: PackedFloat32Array = PackedFloat32Array()
 var _stone_views: Array = []
 var _sectors: Array = []
 var _shadow_nodes: Array = []
@@ -269,7 +271,7 @@ func _wobble_for(i: int) -> float:
 
 func _load_wall() -> void:
 	_stones.clear(); _stone_kind.clear(); _kind_stones.clear()
-	_stone_kind_idx.clear(); _stone_wobble.clear()
+	_stone_kind_idx.clear(); _stone_wobble.clear(); _stone_cap.clear()
 	_slot_spills.clear(); _shown_stones.clear(); _kinds.clear()
 	_stones.resize(0)
 	if not FileAccess.file_exists(WALL_JSON): return
@@ -296,6 +298,20 @@ func _load_wall() -> void:
 		_stone_wobble.append(_wobble_for(si))
 		_kind_stones[kind].append(si)
 		_stone_kind_idx.append(_kind_stones[kind].size() - 1)
+	# A stone perched high on the crest is marked so the stone shader holds
+	# it to the wall's damp darkness (not a pale separate stone); a dry top
+	# still catches the sun through the lighting.
+	for i in _stones.size():
+		var cap := 0.0
+		var k := _stone_kind[i]
+		var box: AABB = _kinds[k].box
+		var xf2: Transform3D = _stones[i]
+		var top := -1.0e9
+		for c in 8:
+			var lp2 := Vector3(box.end.x if c & 1 else box.position.x, box.end.y if c & 2 else box.position.y, box.end.z if c & 4 else box.position.z)
+			top = maxf(top, (xf2.basis * lp2 + xf2.origin).y)
+		if top - _ground(xf2.origin.x, xf2.origin.z) > 0.40: cap = 1.0
+		_stone_cap.append(cap)
 	for key in data.get("collapses", {}):
 		var slot := int(key)
 		var entries: Array = []
@@ -376,7 +392,7 @@ func _build_wall() -> void:
 				for j in idxs.size():
 					var si := int(idxs[j])
 					mm.set_instance_transform(j, _stones[si])
-					mm.set_instance_custom_data(j, Color(_stone_wobble[si], 0.0, 0.0, 0.0))
+					mm.set_instance_custom_data(j, Color(_stone_wobble[si], _stone_cap[si], 0.0, 0.0))
 				var node := MultiMeshInstance3D.new()
 				node.layers = 2
 				node.name = "Weir_%s_s%d_%d" % ["wall" if mode == 0 else "far", sec, int(k)]
@@ -1298,9 +1314,15 @@ func _update_fish_visuals(dt: float) -> void:
 				node.motion(rate, .15)
 		# Only the water surface answers: the fish draws a soft V wake through
 		# LiveWater's shader grid (no ribbon mesh), and nothing on dry mud.
-		if _world != null and _world.has_method("pass_water"):
-			var broad := clampf(0.08 + float(one.cm) * 0.0025, 0.08, 0.17)
-			_world.pass_water(StringName("weir_fish_%d" % i), Vector3(float(one.pos.x), 0.0, float(one.pos.y)), 0.0, broad, dt)
+		# The fish's wake is kept to under half the height of the shared
+		# swimmer's: a low soft V, not a bright set of rings across the pool.
+		var broad := clampf(0.08 + float(one.cm) * 0.0025, 0.08, 0.17)
+		if _world != null:
+			var live: Variant = _world.get("_live")
+			if live != null and live.has_method("passing"):
+				live.passing(StringName("weir_fish_%d" % i), Vector3(float(one.pos.x), 0.0, float(one.pos.y)), 0.0, broad, dt, 0.40)
+			elif _world.has_method("pass_water"):
+				_world.pass_water(StringName("weir_fish_%d" % i), Vector3(float(one.pos.x), 0.0, float(one.pos.y)), 0.0, broad, dt)
 			_pass_drawn += 1
 	if _bird_node != null:
 		_bird_node.visible = present > 0

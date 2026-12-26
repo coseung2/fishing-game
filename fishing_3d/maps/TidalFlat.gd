@@ -142,8 +142,16 @@ func build():
 	# The kit's tufts are midsummer green; here the year is nearly out.
 	for i in range(had,get_child_count()):
 		if get_child(i) is GeometryInstance3D:
-			get_child(i).set_instance_shader_parameter('season',.9)
-			get_child(i).cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			var gi:=get_child(i) as GeometryInstance3D
+			gi.set_instance_shader_parameter('season',.9)
+			gi.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			var gm:Material=gi.material_override
+			if gm==null and gi is MultiMeshInstance3D and (gi as MultiMeshInstance3D).multimesh.mesh!=null:
+				gm=(gi as MultiMeshInstance3D).multimesh.mesh.surface_get_material(0)
+			if gm is ShaderMaterial and (gm as ShaderMaterial).shader!=null and (gm as ShaderMaterial).shader.resource_path.ends_with('NatureFoliage.gdshader'):
+				var fm:ShaderMaterial=(gm as ShaderMaterial).duplicate() as ShaderMaterial
+				fm.set_shader_parameter('tide_cut',.06)
+				gi.material_override=fm
 	if scanned:
 		Plants.own_tufts(self,get_children().slice(had))
 		preload('res://maps/photoreal/TidalMud.gd').settle(_mud)
@@ -211,6 +219,7 @@ func _evening(env:Environment)->void:
 	m.set_shader_parameter('shallow_mirror',1.0)
 	m.set_shader_parameter('shallow_fade',.36)
 	m.set_shader_parameter('refraction',.012)
+	m.set_shader_parameter('live_cap',1.0)
 	_hills()
 	_tell()
 
@@ -361,6 +370,9 @@ func _tell()->void:
 	water.material_override.set_shader_parameter('chop',lerpf(1.5,7.0,_hour.dark))
 	water.material_override.set_shader_parameter('glint_thin',_hour.dark)
 	water.material_override.set_shader_parameter('glint_sparkle',_hour.dark*.85)
+	# By day the sun's glint breaks over the ripple crests instead of one
+	# smooth sheet; at night the moon's own sparkle above takes over.
+	water.material_override.set_shader_parameter('glint_break',1.0-_hour.dark)
 	# At night the creek still shows the clouded sky weakly outside the moonpath.
 	for k in ['reflect_far','reflect_near']:
 		var rc:Vector3=_shader_value(lit.get(k,Vector3(.86,.93,.94)))
