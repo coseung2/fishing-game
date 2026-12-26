@@ -17,6 +17,8 @@ const BAIT := "worm"
 const MAX_KEPT := 12
 ## 흔적에서 손이 닿는 거리(m).
 const REACH := 1.2
+## 수면(0)보다 이만큼 넘게 높은 땅(유효 높이 2cm 초과)에서만 캘 수 있다.
+const DRY_ABOVE := 0.02
 ## 흙을 뒤집는 데 누르고 있어야 하는 시간(s).
 const DIG_S := 0.9
 ## 다시 메우는 시간(s).
@@ -64,6 +66,11 @@ static func low_at() -> float:
 ## 지금 캘 수 있는 때인가: 간조 2시간 전부터 들물이 시작될 때까지, 밤은 뺀다.
 static func can_dig(minute: float) -> bool:
 	return Session._can_dig(minute)
+
+
+## 그 땅 높이가 수면(0)보다 2cm 넘게 높아 캘 수 있는가.
+static func ground_dry(height: float) -> bool:
+	return Session._ground_dry(height)
 
 
 ## 그 날(게임 시계의 날)에 이 자리를 다시 캘 수 있는가.
@@ -128,6 +135,9 @@ class Session extends RefCounted:
 			return false
 		var since := fposmod(minute - float(Tides.PLACES.get(PLACE, 0.0)), Tides.CYCLE)
 		return since >= Tides.CYCLE - BEFORE_LOW or since < LOW_SPAN
+
+	static func _ground_dry(height: float) -> bool:
+		return not is_nan(height) and height > DRY_ABOVE
 
 	static func _site_ready(record: Dictionary, day: int) -> bool:
 		if record.is_empty():
@@ -232,9 +242,11 @@ class Session extends RefCounted:
 		return (list as Array).size() if list is Array else 0
 
 	## 이 자리에서 E를 눌렀다. 무언가 시작했으면 true.
-	func interact(key: String, kind: String, day: int, minute: float) -> bool:
+	## ground_height는 이 자리의 지면 높이(수면 0 기준). 2cm 넘게 높지 않으면
+	## 물에 잠긴 자리라 아무것도 할 수 없다.
+	func interact(key: String, kind: String, day: int, minute: float, ground_height := INF) -> bool:
 		event = ""
-		if key.is_empty() or not _can_dig(minute):
+		if key.is_empty() or not _can_dig(minute) or not _ground_dry(ground_height):
 			return false
 		if phase in ["digging", "filling"]:
 			return false

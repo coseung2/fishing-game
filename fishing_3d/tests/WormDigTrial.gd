@@ -20,6 +20,12 @@ const DIG_MINUTE := 900.0
 const GROUND_TOL := 0.01
 const MOUSE_STEP := 6.0
 
+
+class HeightStub extends RefCounted:
+	var value := 0.0
+	func height(_x: float, _z: float) -> float:
+		return value
+
 var checks := 0
 var failures := 0
 var folder := ""
@@ -106,6 +112,17 @@ func rules() -> void:
 	check(not WormDig.can_dig(200.0) and not WormDig.can_dig(290.0), "night is closed even inside the tide window")
 	check(WormDig.can_dig(1040.0) and not WormDig.can_dig(1180.0) and not WormDig.can_dig(500.0)
 		and not WormDig.can_dig(NAN), "dusk is open; night and the rest of the day are closed")
+	# Water rule: only ground more than 2 cm above water level 0 may be dug.
+	check(is_equal_approx(WormDig.DRY_ABOVE, 0.02) and WormDig.ground_dry(0.021)
+		and not WormDig.ground_dry(0.02) and not WormDig.ground_dry(0.0)
+		and not WormDig.ground_dry(-0.05) and not WormDig.ground_dry(NAN),
+		"only ground more than 2 cm above the water surface can be dug")
+	var wet := WormDig.Session.new()
+	check(not wet.interact("k:wet", "worm", DIG_DAY, DIG_MINUTE, 0.02) and wet.phase == "idle"
+		and not wet.interact("k:wet", "worm", DIG_DAY, DIG_MINUTE, 0.019) and wet.phase == "idle",
+		"a submerged or 2 cm site refuses E and stays idle")
+	check(wet.interact("k:dry", "worm", DIG_DAY, DIG_MINUTE, 0.021) and wet.phase == "raised",
+		"21 mm above water is dry enough to raise the hoe")
 	# Days.
 	var fresh := {}
 	var open := {"dug_day": DIG_DAY, "filled_day": -1}
@@ -457,6 +474,11 @@ func map_and_views() -> void:
 	root.add_child(worms)
 	await process_frame
 	check(worms._views.size() == sites.size(), "every place has its view")
+	var dry_sites := true
+	for one: Dictionary in sites:
+		if not WormDig.ground_dry(float(map.height((one.pos as Vector2).x, (one.pos as Vector2).y))):
+			dry_sites = false
+	check(dry_sites, "every worm and decoy site stands more than 2 cm above water level 0 on the still flat")
 	# Every placed model and ground mark hangs under one parent, and a tide
 	# lift applied to the ground height moves that whole parent.
 	var gro = worms.get("_ground_root")
@@ -505,11 +527,40 @@ func map_and_views() -> void:
 		if str(meta.get("kind", "")) != "colony_blotch":
 			patch_ok = false
 			patch_note = "colony kind %s" % str(meta.get("kind", ""))
+		var dark_lo = mat.get_shader_parameter("dark_min")
+		var dark_hi = mat.get_shader_parameter("dark_max")
+		var tint_param = mat.get_shader_parameter("dark_tint")
+		var code: String = mat.shader.code if mat.shader != null else ""
+		var edge_meta = meta.get("edge_bleed_cm", Vector2.ZERO)
+		if dark_lo == null or dark_hi == null or not (tint_param is Vector3) \
+				or float(dark_lo) < 0.45 - 0.001 or float(dark_hi) > 0.60 + 0.001 \
+				or float(dark_hi) <= float(dark_lo) + 0.10 \
+				or not (edge_meta is Vector2) or absf((edge_meta as Vector2).x - 3.0) > 0.01 \
+				or absf((edge_meta as Vector2).y - 8.0) > 0.01 \
+				or not bool(meta.get("multiply_under", false)) \
+				or code.find("hint_screen_texture") < 0 or code.find("SCREEN_UV") < 0 \
+				or code.find("ALBEDO = under * factor") < 0:
+			patch_ok = false
+			patch_note = "colony multiply stain settings at %s" % str(c.key)
+		else:
+			var tint_v: Vector3 = tint_param
+			if tint_v.x < tint_v.y - 0.001 or tint_v.y < tint_v.z - 0.001 or tint_v.x - tint_v.z > 0.12:
+				patch_ok = false
+				patch_note = "colony dark tint has blue: %s" % str(tint_v)
+			var factor_lum := float(dark_hi) * _lum(tint_v)
+			day_contrast_min = minf(day_contrast_min, 1.0 / maxf(factor_lum, 0.0001))
+			dusk_contrast_min = minf(dusk_contrast_min, 1.0 / maxf(factor_lum, 0.0001))
 		var pts: Array[Vector3] = []
+		var alphas: Array[float] = []
 		for mi: MeshInstance3D in (gnd as Node).find_children("*", "MeshInstance3D", true, false):
 			for s in mi.mesh.get_surface_count():
-				for v: Vector3 in mi.mesh.surface_get_arrays(s)[Mesh.ARRAY_VERTEX]:
+				var arrays := mi.mesh.surface_get_arrays(s)
+				var colors: Variant = arrays[Mesh.ARRAY_COLOR]
+				for v: Vector3 in arrays[Mesh.ARRAY_VERTEX]:
 					pts.append(mi.global_transform * v)
+				if colors is PackedColorArray:
+					for col: Color in colors:
+						alphas.append(col.a)
 		var rmax := 0.0
 		var rmin := 99.0
 		var y_err := 0.0
@@ -519,15 +570,18 @@ func map_and_views() -> void:
 			rmax = maxf(rmax, r)
 			rmin = minf(rmin, r)
 			y_err = maxf(y_err, absf(p.y - (TidalWorms.visual_ground(p.x, p.z) + root_y)))
-		if rmax * 2.0 < 0.60 or rmax * 2.0 > 1.00 or y_err > 0.004:
+		var alpha_min := 9.0
+		var alpha_max := -9.0
+		for a: float in alphas:
+			alpha_min = minf(alpha_min, a)
+			alpha_max = maxf(alpha_max, a)
+		if rmax * 2.0 < 0.60 or rmax * 2.0 > 1.00 or y_err > 0.004 \
+				or alpha_min > 0.001 or alpha_max < 0.99:
 			patch_ok = false
-			patch_note = "colony blotch radius %.2f yerr %.4f" % [rmax, y_err]
-		var mud: Vector3 = mat.get_shader_parameter("mud_linear")
-		day_contrast_min = minf(day_contrast_min, _mud_contrast(mud, "day"))
-		dusk_contrast_min = minf(dusk_contrast_min, _mud_contrast(mud, "dusk"))
-	check(patch_ok, "every colony has a 0.6-1.0 m wet dark blotch on the mud%s" % ("" if patch_ok else ": " + patch_note))
-	check(day_contrast_min >= 1.45, "colony blotch is clearly darker than the mud by day (min %.2fx)" % day_contrast_min)
-	check(dusk_contrast_min >= 1.45, "and at dusk (min %.2fx)" % dusk_contrast_min)
+			patch_note = "colony blotch radius %.2f yerr %.4f alpha %.2f-%.2f" % [rmax, y_err, alpha_min, alpha_max]
+	check(patch_ok, "every colony is a 0.6-1.0 m multiply-darkened wet stain with a 3-8 cm ragged edge%s" % ("" if patch_ok else ": " + patch_note))
+	check(day_contrast_min >= 1.6, "colony stain stays readable by day (factor contrast min %.2fx)" % day_contrast_min)
+	check(dusk_contrast_min >= 1.6, "and at dusk (factor contrast min %.2fx)" % dusk_contrast_min)
 	var decoy_ground_ok := true
 	var decoy_ground_note := ""
 	var crab_grounds := 0
@@ -655,20 +709,32 @@ func map_and_views() -> void:
 	check(clod_color_ok, "turned clod inner mud is darker wet grey-black (day %.2fx, dusk %.2fx)" % [clod_contrast_day, clod_contrast_dusk])
 	var same_mud_ok: bool = clod_color_ok
 	var same_mud_note := ""
+	var turned_ref := Vector3.ZERO
 	for path: String in ["res://assets/photoreal/tidal_worms/pit/cut_scoop.tres",
 			"res://assets/photoreal/tidal_worms/pit/cut_slump.tres",
 			"res://assets/photoreal/tidal_worms/pit/fill_crumb.tres"]:
 		var pm := load(path) as ShaderMaterial
 		var sub = pm.get_shader_parameter("substrate_linear") if pm != null else null
-		if not (sub is Vector3) or not (clod_wet is Vector3):
+		if not (sub is Vector3) or not (clod_wet is Vector3) or not (clod_ox is Vector3):
 			same_mud_ok = false
 			same_mud_note = "missing substrate colour on %s" % path.get_file()
 			continue
-		if (sub as Vector3).distance_to(clod_wet as Vector3) > 0.02 \
-				or _mud_contrast(sub as Vector3, "day") < 1.9 or _mud_contrast(sub as Vector3, "dusk") < 1.9:
+		var sv: Vector3 = sub
+		if turned_ref == Vector3.ZERO:
+			turned_ref = sv
+		var clod_wet_v: Vector3 = clod_wet
+		var clod_ox_v: Vector3 = clod_ox
+		var brown := func(v: Vector3) -> float: return (v.x - v.z) / maxf(v.x + v.y + v.z, 0.0001)
+		if sv.distance_to(turned_ref) > 0.002 \
+				or _lum(sv) <= _lum(clod_wet_v) or _lum(sv) <= _lum(clod_ox_v) \
+				or brown.call(sv) >= brown.call(clod_ox_v) \
+				or _mud_contrast(sv, "day") < 1.5 or _mud_contrast(sv, "dusk") < 1.5:
 			same_mud_ok = false
-			same_mud_note = "%s colour %s" % [path.get_file(), str(sub)]
-	check(same_mud_ok, "pit rim, inner wall and filled mud share the dark clod colour%s" % ("" if same_mud_ok else ": " + same_mud_note))
+			same_mud_note = "%s colour %s" % [path.get_file(), str(sv)]
+	check(same_mud_ok, "pit rim, inner wall and filled mud share one grey-brown turned mud, a little lighter and less brown than clods%s" % ("" if same_mud_ok else ": " + same_mud_note))
+	var pit_code := FileAccess.get_file_as_string("res://assets/photoreal/tidal_worms/pit/tidal_cut.gdshader")
+	check(pit_code.find("*(1.0-.30*deep)") >= 0 and pit_code.find("+(.60-wetness)*.16-.16*deep") >= 0,
+		"pit inner walls darken and stay wetter toward the bottom")
 	var clod_ground_ok := clods.size() == 2
 	for clod: Node3D in clods:
 		var st := _point_states(clod)
@@ -681,7 +747,11 @@ func map_and_views() -> void:
 			low_off = minf(low_off, p.y - (TidalWorms.visual_ground(p.x, p.z) + root_y))
 		if low_off > -0.028 or low_off < -0.06:
 			clod_ground_ok = false
-	check(clod_ground_ok, "every turned clod is buried 3-4 cm into the wet ground")
+		var scaled_y: float = clod.transform.basis.y.length()
+		if scaled_y < 0.60 - 0.02 or scaled_y > 0.70 + 0.02 \
+				or float(clod.get_meta("horn_tilt_deg", 0.0)) < 20.0:
+			clod_ground_ok = false
+	check(clod_ground_ok, "every turned clod is flattened to 0.6-0.7, horn tilted down, and buried 3-4 cm into the wet ground")
 	var csh = v0.get("clod_shadows")
 	var shadow_ok: bool = csh is Array and (csh as Array).size() == clods.size()
 	if shadow_ok:
@@ -927,6 +997,22 @@ func lake_case() -> void:
 	await steps(1)
 	check(g.worms.offers(g.p.global_position), "standing 1.2 m from a colony offers E")
 	check(g._helm_key_spec() == [[["E"]]], "only the existing short [E] keycap shows: %s" % str(g._helm_key_spec()))
+	# A submerged site (height() <= 2 cm above water level 0) is not offered,
+	# shows no E keycap and refuses E. The current still-water flat is all dry.
+	var real_world = g.worms.world
+	var stub := HeightStub.new()
+	g.worms.world = stub
+	stub.value = 0.02
+	check(not g.worms.offers(g.p.global_position), "a colony at water level +2 cm is not offered")
+	check(g._helm_key_spec().is_empty(), "no E keycap is shown over 2 cm ground")
+	check(not g.worms.interact(g.p.global_position) and g.worm_session.phase == "idle",
+		"E over 2 cm ground does nothing")
+	stub.value = 0.019
+	check(not g.worms.offers(g.p.global_position), "a colony below water level +2 cm is not offered either")
+	stub.value = 0.021
+	check(g.worms.offers(g.p.global_position), "21 mm above the water is dry enough")
+	g.worms.world = real_world
+	check(g.worms.offers(g.p.global_position), "restoring the dry flat offers the colony again")
 	check(g.f.phase == "idle" and g.f.chosen_bait() == "worm", "the rod is idle on the free worm bait")
 	check(g.f.counted("worm") == false, "the free worm is not counted by the purse")
 	check(g.worm_chip_note() == "" and g.chrome._bait_now()[1] == "지렁이", "an empty basket leaves the bait chip as before")

@@ -25,6 +25,7 @@ const PIT_FILL := [DIR + "pit/fill_crumb.tscn"]
 const CLOD_SCENES := [DIR + "clods/01_heave.tscn", DIR + "clods/02_ragged.tscn", DIR + "clods/03_parting.tscn"]
 const GROUND_DIR := DIR + "ground/"
 const GROUND_MUD_SHADER := GROUND_DIR + "WormGroundMud.gdshader"
+const WET_STAIN_SHADER := GROUND_DIR + "WormWetStain.gdshader"
 const PELLET_SHADER := GROUND_DIR + "WormPellet.gdshader"
 const CONTACT_SHADER := GROUND_DIR + "WormContactShadow.gdshader"
 const MARKS := DIR + "marks/"
@@ -82,11 +83,17 @@ const WATCH_POS := ROD_HOME + Vector3(0.0, 0.02, -0.06)
 const WATCH_RX := 0.42
 const FILL_POS := ROD_HOME + Vector3(0.0, -0.04, -0.10)
 const FILL_RX := 0.22
-## 흔적·헛자리를 읽히게 하는 젖은 펄 표식(선형 알베도, sRGB 아님).
-const COLONY_MUD := Vector3(0.021, 0.023, 0.024)
-const COLONY_ROUGH := 0.40
+## 흔적·헛자리를 읽히게 하는 젖은 펄 표식.
+## 무리 얼룩은 화면의 펄을 덮지 않고 0.45~0.60배로 곱해 어둡게 하며, 가장자리는
+## 3~8cm에 걸쳐 고르지 않게 스며든다. 게·짱뚱어 표식은 각 모양을 유지한다.
+const COLONY_DARK := Vector2(0.45, 0.60)
+const COLONY_TINT := Vector3(1.0, 0.97, 0.92)
+const COLONY_EDGE_CM := Vector2(3.0, 8.0)
+const COLONY_FEATHER := 0.16
 const COLONY_RADIUS := Vector2(0.34, 0.45)
 const COLONY_BOUNDARY := Vector2(0.90, 1.10)
+## 파낸 속펄 하나의 색(흙덩이보다 조금 밝고 갈색 기가 덜한 어두운 회갈색).
+const TURNED_MUD := Vector3(0.046, 0.043, 0.039)
 const CRAB_MUD := Vector3(0.034, 0.031, 0.028)
 const CRAB_ROUGH := 0.50
 const CRAB_PELLET_MUD := Vector3(0.058, 0.050, 0.041)
@@ -98,6 +105,7 @@ const SKIPPER_MUD := Vector3(0.038, 0.038, 0.037)
 const SKIPPER_ROUGH := 0.30
 ## 뒤집힌 흙덩이를 3~4 cm 묻고, 되메운 자리는 절반 높이로 낮춘다.
 const CLOD_SINK := 0.035
+const CLOD_VERTICAL_SCALE := 0.65
 const FILL_HEIGHT_SCALE := 0.5
 ## 호미를 들면 0.35초 동안 눈높이를 0.80 m로 낮춘다.
 const WORK_EYE := 0.80
@@ -108,19 +116,23 @@ const GROUND_REF := Vector2(0.0, 0.0)
 ## 실행 중 height()/그 높이를 만드는 Shape.height 호출 표:
 ##   _sync_ground_height()               tick마다 1회  world.height(GROUND_REF) — 부모 높이 차
 ##                                       (setup에서도 1회 초기 기준 높이를 잰다)
+##   _site_dry()                         offers·key_spec·interact·tick 활성 자리
+##                                       확인 때마다 자리당 1회 world.height(자리 xz)
 ##   find_sites / _fit_plane / _clod_xfs 맵 준비 때만   visual_ground·scanned_drawn_height
 ##   _build_views                       맵 준비 때만   _worm_slot·_fragment_pose·
 ##                                                     _colony_patch_mesh·_crab_ground_meshes·
 ##                                                     _skipper_ground·_shadow_mesh의 visual_ground
 ##   tick / _refresh_site / _refresh_worms / _show_fragment / _make_clods 실행 중 호출 없음
 ##     (지렁이 자리·토막 자리·흙덩이 그림자 메시를 view에 캐시해 둔다)
-## 실행 중 매 프레임 도는 height 호출은 _sync_ground_height의 world.height 1회뿐이다.
+## 실행 중 매 프레임 도는 height 호출은 _sync_ground_height의 1회와, 가까운 자리의
+## 수면 높이 확인(_site_dry)뿐이다.
 
 static var _sites_cache: Array = []
 static var _sites_map_id := 0
 static var _sites_ready := false
 static var _shape_ready := false
 static var _hgrid := PackedFloat32Array()
+static var _clod_verts_cache := {}
 
 var game
 var world
@@ -542,6 +554,37 @@ static func find_sites(map: Node3D) -> Array:
 	return out.duplicate(true)
 
 
+## 흙덩이 모형의 꼭짓점(장면 루트 기준). 뿔의 방향을 찾아 옆·아래로 기울이고
+## 세로를 낮춘 뒤 가장 낮은 점만 3~4cm 묻도록 자리를 잡는다.
+static func _clod_vertices(scene_path: String) -> PackedVector3Array:
+	if _clod_verts_cache.has(scene_path):
+		return _clod_verts_cache[scene_path]
+	var out := PackedVector3Array()
+	if ResourceLoader.exists(scene_path, "PackedScene"):
+		var packed := load(scene_path) as PackedScene
+		var root := packed.instantiate() as Node3D if packed != null else null
+		if root != null:
+			for m: Node in root.find_children("*", "MeshInstance3D", true, false):
+				var mi := m as MeshInstance3D
+				if mi == null or mi.mesh == null:
+					continue
+				var xf := Transform3D.IDENTITY
+				var n: Node = mi
+				while n != null and n != root:
+					if n is Node3D:
+						xf = (n as Node3D).transform * xf
+					n = n.get_parent()
+				for s in mi.mesh.get_surface_count():
+					var arr := mi.mesh.surface_get_arrays(s)
+					var vv: Variant = arr[Mesh.ARRAY_VERTEX]
+					if vv is PackedVector3Array:
+						for v: Vector3 in (vv as PackedVector3Array):
+							out.append(xf * v)
+			root.free()
+	_clod_verts_cache[scene_path] = out
+	return out
+
+
 ## 구덩이 옆에 놓을 흙덩이 두 개의 자세. 평평한 자리가 없으면 뺀다.
 static func _clod_xfs(map: Node3D, x: float, z: float, key: String) -> Array:
 	var out: Array = []
@@ -559,10 +602,45 @@ static func _clod_xfs(map: Node3D, x: float, z: float, key: String) -> Array:
 			var fit := fit_plane(map, px, pz, 0.15, yaw, CLOD_SPAN, 0.012)
 			if bool(fit.get("ok", false)):
 				var ground_xf: Transform3D = fit.xf
-				var sunk := Transform3D(ground_xf.basis,
-					ground_xf.origin - ground_xf.basis.y.normalized() * CLOD_SINK)
-				out.append({"xf": sunk, "ground_xf": ground_xf, "scene": CLOD_SCENES[(h + k) % CLOD_SCENES.size()],
-					"sink": CLOD_SINK})
+				var scene_path: String = CLOD_SCENES[(h + k) % CLOD_SCENES.size()]
+				var verts := _clod_vertices(scene_path)
+				var top_dir := Vector2.RIGHT
+				if not verts.is_empty():
+					var max_y := -INF
+					for v: Vector3 in verts:
+						max_y = maxf(max_y, v.y)
+					var top := Vector2.ZERO
+					var n_top := 0
+					for v: Vector3 in verts:
+						if v.y >= max_y - 0.035:
+							top += Vector2(v.x, v.z)
+							n_top += 1
+					if n_top > 0:
+						top /= float(n_top)
+					if top.length() > 0.01:
+						top_dir = top.normalized()
+				# Rotate about the horizontal axis square to the horn so the horn
+				# tilts down and to the side, then flatten the model vertically.
+				var axis := Vector3(-top_dir.y, 0.0, top_dir.x).normalized()
+				var tilt_deg := 30.0 + 4.0 * float(posmod(h + k, 4))
+				var rot := Basis(axis, -deg_to_rad(tilt_deg))
+				var scale := Basis.from_scale(Vector3(1.0, CLOD_VERTICAL_SCALE, 1.0))
+				var basis := ground_xf.basis * rot * scale
+				var origin := ground_xf.origin
+				if not verts.is_empty():
+					var min_off := INF
+					for v: Vector3 in verts:
+						var wp: Vector3 = origin + basis * v
+						min_off = minf(min_off, wp.y - visual_ground(wp.x, wp.z))
+					if is_finite(min_off):
+						origin.y += -CLOD_SINK - min_off
+					else:
+						origin.y -= CLOD_SINK
+				else:
+					origin.y -= CLOD_SINK
+				var sunk := Transform3D(basis, origin)
+				out.append({"xf": sunk, "ground_xf": ground_xf, "scene": scene_path,
+					"sink": CLOD_SINK, "scale_y": CLOD_VERTICAL_SCALE, "tilt_deg": tilt_deg})
 				break
 	return out
 
@@ -593,21 +671,24 @@ func _ground_material(kind: String) -> ShaderMaterial:
 	match kind:
 		"colony":
 			if _mat_colony == null:
-				_mat_colony = _shader_mat(GROUND_MUD_SHADER, {"mud_linear": COLONY_MUD,
-					"roughness_base": COLONY_ROUGH, "mottle": 0.82, "grain": 0.55,
-					"alpha_base": 0.86, "wet_sheen": 0.14, "edge_break": 0.62})
+				_mat_colony = _shader_mat(WET_STAIN_SHADER, {"dark_min": COLONY_DARK.x,
+					"dark_max": COLONY_DARK.y, "dark_tint": COLONY_TINT,
+					"mottle": 0.85, "edge_break": 0.62, "alpha_base": 0.98})
+				_mat_colony.render_priority = -10
 			return _mat_colony
 		"crab":
 			if _mat_crab == null:
 				_mat_crab = _shader_mat(GROUND_MUD_SHADER, {"mud_linear": CRAB_MUD,
 					"roughness_base": CRAB_ROUGH, "mottle": 0.80, "grain": 0.85,
 					"alpha_base": 0.74, "wet_sheen": 0.10, "edge_break": 0.55})
+				_mat_crab.render_priority = -10
 			return _mat_crab
 		"skipper":
 			if _mat_skipper == null:
 				_mat_skipper = _shader_mat(GROUND_MUD_SHADER, {"mud_linear": SKIPPER_MUD,
 					"roughness_base": SKIPPER_ROUGH, "mottle": 0.10, "grain": 0.10,
 					"alpha_base": 0.72, "wet_sheen": 0.12, "edge_break": 0.45})
+				_mat_skipper.render_priority = -10
 			return _mat_skipper
 		"pellet":
 			if _mat_pellet == null:
@@ -667,7 +748,7 @@ func _colony_patch_mesh(site: Dictionary, key: String) -> ArrayMesh:
 	var ph1 := rng.randf() * TAU
 	var ph2 := rng.randf() * TAU
 	var segs := 48
-	var rings := 6
+	var ss: Array[float] = [0.0, 0.32, 0.56, 0.74, 0.86, 0.92, 0.97, 1.0]
 	var verts := PackedVector3Array()
 	var norms := PackedVector3Array()
 	var cols := PackedColorArray()
@@ -676,9 +757,9 @@ func _colony_patch_mesh(site: Dictionary, key: String) -> ArrayMesh:
 	verts.append(Vector3(center.x, cy, center.y))
 	norms.append(Vector3.UP)
 	cols.append(Color(1, 1, 1, 1))
-	for j in range(1, rings + 1):
-		var s := float(j) / float(rings)
-		var alpha := 1.0 - smoothstep(0.70, 1.0, s)
+	for j in range(1, ss.size()):
+		var s: float = ss[j]
+		var alpha := clampf((1.0 - s) / COLONY_FEATHER, 0.0, 1.0)
 		for i in segs:
 			var a := TAU * float(i) / float(segs)
 			var bnd := 1.0 + 0.10 * sin(2.0 * a + ph0) + 0.08 * sin(3.0 * a + ph1) \
@@ -696,7 +777,7 @@ func _colony_patch_mesh(site: Dictionary, key: String) -> ArrayMesh:
 		idx.append(0)
 		idx.append(1 + i)
 		idx.append(1 + nxt)
-	for j in range(1, rings):
+	for j in range(1, ss.size() - 1):
 		var a0 := 1 + (j - 1) * segs
 		var a1 := 1 + j * segs
 		for i in segs:
@@ -931,7 +1012,8 @@ func _make_ground_feature(view: Dictionary, site: Dictionary, key: String) -> vo
 			var mi := _mesh_instance("ColonyBlotch", _colony_patch_mesh(site, key),
 				_ground_material("colony"))
 			node.add_child(mi)
-			meta = {"kind": "colony_blotch", "mud_linear": COLONY_MUD, "roughness": COLONY_ROUGH}
+			meta = {"kind": "colony_blotch", "dark_min": COLONY_DARK.x, "dark_max": COLONY_DARK.y,
+				"dark_tint": COLONY_TINT, "edge_bleed_cm": COLONY_EDGE_CM, "multiply_under": true}
 		"crab":
 			var d := _crab_ground_meshes(site, key)
 			var smear := _mesh_instance("CrabFanSmear", d.smear as Mesh, _ground_material("crab"))
@@ -1115,6 +1197,8 @@ func _make_clods(view: Dictionary, site: Dictionary, key: String) -> void:
 		var node := _make_pit_node(view, str(c.scene), c.xf, "clod", key)
 		if node != null:
 			node.set_meta("worm_sunk_m", float(c.get("sink", CLOD_SINK)))
+			node.set_meta("worm_scale_y", float(c.get("scale_y", CLOD_VERTICAL_SCALE)))
+			node.set_meta("horn_tilt_deg", float(c.get("tilt_deg", 0.0)))
 			view.clods.append(node)
 			var shadow_mesh: Mesh = null
 			if k < cached_shadows.size():
@@ -1326,8 +1410,11 @@ func interact(at: Vector3) -> bool:
 	if i < 0:
 		return false
 	var site: Dictionary = sites[i]
+	var height := _site_height(site)
+	if not WormDig.ground_dry(height):
+		return false
 	var key := str(site.key)
-	var ok: bool = session.interact(key, str(site.kind), _current_day(), _current_minute())
+	var ok: bool = session.interact(key, str(site.kind), _current_day(), _current_minute(), height)
 	if ok:
 		_refresh_day(_current_day(), true)
 		_refresh_site(key, _current_day())
@@ -1397,12 +1484,31 @@ func _near(at: Vector3) -> int:
 	return best
 
 
+func _site_height(site: Dictionary) -> float:
+	if world == null or not world.has_method("height"):
+		return INF
+	var p: Vector2 = site.pos
+	return float(world.height(p.x, p.y))
+
+
+## 이 자리 땅이 수면(0)보다 2cm 넘게 높아 캘 수 있는가.
+func _site_dry(site: Dictionary) -> bool:
+	return WormDig.ground_dry(_site_height(site))
+
+
+func _near_dry(at: Vector3) -> int:
+	var i := _near(at)
+	if i < 0 or not _site_dry(sites[i]):
+		return -1
+	return i
+
+
 func offers(at: Vector3) -> bool:
 	if session == null:
 		return false
 	if session.phase == "idle" and not WormDig.can_dig(_current_minute()):
 		return false
-	return _near(at) >= 0
+	return _near_dry(at) >= 0
 
 
 func key_spec(at: Vector3) -> Array:
@@ -1410,11 +1516,17 @@ func key_spec(at: Vector3) -> Array:
 		return []
 	match session.phase:
 		"idle":
-			if WormDig.can_dig(_current_minute()) and _near(at) >= 0:
+			if WormDig.can_dig(_current_minute()) and _near_dry(at) >= 0:
 				return [[["E"]]]
 		"raised", "digging", "watch":
+			var ai := _active_site_index()
+			if ai < 0 or not _site_dry(sites[ai]):
+				return []
 			return [[["icon:mouse_left"]]]
 		"dug":
+			var ai2 := _active_site_index()
+			if ai2 < 0 or not _site_dry(sites[ai2]):
+				return []
 			return [[["E"]]]
 	return []
 
@@ -1452,6 +1564,8 @@ func tick(dt: float) -> void:
 	if session.phase != "idle":
 		var active_i := _active_site_index()
 		var left_it := active_i < 0
+		if not left_it and active_i >= 0 and not _site_dry(sites[active_i]):
+			left_it = true
 		if not left_it and game.get("p") != null:
 			var p: Vector2 = sites[active_i].pos
 			var at: Vector3 = game.p.global_position
