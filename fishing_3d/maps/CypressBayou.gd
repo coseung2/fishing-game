@@ -70,7 +70,11 @@ func ground_color(x,z)->Color:
 		land=Color('f4e0cc').lerp(Color('dfcdb8'),.5+n*.5)*(.97+.06*n)
 		# Older leaves lie dark and matted in the hollows, this year's pale on top.
 		land*=lerpf(.70,1.04,smoothstep(-.30,.34,noise.get_noise_2d(x*2.7+40.0,z*2.7+210.0)))
-		return Color(land.r,land.g,land.b,_fallen(x,z))
+		# Back in the wood nobody treads: the litter closes over the soil, and
+		# years of it have gone dark underneath.
+		var deep:=smoothstep(9.0,30.0,s)
+		land*=lerpf(1.0,.74,deep)
+		return Color(land.r,land.g,land.b,lerpf(_fallen(x,z),.94,deep*.75))
 	return land
 func spawn()->Dictionary:
 	return {'position':Vector3(.4,DECK+.62,-1.6),'yaw':.18,'pitch':-.1}
@@ -171,6 +175,9 @@ func _photoreal_air(env:Environment,o:Dictionary):
 	env.volumetric_fog_density=maxf(env.volumetric_fog_density,.0007)
 	# Not too much toward the sun, or it hangs a white ball in the crowns.
 	env.volumetric_fog_anisotropy=.36
+	# The mist is not lit from the sky: with any lean forward Godot reads the sky
+	# along the eye, and the photograph's own sun hung as a ball in the crowns.
+	env.volumetric_fog_ambient_inject=0.0
 	if sun!=null: sun.light_volumetric_fog_energy=1.7
 	# WeatherLook learns this photographed sky, not the plain sky, at setup.
 	BayouRidges.sky(self,env,o)
@@ -237,6 +244,9 @@ func build():
 		'murk':.45,'clarity':.6,'water_size':360.0,
 		'tonemap':Environment.TONE_MAPPER_FILMIC,'exposure':1.05,'white':5.0,'bloom':.32,'bloom_threshold':.9,
 		'night_sun':.40,'night_exposure':.70,
+		# Level ground takes nearly twice the light from a sun so high: with all
+		# of its strength boards and dry leaves bleached.
+		'noon_elevation':58.0,'noon_sun':.66,
 	}
 	if scanned:
 		# Photoreal tier: the sky fills the shade cool and the haze turns paler,

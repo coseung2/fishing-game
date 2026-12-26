@@ -504,22 +504,53 @@ static func understory(world,skin=null) -> void:
 			by.branch.append(_pose(p,y-.07,brush.randf_range(.20,.60),brush.randf()*TAU,brush.randf_range(.8,1.1)))
 		else:
 			by.roots.append(_pose(p,y-.11,brush.randf_range(.16,.28),brush.randf()*TAU,brush.randf_range(.8,1.1)))
+	# The dry wood behind the bank: ferns stand in beds metres across with open
+	# leaf litter between them, young trees and herbs in looser ones, by two
+	# noises of the land's own; the back slopes were bare brown between trunks.
+	var beds := RandomNumberGenerator.new()
+	beds.seed = SEED + 2609
+	var bed_cells := {}
+	var bed_n := {"fern":0,"shrub":0,"herb":0,"grass":0}
+	const BED_CAP := {"fern":3400,"shrub":700,"herb":600,"grass":900}
+	for site in 90000:
+		var p := Vector2(beds.randf_range(-97.0,97.0),beds.randf_range(-97.0,97.0))
+		var y := float(world.drawn_height(p.x,p.y))
+		if y<.55 or y>17.0: continue
+		var damp := _lfbm(p*.14+Vector2(31.7,12.9))
+		var loose := _lfbm(p*.23+Vector2(4.4,47.1))
+		var roll := beds.randf()
+		# Closer together up the slopes, where nobody has worn a way through.
+		var wild := .07*smoothstep(2.2,5.5,y)
+		var kind := ""
+		if roll<.62*smoothstep(.47,.60,damp+wild): kind="fern"
+		elif roll>1.0-.42*smoothstep(.48,.63,loose+wild): kind=["shrub","herb","herb","grass","grass"][beds.randi()%5]
+		if kind=="" or bed_n[kind]>=BED_CAP[kind]: continue
+		if _hard(p,.6) or _bank(world,p)<1.2 or not _clear_trunks(world,p,.2): continue
+		if not _spread_ok(bed_cells,p,.46): continue
+		bed_n[kind]+=1
+		# A bed is tallest in its middle.
+		var heart := smoothstep(.47,.70,damp if kind=="fern" else loose)
+		var size:float = {"fern":lerpf(.65,1.30,heart),"shrub":lerpf(.6,1.7,heart*beds.randf()),"herb":lerpf(.8,1.5,heart),"grass":lerpf(.6,1.1,heart)}[kind]*beds.randf_range(.8,1.2)
+		by[kind].append(_pose(p,y-.03,size,beds.randf()*TAU,beds.randf_range(.85,1.15)))
 	if not litter_poses.is_empty() and skin!=null:
 		cover.spread(world,"litter",litter_poses,9.0,30.0,true)
-		var lm:ShaderMaterial=cover.skin(world,"litter")
-		if lm!=null:
+		# Its own copy: the scan's material outlives the place, and the reservoir's
+		# leaves would lie flat and shadeless too after a visit here.
+		var shared:ShaderMaterial=cover.skin(world,"litter")
+		if shared!=null:
+			var lm:ShaderMaterial=shared.duplicate()
 			var col:Variant=lm.get_shader_parameter("colour")
 			var rel:Variant=lm.get_shader_parameter("relief")
 			lm.shader=load("res://maps/photoreal/CypressLitter.gdshader")
 			if col!=null: lm.set_shader_parameter("colour",col)
 			if rel!=null: lm.set_shader_parameter("relief",rel)
 			skin.dress(lm)
-			# Keep the original LeafShade next_pass so fallen leaves shade the
-			# floor scan; WeatherLook's to_sun/sunlit uniforms belong to it.
-			if lm.next_pass is ShaderMaterial:
-				var ls:ShaderMaterial=lm.next_pass
-				skin.dress(ls)
-				world.leaf_shade=ls
+			# No LeafShade pass: it throws the shade of leaves standing as the scan
+			# has them, inches up, and of the third this shader leaves out. These
+			# lie flat, and black leaf shapes lay about with nothing over them.
+			lm.next_pass=null
+			for node in world.get_children():
+				if node is MultiMeshInstance3D and str(node.name).begins_with("ScanCover_litter_"): node.material_override=lm
 	load("res://maps/photoreal/CypressDebris.gd").lay(world,skin)
 	var before:int = world.get_child_count()
 	cover.spread(world,"fern",by.fern,14.,100.)

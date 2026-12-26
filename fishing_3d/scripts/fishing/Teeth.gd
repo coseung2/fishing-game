@@ -34,6 +34,10 @@ const FRAY_FROM := "teeth"
 ## The state key of a worn leader's new strength and the first bite's mark.
 const FRAY_FIELD := "fray"
 const CAUSE_FIELD := "fray_from"
+## The leader strength when the fish took it, and the saved wear (0..1) it
+## already had then; they let the fight's fray start where the cast's mark was.
+const START_FIELD := "leader_start"
+const WORN_FIELD := "leader_wear"
 
 
 static func enabled_place(place: String) -> bool:
@@ -107,4 +111,10 @@ static func fray_amount(state: Dictionary) -> float:
 	if whole <= 0.0:
 		return 0.0
 	var left := float(state.get("leader", whole))
-	return clampf(.35 + (whole - left) / maxf(whole * .25, 1.0) * .65, .35, 1.0)
+	if not state.has(START_FIELD):
+		return clampf(.35 + (whole - left) / maxf(whole * .25, 1.0) * .65, .35, 1.0)
+	var start := maxf(float(state.get(START_FIELD, whole)), 1.0)
+	var base := clampf(maxf(.35, float(state.get(WORN_FIELD, 0.0))), .35, .95)
+	var span := maxf(start * .25, 1.0)
+	var progress := (start - left) / span
+	return clampf(base + progress * (1.0 - base), base, 1.0)
