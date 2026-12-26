@@ -877,6 +877,7 @@ func _night_wash(spot:Dictionary, colour:Color, strength:float)->void:
 	var m:=ShaderMaterial.new()
 	m.shader=preload('res://maps/photoreal/harbour/NightPool.gdshader')
 	m.set_shader_parameter('pool_color',colour);m.set_shader_parameter('strength',strength)
+	m.set_shader_parameter('wall_mode',1.0)
 	var mi:=MeshInstance3D.new();mi.name='NightWallWash';mi.mesh=mesh;mi.material_override=m
 	mi.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF;mi.layers=2
 	_night_decor.add_child(mi)

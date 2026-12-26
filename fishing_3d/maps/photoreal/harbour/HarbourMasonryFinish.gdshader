@@ -109,20 +109,26 @@ void fragment() {
 	float topface = smoothstep(.35, .80, wn.y);
 
 	if (mortar) {
-		// Recessed lime mortar: neutral cement, rough trowel grain, damp moss.
+		// Damp lime mortar: coarse sand/aggregate grain, never a smooth grey
+		// plate. Albedo stays below the stone so it does not glow at night.
 		float mn = vn2(vec2(x * 13.0, v * 15.0) + 8.1);
-		vec3 cement = vec3(.092, .090, .083) * (.78 + .36 * mn) * (.90 + .18 * vn2(vec2(x * 34.0, v * 39.0)));
+		float sand1 = vn2(vec2(x * 89.0, v * 103.0) + 3.7);
+		float sand2 = vn2(vec2(x * 211.0, v * 187.0) + 9.1);
+		float sand3 = vn2(vec2(x * 47.0, v * 53.0) + 1.9);
+		float sand = clamp(.56 + .28 * (sand1 - .5) + .34 * (sand2 - .5) + .18 * (sand3 - .5) + .14 * (mn - .5), .40, 1.25);
+		vec3 cement = vec3(.053, .051, .047) * sand;
 		cement = mix(cement, cement * vec3(.42, .46, .36), moss * .90);
 		cement = mix(cement, cement * vec3(.46, .47, .44), clamp(damp * .85 + run * .5, 0.0, 1.0));
 		cement = mix(cement, cement * .82, topface * .35);
 		col = cement;
-		rough = clamp(.93 - .08 * damp, .72, .97);
-		spec = .17;
-		ao = mix(.72, 1.0, mn);
-		// Soft trowel relief; never a scan rock.
-		vec3 g = vec3(sin(x * 72.0 + v * 31.0), sin(v * 83.0 + x * 22.0), 0.0);
+		rough = clamp(.96 - .06 * damp, .78, .99);
+		spec = .11;
+		ao = mix(.66, 1.0, sand);
+		// Coarse aggregate relief from two scales, plus a fine pitted grain.
+		vec3 g = vec3(sand2 * 2.0 - 1.0, sand1 * 2.0 - 1.0, sand3 * 2.0 - 1.0) +
+			vec3(sin(x * 173.0 + v * 71.0), cos(v * 199.0 + x * 53.0), 0.0) * .45;
 		vec3 gt = g - wn * dot(wn, g);
-		nw = normalize(wn - gt * (.05 * near_k + .02));
+		nw = normalize(wn - gt * (.16 * near_k + .05));
 	} else {
 		// Per-stone triplanar rock scan: different offset, rotation and scale.
 		float h1 = hsh(sidn * 91.7 + 3.1);
