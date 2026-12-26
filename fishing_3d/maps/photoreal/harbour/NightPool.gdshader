@@ -15,8 +15,11 @@ void fragment() {
 	vec2 d = UV * 2. - 1.;
 	float r = length(d);
 	float radial = pow(clamp(1. - r, 0., 1.), 1.55);
-	float broad = pool_h(floor(pool_world.xz * 2.3) + 1.7);
-	float grit = pool_h(floor(pool_world.xz * 17.0) + 5.1);
+	// World position snapped to 1/512 m before the cell floor: stable cells,
+	// no per-pixel salt from tiny interpolation drift.
+	vec2 wq = floor(pool_world.xz * 512.0 + .5) / 512.0;
+	float broad = pool_h(floor(wq * 2.3) + 1.7);
+	float grit = pool_h(floor(wq * 17.0) + 5.1);
 	float v = radial * (.82 + .18 * broad) * (.92 + .08 * grit);
 	ALBEDO = pool_color.rgb * strength * v * 1.45;
 	ALPHA = clamp(v * 1.15, 0., 1.);

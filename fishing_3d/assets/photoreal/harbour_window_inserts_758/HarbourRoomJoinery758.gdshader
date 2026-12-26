@@ -67,7 +67,10 @@ void fragment() {
         bool is_cool = abs(UV2.y-2.) < .3 || abs(UV2.y-4.) < .3;
         // One tone per house: warm bulbs range from amber to soft white, cool
         // tubes from white to greenish or bluish, and a few lit rooms stay off.
-        vec3 tone_cell = floor(wp / vec3(10.0, 13.0, 10.0));
+        // Snap world position to 1.5 cm before taking the house cell so tiny
+        // interpolation drift never flips the hash inside one house.
+        vec3 wpq = floor(wp * 64.0 + .5) / 64.0;
+        vec3 tone_cell = floor(wpq / vec3(10.0, 13.0, 10.0));
         float th1 = h3(tone_cell + vec3(17.3, 5.1, 9.7));
         float th2 = fract(th1 * 7.37 + .19);
         vec3 lamp = is_cool ? vec3(.73,.85,1.0) : vec3(1.,.59,.29);
@@ -84,7 +87,10 @@ void fragment() {
         EMISSION = lamp * (source ? vec3(2.40) : receiver) * night * gain;
     } else {
         // Legacy homes (no lamp marker at all) still get their original fallback.
-        vec3 tone_cell = floor(wp / vec3(10.0, 13.0, 10.0));
+        // Snap world position to 1.5 cm before taking the house cell so tiny
+        // interpolation drift never flips the hash inside one house.
+        vec3 wpq = floor(wp * 64.0 + .5) / 64.0;
+        vec3 tone_cell = floor(wpq / vec3(10.0, 13.0, 10.0));
         float th1 = h3(tone_cell + vec3(17.3, 5.1, 9.7));
         float th2 = fract(th1 * 7.37 + .19);
         vec3 warm_tone = mix(vec3(.95,.68,.42), vec3(1.0,.83,.58), th1);

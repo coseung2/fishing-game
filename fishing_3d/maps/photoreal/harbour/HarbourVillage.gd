@@ -19,10 +19,10 @@ const STAIR_SHADER := "res://maps/photoreal/harbour/HarbourStairFinish.gdshader"
 ## kit metrics): the shader runs damp/moss below the real bore.
 const MASONRY_DRAIN := {
 	"shore_rubble": Vector2(0.551401, 0.469200),
-	"split_ledges": Vector2(-0.650163, 0.730876),
-	"mended_course": Vector2(0.839897, 0.479458),
-	"bonded_corner": Vector2(-0.521013, 0.736416),
-	"stacked_bond": Vector2(-1.130204, 0.518073),
+	"split_ledges": Vector2(-0.578642, 0.730501),
+	"mended_course": Vector2(0.754018, 0.479927),
+	"bonded_corner": Vector2(-0.065495, 0.152622),
+	"stacked_bond": Vector2(-1.095616, 0.517969),
 }
 const WINDOW758_ROOT := "res://assets/photoreal/harbour_window_inserts_758/"
 const WINDOW758_JOINERY := WINDOW758_ROOT + "HarbourRoomJoinery758.gdshader"
@@ -1239,8 +1239,7 @@ func _material(key: String) -> Material:
 			stone.shader = load(MASONRY_SHADER)
 			_scan_textures(stone, "rock0", "seaside_rock")
 			_scan_textures(stone, "rock1", "dark_rock")
-			_scan_textures(stone, "rock2", "stone_0")
-			_scan_textures(stone, "rock3", "boulder_1")
+			_scan_textures(stone, "rock2", "mossy_rock")
 			var kind := key.trim_prefix("masonry_")
 			stone.set_shader_parameter("mas_drain", MASONRY_DRAIN.get(kind, Vector2(0.551401, 0.469200)))
 		_material_cache[key] = stone

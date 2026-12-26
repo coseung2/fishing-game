@@ -87,18 +87,60 @@ def inset(p,dist):
         t=norm(b-a);n=V((t[1],-t[0]));out=clip(out,n,np.dot(n,a)-dist)
         if len(out)<3:return []
     return clean(out)
+def pt_in_poly(q,poly):
+    c=False;n=len(poly)
+    for i in range(n):
+        a=poly[i];b=poly[(i+1)%n]
+        if (a[1]>q[1])!=(b[1]>q[1]) and q[0]<(b[0]-a[0])*(q[1]-a[1])/(b[1]-a[1]+1e-15)+a[0]:c=not c
+    return c
+def bow_edges(poly,g,amp):
+    # r59c: long course edges bow gently outward through 3-5 points instead of
+    # a ruled straight side. Outward-only keeps the ring convex so the near
+    # Delaunay cap never bridges a dent, and the amplitude stays inside the
+    # mortar gap so neighbours never cross.
+    q=clean(poly);c=centerpoly(q);out=[];n=len(q)
+    for i,a in enumerate(q):
+        b=q[(i+1)%n];out.append(a)
+        v=b-a;le=np.linalg.norm(v)
+        if le<.15:continue
+        e=v/le
+        horiz=abs(e[1])<.74
+        if not horiz and le<.30:continue
+        la=min(amp if horiz else amp*.52, le*.022)
+        if la<.0012:continue
+        nint=1+min(3,int(le/.34))
+        nrm=V((e[1],-e[0]))
+        if np.dot(nrm,(a+b)*.5-c)<0:nrm=-nrm
+        prev=0.0
+        for k in range(nint):
+            t=(k+1)/(nint+1)
+            t=min(.92,max(prev+.08,t+g.uniform(-.055,.055)))
+            prev=t
+            side=la*math.sin(math.pi*t)*g.uniform(.30,1.0)
+            out.append(a+e*(le*t)+nrm*side)
+    return clean(out)
 def chamfer(poly,r,g,broken=False):
-    # r59b: each corner side is worn back by its own amount, so the bevel is
-    # not a uniform diagonal. Near LOD adds an inward fracture point on some
-    # shoulders; the scan normal roughens what remains.
+    # r59c: each corner is cut independently. Almost half stay nearly square or
+    # with only a small tight round; the rest vary from a small facet to a deep
+    # broken shoulder. Near LOD adds an inward fracture point on larger cuts.
     ans=[];c=centerpoly(poly) if broken else None
+    n=len(poly)
     for i,a in enumerate(poly):
-        u,v=poly[i-1]-a,poly[(i+1)%len(poly)]-a
+        u,v=poly[i-1]-a,poly[(i+1)%n]-a
         lu,lv=np.linalg.norm(u),np.linalg.norm(v)
-        pu=a+norm(u)*min(g.uniform(.18,2.35)*r,lu*.32)
-        pv=a+norm(v)*min(g.uniform(.18,2.35)*r,lv*.32)
+        roll=g.random()
+        if roll<.46:
+            ku=0.0 if g.random()<.55 else g.uniform(.03,.16)
+            kv=ku*g.uniform(.4,1.8)
+        elif roll<.72:
+            ku=g.uniform(.22,.72);kv=g.uniform(.22,.72)
+        else:
+            ku=g.uniform(.72,2.35);kv=g.uniform(.72,2.30)
+        ku*=g.uniform(.78,1.24);kv*=g.uniform(.78,1.24)
+        cu=min(ku*r,lu*.32);cv=min(kv*r,lv*.32)
+        pu=a+norm(u)*cu;pv=a+norm(v)*cv
         ans.extend([pu,pv])
-        if broken and g.random()<.46:
+        if broken and (cu+cv)>.42*r and g.random()<.46:
             m=(pu+pv)*.5
             pull=(c-m)/max(np.linalg.norm(c-m),1e-6)
             ans.append(m+pull*g.uniform(.012,.052)*min(1.0,r/.045))
@@ -131,6 +173,10 @@ def polycap(s,ring,col,want):
     center=np.mean(ring,axis=0)
     for i in range(len(ring)):s.face([ring[i],ring[(i+1)%len(ring)],center],col,want)
 IDS=['shore_rubble','split_ledges','mended_course','bonded_corner','stacked_bond']
+# r59c: every stone carries an integer id 1..254 stored as id/255 in COLOR.a
+# (0 = mortar), so the shader can decode an exact byte from the interpolated
+# attribute and adjacent stones never share a rotation/scan seed.
+SID_SALT={'shore_rubble':0,'split_ledges':37,'mended_course':74,'bonded_corner':111,'stacked_bond':148}
 PALETTES={
  # r59b: one harbour granite/andesite family, not coloured stones: neutral
  # grey to pale yellow-grey, brightness within about ±12% around the mean.
@@ -152,6 +198,10 @@ def field_normal(f,q):
     e=.002
     return norm(V([-(f(q+V([e,0]))-f(q-V([e,0])))/(2*e),-(f(q+V([0,e]))-f(q-V([0,e])))/(2*e),1]))
 def facingtri(s,q,f,colour):
+    # Near Delaunay can return a clockwise sliver along a bowed edge; its
+    # explicit +Z normal would then disagree with the face winding. Keep every
+    # cap triangle CCW seen from +Z.
+    if len(q)>=3 and cross(q[1]-q[0],q[2]-q[0])<0:q=[q[0]]+list(reversed(q[1:]))
     pts=[xy(v,f(v)) for v in q];cs=[colour(v) for v in q]
     s.face(pts,cs[0],(0,0,1),cs,[field_normal(f,v) for v in q])
 def interiorgrid(poly,spacing,seed):
@@ -272,15 +322,16 @@ def add_mortar_ooze(s,cells,kind,hc,rad,lod):
                 s.face([lo[j],lo[j+1],hi[j+1],hi[j]],basecol*(.90+.10*noise2(j*.4,3.1,17)),(0,0,1))
 def module(kind,lod,options=None):
     s=Surf();s.alpha=0.0;P=PALETTES.get(kind,PALETTES['split_ledges']);cells=seeds_cells(kind);withhole=[]
+    salt=SID_SALT.get(kind,0);used_codes=set()
     for i,p in enumerate(cells):
         c,r=mini_center(p)
         if r>.095:withhole.append((np.linalg.norm(c-V({'shore_rubble':(.68,.46),'split_ledges':(-.62,.50),'mended_course':(.69,.48),'bonded_corner':(-.25,.48),'stacked_bond':(-1.1,.44)}[kind])),i,c,r))
-    _,drain_i,hc,rr=min(withhole,key=lambda v:v[0]);rad=min(.072,rr*.53);nseg={'near':16,'mid':12,'far':9}[lod];angles=[2*pi*i/nseg for i in range(nseg)]
+    _,drain_i,hc,rr=min(withhole,key=lambda v:v[0]);rad=min(.064,rr*.48);nseg={'near':16,'mid':12,'far':9}[lod];angles=[2*pi*i/nseg for i in range(nseg)]
     # Hollow mortar bed spans whole panel. Both front and back have the opening.
     core_x=1.938 if kind=='bonded_corner' else 1.998
     coretop=1.35 if kind=='stacked_bond' else 1.314
     rec=list(map(V,[(-core_x,0),(core_x,0),(core_x,coretop),(-core_x,coretop)]));back=-.35
-    fr=dense_ring(rec,hc,angles);opening=rad*1.14;earthen=linear('a29b8e')*.98
+    fr=dense_ring(rec,hc,angles);opening=rad*1.07;earthen=linear('a29b8e')*.98
     for facez,dep in [(1,None),(-1,back)]:
         outline=fr if dep is None else dense_ring([V((a[0]*2/core_x,a[1])) for a in rec],hc,angles)
         out=[xy(a,bedz(*a) if dep is None else dep) for a,n,t in outline]
@@ -300,9 +351,12 @@ def module(kind,lod,options=None):
     depthstats=[];rock_records=[];all_stones=0
     for i,p in enumerate(cells):
         g=rng(922,kind,i);c,_=mini_center(p)
-        s.alpha=.04+.92*((i*.61803398875+.17)%1.0)
+        code=1+((salt+i*157)%254)
+        while code in used_codes:code=1+(code%254)
+        used_codes.add(code);s.alpha=code/255.0
         raw=inset_var(p,g)
         if len(raw)<3:continue
+        if lod=='near':raw=bow_edges(raw,g,.0065)
         cnt=chamfer(raw,g.uniform(.020,.070),g,broken=(lod=='near'))
         if lod=='near':cnt=chip_ring(cnt,g,.052)
         elif lod=='mid':cnt=chip_ring(cnt,g,.034)
@@ -331,7 +385,7 @@ def module(kind,lod,options=None):
         r2=[xy(q,f(q)) for q in inner]
         z0=(-.330 if wrap else .129)
         r0=[xy(q,z0 if wrap else min(z0,bedz(*q)-.008)) for q in cnt]
-        if lod=='far' and len(cnt)>=6:
+        if lod=='far' and len(cnt)>=6 and i!=drain_i:
             pick=list(range(i%2,len(cnt),2));cnt=[cnt[j] for j in pick];inner=[inner[j] for j in pick];r0=[r0[j] for j in pick];r1=[r1[j] for j in pick];r2=[r2[j] for j in pick]
         elif lod=='mid' and len(cnt)>=7:
             pick=[j for j in range(len(cnt)) if (j+i)%4!=0];cnt=[cnt[j] for j in pick];inner=[inner[j] for j in pick];r0=[r0[j] for j in pick];r1=[r1[j] for j in pick];r2=[r2[j] for j in pick]
@@ -355,6 +409,16 @@ def module(kind,lod,options=None):
             proud=[xy(hc+n*(rad+.011),f(hc+n*rad)+.003) for q,n,a in ring]
             bore=[xy(hc+n*rad,f(hc+n*rad)-.012) for q,n,a in ring]
             end=[xy(hc+n*rad,back) for q,n,a in ring]
+            if lod=='far':
+                # Far keeps only the radial annulus; put a flush collar just
+                # behind it so the cap edge and the coarse bevel never crack
+                # open a one-pixel ray at the drain rim. The bore stays open.
+                ext=[xy(hc+(q-hc)*1.18,f(q)-.007) for q,n,a in ring]
+                for j in range(len(out)):
+                    v=(j+1)%len(out)
+                    q2=[out[j][:2],out[v][:2],ext[v][:2],ext[j][:2]]
+                    s.face([out[j],out[v],ext[v],ext[j]],colface(np.mean(np.array(q2),axis=0)),(0,0,1),
+                        [colface(qq) for qq in q2],[field_normal(f,qq) for qq in q2])
             # Never use flat per-triangle shading for a radial ring around a hole:
             # that made starburst spokes in the grazing view. Two interior rings carry mottling.
             if lod=='far':bore=[xy(z[:2],f(z[:2])) for z in bore]
@@ -373,7 +437,14 @@ def module(kind,lod,options=None):
         else:
             if lod=='near':
                 pts=interiorgrid(inner,.074,300*i+len(kind))
-                for tri in Delaunay(np.array(pts)).simplices:facingtri(s,[pts[k] for k in tri],f,colface)
+                for tri in Delaunay(np.array(pts)).simplices:
+                    q=[pts[k] for k in tri]
+                    a=abs(cross(q[1]-q[0],q[2]-q[0]))
+                    ms=max(np.linalg.norm(q[1]-q[0]),np.linalg.norm(q[2]-q[1]),np.linalg.norm(q[0]-q[2]))**2
+                    # Convex-hull Delaunay would bridge a concave broken notch
+                    # or make a sideways sliver along a bowed course edge.
+                    if a<.008*max(ms,1e-12) or not pt_in_poly(np.mean(np.array(q),axis=0),inner):continue
+                    facingtri(s,q,f,colface)
             elif lod=='far':facingtri(s,inner,f,colface)
             else:
                 for j in range(len(inner)):facingtri(s,[inner[j],inner[(j+1)%len(inner)],centerpoly(inner)],f,colface)
@@ -391,7 +462,9 @@ def module(kind,lod,options=None):
                 if abs(q[0])<1.87 and .08<q[1]<1.13 and np.linalg.norm(q-hc)>.25 and not any(np.linalg.norm(q-v)<.10 for v in candidates):candidates.append(q)
     gp=rng(291,kind);gp.shuffle(candidates)
     for qi,q in enumerate(candidates[:8 if lod=='near' else (3 if lod=='mid' else 0)]):
-        s.alpha=.80+.18*gp.random()
+        code=1+((salt+137+qi*79)%254)
+        while code in used_codes:code=1+(code%254)
+        used_codes.add(code);s.alpha=code/255.0
         stonecol=linear('8e8b7e')*gp.uniform(.78,1.08);wide=gp.uniform(.030,.092);hi=gp.uniform(.014,.043)
         shape=list(map(V,[(wide,0),(wide*.52,hi),(-wide*.64,.79*hi),(-wide,-.26*hi),(-wide*.33,-hi),(.61*wide,-.70*hi)]))
         tilt=gp.uniform(-.92,.84);rot=np.array([[cos(tilt),-sin(tilt)],[sin(tilt),cos(tilt)]])
@@ -406,7 +479,11 @@ def module(kind,lod,options=None):
     widths=np.array([g.uniform(.52,1.17) for i in range(ng)]);xx=[-2]+list(-2+4*np.cumsum(widths)/sum(widths));xx[-1]=2
     topcol=linear('98978c')
     for i,(a,b) in enumerate(zip(xx,xx[1:])):
-        cg=rng(512,kind,i);s.alpha=.04+.92*((i*.61803398875+.37)%1.0);left=a+(.007 if i else 0);right=b-(.007 if i<ng-1 else 0);front=.35
+        cg=rng(512,kind,i)
+        code=1+((salt+211+i*97)%254)
+        while code in used_codes:code=1+(code%254)
+        used_codes.add(code);s.alpha=code/255.0
+        left=a+(.007 if i else 0);right=b-(.007 if i<ng-1 else 0);front=.35
         # XY footprint here uses (X,+Z); clipped corner magnitudes vary independently.
         fp=chamfer(list(map(V,[(left,-.35),(right,-.35),(right,front),(left,front)])),.023,cg)
         if lod=='near':
@@ -490,6 +567,7 @@ def stairs(source,lod):
     wear=[]
     for i in range(12):
         g=rng('steps',i);h=(i+1)*H;z0=front-run*i;z1=z0-run
+        stone.alpha=(i+1)/16.0
         split=(i in [1,4,7,10]);joint=g.uniform(-.33,.17);spans=[(x_left,joint-.008),(joint+.008,x_right)] if split else [(x_left,x_right)]
         # Both sides of a joint use the same central valley position and witness edge.
         middle=-.11+.07*sin(i*1.39);amp=g.uniform(.019,.033);chip=g.uniform(-.54,.33);edgechip=g.uniform(.021,.061)
@@ -507,7 +585,7 @@ def stairs(source,lod):
             stone.face([(xa,h-.049,z0-.046),(xb,h-.049,z0-.046),(xb,h-.049,z1+.001),(xa,h-.049,z1+.001)],stroke,(0,1,0))
             stone.face([(xa,max(0,h-H-.01),z0-.048),(xb,max(0,h-H-.01),z0-.048),(xb,h-.048,z0-.048),(xa,h-.048,z0-.048)],stroke*.91,(0,0,1))
         for part,(L,R) in enumerate(spans):
-            cg=rng('flag',i,part);stone.alpha=1.0;co=linear(['98958d','908e88','9c9990','94918a','8a8984','97958d'][cg.randrange(6)])
+            cg=rng('flag',i,part);stone.alpha=(i+1)/16.0;co=linear(['98958d','908e88','9c9990','94918a','8a8984','97958d'][cg.randrange(6)])
             # Irregular sampling includes heel and chip for all three LODs.
             nx={'near':9,'mid':5,'far':2}[lod];xs=list(np.linspace(L,R,nx))
             for t in [middle,chip]:

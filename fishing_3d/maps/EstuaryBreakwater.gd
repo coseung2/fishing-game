@@ -1050,7 +1050,7 @@ func _night_lights()->void:
 	# The hall tubes pool under themselves and fall away before the walls.
 	for x:float in [11.0,17.4,23.8]: _lights.append(_lamp(Vector3(x,4.35,ROOT_Z+7.2),Color('ffb765'),4.5,6.5,0.0,1.5))
 	for at:Vector3 in [Vector3(10.6,3.0,ROOT_Z-2.05),Vector3(21.4,2.6,ROOT_Z-5.35)]: _lights.append(_lamp(at,Color('ffd9a0'),1.6,8.0,.05))
-	for at:Vector3 in [Vector3(2.0,4.4,46.6),Vector3(38.5,4.2,46.4)]: _lights.append(_lamp(at,Color('ffcf96'),3.4,12.0,.07))
+	for at:Vector3 in [Vector3(2.0,4.4,46.6),Vector3(38.5,4.2,46.4)]: _lights.append(_lamp(at,Color('ffcf96'),5.4,13.0,.07))
 	# Low lamps let into the parapet, to walk home by.
 	var fitting:=Mesher.surface()
 	for z:float in [24.0,8.0,-8.0,-24.0,-40.0]:
@@ -1115,6 +1115,27 @@ func _night_lights()->void:
 	for lx:float in [2.0,38.5]:
 		var lz:float=46.6 if lx<20.0 else 46.4
 		_night_pool(Vector3(lx,0,lz),3.6,Color('ffcf96'),.46)
+	# Warm spill on the nearest retaining wall from each real street lamp, so a
+	# stone wall under the lamp reads as lit rather than only moonlit.
+	if _hillside_instance!=null:
+		var street_lamps:Array=[Vector3(3,5.82,ROOT_Z+7.6),Vector3(15,5.82,ROOT_Z+7.6),Vector3(30,5.82,ROOT_Z+7.6),
+			Vector3(2,4.4,46.6),Vector3(38.5,4.2,46.4)]
+		for lpos:Vector3 in street_lamps:
+			var wash_best:Dictionary={};var wash_score:=INF
+			for inst:Dictionary in _hillside_instance._masonry_instances:
+				var mid:=String(inst['id'])
+				if mid=="worn_flight" or not mid in ["shore_rubble","split_ledges","mended_course","bonded_corner","stacked_bond"]: continue
+				var pose:Transform3D=inst['pose'];var n:=pose.basis.z.normalized()
+				var c:=pose.origin+Vector3(0,.72,0)+n*.34
+				var dv:=lpos-c;var dist:=dv.length()
+				if dist>9.5: continue
+				var face:=n.dot(dv/maxf(dist,.001))
+				if face<.12: continue
+				var score:=dist*(1.25-face)
+				if score<wash_score:
+					wash_score=score;wash_best={'c':c+Vector3(0,.85,0),'n':n,'f':clampf(1.0-dist/11.0,.45,1.0)}
+			if not wash_best.is_empty():
+				_night_wash({'at':wash_best['c'],'out':wash_best['n']},Color('ffcf96'),.36*float(wash_best['f']))
 	# Alley and doorway sconces on house fronts. The existing street, hall and
 	# parapet lamps keep their real omni lights; the new sconces are emissive
 	# bulbs, halos, baked wall washes and pools only, so no shadow or light count
