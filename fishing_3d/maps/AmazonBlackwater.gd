@@ -9,6 +9,7 @@ extends 'res://maps/MapBase.gd'
 const DOCK_Y:=.35
 const DOCK_Z:=15.0
 const HOUSE_Z:=33.0
+const KAPOK:=Vector3(-24,0,44)
 const FLOOR_Y:=2.7
 const ISLAND:=Vector3(64,0,-46)
 const AmazonTrees := preload('res://maps/photoreal/AmazonTrees.gd')
@@ -385,7 +386,7 @@ func forest():
 	if scanned:
 		IgapoTrees.shrubs(self)
 		IgapoTrees.floor_plants(self)
-	kapok(Vector3(-24,0,44))
+	kapok(KAPOK)
 	if scanned: AmazonGround.root_contacts(self,_trunks)
 	# Light reaching down through the canopy behind the house. Photoreal
 	# tier: the sun through the volumetric fog draws real shafts instead.
@@ -462,14 +463,14 @@ func kapok(at:Vector3):
 			var o=draw_mesh(self,fin,Vector3.ZERO,bark)
 			o.basis=Basis(Vector3.UP,a)*Basis(Vector3.RIGHT,-atan2(high,reach)*.5).scaled(Vector3(1,high,reach))
 			o.position=at+Vector3(sin(a)*reach*.42,y+high*.42,cos(a)*reach*.42)
-	solid(at+Vector3(0,y+5,0),Vector3(3.4,10,3.4))
+	if not scanned: solid(at+Vector3(0,y+5,0),Vector3(3.4,10,3.4))
 	var limbs=[]
 	for i in 7:
 		var a=i*TAU/7+.3
 		var r=_build_randf_range(5,10)
 		limbs.append(Transform3D(Basis(Vector3.UP,_build_randf()*TAU).scaled(Vector3(1.7,.9,1.7)*_build_randf_range(11,15)),at+Vector3(cos(a)*r,y+33-_build_randf_range(0,4),sin(a)*r)))
 	limbs.append(Transform3D(Basis().scaled(Vector3(2.0,1.0,2.0)*16),at+Vector3(0,y+36,0)))
-	if scanned: AmazonTrees.kapok(self,at,y,roots,limbs)
+	if scanned: IgapoTrees.kapok(self,at)
 	else: crowns(limbs,Vector3(.62,.8,.5),[0,3],'8a7e6c')
 
 var _boto:Node3D

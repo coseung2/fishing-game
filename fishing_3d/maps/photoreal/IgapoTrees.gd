@@ -15,6 +15,7 @@ const SPECIES := {
 	# 'high' under three metres would have BayouTree.gdshader shape its stems as
 	# cypress knees; 'end' and 'shade' are where so low a plant stops being drawn.
 	'aruma': {'forms': ['thicket', 'splay', 'rise'], 'high': 3.0, 'end': 74.0, 'shade': 26.0, 'plain_stems': true, 'tint': ['eef0e2', 'cfe0c2'], 'gain': .76, 'through': .60, 'waxy': .19, 'wood': .91},
+	'kapok': {'forms': ['giant'], 'high': 40.72, 'tint': ['eaf1dd', 'd8e7b9'], 'gain': .91, 'through': .82, 'waxy': .19, 'wood': .92, 'tone': .60},
 	'jauari': {'forms': ['waterline', 'lean', 'young'], 'high': 8.5, 'tint': ['edf2df', 'cdddb0'], 'gain': .90, 'through': .85, 'waxy': .22, 'wood': .70},
 }
 ## Metres to the top of each jacareuba, and of bare stem on each jauari.
@@ -57,6 +58,7 @@ static func _wood(world, id: String, level: int) -> ShaderMaterial:
 	m.set_shader_parameter('modeled_bole', true)
 	m.set_shader_parameter('model_height', SPECIES[id].high)
 	m.set_shader_parameter('unbleached', SPECIES[id].wood)
+	m.set_shader_parameter('tone', SPECIES[id].get('tone', 1.0))
 	m.set_shader_parameter('washed_colour', not SPECIES[id].has('plain_stems'))
 	m.set_shader_parameter('ranges', _band(id, level))
 	return world.windy(m)
@@ -117,8 +119,12 @@ static func _lay(parent: Node3D, label: String, mesh: ArrayMesh, at: Vector3, po
 		var p: Vector3 = parent.position + poses[i].origin
 		mm.set_instance_custom_data(i, Color(fposmod(sin(p.x * 6.13 + p.z * 13.27) * 5135.9, 1.0), fposmod(sin(p.z * 5.49 + p.x * .81) * 4815.2, 1.0), 0.0, 0.0))
 		box = t * bound if i == 0 else box.merge(t * bound)
-		pad = maxf(pad, t.origin.length())
 	mm.custom_aabb = box.grow(.6)
+	# The engine measures its range to the middle of this box, the shader to each
+	# tree's foot: twenty metres apart under the kapok, which vanished close to.
+	for i in poses.size(): pad = maxf(pad, mm.get_instance_transform(i).origin.distance_to(box.get_center()))
+	var girth := parent.transform.basis.get_scale()
+	pad *= maxf(girth.x, girth.y)
 	var n := MultiMeshInstance3D.new()
 	n.name = 'IgapoTree_' + label
 	n.multimesh = mm
@@ -156,6 +162,7 @@ static func bank(world, ordinary: Array, tall: Array) -> void:
 		var p := t.origin
 		var high := t.basis.y.length()
 		var luck := fposmod(sin(p.x * 12.99 + p.z * 78.23) * 43758.5, 1.0)
+		if Vector2(p.x - world.KAPOK.x, p.z - world.KAPOK.z).length() < 7.4: continue
 		var turn := t.basis.orthonormalized()
 		var edge: bool = world.shore(p.x, p.z) < 11.0
 		if edge and luck < .3 and high < 20.0:
@@ -182,6 +189,7 @@ static func palms(world, stems: Array, fronds: Array) -> void:
 		var spin: float = fronds[at].basis.get_euler().y
 		while at < fronds.size() and fronds[at].origin.is_equal_approx(crown): at += 1
 		var foot := 2.0 * t.origin - crown
+		if Vector2(foot.x - world.KAPOK.x, foot.z - world.KAPOK.z).length() < 6.6: continue
 		var high := foot.distance_to(crown)
 		var form := 2 if high < 8.6 else (0 if fposmod(foot.x * 3.1 + foot.z * 1.7, 1.0) < .55 else 1)
 		var k := clampf(high / JAUARI_BOLE[form], .85, 1.2)
@@ -253,6 +261,45 @@ static func floor_plants(world) -> void:
 		var turn := Basis(Vector3.RIGHT, tip.x) * Basis(Vector3.BACK, tip.y) * Basis(Vector3.UP, yaw)
 		poses.append(Transform3D(turn.scaled(Vector3(size, size, size)), Vector3(x, world.drawn_height(x, z) - .02, z)))
 	grove(world, 'aruma', poses)
+
+
+## The great kapok: one whole tree standing on the ground at its middle, and
+## its buttresses solid as they are drawn, so one can walk in between them.
+static func kapok(world, at: Vector3) -> void:
+	var foot := Vector3(at.x, world.drawn_height(at.x, at.z), at.z)
+	single(world, 'kapok', [Transform3D(Basis(), foot)])
+	var body := StaticBody3D.new()
+	body.name = 'KapokButtresses'
+	body.position = foot
+	world.add_child(body)
+	var bole := CollisionShape3D.new()
+	var round_ := CylinderShape3D.new()
+	round_.radius = .98
+	round_.height = 14.0
+	bole.shape = round_
+	bole.position.y = 6.2
+	body.add_child(bole)
+	var tips := PackedVector3Array()
+	for b: Dictionary in JSON.parse_string(FileAccess.get_file_as_string(DIR + 'kapok/kapok_buttresses.json')):
+		var tip := foot
+		for i in b.sections.size():
+			var s: Dictionary = b.sections[i]
+			var x: float = foot.x + s.at[0]
+			var z: float = foot.z + s.at[1]
+			var land: float = world.drawn_height(x, z)
+			if foot.y + s.crest > land: tip = Vector3(x, land, z)
+			if i == 0: continue
+			var points := PackedVector3Array()
+			for ring: Array in [b.sections[i - 1].ring, s.ring]:
+				for q: Array in ring: points.append(Vector3(q[0], q[1], q[2]))
+			var piece := CollisionShape3D.new()
+			var hull := ConvexPolygonShape3D.new()
+			hull.points = points
+			piece.shape = hull
+			body.add_child(piece)
+		if b.main: tips.append(tip)
+	# Where the ground's own contact shading goes (AmazonGround.root_contacts).
+	world.set_meta(&'amazon_kapok_root_tips', tips)
 
 
 ## A wood of them, in tiles: smaller ones where the near meshes are drawn.
