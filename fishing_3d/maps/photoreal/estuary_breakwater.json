@@ -172,7 +172,7 @@
     }
   },
   "air": {
-    "night": 6.0,
+    "night": 4.4,
     "night_sun": 0.75,
     "night_exposure": 1.0,
     "night_sky": 1.10,
