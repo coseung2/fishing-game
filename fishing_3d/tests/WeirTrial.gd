@@ -401,7 +401,8 @@ func map_checks(folder: String) -> void:
 			# origin.y is the mesh origin; its bottom is box.position.y * scale below the stone's top
 			var box: AABB = w._kinds[ki].box
 			var bottom: float = up.origin.y + box.position.y * up.basis.get_scale().y
-			if absf(bottom - (float(c2.top_y) - float(c2.top_h))) > 0.06: bottoms_ok = false
+			var rest: float = float(c2.top_y) - float(c2.top_h)
+			if bottom > rest + 0.006 or bottom < rest - 0.095: bottoms_ok = false
 	check(bottoms_ok, "each top stone's foot sits on the stone below it")
 	# The collision ring leaves the entrance open and blocks elsewhere.
 	var body: StaticBody3D = w.get_node_or_null("TidalWeir_wall")
@@ -411,6 +412,23 @@ func map_checks(folder: String) -> void:
 	# Existing clutter avoids the pool without shifting the hash-grid layout.
 	var Near = preload("res://maps/photoreal/TidalNear.gd")
 	check(not Near._spot_ok(Weir.POOL.x, Weir.POOL.y) and not Near._clod_ok(Weir.POOL.x, Weir.POOL.y) and not Near._particle_ok(Weir.POOL.x, Weir.POOL.y), "crab burrows, shells and clods keep out of the pool")
+	var clear_centers := not Near.cluster_centers().is_empty()
+	for c: Vector2 in Near.cluster_centers():
+		if Weir.in_pool(c.x, c.y, .35): clear_centers = false
+	check(clear_centers, "no crab-burrow cluster centre lies in the pool")
+	# Fish swim with their bodies under the surface and fins cutting it.
+	w._process(0.016)
+	var swim_ok: bool = w._fish_nodes.size() >= 3
+	for i in w._fish_nodes.size():
+		var fish_node: Node3D = w._fish_nodes[i]
+		var fb: float = float(fish_node.position.y) + float(w._fish_top[i].body) * fish_node.scale.y
+		var ff: float = float(fish_node.position.y) + float(w._fish_top[i].fin) * fish_node.scale.y
+		if not fish_node.visible or fb > 0.0005 or ff < 0.002: swim_ok = false
+	check(swim_ok, "body and eyes of every fish are just under the water and the fins cut it")
+	check(w._bird_node != null and w._bird_node.visible, "the egret sits on the wall while fish are in the pool")
+	for i in w._state.fish.size(): w._state.scoop(i)
+	w._update_bird()
+	check(not w._bird_node.visible, "the egret is gone when no fish are left in the pool")
 	# A real Walker: from the spawn onto the flat and through the entrance, in and out.
 	await walk_checks(b)
 	a.queue_free()
@@ -456,24 +474,27 @@ func walk_checks(map) -> void:
 	for i in 20:
 		await physics_frame
 		man.step(DT, true)
-	# Off the apron's east side onto the dike foot, then down the bank.
+	# Off the apron by the east gangway, down the dike foot and along the east
+	# bank of the creek to the weir.
 	var route: Array = [
-		Vector3(3.1, 0, 25.0), Vector3(4.7, 0, 25.5), Vector3(8.0, 0, 24.0), Vector3(10.5, 0, 16.0),
-		Vector3(10.0, 0, 6.0), Vector3(9.6, 0, 1.0),
+		Vector3(3.0, 0, 23.2), Vector3(3.75, 0, 24.05), Vector3(4.4, 0, 24.05), Vector3(5.15, 0, 24.05),
+		Vector3(6.3, 0, 23.2), Vector3(7.4, 0, 23.0), Vector3(8.1, 0, 21.0), Vector3(8.3, 0, 19.0),
+		Vector3(8.4, 0, 17.0), Vector3(8.4, 0, 15.0), Vector3(8.3, 0, 13.0), Vector3(8.2, 0, 11.0),
+		Vector3(8.2, 0, 9.0), Vector3(8.2, 0, 7.0), Vector3(8.3, 0, 5.0), Vector3(8.5, 0, 3.0),
+		Vector3(8.8, 0, 1.0),
 	]
 	var ok_route := true
 	for point: Vector3 in route:
-		if not await _go(point, 1800):
+		if not await _go(point, 900):
 			ok_route = false
 			printerr("WEIR_ROUTE_FAIL at %s, now %s" % [str(point), str(man.position)])
 			break
-	check(ok_route, "a real Walker walks from the spawn off the apron and down to the flat")
+	check(ok_route, "a real Walker walks from the spawn off the apron and down the east bank to the weir")
 	# Outside the entrance, then through it to the pool's edge inside.
 	var ent_a := Weir.entrance_angle()
 	var out_at := Vector3(Weir.SITE.x + cos(ent_a) * 9.4, 0, Weir.SITE.y + sin(ent_a) * 9.4)
 	var in_at := Vector3(Weir.SITE.x + cos(ent_a) * 5.6, 0, Weir.SITE.y + sin(ent_a) * 5.6)
-	check(await _go(Vector3(out_at.x + 2.2, 0, out_at.z + 1.4), 1400), "to the ground outside the entrance")
-	check(await _go(out_at, 600), "to the entrance mouth")
+	check(await _go(out_at, 900), "to the entrance mouth")
 	check(await _go(in_at, 900), "through the entrance into the ring")
 	var inside_d := Vector2(man.position.x - Weir.SITE.x, man.position.z - Weir.SITE.y).length()
 	check(inside_d < Weir.R_IN - 0.5, "stands inside the wall (%.2f m from the centre)" % inside_d)
@@ -586,7 +607,7 @@ func lake_checks(folder: String) -> void:
 		for i in 14:
 			weir._process(0.05)
 		var up_y: float = (weir._top_ref[slot].upright as Transform3D).origin.y
-		var cur_y: float = weir._top_nodes[int(weir._top_ref[slot].kind)].multimesh.get_instance_transform(int(weir._top_ref[slot].idx)).origin.y
+		var cur_y: float = (weir._top_shown.get(slot, Transform3D.IDENTITY) as Transform3D).origin.y
 		check(not weir._repair_anim.has(slot) and absf(cur_y - up_y) < 0.01, "the stone is back in its wall slot after the lift (%.3f vs %.3f)" % [cur_y, up_y])
 	# Scoop path through the real E and the existing landing result.
 	lake.clock.set_minute(float(tide_k))

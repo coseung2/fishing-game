@@ -41,6 +41,8 @@ var _cols := {}
 var _top_cols: Array = [[], [], [], [], [], [], [], []]
 var _top_nodes: Array = []
 var _top_ref := {}
+## The top stone transforms last handed to the MultiMeshes, by column slot.
+var _top_shown := {}
 var _repair_anim := {}
 var _wall_body: StaticBody3D = null
 
@@ -116,7 +118,7 @@ func _stone_material(scan: String, lower: bool) -> Material:
 		if lower:
 			# Tidal band with weed and barnacle crusts on the foot stones.
 			more = {"grained": 1.0, "scale": 1.0, "tint": Color(1.0, 1.0, 1.0), "rough": .9, "shine": .2, "relief": 1.2,
-				"weed_top": .28, "silt": .65, "silt_top": .42}
+				"weed_top": .28, "shell_scale": .30, "wet_cover": .62, "silt": .65, "silt_top": .42}
 		else:
 			more = {"grained": 1.0, "scale": 1.0, "tint": Color(1.04, 1.01, .96), "rough": .93, "shine": .1, "relief": 1.2,
 				"silt": .22, "silt_top": .85}
@@ -185,9 +187,9 @@ func _build_wall() -> void:
 		# Course 1: the foot stone, bedded in the mud.
 		var k1 := rng.randi() % kind_count
 		var h1 := rng.randf_range(0.29, 0.38)
-		var w1 := rng.randf_range(0.44, 0.55)
-		var d1 := rng.randf_range(0.44, 0.54)
-		var yaw1 := rng.randf_range(-.14, .14)
+		var w1 := rng.randf_range(0.50, 0.60)
+		var d1 := rng.randf_range(0.46, 0.56)
+		var yaw1 := rng.randf_range(-.12, .12)
 		var r1_guess := w1 * absf(sin(yaw1)) + d1 * absf(cos(yaw1))
 		var rad1: float = Weir.R_IN + 0.05 + r1_guess * 0.5 + rng.randf_range(-.02, .02)
 		var ground := _column_ground(angle, rad1)
@@ -196,14 +198,16 @@ func _build_wall() -> void:
 		lower[k1].append(s1.xf)
 		# Course 2: rests on the foot stone, slightly battered in.
 		var k2 := rng.randi() % kind_count
-		var target_top := rng.randf_range(0.60, 0.79)
+		var target_top := rng.randf_range(0.66, 0.82)
 		var h2 := maxf(0.22, target_top - h1)
-		var w2 := rng.randf_range(0.40, 0.52)
-		var d2 := rng.randf_range(0.38, 0.48)
-		var yaw2 := rng.randf_range(-.14, .14)
+		var w2 := rng.randf_range(0.46, 0.57)
+		var d2 := rng.randf_range(0.42, 0.52)
+		var yaw2 := rng.randf_range(-.12, .12)
 		var r2_guess := w2 * absf(sin(yaw2)) + d2 * absf(cos(yaw2))
-		var rad2: float = rad1 - 0.03 + rng.randf_range(-.025, .025)
-		var seat2 := float(s1.top) - 0.012
+		var rad2: float = rad1 - 0.02 + rng.randf_range(-.022, .022)
+		# The stones' own ends are rounded: seat each a little into the one
+		# below so they show contact, not a gap.
+		var seat2 := float(s1.top) - 0.062
 		# Keep the wall inside the stated height band for every column.
 		var top_rel := seat2 + h2 - ground
 		if top_rel > 0.80: h2 = maxf(0.20, h2 - (top_rel - 0.80))
@@ -219,14 +223,14 @@ func _build_wall() -> void:
 		var cap_h := 0.0
 		if cap_roll < .45:
 			cap_h = rng.randf_range(0.10, 0.16)
-			var total_rel := float(s2.top) + cap_h - 0.01 - ground
-			if total_rel <= 0.89:
+			var total_rel := float(s2.top) + cap_h - 0.045 - ground
+			if total_rel <= 0.885:
 				var k3 := rng.randi() % kind_count
-				var w3 := rng.randf_range(0.34, 0.44)
-				var d3 := rng.randf_range(0.30, 0.40)
-				var yaw3 := rng.randf_range(-.16, .16)
-				var rad3: float = rad2 + rng.randf_range(-.02, .02)
-				var s3 := _place_stone(k3, _kinds[k3].box, angle, rad3, float(s2.top) - 0.010, cap_h, w3, d3, yaw3)
+				var w3 := rng.randf_range(0.38, 0.48)
+				var d3 := rng.randf_range(0.34, 0.44)
+				var yaw3 := rng.randf_range(-.14, .14)
+				var rad3: float = rad2 + rng.randf_range(-.018, .018)
+				var s3 := _place_stone(k3, _kinds[k3].box, angle, rad3, float(s2.top) - 0.045, cap_h, w3, d3, yaw3)
 				# The middle stone becomes a fixed upper stone; the cap is the top.
 				upper[k2].append(s2.xf)
 				top_k = k3
@@ -244,23 +248,23 @@ func _build_wall() -> void:
 		# Perch heights for the egret: top, and the course below it.
 		_cols[slot] = {"slot": slot, "angle": angle, "ground": ground, "top_y": top_ref_y, "perch_down": prev_top, "top_h": top_h}
 		_top_cols[top_k].append({"slot": slot, "upright": top_xf, "fallen": fallen})
-	# One MultiMesh per stone kind for the foot stones, the fixed upper stones
-	# and the top stones that roll off.
+	# One MultiMesh per stone kind for the foot stones, and one for the dry
+	# stones: the fixed upper courses and the movable top stones together.
 	for k in kind_count:
 		if not (lower[k] as Array).is_empty():
 			_make_mm(k, "Weir_lower_%d" % k, lower[k], _kinds[k].lower)
-		if not (upper[k] as Array).is_empty():
-			_make_mm(k, "Weir_upper_%d" % k, upper[k], _kinds[k].upper)
 	for k in kind_count:
 		var cols: Array = _top_cols[k]
-		if cols.is_empty():
+		var poses: Array = []
+		for one: Transform3D in upper[k]: poses.append(one)
+		var offset: int = poses.size()
+		for entry: Dictionary in cols: poses.append(entry.upright)
+		if poses.is_empty():
 			_top_nodes.append(null)
 			continue
-		var poses: Array = []
-		for entry: Dictionary in cols: poses.append(entry.upright)
-		var node := _make_mm(k, "Weir_top_%d" % k, poses, _kinds[k].upper)
+		var node := _make_mm(k, "Weir_upper_%d" % k, poses, _kinds[k].upper)
 		_top_nodes.append(node)
-		var idx := 0
+		var idx := offset
 		for entry: Dictionary in cols:
 			_top_ref[int(entry.slot)] = {"kind": k, "idx": idx, "upright": entry.upright, "fallen": entry.fallen}
 			idx += 1
@@ -299,7 +303,9 @@ func _make_mm(k: int, node_name: String, poses: Array, mat: Material) -> MultiMe
 	node.name = node_name
 	node.multimesh = mm
 	node.material_override = mat
-	node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
+	# No shadow pass: the wall's stones keep their AO and cast none (the frame
+	# cost of a visible weir stays within its budget).
+	node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	node.custom_aabb = AABB(Vector3(Weir.SITE.x - 11.0, -2.0, Weir.SITE.y - 11.0), Vector3(22.0, 5.0, 22.0))
 	add_child(node)
 	return node
@@ -366,7 +372,7 @@ func _build_bird() -> void:
 	_bird_node.name = "Weir_egret"
 	_bird_node.multimesh = mm
 	_bird_node.material_override = _bird_mat
-	_bird_node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
+	_bird_node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	_bird_node.custom_aabb = AABB(Vector3(_bird_x - 2.0, -1.0, _bird_z - 2.0), Vector3(4.0, 4.0, 4.0))
 	add_child(_bird_node)
 
@@ -688,13 +694,19 @@ func _apply_stones() -> void:
 		_apply_stone_slot(slot)
 
 
-func _apply_stone_slot(slot: int) -> void:
+func _set_top(slot: int, idx: int, xf: Transform3D) -> void:
+	_top_shown[slot] = xf
 	if not _top_ref.has(slot): return
 	var ref: Dictionary = _top_ref[slot]
 	var node: MultiMeshInstance3D = _top_nodes[int(ref.kind)]
-	if node == null: return
+	if node != null: node.multimesh.set_instance_transform(idx, xf)
+
+
+func _apply_stone_slot(slot: int) -> void:
+	if not _top_ref.has(slot): return
+	var ref: Dictionary = _top_ref[slot]
 	var xf: Transform3D = ref.fallen if int(_state.down[slot]) != 0 else ref.upright
-	node.multimesh.set_instance_transform(int(ref.idx), xf)
+	_set_top(slot, int(ref.idx), xf)
 
 
 func _start_repair(slot: int) -> void:
@@ -702,7 +714,7 @@ func _start_repair(slot: int) -> void:
 	var ref: Dictionary = _top_ref[slot]
 	var node: MultiMeshInstance3D = _top_nodes[int(ref.kind)]
 	if node == null: return
-	var from: Transform3D = node.multimesh.get_instance_transform(int(ref.idx))
+	var from: Transform3D = _top_shown.get(slot, ref.fallen)
 	_repair_anim[slot] = {"t": 0.0, "kind": int(ref.kind), "idx": int(ref.idx), "from": from, "to": ref.upright}
 
 
@@ -712,13 +724,14 @@ func _update_repair(dt: float) -> void:
 		var anim: Dictionary = _repair_anim[slot]
 		anim.t = minf(1.0, float(anim.t) + dt / REPAIR_TIME)
 		var u: float = smoothstep(0.0, 1.0, float(anim.t))
-		var xf: Transform3D = (anim.from as Transform3D).interpolate_with(anim.to, u)
+		var from_xf: Transform3D = anim.from
+		var to_xf: Transform3D = anim.to
+		var xf: Transform3D = from_xf.interpolate_with(to_xf, u)
 		xf.origin.y += 0.34 * sin(PI * u)
-		var node: MultiMeshInstance3D = _top_nodes[int(anim.kind)]
-		if node != null: node.multimesh.set_instance_transform(int(anim.idx), xf)
+		_set_top(slot, int(anim.idx), xf)
 		if float(anim.t) >= 1.0:
 			_repair_anim.erase(slot)
-			if node != null: node.multimesh.set_instance_transform(int(anim.idx), anim.to)
+			_set_top(slot, int(anim.idx), to_xf)
 			var c := Weir.column_center(slot, Weir.R_IN + 0.25)
 			_play_thud(Vector3(c.x, float(_cols.get(slot, {}).get("ground", 0.15)) + 0.5, c.y))
 
@@ -739,19 +752,38 @@ func _build_fish_nodes() -> void:
 		add_child(node)
 		node.setup(int(one.row), float(one.cm), int(one.seed))
 		node.scale = Vector3.ONE * (float(one.cm) * 0.01)
+		node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		for mi: Node in node.find_children("*", "MeshInstance3D", true, false):
+			(mi as GeometryInstance3D).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		node.motion(4.0, .15)
 		_fish_nodes.append(node)
-		_fish_top.append(_model_top(node))
+		_fish_top.append(_model_profile(node))
 		_fish_rate.append(-1.0)
 		_wake_timer.append(0.3 + 0.45 * float(i))
 
 
-func _model_top(node: Node3D) -> float:
-	var top := 0.16
+## The fish's own top in model units: the fins' highest point (dorsal fin)
+## and the highest non-fin part (body and eyes), so the fish can swim with
+## only the fins cutting the water's surface.
+func _model_profile(node: Node3D) -> Dictionary:
+	var fin := 0.0
+	var body := 0.0
 	for mi: Node in node.find_children("*", "MeshInstance3D", true, false):
 		var mesh: Mesh = (mi as MeshInstance3D).mesh
-		if mesh != null: top = maxf(top, mesh.get_aabb().end.y)
-	return top
+		if mesh == null: continue
+		var xf := Transform3D.IDENTITY
+		var p: Node = mi
+		while p != null and p != node:
+			if p is Node3D: xf = (p as Node3D).transform * xf
+			p = p.get_parent()
+		var box: AABB = xf * mesh.get_aabb()
+		if String(mi.name).to_lower().begins_with("fin"):
+			fin = maxf(fin, box.end.y)
+		else:
+			body = maxf(body, box.end.y)
+	if fin <= 0.0: fin = maxf(body, .16)
+	if body <= 0.0: body = fin
+	return {"fin": fin, "body": body}
 
 
 func _update_fish_visuals(dt: float) -> void:
@@ -766,8 +798,17 @@ func _update_fish_visuals(dt: float) -> void:
 		if not show: continue
 		present += 1
 		var scale := float(one.cm) * 0.01
-		var cut := clampf(0.012 + 0.035 * scale, 0.012, 0.028)
-		var y_center: float = -float(_fish_top[i]) * scale + cut
+		var prof: Dictionary = _fish_top[i]
+		var fin_top := float(prof.get("fin", .2))
+		var body_top := float(prof.get("body", .1))
+		# Only the dorsal fin (and the very tip of the tail) shows above the
+		# water; the body and eyes stay just under it.
+		var above := clampf(0.008 + 0.016 * scale, 0.008, 0.015)
+		var below := clampf(0.002 + 0.004 * scale, 0.002, 0.005)
+		var y_center: float = -fin_top * scale + above
+		var body_world: float = y_center + body_top * scale
+		if body_world > -below:
+			y_center -= body_world + below
 		var hd: Vector2 = Weir.heading_of(one)
 		node.position = Vector3(float(one.pos.x), y_center, float(one.pos.y))
 		node.rotation = Vector3(0.0, atan2(-hd.y, hd.x), 0.0)

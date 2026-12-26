@@ -631,7 +631,7 @@ func _catch_entry(i:int,cm:float) -> Dictionary:
 ## A fish scooped from a place's own trap (the stone weir): it takes the same
 ## landing result as one brought in on the rod, with its own length and look.
 func catch_from_weir(row:int, cm:float, own_seed:int, place:='') -> bool:
-	if phase!='idle' or not is_instance_valid(catalog) or row<0 or row>=catalog.size(): return false
+	if phase!='idle' or not (catalog is Array) or catalog.is_empty() or row<0 or row>=catalog.size(): return false
 	if not is_finite(cm) or cm<=0.0: return false
 	index=row
 	hooked_cm=cm

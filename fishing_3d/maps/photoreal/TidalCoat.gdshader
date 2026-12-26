@@ -22,6 +22,10 @@ uniform float grained = 0.0;
 uniform float silt_top = 0.9;
 uniform float silt = 0.0;
 uniform float weed_top = 0.0;
+// In the tide's band: how much barnacle crust shows, and how far the wet
+// colour hides the scan. The old values keep every earlier coat as it was.
+uniform float shell_scale = 1.0;
+uniform float wet_cover = 0.92;
 uniform float rust = 0.0;
 // Old boards: split along the grain, grey, green where they stay damp.
 uniform float worn = 0.0;
@@ -172,8 +176,8 @@ void fragment() {
 		float wet = 1.0 - smoothstep(weed_top - 0.10, weed_top + 0.10, wp.y + ragged);
 		float shell = smoothstep(0.60, 0.72, noise(across * 34.0)) * smoothstep(weed_top - 0.55, weed_top - 0.12, wp.y) * wet;
 		vec3 weed = mix(vec3(0.030, 0.036, 0.018), vec3(0.070, 0.078, 0.030), blot);
-		col = mix(col, mix(weed, vec3(0.34, 0.33, 0.30), shell * 0.8), wet * 0.92);
-		r = mix(r, 0.42, wet * (1.0 - shell));
+		col = mix(col, mix(weed, vec3(0.34, 0.33, 0.30), shell * 0.8 * shell_scale), wet * wet_cover);
+		r = mix(r, 0.42, wet * (1.0 - shell * shell_scale));
 		shine_here = mix(shine_here, 0.4, wet);
 	}
 	if (silt > 0.0) {
