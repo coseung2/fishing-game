@@ -603,10 +603,34 @@ Source originals, exact URLs, byte counts and SHA: [ground source manifest](../.
 | amazon_blackwater/floor/litter/litter_color.png | 1100918 | b4b79be5a319ed2fc908ba7f3727fd85e36cae6a7e412f19899410d2f7f783d5 |
 | amazon_blackwater/floor/litter/litter_normal.png | 1384383 | 6f7830f4974a57fe613019c4404a9f9ea9bb68160fce2cb031e31e301c696bba |
 | amazon_blackwater/floor/litter/litter_orm.png | 528093 | 4801ff47929c909acbcd06c2dbba45ba0be6a9bb2b82baa249306877dac52cdd |
+| amazon_blackwater/trees/ucuuba/ucuuba_bark_color.png | 908848 | 4d1d585a53a8cb98304afc6338f2442f45e0109d7585d119c1067f1d989e947e |
+| amazon_blackwater/trees/ucuuba/ucuuba_bark_normal.png | 849539 | dc6dec64da1a16d6d7fa68e6c430a6b4ff45f773319aa8e5c8c9af26642ae167 |
+| amazon_blackwater/trees/ucuuba/ucuuba_bark_orm.png | 503339 | bdda55ae411238128b850769d6f1a13d57ff0caed4838e48737e8547b8b69f29 |
+| amazon_blackwater/trees/ucuuba/ucuuba_bend.glb | 1702992 | 853e0448ad29acf564ceaaacbebc0ccf2c0501773d13f323638c85009877e028 |
+| amazon_blackwater/trees/ucuuba/ucuuba_far_color.png | 535311 | 8074e3425e0fc1800a9ed7282049374e745b7f6640f78e34b1cb44474787e47c |
+| amazon_blackwater/trees/ucuuba/ucuuba_far_normal.png | 468302 | d5787d0e3528a1699bc120718b8fa1027bc835acdee276421b7af68e9105f9f3 |
+| amazon_blackwater/trees/ucuuba/ucuuba_far_nt.webp | 262424 | 7b47df9cd701237cac0b23752c3acdc830d221f10cd2f80fbb22b231c79741ee |
+| amazon_blackwater/trees/ucuuba/ucuuba_mature.glb | 1894420 | a79e622c0f701a8a897b986ebe55aef669b48e1d19b7185f6164d2688dd1ca42 |
+| amazon_blackwater/trees/ucuuba/ucuuba_near_color.png | 289802 | 82aff74ebbbb77400cf50e6922b77bada2e5fbb467127871b0a4bb3437936dde |
+| amazon_blackwater/trees/ucuuba/ucuuba_near_normal.png | 251071 | ea5c20d07207860d6f28c8f3780670a1dad868e2f35e5eba85a02ab7c9739c68 |
+| amazon_blackwater/trees/ucuuba/ucuuba_near_nt.webp | 171932 | bfb31eef3de9510e32e9ed9d0b0875c50fb2fc7827fc3d4c0584b608bbc39720 |
+| amazon_blackwater/trees/ucuuba/ucuuba_twin.glb | 1877428 | 96a605f9732e42ff9bb0ded3f57a8d9762c5e6dcbd8420e69ef421b2d88fc1f1 |
+| amazon_blackwater/trees/jara/jara_bark_color.png | 225157 | 533af336bf5c44f68b0031a0ed90f71fcea591f3ee42674700102551dfbe49b7 |
+| amazon_blackwater/trees/jara/jara_bark_normal.png | 285281 | 262ba3e8f395981459db876544896a04154d37400cbaec52363cc38a664adacd |
+| amazon_blackwater/trees/jara/jara_bark_orm.png | 178972 | 1bd994a703bae1e98e297d963b53a58673318e0a9fa24a29402ca55e00619e51 |
+| amazon_blackwater/trees/jara/jara_fan.glb | 444664 | 0f00d0223ffdf7330fb713a5fa8888b3f52bd1a7d740333a0c6dd80a8c68ac79 |
+| amazon_blackwater/trees/jara/jara_far_color.png | 422503 | e637b5945706caa27bb6ca1d56b99e6ce6b0dc09d31cb2918d6264fadc5a76cb |
+| amazon_blackwater/trees/jara/jara_far_normal.png | 110851 | 3975d83242967aa9b102a5afa28ebefb6b6c710f5d67a1e83b3c7fb2f7bcf9f7 |
+| amazon_blackwater/trees/jara/jara_far_nt.webp | 180984 | 36ff05f05775d66b07e0173a0ae45e10070f5b3a828ddcc2311eed6514a0c75b |
+| amazon_blackwater/trees/jara/jara_near_color.png | 415599 | 3e4d407d1a4ea69aa27dad32433e1ba16b1d334c2597f9e0c492e3e6eb661f27 |
+| amazon_blackwater/trees/jara/jara_near_normal.png | 734733 | 7a9c41ad3bb7bbdb819763131bd89a742f9aaf4f26bd449e5cb787f31746f0b4 |
+| amazon_blackwater/trees/jara/jara_near_nt.webp | 678704 | 5e3e68cca91c57a046faa9f846913e35b3e1f06593e834fac21186c24d5dd7d7 |
+| amazon_blackwater/trees/jara/jara_pair.glb | 469796 | 107b8fd1ee6a014e0a1f4aa37a1f1ab1c5aa0a36d834276c9f85bf7bf11dcebf |
+| amazon_blackwater/trees/jara/jara_sapling.glb | 279100 | 85c488d6db168e5d85904a04d522a459e710d97a348acc8f4b1e3021541f6745 |
 
 ### 네그루강의 나무와 풀 (2026-12-26, 닷츠 제작)
 
-`amazon_blackwater/trees/`의 일곱 종과 `floor/`의 두 가지는 이 게임을 위해 처음부터 만든 모델과 텍스처입니다. 외부 모델, 사진, 스캔을 쓰지 않았고 아래는 형태를 확인한 참고 자료입니다(그림과 글을 옮기지 않음).
+`amazon_blackwater/trees/`의 아홉 종과 `floor/`의 두 가지는 이 게임을 위해 처음부터 만든 모델과 텍스처입니다. 외부 모델과 사진을 쓰지 않았고(우쿠우바의 껍질 요철만 Poly Haven CC0 `bark_brown_02` 스캔에서 새로 구움) 아래는 형태를 확인한 참고 자료입니다(그림과 글을 옮기지 않음).
 
 | 폴더 | 종 | 쓰임 | 참고 |
 |---|---|---|---|
@@ -617,6 +641,8 @@ Source originals, exact URLs, byte counts and SHA: [ground source manifest](../.
 | aruma | 아루마(Ischnosiphon polyphyllus) | 숲 바닥 | 아나빌랴나스 이가포 조사 |
 | kapok | 수마우마 케이폭(Ceiba pentandra) | 집 뒤의 거목 한 그루 | 제작자 인계서 |
 | eugenia | 이눈다타 유지니아(Eugenia inundata) | 강 건너 숲의 앞자락, 숲 안쪽과 쓰러진 나무 자리의 관목 | 상파울루대 Guia Igapó, Kew POWO, De Candolle 1828 |
+| ucuuba | 우쿠우바(Virola surinamensis) | 강둑의 판근이 퍼진 큰 나무 | ICMBio 아나빌랴나스 국립공원 관리계획, IBAMA 아나빌랴나스 생태구역 관리계획, Smith·Wodehouse(1938, Brittonia 2, NYBG) |
+| jara | 자라야자(Leopoldinia pulchra) | 그늘진 비탈의 작은 야자 무리 | Henderson(2011, Phytotaxa 32), Kew POWO |
 | ../floor/deadfall, ../floor/litter | 썩은 통나무, 낙엽과 잔가지 더미 | 걸어 다니는 숲의 바닥 | 각 폴더의 Credits.txt |
 
 `kapok/kapok_buttresses.json`은 제작자가 준 판근 단면에서 충돌용으로 추린 것입니다. `props/bank_steps.obj`는 `tools/scenery/amazon_blackwater/props/bake.py`가 만듭니다.

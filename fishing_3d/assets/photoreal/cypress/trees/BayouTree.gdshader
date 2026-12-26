@@ -30,6 +30,10 @@ uniform float night_bark=1.0;
 uniform float unbleached=0.0;
 // The vertex colour is a wash over the bark. Off where it carries wind instead.
 uniform bool washed_colour=true;
+// World height the yearly flood reaches (metres), -100: none. Below it every
+// stem of a flooded forest is stained alike, and above it lichens hold.
+uniform float flood_level=-100.0;
+uniform float lichen=0.0;
 varying flat vec2 per_root;
 varying vec3 world_p;
 varying float root_height;
@@ -37,6 +41,9 @@ varying flat vec2 tree_at;
 varying float local_y;
 float bhash(vec2 p){ vec3 q=fract(p.xyx*.1031); q+=dot(q,q.yzx+33.33); return fract((q.x+q.y)*q.z); }
 float bnoise(vec2 p){ vec2 i=floor(p),f=fract(p); f=f*f*(3.-2.*f); return mix(mix(bhash(i),bhash(i+vec2(1.,0.)),f.x),mix(bhash(i+vec2(0.,1.)),bhash(i+vec2(1.,1.)),f.x),f.y); }
+
+// Noise through the wood itself: no seam round a stem and no streak along it.
+float stem_noise(vec3 p){ float k=floor(p.y),f=p.y-k; f=f*f*(3.-2.*f); return mix(bnoise(p.xz+k*vec2(17.3,9.7)),bnoise(p.xz+(k+1.)*vec2(17.3,9.7)),f); }
 
 void vertex() {
     vec3 root=MODEL_MATRIX[3].xyz;
@@ -173,6 +180,30 @@ void fragment() {
     // The stain follows the world water level, not a fixed height up each trunk.
     ALBEDO=bark*COLOR.rgb*tone*mix(vec3(.94, .95, .92),vec3(.26,.32,.22),wash)*(1.-wet*.17);
     ALBEDO=mix(ALBEDO,bark*COLOR.rgb*tone*vec3(.46,.53,.35),moss_band*.68);
+    if (flood_level>-50.0) {
+        vec2 round_stem=world_p.xz-tree_at;
+        float girth=atan(round_stem.y,round_stem.x);
+        // Seamless round the stem: noise over the circle, not the angle.
+        vec2 ring=vec2(cos(girth),sin(girth))*1.9+per_root*17.0;
+        float high=world_p.y;
+        // The stain ran down and was drawn up the furrows: long tongues, no edge.
+        float ragged=.34*(bnoise(ring*2.1+high*.4)-.5)+.40*(bnoise(ring*8.0+high*.5)-.5)+.26*(arm.g-.6);
+        float under=1.-smoothstep(-.34,.26,high-flood_level-ragged);
+        // Each year's last standing water left its own fainter line below.
+        float lower=.5+.5*sin((high+ragged)*9.2+per_root.x*2.0);
+        ALBEDO*=mix(vec3(1.),vec3(.52,.46,.39)*mix(.93,1.06,lower),under*.78);
+        // Crusts no bigger than a hand, grey-green, following the bark, off the wet.
+        float reach=distance(world_p,CAMERA_POSITION_WORLD);
+        if (lichen>0.0 && reach<34.0) {
+            vec3 on=vec3(round_stem,high).xzy+vec3(per_root.x*31.0,0.,per_root.y*17.0);
+            float crowd=stem_noise(on*1.5);
+            float crust=stem_noise(on*vec3(13.0,8.0,13.0))+.55*(stem_noise(on*37.0)-.5)+.30*(arm.g-.6);
+            float spot=smoothstep(.60,.92,crust+.50*(crowd-.62));
+            vec3 pale=mix(vec3(1.00,1.03,.93),vec3(.74,.86,.66),smoothstep(.38,.60,stem_noise(on*2.7+5.0)));
+            vec3 lich=pale*mix(dot(ALBEDO,EYE)*1.12,.20,.30);
+            ALBEDO=mix(ALBEDO,lich,spot*lichen*(1.-under)*smoothstep(.05,.5,high-flood_level)*(1.-smoothstep(22.,34.,reach)));
+        }
+    }
     // Knees and buttress feet sink into mud with a dark contact rim.
     float contact=trunk>0.5 ? (1.-smoothstep(0.0,.65,local_y)) : (1.-smoothstep(-.12,.26,local_y));
     ALBEDO=mix(ALBEDO,ALBEDO*vec3(.55,.50,.42),contact*.62);
