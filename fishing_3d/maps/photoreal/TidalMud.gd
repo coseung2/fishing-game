@@ -227,7 +227,7 @@ static func drawn_vertex(part: float, wx: float, wz: float, ground_fn: Callable)
 	if _vertex_cache.has(key): return float(_vertex_cache[key])
 	var y: float = ground_fn.call(wx, wz)
 	if part > 0.5:
-		var pack: float = Shape.weir_packed(wx, wz)
+		var pack: float = Shape.weir_packing(wx, wz)
 		if part < 2.5:
 			y += Shape.lumps(wx, wz) * (1.0 - pack)
 		if part < 1.5 and pack < 0.999:

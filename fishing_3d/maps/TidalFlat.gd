@@ -171,12 +171,67 @@ func terrain():
 	var land:MeshInstance3D=ground(400 if scanned else 200,.6 if scanned else 1.2,preload('res://assets/materials/brown_mud_leaves_01_diff.webp'),preload('res://assets/materials/brown_mud_leaves_01_nor.webp'),.22,.45,
 		[preload('res://assets/materials/brown_mud_leaves_01_diff.webp'),preload('res://assets/materials/brown_mud_leaves_01_nor.webp'),.3,1.1])
 	for v:Vector3 in land.mesh.surface_get_arrays(0)[Mesh.ARRAY_VERTEX]: _level.append(v.y)
+	if place_weir: _weir_floor()
 	if not scanned: return
 	_mud=preload('res://maps/photoreal/TidalMud.gd').dress(land)
 	_swell_mats.append(_mud)
 	_shore_ground()
 	_clip_mirror()
 	preload('res://maps/photoreal/TidalMud.gd').new().setup(self,_mud)
+
+
+## The coarse ground mesh cannot follow the weir's narrow pool and crescent
+## underfoot; a fine collision-only sheet over the ring gives the walker the
+## same 5 mm floor as height().
+func _weir_floor()->void:
+	if _land==null: return
+	const STEP:=0.20
+	const HALF:=10.2
+	# Cut the coarse collision away inside this square first: an interpolated
+	# coarse triangle 6 cm above the fine pocket would win every downward ray.
+	for c in _land.get_children():
+		if c is StaticBody3D:
+			for ch in c.get_children():
+				if ch is CollisionShape3D:
+					var cs := (ch as CollisionShape3D).shape
+					if cs is ConcavePolygonShape3D:
+						var old := (cs as ConcavePolygonShape3D).get_faces()
+						var kept := PackedVector3Array()
+						for t in range(0, old.size(), 3):
+							var cen := (old[t] + old[t + 1] + old[t + 2]) / 3.0
+							if absf(cen.x - Shape.WEIR_AT.x) <= HALF - 0.2 and absf(cen.z - Shape.WEIR_AT.y) <= HALF - 0.2: continue
+							kept.append_array([old[t], old[t + 1], old[t + 2]])
+						(cs as ConcavePolygonShape3D).set_faces(kept)
+	var n:=int(HALF*2.0/STEP)
+	var verts:=PackedVector3Array()
+	var idx:=PackedInt32Array()
+	for j in n+1:
+		for i in n+1:
+			var x:=Shape.WEIR_AT.x-HALF+float(i)*STEP
+			var z:=Shape.WEIR_AT.y-HALF+float(j)*STEP
+			verts.append(Vector3(x,float(height(x,z)),z))
+	var row:=n+1
+	for j in n:
+		for i in n:
+			var a:=j*row+i
+			idx.append_array([a,a+row,a+1,a+1,a+row,a+row+1])
+	var arr:=[]
+	arr.resize(Mesh.ARRAY_MAX)
+	arr[Mesh.ARRAY_VERTEX]=verts
+	arr[Mesh.ARRAY_INDEX]=idx
+	var mesh:=ArrayMesh.new()
+	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES,arr)
+	var patch:=MeshInstance3D.new()
+	patch.name="TidalFlat_weir_floor"
+	patch.mesh=mesh
+	patch.visible=false
+	_land.add_child(patch)
+	patch.create_trimesh_collision()
+	for c in patch.get_children():
+		if c is StaticBody3D:
+			for ch in c.get_children():
+				if ch is CollisionShape3D and (ch as CollisionShape3D).shape is ConcavePolygonShape3D:
+					((ch as CollisionShape3D).shape as ConcavePolygonShape3D).backface_collision = true
 
 # --- The evening ---------------------------------------------------------------
 
@@ -218,6 +273,10 @@ func _evening(env:Environment)->void:
 	# The same sky lies on it over the shelf as over the channel.
 	m.set_shader_parameter('shallow_mirror',1.0)
 	m.set_shader_parameter('shallow_fade',.36)
+	# Steep stone faces cut the edge to a crisp line; only flat mud keeps the
+	# broad shallow fade. The meniscus gives a faint ripple line at the wall.
+	m.set_shader_parameter('edge_steep',1.0)
+	m.set_shader_parameter('meniscus',.65)
 	m.set_shader_parameter('refraction',.012)
 	_hills()
 	_tell()
@@ -358,7 +417,9 @@ func _tell()->void:
 	var lit:Dictionary=look.air
 	for k in ['deep','shallow']:
 		var c:Vector3=_shader_value(lit[k])
-		var night_c:=Vector3(c.x*.17,c.y*.19,c.z*.23)
+		# Night water keeps a dim navy sky below the moon, not a black hole;
+		# this follows the other places' night water rather than crushing it.
+		var night_c:=Vector3(.140,.180,.280)
 		water.material_override.set_shader_parameter(k,c.lerp(night_c,_hour.dark))
 	water.material_override.set_shader_parameter('shore_foam',0.0)
 	water.material_override.set_shader_parameter('glint_to',to)
@@ -372,10 +433,8 @@ func _tell()->void:
 	# By day the sun's glint breaks over the ripple crests instead of one
 	# smooth sheet; at night the moon's own sparkle above takes over.
 	water.material_override.set_shader_parameter('glint_break',1.0-_hour.dark)
-	# At night the creek still shows the clouded sky weakly outside the moonpath.
-	for k in ['reflect_far','reflect_near']:
-		var rc:Vector3=_shader_value(lit.get(k,Vector3(.86,.93,.94)))
-		water.material_override.set_shader_parameter(k,rc.lerp(Vector3(.09,.11,.15),_hour.dark))
+	# WeatherLook already turns the mirror tint for the hour; the water keeps
+	# its night sky rather than being darkened to black here.
 	if _night_lights!=null: _night_lights.visible=_hour.dark>.05
 	if _boat_lamp!=null: _boat_lamp.light_energy=_hour.dark*3.2
 	if living!=null and living.has_method('set_night'): living.set_night(_hour.dark>.5)
@@ -566,6 +625,9 @@ func _tide_apply()->void:
 	if _weir!=null and _weir.has_method('set_tide_rise'):
 		_weir.set_tide_rise(_tide_rise)
 		_weir.set_inner_lag(_tide_inner_lag)
+		if _weir.has_method('set_wet_above'):
+			# 6 cm at high, higher after the ebb dries it back down.
+			_weir.set_wet_above(.06 + .08 * clampf(1.0 - _tide_rise / .45, 0.0, 1.0))
 	if _mud!=null: _mud.set_shader_parameter('tide_rise',_tide_rise)
 
 func _tide_bind()->void:

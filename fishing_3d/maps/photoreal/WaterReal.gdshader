@@ -63,6 +63,10 @@ uniform float shore_fade = 1.4;
 // Metres of water thickness over which the mirror and the scene blend at the
 // waterline. Larger keeps a shallow, silty edge diffuse instead of a crisp line.
 uniform float shallow_fade = 0.06;
+// Opt-in (0 default): narrow the water's edge fade on steep ground (stones,
+// walls), keeping the broad shallow_fade for gradual mud shores. The bed's
+// own slope comes from the depth buffer, so no second shader is needed.
+uniform float edge_steep = 0.0;
 uniform float shore_foam = 0.35;
 // Breakwater surf: 1 keeps the net open as lace (clear holes over drowned rock)
 // and dims foam light under the moon; 0 keeps the other places' dense froth.
@@ -461,6 +465,16 @@ void fragment() {
 	vec4 bed = INV_PROJECTION_MATRIX * vec4(SCREEN_UV * 2.0 - 1.0, bed_z, 1.0);
 	bed.xyz /= bed.w;
 	float thick = max(length(bed.xyz) - length(VERTEX), 0.0);
+	float edge_len = shallow_fade;
+	if (edge_steep > 0.0) {
+		// Slope of the bed behind this pixel from its depth samples: a stone
+		// face is steep, a mud shore nearly flat. The fog of shallow_fade
+		// stays on the flat and closes to a crisp line against stone.
+		vec3 bw = (INV_VIEW_MATRIX * vec4(bed.xyz, 1.0)).xyz;
+		vec3 bn = cross(dFdx(bw), dFdy(bw));
+		float steep = length(bn) > 1e-9 ? 1.0 - abs(bn.y) / length(bn) : 0.0;
+		edge_len = mix(shallow_fade, 0.018, smoothstep(0.55, 0.85, steep) * clamp(edge_steep, 0.0, 1.0));
+	}
 
 	// The swash: the water lies `drop` metres below the drawn plane here and
 	// now, so the view ray would meet it that much farther on and go that
@@ -618,7 +632,7 @@ void fragment() {
 		refl *= mix(1.0, mix(shallow_mirror, 1.0, smoothstep(0.25, 1.9, thick_r)), 1.0 - smoothstep(7.0, 20.0, eye_distance));
 	}
 	// No mirror right at the waterline, where the plane meets the ground.
-	float edge = smoothstep(0.0, shallow_fade, thick);
+	float edge = edge_steep > 0.0 ? smoothstep(0.0, max(edge_len, 0.002), thick) : smoothstep(0.0, shallow_fade, thick);
 	vec3 color;
 	if (sea > 0.0) {
 		// Six faces across the spread of slopes too fine to draw, each with its

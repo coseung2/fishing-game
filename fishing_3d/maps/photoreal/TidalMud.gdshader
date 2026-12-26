@@ -292,7 +292,10 @@ void vertex() {
 	if (part > 0.5) {
 		float y = lay(wp.xz);
 		bare = y;
-		float weir_pack = weir_packed(wp.xz);
+		float wd = tidal_shore(wp.xz);
+		float wfade = smoothstep(-1.65, -1.0, wd);
+		float wwob = (n(wp.xz * 0.7 + vec2(3.0, 5.0)) - 0.5) * 0.45 * wfade * (1.0 - smoothstep(-1.0, -0.88, wd));
+		float weir_pack = weir_packed(wp.xz) * smoothstep(-1.65, -1.0, wd + wwob);
 		if (part < 4.5) {
 			float e = part < 1.5 ? 0.03 : (part < 2.5 ? 0.06 : 0.14);
 			form = normalize(vec3(y - lay(wp.xz + vec2(e, 0.0)), e, y - lay(wp.xz + vec2(0.0, e))));
@@ -321,7 +324,7 @@ void vertex() {
 				// came up through the deep ones in pale scraps.
 				vec2 at = (wp.xz - RILL_AT) / RILL_SPAN;
 				vec2 in_by = min(wp.xz - RILL_AT, RILL_AT + RILL_SPAN - wp.xz);
-				if (min(in_by.x, in_by.y) > 4.0) {
+				if (min(in_by.x, in_by.y) > 4.0 && !weir_patch) {
 					float stands_at = textureLod(pool_map, at, 0.0).r + pool_undulation(wp.xz);
 					// Fill only up to the pool level itself; a fixed floor would
 					// raise the whole shore into a lip above the creek sheet.
@@ -380,6 +383,8 @@ void fragment() {
 		float rim = 1.0 - smoothstep(WEIR_POOL_OUT - 0.35, WEIR_POOL_OUT + 1.7, wpq);
 		weir_pool_wet = rim * (1.0 - smoothstep(0.030, 0.22, y0));
 	}
+	vec2 weir_wc = weir_crescent(p);
+	if (weir_wc.x > 0.0) weir_pool_wet = max(weir_pool_wet, smoothstep(0.0, 0.20, weir_wc.x) * (1.0 - smoothstep(0.030, 0.22, y0)));
 	vec3 v = normalize(CAMERA_POSITION_WORLD - wp);
 	// Broad normal from the smooth base ground (no runnel cut): the cut's thin
 	// lips are finer than a pixel far off and stitched into dotted highlights.

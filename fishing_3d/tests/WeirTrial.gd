@@ -696,6 +696,180 @@ func _no_floating(w) -> Dictionary:
 	return {"bad": bad, "ids": bad_ids}
 
 
+var _tris_local := {}
+
+func _local_tris(w, k: int) -> PackedVector3Array:
+	if _tris_local.has(k): return _tris_local[k]
+	var arr: Array = w._kinds[k].mesh.surface_get_arrays(0)
+	var v: PackedVector3Array = arr[Mesh.ARRAY_VERTEX]
+	var ix: PackedInt32Array = arr[Mesh.ARRAY_INDEX] if arr[Mesh.ARRAY_INDEX] != null else PackedInt32Array()
+	var out := PackedVector3Array()
+	if ix.size() > 0:
+		for t in range(0, ix.size(), 3):
+			out.append_array([v[ix[t]], v[ix[t + 1]], v[ix[t + 2]]])
+	else:
+		for t in range(0, v.size(), 3):
+			out.append_array([v[t], v[t + 1], v[t + 2]])
+	_tris_local[k] = out
+	return out
+
+
+func _inside_mesh(p: Vector3, tris: PackedVector3Array) -> bool:
+	# Vertical ray parity: an odd number of crossings means the vertex is
+	# buried inside the other stone (still touching it).
+	var hits := 0
+	for t in range(0, tris.size(), 3):
+		var a := tris[t]; var b := tris[t + 1]; var c := tris[t + 2]
+		var minx := minf(a.x, minf(b.x, c.x)) - 1e-5
+		var maxx := maxf(a.x, maxf(b.x, c.x)) + 1e-5
+		var minz := minf(a.z, minf(b.z, c.z)) - 1e-5
+		var maxz := maxf(a.z, maxf(b.z, c.z)) + 1e-5
+		if p.x < minx or p.x > maxx or p.z < minz or p.z > maxz: continue
+		var ab := b - a; var ac := c - a
+		var den := (ab.z * ac.x - ab.x * ac.z)
+		if absf(den) < 1e-12: continue
+		var px := p.x - a.x; var pz := p.z - a.z
+		var u := (pz * ac.x - px * ac.z) / den
+		var vv := (ab.z * px - ab.x * pz) / den
+		if u < -1e-6 or vv < -1e-6 or u + vv > 1.0 + 1e-6: continue
+		var y := a.y + ab.y * u + ac.y * vv
+		if y > p.y + 1e-6: hits += 1
+	return (hits & 1) == 1
+
+
+## Strict two-place contact within 5 mm: every displayed wall stone must touch
+## another stone or the mud at two separate places (clusters >= 3 cm apart),
+## whether touching or buried. `poses` holds one transform per stone (spill
+## poses for open gaps). Returns failed stone ids.
+func _contact_5mm(w, poses: Array, label: String, skip := {}) -> Array:
+	const TOL := 0.005
+	const CELL := 0.006
+	var n: int = poses.size()
+	var wverts: Array = []
+	var boxes: Array = []
+	var grid := {}
+	for i in n:
+		if skip.has(i): wverts.append(PackedVector3Array()); boxes.append(AABB(Vector3.ZERO, Vector3.ZERO)); continue
+		var xf: Transform3D = poses[i]
+		var vv := _verts_world(w, i, xf)
+		wverts.append(vv)
+		var lo := Vector3(INF, INF, INF); var hi := Vector3(-INF, -INF, -INF)
+		for p: Vector3 in vv:
+			lo = Vector3(minf(lo.x, p.x), minf(lo.y, p.y), minf(lo.z, p.z))
+			hi = Vector3(maxf(hi.x, p.x), maxf(hi.y, p.y), maxf(hi.z, p.z))
+			var key := int(floor(p.x / CELL)) + 2048 + ((int(floor(p.y / CELL)) + 2048) << 12) + ((int(floor(p.z / CELL)) + 2048) << 24)
+			if not grid.has(key): grid[key] = []
+			grid[key].append((i << 10) | 0)
+			grid[key][grid[key].size() - 1] = [i, p]
+		boxes.append(AABB(lo, hi - lo))
+	var offs: Array = []
+	for dz in range(-1, 2):
+		for dy in range(-1, 2):
+			for dx in range(-1, 2): offs.append(dx + (dy << 12) + (dz << 24))
+	var tris_cache := {}
+	var bad: Array = []
+	for i in n:
+		if skip.has(i): continue
+		var xf: Transform3D = poses[i]
+		var vv: PackedVector3Array = wverts[i]
+		var pts: Array = []
+		for p: Vector3 in vv:
+			var hit := (p.y - _painted_ground(p.x, p.z)) <= TOL
+			if not hit:
+				var base := int(floor(p.x / CELL)) + 2048 + ((int(floor(p.y / CELL)) + 2048) << 12) + ((int(floor(p.z / CELL)) + 2048) << 24)
+				for off: int in offs:
+					var lst = grid.get(base + off)
+					if lst == null: continue
+					for e: Array in lst:
+						if int(e[0]) == i: continue
+						var q: Vector3 = e[1]
+						if p.distance_squared_to(q) <= TOL * TOL:
+							hit = true; break
+					if hit: break
+			if hit: pts.append(p)
+		if _cluster_count(pts) < 2:
+			# Exact surface fallback (vertices against the neighbours' triangles
+			# and vertices buried inside a neighbour), only for those left.
+			var cand: Array = []
+			var b0: AABB = boxes[i]
+			for j in n:
+				if j == i or skip.has(j): continue
+				var bj: AABB = boxes[j]
+				if b0.position.x - TOL <= bj.end.x and b0.end.x + TOL >= bj.position.x and b0.position.y - TOL <= bj.end.y and b0.end.y + TOL >= bj.position.y and b0.position.z - TOL <= bj.end.z and b0.end.z + TOL >= bj.position.z: cand.append(j)
+			for p: Vector3 in vv:
+				var hit2 := (p.y - _painted_ground(p.x, p.z)) <= TOL
+				if not hit2:
+					for j: int in cand:
+						var bj: AABB = boxes[j]
+						if p.x < bj.position.x - TOL or p.x > bj.end.x + TOL or p.y < bj.position.y - TOL or p.y > bj.end.y + TOL or p.z < bj.position.z - TOL or p.z > bj.end.z + TOL: continue
+						if not tris_cache.has(j):
+							var local_tris: PackedVector3Array = _tris_for(w, j)
+							var xfj: Transform3D = poses[j]
+							var wt := PackedVector3Array(); wt.resize(local_tris.size())
+							for q in local_tris.size(): wt[q] = xfj * local_tris[q]
+							var cs := PackedVector3Array(); var rs := PackedFloat32Array()
+							for t in range(0, wt.size(), 3):
+								var cc := (wt[t] + wt[t + 1] + wt[t + 2]) / 3.0
+								cs.append(cc)
+								rs.append(maxf(cc.distance_to(wt[t]), maxf(cc.distance_to(wt[t + 1]), cc.distance_to(wt[t + 2]))))
+							tris_cache[j] = {"t": wt, "c": cs, "r": rs}
+						var tc: Dictionary = tris_cache[j]
+						var tw: PackedVector3Array = tc.t
+						var cs2: PackedVector3Array = tc.c
+						var rs2: PackedFloat32Array = tc.r
+						for ti in cs2.size():
+							var rr := rs2[ti] + TOL
+							if p.distance_squared_to(cs2[ti]) > rr * rr: continue
+							if _pt_tri_d2(p, tw[ti * 3], tw[ti * 3 + 1], tw[ti * 3 + 2]) <= TOL * TOL:
+								hit2 = true; break
+						if not hit2 and p.x > bj.position.x + 1e-4 and p.x < bj.end.x - 1e-4 and p.y > bj.position.y + 1e-4 and p.y < bj.end.y - 1e-4 and p.z > bj.position.z + 1e-4 and p.z < bj.end.z - 1e-4:
+							hit2 = _inside_mesh(p, tw)
+						if hit2: break
+				if hit2: pts.append(p)
+		if _cluster_count(pts) < 2: bad.append(i)
+	print("CONTACT5 %s: %d of %d stones under two 5 mm places %s" % [label, bad.size(), n, str(bad.slice(0, 20))])
+	return bad
+
+
+func _cluster_count(pts: Array) -> int:
+	var clusters: Array = []
+	for p: Vector3 in pts:
+		var put := false
+		for c: Vector3 in clusters:
+			if p.distance_to(c) <= 0.03:
+				put = true; break
+		if not put: clusters.append(p)
+	return clusters.size()
+
+
+var _kind_tri_cache := {}
+
+func _tris_for(w, i: int) -> PackedVector3Array:
+	var k: int = w._stone_kind[i]
+	if not _kind_tri_cache.has(k): _kind_tri_cache[k] = _local_tris(w, k)
+	return _kind_tri_cache[k]
+
+
+func _verts_world(w, i: int, xf: Transform3D) -> PackedVector3Array:
+	var loc := _local_verts(w, i)
+	var out := PackedVector3Array(); out.resize(loc.size())
+	for q in loc.size(): out[q] = xf * loc[q]
+	return out
+
+
+func _poses_for(w, down: PackedByteArray) -> Array:
+	var poses: Array = w._stones.duplicate()
+	var assigned := {}
+	for slot in range(1, Weir.COLUMNS - 1):
+		if int(down[slot]) == 0: continue
+		for one: Dictionary in w._slot_spills.get(slot, []):
+			var si := int(one.stone)
+			if not assigned.has(si):
+				assigned[si] = true
+				poses[si] = one.xf
+	return poses
+
+
 # --- The log ----------------------------------------------------------------------
 
 func log_checks(save_path: String) -> void:
@@ -760,6 +934,21 @@ func map_checks(folder: String) -> void:
 	check(not rule.is_empty() and (rule.site as Vector2).is_equal_approx(Weir.SITE) and (rule.pool as Vector2).is_equal_approx(Weir.POOL), "the terrain rule picks the site %s and pool %s" % [str(Weir.SITE), str(Weir.POOL)])
 	check(Weir.pool_for(Weir.SITE, height).is_equal_approx(Weir.POOL), "the pool is the lowest inner spot")
 	check(Weir.pool_ground(0.15, Weir.POOL.x, Weir.POOL.y) <= -Weir.POOL_DEPTH + .0001 and is_equal_approx(Weir.pool_ground(Shape.height(0.0, 10.0), 0.0, 10.0), Shape.height(0.0, 10.0)), "the pool bowl cuts to its depth and leaves the rest of the mud alone")
+	# The seaward crescent held against the inner wall and joined to the pool.
+	var cr_foot := Vector2(Weir.SITE.x + cos(PI) * (Weir.R_IN - 0.24), Weir.SITE.y + sin(PI) * (Weir.R_IN - 0.24))
+	var cr_g: float = Weir.pool_ground(Shape.height(cr_foot.x, cr_foot.y), cr_foot.x, cr_foot.y)
+	var cang := deg_to_rad(200.0)
+	var cr_w := Vector2(Weir.SITE.x + cos(cang) * (Weir.R_IN - 0.24 - 1.2), Weir.SITE.y + sin(cang) * (Weir.R_IN - 0.24 - 1.2))
+	var cr_deep := Vector2(Weir.SITE.x + cos(cang) * (Weir.R_IN - 0.24 - 2.1), Weir.SITE.y + sin(cang) * (Weir.R_IN - 0.24 - 2.1))
+	check(cr_g <= -0.14 and cr_g >= -0.23 and cr_g > -0.29, "the seaward crescent is 15-22 cm deep at the inner wall foot (%.2f m)" % (-cr_g))
+	check(Weir.pool_ground(Shape.height(cr_w.x, cr_w.y), cr_w.x, cr_w.y) < 0.0 and Weir.pool_ground(Shape.height(cr_deep.x, cr_deep.y), cr_deep.x, cr_deep.y) >= 0.0, "the crescent is 1.2-2.2 m wide and joins the pool water")
+	var joined := false
+	for k in 12:
+		var t := float(k) / 11.0
+		var q := Weir.POOL.lerp(cr_foot, t)
+		if Weir.pool_ground(Shape.height(q.x, q.y), q.x, q.y) < 0.0 and k > 1 and k < 10:
+			joined = true
+	check(joined, "the crescent water runs into the pool without a dry bar")
 	# Build the place without the weir, then with it under the same seed, and
 	# compare the random streams and the existing layout.
 	var a = load("res://maps/TidalFlat.gd").new()
@@ -805,6 +994,12 @@ func map_checks(folder: String) -> void:
 	var stone_n: int = w._stones.size()
 	check(stone_n >= 900 and stone_n <= 1600, "the wall is %d stones (900-1600)" % stone_n)
 	check(w._kinds.size() == 16 and w._shadow_nodes.size() == 16 and w._sectors.size() >= 4, "the wall uses the sixteen Doksal pieces in MultiMeshes with L1 far LOD and L2 shadows")
+	var refl_ok: bool = w._refl_nodes.size() == 16 and w._refl_mat != null
+	for k in w._kinds.size():
+		if k >= w._refl_nodes.size(): break
+		var rn: MultiMeshInstance3D = w._refl_nodes[k]
+		if rn == null or rn.layers != 1 or rn.multimesh.mesh != w._kinds[k].shadow or rn.cast_shadow != GeometryInstance3D.SHADOW_CASTING_SETTING_OFF: refl_ok = false
+	check(refl_ok, "the wall stands in the water's mirror as sixteen L2 meshes on the mirror layer only")
 	var big_n := 0
 	var fill_n := 0
 	var dims_ok := true
@@ -879,6 +1074,36 @@ func map_checks(folder: String) -> void:
 	check(int(scan.max_run) <= 1, "no gap wider than 6 cm below 0.35 m around the ring (longest empty run %d x 5 cm, entrance excluded)" % int(scan.max_run))
 	var floaty := _no_floating(w)
 	check(int(floaty.bad) == 0, "no stone floats: two or more near-mesh contacts on the drawn ground with the centre of mass above and inside them (%d unsupported %s)" % [int(floaty.bad), str(floaty.get("ids", []))])
+	# Strict contact: every wall stone touches stone or mud at two separate
+	# places within 5 mm, at four tides and with the gaps fixed whole, one,
+	# all, and each tide's own falls.
+	var contact_bad := 0
+	var contact_told := []
+	var contact_cache := {}
+	var first_slot := -1
+	for slot in range(1, Weir.COLUMNS - 1):
+		if w._slot_spills.has(slot) and not (w._slot_spills[slot] as Array).is_empty():
+			first_slot = slot; break
+	for td: Array in [[1055.0, 0.0], [1220.0, 0.225], [1400.0, 0.45], [1580.0, 0.225]]:
+		var minute: float = float(td[0])
+		var tide_live := Weir.tide_at(20000.0 * 1440.0 + minute)
+		var scen: Array = [["whole", []], ["natural", Weir.falls(tide_live)]]
+		for one_s: Array in scen:
+			var down := PackedByteArray(); down.resize(Weir.COLUMNS); down.fill(0)
+			for s: int in one_s[1]:
+				if s > 0 and s < Weir.COLUMNS - 1: down[s] = 1
+			var poses := _poses_for(w, down)
+			var skip := {}
+			for s2: int in one_s[1]:
+				if s2 > 0 and s2 < Weir.COLUMNS - 1:
+					for one_d: Dictionary in w._slot_spills.get(s2, []): skip[int(one_d.stone)] = true
+			var ckey := str(one_s[1])
+			if not contact_cache.has(ckey):
+				contact_cache[ckey] = _contact_5mm(w, poses, "%s@%.0f" % [str(one_s[0]), minute], skip)
+			var bad: Array = contact_cache[ckey]
+			contact_bad += bad.size()
+			if bad.size() > 0 and contact_told.size() < 24: contact_told.append("%s@%.0f:%s" % [str(one_s[0]), minute, str(bad.slice(0, 6))])
+	check(contact_bad == 0, "every wall stone touches another stone or the mud within 5 mm at two separate places, at four tides, wall whole and with each tide's own gaps (%d stone-checks unsupported %s)" % [contact_bad, str(contact_told)])
 	# Ground-touching stones sit 3-8 cm in the drawn mud; every stone is on the
 	# packed footing where the drawn ground and the analytic shape agree.
 	var bury_bad := 0

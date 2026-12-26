@@ -19,6 +19,16 @@ static func weir_packed(x: float, z: float) -> float:
 
 ## Packed mud footing under the weir: a broad, almost level plane fitting the
 ## flat round the stones (the shader's weir_bed).
+## Packed footing only above the creek's bank: its shelf must not raise the
+## creek bed into a flat shelf with a hard edge out on the water.
+static func weir_packing(x: float, z: float) -> float:
+	var d := shore(x, z)
+	if weir_packed(x, z) <= 0.0: return 0.0
+	var fade := smoothstep(-1.65, -1.0, d)
+	var wob := (n(x * 0.7 + 3.0, z * 0.7 + 5.0) - 0.5) * 0.45 * fade * (1.0 - smoothstep(-1.0, -0.88, d))
+	return weir_packed(x, z) * smoothstep(-1.65, -1.0, d + wob)
+
+
 static func weir_bed(x: float, z: float) -> float:
 	return 0.1728 + 0.00606 * (x - WEIR_AT.x) - 0.0029 * (z - WEIR_AT.y)
 
@@ -128,7 +138,7 @@ static func _bed_raw(x: float, z: float) -> float:
 static func bed(x: float, z: float) -> float:
 	var y := _bed_raw(x, z)
 	if _plain: return y
-	return lerpf(y, weir_bed(x, z), weir_packed(x, z))
+	return lerpf(y, weir_bed(x, z), weir_packing(x, z))
 
 
 ## Where the bank has torn and slid a little: two low ledges with sharp lips
@@ -149,7 +159,7 @@ static func height(x: float, z: float) -> float:
 		# Soft floor: a deep runnel rounds into its bed instead of flattening onto
 		# the tide floor and leaving a grey, walled ditch beside the creek.
 		var rem := y - floor_y
-		var c := cut(x, z) * (1.0 if _plain else (1.0 - weir_packed(x, z)))
+		var c := cut(x, z) * (1.0 if _plain else (1.0 - weir_packing(x, z)))
 		var y2 := y - c
 		if rem > 1e-4 and c > rem:
 			y2 = floor_y + rem * rem / c
@@ -162,7 +172,7 @@ static func height(x: float, z: float) -> float:
 		y = y2 + (lip_s if y2 >= 0.0 else -lip_s) * near0
 		if z > 22.0: y = maxf(y, smoothstep(22.0, 30.0, z) * DIKE_TOP - smoothstep(38.0, 44.0, z) * (DIKE_TOP - 1.0))
 	if _plain: return y
-	return lerpf(y, weir_bed(x, z), weir_packed(x, z))
+	return lerpf(y, weir_bed(x, z), weir_packing(x, z))
 
 
 # --- The runnels -------------------------------------------------------------------

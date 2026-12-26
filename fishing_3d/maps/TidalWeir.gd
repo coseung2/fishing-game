@@ -57,7 +57,9 @@ var _save_told := false
 ## mat, large}.
 var _kinds: Array[Dictionary] = []
 var _wall_mat: ShaderMaterial = null
+var _refl_mat: ShaderMaterial = null
 var _tide_y := 0.0
+var _wet_above := 0.06
 ## Tide level: every ground-bound node of the weir (stones, shadows, shells,
 ## contact decals, collision, perched bird) moves down with the flat; the fish
 ## and the trapped inner water surface stay at the water plane.
@@ -81,6 +83,7 @@ var _stone_views: Array = []
 var _sectors: Array = []
 var _shadow_nodes: Array = []
 var _shadow_mat: StandardMaterial3D = null
+var _refl_nodes: Array = []
 var _shown_stones := {}
 var _shell_hosts: Array = []
 var _shell_nodes: Array = []
@@ -115,6 +118,18 @@ var _bird_x := 0.0
 var _bird_z := 0.0
 var _bird_yaw := 0.0
 var _bird_t := 0.0
+var _bird_top := 0.0
+var _bird_stone := -1
+var _bird_pool_angle := 0.0
+var _bird_rise := -99.0
+var _bird_key := ""
+var _kind_verts: Dictionary = {}
+
+# Thin streams from open gaps: one ribbon per fallen column, out over the
+# outer foot, visible when the tide is low enough for water to stand inside.
+var _leak_nodes: Dictionary = {}
+var _leak_mat: ShaderMaterial = null
+var _leak_verts: Dictionary = {}
 var _night_set := -1.0
 
 var _keycap: PanelContainer = null
@@ -167,7 +182,19 @@ func set_tide_rise(r: float) -> void:
 	for n in _tide_nodes:
 		if is_instance_valid(n): (n as Node3D).position.y += dy
 	_tide_rise = r
-	if _wall_mat != null: _wall_mat.set_shader_parameter("tide_y", _tide_y - r)
+	if _wall_mat != null:
+		_wall_mat.set_shader_parameter("tide_y", _tide_y - r)
+		_wall_mat.set_shader_parameter("inner_lag", _inner_lag)
+	if _refl_mat != null:
+		_refl_mat.set_shader_parameter("tide_y", _tide_y - r)
+		_refl_mat.set_shader_parameter("inner_lag", _inner_lag)
+	_update_leaks()
+
+
+func set_wet_above(v: float) -> void:
+	_wet_above = maxf(0.0, v)
+	for m in [_wall_mat, _refl_mat]:
+		if m != null: m.set_shader_parameter("wet_above", _wet_above)
 
 
 func _bind_tide_nodes() -> void:
@@ -181,10 +208,13 @@ func _bind_tide_nodes() -> void:
 		for n in sec.get("near", []): add.call(n)
 		for n in sec.get("far", []): add.call(n)
 	for n in _shadow_nodes: add.call(n)
+	for n in _refl_nodes: add.call(n)
 	for n in _shell_nodes: add.call(n)
 	for slot in _spill_shade_nodes: add.call(_spill_shade_nodes[slot])
 	add.call(_wall_body)
 	add.call(_bird_node)
+	for n in _leak_nodes.values():
+		add.call(n)
 
 
 ## The water trapped inside the wall: a flat disk cut to the inner face and
@@ -228,6 +258,106 @@ func set_inner_lag(lag: float) -> void:
 		_inner_water.material_override = (_world.get("water") as MeshInstance3D).material_override
 	_inner_water.position.y = _inner_lag
 	_inner_water.visible = _inner_lag > 0.0005
+	for m in [_wall_mat, _refl_mat]:
+		if m != null: m.set_shader_parameter("inner_lag", _inner_lag)
+	_update_leaks()
+
+
+var _leak_shader: Shader = null
+
+func _ensure_leak_mat() -> void:
+	if _leak_mat != null: return
+	if _leak_shader == null:
+		_leak_shader = Shader.new()
+		_leak_shader.code = """shader_type spatial;
+render_mode unshaded, blend_mix, depth_draw_never, cull_disabled, shadows_disabled;
+uniform float night = 0.0;
+void fragment() {
+	// A soaked halo round a thin bright thread of water, broken by slow
+	// glints; it fades out where the stream thins into the mud.
+	float edge = clamp(abs(UV.y - 0.5) * 2.0, 0.0, 1.0);
+	float core = 1.0 - smoothstep(0.0, 0.55, edge);
+	float along = smoothstep(0.0, 0.09, UV.x) * (1.0 - smoothstep(0.70, 1.0, UV.x));
+	float s = smoothstep(0.30, 0.78, sin(UV.x * 19.0 + UV.y * 7.0 + TIME * 0.8) * 0.5 + 0.5);
+	vec3 day = mix(vec3(0.160, 0.155, 0.143), vec3(0.27, 0.305, 0.315), core * (0.50 + 0.50 * s));
+	vec3 ngt = mix(vec3(0.040, 0.050, 0.066), vec3(0.10, 0.13, 0.17), core * (0.50 + 0.50 * s));
+	ALBEDO = mix(day, ngt, night);
+	ALPHA = along * mix(0.08, 0.30, core) * (0.72 + 0.28 * s);
+}
+"""
+	_leak_mat = ShaderMaterial.new()
+	_leak_mat.shader = _leak_shader
+	_leak_mat.render_priority = 1
+
+
+func _ensure_leak(slot: int) -> MeshInstance3D:
+	if _leak_nodes.has(slot): return _leak_nodes[slot]
+	_ensure_leak_mat()
+	var a := Weir.column_angle(slot)
+	var raddir := Vector2(cos(a), sin(a))
+	var tangent := Vector2(-sin(a), cos(a))
+	var steps := 18
+	var verts := PackedVector3Array()
+	var uvs := PackedVector2Array()
+	var norms := PackedVector3Array()
+	var idx := PackedInt32Array()
+	var across: Array = [-2.2, -0.42, 0.42, 2.2]
+	var uv_across: Array = [0.0, 0.40, 0.60, 1.0]
+	for i in steps + 1:
+		var t := float(i) / float(steps)
+		# From inside the gap, out over the outer mud, swaying a little and
+		# thinning to a wet thread at the end.
+		var r: float = lerpf(Weir.R_IN + 0.15, Weir.R_OUT + 2.5, t)
+		var sway: float = (sin(t * 5.3 + float(slot) * 1.7) * 0.20 + sin(t * 12.0 + float(slot) * 0.7) * 0.07) * t
+		var c := Vector2(Weir.SITE.x, Weir.SITE.y) + raddir * r + tangent * sway
+		var w: float = lerpf(0.030, 0.075, t) * (0.80 + 0.35 * sin(t * 10.0 + float(slot) * 0.8))
+		for j in 4:
+			var p := c + tangent * (float(across[j]) * w)
+			var gy: float = Weir.pool_ground(_ground(p.x, p.y), p.x, p.y) + 0.006
+			verts.append(Vector3(p.x, gy, p.y))
+			norms.append(Vector3.UP)
+			uvs.append(Vector2(t, float(uv_across[j])))
+		if i < steps:
+			var b := i * 4
+			for j in 3:
+				var q := b + j
+				idx.append_array([q, q + 4, q + 1, q + 1, q + 4, q + 5])
+	var arr := []
+	arr.resize(Mesh.ARRAY_MAX)
+	arr[Mesh.ARRAY_VERTEX] = verts
+	arr[Mesh.ARRAY_NORMAL] = norms
+	arr[Mesh.ARRAY_TEX_UV] = uvs
+	arr[Mesh.ARRAY_INDEX] = idx
+	var mesh := ArrayMesh.new()
+	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arr)
+	var node := MeshInstance3D.new()
+	node.name = "Weir_leak_%d" % slot
+	node.mesh = mesh
+	node.material_override = _leak_mat
+	node.layers = 2
+	node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	node.visible = false
+	add_child(node)
+	_tide_nodes.append(node)
+	_leak_nodes[slot] = node
+	return node
+
+func _update_leaks() -> void:
+	if _state == null: return
+	var dark := 0.0
+	if _world != null:
+		var h: Variant = _world.get("_hour")
+		if h is Dictionary: dark = float((h as Dictionary).get("dark", 0.0))
+	if _leak_mat != null: _leak_mat.set_shader_parameter("night", dark)
+	for slot: int in _leak_nodes:
+		var n: MeshInstance3D = _leak_nodes[slot]
+		if n != null: n.visible = int(_state.down[slot]) > 0 and not _repair_anim.has(slot) and _tide_rise < 0.40
+	var gaps := _state.gaps_list()
+	for slot: int in gaps:
+		var n2 := _ensure_leak(slot)
+		n2.position.y = -_tide_rise
+		n2.visible = not _repair_anim.has(slot) and _tide_rise < 0.40
+		if _leak_mat != null: _leak_mat.set_shader_parameter("night", dark)
 
 
 ## The Doksal pack: L0 is the drawn stone, L1 the distance mesh, L2 (big
@@ -259,8 +389,15 @@ func _make_wall_mat() -> ShaderMaterial:
 			["wet_color", "B_albedo.jpg"], ["wet_normal", "B_normal.png"], ["wet_orm", "B_ORM.png"]]:
 		m.set_shader_parameter(pair[0], load(DOKSAL + "atlas/" + pair[1]))
 	_tide_y = _ground(Weir.SITE.x, Weir.SITE.y) + WET_ABOVE_SITE
+	# _tide_y is 0.36 m above the footing: at high water that is 8 cm above
+	# the surface, on the ebb it stays higher, and at low it is the damp foot.
 	m.set_shader_parameter("tide_y", _tide_y)
-	m.set_shader_parameter("transition_m", 0.11)
+	m.set_shader_parameter("transition_m", 0.03)
+	m.set_shader_parameter("water_y", 0.0)
+	m.set_shader_parameter("inner_lag", _inner_lag)
+	m.set_shader_parameter("wet_above", _wet_above)
+	_refl_mat = m.duplicate() as ShaderMaterial
+	_refl_mat.set_shader_parameter("mirror_only", 1.0)
 	return m
 
 
@@ -361,6 +498,35 @@ func _build_wall() -> void:
 		_shadow_nodes.append(snode)
 		for j in idxs.size():
 			_stone_views[int(idxs[j])].append([snode, j, 2]) # shadow = mode 2
+	# The water's mirror sees only the lightest mesh (L2) on the mirror's own
+	# layer. The eye skips these through the shader (mirror_only) and the
+	# mirror clips the submerged part at the water plane.
+	_refl_nodes.clear()
+	for k in _kinds.size():
+		var ridxs: Array = _kind_stones[k]
+		if ridxs.is_empty(): continue
+		var rmm := MultiMesh.new()
+		rmm.transform_format = MultiMesh.TRANSFORM_3D
+		rmm.use_custom_data = true
+		rmm.mesh = _kinds[k].shadow
+		rmm.instance_count = ridxs.size()
+		for j in ridxs.size():
+			var si2 := int(ridxs[j])
+			var rxf: Transform3D = _stones[si2]
+			rmm.set_instance_transform(j, Transform3D(rxf.basis, rxf.origin - site3))
+			rmm.set_instance_custom_data(j, Color(_stone_wobble[si2], _stone_cap[si2], 0.0, 0.0))
+		var rnode := MultiMeshInstance3D.new()
+		rnode.name = "Weir_mirror_%d" % k
+		rnode.layers = 1
+		rnode.position = site3
+		rnode.multimesh = rmm
+		rnode.material_override = _refl_mat
+		rnode.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		rnode.custom_aabb = shadow_box
+		add_child(rnode)
+		_refl_nodes.append(rnode)
+		for j in ridxs.size():
+			_stone_views[int(ridxs[j])].append([rnode, j, 3])
 	# Near (original scan) and far (200-400 tri) MultiMeshes by wall sector and
 	# kind, so only the sectors nearest the eye draw their original stones.
 	var buckets: Array = []
@@ -568,32 +734,71 @@ func _stone_box_world(xf: Transform3D, box: AABB) -> AABB:
 
 
 func _find_perch() -> void:
-	var pool_angle := atan2(Weir.POOL.y - Weir.SITE.y, Weir.POOL.x - Weir.SITE.x)
-	_perch_angle = pool_angle
-	_bird_slot = 1
-	var best_d := 999.0
-	for i in range(1, Weir.COLUMNS - 1):
-		var a := Weir.column_angle(i)
-		var d := absf(wrapf(a - pool_angle, -PI, PI))
-		if d < best_d:
-			best_d = d
-			_bird_slot = i
-	var top := -99.0
-	var low := -99.0
-	for i in _stones.size():
-		var xf := _stones[i]
-		var a := atan2(xf.origin.z - Weir.SITE.y, xf.origin.x - Weir.SITE.x)
-		if absf(wrapf(a - pool_angle, -PI, PI)) > 0.10: continue
-		var box: AABB = _kinds[_stone_kind[i]].box
-		var hi := xf.origin.y
-		for c in 8:
-			var p := Vector3(box.end.x if c & 1 else box.position.x, box.end.y if c & 2 else box.position.y, box.end.z if c & 4 else box.position.z)
-			hi = maxf(hi, (xf.basis * p + xf.origin).y)
-		top = maxf(top, hi)
-		low = maxf(low, hi - 0.28)
-	var g := _ground(Weir.SITE.x, Weir.SITE.y)
-	_perch_top = top if top > g + 0.30 else g + 0.72
-	_perch_low = maxf(g + 0.2, low if low > -50.0 else _perch_top - 0.26)
+	_bird_pool_angle = atan2(Weir.POOL.y - Weir.SITE.y, Weir.POOL.x - Weir.SITE.x)
+	_perch_angle = _bird_pool_angle
+	_bird_key = ""
+	_bird_rise = -99.0
+	_choose_perch()
+
+
+func _kind_points(k: int) -> PackedVector3Array:
+	if not _kind_verts.has(k):
+		var arr: Array = _kinds[k].mesh.surface_get_arrays(0) if _kinds[k].mesh != null else []
+		_kind_verts[k] = arr[Mesh.ARRAY_VERTEX] if arr.size() > 0 and arr[Mesh.ARRAY_VERTEX] != null else PackedVector3Array()
+	return _kind_verts[k]
+
+
+## The egret stands on the nearest sturdy stone that is above the water at
+## this tide: the foot point is the centre of the stone's highest vertices,
+## so its feet touch the face, and it never stands on a stone that fell or is
+## drowned.
+func _choose_perch() -> void:
+	if _stones.is_empty(): return
+	var pool_p := Vector2(Weir.SITE.x + cos(_bird_pool_angle) * (Weir.R_IN + 0.30), Weir.SITE.y + sin(_bird_pool_angle) * (Weir.R_IN + 0.30))
+	var state := _state
+	var down := PackedByteArray()
+	if state != null: down = state.down
+	var best := -1
+	var best_score := 1.0e9
+	var best_top := Vector3.ZERO
+	var ent := Weir.entrance_angle()
+	var passes: Array = [[0.62], [PI]]
+	for band: Array in passes:
+		for i in _stones.size():
+			var xf: Transform3D = _stones[i]
+			var rel := wrapf(atan2(xf.origin.z - Weir.SITE.y, xf.origin.x - Weir.SITE.x) - ent, 0.0, TAU)
+			var col := clampi(int(floor(rel / TAU * Weir.COLUMNS)), 0, Weir.COLUMNS - 1)
+			if not down.is_empty() and int(down[col]) != 0: continue
+			var ang := atan2(xf.origin.z - Weir.SITE.y, xf.origin.x - Weir.SITE.x)
+			if absf(wrapf(ang - _bird_pool_angle, -PI, PI)) > float(band[0]): continue
+			var k := _stone_kind[i]
+			var pts := _kind_points(k)
+			if pts.is_empty(): continue
+			var top_y := -1.0e9
+			for p: Vector3 in pts:
+				top_y = maxf(top_y, (xf.basis * p + xf.origin).y)
+			if top_y - _tide_rise <= 0.035: continue
+			var sum := Vector3.ZERO
+			var n := 0
+			for p: Vector3 in pts:
+				var w := xf.basis * p + xf.origin
+				if w.y >= top_y - 0.055:
+					sum += w; n += 1
+			var c := sum / maxf(1.0, float(n))
+			var d2 := Vector2(c.x - pool_p.x, c.z - pool_p.y).length()
+			var score := d2 + (0.0 if bool(_kinds[k].large) else 0.80)
+			if score < best_score:
+				best_score = score
+				best = i
+				best_top = c
+		if best >= 0: break
+	if best < 0: return
+	_bird_stone = best
+	_bird_x = best_top.x
+	_bird_z = best_top.z
+	_bird_top = best_top.y
+	var toward := Vector2(Weir.POOL.x - _bird_x, Weir.POOL.y - _bird_z)
+	_bird_yaw = atan2(-toward.x, -toward.y)
 
 
 func _build_collision() -> void:
@@ -767,12 +972,6 @@ func _build_shells() -> void:
 
 func _build_bird() -> void:
 	if _world == null: return
-	var angle: float = _perch_angle
-	var c := Vector2(Weir.SITE.x + cos(angle) * (Weir.R_IN + 0.30), Weir.SITE.y + sin(angle) * (Weir.R_IN + 0.30))
-	_bird_x = c.x
-	_bird_z = c.y
-	var toward := Vector2(Weir.POOL.x - c.x, Weir.POOL.y - c.y)
-	_bird_yaw = atan2(-toward.x, -toward.y)
 	_bird_mat = ShaderMaterial.new()
 	_bird_mat.shader = load("res://maps/photoreal/TidalBird.gdshader")
 	_bird_mat.set_shader_parameter("neck", TidalLife.BIRDS.egret.neck)
@@ -785,14 +984,14 @@ func _build_bird() -> void:
 	mm.use_custom_data = true
 	mm.mesh = TidalLife._bird("egret", false)
 	mm.instance_count = 1
-	mm.set_instance_transform(0, Transform3D(Basis(Vector3.UP, _bird_yaw).scaled(Vector3.ONE * .86), Vector3(_bird_x, _perch_top - 0.02, _bird_z)))
+	mm.set_instance_transform(0, Transform3D(Basis(Vector3.UP, _bird_yaw).scaled(Vector3.ONE * .86), Vector3(_bird_x, _bird_top - 0.005, _bird_z)))
 	mm.set_instance_custom_data(0, Color(.22, 0.0, 0.0, .42))
 	_bird_node = MultiMeshInstance3D.new()
 	_bird_node.name = "Weir_egret"
 	_bird_node.multimesh = mm
 	_bird_node.material_override = _bird_mat
-	_bird_node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	_bird_node.custom_aabb = AABB(Vector3(_bird_x - 2.0, -1.0, _bird_z - 2.0), Vector3(4.0, 4.0, 4.0))
+	_bird_node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
+	_bird_node.custom_aabb = AABB(Vector3(Weir.SITE.x - 11.0, -2.0, Weir.SITE.y - 11.0), Vector3(22.0, 5.0, 22.0))
 	add_child(_bird_node)
 
 
@@ -1132,7 +1331,7 @@ func _set_stone(stone: int, xf: Transform3D) -> void:
 		var node: MultiMeshInstance3D = view[0]
 		if node == null: continue
 		var j := int(view[1])
-		if int(view[2]) == 2:
+		if int(view[2]) >= 2:
 			node.multimesh.set_instance_transform(j, Transform3D(xf.basis, xf.origin - site3))
 		else:
 			node.multimesh.set_instance_transform(j, xf)
@@ -1168,6 +1367,7 @@ func _apply_stones() -> void:
 		var node: MeshInstance3D = _spill_shade_nodes[slot]
 		if node != null:
 			node.visible = int(_state.down[slot]) > 0 and not _repair_anim.has(slot)
+	_update_leaks()
 
 
 func _start_repair(slot: int) -> void:
@@ -1238,7 +1438,7 @@ func _build_fish_nodes() -> void:
 				skin.set_shader_parameter("tint", Vector3(0.15, 0.19, 0.24))
 				if skin.shader != null and String(skin.shader.resource_path).ends_with("Skin.gdshader"):
 					skin.set_shader_parameter("fin_glow", 0.04)
-					skin.set_shader_parameter("open_air", 0.0)
+					skin.set_shader_parameter("open_air", 1.0)
 		node.motion(4.0, .15)
 		_fish_nodes.append(node)
 		_fish_top.append(_model_profile(node))
@@ -1337,6 +1537,7 @@ func _update_night() -> void:
 		var h: Variant = _world.get("_hour")
 		if h is Dictionary: dark = float((h as Dictionary).get("dark", 0.0))
 	_wall_mat.set_shader_parameter("night_wet", clampf(dark, 0.0, 1.0))
+	if _refl_mat != null: _refl_mat.set_shader_parameter("night_wet", clampf(dark, 0.0, 1.0))
 	if _shell_mat != null:
 		_shell_mat.emission_energy_multiplier = clampf(dark, 0.0, 1.0) * 0.55
 
@@ -1348,11 +1549,16 @@ func _update_bird() -> void:
 	var present := _state.present_count() if _state != null else 0
 	_bird_node.visible = present > 0
 	if not _bird_node.visible: return
-	var down := _state != null and _bird_slot >= 0 and int(_state.down[_bird_slot]) != 0
-	var y: float = (_perch_low if down else _perch_top) - 0.02
+	var dn := 0
+	if _state != null:
+		for d: int in _state.down: dn = (dn * 33 + d) & 0x7fffffff
+	var key := "%d:%d" % [dn, int(round(_tide_rise * 50.0))]
+	if key != _bird_key:
+		_bird_key = key
+		_choose_perch()
 	var dip: float = clampf(0.20 + 0.09 * sin(_swim_t * 1.05) + 0.36 * smoothstep(.86, .99, sin(_swim_t * .43 + 1.2)), 0.0, .85)
 	var mm: MultiMesh = _bird_node.multimesh
-	mm.set_instance_transform(0, Transform3D(Basis(Vector3.UP, _bird_yaw).scaled(Vector3.ONE * .86), Vector3(_bird_x, y, _bird_z)))
+	mm.set_instance_transform(0, Transform3D(Basis(Vector3.UP, _bird_yaw).scaled(Vector3.ONE * .86), Vector3(_bird_x, _bird_top - 0.005, _bird_z)))
 	mm.set_instance_custom_data(0, Color(dip, fposmod(_swim_t * .55, TAU), 0.0, .42))
 	if _bird_mat != null and _world != null:
 		var h: Variant = _world.get("_hour")

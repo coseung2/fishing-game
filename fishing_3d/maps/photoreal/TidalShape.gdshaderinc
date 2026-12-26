@@ -41,6 +41,28 @@ float weir_pool_q(vec2 p) {
 	return length(d) + 0.20 * sin(3.0 * a + 0.7) + 0.11 * sin(5.0 * a + 2.1) + 0.06 * sin(8.0 * a + 0.3);
 }
 
+// The seaward crescent (Weir.crescent): x mask, y depth below the water plane.
+const float WEIR_CRESCENT_SPAN = 1.34;
+const float WEIR_CRESCENT_WIDTH_MIN = 1.2;
+const float WEIR_CRESCENT_WIDTH_MAX = 2.2;
+const float WEIR_CRESCENT_DEPTH_MIN = 0.15;
+const float WEIR_CRESCENT_DEPTH_MAX = 0.22;
+vec2 weir_crescent(vec2 p) {
+	vec2 d = p - WEIR_AT;
+	float r = length(d);
+	float a = atan(d.y, d.x);
+	float off = abs(mod(a - PI + PI, 2.0 * PI) - PI);
+	if (off >= WEIR_CRESCENT_SPAN) return vec2(0.0);
+	float ang = 0.5 + 0.5 * cos(clamp(off / WEIR_CRESCENT_SPAN, 0.0, 1.0) * PI);
+	float width = mix(WEIR_CRESCENT_WIDTH_MIN, WEIR_CRESCENT_WIDTH_MAX, 0.5 + 0.5 * sin(a * 2.0 + 0.6));
+	float depth = mix(WEIR_CRESCENT_DEPTH_MIN, WEIR_CRESCENT_DEPTH_MAX, 0.5 + 0.5 * sin(a * 2.7 - 0.4));
+	float outer = 7.0 - 0.13;
+	float inner = outer - width;
+	float t = clamp((r - inner) / width, 0.0, 1.0);
+	float radial = smoothstep(0.0, 0.60, t) * (1.0 - smoothstep(outer - 0.10, outer + 0.04, r));
+	return vec2(ang * radial, depth);
+}
+
 float tidal_cx(float z) {
 	return 6.0 * sin(z * 0.03) + 2.5 * sin(z * 0.085 + 1.3) - (6.0 * sin(HEAD_Z * 0.03) + 2.5 * sin(HEAD_Z * 0.085 + 1.3));
 }
@@ -111,7 +133,12 @@ float tidal_height_k(vec2 p, float soft, float ck) {
 	float d = tidal_shore(p);
 	// Packed weir footing: the short bumps and slumps are pressed out in both
 	// height fields, so every mesh ring draws the same smooth ground there.
-	float wpk = weir_packed(p);
+	// It ends at the creek's bank, never raising the creek bed into a shelf.
+	// Shelf footprint follows the bank and wobbles where it fades, so the
+	// creek-side edge never reads as a ruled circle; spills (r<=9.31) stay on it.
+	float pack_fade = smoothstep(-1.65, -1.0, d);
+	float pack_wob = (n(p * 0.7 + vec2(3.0, 5.0)) - 0.5) * 0.45 * pack_fade * (1.0 - smoothstep(-1.0, -0.88, d));
+	float wpk = weir_packed(p) * smoothstep(-1.65, -1.0, d + pack_wob);
 	float wkeep = 1.0 - wpk;
 	if (d < 0.0) {
 		float brink = mix(0.2, 1.9, smoothstep(0.25, 0.75, n(p * 0.16 + vec2(13.0, 5.0)))) + (n(p * 0.6 + vec2(0.0, 80.0)) - 0.5) * 2.2 + (n(p * 1.9 + vec2(0.0, 33.0)) - 0.5) * 0.9;
@@ -170,6 +197,9 @@ float tidal_height_k(vec2 p, float soft, float ck) {
 	// The weir's pool: outside its outer rim y is untouched (k is exactly 0).
 	float weir_k = 1.0 - smoothstep(WEIR_POOL_IN, WEIR_POOL_OUT, weir_pool_q(p));
 	y = mix(y, min(y, -WEIR_POOL_DEPTH), weir_k);
+	// The seaward crescent held against the inner wall, joined to the pool.
+	vec2 wc = weir_crescent(p);
+	if (wc.x > 0.0001) y = mix(y, min(y, -wc.y), wc.x);
 	return y;
 }
 

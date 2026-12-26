@@ -798,6 +798,98 @@ def _hull2d_py(pts):
     return lo[:-1] + hi[:-1]
 
 
+def strict_contacts(rocks, forms, ground, drops, touch=0.005):
+    """Real drawn-mesh contacts within 5 mm: every stone must have two separate
+    contact points (clustered 3 cm apart) on the mud or on another stone.
+    Returns (bad_indices, nearest_gap_per_bad)."""
+    n = len(rocks)
+    wv = []
+    boxes = []
+    bvhs = []
+    for i, r in enumerate(rocks):
+        f = forms[r['kind']]
+        vs = shifted_visual(r['obj'], f, drops[i], r.get('flat'))
+        wv.append(vs)
+        boxes.append((Vector((min(p.x for p in vs), min(p.y for p in vs), min(p.z for p in vs))),
+                      Vector((max(p.x for p in vs), max(p.y for p in vs), max(p.z for p in vs)))))
+        bvhs.append(BVHTree.FromPolygons(vs, f['vis_tri'], all_triangles=True))
+    bad = []
+    gaps = {}
+    for i, r in enumerate(rocks):
+        pts = []
+        near_gap = 1e9
+        mn, mx = boxes[i]
+        cand = []
+        for j in range(n):
+            if j == i: continue
+            b0, b1 = boxes[j]
+            if (mx.x + 0.08 < b0.x or mn.x - 0.08 > b1.x or
+                    mx.y + 0.08 < b0.y or mn.y - 0.08 > b1.y or
+                    mx.z + 0.08 < b0.z or mn.z - 0.08 > b1.z):
+                continue
+            cand.append(j)
+        for p in wv[i]:
+            d = p.z - ground.at(p.x, p.y)
+            if d <= touch:
+                pts.append((p.x, p.y, p.z))
+                if d > 0.0: near_gap = min(near_gap, d)
+            else:
+                near_gap = min(near_gap, d)
+            for j in cand:
+                res = bvhs[j].find_nearest(p, 0.06)
+                if res[3] is None: continue
+                dd = res[3]
+                if dd <= touch:
+                    pts.append((p.x, p.y, p.z))
+                if dd > 0.0: near_gap = min(near_gap, dd)
+        cl = []
+        for q in pts:
+            if all((q[0]-c[0])**2 + (q[1]-c[1])**2 + (q[2]-c[2])**2 > 0.03*0.03 for c in cl):
+                cl.append(q)
+        if len(cl) < 2:
+            bad.append(i)
+            gaps[i] = near_gap
+    return bad, gaps
+
+
+def seat_strict(rocks, forms, ground, drops, touch=0.005, passes=8):
+    """Press stones whose drawn mesh misses a second 5 mm contact down onto
+    their support; remove any still unsupported after the presses."""
+    pressed = 0
+    for it in range(passes):
+        bad, gaps = strict_contacts(rocks, forms, ground, drops, touch)
+        if not bad:
+            break
+        moved = 0
+        for i in bad:
+            g = gaps.get(i, 1e9)
+            step = 0.004 if g <= touch + 0.0002 else min(max(0.0, g - 0.0008), 0.012)
+            if step > 0.0003:
+                drops[i] += step
+                moved += 1
+        pressed += moved
+        print('STRICT press %d moved %d (bad %d)' % (it + 1, moved, len(bad)), flush=True)
+        if moved == 0:
+            break
+    removed = 0
+    for it in range(8):
+        bad, _ = strict_contacts(rocks, forms, ground, drops, touch)
+        if not bad:
+            break
+        badset = set(bad)
+        for i in sorted(bad, reverse=True):
+            bpy.data.objects.remove(rocks[i]['obj'], do_unlink=True)
+        rocks = [r for i, r in enumerate(rocks) if i not in badset]
+        drops = [d for i, d in enumerate(drops) if i not in badset]
+        removed += len(badset)
+        # a support removed can leave the stone resting on it without a second contact
+        for i in range(len(rocks)):
+            pass
+        print('STRICT remove pass %d dropped %d' % (it + 1, len(badset)), flush=True)
+    print('STRICT total pressed %d, removed %d' % (pressed, removed), flush=True)
+    return rocks, drops
+
+
 def cap_crest(rocks, forms, ground, drops, cap):
     """Keep the crest within `cap` above the mud the test measures: any stone
     standing higher is pressed down into the stones under it (a few cm)."""
@@ -1226,6 +1318,9 @@ def main():
     rocks = [r for i, r in enumerate(rocks) if i not in gone]
     drops = [d for i, d in enumerate(drops) if i not in gone]
     print('CREST chips removed %d' % len(chip_gone), flush=True)
+    # Every stone must touch its support or the mud within 5 mm in two places;
+    # press the few whose drawn mesh sits on a convex hull gap, or drop them.
+    rocks, drops = seat_strict(rocks, forms, ground, drops)
     # Soft mud: every stone settles several centimetres into the ground it rests on.
     drops = [d + SINK for d in drops]
     stones, stats = export_stones(rocks, forms, ground, drops)

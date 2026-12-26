@@ -40,6 +40,15 @@ const COLUMNS := 76
 const POOL_IN := 0.95
 const POOL_OUT := 2.85
 const POOL_DEPTH := 0.29
+## Crescent of water held along the seaward inner face of the wall: from the
+## wall foot in to 1.2-2.2 m, 15-22 cm deep at the wall, joined to the pool.
+## Seaward is west, toward the creek's channel.
+const CRESCENT_ANGLE := PI
+const CRESCENT_SPAN := 1.34 # radians either side of seaward
+const CRESCENT_WIDTH_MIN := 1.2
+const CRESCENT_WIDTH_MAX := 2.2
+const CRESCENT_DEPTH_MIN := 0.15
+const CRESCENT_DEPTH_MAX := 0.22
 ## Wall tall as built (metres above the local mud).
 const WALL_MIN := 0.6
 const WALL_MAX := 0.9
@@ -189,16 +198,44 @@ static func pool_q(x: float, z: float) -> float:
 	return Vector2(dx, dz).length() + 0.20 * sin(3.0 * a + 0.7) + 0.11 * sin(5.0 * a + 2.1) + 0.06 * sin(8.0 * a + 0.3)
 
 
-## Ground height inside the ring: the pool bowl cut into the flat, gently and
-## unevenly. The same formula as tidal_height_k() in TidalShape.gdshaderinc.
+## x: mask 0..1 in the crescent basin; y: its depth below the water plane (m).
+## The same formula as weir_crescent() in TidalShape.gdshaderinc.
+static func crescent(x: float, z: float) -> Vector2:
+	var dx: float = x - SITE.x
+	var dz: float = z - SITE.y
+	var r: float = sqrt(dx * dx + dz * dz)
+	var a: float = atan2(dz, dx)
+	var off: float = abs(wrapf(a - CRESCENT_ANGLE, -PI, PI))
+	if off >= CRESCENT_SPAN: return Vector2.ZERO
+	var ang: float = 0.5 + 0.5 * cos(clampf(off / CRESCENT_SPAN, 0.0, 1.0) * PI)
+	# Width and depth wander along the inner face, never below the limits.
+	var width: float = lerpf(CRESCENT_WIDTH_MIN, CRESCENT_WIDTH_MAX, 0.5 + 0.5 * sin(a * 2.0 + 0.6))
+	var depth: float = lerpf(CRESCENT_DEPTH_MIN, CRESCENT_DEPTH_MAX, 0.5 + 0.5 * sin(a * 2.7 - 0.4))
+	var outer: float = R_IN - 0.13
+	var inner: float = outer - width
+	var t: float = clampf((r - inner) / width, 0.0, 1.0)
+	# A gently rising bed inward, level and deepest at the wall foot, with a
+	# short lip back up into the footing under the stones.
+	var radial: float = smoothstep(0.0, 0.60, t) * (1.0 - smoothstep(outer - 0.10, outer + 0.04, r))
+	return Vector2(ang * radial, depth)
+
+
+## Ground height inside the ring: the pool bowl and the seaward crescent cut
+## into the flat, gently and unevenly. The same formula as tidal_height_k() in
+## TidalShape.gdshaderinc.
 static func pool_ground(h: float, x: float, z: float) -> float:
 	var k: float = 1.0 - smoothstep(POOL_IN, POOL_OUT, pool_q(x, z))
-	return lerpf(h, minf(h, -POOL_DEPTH), k)
+	var y: float = lerpf(h, minf(h, -POOL_DEPTH), k)
+	var c: Vector2 = crescent(x, z)
+	if c.x > 0.0001:
+		y = lerpf(y, minf(y, -c.y), c.x)
+	return y
 
 
-## True inside the pool's outer rim plus margin (not its wall).
+## True inside the pool's outer rim or the crescent plus margin (water at low).
 static func in_pool(x: float, z: float, margin := 0.0) -> bool:
-	return pool_q(x, z) < POOL_OUT + margin
+	if pool_q(x, z) < POOL_OUT + margin: return true
+	return crescent(x, z).x > 0.05 if margin <= 0.0 else crescent(x, z).x > 0.05 and Vector2(x - SITE.x, z - SITE.y).length() < R_IN + margin
 
 
 # --- Wall geometry (scene and tests share it) -------------------------------------
@@ -228,8 +265,13 @@ static func column_center(i: int, radius: float) -> Vector2:
 static func fallen_spot(i: int) -> Vector2:
 	var a: float = column_angle(i)
 	var inside := Vector2(SITE.x + cos(a) * (R_IN - 0.85), SITE.y + sin(a) * (R_IN - 0.85))
-	if inside.distance_to(POOL) < POOL_OUT + 0.35:
-		return Vector2(SITE.x + cos(a) * (R_IN - 0.45), SITE.y + sin(a) * (R_IN - 0.45))
+	if inside.distance_to(POOL) < POOL_OUT + 0.35 or crescent(inside.x, inside.y).x > 0.02:
+		# Find the nearest dry mud inward of the pool and the crescent.
+		for rr: float in [R_IN - 1.15, R_IN - 1.5, R_IN - 1.9, R_IN - 2.3, R_IN - 2.8]:
+			var p := Vector2(SITE.x + cos(a) * rr, SITE.y + sin(a) * rr)
+			if p.distance_to(POOL) >= POOL_OUT + 0.25 and crescent(p.x, p.y).x <= 0.02:
+				return p
+		return Vector2(SITE.x + cos(a) * 2.5, SITE.y + sin(a) * 2.5)
 	return inside
 
 
