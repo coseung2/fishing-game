@@ -40,3 +40,5 @@ fishing_3d/assets/photoreal/harbour_window_inserts_758/*.glb filter=lfs diff=lfs
 fishing_3d/assets/photoreal/harbour_quay_iron/*.glb filter=lfs diff=lfs merge=lfs -text
 fishing_3d/assets/photoreal/harbour_village_facade_862/*.glb filter=lfs diff=lfs merge=lfs -text
 fishing_3d/assets/photoreal/harbour_shop_facade_887/*.glb filter=lfs diff=lfs merge=lfs -text
+fishing_3d/assets/photoreal/solbaram_harbour/**/*.glb filter=lfs diff=lfs merge=lfs -text
+fishing_3d/assets/photoreal/solbaram_laundry/*.glb filter=lfs diff=lfs merge=lfs -text
