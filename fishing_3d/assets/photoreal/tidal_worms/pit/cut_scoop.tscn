@@ -1,0 +1,11 @@
+[gd_scene load_steps=4 format=3]
+
+[ext_resource type="Script" path="./apply.gd" id="1"]
+[ext_resource type="ShaderMaterial" path="./cut_scoop.tres" id="2"]
+[ext_resource type="PackedScene" path="./cut_scoop.glb" id="3"]
+
+[node name="cut_scoop" type="Node3D"]
+script = ExtResource("1")
+finish = ExtResource("2")
+
+[node name="Imported" parent="." instance=ExtResource("3")]

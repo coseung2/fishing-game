@@ -658,3 +658,13 @@ Source originals, exact URLs, byte counts and SHA: [ground source manifest](../.
 
 ## 솔바람항 생활 소품 (2026-12-26, 닷츠 제작)
 `solbaram_harbour/drums/` 드럼통 2종(L0/L1/L2, 자체 1024² basecolor·512² normal·ORM), `solbaram_harbour/meter/` 벽걸이 계량기함(L0/L1, 896² 3맵), `solbaram_harbour/aframe/` 접이식 입간판(L0/L1, 내장 공용 아틀라스), `solbaram_laundry/` 빨랫줄 씬(LaundryWind 셰이더, L0/L1/L2, 1024² 3맵)은 모두 이 프로젝트를 위해 새로 만든 절차적 에셋입니다. 외부 모델·사진 픽셀·스캔·상표·로고·문구는 포함하지 않았습니다. 참고 사진/PDF와 라이선스는 `fishing_3d/Credits.txt`의 “Solbaram harbour life props”에 적었으며 사진·문서 자체는 저장소에 넣지 않았습니다. 받은 패키지의 생성 스크립트·증거·fixture는 넣지 않았습니다.
+
+## 갯지렁이 캐기 (`tidal_worms/`, 2026-12-27, 닷츠 제작)
+
+노을 갯골의 갯지렁이 캐기용 모델 여섯 묶음(hoe 두 발 호미, worm 청갯지렁이 전체·토막, box 경첩 미끼통, pit 캔 자국·되메운 자리와 `tidal_cut.gdshader`, marks 표면 흔적 12종, clods 뒤집힌 흙덩이). 모두 이 프로젝트를 위해 절차 제작한 독자 기하·UV·재질이며 받은 묶음의 README·proof·qa·source·tools는 저장소에 넣지 않았습니다. 외부 3D 모델·사진 픽셀·상표·제3자 텍스처는 포함하지 않았고, 아래 CC0 스캔만 재질 입력으로 가공했습니다.
+- hoe: Poly Haven `fine_grained_wood`(Rob Tuytel, CC0 1.0, https://polyhaven.com/a/fine_grained_wood) 2K col/nor/rough 원본만 나뭇결·끝면 재질의 입력. 모델·금속 단조·소켓·마른 펄·먼지는 독자 제작. 실물 치수 참고는 오마이뉴스 2023-06-01 두 발 호미 기사(사진은 저장소에 넣지 않음).
+- worm: 두토막눈썹참갯지렁이(Perinereis linea) 참고 독자 모델. 외부 모델·텍스처·AI 이미지 없음. 종 형태 참고: MBRIS https://www.mbris.kr/pub/marine/tsearch/tsearchDetail.do?spcTxnId=270000013338 , 해양환경정보포털 https://www.meis.go.kr/mes/mudFlat/ecology/view3.do .
+- box: 독자 설계 경첩 미끼통(BaitBox.tscn·BaitBox_L0/L1.glb·TidalBox 1024² albedo/normal/orm). 보관재 색·형태 참고만 하고 사진·상표 픽셀 없음.
+- pit: 독자 생성 자국·되메움 GLB 4종과 `mud_fields.png`·`mud_normals.png`(1024² 공유 선형 아틀라스), `tidal_cut.gdshader`·`fit.gd`. 외부 텍스처 없음.
+- marks: 독자 생성 표면 흔적 12종과 `mud_field_1024.png` 데이터 아틀라스, `FieldMud*.gdshader`. 자연사 참고: 서울대 해양저서생태학연구실 서식굴 https://benthos.snu.ac.kr/our-data/our-benthos?md=v&bbsidx=10607 . 사진은 넣지 않음.
+- clods: 독자 생성 뒤집힌 흙덩이 3종과 `MudClod.gdshader`·`MudNormal/MudHeight/MudRoughness/MudOxidation.png`. 미세 요철 입력으로 Poly Haven `brown_mud_03`(Rob Tuytel, CC0 1.0, https://polyhaven.com/a/brown_mud_03) 노멀·거칠기·변위 가공. 갯벌 현장 실측 스캔이 아닙니다.

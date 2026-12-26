@@ -1,0 +1,14 @@
+[gd_resource type="ShaderMaterial" load_steps=6 format=3]
+
+[ext_resource type="Shader" path="res://assets/photoreal/tidal_worms/clods/MudClod.gdshader" id="1"]
+[ext_resource type="Texture2D" path="res://assets/photoreal/tidal_worms/clods/MudNormal.png" id="2"]
+[ext_resource type="Texture2D" path="res://assets/photoreal/tidal_worms/clods/MudHeight.png" id="3"]
+[ext_resource type="Texture2D" path="res://assets/photoreal/tidal_worms/clods/MudRoughness.png" id="4"]
+[ext_resource type="Texture2D" path="res://assets/photoreal/tidal_worms/clods/MudOxidation.png" id="5"]
+
+[resource]
+shader = ExtResource("1")
+shader_parameter/mud_normal = ExtResource("2")
+shader_parameter/mud_height = ExtResource("3")
+shader_parameter/mud_roughness = ExtResource("4")
+shader_parameter/oxidation_control = ExtResource("5")

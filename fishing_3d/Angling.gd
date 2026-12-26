@@ -203,10 +203,16 @@ var home=null
 var known:={}
 ## The bait this cast fishes with, fixed when the line lands.
 var _cast_bait:=''
+## Cache or lake session with dug worms (WormDig.Session), or null.
+var worm_source=null
+## Which dug bait this cast has reserved: '' none, 'whole' or 'fragment'.
+var _dug_kind:=''
 ## Whether this cast's place reads spots (Spots), fixed when it is thrown.
 var _cast_spotted:=false
 const Feeding=preload('res://scripts/fishing/Feeding.gd')
 const Tides=preload('res://scripts/fishing/Tides.gd')
+## 노을 갯골에서 캔 갯지렁이(규칙은 WormDig, 통은 Session).
+const WormDig:=preload('res://scripts/fishing/WormDig.gd')
 ## Who keeps which water here (Lake lays them out on arrival).
 const Schools:=preload('res://scripts/fishing/Schools.gd')
 var schools:=Schools.new()
@@ -428,7 +434,13 @@ func _species_odds(bait_name: String, rig_id: String, hooked: bool, with_wire: b
 		conditions.merge(_taste_condition(bait_name,rig_id!='lure' and _tells_baits()),true)
 	if with_wire:
 		conditions.merge(_wire_condition(),true)
-	return _thin(Chum.weigh(BiteModel.odds(catalog,species_weights,bait_name,conditions,_bite_traits),catalog,chum_read,conditions))
+	var odds:Array=BiteModel.odds(catalog,species_weights,bait_name,conditions,_bite_traits)
+	# A freshly dug ragworm is what gobies and mullet favour most (WormDig).
+	if _dug_kind=='whole' and _spot_place==WormDig.PLACE and catalog is Array:
+		for i in range(mini(odds.size(),catalog.size())):
+			if float(odds[i])>0.0:
+				odds[i]=float(odds[i])*WormDig.share_factor(str(catalog[i].get('species_id','')),_dug_kind)
+	return _thin(Chum.weigh(odds,catalog,chum_read,conditions))
 
 ## How well hook and bait suit the fish about, 0 to 1: their odds against the
 ## odds were every one of them to take both gladly.
@@ -689,6 +701,7 @@ func _clear_fray_marks() -> void:
 func cancel(msg=''):
 	save_wear()
 	cover.active=false
+	_drop_dug()
 	phase='idle'
 	# The last live fish is gone, so the bait before it is on again for good: one
 	# kept later waits in the bucket for N.
@@ -1073,6 +1086,7 @@ func _hush(seconds:float)->void:
 
 ## The bait is gone, or this fish is: the float settles where it was let go.
 func _let_be(world)->void:
+	if robbed: _use_dug_for_bite()
 	phase='wait'
 	drops=false
 	var by:Vector3=Vector3.ZERO if story==null else story.moved(maxf(0.0,timer))
@@ -1234,6 +1248,17 @@ func _bring_in(tip,world)->void:
 	if not bare: keep_bait()
 	cancel('빈 바늘이에요. 미끼를 뺏겼어요' if bare else '')
 
+## A dug worm was reserved for this cast; a cast brought in before a bite
+## leaves it in the basket. After a bite the use() has already taken it.
+func _drop_dug()->void:
+	_dug_kind=''
+
+## The fish took the bait: one dug worm is used (whole or torn piece).
+func _use_dug_for_bite()->void:
+	if _dug_kind!='' and worm_source!=null:
+		worm_source.use(_dug_kind)
+	_dug_kind=''
+
 ## The bait came back on the hook, so it is not used up.
 func keep_bait()->void:
 	if _spent!='' and purse!=null and not robbed: purse.give_back(_spent)
@@ -1289,6 +1314,12 @@ func _wait_for_bite() -> float:
 		return randf_range(11.0,34.0)*(1.0-.35*gathered)*quiet*_wire_wait_scale()
 	return randf_range(11.0,34.0)*quiet*Chum.wait_share(chum_read)*_wire_wait_scale()
 
+
+## Seconds until the bite at this landing, with a dug whole ragworm shortening
+## the wait by 8% (WormDig); a torn piece or free worm leaves it as it was.
+func _bite_wait_seconds() -> float:
+	if _spot_place != WormDig.PLACE: return _wait_for_bite()
+	return _wait_for_bite()*WormDig.wait_scale(_dug_kind)
 
 ## The wire's wait stretch: the sum of the place's odds before the wire's
 ## cut divided by the sum after it. 1 off the enabled maps or without wire.
@@ -1348,6 +1379,9 @@ func tick(dt,player,tip=null,world=null):
 				var bait_name: String=_cast_loadout['bait'] if _managed_cast and not _free_bait else chosen_bait()
 				var bite_bait:=_bite_bait(bait_name)
 				_cast_bait=bite_bait
+				_drop_dug()
+				if worm_source!=null and _spot_place==WormDig.PLACE and bite_bait==WormDig.BAIT:
+					_dug_kind=worm_source.reserve()
 				if (_free_bait or not _managed_cast) and _cast_rig!='lure' and counts_bait() and bite_bait!=purse.FREE and purse.has_bait(bite_bait):
 					purse.use(bite_bait)
 					_spent=bite_bait
@@ -1358,7 +1392,7 @@ func tick(dt,player,tip=null,world=null):
 					gathered=ground.gathered(target)
 					ground.feed(target,float(Baits.CHUM.get(bite_bait,1.0)))
 				elif Chum.FLOWING.has(_spot_place) and _cast_rig!='lure': _chum_in(bait_name)
-				timer=-_wait_for_bite()
+				timer=-_bite_wait_seconds()
 				if _sight_cast_alarm and _cast_rig!='lure': timer/=.3
 				if boils!=null: spot_conditions.merge(boils.landed(_sea_at(world,target),_sea_at(world,start),str(Rigs.info(_cast_rig).column),_cast_rig=='lure',str(bite_conditions.get('time','day'))),true)
 				var drawn:=_draw_species(bite_bait,_cast_rig)
@@ -1379,6 +1413,7 @@ func tick(dt,player,tip=null,world=null):
 					_tell_bite(0)
 		'wait' when spin!=null:
 			if _work_lure(dt,player,world):
+				_use_dug_for_bite()
 				phase='bite'
 				timer=0.0
 				drops=false
@@ -1400,6 +1435,7 @@ func tick(dt,player,tip=null,world=null):
 				robbed=story.ends==FloatBite.STRIP
 				_let_be(world)
 			elif timer>=0:
+				_use_dug_for_bite()
 				phase='bite'
 				drops=story!=null and story.style==FloatBite.LIFT
 

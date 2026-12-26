@@ -194,11 +194,16 @@ const MarketStamps=preload('res://scripts/shop/MarketStamps.gd')
 const Yoyo=preload('res://scripts/fishing/Yoyo.gd')
 const YoyoLog=preload('res://scripts/records/YoyoLog.gd')
 const YoyoBayou=preload('res://maps/YoyoBayou.gd')
+const WormDig=preload('res://scripts/fishing/WormDig.gd')
+const TidalWorms=preload('res://maps/TidalWorms.gd')
 var market: FishMarket
 var market_stamps: MarketStamps
 ## 낙우송 호수의 요요 릴 장부와 화면 쪽 노드(모델이 있을 때만 만든다).
 var yoyo_log: YoyoLog
 var yoyo: Node3D = null
+## 노을 갯골 갯지렁이 통과 자리 기억(이번 실행만)과 화면 쪽 노드.
+var worm_session: WormDig.Session
+var worms: Node3D = null
 var market_page=preload('res://ui/MarketPage.gd').new()
 ## Where the book was opened from, and the aquarium fish it was opened on.
 var _book_from := 'play'
@@ -244,8 +249,10 @@ func _ready():
 	add_child(w)
 	graphics.apply(get_viewport(), w)
 	add_child(p)
+	worm_session=WormDig.Session.new()
 	_arrive()
 	add_child(f)
+	f.worm_source=worm_session
 	add_child(gear)
 	gear.setup(w,p.eye)
 	add_child(camp)
@@ -1254,6 +1261,9 @@ func _refresh_lesson() -> void:
 ## and, where a key needs one short word, the word itself. Nothing at other
 ## places, and nothing that reads as a paragraph.
 func _helm_key_spec() -> Array:
+	if screen=='play' and worms!=null and f.phase=='idle':
+		var worm_keys: Array = worms.key_spec(p.global_position)
+		if not worm_keys.is_empty(): return worm_keys
 	if screen!='play' or w==null or not w.has_method('helm_step'): return []
 	if _helm_up:
 		var keys: Array = [['W','S'],['A','D'],['E']]
@@ -1713,6 +1723,10 @@ func _input(e):
 			_open_travel_picker()
 			get_viewport().set_input_as_handled()
 			return
+		if worms!=null and e is InputEventMouseButton and e.button_index==MOUSE_BUTTON_LEFT and worms.wants_mouse():
+			worms.mouse_button(e.pressed)
+			get_viewport().set_input_as_handled()
+			return
 	if screen=='book':
 		if fish_book.handle_input(e):
 			get_viewport().set_input_as_handled()
@@ -1812,6 +1826,7 @@ func _input(e):
 				if _near_travel_sign(): _open_travel_picker()
 				elif _helm_toggle(): pass
 				elif yoyo!=null and f.phase=='idle' and yoyo.interact(p.global_position): pass
+				elif worms!=null and f.phase=='idle' and worms.interact(p.global_position): pass
 				elif market_page.offered(): menu('market')
 	if e is InputEventMouseButton:
 		if screen!='play':
@@ -1869,6 +1884,8 @@ func _input(e):
 				f.pull(e.pressed,p,w)
 			else: p.zoom=false
 	if e is InputEventMouseMotion and screen=='play':
+		if worms!=null and worms.mouse_motion(e.relative):
+			return
 		var delta=pointer.motion(e.device,e.position,e.relative)
 		if pointer.dragging:
 			f.held=false
@@ -1994,6 +2011,7 @@ func _physics_process(dt):
 	camp.show_hands(dt)
 	camp.tick(dt)
 	if yoyo!=null: yoyo.tick(dt)
+	if worms!=null: worms.tick(dt)
 	landing.follow(dt)
 	haul.follow(dt)
 	if w.blocks!=null: w.blocks.near(p.position)
@@ -2316,6 +2334,25 @@ func _attach_yoyo() -> void:
 	w.add_child(node)
 	yoyo=node
 
+## 노을 갯골이고 모델이 다 있을 때만 화면 쪽 노드를 붙인다. 맵을 떠나면 통을
+## 비우고 자리 기억(last day state)만 이번 실행 동안 남긴다.
+func _attach_worms() -> void:
+	worms=null
+	if worm_session==null: return
+	if map_id!=WormDig.PLACE or not TidalWorms.models_ready():
+		worm_session.clear_basket()
+		return
+	var node=TidalWorms.new()
+	node.setup(self,w,worm_session)
+	w.add_child(node)
+	worms=node
+
+## 채비 표시 줄에 붙는 캔 갯지렁이 수. 이 맵에서 통이 비어 있으면 빈 글자.
+func worm_chip_note() -> String:
+	if worms==null or worm_session==null or map_id!=WormDig.PLACE: return ''
+	if worm_session.total()<=0: return ''
+	return WormDig.basket_text(worm_session.total())
+
 func _arrive() -> void:
 	_helm_up=false
 	p.eye_height=p.EYE_HEIGHT
@@ -2350,6 +2387,7 @@ func _arrive() -> void:
 	camp.learn_baits(f.Baits.at_place(map_id))
 	_ground_cue=_ground_rng.randf_range(6.0,14.0)
 	_attach_yoyo()
+	_attach_worms()
 
 ## The wind bell over the lodge's door goes with the place it hangs in.
 func _hang_door_chime() -> void:
@@ -2404,6 +2442,7 @@ func travel(id: String) -> bool:
 		return false
 	_travel_to=''
 	if id==map_id: return true
+	if map_id==WormDig.PLACE and worm_session!=null: worm_session.clear_basket()
 	_helm_up=false
 	p.eye_height=p.EYE_HEIGHT
 	_reset_hand()

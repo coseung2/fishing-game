@@ -1,0 +1,8 @@
+[gd_scene load_steps=4 format=3]
+[ext_resource type="PackedScene" path="models/ragworm_whole.glb" id="1"]
+[ext_resource type="Script" path="material/assign.gd" id="2"]
+[ext_resource type="Material" path="material/rag_whole.tres" id="3"]
+[node name="Ragworm_whole" type="Node3D"]
+script = ExtResource("2")
+cuticle_material = ExtResource("3")
+[node name="Specimen" parent="." instance=ExtResource("1")]
