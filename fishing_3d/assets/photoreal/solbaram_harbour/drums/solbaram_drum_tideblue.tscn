@@ -1,0 +1,33 @@
+[gd_scene load_steps=4 format=3]
+
+[ext_resource type="PackedScene" path="res://assets/photoreal/solbaram_harbour/drums/solbaram_drum_tideblue_L0.glb" id="lod0"]
+
+[ext_resource type="PackedScene" path="res://assets/photoreal/solbaram_harbour/drums/solbaram_drum_tideblue_L1.glb" id="lod1"]
+
+[ext_resource type="PackedScene" path="res://assets/photoreal/solbaram_harbour/drums/solbaram_drum_tideblue_L2.glb" id="lod2"]
+
+[node name="solbaram_drum_tideblue" type="Node3D"]
+
+[node name="L0" parent="." instance=ExtResource("lod0")]
+
+[node name="solbaram_drum_tideblue_L0" parent="L0" index="0"]
+visibility_range_begin = 0.0
+visibility_range_end = 9.0
+
+[node name="L1" parent="." instance=ExtResource("lod1")]
+
+[node name="solbaram_drum_tideblue_L1" parent="L1" index="0"]
+visibility_range_begin = 9.0
+visibility_range_end = 25.0
+
+[node name="L2" parent="." instance=ExtResource("lod2")]
+
+[node name="solbaram_drum_tideblue_L2" parent="L2" index="0"]
+visibility_range_begin = 25.0
+visibility_range_end = 0.0
+
+[editable path="L0"]
+
+[editable path="L1"]
+
+[editable path="L2"]
