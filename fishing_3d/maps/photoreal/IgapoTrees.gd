@@ -26,6 +26,13 @@ const JACAREUBA_TOP: Array[float] = [21.551, 23.090, 19.187, 10.893, 18.134]
 const JAUARI_BOLE: Array[float] = [7.05, 8.15, 4.35]
 ## Metres from the middle of a stem to its bark at the height of a chest.
 const BOLES := {'jacareuba': [.24, .29, .26, .09, .20], 'arapari': [.45, .45, .42], 'jauari': [.14, .15, .12]}
+## Where the middle of that stem is (x, z) at .3 m and at 2.2 m above its foot,
+## measured on the models (the leaning one bends: the line runs through its bow).
+const LEANS := {
+	'jacareuba': [Vector4(0, -.02, 0, -.04), Vector4(0, -.02, -.02, -.01), Vector4(0, -.02, -.01, 0), Vector4(.03, 0, .33, .10), Vector4(.19, .22, .61, .38)],
+	'arapari': [Vector4.ZERO, Vector4.ZERO, Vector4.ZERO],
+	'jauari': [Vector4(.03, -.02, .08, .05), Vector4(.02, .02, .20, -.01), Vector4(0, 0, -.06, .12)],
+}
 const OFF := GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 const ONLY := GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY
 static var _raw := {}
@@ -248,10 +255,12 @@ static func boles(world, id: String, poses: Array, forms: Array) -> void:
 		stem.height = 3.4
 		var piece := CollisionShape3D.new()
 		piece.shape = stem
-		# At the height of a chest, where the stem itself has leaned to.
-		var up := t.basis.y.normalized()
-		var lean := Vector3(.21, 0, .16) if id == 'jacareuba' and form == 4 else Vector3.ZERO
-		piece.position = t.origin + up * 1.2 + t.basis.orthonormalized() * lean
+		# Along the stem itself, through where it stands at the shin and overhead.
+		var at: Vector4 = LEANS[id][form]
+		var low := t * Vector3(at.x, .3, at.y)
+		var high := t * Vector3(at.z, 2.2, at.w)
+		var up := (high - low).normalized()
+		piece.transform = Transform3D(Basis(Quaternion(Vector3.UP, up)), low + up * ((1.2 * k.y - .3 * k.y)))
 		body.add_child(piece)
 
 

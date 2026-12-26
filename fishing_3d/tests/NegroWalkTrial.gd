@@ -55,6 +55,28 @@ func stems() -> void:
 	var body := map.get_node_or_null('IgapoBoles')
 	check(body != null and body.get_child_count() > 100, 'the trees are solid')
 	if body == null: return
+	# The solid stands where the drawn bark is, at the shin, the chest and overhead.
+	var trees = load('res://maps/photoreal/IgapoTrees.gd')
+	for id: String in ['jacareuba', 'jauari']:
+		for form in trees.SPECIES[id].forms.size():
+			var mesh: ArrayMesh = trees._meshes(id, trees.SPECIES[id].forms[form])[0]
+			var bark := PackedVector3Array()
+			for s in mesh.get_surface_count():
+				if String(mesh.surface_get_material(s).resource_name).begins_with('Bark'): bark.append_array(mesh.surface_get_arrays(s)[Mesh.ARRAY_VERTEX])
+			var lean: Vector4 = trees.LEANS[id][form]
+			for y: float in [.3, 1.2, 2.2]:
+				var xs := []
+				var zs := []
+				for v in bark:
+					if absf(v.y - y) < .25:
+						xs.append(v.x)
+						zs.append(v.z)
+				xs.sort()
+				zs.sort()
+				if xs.size() < 4: continue
+				var f := (y - .3) / 1.9
+				var off := Vector2(xs[xs.size() / 2] - lerpf(lean.x, lean.z, f), zs[zs.size() / 2] - lerpf(lean.y, lean.w, f)).length()
+				check(off < .10, '%s %d: the solid is %.2f m off the stem at %.1f m' % [id, form, off, y])
 	var middle := path(.5)
 	var near := body.get_children()
 	near.sort_custom(func(a, b): return Vector2(a.position.x - middle.x, a.position.z - middle.z).length() < Vector2(b.position.x - middle.x, b.position.z - middle.z).length())
