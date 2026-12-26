@@ -27,36 +27,26 @@ static func _mat(tint: Color, wet := .05, gain := .5) -> ShaderMaterial:
 static func _hole() -> ArrayMesh:
 	var st := SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
-	var skirt := Color(.115, .100, .085)
-	var rim := Color(.170, .145, .118)
-	var lip := Color(.120, .102, .085)
-	var dark := Color(.075, .062, .048)
+	var rim := Color(.30, .25, .21)
+	var dark := Color(.055, .045, .036)
 	var seg := 12
 	for i in seg:
 		var a0 := TAU * i / seg
 		var a1 := TAU * (i + 1) / seg
-		var su0 := Vector3(cos(a0) * 1.90, -0.04, sin(a0) * 1.90)
-		var su1 := Vector3(cos(a1) * 1.90, -0.04, sin(a1) * 1.90)
-		var o0 := Vector3(cos(a0) * 1.10, 0.42, sin(a0) * 1.10)
-		var o1 := Vector3(cos(a1) * 1.10, 0.42, sin(a1) * 1.10)
-		var m0 := Vector3(cos(a0) * 0.86, 0.26, sin(a0) * 0.86)
-		var m1 := Vector3(cos(a1) * 0.86, 0.26, sin(a1) * 0.86)
-		var i0 := Vector3(cos(a0) * 0.46, -0.18, sin(a0) * 0.46)
-		var i1 := Vector3(cos(a1) * 0.46, -0.18, sin(a1) * 0.46)
-		# Low mud mound around the mouth: skirt blends into the flat, rounded
-		# crest rises a few millimetres, then the lip slopes into the burrow.
-		for tri in [[su0, su1, o0, skirt, rim], [su1, o1, o0, rim, rim],
-				[o0, o1, m0, rim, lip], [o1, m1, m0, lip, lip],
-				[m0, m1, i0, lip, dark], [m1, i1, i0, dark, dark]]:
+		var o0 := Vector3(cos(a0), 0, sin(a0))
+		var o1 := Vector3(cos(a1), 0, sin(a1))
+		var i0 := Vector3(cos(a0) * .56, -.22, sin(a0) * .56)
+		var i1 := Vector3(cos(a1) * .56, -.22, sin(a1) * .56)
+		for tri in [[o0, i0, o1, rim, dark], [o1, i0, i1, rim, dark]]:
 			for q in 3:
 				st.set_color(tri[3 + int(q == 2)])
 				st.add_vertex(tri[q])
 		st.set_color(dark)
-		st.add_vertex(Vector3(0, -0.26, 0))
-		st.set_color(dark)
-		st.add_vertex(i0)
+		st.add_vertex(Vector3(0, -.38, 0))
 		st.set_color(dark)
 		st.add_vertex(i1)
+		st.set_color(dark)
+		st.add_vertex(i0)
 	st.generate_normals()
 	return st.commit()
 
