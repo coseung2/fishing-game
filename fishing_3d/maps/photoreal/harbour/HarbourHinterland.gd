@@ -109,3 +109,22 @@ static func install(w,poses:Dictionary)->void:
 	for lot:Rect2 in w._lots:
 		if lot.get_center().y>73.:rear+=1
 	w.set_meta("hinterland_report",{"houses_reused":rear,"shrubs":ct.shrub,"grass":ct.grass,"overlapping_crowns_removed":crowded})
+
+
+## Low forest-floor grass and needle litter over the walkable/hillside wood.
+static func forest_floor(w)->void:
+	if not w.scanned or not COVER.ready(): return
+	var slots:={"grass":{}}
+	var spacing:={}
+	var x:float=-116.0
+	while x<=142.0:
+		var z:float=52.0
+		while z<=138.0:
+			var jx:float=x+1.1*(M.salt(x*.71+z*.33)-.5)
+			var jz:float=z+1.1*(M.salt(x*.29-z*.53)-.5)
+			if not w._built_on(jx,jz) and absf(jx-54.0)>=7.5 and jz-w.zs(jx)>=17.0 and w._trail_distance(jx,jz)>=1.1 and not w.on_breakwater(jx,jz):
+				var t:=Transform3D(Basis(Vector3.UP,TAU*M.salt(jx*.41-jz*.19)),Vector3(jx,w.drawn_height(jx,jz),jz))
+				_plant(w,slots,spacing,"grass",t)
+			z+=1.55
+		x+=1.55
+	_cover(w,"grass",slots.grass)

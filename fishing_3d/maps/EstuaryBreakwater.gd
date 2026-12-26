@@ -25,6 +25,80 @@ func _init():
 	super()
 	walk_radius=100.0
 
+# Shared hillside kit instance: prepared before the auction hall so owners
+# outside rows 1..4 (row 0 houses, hall office, cooperative) can append deep
+# room windows to the same four batches before finish().
+var _hillside_instance: HarbourVillage = null
+var _row_window_proposals := 0
+var _row_window_inserted := 0
+
+func _hillside_kit() -> HarbourVillage:
+	if _hillside_instance==null:
+		_hillside_instance=HarbourVillage.new()
+		_hillside_instance.prepare()
+	return _hillside_instance
+
+## World AABB of a deep-room window's interior volume (add_window_insert_758
+## scales its 1.40 x 1.20 m module to the aperture; room walls reach ~1.03 m in).
+static func _window_room_box(wall_pose:Transform3D,aperture:Vector2)->AABB:
+	var sx:=aperture.x*.537+.02
+	var box:=AABB(wall_pose*Vector3(-sx,-.02,-1.04),Vector3.ZERO)
+	for x:float in [-sx,sx]:
+		for y:float in [-.02,aperture.y+.02]:
+			for z:float in [-1.04,-.02]:
+				box=box.expand(wall_pose*Vector3(x,y,z))
+	return box
+
+func _row_window_insert(wall_pose:Transform3D,aperture:Vector2,style:int,seed_value:int,side:int,floor_no:int,bay_no:int,hillside,rooms:Array)->bool:
+	_row_window_proposals+=1
+	var box:=_window_room_box(wall_pose,aperture)
+	for other:AABB in rooms:
+		if box.intersects(other): return false
+	var h:=posmod(seed_value*31+side*17+floor_no*13+bay_no*7,10)
+	var state:=1 if h<2 else (2 if h==2 else 0)
+	if not hillside.add_window_insert_758(wall_pose,aperture,style%3,state,false): return false
+	rooms.append(box)
+	_row_window_inserted+=1
+	return true
+
+## Regular windows of the two front-row fishery buildings. A deep room that
+## would interpenetrate an accepted neighbour room (corner bays of walls that
+## meet) keeps its old window instead of showing a partition inside a room.
+func _fishery_window_plan(openings:Array,kind:int)->Dictionary:
+	var strip:Array=[]
+	var inserts:Array=[]
+	var rooms:Array=[]
+	for op:Dictionary in openings:
+		if op.mode!="window": continue
+		var tf:Transform3D=op.turn
+		var aperture:=Vector2(float(op.width),float(op.height))
+		var wall_pose:=tf*Transform3D(Basis(),Vector3(float(op.x),float(op.mid)-aperture.y*.5,float(op.deep)))
+		var box:=_window_room_box(wall_pose,aperture)
+		var clear:=true
+		for other:AABB in rooms:
+			if box.intersects(other):
+				clear=false
+				break
+		if not clear: continue
+		var gstyle:=int(op.style)
+		var style:=posmod(gstyle+int(op.side)*2+int(op.bay),3)
+		var state:=0
+		if gstyle%4==0: state=1 if posmod(gstyle+int(op.side)+int(op.floor),2)==0 else 2
+		rooms.append(box)
+		strip.append(op)
+		inserts.append({'pose':wall_pose,'aperture':aperture,'style':style,'state':state,'far':false,'kind':kind,'side':int(op.side),'floor':int(op.floor),'bay':int(op.bay)})
+	return {'strip':strip,'inserts':inserts}
+
+func _add_window_inserts(hillside,inserts:Array)->void:
+	if inserts.is_empty(): return
+	var count:=0
+	for ins:Dictionary in inserts:
+		if hillside.add_window_insert_758(ins.pose,ins.aperture,int(ins.style),int(ins.state),bool(ins.far)):
+			count+=1
+		else:
+			push_warning("EstuaryBreakwater: deep window insert failed for kind %d side %d floor %d bay %d" % [int(ins.kind),int(ins.side),int(ins.floor),int(ins.bay)])
+	print("DEEP_WINDOWS kind ",int(inserts[0].kind)," inserted ",count," of ",inserts.size())
+
 ## The shoreline's z: a curving sand beach in the west, straight quay walls
 ## in front of the village.
 func zs(x:float)->float:
@@ -37,9 +111,9 @@ func on_breakwater(x:float,z:float)->bool:
 ## East of the quay the coast is natural sand again: ease the terrace into the
 ## sea over a shallow shelf instead of a vertical 1.2 m step at zs().
 func _east_natural(x:float)->float:
-	# East of the quay and west of its wall's end, the shore is natural sand;
-	# only the quay front behind the concrete wall stays a vertical terrace.
-	return maxf(smoothstep(EAST_X+1.0,EAST_X+7.0,x),1.0-smoothstep(-4.0,-1.0,x))
+	# East of the quay the shore is natural sand; the quay front behind the
+	# concrete wall stays a vertical terrace.
+	return smoothstep(EAST_X+1.0,EAST_X+7.0,x)
 const TRAIL_PTS:=[Vector2(-36.0,42.5),Vector2(-29.0,45.5),Vector2(-23.0,51.0),Vector2(-18.0,57.5),Vector2(-13.0,62.0),Vector2(-8.0,62.5),Vector2(-3.0,60.5)]
 func _trail_distance(x:float,z:float)->float:
 	var p:=Vector2(x,z);var best:=INF
@@ -59,7 +133,8 @@ func height(x,z):
 		var depth=.35+minf(-d,40)*.16+noise.get_noise_2d(x*.3,z*.3)*.3
 		# Dredged to 3.4 m in the basin, falling away over the bar outside it.
 		if x>3 and x<EAST_X-2: depth=lerpf(depth,minf(depth,3.4),smoothstep(-52.0,-24.0,z))
-		var nat:=_east_natural(x)
+		# West of the quay the natural beach also keeps its shallow shelf.
+		var nat:=maxf(_east_natural(x),1.0-smoothstep(-4.0,-1.0,x))
 		if nat>.0:
 			var off:float=-float(d)
 			var shelf:float=.02+.12*off+.20*float(smoothstep(1.5,7.0,off))
@@ -161,7 +236,13 @@ func build():
 	_seed_construction(31337)
 	set_wind(Vector2(-.6,.8),.75)
 	terrain()
-	if scanned and _land!=null and _land.material_override is ShaderMaterial: _land.material_override.set_shader_parameter('sheen',.14)
+	if scanned and _land!=null and _land.material_override is ShaderMaterial:
+		_land.material_override.set_shader_parameter('sheen',.14)
+		# Keep the wooded slope and forest floor readable under the moon without
+		# raising the place's exposure (Ground.gdshader's own night soil lift).
+		_land.material_override.set_shader_parameter('night_soil',1.0)
+		_land.material_override.set_shader_parameter('night_soil_w',1.0)
+		_land.material_override.set_shader_parameter('night_soil_far',1.0)
 	breakwater()
 	tetrapods()
 	lighthouse(Vector3(0,DECK,HEAD_Z),Color('c8352d'))
@@ -199,6 +280,9 @@ func build():
 		if _water_mat!=null:
 			_water_day={'deep':_water_mat.get_shader_parameter('deep'),'shallow':_water_mat.get_shader_parameter('shallow'),'wobble':_water_mat.get_shader_parameter('mirror_wobble'),'shelter':_water_mat.get_shader_parameter('shelter')}
 			_water_mat.set_shader_parameter('night_spec',1.0)
+			# Keep the drowned-rock surf as open lace, not a solid white sheet,
+			# and hold its brightness down under the moon.
+			_water_mat.set_shader_parameter('foam_lace',1.0)
 	if scanned:
 		# The coast range: long wooded spurs, bluer the further back.
 		var island:=preload('res://maps/photoreal/Columns.gd')
@@ -342,14 +426,14 @@ func _breakwater_scan()->void:
 	var parapet_report:Dictionary={'blocks':[],'fillers':[]}
 	Harbour.cast(tool,Vector3(-2.25,DECK-.30,0),.92,1.52,HEAD_Z-2.0,far,7.5,13,.06,true,parapet_report)
 	if HarbourParapet.place(self,parapet_report.blocks,cap):
-		# Only the main parapet changes its drawn geometry. Keep the original
-		# recessed backing pieces between modules and the landward toe below.
+		# Only the imported visible skin is levelled. Back every true 18mm
+		# joint 50mm inside the rendered top/side; body, toe and colliders stay.
 		tool=Mesher.surface()
 		var wear:=preload('res://maps/photoreal/harbour/HarbourConcreteWear.gd')
 		for i in range(1,parapet_report.blocks.size()):
 			var before:Dictionary=parapet_report.blocks[i-1]
 			var next:Dictionary=parapet_report.blocks[i]
-			wear.joint_fill(tool,Vector3(-2.25,DECK-.30+1.52*.5,float(next.start)),.92,1.52,before.pose,next.pose)
+			wear.joint_fill(tool,Vector3(-2.25,DECK-.30+1.52*.5,float(next.start)),HarbourParapet.BACKER_WIDTH,HarbourParapet.BACKER_HEIGHT,HarbourParapet.render_pose(before),HarbourParapet.render_pose(next))
 	Harbour.cast(tool,Vector3(-1.62,DECK-.02,0),.42,.40,HEAD_Z-2.0,far,7.5,14,.04)
 	cap.set_shader_parameter('forms',1.0)
 	var cap_node:=Timber.put(self,tool,cap)
@@ -667,10 +751,10 @@ func hear(period:String,weather_id:String,rod_tip:=Vector3.INF)->void:
 func _apply_water_night()->void:
 	if _water_mat==null: return
 	if _lamps>.9:
-		_water_mat.set_shader_parameter('deep',Vector3(.135,.155,.17))
-		_water_mat.set_shader_parameter('shallow',Vector3(.145,.16,.17))
-		_water_mat.set_shader_parameter('reflect_far',Vector3(2.4,2.45,2.5))
-		_water_mat.set_shader_parameter('reflect_near',Vector3(.45,.50,.55))
+		_water_mat.set_shader_parameter('deep',Vector3(.16,.18,.20))
+		_water_mat.set_shader_parameter('shallow',Vector3(.175,.195,.21))
+		_water_mat.set_shader_parameter('reflect_far',Vector3(2.7,2.75,2.8))
+		_water_mat.set_shader_parameter('reflect_near',Vector3(.55,.60,.65))
 		_water_mat.set_shader_parameter('mirror_wobble',.012)
 		_water_mat.set_shader_parameter('daylight',.45)
 		# At night the basin loses its painted green drifts and follows the open
@@ -844,6 +928,11 @@ func quay():
 	if scanned:
 		_hall()
 		for x in [3.0,15.0,30.0]: scenery('street_lamp_01',Vector3(x,1.2,ROOT_Z+7.6),5.2,PI,140)
+		# The two village-street bulbs in _night_lights need their own posts and hats.
+		for lamp:Array in [[2.0,4.4,46.6],[38.5,4.2,46.4]]:
+			var lx:float=lamp[0];var lz:float=lamp[2]
+			var lb:=drawn_height(lx,lz)
+			scenery('street_lamp_01',Vector3(lx,lb,lz),(float(lamp[1])-lb)/.8885,PI,140)
 		for i in 4: Harbour.quay_things(self,Vector3([7.0,12.4,24.6,32.8][i],1.30,ROOT_Z+2.6+.5*(i%2)),610+i)
 		Harbour.dock_cart(self,Vector3(19.8,1.30,38.05))
 		preload('res://maps/photoreal/harbour/HarbourDockGear.gd').post_coil(self,Vector3(17.4,1.28,38.5))
@@ -910,7 +999,18 @@ func _hall()->void:
 	var office_storey:=office_rng.randf_range(2.75,3.05)
 	var office_xf:=Transform3D(Basis(Vector3.UP,PI),Vector3(17.4,y+3.5,z))
 	var hall_xf:=Transform3D(Basis(Vector3.UP,PI),Vector3(17.4,y,z))
-	var imported:=FisheryModel.place(self,'AuctionHall',hall_xf,Vector2(18.4,7.2),1,office_storey)
+	var hillside: HarbourVillage = _hillside_kit()
+	var model_ready:=FisheryModel.can_place('AuctionHall',Vector2(18.4,7.2),1,office_storey)
+	var office_openings:Array=FisheryModel.openings(office_xf,Vector2(18.4,7.2),1,office_storey,0) if model_ready else []
+	var office_strip:Array=[]
+	var office_inserts:Array=[]
+	if model_ready and hillside.window758_ready():
+		var plan:Dictionary=_fishery_window_plan(office_openings,0)
+		office_strip=plan.strip
+		office_inserts=plan.inserts
+	var imported:=FisheryModel.place(self,'AuctionHall',hall_xf,Vector2(18.4,7.2),1,office_storey,office_strip)
+	if imported:
+		_add_window_inserts(hillside,office_inserts)
 	for x in [9.0,13.2,17.4,21.6,25.8]:
 		for dz in [-2.9,2.9]:
 			if not imported:
@@ -918,7 +1018,7 @@ func _hall()->void:
 				draw_mesh(self,post,Vector3(x,y,z+dz),Harbour.sea_concrete(Color('76736c'),.5))
 			solid(Vector3(x,y+1.7,z+dz),Vector3(.5,3.4,.5))
 	var shell_tools:=Fishery.tools()
-	var office_openings:Array=FisheryModel.openings(office_xf,Vector2(18.4,7.2),1,office_storey,0) if imported else Fishery.shell(shell_tools,office_xf,Vector2(18.4,7.2),1,office_storey,0)
+	if not imported: office_openings=Fishery.shell(shell_tools,office_xf,Vector2(18.4,7.2),1,office_storey,0)
 	var office_sign:=Vector3(0,office_storey-.425,3.735)
 	var office_sign_size:=Vector2(9.2,.82)
 	if not imported: Fishery.sign_board(shell_tools,office_xf,office_sign,office_sign_size)
@@ -930,7 +1030,13 @@ func _hall()->void:
 	set_meta('fishery_hall_openings',office_openings)
 	set_meta('fishery_piloti',piloti)
 	for k in 6: Timber.piece(tools.steel,Transform3D(Basis(),Vector3(28.4+k*1.0,y+1.7,z-2.6+5.2*(k%2))),Vector3(.09,3.4,.09),.01)
-	Timber.piece(tools.roof,Transform3D(Basis(Vector3.RIGHT,.07),Vector3(31.0,y+3.5,z)),Vector3(6.6,.06,7.4),.01)
+	# Thick eave: the sorting-floor roof keeps the same top plane and ridges but
+	# now has a 14 cm corrugated edge and a steel fascia frame round its rim.
+	var roof_pose:=Transform3D(Basis(Vector3.RIGHT,.07),Vector3(31.0,y+3.46,z))
+	Timber.piece(tools.roof,roof_pose,Vector3(6.6,.14,7.4),.012)
+	for side:float in [-1.0,1.0]:
+		Timber.piece(tools.steel,roof_pose*Transform3D(Basis(),Vector3(0,-.04,side*3.73)),Vector3(6.72,.12,.06),.008)
+		Timber.piece(tools.steel,roof_pose*Transform3D(Basis(),Vector3(side*3.33,-.04,0)),Vector3(.06,.12,7.52),.008)
 	for k in 21: Timber.piece(tools.roof,Transform3D(Basis(Vector3.RIGHT,.07),Vector3(27.8+k*.32,y+3.55,z)),Vector3(.05,.04,7.4),.012)
 	_house_put(tools,Harbour.wall(Color('86898a')),surface('corrugated_iron_02',.6,Color('7fa9d8')))
 
@@ -1077,8 +1183,8 @@ func _village_scan()->void:
 	var sets:=[]
 	for i in 5: sets.append(_house_tools())
 	# Only the uphill houses use this kit. A missing import retains the baseline.
-	var hillside:=HarbourVillage.new()
-	var village_ok:=hillside.prepare()
+	var hillside: HarbourVillage = _hillside_kit()
+	var village_ok: bool = hillside.prepare()
 	var n:=0
 	var cooperative_done:=false
 	_lots.clear()
@@ -1120,8 +1226,19 @@ func _village_scan()->void:
 				var cooperative_tools:=Fishery.tools()
 				var local_rng:=RandomNumberGenerator.new();local_rng.seed=200+n
 				var storey:=local_rng.randf_range(2.75,3.05)
-				var imported:=FisheryModel.place(self,'Cooperative',house_xf,Vector2(w,d),storeys,storey)
-				var openings:Array=FisheryModel.openings(house_xf,Vector2(w,d),storeys,storey,1) if imported else Fishery.shell(cooperative_tools,house_xf,Vector2(w,d),storeys,storey,1)
+				var model_ready:=FisheryModel.can_place('Cooperative',Vector2(w,d),storeys,storey)
+				var openings:Array=FisheryModel.openings(house_xf,Vector2(w,d),storeys,storey,1) if model_ready else []
+				var coop_strip:Array=[]
+				var coop_inserts:Array=[]
+				if model_ready and village_ok and hillside.window758_ready():
+					var plan:Dictionary=_fishery_window_plan(openings,1)
+					coop_strip=plan.strip
+					coop_inserts=plan.inserts
+				var imported:=FisheryModel.place(self,'Cooperative',house_xf,Vector2(w,d),storeys,storey,coop_strip)
+				if imported:
+					_add_window_inserts(hillside,coop_inserts)
+				else:
+					openings=Fishery.shell(cooperative_tools,house_xf,Vector2(w,d),storeys,storey,1)
 				# Keep the entire mounted sign in front of the upper-storey slab fascia
 				# (outer face at d/2+.13). Existing bracket still enters the wall.
 				var board:=Vector3(0,storey-.425,d*.5+.12)
@@ -1149,7 +1266,10 @@ func _village_scan()->void:
 				if village_ok and row>0:
 					custom_house=hillside.add_house(house_xf,Vector2(w,d),row,n,gable,storeys)
 				if not custom_house:
-					Harbour.house(sets[n%5],house_xf,Vector2(w,d),storeys,gable,200+n)
+					var row_hook:=Callable()
+					if village_ok and row==0 and hillside.window758_ready():
+						row_hook=Callable(self,"_row_window_insert").bind(hillside,[])
+					Harbour.house(sets[n%5],house_xf,Vector2(w,d),storeys,gable,200+n,row_hook)
 				if row==0 and n%2==0:
 					_village_board(sets[n%5],house_xf,Vector2(w,d),n,turn)
 			if custom_house:
@@ -1160,6 +1280,8 @@ func _village_scan()->void:
 				solid(at+Vector3(0,storeys*1.5,0),Vector3(w,storeys*3.0+1.0,d))
 			x+=w+rng.randf_range(1.2,3.4)
 			n+=1
+	if _row_window_proposals>0:
+		print("DEEP_WINDOWS kind 2 inserted ",_row_window_inserted," of ",_row_window_proposals)
 	if village_ok: print("HARBOUR_VILLAGE ",hillside.finish(self))
 	var yard_arrays:Array=masonry.commit_to_arrays()
 	if not yard_arrays.is_empty() and yard_arrays[Mesh.ARRAY_VERTEX]!=null and not yard_arrays[Mesh.ARRAY_VERTEX].is_empty():
@@ -1230,7 +1352,7 @@ func beach():
 	strip.subdivide_width=60
 	# On the photoreal tier the run-up follows the sea swell (Surf.on_swell);
 	# the web keeps the surf's own beat.
-	var o=draw_mesh(self,strip,Vector3(-66,.04,0),shaded('res://maps/Surf.gdshader',{'length_m':120.0,'on_swell':1.0 if scanned else 0.0}))
+	var o=draw_mesh(self,strip,Vector3(-66,.04,0),shaded('res://maps/Surf.gdshader',{'length_m':120.0,'on_swell':1.0 if scanned else 0.0,'night_dim':1.0 if scanned else 0.0,'foam_open':1.0 if scanned else 0.0}))
 	o.position=Vector3(-64,.06,zs(-64)-1.5)
 	o.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	if scanned:
@@ -1238,7 +1360,7 @@ func beach():
 		var e_strip:=PlaneMesh.new()
 		e_strip.size=Vector2(82,7)
 		e_strip.subdivide_width=42
-		var e_o:MeshInstance3D=draw_mesh(self,e_strip,Vector3(101,.06,ROOT_Z-1.5),shaded('res://maps/Surf.gdshader',{'length_m':82.0,'on_swell':1.0}))
+		var e_o:MeshInstance3D=draw_mesh(self,e_strip,Vector3(101,.06,ROOT_Z-1.5),shaded('res://maps/Surf.gdshader',{'length_m':82.0,'on_swell':1.0,'night_dim':1.0,'foam_open':1.0}))
 		e_o.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	# Coastal pine belt (haesongsup) behind the dunes, grass on the dunes.
 	var pines=[]
@@ -1358,7 +1480,7 @@ func _woods()->void:
 	for ck:Vector2i in colonies:
 		if int(colonies[ck])<3: continue
 		var cx:=(ck.x+.5)*4.2;var cz:=(ck.y+.5)*4.2
-		if _trail_distance(cx,cz)<2.4: continue
+		if _trail_distance(cx,cz)<2.75: continue
 		solid(Vector3(cx,drawn_height(cx,cz)+.55,cz),Vector3(3.8,1.1,3.8))
 		blocked_colonies+=1
 	set_meta('forest_path_report',{'low':low_n,'tall':tall_n,'tall_colonies':colonies.size(),'blocked_colonies':blocked_colonies,'trail_width':1.6})
@@ -1370,16 +1492,36 @@ func _woods()->void:
 			for k in mesh.get_surface_count():
 				var m:=mesh.surface_get_material(k) as ShaderMaterial
 				if m!=null and m.get_shader_parameter('tint_a')==null and m.get_shader_parameter('flare')!=null:
-					m.set_shader_parameter('night_lift',0.18)
+					# Twig bark is much paler than leaf plates; keep the thin branches
+					# from floating as chalk lines over the dark crown at night.
+					m.set_shader_parameter('night_lift',0.045)
+					m.set_shader_parameter('twig_night_w',1.0)
+					m.set_shader_parameter('near_fade',1.35)
+				m.set_shader_parameter('backlight_gain',1.30)
 				if m==null or m.get_shader_parameter('tint_a')==null: continue
 				m.set_shader_parameter('tint_a',Color(leaf[1]))
 				m.set_shader_parameter('tint_b',Color(leaf[2]))
 				m.set_shader_parameter('gain',leaf[3])
 				m.set_shader_parameter('turning',0.0)
-				m.set_shader_parameter('night_lift',0.46)
-				# Tall crowns start above eye height; low understory (<4 m) is untouched by pruned.
+				m.set_shader_parameter('night_lift',0.78)
+				# Tall crowns start 2.3 m above the ground; leaf sprays within
+				# arm's reach of the eye dither away. Low scrub stays below eye level.
 				m.set_shader_parameter('pruned',2.35)
+				m.set_shader_parameter('near_fade',1.35)
+				m.set_shader_parameter('backlight_gain',1.30)
+	# Trunks the walker can reach now have physical bodies; far forest is wild.
+	var trunk_count:=0
+	for id:String in poses:
+		for t:Transform3D in poses[id]:
+			var tall_t:=t.basis.y.length()
+			if tall_t<3.0: continue
+			var px:=t.origin.x;var pz:=t.origin.z
+			if px<-55.0 or px>48.0 or pz<35.0 or pz>96.0: continue
+			solid(Vector3(px,t.origin.y+tall_t*.42,pz),Vector3(.62,minf(tall_t*.8,4.2),.62))
+			trunk_count+=1
+	set_meta('forest_trunk_colliders',trunk_count)
 	preload('res://maps/photoreal/harbour/HarbourHinterland.gd').install(self,poses)
+	preload('res://maps/photoreal/harbour/HarbourHinterland.gd').forest_floor(self)
 	trees.plant(self,poses,{'broad_a':.01,'broad_b':.01,'pine_a':.01,'pine_b':.01})
 	# The tide's line on the sand: shingle, weed-dark pebbles, a few sticks.
 	var pebbles:=[[],[]]

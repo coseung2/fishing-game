@@ -1,0 +1,120 @@
+{
+  "base": {
+    "checks": 332,
+    "errors": [],
+    "families": {
+      "corner_balcony": 1,
+      "retaining": 237,
+      "stair": 22,
+      "stair_slab": 3,
+      "tank_roof": 1,
+      "tile_courtyard": 6,
+      "tin_lean_to": 5
+    },
+    "lots": 20,
+    "lots_sha256": "3eb0e2ec7841b6b07741235e5b9716f0ae14822046acf3f4530d15dfd915fd0f",
+    "new_instance_counts": {},
+    "placements": 275,
+    "placements_sha256": "f51173bd4b36671ca4d6c323f3e425754f09557376e76b4d6ed859329f65dcc5",
+    "rng_final": "3860700930905367262",
+    "solids": 36,
+    "solids_sha256": "db01eebb05d8b39277d509c8eb850df0939b1ebbbb3649945fd2f8df3fd1c196",
+    "stats": {
+      "far": 11,
+      "houses": 16,
+      "lights_cool": 13,
+      "lights_warm": 18,
+      "modules": 259,
+      "near": 5,
+      "surfaces": 4,
+      "triangles": 154186,
+      "window_kit_active": true
+    }
+  },
+  "final": {
+    "checks": 413,
+    "errors": [],
+    "families": {
+      "corner_balcony": 1,
+      "retaining": 237,
+      "stair": 22,
+      "stair_slab": 3,
+      "tank_roof": 1,
+      "tile_courtyard": 6,
+      "tin_lean_to": 5
+    },
+    "lots": 20,
+    "lots_sha256": "3eb0e2ec7841b6b07741235e5b9716f0ae14822046acf3f4530d15dfd915fd0f",
+    "new_instance_counts": {
+      "bonded_corner_far": 6,
+      "bonded_corner_mid": 5,
+      "bonded_corner_near": 5,
+      "mended_course_far": 13,
+      "mended_course_mid": 11,
+      "mended_course_near": 2,
+      "shore_rubble_far": 22,
+      "shore_rubble_mid": 8,
+      "shore_rubble_near": 1,
+      "split_ledges_far": 18,
+      "split_ledges_mid": 7,
+      "split_ledges_near": 2,
+      "stacked_bond_far": 125,
+      "stacked_bond_mid": 12,
+      "stacked_bond_near": 0,
+      "worn_flight_far": 6,
+      "worn_flight_mid": 8,
+      "worn_flight_near": 8
+    },
+    "placements": 275,
+    "placements_sha256": "f51173bd4b36671ca4d6c323f3e425754f09557376e76b4d6ed859329f65dcc5",
+    "rng_final": "3860700930905367262",
+    "solids": 36,
+    "solids_sha256": "db01eebb05d8b39277d509c8eb850df0939b1ebbbb3649945fd2f8df3fd1c196",
+    "stats": {
+      "far": 11,
+      "houses": 16,
+      "lights_cool": 13,
+      "lights_warm": 18,
+      "masonry_kit_active": true,
+      "modules": 259,
+      "near": 5,
+      "surfaces": 4,
+      "triangles": 236405,
+      "window_kit_active": true
+    }
+  },
+  "fallback": {
+    "checks": 332,
+    "errors": [],
+    "families": {
+      "corner_balcony": 1,
+      "retaining": 237,
+      "stair": 22,
+      "stair_slab": 3,
+      "tank_roof": 1,
+      "tile_courtyard": 6,
+      "tin_lean_to": 5
+    },
+    "lots": 20,
+    "lots_sha256": "3eb0e2ec7841b6b07741235e5b9716f0ae14822046acf3f4530d15dfd915fd0f",
+    "new_instance_counts": {},
+    "placements": 275,
+    "placements_sha256": "f51173bd4b36671ca4d6c323f3e425754f09557376e76b4d6ed859329f65dcc5",
+    "rng_final": "3860700930905367262",
+    "solids": 36,
+    "solids_sha256": "db01eebb05d8b39277d509c8eb850df0939b1ebbbb3649945fd2f8df3fd1c196",
+    "stats": {
+      "far": 11,
+      "houses": 16,
+      "lights_cool": 13,
+      "lights_warm": 18,
+      "masonry_kit_active": false,
+      "modules": 259,
+      "near": 5,
+      "surfaces": 4,
+      "triangles": 154186,
+      "window_kit_active": true
+    }
+  },
+  "stock_village": "HARBOUR_VILLAGE_TRIAL row0=4 lanes=11 lots=20 original_palette_groups=5 remaining_front_palette_groups=3 cooperative=true stats={ \"houses\": 16, \"near\": 5, \"far\": 11, \"modules\": 248, \"surfaces\": 4, \"triangles\": 232534, \"lights_warm\": 18, \"lights_cool\": 13, \"window_kit_active\": true, \"masonry_kit_active\": true } failures=0"
+}

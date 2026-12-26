@@ -12,6 +12,7 @@ extends RefCounted
 ## it ships never opens; its prices and records are not touched from here.
 
 const Hooks := preload("res://scripts/fishing/Hooks.gd")
+const Teeth := preload("res://scripts/fishing/Teeth.gd")
 const Baits := preload("res://scripts/fishing/Baits.gd")
 const FREE := "worm"
 const BAG := 10
@@ -20,6 +21,8 @@ const BAG_PRICES := {"paste": 15, "maggot": 15, "corn": 20, "shrimp": 35, "chum"
 ## From size 7 on, about twenty of the fish that the size before it brings in.
 ## Size 3 is a side step for the small-mouthed kinds, and cheaper.
 const HOOK_PRICES := {3: 120, 7: 300, 9: 500, 12: 650}
+## The wire leader, bought once and shared by the rods (TACKLE_GROWTH).
+const WIRE_PRICE := Teeth.WIRE_PRICE
 ## A kept fish up to this long can go on the hook again, alive.
 const LIVE_CM := 13.0
 const BUCKET := 20
@@ -43,6 +46,10 @@ var points := 0
 ## bait -> casts left.
 var bait := {}
 var hooks: Array[int] = [Hooks.DEFAULT]
+## The wire leader is had once and can be fitted or left off; a purse that
+## never bought one writes no wire keys, so old files keep their shape.
+var wire := false
+var wire_on := false
 ## Requests that have been paid for.
 var paid: Array[String] = []
 ## Collection of kept fish -> the marks of those settled, eight letters each in
@@ -84,6 +91,14 @@ static func path_for(journal_path: String) -> String:
 
 func has_hook(size: int) -> bool:
 	return size in hooks
+
+
+func has_wire() -> bool:
+	return wire
+
+
+func wire_fitted() -> bool:
+	return wire and wire_on
 
 
 func left(id: String) -> int:
@@ -220,6 +235,29 @@ func buy_hook(size: int) -> String:
 	return "" if _settled(before) else UNSAVED
 
 
+## A wire leader costs WIRE_PRICE once and comes fitted. The stage gate in
+## TACKLE_GROWTH waits for a stage system; with points it is sold now.
+func buy_wire() -> String:
+	if wire: return "이미 있어요"
+	var why := refusal(WIRE_PRICE)
+	if why != "": return why
+	var before := _data()
+	points -= WIRE_PRICE
+	wire = true
+	wire_on = true
+	return "" if _settled(before) else UNSAVED
+
+
+## Fits or leaves off an owned wire; false when none is owned or the write
+## could not be made (the old state is kept on a failed write).
+func set_wire(on: bool) -> bool:
+	if not wire: return false
+	if wire_on == on: return true
+	var before := _data()
+	wire_on = on
+	return _settled(before)
+
+
 ## One cast's worth. Written down with flush(), once the line is in again, so
 ## the splash never waits for the disk.
 func use(id: String) -> void:
@@ -268,6 +306,11 @@ func _wrote() -> bool:
 func _data() -> Dictionary:
 	var out := {"version": 1, "points": points, "bait": bait.duplicate(), "hooks": hooks.duplicate(), "paid": paid.duplicate(),
 		"settled": settled.duplicate()}
+	# A purse that never had the wire keeps the old keys exactly; old builds
+	# ignore the two optional booleans when they are present.
+	if wire:
+		out.wire = true
+		out.wire_on = wire_on
 	# A purse that was never paid so is written as it always was.
 	if hauls_paid > 0: out.hauls_paid = hauls_paid
 	return out
@@ -281,6 +324,8 @@ func _take(from: Dictionary) -> void:
 	paid.assign(from.paid)
 	settled = from.get("settled", {}).duplicate()
 	hauls_paid = int(from.get("hauls_paid", 0))
+	wire = bool(from.get("wire", false))
+	wire_on = bool(from.get("wire_on", false))
 
 
 ## Keeps the change if it could be written, else goes back to how it was.
@@ -328,4 +373,8 @@ static func _read(at: String) -> Dictionary:
 	for kind: Variant in d.get("settled", {}):
 		var marks: Variant = d.settled[kind]
 		if not (kind is String and marks is String and marks.length() % MARK == 0): return {}
+	var wire_owned: Variant = d.get("wire", false)
+	var wire_fitted: Variant = d.get("wire_on", false)
+	if typeof(wire_owned) != TYPE_BOOL or typeof(wire_fitted) != TYPE_BOOL: return {}
+	if wire_fitted and not wire_owned: return {}
 	return d

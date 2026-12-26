@@ -13,6 +13,10 @@ const GlassShader := preload("res://maps/photoreal/harbour/HarbourBuildingGlass.
 const ROOT := "res://assets/photoreal/harbour_village/"
 const WINDOW_ROOT := "res://assets/photoreal/harbour_village_windows/"
 const FINISH_SHADER := "res://maps/photoreal/harbour/HarbourVillageFinish.gdshader"
+const WINDOW758_ROOT := "res://assets/photoreal/harbour_window_inserts_758/"
+const WINDOW758_JOINERY := WINDOW758_ROOT + "HarbourRoomJoinery758.gdshader"
+const WINDOW758_GLASS := WINDOW758_ROOT + "HarbourRoomGlass758.gdshader"
+const WINDOW758_STYLES := ["linen_tasklamp", "pantry_sconce", "reed_pendant"]
 const HOUSE_IDS := ["tile_courtyard", "tin_lean_to", "stair_slab", "corner_balcony", "tank_roof"]
 const MODULE_IDS := ["stone_retaining", "cast_retaining", "alley_steps"]
 const HOUSE_SIZE := {
@@ -34,12 +38,30 @@ const ROOF_PALETTES := {
 	"tank_grey": {"paint": "8a877d", "accent": "c9ab52"},
 	"tank_green": {"paint": "648176", "accent": "c9ab52"},
 }
+# Geometry is preflighted as one kit. These names do not change house IDs,
+# RNG, lot records, yard collision, terrain, or the existing batch materials.
+const MASONRY_ROOT := "res://assets/photoreal/harbour_village_masonry/"
+const MASONRY_IDS := ["shore_rubble", "split_ledges", "mended_course", "bonded_corner", "stacked_bond", "worn_flight"]
+# Distance-switched masonry: modules are grouped per type in 8 m world cells.
+# Within 10 m of any module every cell centre is nearer than near_end (cell
+# radius + safety margin), so a player can never see mid/far stonework up close.
+const MASONRY_CELL := 8.0
+const MASONRY_NEAR_MIN := 14.0
+const MASONRY_NEAR_SAFE := 10.0
+const MASONRY_MID_SPAN := 16.0
+const MASONRY_FAR_END := 260.0
 const RETAIN_WIDTH := 4.0
 const RETAIN_HEIGHT := 1.35
 const RETAIN_DEPTH := 0.70
 const STEP_WIDTH := 1.4
 const STEP_LENGTH := 4.08
 const STEP_RISE := 1.80
+# Worn flight mesh visible faces dip 0.0558 local units below the 1.8 m rise line.
+# Lift the flight by the measured buried depth + 1 cm so treads and risers clear
+# the terrain plane; solid side skirts then hide under the slope instead.
+const STEP_BURIED := 0.0558
+const STEP_CLEARANCE := 0.010
+const STEP_BASE_OFFSET := 0.035
 
 
 class Batch:
@@ -48,6 +70,8 @@ class Batch:
 	var uvs := PackedVector2Array()
 	var colors := PackedColorArray()
 	var indices := PackedInt32Array()
+	# Only the joinery batch needs UV2 for the per-fragment lamp field.
+	var room_field := PackedVector2Array()
 
 	# Preserve indexed geometry and linear vertex colours. The inverse transpose
 	# is needed: lot width/depth and retaining height scale independently.
@@ -64,6 +88,9 @@ class Batch:
 		var ix := PackedInt32Array()
 		if arrays[Mesh.ARRAY_INDEX] != null:
 			ix = arrays[Mesh.ARRAY_INDEX]
+		var window_meta := PackedVector2Array()
+		if arrays[Mesh.ARRAY_TEX_UV2] != null:
+			window_meta = arrays[Mesh.ARRAY_TEX_UV2]
 		var first := vertices.size()
 		var count := vs.size()
 		var normal_matrix := pose.basis.inverse().transposed()
@@ -74,8 +101,22 @@ class Batch:
 		var paint: Color = roof.get("paint", Color(-1., -1., -1., -1.))
 		var accent: Color = roof.get("accent", Color(-1., -1., -1., -1.))
 		var ref_lum: float = maxf(float(roof.get("ref", .1)), .001)
+		if not room_field.is_empty():
+			room_field.resize(first + count)
+		var metric_delta: Array[Vector3] = []
+		if window_meta.size() == count:
+			for axis: Vector3 in [Vector3.RIGHT, Vector3.LEFT, Vector3.BACK, Vector3.FORWARD]:
+				var w_axis := pose.basis * axis
+				metric_delta.append(w_axis.normalized() * (.10 * (w_axis.length() - 1.0)))
 		for i in count:
 			var wp: Vector3 = pose * vs[i]
+			if not metric_delta.is_empty():
+				var m := window_meta[i]
+				# Frame/pane faces only: 10 cm from the facade even after nonuniform lot scale.
+				if absf(absf(m.y - .5) - .3125) < .001:
+					var code := roundi(m.x * 4.0 - .5)
+					if code >= 0 and code < 4 and absf((float(code) + .5) * .25 - m.x) < .001:
+						wp += metric_delta[code]
 			vertices[first + i] = wp
 			normals[first + i] = (normal_matrix * ns[i]).normalized()
 			uvs[first + i] = Vector2(wp.x - pose.origin.x, wp.y - pose.origin.y) if wall_detail else ts[i]
@@ -100,6 +141,43 @@ class Batch:
 					var cc := colors[first + vi]
 					cc.a = a
 					colors[first + vi] = cc
+		if not room_groups.is_empty() and window_meta.size() == count:
+			# Supplemental marked surfaces belong to a closed room. The historical
+			# TEXCOORD_1 back marker (.375/.625), its order and alpha .25/.75 stay intact.
+			var receivers: Array = []
+			var emitters: Array = []
+			for gi in room_groups.size():
+				receivers.append([])
+				emitters.append([])
+			for i in count:
+				var m := window_meta[i]
+				if absf(absf(m.y - .5) - .21875) >= .001:
+					continue
+				var gi := roundi(m.x * 256.0) - 1
+				if gi < 0 or gi >= room_groups.size():
+					continue
+				(receivers[gi] as Array).append(i)
+				if absf(ts[i].x - 32.) < .01:
+					(emitters[gi] as Array).append(i)
+			for gi in mini(room_groups.size(), window_states.size()):
+				var state := int(window_states[gi])
+				var bulbs: Array = emitters[gi]
+				if state <= 0 or bulbs.is_empty():
+					continue # Old GLBs keep their original illumination.
+				if room_field.size() != first + count:
+					room_field.resize(first + count)
+				var lamp := Vector3.ZERO
+				for vi: int in bulbs:
+					lamp += vertices[first + vi]
+				lamp /= float(bulbs.size())
+				# Interpolating a vertex-to-fixed-source vector across a triangle gives
+				# its exact per-fragment metric vector, not a four-corner illumination bake.
+				var surfaces: Array = (receivers[gi] as Array) + (room_groups[gi] as Array)
+				for vi: int in surfaces:
+					var ray := lamp - vertices[first + vi]
+					uvs[first + vi] = Vector2(ray.x, ray.y)
+					var code := state + (2 if absf(ts[vi].x - 32.) < .01 else 0)
+					room_field[first + vi] = Vector2(ray.z, float(code))
 		var offset := indices.size()
 		if ix.is_empty():
 			indices.resize(offset + count)
@@ -116,6 +194,8 @@ class Batch:
 		arrays[Mesh.ARRAY_VERTEX] = vertices
 		arrays[Mesh.ARRAY_NORMAL] = normals
 		arrays[Mesh.ARRAY_TEX_UV] = uvs
+		if not room_field.is_empty():
+			arrays[Mesh.ARRAY_TEX_UV2] = room_field
 		arrays[Mesh.ARRAY_COLOR] = colors
 		arrays[Mesh.ARRAY_INDEX] = indices
 		var result := ArrayMesh.new()
@@ -123,6 +203,7 @@ class Batch:
 		return result
 
 
+var _masonry_kit_active := false
 var _assets: Dictionary = {}
 var _batches: Dictionary = {}
 var _material_cache: Dictionary = {}
@@ -137,6 +218,13 @@ var _style_history: Array[Dictionary] = []
 var _lights_warm := 0
 var _lights_cool := 0
 var _window_kit_active := false
+var _masonry_instances: Array[Dictionary] = []
+var _masonry_mesh_cache: Dictionary = {}
+var _legacy_mortar: Batch = null
+var _masonry_width_min := INF
+var _masonry_width_max := 0.0
+var _masonry_step_width_min := INF
+var _masonry_step_width_max := 0.0
 
 
 ## Validate all files BEFORE changing any placement. A false result lets the
@@ -157,11 +245,14 @@ func prepare() -> bool:
 				break
 		if _assets.is_empty():
 			break
-	_window_kit_active = _assets.size() == HOUSE_IDS.size() * 2
+	_window_kit_active = _assets.size() == HOUSE_IDS.size() * 2 and _window758_set_ok()
 	if not _window_kit_active:
 		_assets.clear()
 		push_warning("HarbourVillage: complete marked window kit unavailable; retaining original houses")
-	var required_ids: Array = MODULE_IDS if _window_kit_active else HOUSE_IDS + MODULE_IDS
+	_masonry_kit_active = _prepare_masonry()
+	var required_ids: Array = [] if _window_kit_active else HOUSE_IDS.duplicate()
+	if not _masonry_kit_active:
+		required_ids.append_array(MODULE_IDS)
 	for id: String in required_ids:
 		for lod: String in ["near", "far"]:
 			if not _load_asset(id, lod):
@@ -172,9 +263,27 @@ func prepare() -> bool:
 	return true
 
 
+func _prepare_masonry() -> bool:
+	# No mix of old/new walls and no global RNG. On partial installs retain the
+	# complete original module set AND the previous backing face.
+	for id: String in MASONRY_IDS:
+		for lod: String in ["near", "mid", "far"]:
+			if not ResourceLoader.exists(MASONRY_ROOT + id + "_" + lod + ".glb"):
+				return false
+	for id: String in MASONRY_IDS:
+		for lod: String in ["near", "mid", "far"]:
+			if not _load_asset(id, lod):
+				for failed_id: String in MASONRY_IDS:
+					for level: String in ["near", "mid", "far"]:
+						_assets.erase(failed_id + "_" + level)
+				return false
+	return true
+
+
 func _load_asset(id: String, lod: String, window_kit := false) -> bool:
 	var key := id + "_" + lod
-	var path := (WINDOW_ROOT if window_kit else ROOT) + key + ".glb"
+	var dir := MASONRY_ROOT if id in MASONRY_IDS else (WINDOW_ROOT if window_kit else ROOT)
+	var path := dir + key + ".glb"
 	if not ResourceLoader.exists(path):
 		return false
 	var scene := load(path) as PackedScene
@@ -439,6 +548,12 @@ func _bucket(key: String) -> Batch:
 
 
 func _append(id: String, lod: String, pose: Transform3D, serial: int, wall_idx: int = -1, roof_style: String = "", window_states: Array = []) -> void:
+	# Retaining walls and stone steps are collected for distance-LOD MultiMesh
+	# chunks instead of the static house batches. lod stays in the signature for
+	# the placement audit override; distance decides the visible LOD at runtime.
+	if id in MASONRY_IDS or id in MODULE_IDS:
+		_masonry_instances.append({"id": id, "pose": pose})
+		return
 	var entry: Dictionary = _assets[id + "_" + lod]
 	var house := wall_idx >= 0 and HOUSE_SIZE.has(id)
 	for slice: Dictionary in entry["slices"]:
@@ -606,9 +721,54 @@ func add_house(pose: Transform3D, size: Vector2, row: int, serial: int, gable: b
 	return true
 
 
+static func _retain_columns(span: float) -> int:
+	var columns := maxi(1, roundi(span / RETAIN_WIDTH))
+	# Keep stretched or squeezed courses inside 0.75..1.30 of the authored 4 m module.
+	while columns > 1 and span / (RETAIN_WIDTH * float(columns)) < .75:
+		columns -= 1
+	while span / (RETAIN_WIDTH * float(columns)) > 1.3:
+		columns += 1
+	return columns
+
+
 func _retaining(id: String, lod: String, center: Vector3, yaw: float, span: float, tall: float, serial: int) -> void:
 	if tall < .12 or span < .15:
 		return
+	# New fieldstone contains a continuous recessed solid bed pierced by a
+	# real drain. The old +.30 m flat quad would bury the joints and bore.
+	if not _masonry_kit_active:
+		_append_legacy_mortar(center, yaw, span, tall)
+	# A tall hillside wall is courses, not giant vertically stretched rocks.
+	# Courses overlap very slightly to avoid a light gap where modules meet.
+	var columns := _retain_columns(span)
+	var levels := maxi(1, ceili(tall / 1.7))
+	var width := span / columns
+	var ratio := width / RETAIN_WIDTH
+	_masonry_width_min = minf(_masonry_width_min, ratio)
+	_masonry_width_max = maxf(_masonry_width_max, ratio)
+	var rise := tall / levels
+	var rotation := Basis(Vector3.UP, yaw)
+	for j in columns:
+		for k in levels:
+			var dx := -span * .5 + width * (j + .5)
+			var p := center + rotation * Vector3(dx, 0.0, 0.0) + Vector3.UP * (rise * k)
+			var scale := Vector3(width / RETAIN_WIDTH, (rise + (.014 if k < levels - 1 else 0.0)) / RETAIN_HEIGHT, 1.0)
+			var mesh_id := id
+			if _masonry_kit_active:
+				# A corner module spans the same width as any straight and turns
+				# its stones onto the two exposed end faces without a new pose.
+				var terminal := 0 if posmod(serial + k, 2) == 0 else columns - 1
+				var end_return := is_equal_approx(yaw, PI) and j == terminal
+				var side_seed := roundi(center.x * 8.0) + 17 * roundi(center.z * 8.0) + 37 * k
+				var pick := posmod(serial + j * 2 + k, 3) if is_equal_approx(yaw, PI) else _hash_pick(93, serial + j, side_seed, 3)
+				mesh_id = MASONRY_IDS[3] if end_return else MASONRY_IDS[pick]
+				if k < levels - 1:
+					mesh_id = "stacked_bond" # no exposed coping on intermediate lifts
+			_append(mesh_id, "near", Transform3D(rotation * Basis.from_scale(scale), p), serial)
+			_module_count += 1
+
+
+func _append_legacy_mortar(center: Vector3, yaw: float, span: float, tall: float) -> void:
 	# A mortar backing fills the deep joints between the scanned stones.
 	var prot := Basis(Vector3.UP, yaw)
 	var pv := PackedVector3Array()
@@ -632,21 +792,153 @@ func _retaining(id: String, lod: String, center: Vector3, yaw: float, span: floa
 	ma[Mesh.ARRAY_TEX_UV] = muv
 	ma[Mesh.ARRAY_COLOR] = pc
 	ma[Mesh.ARRAY_INDEX] = pi
-	_bucket("roof").append(ma, Transform3D.IDENTITY, {}, [], [])
-	# A tall hillside wall is courses, not giant vertically stretched rocks.
-	# Courses overlap very slightly to avoid a light gap where modules meet.
-	var columns := maxi(1, roundi(span / RETAIN_WIDTH))
-	var levels := maxi(1, ceili(tall / 1.7))
-	var width := span / columns
-	var rise := tall / levels
-	var rotation := Basis(Vector3.UP, yaw)
-	for j in columns:
-		for k in levels:
-			var dx := -span * .5 + width * (j + .5)
-			var p := center + rotation * Vector3(dx, 0.0, 0.0) + Vector3.UP * (rise * k)
-			var scale := Vector3(width / RETAIN_WIDTH, (rise + (.014 if k < levels - 1 else 0.0)) / RETAIN_HEIGHT, 1.0)
-			_append(id, lod, Transform3D(rotation * Basis.from_scale(scale), p), serial)
-			_module_count += 1
+	if _legacy_mortar == null:
+		_legacy_mortar = Batch.new()
+	_legacy_mortar.append(ma, Transform3D.IDENTITY)
+
+
+func _transform_aabb(b: AABB, pose: Transform3D) -> AABB:
+	var out := AABB(pose * b.position, Vector3.ZERO)
+	for i in 8:
+		var c := b.position + Vector3(
+			b.size.x if (i & 1) else 0.0,
+			b.size.y if (i & 2) else 0.0,
+			b.size.z if (i & 4) else 0.0)
+		out = out.expand(pose * c)
+	return out
+
+
+func _masonry_lod_source(id: String, lod: String) -> String:
+	if _assets.has(id + "_" + lod):
+		return lod
+	if lod == "mid":
+		# The legacy fallback kit only imported near/far modules.
+		if _assets.has(id + "_near"):
+			return "near"
+		return "far"
+	return "near" if _assets.has(id + "_near") else "far"
+
+
+func _masonry_slice_mesh(id: String, lod: String, tag: String) -> ArrayMesh:
+	var key := id + "_" + lod + "_" + tag
+	if _masonry_mesh_cache.has(key):
+		return _masonry_mesh_cache[key] as ArrayMesh
+	var asset: Dictionary = _assets[id + "_" + lod]
+	var mesh: ArrayMesh = null
+	for slice: Dictionary in asset["slices"]:
+		if String(slice["tag"]) != tag:
+			continue
+		var arrays: Array = slice["arrays"]
+		mesh = ArrayMesh.new()
+		mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
+		break
+	_masonry_mesh_cache[key] = mesh
+	return mesh
+
+
+## Build per-type MultiMesh chunks in 8 m cells with near/mid/far visibility
+## ranges measured on the cell's real geometry. Returns node/triangle totals.
+func _build_masonry(world: Node3D) -> Dictionary:
+	if _masonry_instances.is_empty():
+		return {"nodes": 0, "triangles": 0, "cells": 0, "near_end": 0.0, "mid_end": 0.0, "max_radius": 0.0}
+	var cells: Dictionary = {}
+	for inst: Dictionary in _masonry_instances:
+		var p: Vector3 = (inst["pose"] as Transform3D).origin
+		var key := Vector2i(floori(p.x / MASONRY_CELL), floori(p.z / MASONRY_CELL))
+		if not cells.has(key):
+			cells[key] = []
+		(cells[key] as Array).append(inst)
+	var infos: Dictionary = {}
+	var max_radius := 0.0
+	for key: Vector2i in cells:
+		var insts: Array = cells[key]
+		var bounds := AABB()
+		var first := true
+		for inst: Dictionary in insts:
+			var id: String = inst["id"]
+			var source := _masonry_lod_source(id, "near")
+			var mb: AABB = (_assets[id + "_" + source]["bounds"] as AABB)
+			var wb := _transform_aabb(mb, inst["pose"])
+			if first:
+				bounds = wb
+				first = false
+			else:
+				bounds = bounds.merge(wb)
+		var center := bounds.get_center()
+		var radius := 0.0
+		for inst: Dictionary in insts:
+			var id: String = inst["id"]
+			var source := _masonry_lod_source(id, "near")
+			var mb: AABB = (_assets[id + "_" + source]["bounds"] as AABB)
+			var wb := _transform_aabb(mb, inst["pose"])
+			for i in 8:
+				var c := wb.position + Vector3(
+					wb.size.x if (i & 1) else 0.0,
+					wb.size.y if (i & 2) else 0.0,
+					wb.size.z if (i & 4) else 0.0)
+				radius = maxf(radius, c.distance_to(center))
+		max_radius = maxf(max_radius, radius)
+		infos[key] = {"center": center, "aabb": bounds, "radius": radius}
+	# One shared boundary beyond 10 m + the largest cell radius guarantees that
+	# every module within 10 m of the player is drawn with its near LOD.
+	var near_end := maxf(MASONRY_NEAR_MIN, ceilf(max_radius + MASONRY_NEAR_SAFE + 0.25))
+	var mid_end := near_end + MASONRY_MID_SPAN
+	var nodes := 0
+	var triangles := 0
+	for key: Vector2i in cells:
+		var info: Dictionary = infos[key]
+		var center: Vector3 = info["center"]
+		var wb: AABB = info["aabb"]
+		var local_box := AABB(wb.position - center, wb.size)
+		var by_type: Dictionary = {}
+		for inst: Dictionary in cells[key]:
+			var id: String = inst["id"]
+			if not by_type.has(id):
+				by_type[id] = []
+			(by_type[id] as Array).append(inst["pose"])
+		for id: String in by_type:
+			var poses: Array = by_type[id]
+			for lod: String in ["near", "mid", "far"]:
+				var source := _masonry_lod_source(id, lod)
+				var asset: Dictionary = _assets[id + "_" + source]
+				for slice: Dictionary in asset["slices"]:
+					var tag: String = slice["tag"]
+					var mesh := _masonry_slice_mesh(id, source, tag)
+					if mesh == null:
+						continue
+					var mm := MultiMesh.new()
+					mm.transform_format = MultiMesh.TRANSFORM_3D
+					mm.mesh = mesh
+					mm.instance_count = poses.size()
+					mm.custom_aabb = local_box
+					var slice_pose: Transform3D = slice["pose"]
+					for i in poses.size():
+						mm.set_instance_transform(i, Transform3D(Basis.IDENTITY, -center) * (poses[i] as Transform3D) * slice_pose)
+					var node := MultiMeshInstance3D.new()
+					node.name = "Masonry_%s_%s_%s_%d_%d" % [id, lod, tag, key.x, key.y]
+					node.multimesh = mm
+					node.material_override = _material("masonry") if tag == "roof" else _material("joinery")
+					node.transform = Transform3D(Basis.IDENTITY, center)
+					node.custom_aabb = local_box
+					node.gi_mode = GeometryInstance3D.GI_MODE_STATIC
+					node.visibility_range_begin = 0.0 if lod == "near" else (near_end if lod == "mid" else mid_end)
+					node.visibility_range_end = near_end if lod == "near" else (mid_end if lod == "mid" else MASONRY_FAR_END)
+					node.set_meta("masonry_lod", lod)
+					node.set_meta("masonry_type", id)
+					node.set_meta("masonry_tag", tag)
+					node.set_meta("masonry_cell", key)
+					node.set_meta("masonry_center", center)
+					node.set_meta("masonry_near_end", near_end)
+					node.set_meta("masonry_mid_end", mid_end)
+					node.set_meta("masonry_radius", float(info["radius"]))
+					world.add_child(node)
+					nodes += 1
+					var tris := 0
+					for s in mesh.get_surface_count():
+						tris += mesh.surface_get_array_index_len(s) / 3
+					triangles += tris * poses.size()
+	return {"nodes": nodes, "triangles": triangles, "cells": cells.size(),
+		"near_end": near_end, "mid_end": mid_end, "max_radius": max_radius}
 
 
 func _yard_top(at: Vector3, w: float, front: float, rear: float) -> void:
@@ -678,12 +970,11 @@ func add_yard(world, at: Vector3, w: float, d: float, row: int, serial: int) -> 
 		return false
 	var front := at.z - d * .5 - 1.9
 	var rear := at.z + d * .5 + .45
-	var lod := _lod(row)
 	var id: String = MODULE_IDS[posmod(serial + row, 2)]
 	var span := w + .88
 	var low := minf(float(world.height(at.x - w * .5, front)), float(world.height(at.x + w * .5, front))) - .12
 	var high := maxf(.15, at.y - low)
-	_retaining(id, lod, Vector3(at.x, low, front + RETAIN_DEPTH * .5), PI, span, high, serial)
+	_retaining(id, "near", Vector3(at.x, low, front + RETAIN_DEPTH * .5), PI, span, high, serial)
 	_yard_top(at, w, front + RETAIN_DEPTH * .5, rear)
 	world.solid(Vector3(at.x, low + high * .5, front + 1.05), Vector3(w + .9, high, 2.1))
 	# Return walls recede into the hill in short retaining sections, so the
@@ -697,7 +988,7 @@ func add_yard(world, at: Vector3, w: float, d: float, row: int, serial: int) -> 
 			var z0 := front + RETAIN_DEPTH + length * j
 			var z1 := z0 + length
 			var b := minf(float(world.height(x,z0)), float(world.height(x,z1))) - .09
-			_retaining(id, lod, Vector3(x,b,(z0+z1)*.5), side*PI*.5, length, at.y-b, serial)
+			_retaining(id, "near", Vector3(x,b,(z0+z1)*.5), side*PI*.5, length, at.y-b, serial)
 	return true
 
 
@@ -709,7 +1000,6 @@ func add_steps(world, x: float, z: float, wide: float, row: int, serial: int) ->
 	if not _ready or _finished or row <= 0:
 		return false
 	var total := 22.0 * .43
-	var lod := _lod(row)
 	var flight := total * .5
 	# A shallow slope still gets usable-sized risers; if terrain turns level,
 	# leave the original lane so it does not become an unnatural staircase.
@@ -718,14 +1008,172 @@ func add_steps(world, x: float, z: float, wide: float, row: int, serial: int) ->
 	var top := float(world.height(x,z + total))
 	if minf(middle-bottom,top-middle) < .36:
 		return false
+	var step_ratio := wide / STEP_WIDTH
+	_masonry_step_width_min = minf(_masonry_step_width_min, step_ratio)
+	_masonry_step_width_max = maxf(_masonry_step_width_max, step_ratio)
 	for i in 2:
 		var z0 := z + flight * i
 		var y0 := bottom if i == 0 else middle
 		var y1 := middle if i == 0 else top
-		var scale := Vector3(wide / STEP_WIDTH, (y1-y0) / STEP_RISE, flight / STEP_LENGTH)
-		var center := Vector3(x, y0 - .035, z0 + flight * .5)
-		_append("alley_steps", lod, Transform3D(Basis(Vector3.UP,PI) * Basis.from_scale(scale), center), serial)
+		var scale_y := (y1 - y0) / STEP_RISE
+		var lift := STEP_BASE_OFFSET + STEP_CLEARANCE + STEP_BURIED * scale_y
+		# Subtract the old base offset: origin rises by the buried depth plus clearance.
+		# The old pose sat at y0 - .035; the corrected pose sits at y0 - .035 + lift.
+		var center := Vector3(x, y0 - STEP_BASE_OFFSET + lift, z0 + flight * .5)
+		var scale := Vector3(wide / STEP_WIDTH, scale_y, flight / STEP_LENGTH)
+		_append("worn_flight" if _masonry_kit_active else "alley_steps", "near", Transform3D(Basis(Vector3.UP,PI) * Basis.from_scale(scale), center), serial)
 		_module_count += 1
+		if world.has_method("solid_at"):
+			_stair_walk_collider(world, x, z0, z0 + flight, wide, y0, y1, scale_y, lift)
+	return true
+
+
+func _stair_walk_collider(world, x: float, z0: float, z1: float, wide: float, y0: float, y1: float, scale_y: float, lift: float) -> void:
+	# Walkable ramp along the visible tread tops; the terrain mesh stays below it.
+	var low := y0 - STEP_BASE_OFFSET + lift + .145 * scale_y
+	var high := y0 - STEP_BASE_OFFSET + lift + STEP_RISE * scale_y
+	var lead_in := float(world.height(x, z0 - .8))
+	var lead_out := float(world.height(x, z1 + .6))
+	_stair_ramp(world, x, z0 - .8, lead_in, z0, low, wide)
+	_stair_ramp(world, x, z0, low, z1, high, wide)
+	_stair_ramp(world, x, z1, high, z1 + .6, lead_out, wide)
+
+
+func _stair_ramp(world, x: float, za: float, ya: float, zb: float, yb: float, wide: float) -> void:
+	var dz := zb - za
+	var dy := yb - ya
+	var length := sqrt(dz * dz + dy * dy)
+	var angle := atan2(dy, dz)
+	var basis := Basis(Vector3.RIGHT, -angle)
+	var center := Vector3(x, (ya + yb) * .5, (za + zb) * .5) - basis.y * .10
+	world.solid_at(Transform3D(basis, center), Vector3(wide, .20, length))
+	# Side aprons: a short slope from each ramp edge down to the surrounding
+	# ground so a walker can step onto the stairs from the side without
+	# catching on the 7-24 cm side of the ramp box.
+	var body := StaticBody3D.new()
+	var cs := CollisionShape3D.new()
+	var shape := ConcavePolygonShape3D.new()
+	shape.backface_collision = true
+	var faces := PackedVector3Array()
+	for side: float in [-1.0, 1.0]:
+		var ix := x + side * (wide * .5 - .12)
+		var ox := x + side * (wide * .5 + .45)
+		var ia := Vector3(ix, ya, za)
+		var ib := Vector3(ix, yb, zb)
+		var oa := Vector3(ox, float(world.height(ox, za)), za)
+		var ob := Vector3(ox, float(world.height(ox, zb)), zb)
+		if side > 0.0:
+			faces.append_array([ia, ib, ob, ia, ob, oa])
+		else:
+			faces.append_array([ia, ob, ib, ia, oa, ob])
+	shape.set_faces(faces)
+	cs.shape = shape
+	body.add_child(cs)
+	world.add_child(body)
+
+
+var _room758_active := false
+
+
+## One replacement set or none. The old marked deep-window kit remains valid on its own;
+## a mixed old/new set, missing room shader or bad new room falls back to the original
+## whole-house set through prepare's existing all-or-none path. No mixed night lighting.
+func _window758_set_ok() -> bool:
+	_room758_active = false
+	var upgraded := 0
+	var invalid := false
+	for id: String in HOUSE_IDS:
+		for lod: String in ["near", "far"]:
+			var e: Dictionary = _assets[id + "_" + lod]
+			var has_extra := false
+			var has_metric := false
+			var fixtures: Dictionary = {}
+			for slice: Dictionary in e["slices"]:
+				var ar: Array = slice["arrays"]
+				if ar[Mesh.ARRAY_TEX_UV2] == null:
+					continue
+				var meta: PackedVector2Array = ar[Mesh.ARRAY_TEX_UV2]
+				var uv: PackedVector2Array = ar[Mesh.ARRAY_TEX_UV]
+				for vi in meta.size():
+					if absf(absf(meta[vi].y - .5) - .3125) < .001:
+						has_metric = true
+					if absf(absf(meta[vi].y - .5) - .21875) >= .001:
+						continue
+					has_extra = true
+					if String(slice["tag"]) != "joinery":
+						invalid = true
+					var gi := roundi(meta[vi].x*256.) - 1
+					if gi < 0 or gi >= (e["room_groups"] as Array).size():
+						invalid = true
+					if absf(uv[vi].x - 32.) < .01:
+						fixtures[gi] = true
+			if has_extra or has_metric:
+				upgraded += 1
+				if not has_extra or not has_metric or fixtures.size() != (e["room_groups"] as Array).size():
+					invalid = true
+	if upgraded == 0:
+		return true
+	if invalid or upgraded != HOUSE_IDS.size()*2 or not ResourceLoader.exists(WINDOW758_JOINERY) or not ResourceLoader.exists(WINDOW758_GLASS):
+		return false
+	var finish := load(WINDOW758_JOINERY) as Shader
+	var pane := load(WINDOW758_GLASS) as Shader
+	if finish == null or pane == null:
+		return false
+	_room758_active = true
+	return true
+
+
+
+var _window_insert_cache758: Dictionary = {}
+
+
+## Optional non-hillside owner hook. Omit unless its old pane/room is REMOVED and the
+## facade has a physical aperture. wall_pose origin=exterior sill centre, +local Z outward.
+## Never touches row0, layout, collision, or another worker's scene automatically.
+func add_window_insert_758(wall_pose: Transform3D, aperture: Vector2, style: int, light_state: int = 1, far: bool = false) -> bool:
+	if not _ready or _finished or not _room758_active or style < 0 or style >= 3 or aperture.x <= .1 or aperture.y <= .1:
+		return false
+	if light_state < 0 or light_state > 2:
+		return false
+	var key: String = WINDOW758_STYLES[style] + ("_far" if far else "_near")
+	if not _window_insert_cache758.has(key):
+		var path := WINDOW758_ROOT + key + ".glb"
+		if not ResourceLoader.exists(path):
+			return false
+		var scene := load(path) as PackedScene
+		if scene == null:
+			return false
+		var node := scene.instantiate()
+		var slices: Array[Dictionary] = []
+		var ok := _collect(node, Transform3D.IDENTITY, slices)
+		node.free()
+		var groups := _marked_window_groups(slices)
+		if not ok or not groups["ok"] or not groups["present"] or (groups["groups"] as Array).size() != 1:
+			return false
+		_window_insert_cache758[key] = {"slices":slices,"groups":groups["groups"]}
+	var spec: Dictionary = _window_insert_cache758[key]
+	var fitted := wall_pose * Transform3D(Basis.from_scale(Vector3(aperture.x / 1.40, aperture.y / 1.20, 1.0)), Vector3.ZERO)
+	for slice: Dictionary in spec["slices"]:
+		var tag := String(slice["tag"])
+		var t: Transform3D = fitted * (slice["pose"] as Transform3D)
+		if tag == "glass":
+			_bucket("glass").append(slice["arrays"], t)
+		elif tag == "joinery":
+			_bucket("joinery").append(slice["arrays"], t, {}, spec["groups"], [light_state])
+		else:
+			_bucket("joinery").append(slice["arrays"], t) # mineral reveal on the removable insert
+	return true
+
+
+## Owner preflight for add_window_insert_758: the room window set is live and
+## every standalone insert mesh this LOD needs is present. Callers strip old
+## panes/cards only after this returns true.
+func window758_ready(far: bool = false) -> bool:
+	if not _ready or not _room758_active:
+		return false
+	for style: String in WINDOW758_STYLES:
+		if not ResourceLoader.exists(WINDOW758_ROOT + style + ("_far" if far else "_near") + ".glb"):
+			return false
 	return true
 
 
@@ -735,22 +1183,27 @@ func _material(key: String) -> Material:
 	var material: Material
 	if key == "glass":
 		var glass := ShaderMaterial.new()
-		glass.shader = GlassShader
+		glass.shader = (load(WINDOW758_GLASS) as Shader) if _room758_active else GlassShader
 		material = glass
 	else:
 		var finish := ShaderMaterial.new()
-		finish.shader = _finish_shader
-		finish.set_shader_parameter("metal_mix", .28 if key == "joinery" else (0.0 if key == "wall" else .15))
-		if key == "wall":
-			finish.set_shader_parameter("wall_mix", 1.0)
-			finish.set_shader_parameter("near_detail", 1.0)
+		finish.shader = (load(WINDOW758_JOINERY) as Shader) if key == "joinery" and _room758_active else _finish_shader
+		if key == "masonry":
+			finish.set_shader_parameter("metal_mix", .15)
+			finish.set_shader_parameter("masonry_mix", 1.0)
+		else:
+			finish.set_shader_parameter("metal_mix", .28 if key == "joinery" else (0.0 if key == "wall" else .15))
+			if key == "wall":
+				finish.set_shader_parameter("wall_mix", 1.0)
+				finish.set_shader_parameter("near_detail", 1.0)
 		material = finish
 	_material_cache[key] = material
 	return material
 
 
-## Seal the batch once AFTER the nested row/lot loops. Walls, roofs, joinery
-## and glass: at most four visible mesh surfaces before renderer passes.
+## Seal the batch once AFTER the nested row/lot loops. House walls, roofs,
+## joinery and glass stay in at most four merged mesh surfaces; fieldstone
+## retaining walls and steps are distance-LOD MultiMesh chunks per type.
 ## Row 0's _house_put batches remain as in baseline.
 func finish(world: Node3D) -> Dictionary:
 	if not _ready or _finished:
@@ -773,11 +1226,40 @@ func finish(world: Node3D) -> Dictionary:
 		world.add_child(instance)
 		triangles += floori(float(b.indices.size()) / 3.0)
 		calls += 1
+	if _legacy_mortar != null and not _legacy_mortar.indices.is_empty():
+		var mortar := MeshInstance3D.new()
+		mortar.name = "HarbourVillageMasonry_legacy_mortar"
+		mortar.mesh = _legacy_mortar.as_mesh()
+		mortar.material_override = _material("roof")
+		mortar.gi_mode = GeometryInstance3D.GI_MODE_STATIC
+		mortar.visibility_range_end = 260.0
+		world.add_child(mortar)
+		triangles += floori(float(_legacy_mortar.indices.size()) / 3.0)
+	var masonry := _build_masonry(world)
+	triangles += int(masonry["triangles"])
 	var stats := {
 		"houses": _house_count, "near": _near_count, "far": _far_count,
 		"modules": _module_count, "surfaces": calls, "triangles": triangles,
 		"lights_warm": _lights_warm, "lights_cool": _lights_cool,
 		"window_kit_active": _window_kit_active,
+		"masonry_kit_active": _masonry_kit_active,
+		"masonry_cells": int(masonry["cells"]),
+		"masonry_nodes": int(masonry["nodes"]),
+		"masonry_triangles": int(masonry["triangles"]),
+		"masonry_near_end": float(masonry["near_end"]),
+		"masonry_mid_end": float(masonry["mid_end"]),
+		"masonry_max_radius": float(masonry["max_radius"]),
+		"masonry_width_min": (_masonry_width_min if _masonry_width_max > 0.0 else 0.0),
+		"masonry_width_max": _masonry_width_max,
+		"masonry_step_width_min": (_masonry_step_width_min if _masonry_step_width_max > 0.0 else 0.0),
+		"masonry_step_width_max": _masonry_step_width_max,
 	}
 	world.set_meta("harbour_village_batch_stats", stats)
+	# Optional fixed, decorative quay kit. Do not consume placement RNG, replace
+	# bollards, attach to boats, or add a collision body. finish runs off-tree.
+	var iron_path := "res://assets/photoreal/harbour_quay_iron/QuayIronFitments.tscn"
+	if world.has_node("SolbaramQuayApron") and not world.has_node("QuayIronFitments") and ResourceLoader.exists(iron_path):
+		var iron := load(iron_path) as PackedScene
+		if iron != null:
+			world.add_child(iron.instantiate())
 	return stats

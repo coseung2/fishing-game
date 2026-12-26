@@ -1,0 +1,22 @@
+Godot Engine v4.8.stable.official.6b1d9928d - https://godotengine.org
+
+KIT758_FALLBACK prepared=true marked_kit=true lamp_kit=true material=res://assets/photoreal/harbour_window_inserts_758/HarbourRoomJoinery758.gdshader
+Godot Engine v4.8.stable.official.6b1d9928d - https://godotengine.org
+
+WARNING: HarbourVillage: complete marked window kit unavailable; retaining original houses
+     at: push_warning (core/variant/variant_utility.cpp:1034)
+     GDScript backtrace (most recent call first):
+         [0] prepare (res://maps/photoreal/harbour/HarbourVillage.gd:225)
+         [1] _initialize (res://Fallback758.gd:6)
+KIT758_FALLBACK prepared=true marked_kit=false lamp_kit=false material=res://maps/photoreal/harbour/HarbourVillageFinish.gdshader
+Godot Engine v4.8.stable.official.6b1d9928d - https://godotengine.org
+
+WARNING: HarbourVillage: complete marked window kit unavailable; retaining original houses
+     at: push_warning (core/variant/variant_utility.cpp:1034)
+     GDScript backtrace (most recent call first):
+         [0] prepare (res://maps/photoreal/harbour/HarbourVillage.gd:225)
+         [1] _initialize (res://Fallback758.gd:6)
+KIT758_FALLBACK prepared=true marked_kit=false lamp_kit=false material=res://maps/photoreal/harbour/HarbourVillageFinish.gdshader
+Godot Engine v4.8.stable.official.6b1d9928d - https://godotengine.org
+
+KIT758_FALLBACK prepared=true marked_kit=true lamp_kit=false material=res://maps/photoreal/harbour/HarbourVillageFinish.gdshader

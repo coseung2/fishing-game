@@ -571,8 +571,8 @@ func _set_leaves() -> void:
 	for k in 2:
 		var m := ShaderMaterial.new()
 		m.shader = load('res://maps/photoreal/LeafDrift.gdshader')
-		m.set_shader_parameter('colour', cover._texture('shrub_01', 'color'))
-		m.set_shader_parameter('relief', cover._texture('shrub_01', 'normal'))
+		m.set_shader_parameter('colour', cover._texture({'scan': 'shrub_01'}, 'color'))
+		m.set_shader_parameter('relief', cover._texture({'scan': 'shrub_01'}, 'normal'))
 		m.set_shader_parameter('afloat', float(k))
 		world.windy(m)
 		_leaf_mats.append(m)

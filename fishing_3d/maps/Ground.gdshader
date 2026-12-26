@@ -23,6 +23,18 @@ uniform float alt_saturation=1.0;
 uniform float main_saturation=1.0;
 uniform float foot_gain=1.0;
 uniform float night_soil=0.0;
+// The main scan is loose litter over the other: leaf by leaf it thins out,
+// the topmost staying longest, instead of ending at a line (0 off, 1 on).
+uniform float strewn=0.0;
+// Wet soil in the shade is dark, not a hole: what the blackest of it still
+// gives back.
+uniform vec3 blackest=vec3(0.);
+// When 1, the night lift follows the main (wooded/grass) ground mask, so pale
+// beach sand keeps its night darkness while the forest slope stays readable.
+uniform float night_soil_w=0.0;
+// When 1, fade the lift into the distance and cool its brown so far/open
+// slopes stay dark under the moon while the ground at arm's reach stays read.
+uniform float night_soil_far=0.0;
 // Photoreal tier only: packed AO (R) and roughness (G) of each scan.
 uniform bool use_arm=false;
 // How much of the map's ground colour tints the scans (0 grey, 1 full)
@@ -159,7 +171,20 @@ void fragment(){
 	if(lift.x+lift.y>0.){
 		float stone=texture(alt_height,b).r;
 		w=ground_mix(COLOR.a,stone);
-		hollow=mix(.5,1.1,smoothstep(.08,.6,mix(stone,texture(main_height,a).r,w)));
+		float leaf_h=texture(main_height,a).r;
+		hollow=mix(.5,1.1,smoothstep(.08,.6,mix(stone,leaf_h,w)));
+		if(strewn>0.){
+			// How far a leaf lies above those round it, against how many lie here.
+			float up=leaf_h-textureLod(main_height,a,5.).r;
+			float bar=.078-(COLOR.a-.26)*.26;
+			float one=smoothstep(bar-.016,bar+.016,up);
+			float shade=smoothstep(bar-.055,bar,up)*(1.-one);
+			float blur=smoothstep(2.,9.,length(fwidth(a))*1024.);
+			float few=smoothstep(.04,.26,COLOR.a);
+			one=mix(one,COLOR.a*COLOR.a*.95,blur)*few;
+			w=mix(w,one,strewn);
+			hollow=mix(hollow,mix(mix(.62,1.08,smoothstep(.1,.6,stone)),1.06,one)*(1.-.34*shade*(1.-blur)*few),strewn);
+		}
 		float under=clamp(texture(ground_feet,wp.xz/feet_width+.5).g*foot_gain,0.,1.);
 		hollow*=1.-.5*under*under-.1*under;
 	}
@@ -199,6 +224,7 @@ void fragment(){
 		ROUGHNESS=mix(ROUGHNESS,wet_gloss,max(wet,line*.6));
 		SPECULAR=mix(SPECULAR,mix(SPECULAR,.5,wet_shine),max(wet,line*.6));
 	}
+	ALBEDO+=blackest*(1.-smoothstep(0.,.13,dot(ALBEDO,vec3(.2126,.7152,.0722))));
 	if(strand.x!=0.&&wp.x<strand.w){
 		float d=wp.z-strand.x-strand.y*sin(wp.x*strand.z);
 		float bare=(1.-w)*smoothstep(-.6,.2,d)*(1.-smoothstep(strand.w-4.,strand.w,wp.x));
@@ -252,14 +278,17 @@ void fragment(){
 	}
 	if(night_soil>0.0){
 		float night=1.-smoothstep(.25,.75,dot(day_light,vec3(.333)));
-		float k=night*night_soil;
+		float soil_w=mix(1.,w,night_soil_w);
+		float far_cut=mix(1.,1.-smoothstep(18.,60.,length(CAMERA_POSITION_WORLD-wp)),night_soil_far);
+		float k=night*night_soil*soil_w*far_cut;
 		// Wet soil by the water is lifted most; dry slopes would turn to ash.
 		float dry=smoothstep(.45,1.5,wp.y);
 		// The moon's blue turns brown earth to ash: its own hue is held against
 		// it, and the lights and darks of the scan drawn together a little.
 		float lum=dot(ALBEDO,vec3(.30,.55,.15));
 		float drawn=mix(lum*1.45,.105,.34);
-		ALBEDO=mix(ALBEDO,vec3(1.62,.90,.42)*drawn,.72*k);
+		vec3 soil_tint=mix(vec3(1.62,.90,.42),vec3(1.22,.92,.58),night_soil_far);
+		ALBEDO=mix(ALBEDO,soil_tint*drawn,.72*k);
 		ALBEDO*=mix(1.,mix(1.75,1.18,dry),k);
 		SPECULAR*=mix(1.,.35,k);
 		ROUGHNESS=mix(ROUGHNESS,max(ROUGHNESS,.75),k);

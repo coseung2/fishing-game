@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Inspect serialized GLBs (not generator buffers), intrinsic and 18 silhouette tests.
 Requires numpy and Pillow. Optional Blender BVH self intersection cross-check:
-  blender -b -P bvh_check.py -- path/to/loose_roots
+  blender -b -P bvh_check.py -- path/to/ground_branch_roots
 """
 import argparse, hashlib, json, math, struct
 from pathlib import Path

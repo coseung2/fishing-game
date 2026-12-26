@@ -41,7 +41,7 @@ static func build(id: StringName, state: Dictionary, fish: Callable) -> Node3D:
 			var spool := _spool(state.strong)
 			spool.rotation.y = -.12
 			one.add_child(spool)
-		&"leader": one.add_child(_hank(state.worn))
+		&"leader": one.add_child(_wire_leader() if state.get("wire", false) else _hank(state.worn))
 		&"hook": one.add_child(HookRig.build(state.hook))
 		&"rig":
 			if state.rig == "lure":
@@ -279,4 +279,17 @@ static func _hank(worn: float) -> Node3D:
 		# Nine close turns round the strands.
 		tied.append(Vector3(.032 + cos(a) * .0024, .0026 + sin(a) * .0031, (i / 20.0 - 4.5) * .00056))
 	Props.bar(made, tied, .00026, clear, 8)
+	return made
+
+
+## The wire leader: the same small coil, but thin bright steel rather than
+## nylon, and it never takes tooth wear.
+static func _wire_leader() -> Node3D:
+	var made := _hank(0.0)
+	var steel := StandardMaterial3D.new()
+	steel.albedo_color = Color("c4ced4")
+	steel.metallic = .82
+	steel.roughness = .24
+	for part: MeshInstance3D in made.find_children("*", "MeshInstance3D", true, false):
+		part.material_override = steel
 	return made

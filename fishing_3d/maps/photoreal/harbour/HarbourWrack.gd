@@ -61,10 +61,13 @@ static func _shell()->ArrayMesh:
 	st.index();st.generate_normals()
 	return st.commit()
 
-static func _stuff(rough:float,spec:float,tint:=Color.WHITE)->StandardMaterial3D:
+static func _stuff(rough:float,spec:float,tint:=Color.WHITE,sea_lift:=false)->StandardMaterial3D:
 	var m:=StandardMaterial3D.new()
 	m.vertex_color_use_as_albedo=true;m.albedo_color=tint
 	m.roughness=rough;m.metallic_specular=spec;m.cull_mode=BaseMaterial3D.CULL_DISABLED
+	if sea_lift:
+		# Keep wet wrack from reading as black holes on the sand at night.
+		m.emission_enabled=true;m.emission=Color(.085,.095,.055);m.emission_energy_multiplier=.42
 	return m
 
 static func _lie(world,x:float,z:float,yaw:float,size:Vector3)->Transform3D:
@@ -107,8 +110,8 @@ static func lay(world)->void:
 			var size:=rng.randf_range(.45,1.05)
 			var z:=float(world.zs(x))+line+2.35+rng.randfn(0.0,.28)
 			dry[rng.randi()%2].append(_lie(world,x,z,rng.randfn(PI*.5,.8),Vector3(size,size*.7,size)))
-	for k in 3:_strew(world,'WrackFresh%d'%k,_heap(301+k*17,78,.105,.30),_stuff(.40,.55),wet[k],85.0)
-	for k in 2:_strew(world,'WrackDry%d'%k,_heap(911+k*29,56,.05,.6),_stuff(.92,.2,Color(.98,1.02,1.12)),dry[k],70.0)
+	for k in 3:_strew(world,'WrackFresh%d'%k,_heap(301+k*17,78,.105,.30),_stuff(.72,.16,Color(.45,.46,.30),true),wet[k],85.0)
+	for k in 2:_strew(world,'WrackDry%d'%k,_heap(911+k*29,56,.05,.6),_stuff(.92,.10,Color(.82,.80,.68)),dry[k],70.0)
 	var shells:=[]
 	for i in 900:
 		var sx:=rng.randf_range(FROM,TO)

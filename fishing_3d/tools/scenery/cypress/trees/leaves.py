@@ -32,26 +32,27 @@ TWIG_OAK = linear((96, 84, 72))
 
 
 def cypress_shoot(plate, rng, base, way, long, green):
-    """One shed-together shoot, 5-11 cm: needles 8-17 mm in two flat ranks."""
+    """One shed-together shoot, 6-14 cm: needles 7-13 mm in two flat ranks,
+    with the daylight showing between them."""
     R = rng.uniform
     up = unit(Z + np.array((R(-.75, .75), R(-.75, .75), 0)))
     side = unit(np.cross(way, up))
     up = unit(np.cross(side, way))
-    hang = R(.05, .30)
+    hang = R(.05, .55)
     bend = R(-.22, .22)
     path = [base + way * long * t - np.array((0, 1., 0)) * hang * long * t * t + side * bend * long * t * t for t in (0, .33, .66, 1.)]
     plate.twig(path, .0013, .0005, green * np.array((1.25, 1.02, .8)))
-    n = int(long / .0021)
+    n = int(long / .0030)
     lift = R(-.12, .22)
     for i in range(n):
         t = (i + .5) / n
         at = along(path, t)
         fwd = unit(along(path, t + .05) - along(path, t - .05))
-        size = R(.0105, .0150) * min(1., .38 + 3.2 * t, .30 + 2.6 * (1 - t))
+        size = R(.0080, .0125) * min(1., .45 + 3.2 * t, .22 + 1.7 * (1 - t))
         for s in (-1, 1):
             lean = .42 + .5 * t + R(-.09, .09)
             d = unit(side * s + fwd * lean + up * (lift + R(-.12, .12)))
-            plate.needle(at, d, unit(up - side * s * .42), size, .00155, green * (.86 + .28 * rng.random()) * mix(.94, 1.12, t))
+            plate.needle(at, d, unit(up - side * s * .42), size, .00140, green * (.86 + .28 * rng.random()) * mix(.94, 1.12, t))
 
 
 def cypress_spray(rng, wide=.62, tall=.62):
@@ -75,7 +76,7 @@ def cypress_spray(rng, wide=.62, tall=.62):
         twigs.append((q, .8))
     for path, size in twigs:
         length = sum(np.linalg.norm(path[i + 1] - path[i]) for i in range(len(path) - 1))
-        count = max(5, int(length / .019))
+        count = max(6, int(length / .0125))
         own = rng.random()
         for k in range(count + 1):
             t = .05 + .95 * k / count
@@ -85,7 +86,7 @@ def cypress_spray(rng, wide=.62, tall=.62):
             last = k == count
             d = fwd if last else unit(side * R(.50, .92) + fwd * R(.62, 1.05) + Z * R(-.5, .5))
             green = mix(old, young, np.clip(.30 + .32 * own + .30 * t + R(-.22, .22), 0, 1))
-            cypress_shoot(p, rng, at + Z * R(-.02, .02), d, R(.050, .098) * size * (1.1 - .35 * t), green * R(.70, 1.2))
+            cypress_shoot(p, rng, at + Z * R(-.02, .02), d, R(.060, .125) * size * (1.1 - .35 * t), green * R(.70, 1.2))
     return p
 
 

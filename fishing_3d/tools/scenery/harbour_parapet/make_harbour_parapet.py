@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Original Solbaram cast-concrete parapet modules, branch b7b61ace.
+"""Original Solbaram cast-concrete parapet modules, revision f565a90 (r49 re-cut).
 Blender X=across, Y=-longitudinal, Z=up; glTF/Godot x ±0.46,
 y 0..1.52, z ±3.75. Ocean = -X. No input images, scans or camera-dependent logic.
 Build: blender -b --factory-startup -P make_harbour_parapet.py -- --output <dir>
@@ -8,6 +8,7 @@ import argparse, bpy, json, math, random, sys
 from pathlib import Path
 from dataclasses import dataclass
 from mathutils import Vector
+from mathutils.geometry import tessellate_polygon
 from math import sin,cos,pi,sqrt,atan2
 P=argparse.ArgumentParser();P.add_argument('--output',type=Path,default=Path(__file__).resolve().parents[3]/'assets/photoreal/harbour_parapet');args=P.parse_args(sys.argv[sys.argv.index('--')+1:] if '--' in sys.argv else [])
 OUT=args.output; OUT.mkdir(parents=True,exist_ok=True)
@@ -106,7 +107,7 @@ class Cast:
         self.name=name;self.var=var;self.far=far;self.m=Mesh();self.rand=random.Random(513031+var*91)
         self.spall=(-.68,1.05,.125) if var==1 else (1.50,.70,.087) if var==5 else None
         self.bio=var in (4,5);self.joints=var in (0,3,5)
-        self.features=[];self.drain_rings={}
+        self.features=[];self.drain_rings={};self.cracks=[];self.crack_reports=[]
         if var in (0,1,2,4,5):
             for u in ([-2.72,-.99,.96,2.63] if not far else [-2.72,2.63]) if var==0 else ([2.48] if var==5 else [-2.32,2.48]):
                 # Round, true blind form-tie sockets. Away from lamps, on the sea side.
@@ -147,6 +148,7 @@ class Cast:
         # Keep cuts away from other coincident edge samples; exact rect bounds retained.
         self.U=sorted(U);self.H=sorted(H)
         self.assert_features()
+        self.prepare_cracks()
     def assert_features(self):
         for i,f in enumerate(self.features):
             a,b,c,d=f.rect;assert -HALF<a<b<HALF and 0<c<d<HEIGHT,(self.name,f)
@@ -167,8 +169,10 @@ class Cast:
     def depth(self,u,h,side):
         # On the inside, all lamp and lifebuoy mounting heights remain the original planar face.
         edge=.030*(1-sm(0.,.055,h))+.037*sm(1.468,HEIGHT,h)
-        end=.009*(1-sm(0.,.04,HALF-abs(u)))
-        d=edge+end
+        # The physical 18 mm construction gap is created by the aligned
+        # placement helper, not by a longitudinal bevel that widens its mouth.
+        # Keep the crown/side arris exact up to each section end.
+        d=edge
         if side==-1:
             d+=self.chip(u,h)
             for z in self.seams:
@@ -207,15 +211,127 @@ class Cast:
             return (tone*.97,tone*.86,tone*.73)
         return (tone,tone*.99,tone*.96)
     def qp(self,u,h,side):return P3(u,h,self.depth(u,h,side),side)
+    def prepare_cracks(self):
+        # Actual recessed cracks. A local source-space choice, never an
+        # evaluation camera or world view. One sea and one deck-side notch
+        # per type, placed away from apertures and high lamp/buoy mounts.
+        # Near/far share endpoints and the same bend function; far has fewer
+        # interior samples. The patch outer rect uses EXISTING face-grid cuts.
+        targets=[
+            [( .76,.42,.92, .10,-1),(-.77,.37,.69,-.10, 1)],
+            [(-.75,.44,1.16,.18,-1),(1.90,.36,.69,-.10,1)],
+            [( .90,.39,.99,-.17,-1),(-.10,.35,.69,.13,1)],
+            [( .12,.35,.98,.14,-1),(-1.50,.34,.69,-.14,1)],
+            [( .85,.43,1.02,-.14,-1),(-1.51,.37,.69,.11,1)],
+            [(1.89,.43,.97,.11,-1),(-.77,.38,.69,-.18,1)],
+        ][self.var]
+        for ci,(u,h0,h1,du,side) in enumerate(targets):
+            spec=self.find_crack_patch(u,h0,h1,du,side,ci)
+            assert spec is not None,(self.name,self.far,'no safe crack patch',ci)
+            self.cracks.append(spec)
+    def find_crack_patch(self,u,h0,h1,du,side,ci):
+        phase=self.var*1.79+ci*2.17
+        ts=[0.,.25,.5,.75,1.] if self.far else [0.,.125,.25,.375,.5,.625,.75,.875,1.]
+        # Alternate candidates only avoid existing structural openings.
+        for offset in [0.,-.27,.27,-.54,.54,-.81,.81]:
+            for shrink in [1.,.82,.66]:
+                x=u+offset;top=h0+(h1-h0)*shrink
+                points=[]
+                for t in ts:
+                    cx=x+du*t+.033*sin(pi*t)*sin(13.1*t+phase)+.016*sin(pi*t)*sin(29.3*t+phase)
+                    hh=h0+(top-h0)*t
+                    # Width and recess both taper into intact concrete at each tip.
+                    tpr=sm(0.,.20,t)*(1-sm(.80,1.,t))
+                    half=(.0041+.0014*sin(14.7*t+phase))*tpr
+                    depth=(.013+.004*sin(10.8*t+phase))*tpr
+                    points.append((cx,hh,half,depth))
+                lo=min(q[0]-q[2] for q in points)-.022;hi=max(q[0]+q[2] for q in points)+.022
+                left=[q for q in self.U if q<lo][-5:];right=[q for q in self.U if q>hi][:5]
+                bottom=[q for q in self.H if q<h0-1e-5][-3:];upper=[q for q in self.H if q>top+1e-5][:3]
+                options=[]
+                for a in left:
+                    for b in right:
+                        anchors=[q for q in self.U if a+1e-5<q<b-1e-5]
+                        if not anchors or b-a>2.9:continue
+                        # Avoid flattening a proper form-work seam.
+                        seams=[q for q in self.seams if a+.025<q<b-.025]
+                        for c in bottom:
+                            for d in upper:
+                                if d-c>1.43:continue
+                                if any(f.applies(side) and not (b<=f.rect[0]+1e-6 or a>=f.rect[1]-1e-6 or d<=f.rect[2]+1e-6 or c>=f.rect[3]-1e-6) for f in self.features):continue
+                                if side==1 and d>1.21:continue
+                                if any(z['side']==side and not (b<=z['rect'][0] or a>=z['rect'][1] or d<=z['rect'][2] or c>=z['rect'][3]) for z in self.cracks):continue
+                                anchor=min(anchors,key=lambda q:abs(q-x))
+                                cost=(b-a)*(d-c)+.10*abs(anchor-x)+.32*len(seams)
+                                options.append((cost,(a,b,c,d),anchor))
+                if options:
+                    _,rect,anchor=min(options,key=lambda q:q[0])
+                    return {'side':side,'rect':rect,'anchor':anchor,'points':points,'index':ci}
+        return None
+    def crack_contains(self,side,u,h):
+        return any(q['side']==side and q['rect'][0]<u<q['rect'][1] and q['rect'][2]<h<q['rect'][3] for q in self.cracks)
+    def crack_patch(self,spec):
+        side=spec['side'];a,b,c,d=spec['rect'];anchor=spec['anchor'];points=spec['points']
+        n=(side,0,0); eps=1e-9
+        # Join an interior crack tip to a pre-existing grid vertex with a
+        # zero-width, zero-depth cut; no T-junction or exterior notch.
+        track=[(anchor,c,0.,0.)]+points+[(anchor,d,0.,0.)]
+        left=[(u-w,h) for u,h,w,dep in track];right=[(u+w,h) for u,h,w,dep in track]
+        us=[u for u in self.U if a-eps<=u<=b+eps];hs=[h for h in self.H if c-eps<=h<=d+eps]
+        uleft=[u for u in us if u<=anchor+eps];uright=[u for u in us if u>=anchor-eps]
+        # Simple polygons on either flank, cut through the ORIGINAL face,
+        # not an overlay. Triangulate in 2D then sample the current depth/
+        # continuous vertex colour at each actual mesh corner.
+        lp=[(u,c) for u in uleft[:-1]]+left+[(u,d) for u in reversed(uleft[:-1])]+[(a,h) for h in reversed(hs[1:-1])]
+        rp=right+[(u,d) for u in uright[1:]]+[(b,h) for h in reversed(hs[1:-1])]+[(u,c) for u in reversed(uright[1:])]
+        def fill(poly):
+            vec=[Vector((u,h,0.)) for u,h in poly]
+            for tri in tessellate_polygon([vec]):
+                pts=[(float(vec[q].x),float(vec[q].y)) if isinstance(q,int) else (float(q.x),float(q.y)) for q in tri]
+                # The tessellator can emit a collinear boundary triangle
+                # when an existing grid cut lies precisely on another edge.
+                aa,bb,cc=pts
+                if abs((bb[0]-aa[0])*(cc[1]-aa[1])-(bb[1]-aa[1])*(cc[0]-aa[0]))<1e-10:continue
+                self.m.face([self.qp(u,h,side) for u,h in pts],C,[self.color(u,h,side) for u,h in pts],n)
+        fill(lp);fill(rp)
+        # Cross-section is V-shaped, with a narrow recessed actual bottom.
+        # No overlaid decal, coplanar patch or black plane.
+        bank_l=[];bank_r=[];floor_l=[];floor_r=[];bank_cl=[];bank_cr=[];floor_cols=[]
+        for u,h,w,dep in track:
+            bank_l.append(self.qp(u-w,h,side));bank_r.append(self.qp(u+w,h,side))
+            floor_l.append(P3(u-w*.23,h,self.depth(u-w*.23,h,side)+dep,side))
+            floor_r.append(P3(u+w*.23,h,self.depth(u+w*.23,h,side)+dep,side))
+            cl=self.color(u-w,h,side);cr=self.color(u+w,h,side)
+            bank_cl.append(cl);bank_cr.append(cr)
+            # Single smooth scalar darkening; material's existing continuous
+            # world-space grain/noise governs surface variation.
+            t=sum(self.color(u,h,side))/3.;m=1-.37*sm(0.,.012,dep)
+            floor_cols.append((t*m,t*m,t*m))
+        for i in range(len(track)-1):
+            j=i+1
+            if track[i][2]<1e-7 and track[j][2]<1e-7:continue
+            self.m.face([bank_l[i],bank_l[j],floor_l[j],floor_l[i]],C,[bank_cl[i],bank_cl[j],floor_cols[j],floor_cols[i]],n)
+            self.m.face([floor_l[i],floor_l[j],floor_r[j],floor_r[i]],C,[floor_cols[i],floor_cols[j],floor_cols[j],floor_cols[i]],n)
+            self.m.face([floor_r[i],floor_r[j],bank_r[j],bank_r[i]],C,[floor_cols[i],floor_cols[j],bank_cr[j],bank_cr[i]],n)
+        # Use cross-section centreline coordinates as ray-probe contract.
+        # Godot local z=u, y=h, x=side*(.46-depth). Probe shoulder within 2 cm.
+        probe=[]
+        for u,h,w,dep in points:
+            if w<.001 or dep<.006:continue
+            db=self.depth(u,h,side)
+            probe.append({'side':side,'z':u,'y':h,'depth_m':dep,'width_m':2*w,'shoulder_depth_m':db,'center_x':side*(D-db-dep),'shoulder_z':u+.022})
+        self.crack_reports.append({'side':side,'rect':spec['rect'],'probes':probe})
     def grid_face(self,side):
         m=self.m
         for i,(a,b) in enumerate(zip(self.U,self.U[1:])):
             for j,(c,d) in enumerate(zip(self.H,self.H[1:])):
-                if any(f.applies(side) and f.contains((a+b)*.5,(c+d)*.5) for f in self.features):continue
+                if any(f.applies(side) and f.contains((a+b)*.5,(c+d)*.5) for f in self.features) or self.crack_contains(side,(a+b)*.5,(c+d)*.5):continue
                 points=[(a,c),(b,c),(b,d),(a,d)]
                 m.face([self.qp(u,h,side) for u,h in points],C,[self.color(u,h,side) for u,h in points],(side,0,0))
         for f in self.features:
             if f.applies(side):self.feature(f,side)
+        for q in self.cracks:
+            if q['side']==side:self.crack_patch(q)
     def feature(self,f,side):
         a,b,c,d=f.rect
         eps=1e-7;us=[u for u in self.U if a-eps<=u<=b+eps];hs=[h for h in self.H if c-eps<=h<=d+eps]
@@ -365,12 +481,14 @@ def main():
     bpy.ops.wm.read_factory_settings(use_empty=True);MATERIALS=mats()
     names=['cast_joint','spall_rebar','drain_stain','mortar_patch','marine_band','mixed_weather']
     stats={'nominal':{'x_width':WIDTH,'y_height':HEIGHT,'z_length':LENGTH,'front':'-X','base':'Y=0'},'variants':{}}
+    baseline={'cast_joint':(4496,1138),'spall_rebar':(4784,998),'drain_stain':(3200,1450),'mortar_patch':(2918,1724),'marine_band':(4994,1118),'mixed_weather':(5558,1822)}
     for k,n in enumerate(names):
         stats['variants'][n]={}
         for far in (False,True):
-            count,materials=Cast(n,k,far).build();lod='far' if far else 'near'
+            obj=Cast(n,k,far);count,materials=obj.build();lod='far' if far else 'near'
             print(n,lod,count,materials,flush=True)
-            assert count<=(2000 if far else 6000) and len(materials)<=3,(n,lod,count,materials)
-            stats['variants'][n][lod]={'triangles':count,'materials':materials}
+            limit=min(6000,math.floor(baseline[n][1 if far else 0]*1.3))
+            assert count<=limit and len(materials)<=3,(n,lod,count,materials,limit)
+            stats['variants'][n][lod]={'triangles':count,'baseline_triangles':baseline[n][1 if far else 0],'limit':limit,'materials':materials,'cracks':obj.crack_reports}
     (OUT/'asset_metrics.json').write_text(json.dumps(stats,indent=2)+'\n',encoding='utf8')
 if __name__=='__main__':main()

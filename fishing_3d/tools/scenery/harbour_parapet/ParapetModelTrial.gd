@@ -197,7 +197,14 @@ func _run()->void:
 		seen[ids[i]]=true
 		if i>0:ck(ids[i]!=ids[i-1],"adjacent repeat")
 	ck(seen.size()==6,"all six variants represented")
-	var fillers:=_rebuild_fillers(blocks,fills)
+	_rebuild_fillers(blocks,fills) # verify the original cast report is unmodified
+	var fill_tool:=Mesher.surface()
+	for i in range(1,blocks.size()):
+		var before:Dictionary=blocks[i-1]
+		var next:Dictionary=blocks[i]
+		var back:=Wear.joint_fill(fill_tool,Vector3(AT.x,AT.y+.76,float(next.start)),Model.BACKER_WIDTH,Model.BACKER_HEIGHT,Model.render_pose(before),Model.render_pose(next))
+		ck(back.ok,"rendered groove has recessed backing")
+	var fillers:=Mesher.finish(fill_tool)
 	var old_faces:PackedVector3Array=baseline.mesh.get_faces()
 	var cap:=Harbour.cast_concrete(Color("6a6862"),.38)
 	var world:=Node3D.new()
@@ -216,8 +223,9 @@ func _run()->void:
 	var max_length:=0.
 	for i in blocks.size():
 		var b:Dictionary=blocks[i]
-		var pose:Transform3D=b.pose
-		var size:Vector3=b.size
+		var pose:=Model.render_pose(b)
+		var size:=Model.render_size(b)
+		ck(is_equal_approx(pose.origin.z,(b.pose as Transform3D).origin.z),"structural z centre changed")
 		min_length=minf(min_length,size.z)
 		max_length=maxf(max_length,size.z)
 		var base:=pose*Transform3D(Basis.IDENTITY,Vector3(0.,-size.y*.5,0.))
@@ -226,7 +234,7 @@ func _run()->void:
 		var far:=world.get_node_or_null("HarbourParapet_%02d_%s_far"%[i,id]) as MeshInstance3D
 		ck(near!=null and far!=null,"expected actual near/far nodes")
 		if near==null or far==null:continue
-		ck(near.transform==base and far.transform==base,"exact original block bottom transform")
+		ck(near.transform==base and far.transform==base,"exact levelled visual block bottom transform")
 		ck(near.visibility_range_begin==0. and near.visibility_range_end==Model.NEAR_DISTANCE and far.visibility_range_begin==Model.NEAR_DISTANCE and far.visibility_range_end==0.,"nonoverlapping normal runtime distance LOD")
 		ck(near.visibility_range_begin_margin==0. and near.visibility_range_end_margin==0. and far.visibility_range_begin_margin==0. and far.visibility_range_end_margin==0.,"zero fade margins")
 		ck(near.mesh.get_surface_count()<=3 and far.mesh.get_surface_count()<=3,"three rendered surfaces max")
@@ -241,9 +249,9 @@ func _run()->void:
 				if absf(q.x)>size.x*.5+.002 or absf(q.y)>size.y*.5+.002 or absf(q.z)>size.z*.5+.002:
 					within=false
 					break
-			ck(within,"placed actual geometry beyond original OBB")
+			ck(within,"placed actual geometry beyond aligned nominal visual OBB")
 			var aabb:=node.mesh.get_aabb()
-			ck(absf(aabb.size.x-size.x)<.004 and absf(aabb.size.y-size.y)<.004 and absf(aabb.size.z-size.z)<.004,"scaled exact original envelope")
+			ck(absf(aabb.size.x-size.x)<.004 and absf(aabb.size.y-size.y)<.004 and absf(aabb.size.z-size.z)<.004,"scaled exact aligned nominal envelope")
 			if node==near:
 				near_faces.append_array(all)
 				near_triangles+=tris
@@ -256,6 +264,8 @@ func _run()->void:
 	_check_mounts(old_faces,near_faces,far_faces)
 	ck(world.find_children("*","CollisionObject3D",true,false).is_empty(),"new nodes cannot change collision")
 	var stats:Dictionary=world.get_meta("solbaram_parapet_models")
+	for i in blocks.size():
+		ck(stats.blocks[i].pose==blocks[i].pose and stats.blocks[i].size==blocks[i].size and stats.blocks[i].gap==blocks[i].gap,"raw structural report changed")
 	ck(stats.all_near_triangles==near_triangles and stats.all_far_triangles==far_triangles,"actual drawn triangles agree with report")
 	var old_count:=world.get_child_count()
 	var incompatible:=blocks.duplicate(true)

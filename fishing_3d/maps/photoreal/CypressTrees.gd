@@ -24,7 +24,7 @@ const SHADE:=GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY
 ## half width of the dissolve.
 const LEVELS:Array[Vector4]=[Vector4(-1,1,22,1.4),Vector4(22,1.4,54,3),Vector4(54,3,100,6),Vector4(100,6,-1,1)]
 const LEAVES:={
-	'cypress':{'tint':['ffffff','e6f0d0'],'gain':1.0,'through':1.0,'waxy':0.0,'moss':Vector2(.5,1.0)},
+	'cypress':{'tint':['e2efe0','cfe2c0'],'gain':.86,'through':.62,'waxy':0.0,'moss':Vector2(.5,1.0)},
 	'oak':{'tint':['ffffff','dfe8cf'],'gain':1.0,'through':.75,'waxy':.5,'moss':Vector2(-.6,.9)},
 }
 static var _book:Dictionary={}
@@ -182,21 +182,48 @@ static func _form_at(tr:Transform3D,id:String,available:int)->int:
 		if (mask&(1<<i))!=0:return i
 	return 2 # Unreachable: the bin plan covers each member's physical mask.
 
-## How many feet a species has: the cypress on land has two more, one leaning
-## to a side and one on few thick lobes.
+## How many feet a species has: the cypress on land has more, among them one
+## with all its roots to a side, twin boles and a hollow old one.
+static var _counts:={}
 static func form_count(id:String)->int:
-	if id=='water_oak' or not ResourceLoader.exists(_modeled(id,4),'PackedScene'):return BASAL_FORMS
-	return 5
+	if id=='water_oak':return BASAL_FORMS
+	if not _counts.has(id):
+		var n:=BASAL_FORMS
+		while ResourceLoader.exists(_modeled(id,n),'PackedScene'):n+=1
+		_counts[id]=n
+	return _counts[id]
+
+## How often each foot comes on land. Those that run out into the soil lead;
+## the bells, thick to the waist and then drawn in, are the odd ones.
+const LAND:={'bald_fluted':[5,1,6,3,5,2,6,0,5,4,6],'bald_fork':[5,1,3,5,2,0,5,4]}
+## From this one on a foot is widest at the soil, not a metre over it.
+const SPREADING:=5
+
+## The stand with each spreading foot lifted out of the ground the bells are
+## set down into. Which foot a tree has goes by where it stands, not how high.
+static func seated(world,id:String,trees:Array,sunk:float)->Array:
+	var picked:=forms(id,trees);var out:=[]
+	for i in trees.size():
+		var tr:Transform3D=trees[i]
+		if picked[i]>=SPREADING:
+			# Down to where the lowest of its roots still goes into the slope.
+			var at:float=world.drawn_height(tr.origin.x,tr.origin.z);var low:=at
+			for k in 8:low=minf(low,world.drawn_height(tr.origin.x+cos(k*TAU/8.)*1.7,tr.origin.z+sin(k*TAU/8.)*1.7))
+			tr.origin.y+=maxf((sunk-.30)*tr.basis.y.length()-(at-low),0.0)
+		out.append(tr)
+	return out
 
 ## Which of its feet each of these trees stands on. A patch holds two of
-## the five at most, so that no one foot fills the whole bank.
+## them at most, so that no one foot fills the whole bank.
 static func forms(id:String,trees:Array)->PackedInt32Array:
 	var bins:={};var out:=PackedInt32Array()
-	if form_count(id)==5:
+	var many:=form_count(id)
+	if many>BASAL_FORMS:
 		for tr:Transform3D in trees:
 			var h:=absi(hash(_patch(tr)))
 			var own:=absi(hash(Vector2i(roundi(tr.origin.x*10.),roundi(tr.origin.z*10.))))
-			out.append(posmod(h+(1+(h>>5)%4)*((own>>3)&1),5))
+			var from:Array=LAND[id]
+			out.append(mini(from[posmod(h+(1+(h>>5)%(from.size()-1))*((own>>3)&1),from.size())],many-1))
 		return out
 	for tr:Transform3D in trees:
 		var cell:=_patch(tr)
@@ -257,6 +284,37 @@ static func _geometry(src:ArrayMesh,id:String,form:int)->ArrayMesh:
 	# old 1.10m runtime squeeze must never touch it or its shadow silhouette.
 	return src if form>=0 else ROOTS.tree(src,id)
 
+## How much of a crown's own shadow is left out. The mesh that casts it is one
+## closed leaf shape after another and shut out nine tenths of the sun, crown
+## over crown: no fleck of it reached the ground of the wood. A cypress is
+## feathery: it is let through in patches, whole twigs of them.
+const OPEN:=.68
+static func _open(mesh:ArrayMesh)->ArrayMesh:
+	var arrays:=mesh.surface_get_arrays(0)
+	var at:PackedVector3Array=arrays[Mesh.ARRAY_VERTEX];var index:PackedInt32Array=arrays[Mesh.ARRAY_INDEX]
+	var patches:=FastNoiseLite.new()
+	patches.seed=5;patches.frequency=.42;patches.fractal_octaves=2
+	var crown:=mesh.get_aabb().end.y*.3
+	var values:=PackedFloat32Array();var leaves:=PackedFloat32Array()
+	for t in range(0,index.size(),3):
+		var c:=(at[index[t]]+at[index[t+1]]+at[index[t+2]])/3.0
+		# The bole stays whole.
+		var v:=INF
+		if c.y>crown and Vector2(c.x,c.z).length()>.55:
+			v=patches.get_noise_3dv(c);leaves.append(v)
+		values.append(v)
+	if leaves.is_empty():return mesh.duplicate(false) as ArrayMesh
+	leaves.sort()
+	var least:=leaves[int(leaves.size()*OPEN)]
+	var kept:=PackedInt32Array()
+	for t in values.size():
+		if values[t]>=least:kept.append_array([index[t*3],index[t*3+1],index[t*3+2]])
+	var out:=[];out.resize(Mesh.ARRAY_MAX)
+	out[Mesh.ARRAY_VERTEX]=at;out[Mesh.ARRAY_INDEX]=kept
+	var open:=ArrayMesh.new()
+	open.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES,out)
+	return open
+
 static func _emit_form(world,id:String,trees:Array,inland:bool,tone:float,form:int,palette:Dictionary)->void:
 	if trees.is_empty():return
 	var key:=id if form<0 else id+'_root'+str(form)
@@ -275,7 +333,7 @@ static func _emit_form(world,id:String,trees:Array,inland:bool,tone:float,form:i
 		_batch(world,key+'_l'+str(lv),_finish(world,raw[lv],id,lv,high,LEVELS[lv],false,tone,form>=0,palette),trees,LEVELS[lv],[9.,11.,16.,24.][lv],EYE if lv<2 else BOTH,OFF,inland)
 	var near:=Vector4(-1,1,LEVELS[2].x,LEVELS[2].y)
 	_batch(world,key+'_mirror',_finish(world,raw[2],id,2,high,near,true,tone,form>=0,palette),trees,near,20.,BOTH,OFF,inland)
-	var caster:=_geometry((scene.find_child('shade',true,false) as MeshInstance3D).mesh,id,form).duplicate(false) as ArrayMesh
+	var caster:=_open(_geometry((scene.find_child('shade',true,false) as MeshInstance3D).mesh,id,form))
 	var shade_slot:=['shade',high]
 	if not palette.has(shade_slot):
 		var dark:=ShaderMaterial.new()

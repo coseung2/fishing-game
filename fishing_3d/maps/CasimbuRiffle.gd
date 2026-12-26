@@ -30,6 +30,8 @@ const CasimbuCanoe=preload('res://maps/photoreal/CasimbuCanoe.gd')
 const CasimbuTrees=preload('res://maps/photoreal/CasimbuTrees.gd')
 const CasimbuTurtleBody=preload('res://maps/photoreal/CasimbuTurtleBody.gd')
 const SightFeatures=preload('res://maps/photoreal/CasimbuSightFeatures.gd')
+const SightFish=preload('res://scripts/fishing/SightFish.gd')
+const CasimbuSightView=preload('res://maps/CasimbuSightView.gd')
 ## Photoreal tier: 2K scans for the camp's and canoes' repeated flat wood
 ## colours (merged into look.paint in _ready; the look has no paint keys and
 ## the web tier keeps its flat colours).
@@ -116,9 +118,18 @@ func cast_blocked(target:Vector3)->bool:
 	for snag in _snags:
 		if Vector2(target.x-snag.x,target.z-snag.y).length()<snag.z: return true
 	return false
-## Geometry and observation inputs for the separately owned sight-casting rule.
+## Geometry and observation inputs for the sight-casting rule, built once so
+## the rule can ask this map whether it offers the feature every frame.
 func fishing_features()->Dictionary:
-	return SightFeatures.describe(self)
+	if _features.is_empty(): _features=SightFeatures.describe(self)
+	return _features
+## The live fish state (SightFish) while the rule is on; only maps that expose
+## both this and fishing_features kind "sight_cast" turn sight casting on.
+func sight_state():
+	return _sight
+func hear(period:String,weather_id:String,rod_tip:=Vector3.INF)->void:
+	super.hear(period,weather_id,rod_tip)
+	_period=period
 func ambience()->Dictionary:
 	return {'birds':-17.0,'wind':-27.0,'shore':-9.0,
 		'birds_stream':'res://maps/audio/jungle.ogg','shore_stream':'res://maps/audio/riffle.ogg'}
@@ -724,10 +735,14 @@ func castanheira(at:Vector3):
 
 var _turtles:=[]
 var _turtle_support:=PackedVector3Array()
-var _shoal:MultiMeshInstance3D
-var _shoal_fish:=[]
 var _flutter:MultiMeshInstance3D
 var _flutters:=[]
+## The visible fish (pure state) and its drawing; neither is saved.
+var _sight=null
+var _sight_view=null
+var _features:={}
+var _period:='day'
+var _last_sight_rise_msec:=-1
 
 func life():
 	# White-banded swallows low over the pool, macaws high, vultures higher.
@@ -746,7 +761,7 @@ func life():
 	emitter('res://maps/audio/jungle.ogg',Vector3(-44,8,-6),22,-10.0,120)
 	emitter('res://maps/audio/jungle.ogg',Vector3(42,8,24),22,-12.0,120)
 	turtles()
-	shoal()
+	_setup_sight()
 	butterflies()
 
 ## Tracajá basking on their rock; one slides into the water now and then
@@ -817,53 +832,83 @@ func _turtle(dt:float):
 		tt.next-=dt
 		if tt.next<=0: tt.slide=0.0
 
-## A shoal of small silvery fish turning together over the sand in the clear
-## shallows below the shelf. Generic river fish, not a catch species.
-func shoal():
-	var st=SurfaceTool.new()
-	st.begin(Mesh.PRIMITIVE_TRIANGLES)
-	var body=[Vector3(0,0,-.06),Vector3(.012,0,0),Vector3(0,.016,0),Vector3(-.012,0,0),Vector3(0,-.014,0),Vector3(0,0,.04)]
-	for tri in [[0,1,2],[0,2,3],[0,4,1],[0,3,4],[5,2,1],[5,3,2],[5,1,4],[5,4,3]]:
-		for i in tri: st.add_vertex(body[i])
-	for v in [Vector3(0,0,.035),Vector3(0,.018,.07),Vector3(0,-.018,.07)]: st.add_vertex(v)
-	for v in [Vector3(0,0,.035),Vector3(0,-.018,.07),Vector3(0,.018,.07)]: st.add_vertex(v)
-	st.generate_normals()
-	var mm=MultiMesh.new()
-	mm.transform_format=MultiMesh.TRANSFORM_3D
-	mm.mesh=st.commit()
-	mm.instance_count=36
-	unseen(mm)
-	_shoal=MultiMeshInstance3D.new()
-	_shoal.multimesh=mm
-	var m=StandardMaterial3D.new()
-	m.albedo_color=Color('b9c4bc') if not scanned else Color('4f5a45')
-	m.metallic=.5 if not scanned else .15
-	m.roughness=.35 if not scanned else .5
-	m.emission_enabled=not scanned
-	m.emission=Color('2a3a36')
-	_shoal.material_override=m
-	_shoal.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	_shoal.custom_aabb=AABB(Vector3(-8,-2,-8),Vector3(16,4,16))
-	_shoal.position=Vector3(SHELF.x-4.5,-.32,SHELF.z+3.5)
-	add_child(_shoal)
-	for i in mm.instance_count:
-		_shoal_fish.append({'off':Vector3(motion_rng.randf_range(-.6,.6),motion_rng.randf_range(-.1,.1),motion_rng.randf_range(-.6,.6)),'seed':motion_rng.randf()*500.0,'size':motion_rng.randf_range(.8,1.3),'last':Vector3.ZERO})
-func _swim():
-	if _shoal==null: return
-	var t=_clock
-	var mm:MultiMesh=_shoal.multimesh
-	# The shoal's centre wanders a loop over the shallows; each fish keeps
-	# its own offset in the school, wobbling on its own noise track.
-	var c=Vector3(sin(t*.21)*2.4+_track.get_noise_2d(t*2,7)*1.2,0,cos(t*.17)*1.8+_track.get_noise_2d(t*2,19)*1.0)
-	for i in _shoal_fish.size():
-		var f=_shoal_fish[i]
-		var sd:float=f.seed
-		var p=c+f.off.rotated(Vector3.UP,t*.3)+Vector3(_track.get_noise_2d(t*6,sd),_track.get_noise_2d(t*5,sd+40)*.08,_track.get_noise_2d(t*6,sd+80))*.35
-		var v:Vector3=p-f.last if f.last!=Vector3.ZERO else Vector3(0,0,-1)
-		f.last=p
-		if v.length_squared()<1e-9: continue
-		var heading=atan2(-v.x,-v.z)
-		mm.set_instance_transform(i,Transform3D(Basis(Vector3.UP,heading).scaled(Vector3.ONE*f.size),p))
+## The sight-casting fish state and its drawing. The piranha shoal, two
+## peacock bass, three tambaqui and one aimara are defined here on the real
+## water (depth by height()); payara rises are fed from the map's own rises.
+func _setup_sight():
+	_sight=SightFish.new()
+	var rng=RandomNumberGenerator.new()
+	rng.seed=73021
+	_sight.setup(_sight_tracks(),rng,_shadow_dir())
+	_sight_view=CasimbuSightView.new()
+	add_child(_sight_view)
+	_sight_view.setup(self,_sight)
+	_features=SightFeatures.describe(self)
+
+## Unit horizontal direction of the sun's shadow, opposite the light.
+func _shadow_dir()->Vector3:
+	var z=sun.basis.z
+	var flat=Vector3(-z.x,0,-z.z)
+	return flat.normalized() if flat.length()>0.001 else Vector3.ZERO
+
+func _sight_depth_y(x:float,z:float,fraction:float)->float:
+	var depth=maxf(-height(x,z),.25)
+	return -clampf(depth*fraction,.18,maxf(.18,depth-.22))
+
+func _sight_bottom_y(x:float,z:float)->float:
+	return height(x,z)+.16
+
+## A deeper holding point for a startled fish; fish y sits above the bed.
+func _sight_deep(x:float,z:float)->Vector3:
+	return Vector3(x,minf(height(x,z)+.45,-.35),z)
+
+func _sight_loop(x:float,z:float,rx:float,rz:float,fraction:float,n:=40)->PackedVector3Array:
+	var out:=PackedVector3Array()
+	for i in n:
+		var a:=TAU*float(i)/float(n)
+		var px:=x+cos(a)*rx
+		var pz:=z+sin(a)*rz
+		out.append(Vector3(px,_sight_depth_y(px,pz,fraction),pz))
+	return out
+
+func _sight_tracks()->Array:
+	# Centres keep every fish 5-20 m from the shelf (spawn x 17.3, z 0);
+	# the peacock bass turn 3-5 m off the right bank; the aimara rests on the
+	# bottom beside a shelf boulder.
+	var aimara:=Vector3(13.0,_sight_bottom_y(13.0,-2.8),-2.8)
+	return [
+		{'species_id':'red_piranha','path':_sight_loop(12.8,4.5,1.2,1.0,.22),'count':1,'phase':0.0,'deep':_sight_deep(10.2,4.0)},
+		{'species_id':'peacock_bass','path':_sight_loop(12.4,-5.5,.65,1.5,.43),'count':2,'phase':.1,'deep':_sight_deep(8.6,-4.6)},
+		{'species_id':'tambaqui','path':_sight_loop(10.5,5.5,1.2,1.5,.55),'count':3,'phase':.2,'deep':_sight_deep(8.2,4.0)},
+		{'species_id':'aimara','pos':aimara,'heading':Vector3(-.7,0,.7),'count':1,'closed':false,'deep':_sight_deep(10.2,-2.2)},
+	]
+
+## Rule 4 asks _swim's centre and direction from the state.
+func shoal_center()->Vector3:
+	return _sight.shoal_center() if _sight!=null else Vector3.ZERO
+func shoal_heading()->Vector3:
+	return _sight.shoal_heading() if _sight!=null else Vector3.ZERO
+
+## Feet on the bank (Lake calls this every physics frame). Visible fish flee
+## by their footstep and shadow distances; invisible ones are not listed.
+func tread(at:Vector3,speed:float,dt:float,low:=false,line_out:=false)->void:
+	if _sight==null: return
+	# WeatherLook turns the sun at dawn, dusk and night; the shadow lantern
+	# must follow the sun that is actually drawn, not the one at setup.
+	_sight.shadow_dir=_shadow_dir()
+	_sight.tread(at,speed,dt,low,line_out)
+
+## Only payara rise in the deep pool at dawn and dusk; other rises keep
+## their ordinary spot bonus and nothing hidden is started.
+func _note_payara_rise():
+	if _sight==null or rises.is_empty(): return
+	var r:Dictionary=rises[rises.size()-1]
+	var stamp:=int(r.get('msec',0))
+	if stamp==_last_sight_rise_msec: return
+	_last_sight_rise_msec=stamp
+	if _period!='dawn' and _period!='dusk': return
+	var p:Vector3=r.at
+	if height(p.x,p.z)<=-1.5: _sight.note_rise(Vector3(p.x,0,p.z),true)
 
 ## Yellow sulphur butterflies over the beach: each flutters on its own path
 ## and flaps by folding its two wings.
@@ -915,5 +960,8 @@ func _flit():
 func _process(dt):
 	super(dt)
 	_turtle(dt)
-	_swim()
 	_flit()
+	if _sight!=null:
+		_sight.tick(dt)
+		_note_payara_rise()
+		if _sight_view!=null: _sight_view.sync(_sight,_clock)

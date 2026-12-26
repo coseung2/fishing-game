@@ -464,14 +464,19 @@ static func door(world,at:Vector3,foot:float,steel:Material)->void:
 ## A house or hall of `floors` storeys: walls with their openings cut deep,
 ## framed windows, a flat roof behind its parapet or a ribbed metal gable.
 ## tools: {'wall', 'trim', 'glass', 'roof', 'steel'} surfaces shared by a row.
-static func house(tools: Dictionary, at: Transform3D, size: Vector2, floors: int, gable: bool, seed_value: int) -> void:
+## window_hook: optional deep-room owner hook (see HarbourVillage.add_window_insert_758).
+## When valid it replaces the glazing of each regular window and needs the hollow
+## core inset so the 1.03 m room behind each pane is not filled by solid wall.
+static func house(tools: Dictionary, at: Transform3D, size: Vector2, floors: int, gable: bool, seed_value: int, window_hook: Callable = Callable()) -> void:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = seed_value
 	var storey := rng.randf_range(2.75, 3.05)
 	var tall := storey * floors + .25
 	var put := func(tool: String, p: Vector3, s: Vector3, bevel := .02) -> void: Timber.piece(tools[tool], at * Transform3D(Basis(), p), s, bevel)
+	var deep_room := window_hook.is_valid()
 	# The box stands .16 back of the wall's face, seen only through the openings.
-	put.call('wall', Vector3(0, tall * .5 - .5, 0), Vector3(size.x - .48, tall + 1.0, size.y - .48))
+	var core_inset := 2.30 if deep_room else .48
+	put.call('wall', Vector3(0, tall * .5 - .5, 0), Vector3(size.x - core_inset, tall + 1.0, size.y - core_inset))
 	for side in 4:
 		var long := size.x if side % 2 == 0 else size.y
 		var deep := (size.y if side % 2 == 0 else size.x) * .5
@@ -507,13 +512,17 @@ static func house(tools: Dictionary, at: Transform3D, size: Vector2, floors: int
 				if b == door or street_shop:
 					if street_shop:rng.randf() # Preserve original per-window AC draw.
 					if tools.has('arch_band'):
+						if deep_room and street_shop and posmod(seed_value+side,2)==1:
+							# Glazed sliding shop entry: the old inner box no longer sits directly
+							# behind it, so keep a dark curtain card inside the glass.
+							Facade.box(tools.arch_curtain,turn,Vector3(x,mid,deep-.239),Vector3(wide-.04,head-sill-.04,.006),Basis.IDENTITY,Color(.06,.065,.07).srgb_to_linear())
 						Facade.doorfront(tools,turn,x,sill,head,wide,deep,seed_value+side)
 						continue
 					Timber.piece(tools.steel, turn * Transform3D(Basis(), Vector3(x, mid, deep - .185)), Vector3(wide, head - sill, .05), .008)
 					Timber.piece(tools.trim, turn * Transform3D(Basis(), Vector3(x, head + .12, deep + .28)), Vector3(wide + .7, .10, .72), .02)
 					continue
 				var has_ac:=rng.randf()<.16
-				Facade.window(tools,turn,x,low,sill,head,wide,bay,deep,seed_value,side,f,b,has_ac)
+				Facade.window(tools,turn,x,low,sill,head,wide,bay,deep,seed_value,side,f,b,has_ac,window_hook)
 			if f > 0:
 				if tools.has('arch_band'):Facade.mass_band(tools,turn,long,deep,low,seed_value)
 				else:Timber.piece(tools.wall, turn * Transform3D(Basis(), Vector3(0, low + .02, deep + .03)), Vector3(long + .06, .16, .10), .015)
