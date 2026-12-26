@@ -12,7 +12,7 @@ Base `8417d71b9700e7118fba417e4c8d9a53323111e6` (scenery/every-sky). 2026-12-24 
 `AmazonBlackwater.fishing_features()`는 실제 기존 `_trunks` 70개의 수면 중심·줄기 반경·기존 캐스팅 차단 반경·수심, 동/서 투척 가능 목표점과 접근할 수 있는 자리, 태클상자·부두/카누/가옥·선박 계류 위치를 읽기전용 Dictionary로 반환한다. World XYZ(m), 수면 y=0; depth는 `maxf(0,-height)`. `cover`는 수몰목 위험 후보이며 기존은 캐스트 차단만 수행한다. 별도 물고기 행동·목줄·카누 항해·세이브·어종 코드는 고치지 않았다.
 
 ## 제작 분야
-- [수목](trees/README.md): 침수 이가포, 카폭 판근, 고지 활엽수, 실제 단간 아사이와 연결된 깃잎. 기존 배치와 RNG 그대로.
+- 수목: `maps/photoreal/IgapoTrees.gd`가 `assets/photoreal/amazon_blackwater/trees/`의 여섯 종(닷츠 제작)을 심습니다. 배치와 RNG 소비는 `AmazonBlackwater.gd`의 것을 그대로 씁니다.
 - [지면](ground/README.md): 실측 높이/PBR 4종, 2.08cm 근경 시각 미세굴곡, 라지와 실제 낱돌·낱잎·접지.
 - [소품](props/README.md): 기둥집, 통나무 부두, 카누, recreio, 각 주위 실제 쓰임새.
 - [원경·빛과 물](ridges/README.md): 낮은 범람원, 실사 HDR 해 위치 일치, 홍차색 깊이 투과/하늘 반사 분리.

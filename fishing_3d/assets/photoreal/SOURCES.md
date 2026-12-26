@@ -462,7 +462,7 @@ blender --background --factory-startup --python tools/blender/angler_kit.py -- a
 
 ## Rio Negro / Amazon Blackwater (2026-12-24)
 
-Source originals, exact URLs, byte counts and SHA: [ground source manifest](../../tools/scenery/amazon_blackwater/ground/sources.json), [tree scan manifest](../../tools/scenery/amazon_blackwater/trees/scan_manifest.json), [ridges](../../tools/scenery/amazon_blackwater/ridges/README.md), [life](../../tools/scenery/amazon_blackwater/life/README.md), [props](../../tools/scenery/amazon_blackwater/props/README.md). Copernicus GLO-30 and ESA WorldCover modified data attribution and liability notice: [NOTICE](amazon_blackwater/ridges/NOTICE.txt). Reference photos are not shipped.
+Source originals, exact URLs, byte counts and SHA: [ground source manifest](../../tools/scenery/amazon_blackwater/ground/sources.json), [ridges](../../tools/scenery/amazon_blackwater/ridges/README.md), [life](../../tools/scenery/amazon_blackwater/life/README.md), [props](../../tools/scenery/amazon_blackwater/props/README.md). Copernicus GLO-30 and ESA WorldCover modified data attribution and liability notice: [NOTICE](amazon_blackwater/ridges/NOTICE.txt). Reference photos are not shipped.
 
 | Runtime asset | Bytes | SHA-256 |
 | --- | ---: | --- |
@@ -500,21 +500,95 @@ Source originals, exact URLs, byte counts and SHA: [ground source manifest](../.
 | amazon_blackwater/ridges/igapo_forms.glb | 520224 | 5cfce2d051023cc43f9dab4dfd352afad1430e1e481140eb5205b05e86a81aac |
 | amazon_blackwater/ridges/kloofendal_48d_partly_cloudy_puresky_2k.hdr | 5451493 | 5244534e9cf5b606f2ff513aa00ddb161b0a4826ffd88a0d3bd03ac29247d198 |
 | amazon_blackwater/ridges/riparian_envelope.png | 30150 | 32df358a67c80919fa01850e01184a719121f106432c7705dcba4d945ab193aa |
-| amazon_blackwater/trees/acai_frond.glb | 224332 | eaed719c748e1415a0034bcd080d776958de5422df7c364678e68ea1b5ff89cf |
-| amazon_blackwater/trees/acai_stem.glb | 28008 | 7b89117d87e092579d1485d61413608e4e2fa6058d1564f63a62cedd36910772 |
-| amazon_blackwater/trees/cuticle_diff.webp | 42396 | be14064fe608b3111608daf2432b37cf92bf6873b3f6de3c496a139e65a6f53f |
-| amazon_blackwater/trees/cuticle_nra.webp | 113862 | 90f123819d255b4cf4a41507b2d8c0316518de3fc6b656e9a1501dfa66557fcc |
-| amazon_blackwater/trees/igapo_compound.glb | 6132144 | 76f06a3adb43d6539a4f38e224777fb21e11a23f2840591a5a46c4789f2ac381 |
-| amazon_blackwater/trees/igapo_single.glb | 2292528 | 0c02d8ab9622000f9b5187a34bd92f296cb48e01c6704d0d0e6be0270d57b2ef |
-| amazon_blackwater/trees/igapo_stem.glb | 22268 | 2085f09a05f65fcb93ad8576b8308ca447990bf34de3dae1d0f93a31db9a2bb7 |
-| amazon_blackwater/trees/kapok_bark_arm.webp | 485094 | e069fc94167f886e6e0c774c4a8b2ebe2d06022c720f3980504d0bfb02d2579b |
-| amazon_blackwater/trees/kapok_bark_diff.webp | 655986 | 382281eeed23ca90864703f9290f22b2ea03dc6d4bc243bad65d0148c2c78b70 |
-| amazon_blackwater/trees/kapok_bark_nor.webp | 785944 | d666afe7edc8d585264cfe72a9ea4b3e737df2a0a59d31c68134c16b925384c5 |
-| amazon_blackwater/trees/kapok_crown.glb | 3290964 | 71d3c10697217fd9d829e8e77cc067a8bc2ffc4a9422a42ad3bfe98ba94fcb49 |
-| amazon_blackwater/trees/kapok_stem.glb | 44980 | 7987c57b9b5bf6a6be1fc577c711399c09542f7b861f961afc7c034fb7294543 |
-| amazon_blackwater/trees/mata_crown.glb | 2613084 | ed8e8ea6bdced28a7fb07dfb3b563683ed3e1f1e854036c6ad2f9f40f8644fe6 |
-| amazon_blackwater/trees/mata_stem.glb | 24416 | 6e02708a6c909c66056a9479f808ae7d5b9d2bf89cc925e2a9a5d19ea35ed1f6 |
-| amazon_blackwater/trees/palm_bark_arm.webp | 1237534 | 2a66864dcf4be3e1660a538e858443019eed864afc8f96c6d1f1068cad775cbd |
-| amazon_blackwater/trees/palm_bark_diff.webp | 1057536 | 64328e80cb7fc22c254588c88214267a5b54311bfbe17a358698de02a460fcfa |
-| amazon_blackwater/trees/palm_bark_nor.webp | 2069910 | f6637207ee0e0a1bf78c2bbf8a7708d72b1d0be77e4c5764f8771dc2e764c009 |
-| amazon_blackwater/trees/support.glb | 9952 | 564e7afacf59bc36eb2700c7db17a855da6e99777e46a044d7b676e102066282 |
+| amazon_blackwater/trees/arapari/arapari_bark_color.png | 324601 | cb5cc95907c97c928b45a1bcc6d75c160704f55eeafc001d1da625c7ed0267fa |
+| amazon_blackwater/trees/arapari/arapari_bark_normal.png | 490045 | a8579b396f72e8f8ce37af77f00ab763862dedbbb2807980724772b8885f67f4 |
+| amazon_blackwater/trees/arapari/arapari_bark_orm.png | 273440 | 7c5576340ef249c89547c229929e9b44026a43fe435cae4547bb88be919e61c5 |
+| amazon_blackwater/trees/arapari/arapari_far_color.png | 677068 | b4b51b525aa4aa12b420d9f86a1b8ffdd65ef64cf1eca73463fdbaddc2aa59e7 |
+| amazon_blackwater/trees/arapari/arapari_far_normal.png | 884438 | 2abba4aa1ea3e377c5e8e33fb06ec8e08e0e2b8e910aa5f9fa26a6e386b272f9 |
+| amazon_blackwater/trees/arapari/arapari_far_nt.webp | 170008 | 4b141149c1cf4aa9a8212f5d48a46ec380c162ec66cf4ca9219350af761e6cdb |
+| amazon_blackwater/trees/arapari/arapari_fork.glb | 5268180 | 63d8337f6fcf760593a45a0681174b87539e6fc7c7deb8b51ed5d273d590e1cc |
+| amazon_blackwater/trees/arapari/arapari_lean.glb | 4370104 | 46755eda8511e24ec5ebe7d7ab29555f4ab3f26c4110cb2cd1349a8ef5505f25 |
+| amazon_blackwater/trees/arapari/arapari_near_color.png | 474952 | 338072c35f63410f91cc2b63fb0248f2d4f7dc41534f4655b88415a66ad66018 |
+| amazon_blackwater/trees/arapari/arapari_near_normal.png | 671549 | ef07213c1f732581dcdd16e6794c501082655f3d02e52f68dd0031ed94752bad |
+| amazon_blackwater/trees/arapari/arapari_near_nt.webp | 122904 | 455a278cb54e5dc9b8f0dc439d28e35b883399c701debcd595eadad096499fcb |
+| amazon_blackwater/trees/arapari/arapari_sprays.json | 1480 | 9c7e2bf4994c19ff1f005cb7cb3cafddbd33f025aa223d14f9142d33d4808d16 |
+| amazon_blackwater/trees/arapari/arapari_spread.glb | 4837620 | c7f223e764ef0c460747da910a39d89e2a2b647f6ccf52b62eafa5220446935b |
+| amazon_blackwater/trees/aruma/aruma_bark_color.png | 50221 | 2c5f7ad378109c50e88bc35e97883ccc00526c11e0ff146c4af7e9d2af2e1ce0 |
+| amazon_blackwater/trees/aruma/aruma_bark_normal.png | 64656 | bce9ab14f023d8cbb5e716524f65f0152a7910db58b92ca572b9156fa7dc2fd6 |
+| amazon_blackwater/trees/aruma/aruma_bark_orm.png | 27970 | bec8c4c216ff34f188e9934670b7a8c91d8a42f1c458ed9107a7edafc1ac6637 |
+| amazon_blackwater/trees/aruma/aruma_far_color.png | 206247 | c1b014cfe6dea5db3f4739fb0ca22143c734507d6c6b2194aa6a458d078ecea5 |
+| amazon_blackwater/trees/aruma/aruma_far_normal.png | 279403 | 69edab1d2e7af9eae68ad6aea988cf179aa8d9ea5db3462e759b6296ae8ec4e5 |
+| amazon_blackwater/trees/aruma/aruma_far_nt.webp | 268978 | 01ed6e60d348ab88a2943a2eeb5bf593cfd1d29752a001f9065076503c53dca2 |
+| amazon_blackwater/trees/aruma/aruma_near_color.png | 669526 | b9027eb64c52121e5091360dafd7bf498d9d85da23d2b7bf2f328313e987d663 |
+| amazon_blackwater/trees/aruma/aruma_near_normal.png | 845966 | 1efe7b8f870c1830532b8c129ed116dd815304fe26ed842a08bc947dc61c2370 |
+| amazon_blackwater/trees/aruma/aruma_near_nt.webp | 756894 | 2fc7ca52cb91549340e67196ee05800e8cc42bb62c1c5c77df18433c11eb97ed |
+| amazon_blackwater/trees/aruma/aruma_rise.glb | 105824 | aa4ab867b3c75467fd98c47cba385cc6de756b84956f49f5fcd48b5cb0361676 |
+| amazon_blackwater/trees/aruma/aruma_splay.glb | 120428 | 9f30284a7ce4dc0f6c1bbbf73569848a9710ee06fbd261264d44228efcf39fb7 |
+| amazon_blackwater/trees/aruma/aruma_sprays.json | 1579 | d5389fe0b56cd40a8df01225e69542b155832f65397e0aeca71510561253d8e5 |
+| amazon_blackwater/trees/aruma/aruma_thicket.glb | 105864 | a11025b36275fec75926b9d0dd33e3fd8ec2e030c9d573de5ff636cb1ba29ff3 |
+| amazon_blackwater/trees/camu/camu_bark_color.png | 68620 | a87ef05837fd5cdf7187794bbdc39242dc6be32c995df225c825aa9787288e31 |
+| amazon_blackwater/trees/camu/camu_bark_normal.png | 40876 | 5c5e25b8d0ca27480eb413d3d35aa5b4f0fd519e7725dd3602b1e3a86150c6b9 |
+| amazon_blackwater/trees/camu/camu_bark_orm.png | 36717 | 1b1d16cb5b56b09227e41bfc136825548695e4a02690e6f5ba9063c83ff82a3f |
+| amazon_blackwater/trees/camu/camu_channel_lean.glb | 400844 | 5f31c8662ca2fcad9ff999f8bbf7e249204347cbd01de6e1a1e8bbde6ab55e2d |
+| amazon_blackwater/trees/camu/camu_far_color.png | 142132 | bd7c6c2af6faa32ddec7de6a1344075b429cab5f08fee7ccc2a2f009d47cd54f |
+| amazon_blackwater/trees/camu/camu_far_normal.png | 63162 | 33425ba2f3aa57656b81bbcd8d90aafbcacb585dd1deb5b369161750a44e672d |
+| amazon_blackwater/trees/camu/camu_far_nt.webp | 70422 | 7b913fe3d729435dc7711de53b6564e9590e1b68b09c762109f03e77ec2892ba |
+| amazon_blackwater/trees/camu/camu_flood_vase.glb | 400836 | 03b61817136a5e8bc7d8ca26f55f7fb2da5ffc3f5f1b023de2586c18d5cb6b89 |
+| amazon_blackwater/trees/camu/camu_low_stool.glb | 478912 | 04837064170da3e589114aa7aac37dca05ddbbf851d829297e951ce49bd5e060 |
+| amazon_blackwater/trees/camu/camu_near_color.png | 138104 | e4623414fcf36f8ec272747b4b2d4dda5779fcbbe1a030e47131d7054e24046e |
+| amazon_blackwater/trees/camu/camu_near_normal.png | 64200 | a55cb3baaa31deb57bbf0ef2a631415c5f30f173bf3de2bf34170d708ba69157 |
+| amazon_blackwater/trees/camu/camu_near_nt.webp | 69222 | 69f777b7af1d6b70754cb1b876963af2556c15ae306a9e11104cd432b55b6273 |
+| amazon_blackwater/trees/camu/camu_sprays.json | 1803 | e8f982e572ddbb272c9a609163f6d641ea8f5bf3fdc1d72430aa34890b23bf09 |
+| amazon_blackwater/trees/jacareuba/jacareuba_bark_color.png | 713155 | f8275bf85af9ae8f8431b19fad965b964c02883aa7e32786ff89f1d0360570ae |
+| amazon_blackwater/trees/jacareuba/jacareuba_bark_normal.png | 907976 | 4d5e69b6d4add6939fa68a053ce8fa094136e2a84128952aee7963b2f3d41fb1 |
+| amazon_blackwater/trees/jacareuba/jacareuba_bark_orm.png | 924052 | ea9e5f83da44edd4c2da4f0f9553b8dda596b3a28920d4cb3cc05248f374fd47 |
+| amazon_blackwater/trees/jacareuba/jacareuba_column.glb | 1700032 | cd660ae5025c76b32e03481b57923ecafc3796668ff2f347256e2eb9ee1daebd |
+| amazon_blackwater/trees/jacareuba/jacareuba_edge.glb | 1625908 | 31d3e2d6876d17b6293db4c7a666f3cffc1d8466254e3bb04aa065c1400dfaae |
+| amazon_blackwater/trees/jacareuba/jacareuba_far_color.png | 544651 | 5e95f629dbdacdaa905941b072490d302fdb2d8e08cc11b05bba266990d380c1 |
+| amazon_blackwater/trees/jacareuba/jacareuba_far_normal.png | 486367 | 5ae6f991b8303a628ffbfc5c2ac8f50aa4439c43276d3ce630af5c80302ab987 |
+| amazon_blackwater/trees/jacareuba/jacareuba_far_nt.webp | 295572 | b50641868c3066a29ef9a26c7abe8c7fbb5a0430efa3ed9319b3bfe0034c998c |
+| amazon_blackwater/trees/jacareuba/jacareuba_fork.glb | 1808932 | 7810cee2fa3ce00537030ae10fcbf51ea0f9ea839962a4905cdff75c6a7a0589 |
+| amazon_blackwater/trees/jacareuba/jacareuba_near_color.png | 257366 | c89715e8b1699c504d0a7a3c6a37ff193d814f9d2f244c53ce4ec65641787373 |
+| amazon_blackwater/trees/jacareuba/jacareuba_near_normal.png | 223956 | 5801eb63bb92f9dce53d75a51c8efbc4715a261e9073c703533fe2aa8dec36f4 |
+| amazon_blackwater/trees/jacareuba/jacareuba_near_nt.webp | 174828 | c3396f9cebc8716fae98071ecd0c655bb8fbbc9c7803af4d7011fac7d2ddf0f1 |
+| amazon_blackwater/trees/jacareuba/jacareuba_sprays.json | 1302 | 2683fb7dbf2cf59e0513d5762ae7cfc087139341db5afd9044f8bb913a1eeeca |
+| amazon_blackwater/trees/jauari/jauari_bark_color.png | 91070 | 92ae5587383d4af6554c79d7d0dbc215eff3395399654f4234faf565145d6581 |
+| amazon_blackwater/trees/jauari/jauari_bark_normal.png | 103004 | d12ef0ea4ae1a64e0d00a7a1c6e67b3d85d546d29c25f0a6ce343cdb55839a50 |
+| amazon_blackwater/trees/jauari/jauari_bark_orm.png | 54432 | f021f86f3524bfcad0890db4e26e9e8b9ccc303713771ef70d0c292741aca067 |
+| amazon_blackwater/trees/jauari/jauari_far_color.png | 173860 | 4b278beba66a812ddc44c54632ccba4cc086f7af4668f9e1ebfd2e588c4659bd |
+| amazon_blackwater/trees/jauari/jauari_far_normal.png | 67463 | fdbd88a5a7061ec482e1607d285a872a5431af675accd39a30d1facaf054acdb |
+| amazon_blackwater/trees/jauari/jauari_far_nt.webp | 72090 | 06d9a473ec51b3684c32f56a90dc1a53aa317573c02884626190ec3adb9296bf |
+| amazon_blackwater/trees/jauari/jauari_lean.glb | 2055688 | d11e6df0891977848021a3a76f568a238bf68151f299f6a7961814b73fb4cb2a |
+| amazon_blackwater/trees/jauari/jauari_near_color.png | 248211 | 5592c88cb8176aac652ff7246b377f94cd875c247f20a1727842709039d85003 |
+| amazon_blackwater/trees/jauari/jauari_near_normal.png | 67463 | fdbd88a5a7061ec482e1607d285a872a5431af675accd39a30d1facaf054acdb |
+| amazon_blackwater/trees/jauari/jauari_near_nt.webp | 92966 | b861ed63ad1c7cfe96083875c9203385b171fc29feb86347f6a9f89f74a4984b |
+| amazon_blackwater/trees/jauari/jauari_sprays.json | 1202 | 3acf7333e6def4a52526170eebb2061f429bb19c6a70d4a51b969738049c4451 |
+| amazon_blackwater/trees/jauari/jauari_waterline.glb | 2227520 | 77443dd631c9dbec8d34c20698b1cb8a79bb27c1b674bede4f652de962f096bc |
+| amazon_blackwater/trees/jauari/jauari_young.glb | 1564264 | 9b372067d81cb21d6146dae600d41f84e1ce0988895e32b83705914f4a947854 |
+| amazon_blackwater/trees/kapok/kapok_bark_color.png | 812926 | 1222892f354ba52617235f8cdf11125d72ed37aeea0a0c791511a4be941bcaf0 |
+| amazon_blackwater/trees/kapok/kapok_bark_normal.png | 1139491 | 469d146e49062da7cdbf58f6261080fee225ca5c6a38c3e46e3682ace1779256 |
+| amazon_blackwater/trees/kapok/kapok_bark_orm.png | 738391 | 5c77abdb023d24c5a992bd6817bf3b60cc884ae65b38fa146c540ccb75769603 |
+| amazon_blackwater/trees/kapok/kapok_buttresses.json | 12276 | 3e39af593622d8ff02d9f9071475280a328e5e4dae644a346fa14be73c7fd753 |
+| amazon_blackwater/trees/kapok/kapok_far_color.png | 668484 | 0c4fe67071c703c7cba3db51c26869d027820250d7db94bfa7183112f2b924d2 |
+| amazon_blackwater/trees/kapok/kapok_far_normal.png | 553379 | 9eec911d8a5d9c23b57d3978f37e30bb13ba3485594ff84fd526d50a6a33891d |
+| amazon_blackwater/trees/kapok/kapok_far_nt.webp | 280512 | 1052437b4efef810c6b9ac5235eb84f2d72e07a6b2dc2dc833d0a0e36921fb17 |
+| amazon_blackwater/trees/kapok/kapok_giant.glb | 4820232 | 59db5522c681630dcad1074e83b388386f1ab504a52f5bf5ad394cebc2c04515 |
+| amazon_blackwater/trees/kapok/kapok_near_color.png | 411522 | 12980a8f9dd65874bbfc7ee66652ab4e9f020e80dc25b753d2a15410da3be272 |
+| amazon_blackwater/trees/kapok/kapok_near_normal.png | 339808 | 9cbdc84e6a89453341fc941a1f44a0f680a657a49d34be7b3b61eb0103a5c3e8 |
+| amazon_blackwater/trees/kapok/kapok_near_nt.webp | 227528 | 5a10a8afe56dfb5e4016d906b9ff2f5ba4059407a3a20d3c4051f4d82dcb2a66 |
+| amazon_blackwater/trees/kapok/kapok_sprays.json | 1285 | 69f3433f1d62de08fe06bdc00f10b04692b44e6a31c25a81ba9abd0c3d109633 |
+
+### 네그루강의 나무와 풀 (2026-12-26, 닷츠 제작)
+
+`amazon_blackwater/trees/`의 여섯 종은 이 게임을 위해 처음부터 만든 모델과 텍스처입니다. 외부 모델, 사진, 스캔을 쓰지 않았고 아래는 형태를 확인한 참고 자료입니다(그림과 글을 옮기지 않음).
+
+| 폴더 | 종 | 쓰임 | 참고 |
+|---|---|---|---|
+| arapari | 아라파리 | 물에 잠긴 숲 70그루, 강둑 가장자리 | 제작자 인계서 |
+| jacareuba | 자카레우바(Calophyllum brasiliense) | 강둑의 키 큰 나무 | 아마조나스 주 히우네그루 주립공원 북부 관리계획, Flora do Brasil 2020 |
+| jauari | 자우아리 야자(Astrocaryum jauari) | 강둑의 야자 | NYBG 표본 NY 02684763, Kew POWO, Piedade 외(2006) |
+| camu | 카무카무(Myrciaria dubia) | 얕은 물과 숲 앞자락의 덤불 | 제작자 인계서 |
+| aruma | 아루마(Ischnosiphon polyphyllus) | 숲 바닥 | 아나빌랴나스 이가포 조사 |
+| kapok | 수마우마 케이폭(Ceiba pentandra) | 집 뒤의 거목 한 그루 | 제작자 인계서 |
+
+`kapok/kapok_buttresses.json`은 제작자가 준 판근 단면에서 충돌용으로 추린 것입니다. `props/bank_steps.obj`는 `tools/scenery/amazon_blackwater/props/bake.py`가 만듭니다.

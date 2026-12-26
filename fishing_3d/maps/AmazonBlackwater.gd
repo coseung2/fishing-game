@@ -12,7 +12,6 @@ const HOUSE_Z:=33.0
 const KAPOK:=Vector3(-24,0,44)
 const FLOOR_Y:=2.7
 const ISLAND:=Vector3(64,0,-46)
-const AmazonTrees := preload('res://maps/photoreal/AmazonTrees.gd')
 const IgapoTrees := preload('res://maps/photoreal/IgapoTrees.gd')
 const AmazonGround := preload('res://maps/photoreal/AmazonGround.gd')
 const AmazonRidges := preload('res://maps/photoreal/AmazonRidges.gd')
