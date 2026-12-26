@@ -9,11 +9,11 @@ const X0 := -32.
 const X1 := 44.
 const HALF := 1.48
 const PATCH := 44.0
-const TILE := 64.0
+const TILE := 24.0
 ## Understory heights (m) and view distances per scan kind. Ferns and meadow
 ## cover more ground than the small grass tuft at a similar triangle cost.
 const KIND_H := {
-	"shrub": Vector2(1.04, 2.82),
+	"shrub": Vector2(.78, 1.85),
 	"grass": Vector2(.25, .57),
 	"meadow": Vector2(.34, .74),
 	"fern": Vector2(.50, 1.05),
@@ -26,7 +26,10 @@ const KIND_TINT := {
 	"shrub": [Color("b6c19a"), Color("82966e"), .27],
 	"grass": [Color("b0b78c"), Color("84966a"), .28],
 	"meadow": [Color("b7b88c"), Color("8e9872"), .35],
-	"fern": [Color("a7b48e"), Color("748a64"), .25],
+	# Bracken-like olive with a dry straw cast; kept dark so it does not glow
+	# against the yellow earth and pines of the May slope.
+	"fern": [Color("777346"), Color("4d5539"), .56],
+	"fern_dry": [Color("857651"), Color("5f563e"), .74],
 	"herb": [Color("b4bc90"), Color("7d9068"), .30],
 	"dock": [Color("b0ba8a"), Color("788b64"), .32],
 }
@@ -111,17 +114,18 @@ static func _cover(w,kind:String,cells:Dictionary,r55:=false,patch:float=PATCH)-
 ## Forest floor cover uses only the scan's light LOD per MultiMesh cell: no
 ## whole-cell high-LOD switch when the eye passes a cell centre, and well under
 ## the old near/far node count.
-static func _cover_far(w,kind:String,cells:Dictionary,patch:float)->void:
+static func _cover_far(w,kind:String,cells:Dictionary,patch:float,look:String="")->void:
 	if cells.is_empty(): return
 	var forms:Array=COVER.forms(w,kind)
 	if forms.is_empty(): return
 	var mat:ShaderMaterial=COVER.skin(w,kind).duplicate()
-	var tint:Array=KIND_TINT.get(kind,KIND_TINT["grass"])
+	var tint:Array=KIND_TINT.get(look if look!="" else kind,KIND_TINT["grass"])
 	mat.set_shader_parameter("tint_a",tint[0])
 	mat.set_shader_parameter("tint_b",tint[1])
 	mat.set_shader_parameter("season",float(tint[2]))
 	w.windy(mat)
 	var far:float=float(KIND_FAR.get(kind,66.0))
+	var label:=look if look!="" else kind
 	for key:Vector3i in cells:
 		var poses:Array=cells[key]
 		var centre:=Vector3((key.x+.5)*patch,poses[0].origin.y,(key.z+.5)*patch)
@@ -135,7 +139,7 @@ static func _cover_far(w,kind:String,cells:Dictionary,patch:float)->void:
 			box=box.merge(rel[i]*mesh.get_aabb())
 		mm.custom_aabb=box
 		var n:=MultiMeshInstance3D.new()
-		n.name="Forest_%s_%s_%s_%s"%[kind,key.x,key.y,key.z]
+		n.name="Forest_%s_%s_%s_%s"%[label,key.x,key.y,key.z]
 		n.multimesh=mm;n.position=centre;n.material_override=mat
 		n.layers=5
 		n.set_meta("r55",true)
@@ -223,7 +227,10 @@ static func _cover_clumps(w,clumps:Dictionary,forms:Array)->int:
 		n.multimesh=mm;n.position=centre;n.material_override=mat
 		n.layers=5
 		n.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		n.visibility_range_begin=12.0
+		# Far-only silhouettes: small cells keep a cell centre far from any
+		# instance, and the 32 m begin hides the whole cell before the eye can
+		# stand under its light LOD shrub mesh.
+		n.visibility_range_begin=32.0
 		n.visibility_range_end=300.0
 		WATER.laid(n,rel)
 		w.add_child(n)
@@ -244,6 +251,25 @@ static func _cover_rocks(w,rocks:Array)->int:
 		n.visibility_range_end=110.0
 	return rocks.size()
 
+## Footprints of built things (stairs, ramps, paving, walls, house boxes):
+## every solid box except the slim tree trunks. A point inside one of these
+## expanded rectangles must stay clear of understory and rock.
+static func _keepout_rects(w)->Array[Rect2]:
+	var out:Array[Rect2]=[]
+	for child in w.get_children():
+		if child is StaticBody3D:
+			var cs:=child.get_child(0) as CollisionShape3D
+			if cs!=null and cs.shape is BoxShape3D:
+				var sz:=(cs.shape as BoxShape3D).size
+				if absf(sz.x-.62)<.02 and absf(sz.z-.62)<.02: continue
+				var c:Vector3=child.position
+				out.append(Rect2(c.x-sz.x*.5,c.z-sz.z*.5,sz.x,sz.z).grow(.32))
+	return out
+static func _blocked(rects:Array[Rect2],x:float,z:float)->bool:
+	for r in rects:
+		if r.has_point(Vector2(x,z)): return true
+	return false
+
 ## Low forest-floor cover, shrubs and exposed rocks over the walkable/hillside
 ## wood, chosen by terrain slope, canopy cover above, and distance from water.
 ## Beyond arm's reach the far slopes gain cheap leafy bush clumps so bare soil
@@ -253,6 +279,9 @@ static func forest_floor(w, poses:Dictionary = {}) -> void:
 	var slots:={}
 	for kind in KIND_H:
 		slots[kind]={}
+	var dry_slots:={}
+	var dry_wrap:={"fern":dry_slots}
+	var keepout:Array[Rect2]=_keepout_rects(w)
 	var spacing:={}
 	var trees:Array=[]
 	for id in poses:
@@ -281,6 +310,7 @@ static func forest_floor(w, poses:Dictionary = {}) -> void:
 			var jz:=z+rng.randf_range(-.36,.36)
 			x+=step
 			if w._built_on(jx,jz) or w.on_breakwater(jx,jz) or absf(jx-54.0)<8.0: continue
+			if _blocked(keepout,jx,jz): continue
 			if w._trail_distance(jx,jz)<0.80: continue
 			var bank:float=float(w.shore(jx,jz))
 			if bank<12.0: continue
@@ -304,7 +334,10 @@ static func forest_floor(w, poses:Dictionary = {}) -> void:
 				var r:=rng.randf()
 				kind="meadow" if r<.52 else ("fern" if r<.94 else "grass")
 			var boost:=1.50 if kind in ["fern","meadow"] else 1.34
-			if _plant(w,slots,spacing,kind,Transform3D(Basis(Vector3.UP,TAU*M.salt(jx-jz*.37)),Vector3(jx,float(w.drawn_height(jx,jz)),jz)),fp,boost):
+			var use_slots:Dictionary=slots
+			if kind=="fern" and M.salt(jx*1.73+jz*.91)<.24:
+				use_slots=dry_wrap
+			if _plant(w,use_slots,spacing,kind,Transform3D(Basis(Vector3.UP,TAU*M.salt(jx-jz*.37)),Vector3(jx,float(w.drawn_height(jx,jz)),jz)),fp,boost):
 				counts[kind]=int(counts[kind])+1
 		z+=step
 	# True shrubs in the gaps and on the slopes, where their crowns stay clear
@@ -319,7 +352,8 @@ static func forest_floor(w, poses:Dictionary = {}) -> void:
 			var jz:=sz+rng.randf_range(-.7,.7)
 			sx+=sstep
 			if w._built_on(jx,jz) or w.on_breakwater(jx,jz) or absf(jx-54.0)<10.0: continue
-			if w._trail_distance(jx,jz)<1.9: continue
+			if _blocked(keepout,jx,jz): continue
+			if w._trail_distance(jx,jz)<2.2: continue
 			if float(w.shore(jx,jz))<13.0: continue
 			var canopy:=_canopy(tgrid,jx,jz)
 			var slope:=_slope(w,jx,jz)
@@ -339,6 +373,7 @@ static func forest_floor(w, poses:Dictionary = {}) -> void:
 			var jz:=rz+rng.randf_range(-1.4,1.4)
 			rx+=rstep
 			if w._built_on(jx,jz) or w.on_breakwater(jx,jz) or absf(jx-54.0)<9.0: continue
+			if _blocked(keepout,jx,jz): continue
 			if w._trail_distance(jx,jz)<2.4: continue
 			if float(w.shore(jx,jz))<14.0: continue
 			if _canopy(tgrid,jx,jz)>.42 or _slope(w,jx,jz)<.40: continue
@@ -359,7 +394,8 @@ static func forest_floor(w, poses:Dictionary = {}) -> void:
 			var jz:=cz+rng.randf_range(-.9,.9)
 			cx+=cstep
 			if w._built_on(jx,jz) or w.on_breakwater(jx,jz) or absf(jx-54.0)<8.0: continue
-			if w._trail_distance(jx,jz)<1.3: continue
+			if _blocked(keepout,jx,jz): continue
+			if w._trail_distance(jx,jz)<1.8: continue
 			var bank:float=float(w.shore(jx,jz))
 			if bank<11.5: continue
 			var canopy:=_canopy(tgrid,jx,jz)
@@ -370,9 +406,9 @@ static func forest_floor(w, poses:Dictionary = {}) -> void:
 			var mesh:ArrayMesh=cforms[0][1]
 			var shape:AABB=mesh.get_aabb()
 			var far:=smoothstep(26.0,58.0,bank)
-			var h:=lerpf(rng.randf_range(1.10,2.05),rng.randf_range(3.2,6.5),far)*(0.90+.24*clampf((slope-.20)/.4,0.0,1.0))
+			var h:=lerpf(rng.randf_range(1.10,2.05),rng.randf_range(2.8,5.6),far)*(0.90+.24*clampf((slope-.20)/.4,0.0,1.0))
 			var size:=h/maxf(shape.size.y,.01)
-			var wide:=size*rng.randf_range(lerpf(1.05,1.30,far),lerpf(1.30,1.65,far))
+			var wide:=size*rng.randf_range(lerpf(1.05,1.25,far),lerpf(1.25,1.5,far))
 			var at:=Vector3(jx,float(w.drawn_height(jx,jz))-.02-shape.position.y*size,jz)
 			var t:=Transform3D(Basis(Vector3.UP,rng.randf()*TAU).scaled(Vector3(wide,size,wide)),at)
 			var key:=Vector3i(floori(jx/TILE),floori(jz/TILE),fi)
@@ -380,8 +416,10 @@ static func forest_floor(w, poses:Dictionary = {}) -> void:
 			clumps[key].append(t)
 		cz+=cstep
 	_cover_far(w,"shrub",slots["shrub"],fp)
+	_cover_far(w,"fern",slots["fern"],fp)
+	if not dry_slots.is_empty(): _cover_far(w,"fern",dry_slots,fp,"fern_dry")
 	for kind in KIND_H:
-		if kind!="shrub": _cover_far(w,kind,slots[kind],fp)
+		if kind!="shrub" and kind!="fern": _cover_far(w,kind,slots[kind],fp)
 	var clump_n:=_cover_clumps(w,clumps,cforms)
 	var rock_n:=_cover_rocks(w,rocks)
 	w.set_meta("forest_floor_report",{"ground":counts,"shrubs":int(counts["shrub"]),"clumps":clump_n,"rocks":rock_n,"trees":trees.size(),"trail_width":2.0})

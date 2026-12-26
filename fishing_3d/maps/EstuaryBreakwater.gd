@@ -736,9 +736,11 @@ var _halos:Array[MeshInstance3D]=[]
 var _bulbs:StandardMaterial3D
 var _fleet:Node3D
 var _lit_mats:Array[StandardMaterial3D]=[]
-var _street_glass_mats:Array[StandardMaterial3D]=[]
+var _street_glass_mats:Array[ShaderMaterial]=[]
 ## A street lamp post. Its imported lantern glass is opaque and hides the small
-## glowing bulb behind it, so the glass itself gets a warm emission after dark.
+## glowing bulb behind it, so the glass itself carries a warm, centre-bright
+## emission after dark; the scan's grille lines stay dark and read as glazing
+## bars. No extra light source is added.
 func _street_lamp(at:Vector3,span:float,far:float=140.0)->Node3D:
 	var pivot:Node3D=scenery('street_lamp_01',at,span,PI,far)
 	for m in pivot.find_children('*','MeshInstance3D',true,false):
@@ -747,10 +749,10 @@ func _street_lamp(at:Vector3,span:float,far:float=140.0)->Node3D:
 		for s in mi.mesh.get_surface_count():
 			var src:=mi.mesh.surface_get_material(s) as StandardMaterial3D
 			if src==null or not src.resource_name.contains('glass'): continue
-			var lit:=src.duplicate() as StandardMaterial3D
-			lit.emission_enabled=true
-			lit.emission=Color('ffc070')
-			lit.emission_energy_multiplier=0.0
+			var lit:=ShaderMaterial.new()
+			lit.shader=preload('res://maps/photoreal/harbour/StreetLampGlass.gdshader')
+			lit.set_shader_parameter('glass_tex',src.albedo_texture)
+			lit.set_shader_parameter('lit',0.0)
 			mi.set_surface_override_material(s,lit)
 			_street_glass_mats.append(lit)
 	return pivot
@@ -805,8 +807,8 @@ func _show_lamps(lit:float)->void:
 	for m:StandardMaterial3D in _lit_mats:
 		m.emission=Color('e5efe8').lerp(Color('ffc888'),lit)
 		m.emission_energy_multiplier=lerpf(.55,1.1,lit)
-	for m:StandardMaterial3D in _street_glass_mats:
-		m.emission_energy_multiplier=1.4*lit
+	for m:ShaderMaterial in _street_glass_mats:
+		m.set_shader_parameter('lit',lit)
 	for lamp in _lights:
 		lamp.visible=lit>0.0
 		lamp.light_energy=lit*float(lamp.get_meta('full'))
@@ -1487,10 +1489,15 @@ func _woods()->void:
 		var z:=zs(x)+bank
 		if z>146.0 or rng.randf()>lerpf(1.0,.25,smoothstep(14.0,60.0,bank)): continue
 		if rng.randf()>lerpf(1.0,.35,smoothstep(60.0,140.0,absf(x))): continue
-		if _trail_distance(x,z)<TRAIL_TRUNK_CLEAR: continue
+		# Keep every draw of the original stream, then drop only trees on the
+		# footpath or the open sand/beach strip.
+		var trail_clear:=_trail_distance(x,z)>=TRAIL_TRUNK_CLEAR
+		var on_sand:bool=float(shore(x,z))<13.0 and z<74.0
 		var tall:=rng.randf_range(7.5,12.5)
 		var lean:=Basis(Vector3(rng.randf_range(.4,1.0),0,rng.randf_range(-.4,.4)).normalized(),rng.randf_range(.02,.16))
-		poses['pine_a' if rng.randf()<.55 else 'pine_b'].append(Transform3D(lean*Basis(Vector3.UP,rng.randf()*TAU).scaled(Vector3(tall*1.2,tall,tall*1.2)),Vector3(x,drawn_height(x,z)-.25,z)))
+		var pine_id:='pine_a' if rng.randf()<.55 else 'pine_b'
+		var pine_xf:=Transform3D(lean*Basis(Vector3.UP,rng.randf()*TAU).scaled(Vector3(tall*1.2,tall,tall*1.2)),Vector3(x,drawn_height(x,z)-.25,z))
+		if trail_clear and not on_sand: poses[pine_id].append(pine_xf)
 	# The hill's wood in stands: pine on the ridges and the poor sandy side, oak
 	# and hornbeam in the hollows, old crowns over young ones, gaps between.
 	for i in 2100:
@@ -1499,7 +1506,8 @@ func _woods()->void:
 		if absf(x-STREAM_X)<9.0 and z<118.0: continue
 		if x<EAST_X+8.0 and z<104.0 and rng.randf()>.42+.4*smoothstep(88.0,104.0,z): continue
 		if x>=EAST_X+8.0 and z<70.0 and rng.randf()>smoothstep(52.0,70.0,z): continue
-		if _trail_distance(x,z)<TRAIL_TRUNK_CLEAR: continue
+		var trail_clear:=_trail_distance(x,z)>=TRAIL_TRUNK_CLEAR
+		var on_sand:bool=float(shore(x,z))<13.0 and z<74.0
 		if _built_on(x,z): continue
 		var stand:=noise.get_noise_2d(x*.9+300.0,z*.9)
 		if noise.get_noise_2d(x*2.6,z*2.6+90.0)<-.34: continue
@@ -1509,7 +1517,8 @@ func _woods()->void:
 		var wide:=tall*rng.randf_range(1.0,1.45)
 		var id:=('pine_a' if rng.randf()<.6 else 'pine_b') if pine else ('broad_a' if rng.randf()<.5 else 'broad_b')
 		var lean:=Basis(Vector3(rng.randf()-.5,0,rng.randf()-.5).normalized(),rng.randf_range(0.0,.10))
-		poses[id].append(Transform3D(lean*Basis(Vector3.UP,rng.randf()*TAU).scaled(Vector3(wide,tall,wide)),Vector3(x,drawn_height(x,z)-.3,z)))
+		var hill_xf:=Transform3D(lean*Basis(Vector3.UP,rng.randf()*TAU).scaled(Vector3(wide,tall,wide)),Vector3(x,drawn_height(x,z)-.3,z))
+		if trail_clear and not on_sand: poses[id].append(hill_xf)
 	# Low understory over the walkable slopes, taller scrub gathered in colonies,
 	# and a 1.6 m footpath from the beach up to the village kept clear at eye height.
 	var colonies:={}
@@ -1556,8 +1565,13 @@ func _woods()->void:
 					# from floating as chalk lines over the dark crown at night.
 					m.set_shader_parameter('night_lift',0.045)
 					m.set_shader_parameter('twig_night_w',1.0)
-					# Keep trunks and boughs solid at arm's length; only leaf sprays
-					# dither aside (near_fade stays 0 on bark).
+					# The scan's twig surface has collapsed (0..1) UVs, so when it
+					# is revealed at arm's length it renders as flat colour. Keep
+					# only that thin twig geometry dithered aside; trunk/bough bark
+					# stays solid.
+					var bark_tex=m.get_shader_parameter('colour')
+					if bark_tex is Texture2D and (bark_tex as Texture2D).resource_path.contains('twig_'):
+						m.set_shader_parameter('near_fade',1.35)
 				m.set_shader_parameter('backlight_gain',1.30)
 				if m==null or m.get_shader_parameter('tint_a')==null: continue
 				m.set_shader_parameter('tint_a',Color(leaf[1]))
