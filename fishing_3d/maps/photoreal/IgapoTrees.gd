@@ -238,7 +238,11 @@ static func bank(world, ordinary: Array, tall: Array) -> void:
 	var low := []
 	var broad_forms := []
 	var broad := _broad(world, ordinary + tall, broad_forms)
-	for t: Transform3D in ordinary + tall:
+	var stems := []
+	for i in broad.size():
+		for one: Array in UCUUBA_STEMS[broad_forms[i]]: stems.append([_line(broad[i], one[0]), one[1] * broad[i].basis.get_scale().x])
+	# The tall first: where one was set on the very foot of another it stays.
+	for t: Transform3D in tall + ordinary:
 		var p := t.origin
 		var high := t.basis.y.length()
 		var luck := fposmod(sin(p.x * 12.99 + p.z * 78.23) * 43758.5, 1.0)
@@ -252,7 +256,8 @@ static func bank(world, ordinary: Array, tall: Array) -> void:
 		var edge: bool = world.shore(p.x, p.z) < 11.0
 		if edge and luck < .3 and high < 20.0:
 			var k := lerpf(.72, 1.05, luck / .3)
-			low.append(Transform3D(turn.scaled(Vector3(k, k, k)), p))
+			var drowned := Transform3D(turn.scaled(Vector3(k, k, k)), p)
+			if _clear(drowned, 'arapari', 0, stems): low.append(drowned)
 			continue
 		var form := 2 if edge and luck < .8 else (0 if luck * 7.0 - floorf(luck * 7.0) < .55 else 1)
 		if high < 20.0 and (open or other < .34): form = 3
@@ -267,11 +272,14 @@ static func bank(world, ordinary: Array, tall: Array) -> void:
 		var tip := (fposmod(other * 17.3, 1.0) - .5) * (.10 if form < 3 else .20)
 		var way := fposmod(luck * 53.9, 1.0) * TAU
 		turn = Basis(Vector3(cos(way), 0, sin(way)), tip) * turn
-		poses.append(Transform3D(turn.scaled_local(Vector3(girth, k, girth)), p + Vector3(0, .32 if form < 3 else .30, 0)))
+		var pose := Transform3D(turn.scaled_local(Vector3(girth, k, girth)), p + Vector3(0, .32 if form < 3 else .30, 0))
+		if not _clear(pose, 'jacareuba', form, stems): continue
+		poses.append(pose)
 		forms.append(form)
 	var feet := PackedVector3Array()
 	for t: Transform3D in poses + low + broad: feet.append(t.origin)
 	world.set_meta(&'igapo_feet', feet)
+	world.set_meta(&'igapo_stems', stems)
 	grove(world, 'jacareuba', poses, forms)
 	grove(world, 'arapari', low)
 	grove(world, 'ucuuba', broad, broad_forms)
@@ -306,6 +314,38 @@ static func _broad(world, places: Array, forms: Array) -> Array:
 	# For the trials: a headless renderer gives no pose back.
 	world.set_meta(&'ucuuba', [out, forms])
 	return out
+
+
+## Whether this stem goes through none of those standing (its own line is added
+## to them if so). Set out by their feet alone, one in sixteen stood inside
+## another, and the leaning came out of the side of their neighbours.
+static func _clear(t: Transform3D, id: String, form: int, stems: Array) -> bool:
+	var bark: float = BOLES[id][form] * t.basis.get_scale().x
+	var line := _line(t, LEANS[id][form])
+	for o: Array in stems:
+		if through(line, bark, o[0], o[1]): return false
+	stems.append([line, bark])
+	return true
+
+
+## Heights along a stem at which it is held against the others.
+const STEM_AT: Array[float] = [0.0, 1.0, 2.2, 4.0, 6.0]
+static func _line(t: Transform3D, lean: Vector4) -> PackedVector3Array:
+	var line := PackedVector3Array()
+	for y: float in STEM_AT:
+		var on := (y - .3) / 1.9
+		line.append(t * Vector3(lerpf(lean.x, lean.z, on), y, lerpf(lean.y, lean.w, on)))
+	return line
+
+
+static func through(a: PackedVector3Array, bark_a: float, b: PackedVector3Array, bark_b: float) -> bool:
+	if absf(a[0].x - b[0].x) > 9.0 or absf(a[0].z - b[0].z) > 9.0: return false
+	for i in a.size() - 1:
+		for j in b.size() - 1:
+			var near := Geometry3D.get_closest_points_between_segments(a[i], a[i + 1], b[j], b[j + 1])
+			# The foot spreads: half as wide again as the stem at the chest.
+			if near[0].distance_to(near[1]) < (bark_a + bark_b) * (1.5 if i == 0 and j == 0 else 1.1) + .05: return true
+	return false
 
 
 ## Whether this foot is between a ucuuba's plank roots.
@@ -412,6 +452,7 @@ static func palms(world, stems: Array, fronds: Array) -> void:
 	var poses := []
 	var forms := []
 	var at := 0
+	var others: Array = world.get_meta(&'igapo_stems', [])
 	for t: Transform3D in stems:
 		var crown: Vector3 = fronds[at].origin
 		var spin: float = fronds[at].basis.get_euler().y
@@ -425,7 +466,9 @@ static func palms(world, stems: Array, fronds: Array) -> void:
 		# Not the stem's own basis: that was stretched along the world's height
 		# after it was leaned, and would lay the palm nearly flat.
 		var turn := Basis(Quaternion(Vector3.UP, (crown - foot).normalized())) * Basis(Vector3.UP, spin)
-		poses.append(Transform3D(turn.scaled(Vector3(k, k, k)), foot + Vector3(0, .12, 0)))
+		var pose := Transform3D(turn.scaled(Vector3(k, k, k)), foot + Vector3(0, .12, 0))
+		if not _clear(pose, 'jauari', form, others): continue
+		poses.append(pose)
 		forms.append(form)
 	grove(world, 'jauari', poses, forms)
 	boles(world, 'jauari', poses, forms)
@@ -623,12 +666,12 @@ static func deadfall(world) -> void:
 	for foot: Vector3 in world.get_meta(&'igapo_feet', PackedVector3Array()):
 		if foot.z < 0.0 or Vector2(foot.x, foot.z).length() > float(world.walk_radius) + 4.0 or world.shore(foot.x, foot.z) < 9.0: continue
 		var a := rng.randf() * TAU
-		for k in rng.randi_range(2, 4):
-			a += rng.randf_range(1.2, 2.2)
-			var off := rng.randf_range(.42, .66)
+		for k in rng.randi_range(3, 6):
+			a += rng.randf_range(.8, 1.6)
+			var off := rng.randf_range(.38, .60)
 			var x := foot.x + cos(a) * off
 			var z := foot.z + sin(a) * off
-			var size := rng.randf_range(.55, .95)
+			var size := rng.randf_range(.36, .58)
 			var up := Vector3(world.drawn_height(x - .45, z) - world.drawn_height(x + .45, z), .9, world.drawn_height(x, z - .45) - world.drawn_height(x, z + .45)).normalized()
 			# Leant on the bark: higher toward the stem.
 			up = (up + Vector3(cos(a), 0, sin(a)) * .22).normalized()

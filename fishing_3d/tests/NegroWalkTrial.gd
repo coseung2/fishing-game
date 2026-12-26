@@ -149,6 +149,35 @@ func stems() -> void:
 
 ## Nor over a ucuuba's plank root: walked at from the side, a third and
 ## three fifths of the way out, he comes up against it and does not reach its far side.
+## No stem stands inside another. Asked of the solid stems, not of the rule that
+## set them out; the stems of one tree may touch.
+func apart() -> void:
+	var body: Node = map.get_node_or_null('IgapoBoles')
+	var stood := []
+	if body:
+		for piece in body.get_children():
+			if piece is CollisionShape3D and piece.shape is CylinderShape3D: stood.append(piece)
+	var own := []
+	for set_out: Array in [map.get_meta(&'ucuuba', [[], []]), map.get_meta(&'jara', [[], []])]:
+		for t: Transform3D in set_out[0]: own.append(t.origin)
+	var inside := 0
+	for i in stood.size():
+		var a: CollisionShape3D = stood[i]
+		var up_a := a.transform.basis.y.normalized() * 1.7
+		for j in i:
+			var b: CollisionShape3D = stood[j]
+			if a.position.distance_to(b.position) > 4.0: continue
+			var up_b := b.transform.basis.y.normalized() * 1.7
+			var near := Geometry3D.get_closest_points_between_segments(a.position - up_a, a.position + up_a, b.position - up_b, b.position + up_b)
+			if near[0].distance_to(near[1]) >= a.shape.radius + b.shape.radius: continue
+			var one_tree := false
+			for foot: Vector3 in own:
+				if Vector2(foot.x - a.position.x, foot.z - a.position.z).length() < 1.4 and Vector2(foot.x - b.position.x, foot.z - b.position.z).length() < 1.4: one_tree = true
+			if not one_tree: inside += 1
+	print('stems=%d, through each other=%d' % [stood.size(), inside])
+	check(stood.size() > 100 and inside == 0, 'no stem stands inside another (%d)' % inside)
+
+
 func over_roots(trees, middle: Vector3) -> void:
 	var set_out: Array = map.get_meta(&'ucuuba', [[], []])
 	var order := range(set_out[0].size())
@@ -229,6 +258,7 @@ func run() -> void:
 		for i in range(7, -1, -1): there = there and await go(path(i / 8.0))
 		check(there and await go(Vector3(-4.2, 0, z)), 'back along the path to the steps')
 		await stems()
+		apart()
 		check(await go(Vector3(-4.2, 0, z)), 'to the steps again')
 		check(await go(Vector3(0, 0, z)), 'up on the gangway')
 	check(await go(Vector3(0, 0, 14.0), 1500), 'back on the dock')
