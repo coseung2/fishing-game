@@ -41,13 +41,20 @@ void fragment() {
 	// break into fine runs so a close wall is not one soft muddy blotch.
 	float tongue = fbm(vec3(along * 2.8, wp.y * .18, 5.)) * .64 + fbm(vec3(along * 13., wp.y * .34, 19.)) * .36;
 	float runs = smoothstep(.30, .68, fbm(vec3(along * 24., wp.y * 1.6, 7.)));
-	float dirt = smoothstep(.56, .80, tongue) * upright * (.64 + .36 * runs);
-	col *= mix(vec3(1.), vec3(.78, .76, .72), dirt * .40 * worn);
+	float dirt = smoothstep(.54, .79, tongue) * upright * (.60 + .40 * runs);
+	col *= mix(vec3(1.), vec3(.76, .74, .70), dirt * .52 * worn);
 	// Paint lifts where the wet sits, down to the grey render under it. Keep
 	// the lifts as scattered chips, never half a wall.
 	float scale_ = fbm(wp * vec3(1.5, 1.9, 1.5) + 71.) + .48 * (fbm(wp * 8.1 + 4.) - .5) + .20 * (fbm(wp * 23.) - .5);
 	float bare = smoothstep(.68, .74, scale_) * upright * worn;
-	col = mix(col, render * mix(.76, .92, fbm(wp * 5.1)), bare * .58);
+	col = mix(col, render * mix(.76, .92, fbm(wp * 5.1)), bare * .70);
+	// Faint hanging damp and narrow rendered joints keep a close wall from
+	// reading blank, without bringing back broad round stains or trowel loops.
+	float tide = smoothstep(.32, .68, fbm(vec3(along * .85 + 7., wp.y * .24, 29.))) * upright * worn;
+	col *= mix(vec3(1.), vec3(.72, .73, .68), tide * .50);
+	float jf = fract(along / 1.2 + .17);
+	float seam = 1. - smoothstep(.015, .045, min(jf, 1. - jf));
+	col *= mix(vec3(1.), vec3(.74, .75, .72), seam * upright * (close * .85 + mid * .65) * .9);
 	// Flat tops hold soot and moss.
 	col = mix(col, vec3(.13, .13, .11) * mix(.8, 1.3, fbm(wp * 1.7)), smoothstep(.6, .9, wn.y) * .62);
 	// Soft trowel mottling and fine pores; long noise contours read as
