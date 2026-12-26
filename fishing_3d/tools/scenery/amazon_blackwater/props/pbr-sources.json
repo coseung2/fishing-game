@@ -1,0 +1,126 @@
+{
+  "status": "12 existing repository 2K PBR channels reused; complete payloads independently size/SHA-256 verified. Remote JPG hashes are source-repository records, not fresh HTTP hashes. No photograph embedded in meshes.",
+  "commit": "8417d71b9700e7118fba417e4c8d9a53323111e6",
+  "sets": {
+    "rough_wood": {
+      "source": "https://polyhaven.com/a/rough_wood",
+      "license": "CC0 / https://polyhaven.com/license",
+      "maps": {
+        "diff": {
+          "repo_webp": "fishing_3d/assets/photoreal/rough_wood_diff.webp",
+          "size_actual": 1084446,
+          "sha256_actual": "3bb9350bc7137278d71a749d76a043ee37a3fa427ec1b32eb394ae0c3f35a500",
+          "upstream_2k_jpg": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/2k/rough_wood/rough_wood_diff_2k.jpg",
+          "upstream_sha256_recorded_in_repo": "0bd2b3195db9b54d55aa0f842801220ec5e1d389f5fc1e670b378bdaca3f8e7b",
+          "upstream_size_recorded_in_repo": 2223327
+        },
+        "nor": {
+          "repo_webp": "fishing_3d/assets/photoreal/rough_wood_nor.webp",
+          "size_actual": 1136412,
+          "sha256_actual": "dbf73dd33eb35fcb3ac95cda35e3b3573695fc9ab3883a665923ccf4983cae02",
+          "upstream_2k_jpg": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/2k/rough_wood/rough_wood_nor_gl_2k.jpg",
+          "upstream_sha256_recorded_in_repo": "b75cb1e989407e442c3255f3e05ea8c40162c0e5dc2efc9ef2515fce61319194",
+          "upstream_size_recorded_in_repo": 2520021
+        },
+        "arm": {
+          "repo_webp": "fishing_3d/assets/photoreal/rough_wood_arm.webp",
+          "size_actual": 393716,
+          "sha256_actual": "9740bb01ce59865f9494ab84aace31f1d6c2355cbbcd1d7d56cb7b445e5228cd",
+          "upstream_2k_jpg": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/2k/rough_wood/rough_wood_arm_2k.jpg",
+          "upstream_sha256_recorded_in_repo": "bd7597ff0d2d6682e6990a0204b67260c001cdffe01acf95e8f8b43881edb4af",
+          "upstream_size_recorded_in_repo": 575486
+        }
+      }
+    },
+    "weathered_brown_planks": {
+      "source": "https://polyhaven.com/a/weathered_brown_planks",
+      "license": "CC0 / https://polyhaven.com/license",
+      "maps": {
+        "diff": {
+          "repo_webp": "fishing_3d/assets/photoreal/weathered_brown_planks_diff.webp",
+          "size_actual": 865644,
+          "sha256_actual": "85946452cc89eaf9dc96055e6411f7c4ba10a1106e828e025fd3c33f8f91c0f7",
+          "upstream_2k_jpg": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/2k/weathered_brown_planks/weathered_brown_planks_diff_2k.jpg",
+          "upstream_sha256_recorded_in_repo": "070ebc4c56a6729ca73a791f7cd3bab7670eb03bfa9ac0218864a554228bcc30",
+          "upstream_size_recorded_in_repo": 911358
+        },
+        "nor": {
+          "repo_webp": "fishing_3d/assets/photoreal/weathered_brown_planks_nor.webp",
+          "size_actual": 1274910,
+          "sha256_actual": "b6b861ce47021c45be2f482708cd881a397d54ec47a78db0f2c86a07293789c9",
+          "upstream_2k_jpg": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/2k/weathered_brown_planks/weathered_brown_planks_nor_gl_2k.jpg",
+          "upstream_sha256_recorded_in_repo": "1c4882afd62de8da66b6e0730894e1a08db1e0cdd2370bd8bce77a6935d8812b",
+          "upstream_size_recorded_in_repo": 1029733
+        },
+        "arm": {
+          "repo_webp": "fishing_3d/assets/photoreal/weathered_brown_planks_arm.webp",
+          "size_actual": 684208,
+          "sha256_actual": "226851b17645bc1d8bce7d9d0188109b5fd17f00c9d2bb31076f5ec94011ab7c",
+          "upstream_2k_jpg": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/2k/weathered_brown_planks/weathered_brown_planks_arm_2k.jpg",
+          "upstream_sha256_recorded_in_repo": "61fbdcbd05b7fd66f11f691833dbca6fe458038e97695cfd4b8a96c4e0425311",
+          "upstream_size_recorded_in_repo": 824806
+        }
+      }
+    },
+    "wood_peeling_paint_weathered": {
+      "source": "https://polyhaven.com/a/wood_peeling_paint_weathered",
+      "license": "CC0 / https://polyhaven.com/license",
+      "maps": {
+        "diff": {
+          "repo_webp": "fishing_3d/assets/photoreal/wood_peeling_paint_weathered_diff.webp",
+          "size_actual": 893360,
+          "sha256_actual": "c2466e76f5241e0e259403d5ea463c64c675202285c4a099a65904bd07c57684",
+          "upstream_2k_jpg": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/2k/wood_peeling_paint_weathered/wood_peeling_paint_weathered_diff_2k.jpg",
+          "upstream_sha256_recorded_in_repo": "2f8930d993cee4f46d49513fb5434f8b01e4f5ba43f8b4db9e756b7f20dd370c",
+          "upstream_size_recorded_in_repo": 3287908
+        },
+        "nor": {
+          "repo_webp": "fishing_3d/assets/photoreal/wood_peeling_paint_weathered_nor.webp",
+          "size_actual": 1435400,
+          "sha256_actual": "94251517e5f406b6ed1adce989d90422eb522c89823b6a37034fb560d77edb99",
+          "upstream_2k_jpg": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/2k/wood_peeling_paint_weathered/wood_peeling_paint_weathered_nor_gl_2k.jpg",
+          "upstream_sha256_recorded_in_repo": "4363dd4f92564c8714a78da333ccfa302bd23b1d63c2fb2ee82675a61365f774",
+          "upstream_size_recorded_in_repo": 3817729
+        },
+        "arm": {
+          "repo_webp": "fishing_3d/assets/photoreal/wood_peeling_paint_weathered_arm.webp",
+          "size_actual": 223440,
+          "sha256_actual": "bae4aafc7306013b3a4611f3e80dcf93112fb2c280ca781ae9ab09f5724e10ee",
+          "upstream_2k_jpg": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/2k/wood_peeling_paint_weathered/wood_peeling_paint_weathered_arm_2k.jpg",
+          "upstream_sha256_recorded_in_repo": "5a38e812c22b734e5a846ac8e8791ab795551c7415a0370791cd40ce24d1152e",
+          "upstream_size_recorded_in_repo": 1671350
+        }
+      }
+    },
+    "rusty_metal_02": {
+      "source": "https://polyhaven.com/a/rusty_metal_02",
+      "license": "CC0 / https://polyhaven.com/license",
+      "maps": {
+        "diff": {
+          "repo_webp": "fishing_3d/assets/photoreal/rusty_metal_02_diff.webp",
+          "size_actual": 698280,
+          "sha256_actual": "b7a48dc20d5d93e778e7ee44670d8ab2751142b7e1dc4a14a269a2e6162aaa8c",
+          "upstream_2k_jpg": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/2k/rusty_metal_02/rusty_metal_02_diff_2k.jpg",
+          "upstream_sha256_recorded_in_repo": "4c887dd400ed8a5964377c65e20654262307d6888443eae85feb80cc6e72287a",
+          "upstream_size_recorded_in_repo": 1952454
+        },
+        "nor": {
+          "repo_webp": "fishing_3d/assets/photoreal/rusty_metal_02_nor.webp",
+          "size_actual": 509246,
+          "sha256_actual": "1d0523847224cf66c4559bc7bcc183699d915379627f5e68ee301b736f44b6aa",
+          "upstream_2k_jpg": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/2k/rusty_metal_02/rusty_metal_02_nor_gl_2k.jpg",
+          "upstream_sha256_recorded_in_repo": "a7aa9c3e4b6859c723c8e9dc5b96d7ed6eed863271358a91641c727555da75ce",
+          "upstream_size_recorded_in_repo": 1307478
+        },
+        "arm": {
+          "repo_webp": "fishing_3d/assets/photoreal/rusty_metal_02_arm.webp",
+          "size_actual": 548826,
+          "sha256_actual": "6c4d007bbe764cc6cdd238e35ff08a09d5a46a60853572927e3f9ba3a27b2f6b",
+          "upstream_2k_jpg": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/2k/rusty_metal_02/rusty_metal_02_arm_2k.jpg",
+          "upstream_sha256_recorded_in_repo": "500189e41e84d017937608171370b18e862d2c6d808c2b98963b8e23642b1cd4",
+          "upstream_size_recorded_in_repo": 705888
+        }
+      }
+    }
+  }
+}

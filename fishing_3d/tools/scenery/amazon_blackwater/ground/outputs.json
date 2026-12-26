@@ -1,0 +1,48 @@
+{
+  "construction_seed": 81160197,
+  "source_files": 11,
+  "generated_binary_count": 10,
+  "generated_bytes": 32038622,
+  "files": {
+    "face_arm.webp": {
+      "bytes": 5333648,
+      "sha256": "13fc997b9fbfe0535262d9667ec330d08032d4f979bf07f6845592411b141f4d"
+    },
+    "face_color.webp": {
+      "bytes": 1855618,
+      "sha256": "6f89c15b984098d4eb05377a45af2f1c4561800acbd72e68964354c63828e65f"
+    },
+    "face_normal.webp": {
+      "bytes": 6501792,
+      "sha256": "e1d3f36a3ef64472e127f8b70cbb134d00c019227901e2323ca0fb7373b7ceb4"
+    },
+    "fine_arm.webp": {
+      "bytes": 6129456,
+      "sha256": "6815415f57d66217dd4e7f529dfab3db69a5322e6dcc5578381b8fe97312e616"
+    },
+    "fine_color.webp": {
+      "bytes": 1247772,
+      "sha256": "75eed969c7a18b0bbd1700ea422f34dd20cfd526a1126171cd97e17258170eb3"
+    },
+    "fine_normal.webp": {
+      "bytes": 6072530,
+      "sha256": "b34350c758671f3d9d126f2577d9cc95944adf2452bc97a91889d45ad286d3c4"
+    },
+    "mud_height.webp": {
+      "bytes": 623160,
+      "sha256": "dd1f2f2ecd65642ed3628bb58a6099bcefe671f2b20041111b55e8c2ac501195"
+    },
+    "sand_height.webp": {
+      "bytes": 2511916,
+      "sha256": "920e915aaa73bca5d1a792916b24287fa40cc027bbb539d05b096ee395c5fd1f"
+    },
+    "sand_macro.webp": {
+      "bytes": 35582,
+      "sha256": "6a03743100f56de6b2a8cc0050f774e55fc8de5e1b9231365e98d03e7f16cafa"
+    },
+    "shore_forms.glb": {
+      "bytes": 1727148,
+      "sha256": "3c39e616627c907c526b5bae34742aa71cebab120291341443963791989ec859"
+    }
+  }
+}
