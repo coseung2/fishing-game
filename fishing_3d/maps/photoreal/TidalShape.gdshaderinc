@@ -92,10 +92,8 @@ float tidal_height_k(vec2 p, float soft, float ck) {
 	rise += (n(p * 0.31 + vec2(12.0, 7.0)) - 0.5) * 0.036 * smoothstep(0.1, 0.8, d);
 	if (s < 0.0) rise += 0.012 * n(p * 1.7 + vec2(3.0, 11.0)) * smoothstep(0.0, 0.5, d);
 	float y = -0.012 + rise;
-	// The creek's bank is a sharp low step, its foot strewn with the clods of
-	// mud that have given way below it. The line wanders in and out at arm's
-	// length, never two paces the same way.
-	float sw = mix(0.55, 1.80, smoothstep(0.18, 0.82, n(p * 0.19 + vec2(47.0, 13.0)) * 0.65 + n(p * 0.55 + vec2(3.0, 71.0)) * 0.35));
+	// The creek's bank is a gentle low step at least four cut-grid cells wide.
+	float sw = mix(0.86, 2.20, smoothstep(0.18, 0.82, n(p * 0.19 + vec2(47.0, 13.0)) * 0.65 + n(p * 0.55 + vec2(3.0, 71.0)) * 0.35));
 	float jag = (n(p * 0.61 + vec2(13.0, 7.0)) - 0.5) * 0.28 + (n(p * 1.45 + vec2(3.0, 11.0)) - 0.5) * 0.10;
 	float dj = d + jag;
 	float quiet = smoothstep(sw * 0.28, sw * 1.6, dj);
@@ -108,11 +106,12 @@ float tidal_height_k(vec2 p, float soft, float ck) {
 	float band = smoothstep(0.03, 0.22, dj) * (1.0 - smoothstep(0.35, 1.5, dj));
 	y += (0.032 + 0.055 * n(p * 3.7 + vec2(9.0, 31.0))) * smoothstep(0.48, 0.72, n(p * 1.7 + vec2(13.0, 57.0)) * 0.62 + n(p * 4.3 + vec2(3.0, 4.0)) * 0.38) * band;
 	y -= 0.030 * smoothstep(0.52, 0.76, n(p * 0.71 + vec2(57.0, 23.0)) * 0.60 + n(p * 2.2 + vec2(7.0, 0.0)) * 0.40) * band;
-	// Slumped clods 5 to 40 cm across, in clusters along the waterline.
-	float shore_band = smoothstep(-0.15, 0.03, d) * (1.0 - smoothstep(0.45, 1.65, d));
+	// Slumped clods 5 to 25 cm across, in clusters on the bank above the tide's
+	// lip, kept off the waterline so no shallow tongue breaks the edge.
+	float shore_band = smoothstep(0.14, 0.38, d) * (1.0 - smoothstep(0.85, 1.75, d));
 	float cluster = smoothstep(0.38, 0.62, n(p * 0.47 + vec2(31.0, 17.0)) * 0.65 + n(p * 1.3 + vec2(7.0, 11.0)) * 0.35);
 	float clod = smoothstep(0.44, 0.68, n(p * 1.15 + vec2(13.0, 7.0)) * 0.55 + n(p * 3.6 + vec2(5.0, 11.0)) * 0.45);
-	y += ((n(p * 2.8 + vec2(17.0, 29.0)) - 0.5) * 0.14 + (n(p *6.4 + vec2(11.0, 7.0)) - 0.5) * 0.06) * clod * cluster * shore_band;
+	y += ((n(p * 2.8 + vec2(17.0, 29.0)) - 0.5) * 0.070 + (n(p * 6.4 + vec2(11.0, 7.0)) - 0.5) * 0.030) * clod * cluster * shore_band;
 	y -= 0.016 * smoothstep(0.66, 0.84, n(p * vec2(0.15, 0.19) + vec2(110.0, 23.0)) * 0.75 + n(p * 0.62 + vec2(5.0, 90.0)) * 0.25) * smoothstep(3.0, 6.0, d) * (1.0 - smoothstep(19.0, 21.0, p.y));
 	float lift = mix(0.045, 0.085, n(p * 0.17 + vec2(5.0, 71.0)));
 	// Nothing outside a cut runnel lies below the tide: the flat's lowest mud
@@ -124,6 +123,11 @@ float tidal_height_k(vec2 p, float soft, float ck) {
 	y = base - c;
 	if (rem > 0.0001 && c > rem) y = fl + rem * rem / c;
 	else if (rem <= 0.0001) y = max(y, fl);
+	// The tide's edge: a low collapsed lip (1-2.2 cm, half the old height) with
+	// rounded shoulders, so the shore is a soft mud bank and not a black cliff.
+	float near0 = 1.0 - smoothstep(0.014, 0.105, abs(y));
+	float lip_s = 0.010 + 0.012 * n(p * 1.9 + vec2(23.0, 11.0));
+	y += (y >= 0.0 ? 1.0 : -1.0) * near0 * lip_s;
 	if (p.y > 22.0) y = max(y, smoothstep(22.0, 30.0, p.y) * DIKE_TOP - smoothstep(38.0, 44.0, p.y) * (DIKE_TOP - 1.0));
 	return y;
 }
