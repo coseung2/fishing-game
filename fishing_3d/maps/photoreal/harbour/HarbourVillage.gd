@@ -13,6 +13,17 @@ const GlassShader := preload("res://maps/photoreal/harbour/HarbourBuildingGlass.
 const ROOT := "res://assets/photoreal/harbour_village/"
 const WINDOW_ROOT := "res://assets/photoreal/harbour_village_windows/"
 const FINISH_SHADER := "res://maps/photoreal/harbour/HarbourVillageFinish.gdshader"
+const MASONRY_SHADER := "res://maps/photoreal/harbour/HarbourMasonryFinish.gdshader"
+const STAIR_SHADER := "res://maps/photoreal/harbour/HarbourStairFinish.gdshader"
+## Drain outlet centre in each retaining module's local XY (from the masonry
+## kit metrics): the shader runs damp/moss below the real bore.
+const MASONRY_DRAIN := {
+	"shore_rubble": Vector2(0.551401, 0.469200),
+	"split_ledges": Vector2(-0.578642, 0.730501),
+	"mended_course": Vector2(0.754018, 0.479927),
+	"bonded_corner": Vector2(-0.065495, 0.152622),
+	"stacked_bond": Vector2(-1.095616, 0.517969),
+}
 const WINDOW758_ROOT := "res://assets/photoreal/harbour_window_inserts_758/"
 const WINDOW758_JOINERY := WINDOW758_ROOT + "HarbourRoomJoinery758.gdshader"
 const WINDOW758_GLASS := WINDOW758_ROOT + "HarbourRoomGlass758.gdshader"
@@ -224,6 +235,9 @@ var _far_count := 0
 var _style_history: Array[Dictionary] = []
 var _lights_warm := 0
 var _lights_cool := 0
+## Estuary sets this to light about half the rooms (as evening falls) instead
+## of the kit's default one in three. The kit's own trials keep it off.
+var extra_window_lights := false
 var _window_kit_active := false
 var _masonry_instances: Array[Dictionary] = []
 var _masonry_mesh_cache: Dictionary = {}
@@ -657,6 +671,8 @@ func _window_states(id: String, lod: String, serial: int, row: int) -> Array:
 	if groups.is_empty():
 		return states
 	var lit_count := maxi(1, floori((groups.size() + 1) / 3.))
+	if extra_window_lights:
+		lit_count = maxi(1, floori((groups.size() + 1) / 2.))
 	var order: Array[int] = []
 	for i in groups.size():
 		order.append(i)
@@ -852,6 +868,10 @@ func _masonry_slice_mesh(id: String, lod: String, tag: String) -> ArrayMesh:
 	return mesh
 
 
+func _masonry_material_key(id: String) -> String:
+	return "masonry_stairs" if id == "worn_flight" else "masonry_" + id
+
+
 ## Build per-type MultiMesh chunks in 8 m cells with near/mid/far visibility
 ## ranges measured on the cell's real geometry. Returns node/triangle totals.
 func _build_masonry(world: Node3D) -> Dictionary:
@@ -933,7 +953,7 @@ func _build_masonry(world: Node3D) -> Dictionary:
 					var node := MultiMeshInstance3D.new()
 					node.name = "Masonry_%s_%s_%s_%d_%d" % [id, lod, tag, key.x, key.y]
 					node.multimesh = mm
-					node.material_override = _material("masonry") if tag == "roof" else _material("joinery")
+					node.material_override = _material(_masonry_material_key(id) if tag == "roof" else "joinery")
 					node.transform = Transform3D(Basis.IDENTITY, center)
 					node.custom_aabb = local_box
 					node.gi_mode = GeometryInstance3D.GI_MODE_STATIC
@@ -1198,10 +1218,32 @@ func window758_ready(far: bool = false) -> bool:
 	return true
 
 
+func _scan_textures(mat:ShaderMaterial, prefix: String, scan: String) -> void:
+	var root := "res://assets/photoreal/"
+	for part: String in ["diff", "nor", "arm"]:
+		mat.set_shader_parameter(prefix + "_" + part, load(root + scan + "_" + part + ".webp"))
+
+
 func _material(key: String) -> Material:
 	if _material_cache.has(key):
 		return _material_cache[key]
 	var material: Material
+	if key.begins_with("masonry"):
+		var stone := ShaderMaterial.new()
+		if key == "masonry_stairs":
+			stone.shader = load(STAIR_SHADER)
+			_scan_textures(stone, "flr", "concrete_floor_02")
+			_scan_textures(stone, "wall6", "concrete_wall_006")
+			_scan_textures(stone, "wall7", "concrete_wall_007")
+		else:
+			stone.shader = load(MASONRY_SHADER)
+			_scan_textures(stone, "rock0", "seaside_rock")
+			_scan_textures(stone, "rock1", "dark_rock")
+			_scan_textures(stone, "rock2", "mossy_rock")
+			var kind := key.trim_prefix("masonry_")
+			stone.set_shader_parameter("mas_drain", MASONRY_DRAIN.get(kind, Vector2(0.551401, 0.469200)))
+		_material_cache[key] = stone
+		return stone
 	if key == "glass":
 		var glass := ShaderMaterial.new()
 		glass.shader = (load(WINDOW758_GLASS) as Shader) if _room758_active else GlassShader

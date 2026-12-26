@@ -1,0 +1,12 @@
+[gd_resource type="ShaderMaterial" load_steps=5 format=3]
+[ext_resource type="Shader" path="LaundryWind.gdshader" id="1_shader"]
+[ext_resource type="Texture2D" path="line_albedo.png" id="2_a"]
+[ext_resource type="Texture2D" path="line_normal.png" id="3_n"]
+[ext_resource type="Texture2D" path="line_orm.png" id="4_p"]
+[resource]
+render_priority = 0
+shader = ExtResource("1_shader")
+shader_parameter/cloth_albedo = ExtResource("2_a")
+shader_parameter/cloth_normal = ExtResource("3_n")
+shader_parameter/cloth_orm = ExtResource("4_p")
+shader_parameter/breeze_metres = 0.026
