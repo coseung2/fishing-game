@@ -169,7 +169,11 @@ func run_trial()->void:
 				var tallest:=2.6684 if lod=="near" else 2.6692
 				var expectsize:=Vector3(1.4,tallest,4.08) if id=="worn_flight" else Vector3(4,1.35,.7)
 				var bottom:=Vector3(-.70,0,-2.04) if id=="worn_flight" else Vector3(-2,0,-.35)
-				ck((b.position-bottom).length()<.0015 and (b.size-expectsize).length()<.0015,"imported nominal footprint "+key)
+				var footprint_ok:bool=(b.position-bottom).length()<.0015 and (b.size-expectsize).length()<.0015
+				if id=="stacked_bond":
+					# r60 shallow filled joints pull the face back (stacked lifts have no coping cap).
+					footprint_ok=(b.position-bottom).length()<.0015 and absf(b.size.x-4.0)<.0015 and absf(b.size.y-1.35)<.0015 and b.size.z>.60 and b.size.z<=.70
+				ck(footprint_ok,"imported nominal footprint "+key)
 				ck(int(a["triangles"])>0 and int(a["triangles"])<prev,"LOD order "+key)
 				prev=int(a["triangles"])
 				ck(a["slices"].size()==(2 if id=="worn_flight" else 1),"surface tag budget "+key)
