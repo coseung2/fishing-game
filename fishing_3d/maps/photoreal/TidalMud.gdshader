@@ -768,5 +768,5 @@ void fragment() {
 	EMISSION += refl_night + add_pool * (1.0 - night_wet);
 	EMISSION += water_sky * (0.018 + 0.11 * fres_film) * (0.55 + 0.45 * clamp(grit, 0.45, 1.6)) * wet_sheet * 0.55 * night_k * (1.0 - wband) * (1.0 - land) * (1.0 - drowned);
 	EMISSION += water_sky * fres_film * rill_water * 0.11 * (1.0 - wband) * (1.0 - land) * (1.0 - drowned);
-	EMISSION += sun_glint * min(lobe * fresnel * seen, 6.0) * (0.26 + 0.74 * clamp(grit, 0.45, 1.5)) * (1.0 - land) * (1.0 - 0.8 * marsh) * (1.0 - drowned) * (1.0 - 0.7 * under) * (1.0 - wband * mix(0.45, 0.95, max(mirrored_k, wfilm))) * mix(1.0, 0.18, night_wet) * (1.0 - 0.94 * night_wet * wband * refl_k);
+	EMISSION += sun_glint * min(lobe * fresnel * seen, 6.0) * (0.26 + 0.74 * clamp(grit, 0.45, 1.5)) * (1.0 - land) * (1.0 - 0.8 * marsh) * (1.0 - drowned) * (1.0 - 0.7 * under) * (1.0 - wband * mix(0.45, 0.95, max(mirrored_k, wfilm))) * mix(1.0, 0.18, night_wet) * (1.0 - 0.94 * night_wet * wband * refl_k) * mix(1.0, 0.20, day_k);
 }
