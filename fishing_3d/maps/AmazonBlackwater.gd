@@ -12,6 +12,7 @@ const HOUSE_Z:=33.0
 const FLOOR_Y:=2.7
 const ISLAND:=Vector3(64,0,-46)
 const AmazonTrees := preload('res://maps/photoreal/AmazonTrees.gd')
+const IgapoTrees := preload('res://maps/photoreal/IgapoTrees.gd')
 const AmazonGround := preload('res://maps/photoreal/AmazonGround.gd')
 const AmazonRidges := preload('res://maps/photoreal/AmazonRidges.gd')
 const AmazonLife := preload('res://maps/photoreal/AmazonLife.gd')
@@ -336,7 +337,7 @@ func forest():
 		crowns_at.append(Transform3D(Basis(Vector3.UP,_build_randf()*TAU).scaled(Vector3(1.25,1.0,1.25)*h),Vector3(x,y-.4,z)))
 		if _build_randf()<.06: tall.append(Transform3D(Basis(Vector3.UP,_build_randf()*TAU).scaled(Vector3(1.4,1.0,1.4)*_build_randf_range(24,30)),Vector3(x,y-.4,z)))
 	# Igapó has broad, overlapping crowns outside the open white-sand window.
-	if scanned: AmazonTrees.forest(self,crowns_at,tall)
+	if scanned: IgapoTrees.bank(self,crowns_at,tall)
 	else:
 		crowns(crowns_at,Vector3(.58,.78,.46),[0,1,3],'5a4535')
 		crowns(tall,Vector3(.64,.8,.5),[0,3],'6a5644')
@@ -370,15 +371,15 @@ func forest():
 		o.rotation=Vector3(_build_randf_range(-.05,.05),_build_randf()*TAU,_build_randf_range(-.05,.05))
 		if scanned:
 			drowned_trunks.append(o.transform)
-			o.free()
 		_trunks.append(Vector3(x,.5*s,z))
-		_trunk_nodes.append(o)
 		_trunk_rot.append(o.rotation)
+		if scanned: o.free()
+		else: _trunk_nodes.append(o)
 		var top=9.5*s
 		for k in 2:
 			var h=_build_randf_range(5,8)*s
 			drowned.append(Transform3D(Basis(Vector3.UP,_build_randf()*TAU).scaled(Vector3(1.3,1,1.3)*h),Vector3(x+_build_randf_range(-1,1),top-k*2.2-h*.25,z+_build_randf_range(-1,1))))
-	if scanned: AmazonTrees.wet(self,drowned_trunks,drowned)
+	if scanned: _trunk_nodes=IgapoTrees.single(self,'arapari',drowned_trunks)
 	else: crowns(drowned,Vector3(.6,.76,.44),[0,2],'5a4535')
 	palms()
 	kapok(Vector3(-24,0,44))

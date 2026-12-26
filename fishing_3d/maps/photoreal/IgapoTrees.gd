@@ -1,0 +1,158 @@
+extends RefCounted
+## The flooded forest's own trees (assets/photoreal/amazon_blackwater/trees):
+## solid wood hung with photographed sprays, drawn as the bayou's cypresses are.
+## Each species is a few forms of l0..l3 and a mesh that only casts its shadow.
+const DIR := 'res://assets/photoreal/amazon_blackwater/trees/'
+const WOOD := preload('res://assets/photoreal/cypress/trees/BayouTree.gdshader')
+const LEAF := preload('res://maps/photoreal/CypressSprayLeaf.gdshader')
+const SHADE := preload('res://maps/photoreal/SprayShade.gdshader')
+## Start metres, blend half-width, end metres, blend half-width of l0..l3.
+const LEVELS: Array[Vector4] = [Vector4(-1, 1, 14, 1.4), Vector4(14, 1.4, 29, 2.5), Vector4(29, 2.5, 58, 4), Vector4(58, 4, -1, 1)]
+const SPECIES := {
+	'arapari': {'forms': ['spread', 'fork', 'lean'], 'high': 11.0, 'tint': ['eef2dc', 'd3e0b4'], 'gain': .82, 'through': .75, 'waxy': .10, 'wood': .55},
+}
+const OFF := GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+const ONLY := GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY
+static var _raw := {}
+static var _books := {}
+
+
+static func ready(id: String) -> bool:
+	return SPECIES.has(id) and ResourceLoader.exists(DIR + '%s/%s_%s.glb' % [id, id, SPECIES[id].forms[0]])
+
+
+## [l0, l1, l2, l3, shade] of one form.
+static func _meshes(id: String, form: String) -> Array:
+	var key := id + '_' + form
+	if not _raw.has(key):
+		var scene: Node = (load(DIR + id + '/' + key + '.glb') as PackedScene).instantiate()
+		var out := []
+		for part in ['l0', 'l1', 'l2', 'l3', 'shade']: out.append((scene.find_child(part, true, false) as MeshInstance3D).mesh)
+		scene.free()
+		_raw[key] = out
+	return _raw[key]
+
+
+static func _wood(world, id: String, level: int) -> ShaderMaterial:
+	var m := ShaderMaterial.new()
+	m.shader = WOOD
+	for map: Array in [['base_map', 'color'], ['relief_map', 'normal'], ['orm_map', 'orm']]: m.set_shader_parameter(map[0], load(DIR + '%s/%s_bark_%s.png' % [id, id, map[1]]))
+	m.set_shader_parameter('modeled_bole', true)
+	m.set_shader_parameter('model_height', SPECIES[id].high)
+	m.set_shader_parameter('unbleached', SPECIES[id].wood)
+	m.set_shader_parameter('ranges', LEVELS[level])
+	return world.windy(m)
+
+
+static func _leaf(world, id: String, level: int) -> ShaderMaterial:
+	var spec: Dictionary = SPECIES[id]
+	if not _books.has(id): _books[id] = JSON.parse_string(FileAccess.get_file_as_string(DIR + '%s/%s_sprays.json' % [id, id]))
+	var page := 'near' if level < 2 else 'far'
+	var m := ShaderMaterial.new()
+	m.shader = LEAF
+	m.set_shader_parameter('base_map', load(DIR + '%s/%s_%s_color.png' % [id, id, page]))
+	m.set_shader_parameter('relief_map', load(DIR + '%s/%s_%s_nt.webp' % [id, id, page]))
+	m.set_shader_parameter('keep', PackedFloat32Array(_books[id][page].keep))
+	m.set_shader_parameter('model_height', spec.high)
+	m.set_shader_parameter('ranges', LEVELS[level])
+	m.set_shader_parameter('tint_a', Color(spec.tint[0]))
+	m.set_shader_parameter('tint_b', Color(spec.tint[1]))
+	for k in ['gain', 'through', 'waxy']: m.set_shader_parameter(k, spec[k])
+	return world.windy(m)
+
+
+## The five meshes of every form, dressed for this world once.
+static func _dressed(world, id: String) -> Array:
+	var skins := []
+	for level in 4: skins.append([_wood(world, id, level), _leaf(world, id, level)])
+	var dark := ShaderMaterial.new()
+	dark.shader = SHADE
+	dark.set_shader_parameter('model_height', SPECIES[id].high)
+	world.windy(dark)
+	var out := []
+	for form: String in SPECIES[id].forms:
+		var set_ := []
+		for i in 5:
+			var mesh: ArrayMesh = _meshes(id, form)[i].duplicate(false)
+			for s in mesh.get_surface_count():
+				var was: Material = _meshes(id, form)[i].surface_get_material(s)
+				var leafy := was != null and was.resource_name.to_lower().begins_with('foliage')
+				mesh.surface_set_material(s, dark if i == 4 else skins[i][1 if leafy else 0])
+			set_.append(mesh)
+		out.append(set_)
+	return out
+
+
+static func _lay(parent: Node3D, label: String, mesh: ArrayMesh, at: Vector3, poses: Array, band: Vector4, shade: bool) -> void:
+	var mm := MultiMesh.new()
+	mm.transform_format = MultiMesh.TRANSFORM_3D
+	mm.use_custom_data = true
+	mm.mesh = mesh
+	mm.instance_count = poses.size()
+	var bound := mesh.get_aabb()
+	var box := AABB()
+	var pad := 0.0
+	for i in poses.size():
+		var t: Transform3D = poses[i]
+		t.origin -= at
+		mm.set_instance_transform(i, t)
+		var p: Vector3 = parent.position + poses[i].origin
+		mm.set_instance_custom_data(i, Color(fposmod(sin(p.x * 6.13 + p.z * 13.27) * 5135.9, 1.0), fposmod(sin(p.z * 5.49 + p.x * .81) * 4815.2, 1.0), 0.0, 0.0))
+		box = t * bound if i == 0 else box.merge(t * bound)
+		pad = maxf(pad, t.origin.length())
+	mm.custom_aabb = box.grow(.6)
+	var n := MultiMeshInstance3D.new()
+	n.name = 'IgapoTree_' + label
+	n.multimesh = mm
+	n.position = at
+	n.cast_shadow = ONLY if shade else OFF
+	if band.x >= 0.0: n.visibility_range_begin = maxf(0.0, band.x - band.y - pad - .2)
+	if band.z >= 0.0: n.visibility_range_end = band.z + band.w + pad + .2
+	parent.add_child(n)
+
+
+## One node to each tree, so the one a hooked fish has run into can be shaken.
+static func single(world, id: String, poses: Array) -> Array:
+	var kit := _dressed(world, id)
+	var out := []
+	for i in poses.size():
+		var t: Transform3D = poses[i]
+		var tree := Node3D.new()
+		tree.name = 'IgapoTree_%s_%d' % [id, i]
+		tree.transform = t
+		world.add_child(tree)
+		var form: Array = kit[(i * 7 + i / 3) % kit.size()]
+		for level in 4: _lay(tree, 'l%d' % level, form[level], Vector3.ZERO, [Transform3D.IDENTITY], LEVELS[level], false)
+		_lay(tree, 'shade', form[4], Vector3.ZERO, [Transform3D.IDENTITY], Vector4(-1, 1, 72, 2), true)
+		out.append(tree)
+	return out
+
+
+## The high wood on the bank: ordinary and emergent trees as forest() placed them
+## (a unit crown scaled to its height), on boles no thicker than such a tree has.
+static func bank(world, ordinary: Array, tall: Array) -> void:
+	var poses := []
+	for t: Transform3D in ordinary + tall:
+		var high := t.basis.y.length()
+		var turn := t.basis.orthonormalized()
+		var girth := lerpf(.62, .86, fposmod(t.origin.x * 1.7 + t.origin.z * 2.3, 1.0)) * high / 11.0
+		poses.append(Transform3D(turn.scaled_local(Vector3(girth * 1.12, high / 11.0, girth * 1.12)), t.origin))
+	print_verbose('IGAPO bank ', poses.size())
+	grove(world, 'arapari', poses)
+
+
+## A wood of them, in tiles: smaller ones where the near meshes are drawn.
+static func grove(world, id: String, poses: Array) -> void:
+	var kit := _dressed(world, id)
+	for level in 5:
+		var tile: float = [9.0, 11.0, 16.0, 24.0, 16.0][level]
+		var bins := {}
+		for i in poses.size():
+			var p: Vector3 = poses[i].origin
+			var c := Vector3i(floori(p.x / tile), int(fposmod(p.x * 3.7 + p.z * 5.3, kit.size())), floori(p.z / tile))
+			if not bins.has(c): bins[c] = []
+			bins[c].append(poses[i])
+		for c: Vector3i in bins:
+			var mid := Vector3.ZERO
+			for t: Transform3D in bins[c]: mid += t.origin
+			_lay(world, '%s_%d_%d_%d_l%d' % [id, c.x, c.y, c.z, level], kit[c.y][level], mid / bins[c].size(), bins[c], LEVELS[level] if level < 4 else Vector4(-1, 1, 72, 2), level == 4)
