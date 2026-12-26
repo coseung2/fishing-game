@@ -1467,13 +1467,15 @@ func _woods()->void:
 		var z:=zs(x)+bank
 		if z>146.0 or rng.randf()>lerpf(1.0,.25,smoothstep(14.0,60.0,bank)): continue
 		if rng.randf()>lerpf(1.0,.35,smoothstep(60.0,140.0,absf(x))): continue
-		if _trail_distance(x,z)<TRAIL_TRUNK_CLEAR: continue
+		# Keep every draw of the original stream, then drop only trees on the
+		# footpath or the open sand/beach strip.
+		var trail_clear:=_trail_distance(x,z)>=TRAIL_TRUNK_CLEAR
 		var on_sand:bool=float(shore(x,z))<13.0 and z<74.0
 		var tall:=rng.randf_range(7.5,12.5)
 		var lean:=Basis(Vector3(rng.randf_range(.4,1.0),0,rng.randf_range(-.4,.4)).normalized(),rng.randf_range(.02,.16))
 		var pine_id:='pine_a' if rng.randf()<.55 else 'pine_b'
 		var pine_xf:=Transform3D(lean*Basis(Vector3.UP,rng.randf()*TAU).scaled(Vector3(tall*1.2,tall,tall*1.2)),Vector3(x,drawn_height(x,z)-.25,z))
-		if not on_sand: poses[pine_id].append(pine_xf)
+		if trail_clear and not on_sand: poses[pine_id].append(pine_xf)
 	# The hill's wood in stands: pine on the ridges and the poor sandy side, oak
 	# and hornbeam in the hollows, old crowns over young ones, gaps between.
 	for i in 2100:
@@ -1482,7 +1484,7 @@ func _woods()->void:
 		if absf(x-STREAM_X)<9.0 and z<118.0: continue
 		if x<EAST_X+8.0 and z<104.0 and rng.randf()>.42+.4*smoothstep(88.0,104.0,z): continue
 		if x>=EAST_X+8.0 and z<70.0 and rng.randf()>smoothstep(52.0,70.0,z): continue
-		if _trail_distance(x,z)<TRAIL_TRUNK_CLEAR: continue
+		var trail_clear:=_trail_distance(x,z)>=TRAIL_TRUNK_CLEAR
 		var on_sand:bool=float(shore(x,z))<13.0 and z<74.0
 		if _built_on(x,z): continue
 		var stand:=noise.get_noise_2d(x*.9+300.0,z*.9)
@@ -1494,7 +1496,7 @@ func _woods()->void:
 		var id:=('pine_a' if rng.randf()<.6 else 'pine_b') if pine else ('broad_a' if rng.randf()<.5 else 'broad_b')
 		var lean:=Basis(Vector3(rng.randf()-.5,0,rng.randf()-.5).normalized(),rng.randf_range(0.0,.10))
 		var hill_xf:=Transform3D(lean*Basis(Vector3.UP,rng.randf()*TAU).scaled(Vector3(wide,tall,wide)),Vector3(x,drawn_height(x,z)-.3,z))
-		if not on_sand: poses[id].append(hill_xf)
+		if trail_clear and not on_sand: poses[id].append(hill_xf)
 	# Low understory over the walkable slopes, taller scrub gathered in colonies,
 	# and a 1.6 m footpath from the beach up to the village kept clear at eye height.
 	var colonies:={}
