@@ -4,7 +4,7 @@ shader_type spatial;
 // scan's grain is only drawn near by; at the quay's distance it turned the
 // walls to white static.
 uniform vec3 paint : source_color = vec3(.75, .72, .64);
-uniform vec3 render : source_color = vec3(.46, .45, .42);
+uniform vec3 render : source_color = vec3(.51, .52, .53);
 uniform sampler2D grain_scan : source_color, filter_linear_mipmap_anisotropic, repeat_enable;
 uniform sampler2D grain_normal : hint_normal, filter_linear_mipmap_anisotropic, repeat_enable;
 uniform float worn = 1.0;
@@ -35,16 +35,19 @@ void fragment() {
 	vec3 scan = texture(grain_scan, uv * .45).rgb;
 	float lum = clamp(dot(scan, vec3(.3, .59, .11)) * 2.2, .5, 1.5);
 	// Each house a little its own shade, bleached by turns.
-	vec3 col = paint * mix(.44, .66, fbm(wp * .23 + 3.));
-	col = mix(col, vec3(dot(col, vec3(.3, .59, .11))), .22 * fbm(wp * .7 + 40.));
-	// Rain has drawn the dirt down in tongues, longer than wide.
-	float tongue = fbm(vec3(along * 2.4, wp.y * .24, 5.)) * .7 + fbm(vec3(along * 7.1, wp.y * .55, 19.)) * .3;
-	float dirt = smoothstep(.47, .70, tongue) * upright;
-	col *= mix(vec3(1.), vec3(.46, .44, .40), dirt * .85 * worn);
-	// Paint lifts where the wet sits, down to the grey render under it.
-	float scale_ = fbm(wp * vec3(.8, 1.1, .8) + 71.) + .16 * (fbm(wp * 6.3) - .5) * mid;
-	float bare = smoothstep(.60, .645, scale_) * upright * worn;
-	col = mix(col, render * mix(.50, .72, fbm(wp * 3.1)), bare * .85);
+	vec3 col = paint * mix(.50, .70, fbm(wp * .23 + 3.));
+	col = mix(col, vec3(dot(col, vec3(.3, .59, .11))), .18 * fbm(wp * .7 + 40.));
+	// Rain has drawn the dirt down in tongues, longer than wide; their steps
+	// break into fine runs so a close wall is not one soft muddy blotch.
+	float tongue = fbm(vec3(along * 2.8, wp.y * .18, 5.)) * .64 + fbm(vec3(along * 13., wp.y * .34, 19.)) * .36;
+	float runs = smoothstep(.30, .68, fbm(vec3(along * 24., wp.y * 1.6, 7.)));
+	float dirt = smoothstep(.56, .80, tongue) * upright * (.64 + .36 * runs);
+	col *= mix(vec3(1.), vec3(.78, .76, .72), dirt * .40 * worn);
+	// Paint lifts where the wet sits, down to the grey render under it. Keep
+	// the lifts as scattered chips, never half a wall.
+	float scale_ = fbm(wp * vec3(1.5, 1.9, 1.5) + 71.) + .48 * (fbm(wp * 8.1 + 4.) - .5) + .20 * (fbm(wp * 23.) - .5);
+	float bare = smoothstep(.68, .74, scale_) * upright * worn;
+	col = mix(col, render * mix(.76, .92, fbm(wp * 5.1)), bare * .58);
 	// Flat tops hold soot and moss.
 	col = mix(col, vec3(.13, .13, .11) * mix(.8, 1.3, fbm(wp * 1.7)), smoothstep(.6, .9, wn.y) * .62);
 	// Soft trowel mottling and fine pores; long noise contours read as
@@ -53,7 +56,7 @@ void fragment() {
 	col *= .94 + .12 * fbm(vec3(uv * 13., 9.));
 	float bits = step(.86, vnoise(vec3(uv * 43., 3.)));
 	col *= 1. - .10 * bits * close * upright;
-	col *= mix(1., lum, .35 * close + .10 * mid);
+	col *= mix(1., lum, .45 * close + .12 * mid);
 	ALBEDO = col;
 	ROUGHNESS = .93;
 	SPECULAR = .18;

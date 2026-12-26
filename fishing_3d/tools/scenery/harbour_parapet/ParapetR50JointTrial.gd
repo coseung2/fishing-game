@@ -161,8 +161,10 @@ func run()->void:
 		for lod in 2:
 			var n:=world.get_child(i*2+lod) as MeshInstance3D
 			ck(n.transform==v*Transform3D(Basis.IDENTITY,Vector3(0,-.76,0)),"node transform incorrect")
-			ck(n.layers&8!=0 and n.visibility_range_begin==(34. if lod==1 else 0.) and n.visibility_range_end==(34. if lod==0 else 0.),"lamp layer or LOD changed")
-			ck(n.visibility_range_begin_margin==0. and n.visibility_range_end_margin==0.,"LOD fade changed")
+			var fb:=Model.NEAR_DISTANCE+Model.LOD_CLEAR
+			ck(n.layers&8!=0 and n.visibility_range_begin==(fb if lod==1 else 0.) and n.visibility_range_end==(fb if lod==0 else 0.),"lamp layer or LOD changed")
+			ck(n.visibility_range_begin_margin==(Model.LOD_FADE if lod==1 else 0.) and n.visibility_range_end_margin==(Model.LOD_FADE if lod==0 else 0.),"LOD fade changed")
+			ck(n.visibility_range_fade_mode==GeometryInstance3D.VISIBILITY_RANGE_FADE_SELF,"LOD fade mode")
 	for i in range(1,b.size()):
 		var z:=float(b[i].start)
 		for lod in 2:

@@ -50,6 +50,10 @@ const MASONRY_NEAR_MIN := 14.0
 const MASONRY_NEAR_SAFE := 10.0
 const MASONRY_MID_SPAN := 16.0
 const MASONRY_FAR_END := 260.0
+## Dithered LOD overlap: 2 m fade, boundary shifted .5 m outward so no fade
+## stipple is visible inside the walkable 19 m band.
+const LOD_FADE := 2.0
+const LOD_CLEAR := 2.5
 const RETAIN_WIDTH := 4.0
 const RETAIN_HEIGHT := 1.35
 const RETAIN_DEPTH := 0.70
@@ -921,8 +925,13 @@ func _build_masonry(world: Node3D) -> Dictionary:
 					node.transform = Transform3D(Basis.IDENTITY, center)
 					node.custom_aabb = local_box
 					node.gi_mode = GeometryInstance3D.GI_MODE_STATIC
-					node.visibility_range_begin = 0.0 if lod == "near" else (near_end if lod == "mid" else mid_end)
-					node.visibility_range_end = near_end if lod == "near" else (mid_end if lod == "mid" else MASONRY_FAR_END)
+					var near_fade_end:=near_end+LOD_CLEAR
+					var mid_fade_end:=mid_end+LOD_CLEAR
+					node.visibility_range_begin = 0.0 if lod == "near" else (near_fade_end if lod == "mid" else mid_fade_end)
+					node.visibility_range_end = near_fade_end if lod == "near" else (mid_fade_end if lod == "mid" else MASONRY_FAR_END)
+					node.visibility_range_begin_margin = 0.0 if lod == "near" else LOD_FADE
+					node.visibility_range_end_margin = LOD_FADE
+					node.visibility_range_fade_mode = GeometryInstance3D.VISIBILITY_RANGE_FADE_SELF
 					node.set_meta("masonry_lod", lod)
 					node.set_meta("masonry_type", id)
 					node.set_meta("masonry_tag", tag)
@@ -1261,5 +1270,32 @@ func finish(world: Node3D) -> Dictionary:
 	if world.has_node("SolbaramQuayApron") and not world.has_node("QuayIronFitments") and ResourceLoader.exists(iron_path):
 		var iron := load(iron_path) as PackedScene
 		if iron != null:
-			world.add_child(iron.instantiate())
+			var iron_node:=iron.instantiate() as Node3D
+			world.add_child(iron_node)
+			_quay_iron_lod(iron_node)
 	return stats
+## Quay iron keeps its high-detail near mesh through the walkable 19 m band,
+## then cross-fades near→mid→far with a two-metre dither overlap. The source
+## kit's own scene ranges stay untouched for its standalone validator.
+static func _quay_iron_lod(iron:Node3D)->void:
+	const FADE:=2.0
+	## Boundaries start the 2 m fade at 19.5 m or farther, clear of the 19 m
+	## walkable band, while the near LOD stays in use across that whole band.
+	const B1:=21.5
+	const B2:=37.5
+	for anchor in iron.get_children():
+		var near:=anchor.get_node_or_null("Near/Hardware") as MeshInstance3D
+		var mid:=anchor.get_node_or_null("Mid/Hardware") as MeshInstance3D
+		var far:=anchor.get_node_or_null("Far/Hardware") as MeshInstance3D
+		if near!=null:
+			near.visibility_range_begin=0.0;near.visibility_range_end=B1
+			near.visibility_range_begin_margin=0.0;near.visibility_range_end_margin=FADE
+			near.visibility_range_fade_mode=GeometryInstance3D.VISIBILITY_RANGE_FADE_SELF
+		if mid!=null:
+			mid.visibility_range_begin=B1;mid.visibility_range_end=B2
+			mid.visibility_range_begin_margin=FADE;mid.visibility_range_end_margin=FADE
+			mid.visibility_range_fade_mode=GeometryInstance3D.VISIBILITY_RANGE_FADE_SELF
+		if far!=null:
+			far.visibility_range_begin=B2
+			far.visibility_range_begin_margin=FADE;far.visibility_range_end_margin=FADE
+			far.visibility_range_fade_mode=GeometryInstance3D.VISIBILITY_RANGE_FADE_SELF

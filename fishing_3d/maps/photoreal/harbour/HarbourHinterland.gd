@@ -9,6 +9,27 @@ const X0 := -32.
 const X1 := 44.
 const HALF := 1.48
 const PATCH := 44.0
+const TILE := 64.0
+## Understory heights (m) and view distances per scan kind. Ferns and meadow
+## cover more ground than the small grass tuft at a similar triangle cost.
+const KIND_H := {
+	"shrub": Vector2(1.04, 2.82),
+	"grass": Vector2(.25, .57),
+	"meadow": Vector2(.34, .74),
+	"fern": Vector2(.50, 1.05),
+	"herb": Vector2(.48, 1.08),
+	"dock": Vector2(.52, 1.12),
+}
+const KIND_NEAR := {"shrub": 16., "grass": 5., "meadow": 5., "fern": 5., "herb": 5., "dock": 5.}
+const KIND_FAR := {"shrub": 143., "grass": 66., "meadow": 68., "fern": 66., "herb": 66., "dock": 66.}
+const KIND_TINT := {
+	"shrub": [Color("b6c19a"), Color("82966e"), .27],
+	"grass": [Color("b0b78c"), Color("84966a"), .28],
+	"meadow": [Color("b7b88c"), Color("8e9872"), .35],
+	"fern": [Color("a7b48e"), Color("748a64"), .25],
+	"herb": [Color("b4bc90"), Color("7d9068"), .30],
+	"dock": [Color("b0ba8a"), Color("788b64"), .32],
+}
 static func lane_z(x: float) -> float:
 	return 105.5 + 1.75*sin(x*.074+.4) + .82*sin(x*.139-1.2)
 static func _lot_margin(w,p:Vector2)->float:
@@ -18,19 +39,22 @@ static func _lot_margin(w,p:Vector2)->float:
 		var d:=p-p.clamp(lot.position,lot.end)
 		nearest=minf(nearest,d.length())
 	return nearest
-static func _plant(w,slots:Dictionary,spacing:Dictionary,kind:String,t:Transform3D)->bool:
+static func _plant(w,slots:Dictionary,spacing:Dictionary,kind:String,t:Transform3D,patch:float=PATCH,boost:float=1.0)->bool:
 	var forms:Array=COVER.forms(w,kind)
 	if forms.is_empty():return false
 	var p:=t.origin
 	var salt:=M.salt(p.x*.364+p.z*.782)
 	var form:=clampi(int(salt*forms.size()),0,forms.size()-1)
 	var shape:AABB=forms[form][0].get_aabb()
-	var h:=lerpf(1.04,2.82,M.salt(p.x+.19*p.z)) if kind=="shrub" else lerpf(.23,.53,M.salt(p.z+.29*p.x))
-	var size:=h/maxf(shape.size.y,.01)
+	var hr:Vector2=KIND_H.get(kind,Vector2(.23,.53))
+	var h:=lerpf(hr.x,hr.y,M.salt(p.x+.19*p.z)) if kind=="shrub" else lerpf(hr.x,hr.y,M.salt(p.z+.29*p.x))
+	var size:=h*boost/maxf(shape.size.y,.01)
 	var wide:=size*lerpf(.91,1.19,M.salt(.17*p.x-p.z))
 	# Wind-bent groups keep their natural spread; two scan centres cannot share
 	# the same crown footprint. World positions determine this before rendering.
-	var rad:=clampf(maxf(shape.size.x,shape.size.z)*wide*.40,.64,1.35) if kind=="shrub" else .36
+	var rad:=clampf(maxf(shape.size.x,shape.size.z)*wide*.40,.64,1.35) if kind=="shrub" else .18
+	if kind in ["herb","dock"]:
+		rad=clampf(maxf(shape.size.x,shape.size.z)*wide*.34,.40,.68)
 	var cell:=Vector2i(floori(p.x/3.),floori(p.z/3.))
 	for dx in range(-1,2):
 		for dz in range(-1,2):
@@ -44,21 +68,26 @@ static func _plant(w,slots:Dictionary,spacing:Dictionary,kind:String,t:Transform
 	var at:=Vector3(p.x,float(w.drawn_height(p.x,p.z))-.018-shape.position.y*size,p.z)
 	var xf:=Transform3D(scaled,at)
 	# Long, thin meadow/yard margins divided into broad, contiguous spatial cells.
-	var key:=Vector3i(floori(p.x/PATCH),form,floori(p.z/PATCH))
+	var key:=Vector3i(floori(p.x/patch),form,floori(p.z/patch))
 	if not slots[kind].has(key):slots[kind][key]=[]
 	slots[kind][key].append(xf)
 	return true
-static func _cover(w,kind:String,cells:Dictionary)->void:
+static func _cover(w,kind:String,cells:Dictionary,r55:=false,patch:float=PATCH)->void:
+	if cells.is_empty(): return
 	var forms:Array=COVER.forms(w,kind)
+	if forms.is_empty(): return
 	# Only this May coast instance gets the cool, salt-washed foliage finish.
 	var mat:ShaderMaterial=COVER.skin(w,kind).duplicate()
-	mat.set_shader_parameter("tint_a",Color("d2d6a6") if kind=="shrub" else Color("d9d4a0"))
-	mat.set_shader_parameter("tint_b",Color("a2b47e") if kind=="shrub" else Color("a1a876"))
-	mat.set_shader_parameter("season",.27)
+	var tint:Array=KIND_TINT.get(kind,KIND_TINT["grass"])
+	mat.set_shader_parameter("tint_a",tint[0])
+	mat.set_shader_parameter("tint_b",tint[1])
+	mat.set_shader_parameter("season",float(tint[2]))
 	w.windy(mat)
+	var near:float=float(KIND_NEAR.get(kind,8.0))
+	var far:float=float(KIND_FAR.get(kind,66.0))
 	for key:Vector3i in cells:
 		var poses:Array=cells[key]
-		var centre:=Vector3((key.x+.5)*PATCH,poses[0].origin.y,(key.z+.5)*PATCH)
+		var centre:=Vector3((key.x+.5)*patch,poses[0].origin.y,(key.z+.5)*patch)
 		var rel:Array=poses.map(func(t:Transform3D)->Transform3D:return Transform3D(t.basis,t.origin-centre))
 		for level in 2:
 			var mesh:ArrayMesh=forms[key.y][level]
@@ -73,12 +102,47 @@ static func _cover(w,kind:String,cells:Dictionary)->void:
 			n.multimesh=mm;n.position=centre;n.material_override=mat
 			n.name="Hinterland_%s_%s_%s_%s_%s"%[kind,key.x,key.y,key.z,level]
 			n.layers=5
+			if r55: n.set_meta("r55",true)
 			n.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-			var near:=26. if kind=="shrub" else 15.
 			n.visibility_range_begin=near if level else 0.
-			n.visibility_range_end=(143. if kind=="shrub" else 65.) if level else near
+			n.visibility_range_end=far if level else near
 			# Overhead expensive cast is unnecessary for these already shaded edge plants.
 			WATER.laid(n,rel);w.add_child(n)
+## Forest floor cover uses only the scan's light LOD per MultiMesh cell: no
+## whole-cell high-LOD switch when the eye passes a cell centre, and well under
+## the old near/far node count.
+static func _cover_far(w,kind:String,cells:Dictionary,patch:float)->void:
+	if cells.is_empty(): return
+	var forms:Array=COVER.forms(w,kind)
+	if forms.is_empty(): return
+	var mat:ShaderMaterial=COVER.skin(w,kind).duplicate()
+	var tint:Array=KIND_TINT.get(kind,KIND_TINT["grass"])
+	mat.set_shader_parameter("tint_a",tint[0])
+	mat.set_shader_parameter("tint_b",tint[1])
+	mat.set_shader_parameter("season",float(tint[2]))
+	w.windy(mat)
+	var far:float=float(KIND_FAR.get(kind,66.0))
+	for key:Vector3i in cells:
+		var poses:Array=cells[key]
+		var centre:=Vector3((key.x+.5)*patch,poses[0].origin.y,(key.z+.5)*patch)
+		var rel:Array=poses.map(func(t:Transform3D)->Transform3D:return Transform3D(t.basis,t.origin-centre))
+		var mesh:ArrayMesh=forms[key.y][1]
+		var mm:=MultiMesh.new()
+		mm.transform_format=MultiMesh.TRANSFORM_3D;mm.mesh=mesh;mm.instance_count=rel.size()
+		var box:AABB=rel[0]*mesh.get_aabb()
+		for i in rel.size():
+			mm.set_instance_transform(i,rel[i])
+			box=box.merge(rel[i]*mesh.get_aabb())
+		mm.custom_aabb=box
+		var n:=MultiMeshInstance3D.new()
+		n.name="Forest_%s_%s_%s_%s"%[kind,key.x,key.y,key.z]
+		n.multimesh=mm;n.position=centre;n.material_override=mat
+		n.layers=5
+		n.set_meta("r55",true)
+		n.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		n.visibility_range_end=far
+		WATER.laid(n,rel);w.add_child(n)
+
 static func install(w,poses:Dictionary)->void:
 	if not w.scanned or not COVER.ready():return
 	var slots:={"shrub":{},"grass":{}}
@@ -111,20 +175,213 @@ static func install(w,poses:Dictionary)->void:
 	w.set_meta("hinterland_report",{"houses_reused":rear,"shrubs":ct.shrub,"grass":ct.grass,"overlapping_crowns_removed":crowded})
 
 
-## Low forest-floor grass and needle litter over the walkable/hillside wood.
-static func forest_floor(w)->void:
+static func _slope(w,x:float,z:float)->float:
+	var hx:float=(float(w.height(x+.7,z))-float(w.height(x-.7,z)))/1.4
+	var hz:float=(float(w.height(x,z+.7))-float(w.height(x,z-.7)))/1.4
+	return sqrt(hx*hx+hz*hz)
+
+## Canopy cover at one point from the tall trees' trunks and crowns.
+static func _canopy(tgrid:Dictionary,x:float,z:float)->float:
+	var cell:=Vector2i(floori(x/7.0),floori(z/7.0))
+	var cover:=0.0
+	for dx in range(-1,2):
+		for dz in range(-1,2):
+			var arr:Array=tgrid.get(cell+Vector2i(dx,dz),[])
+			for tr:Array in arr:
+				var d:=Vector2(float(tr[0])-x,float(tr[1])-z).length()
+				var r:float=float(tr[2])
+				if d<r: cover+=1.0-d/r
+	return clampf(cover,0.0,1.6)
+
+## Far bush clumps: the shrub scan's own light LOD (900 triangles) in MultiMesh
+## cells, used only beyond 12 m so the slopes gain real leafy volume cheaply.
+static func _cover_clumps(w,clumps:Dictionary,forms:Array)->int:
+	if clumps.is_empty() or forms.is_empty(): return 0
+	var mat:ShaderMaterial=COVER.skin(w,"shrub").duplicate()
+	mat.set_shader_parameter("tint_a",Color("aab592"))
+	mat.set_shader_parameter("tint_b",Color("7b9068"))
+	mat.set_shader_parameter("season",.28)
+	w.windy(mat)
+	var count:=0
+	for key:Vector3i in clumps:
+		var poses:Array=clumps[key]
+		var centre:=Vector3((key.x+.5)*TILE,poses[0].origin.y,(key.y+.5)*TILE)
+		var rel:Array=poses.map(func(t:Transform3D)->Transform3D:return Transform3D(t.basis,t.origin-centre))
+		var mesh:ArrayMesh=forms[key.z][1]
+		var mm:=MultiMesh.new()
+		mm.transform_format=MultiMesh.TRANSFORM_3D
+		mm.mesh=mesh
+		mm.instance_count=rel.size()
+		var box:AABB=rel[0]*mesh.get_aabb()
+		for i in rel.size():
+			mm.set_instance_transform(i,rel[i])
+			box=box.merge(rel[i]*mesh.get_aabb())
+		mm.custom_aabb=box
+		var n:=MultiMeshInstance3D.new()
+		n.name="ForestClump_%d_%d_%d"%[key.x,key.y,key.z]
+		n.set_meta("r55",true)
+		n.multimesh=mm;n.position=centre;n.material_override=mat
+		n.layers=5
+		n.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		n.visibility_range_begin=12.0
+		n.visibility_range_end=300.0
+		WATER.laid(n,rel)
+		w.add_child(n)
+		count+=rel.size()
+	return count
+
+static func _cover_rocks(w,rocks:Array)->int:
+	if rocks.is_empty(): return 0
+	var RK=load("res://maps/RockKit.gd")
+	var mat:Material=w.paint("6d6b64",.90,.04)
+	for v in 5:
+		var poses:Array=[]
+		for i in rocks.size():
+			if i%5==v: poses.append(rocks[i])
+		if poses.is_empty(): continue
+		var n:MultiMeshInstance3D=w.batch(RK.rock(941+v,.34,.18,2,true),poses,mat)
+		n.set_meta("r55",true)
+		n.visibility_range_end=110.0
+	return rocks.size()
+
+## Low forest-floor cover, shrubs and exposed rocks over the walkable/hillside
+## wood, chosen by terrain slope, canopy cover above, and distance from water.
+## Beyond arm's reach the far slopes gain cheap leafy bush clumps so bare soil
+## between trunks disappears at a distance.
+static func forest_floor(w, poses:Dictionary = {}) -> void:
 	if not w.scanned or not COVER.ready(): return
-	var slots:={"grass":{}}
+	var slots:={}
+	for kind in KIND_H:
+		slots[kind]={}
 	var spacing:={}
-	var x:float=-116.0
-	while x<=142.0:
-		var z:float=52.0
-		while z<=138.0:
-			var jx:float=x+1.1*(M.salt(x*.71+z*.33)-.5)
-			var jz:float=z+1.1*(M.salt(x*.29-z*.53)-.5)
-			if not w._built_on(jx,jz) and absf(jx-54.0)>=7.5 and jz-w.zs(jx)>=17.0 and w._trail_distance(jx,jz)>=1.1 and not w.on_breakwater(jx,jz):
-				var t:=Transform3D(Basis(Vector3.UP,TAU*M.salt(jx*.41-jz*.19)),Vector3(jx,w.drawn_height(jx,jz),jz))
-				_plant(w,slots,spacing,"grass",t)
-			z+=1.55
-		x+=1.55
-	_cover(w,"grass",slots.grass)
+	var trees:Array=[]
+	for id in poses:
+		for t:Transform3D in poses[id]:
+			var tall:float=t.basis.y.length()
+			if tall>=3.5:
+				trees.append([t.origin.x,t.origin.z,clampf(tall*.34,1.8,4.8)])
+	var tgrid:={}
+	for tr in trees:
+		var key:=Vector2i(floori(float(tr[0])/7.0),floori(float(tr[1])/7.0))
+		if not tgrid.has(key): tgrid[key]=[]
+		tgrid[key].append(tr)
+	var rng:=RandomNumberGenerator.new()
+	rng.seed=9137
+	var counts:={}
+	for kind in KIND_H: counts[kind]=0
+	# Ground cover: fern and meadow carry the shade and open slopes, grass fills
+	# the dry coastal fringe and bright gaps. The footpath keeps a 1.6 m lane.
+	var fp:=88.0
+	var step:=1.62
+	var z:=50.0
+	while z<=148.0:
+		var x:float=-148.0
+		while x<=148.0:
+			var jx:=x+rng.randf_range(-.36,.36)
+			var jz:=z+rng.randf_range(-.36,.36)
+			x+=step
+			if w._built_on(jx,jz) or w.on_breakwater(jx,jz) or absf(jx-54.0)<8.0: continue
+			if w._trail_distance(jx,jz)<0.80: continue
+			var bank:float=float(w.shore(jx,jz))
+			if bank<12.0: continue
+			var canopy:=_canopy(tgrid,jx,jz)
+			var slope:=_slope(w,jx,jz)
+			var roll:=rng.randf()
+			var kind:=""
+			if bank<16.0:
+				if roll>.86: continue
+				kind="meadow" if rng.randf()<.68 else "grass"
+			elif canopy>.55:
+				if roll>.97: continue
+				var r:=rng.randf()
+				kind="fern" if r<.51 else ("meadow" if r<.95 else "grass")
+			elif slope>.44:
+				if roll>.96: continue
+				var r:=rng.randf()
+				kind="fern" if r<.49 else ("meadow" if r<.94 else "grass")
+			else:
+				if roll>.96: continue
+				var r:=rng.randf()
+				kind="meadow" if r<.52 else ("fern" if r<.94 else "grass")
+			var boost:=1.50 if kind in ["fern","meadow"] else 1.34
+			if _plant(w,slots,spacing,kind,Transform3D(Basis(Vector3.UP,TAU*M.salt(jx-jz*.37)),Vector3(jx,float(w.drawn_height(jx,jz)),jz)),fp,boost):
+				counts[kind]=int(counts[kind])+1
+		z+=step
+	# True shrubs in the gaps and on the slopes, where their crowns stay clear
+	# of the footpath and the sea/stream margin.
+	var sstep:=2.9
+	var sspacing:={}
+	var sz:=52.0
+	while sz<=146.0:
+		var sx:float=-146.0
+		while sx<=148.0:
+			var jx:=sx+rng.randf_range(-.7,.7)
+			var jz:=sz+rng.randf_range(-.7,.7)
+			sx+=sstep
+			if w._built_on(jx,jz) or w.on_breakwater(jx,jz) or absf(jx-54.0)<10.0: continue
+			if w._trail_distance(jx,jz)<1.9: continue
+			if float(w.shore(jx,jz))<13.0: continue
+			var canopy:=_canopy(tgrid,jx,jz)
+			var slope:=_slope(w,jx,jz)
+			var p:=.12+.08*(1.0-clampf(canopy,0.0,1.0))+.10*clampf((slope-.22)/.40,0.0,1.0)
+			if rng.randf()>p: continue
+			if _plant(w,slots,sspacing,"shrub",Transform3D(Basis(Vector3.UP,TAU*M.salt(jx*.41-jz*.19)),Vector3(jx,float(w.drawn_height(jx,jz)),jz)),fp):
+				counts["shrub"]=int(counts["shrub"])+1
+		sz+=sstep
+	# Exposed rock outcrops on steeper open ground, not in the path or garden.
+	var rocks:Array=[]
+	var rstep:=4.2
+	var rz:=52.0
+	while rz<=144.0:
+		var rx:float=-144.0
+		while rx<=142.0:
+			var jx:=rx+rng.randf_range(-1.4,1.4)
+			var jz:=rz+rng.randf_range(-1.4,1.4)
+			rx+=rstep
+			if w._built_on(jx,jz) or w.on_breakwater(jx,jz) or absf(jx-54.0)<9.0: continue
+			if w._trail_distance(jx,jz)<2.4: continue
+			if float(w.shore(jx,jz))<14.0: continue
+			if _canopy(tgrid,jx,jz)>.42 or _slope(w,jx,jz)<.40: continue
+			if rng.randf()>.22: continue
+			var s:=rng.randf_range(.38,1.05)
+			rocks.append(Transform3D(Basis(Vector3.UP,rng.randf()*TAU).rotated(Vector3.RIGHT,rng.randf_range(-.25,.25)).scaled(Vector3(s*rng.randf_range(1.0,1.5),s*.78,s*rng.randf_range(.9,1.3))),Vector3(jx,float(w.drawn_height(jx,jz))+s*.30,jz)))
+		rz+=rstep
+	# Far shrub clumps: the shrub scan's light LOD placed on the slope beyond
+	# 12 m so the hillside gains real leafy cover between the trees.
+	var clumps:={}
+	var cforms:Array=COVER.forms(w,"shrub")
+	var cstep:=3.8
+	var cz:=50.0
+	while cz<=148.0 and not cforms.is_empty():
+		var cx:float=-148.0
+		while cx<=148.0:
+			var jx:=cx+rng.randf_range(-.9,.9)
+			var jz:=cz+rng.randf_range(-.9,.9)
+			cx+=cstep
+			if w._built_on(jx,jz) or w.on_breakwater(jx,jz) or absf(jx-54.0)<8.0: continue
+			if w._trail_distance(jx,jz)<1.3: continue
+			var bank:float=float(w.shore(jx,jz))
+			if bank<11.5: continue
+			var canopy:=_canopy(tgrid,jx,jz)
+			var slope:=_slope(w,jx,jz)
+			var cp:=.58+.20*clampf((slope-.20)/.38,0.0,1.0)-.14*clampf(canopy,0.0,1.0)
+			if rng.randf()>cp: continue
+			var fi:=0
+			var mesh:ArrayMesh=cforms[0][1]
+			var shape:AABB=mesh.get_aabb()
+			var far:=smoothstep(26.0,58.0,bank)
+			var h:=lerpf(rng.randf_range(1.10,2.05),rng.randf_range(3.2,6.5),far)*(0.90+.24*clampf((slope-.20)/.4,0.0,1.0))
+			var size:=h/maxf(shape.size.y,.01)
+			var wide:=size*rng.randf_range(lerpf(1.05,1.30,far),lerpf(1.30,1.65,far))
+			var at:=Vector3(jx,float(w.drawn_height(jx,jz))-.02-shape.position.y*size,jz)
+			var t:=Transform3D(Basis(Vector3.UP,rng.randf()*TAU).scaled(Vector3(wide,size,wide)),at)
+			var key:=Vector3i(floori(jx/TILE),floori(jz/TILE),fi)
+			if not clumps.has(key): clumps[key]=[]
+			clumps[key].append(t)
+		cz+=cstep
+	_cover_far(w,"shrub",slots["shrub"],fp)
+	for kind in KIND_H:
+		if kind!="shrub": _cover_far(w,kind,slots[kind],fp)
+	var clump_n:=_cover_clumps(w,clumps,cforms)
+	var rock_n:=_cover_rocks(w,rocks)
+	w.set_meta("forest_floor_report",{"ground":counts,"shrubs":int(counts["shrub"]),"clumps":clump_n,"rocks":rock_n,"trees":trees.size(),"trail_width":2.0})

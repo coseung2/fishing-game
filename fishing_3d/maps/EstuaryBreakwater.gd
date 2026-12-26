@@ -114,7 +114,17 @@ func _east_natural(x:float)->float:
 	# East of the quay the shore is natural sand; the quay front behind the
 	# concrete wall stays a vertical terrace.
 	return smoothstep(EAST_X+1.0,EAST_X+7.0,x)
-const TRAIL_PTS:=[Vector2(-36.0,42.5),Vector2(-29.0,45.5),Vector2(-23.0,51.0),Vector2(-18.0,57.5),Vector2(-13.0,62.0),Vector2(-8.0,62.5),Vector2(-3.0,60.5)]
+## The eastern sandbar's shore wanders out of the straight quay line: a low
+## curved beach between the quay and the stream mouth, not a wedge cut by a rule.
+func _east_shore(x:float)->float:
+	var n:=_east_natural(x)
+	if n<=0.0: return 0.0
+	var u:=(x-(EAST_X+1.0))*.075
+	return n*(1.25*sin(u+.35)+.65*sin(u*2.1+1.4)+.32*sin(u*3.7+2.2))
+const TRAIL_PTS:=[Vector2(-36.0,42.5),Vector2(-29.0,45.5),Vector2(-23.0,51.0),Vector2(-18.0,57.5),Vector2(-13.0,62.0),Vector2(-8.0,62.5),Vector2(-4.9,61.25)]
+## Trunk collider half-width (.31) plus Walker capsule radius (.32), with a few
+## centimetres to spare: no tree grows or collides on the footpath.
+const TRAIL_TRUNK_CLEAR:=.31+.32+.06
 func _trail_distance(x:float,z:float)->float:
 	var p:=Vector2(x,z);var best:=INF
 	for i in TRAIL_PTS.size()-1:
@@ -122,12 +132,13 @@ func _trail_distance(x:float,z:float)->float:
 	return best
 func shore(x,z):
 	if on_breakwater(x,z): return 1.0
-	var d=z-zs(x)
+	var d=z-zs(x)-_east_shore(x)
 	if d<0: return d
 	# The stream's channel cuts the land east of the harbour.
 	return minf(d,absf(x-54.0)-5.5-1.5*sin(z*.05))
 func height(x,z):
-	var d=z-zs(x)
+	var nat0:=_east_natural(x)
+	var d=z-zs(x)-_east_shore(x)
 	var river=absf(x-54.0)-5.5-1.5*sin(z*.05)
 	if d<0:
 		var depth=.35+minf(-d,40)*.16+noise.get_noise_2d(x*.3,z*.3)*.3
@@ -141,7 +152,7 @@ func height(x,z):
 			depth=lerpf(depth,minf(depth,shelf),nat)
 		return -depth
 	if river<0:
-		return -(.25+minf(-river,4)*.3)
+		return -(.02+minf(-river,4)*.18+minf(maxf(-river-4.0,0.0),20.0)*.12)
 	var bank=minf(d,river)
 	# The village terrace behind the quay, rising at its back into the hill.
 	var east:float
@@ -160,7 +171,7 @@ func height(x,z):
 		var side:float=bank-crest
 		west+=smoothstep(-8.0,-14.0,x)*(.17*exp(-side*side*(1.4 if side<0.0 else .35))+.09*smoothstep(1.0,4.0,bank)*noise.get_noise_2d(x*5.0,z*5.0))
 	var h=lerpf(west,east,smoothstep(-22.0,-4.0,x))
-	var nat:=_east_natural(x)
+	var nat:=nat0
 	if nat>.0:
 		h=lerpf(h,east*smoothstep(0.0,6.5,bank),nat)
 	# The stream comes down a valley that opens toward the harbour.
@@ -168,7 +179,9 @@ func height(x,z):
 	return minf(h,55)
 func ground_color(x,z)->Color:
 	# Alpha 0 is sand and gravel, alpha 1 the grassy, wooded ground.
-	var d=z-zs(x)
+	var east_nat:=_east_natural(x)
+	var d=z-zs(x)-_east_shore(x)
+	var east_bank:=minf(d,absf(x-54.0)-5.5-1.5*sin(z*.05))
 	var n=noise.get_noise_2d(x*2.5,z*2.5)
 	var grass=Color('e4e8cf').lerp(Color('b8c29c'),smoothstep(20,44,d+maxf(0,z-80)))*(.94+.1*n)
 	if d<0:
@@ -189,7 +202,7 @@ func ground_color(x,z)->Color:
 		to_grass=smoothstep(9,15,d)
 	else:
 		sand=Color('b4b0a6')*(.95+.06*n)
-		var nat:=_east_natural(x)
+		var nat:=east_nat
 		if scanned and nat>.0:
 			# The east sandbar is the same coastal sand, not a flat grey plate.
 			var granite:=Color('d9d2c2').lerp(Color('b9b2a3'),clampf(.5+1.1*noise.get_noise_2d(x*.55+40.,z*.9),0.,1.))
@@ -198,7 +211,10 @@ func ground_color(x,z)->Color:
 		to_grass=smoothstep(56,66,z)*.9+.1*smoothstep(72,80,z)
 	if scanned and wet_region>.0:
 		var wet_top:=2.50+1.3*noise.get_noise_2d(x*1.1,17.)+.5*noise.get_noise_2d(x*4.,31.)
-		var wet:=wet_region*(1.-smoothstep(wet_top*.55,wet_top,d))
+		# East, measure from whichever water edge is nearer (sea or stream), so
+		# the dark wet band follows the stream bank too, not only the quay line.
+		var wet_d: float = east_bank if (east_nat>.0 and x>-4.0) else d
+		var wet:=wet_region*(1.-smoothstep(wet_top*.55,wet_top,wet_d))
 		sand=sand.lerp(sand*Color(.52,.50,.47),wet)
 	var river=absf(x-54)-7.0
 	if river<4: to_grass=minf(to_grass,smoothstep(0,4,river))
@@ -720,6 +736,24 @@ var _halos:Array[MeshInstance3D]=[]
 var _bulbs:StandardMaterial3D
 var _fleet:Node3D
 var _lit_mats:Array[StandardMaterial3D]=[]
+var _street_glass_mats:Array[StandardMaterial3D]=[]
+## A street lamp post. Its imported lantern glass is opaque and hides the small
+## glowing bulb behind it, so the glass itself gets a warm emission after dark.
+func _street_lamp(at:Vector3,span:float,far:float=140.0)->Node3D:
+	var pivot:Node3D=scenery('street_lamp_01',at,span,PI,far)
+	for m in pivot.find_children('*','MeshInstance3D',true,false):
+		var mi:=m as MeshInstance3D
+		if mi.mesh==null: continue
+		for s in mi.mesh.get_surface_count():
+			var src:=mi.mesh.surface_get_material(s) as StandardMaterial3D
+			if src==null or not src.resource_name.contains('glass'): continue
+			var lit:=src.duplicate() as StandardMaterial3D
+			lit.emission_enabled=true
+			lit.emission=Color('ffc070')
+			lit.emission_energy_multiplier=0.0
+			mi.set_surface_override_material(s,lit)
+			_street_glass_mats.append(lit)
+	return pivot
 var _shadow_far:=0.0
 var _light_period:=''
 var _water_mat:ShaderMaterial
@@ -771,6 +805,8 @@ func _show_lamps(lit:float)->void:
 	for m:StandardMaterial3D in _lit_mats:
 		m.emission=Color('e5efe8').lerp(Color('ffc888'),lit)
 		m.emission_energy_multiplier=lerpf(.55,1.1,lit)
+	for m:StandardMaterial3D in _street_glass_mats:
+		m.emission_energy_multiplier=1.4*lit
 	for lamp in _lights:
 		lamp.visible=lit>0.0
 		lamp.light_energy=lit*float(lamp.get_meta('full'))
@@ -927,12 +963,12 @@ func quay():
 		scenery(['plastic_crate_01','wooden_crate_01','old_tyre','metal_jerrycan'][i%4],Vector3(5+i*3.7,1.2,ROOT_Z+2.4+_build_randf()*1.5),_build_randf_range(.5,.9),_build_randf()*TAU,90)
 	if scanned:
 		_hall()
-		for x in [3.0,15.0,30.0]: scenery('street_lamp_01',Vector3(x,1.2,ROOT_Z+7.6),5.2,PI,140)
+		for x in [3.0,15.0,30.0]: _street_lamp(Vector3(x,1.2,ROOT_Z+7.6),5.2,140)
 		# The two village-street bulbs in _night_lights need their own posts and hats.
 		for lamp:Array in [[2.0,4.4,46.6],[38.5,4.2,46.4]]:
 			var lx:float=lamp[0];var lz:float=lamp[2]
 			var lb:=drawn_height(lx,lz)
-			scenery('street_lamp_01',Vector3(lx,lb,lz),(float(lamp[1])-lb)/.8885,PI,140)
+			_street_lamp(Vector3(lx,lb,lz),(float(lamp[1])-lb)/.8885,140)
 		for i in 4: Harbour.quay_things(self,Vector3([7.0,12.4,24.6,32.8][i],1.30,ROOT_Z+2.6+.5*(i%2)),610+i)
 		Harbour.dock_cart(self,Vector3(19.8,1.30,38.05))
 		preload('res://maps/photoreal/harbour/HarbourDockGear.gd').post_coil(self,Vector3(17.4,1.28,38.5))
@@ -952,7 +988,7 @@ func quay():
 	slab(Transform3D(Basis(Vector3.RIGHT,.08),Vector3(18,3.7,ROOT_Z+6.5)),Vector3(17.5,.08,6.6),shed_roof,false)
 	slab(Transform3D(Basis(),Vector3(18,1.6,ROOT_Z+6.5)),Vector3(5,.8,1.2),steel,true)
 	for x in [3.0,15.0,30.0]:
-		scenery('street_lamp_01',Vector3(x,1.2,ROOT_Z+7.6),5.2,PI,140)
+		_street_lamp(Vector3(x,1.2,ROOT_Z+7.6),5.2,140)
 	scenery('modular_electricity_poles',Vector3(36,1.2,ROOT_Z+10),8.5,0,160)
 
 ## A shallow brushed concrete skirt eases the apron's north and east edges into
@@ -1429,6 +1465,7 @@ func _woods()->void:
 		var z:=zs(x)+bank
 		if z>146.0 or rng.randf()>lerpf(1.0,.25,smoothstep(14.0,60.0,bank)): continue
 		if rng.randf()>lerpf(1.0,.35,smoothstep(60.0,140.0,absf(x))): continue
+		if _trail_distance(x,z)<TRAIL_TRUNK_CLEAR: continue
 		var tall:=rng.randf_range(7.5,12.5)
 		var lean:=Basis(Vector3(rng.randf_range(.4,1.0),0,rng.randf_range(-.4,.4)).normalized(),rng.randf_range(.02,.16))
 		poses['pine_a' if rng.randf()<.55 else 'pine_b'].append(Transform3D(lean*Basis(Vector3.UP,rng.randf()*TAU).scaled(Vector3(tall*1.2,tall,tall*1.2)),Vector3(x,drawn_height(x,z)-.25,z)))
@@ -1440,6 +1477,7 @@ func _woods()->void:
 		if absf(x-STREAM_X)<9.0 and z<118.0: continue
 		if x<EAST_X+8.0 and z<104.0 and rng.randf()>.42+.4*smoothstep(88.0,104.0,z): continue
 		if x>=EAST_X+8.0 and z<70.0 and rng.randf()>smoothstep(52.0,70.0,z): continue
+		if _trail_distance(x,z)<TRAIL_TRUNK_CLEAR: continue
 		if _built_on(x,z): continue
 		var stand:=noise.get_noise_2d(x*.9+300.0,z*.9)
 		if noise.get_noise_2d(x*2.6,z*2.6+90.0)<-.34: continue
@@ -1496,7 +1534,8 @@ func _woods()->void:
 					# from floating as chalk lines over the dark crown at night.
 					m.set_shader_parameter('night_lift',0.045)
 					m.set_shader_parameter('twig_night_w',1.0)
-					m.set_shader_parameter('near_fade',1.35)
+					# Keep trunks and boughs solid at arm's length; only leaf sprays
+					# dither aside (near_fade stays 0 on bark).
 				m.set_shader_parameter('backlight_gain',1.30)
 				if m==null or m.get_shader_parameter('tint_a')==null: continue
 				m.set_shader_parameter('tint_a',Color(leaf[1]))
@@ -1517,11 +1556,12 @@ func _woods()->void:
 			if tall_t<3.0: continue
 			var px:=t.origin.x;var pz:=t.origin.z
 			if px<-55.0 or px>48.0 or pz<35.0 or pz>96.0: continue
+			if _trail_distance(px,pz)<TRAIL_TRUNK_CLEAR: continue
 			solid(Vector3(px,t.origin.y+tall_t*.42,pz),Vector3(.62,minf(tall_t*.8,4.2),.62))
 			trunk_count+=1
 	set_meta('forest_trunk_colliders',trunk_count)
 	preload('res://maps/photoreal/harbour/HarbourHinterland.gd').install(self,poses)
-	preload('res://maps/photoreal/harbour/HarbourHinterland.gd').forest_floor(self)
+	preload('res://maps/photoreal/harbour/HarbourHinterland.gd').forest_floor(self,poses)
 	trees.plant(self,poses,{'broad_a':.01,'broad_b':.01,'pine_a':.01,'pine_b':.01})
 	# The tide's line on the sand: shingle, weed-dark pebbles, a few sticks.
 	var pebbles:=[[],[]]
