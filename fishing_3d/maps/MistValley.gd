@@ -5,10 +5,18 @@ extends 'res://maps/MapBase.gd'
 ## A pavilion (정자) sits on a terrace above the pool. Morning mist hangs low.
 const FALL_Z:=-35.0
 const LEDGE:=7.0
+## 견지 자리에 서려고 물에 들어갈 수 있는 깊이(m). 깊은 소(약 1.5~2.5 m)는
+## 못 들어간다. 자리는 깊이 0.25~0.55 m에 있다(scripts/fishing/Gyeonji.gd).
+const WADE:=.60
 var pebbles=[]
 ## The big bank rocks riverbed() sets, as (x, size, z); the kit's boulders
 ## keep clear of them.
 var _bank_rocks:=[]
+## Solid rocks that stand in or by the water, as Vector3(x, z, radius). A
+## 견지 자리(Gyeonji.site_rule) must be in open water with a clear way in from
+## the bank, not inside or behind one of these.
+var _site_blocks:=[]
+var _site_blocks_ready:=false
 ## Photoreal tier: where woods() planted its solid trees, by 2 m cell, so
 ## the kit's real trees keep their trunks clear of them.
 var _crown_cells:={}
@@ -79,6 +87,8 @@ func build():
 	# props use its paint keys and the prop scans for their flat metal too.
 	Props.bind_place(self)
 	_seed_construction(70421)
+	# The angler steps into the riffle's shallows (견지낚시), never the deep pool.
+	wade=WADE
 	# Morning air drains down the valley; gusts roll through every few seconds.
 	set_wind(Vector2(.25,1.0),.5)
 	terrain()
@@ -127,6 +137,7 @@ func build():
 		_run_water(m)
 	mist()
 	life()
+	_collect_site_blocks()
 	Props.release()
 
 ## The valley's ground. Photoreal tier: lichen-grey granite, a leafy forest
@@ -838,6 +849,39 @@ func kit_tree_ok(at:Vector2)->bool:
 			for c in _crown_cells.get(cell+Vector2i(dx,dz),[]):
 				if at.distance_to(c)<1.5: return false
 	return true
+
+## Solid stones in and by the stream (kit boulders and the like), from the
+## collision boxes the place actually walks on and casts by. Trees and big
+## decks/roofs are left out: the terrain's own rules keep sites off those.
+func _collect_site_blocks()->void:
+	_site_blocks.clear()
+	for child in get_children():
+		if not child is StaticBody3D: continue
+		var shape := child.get_child(0) as CollisionShape3D
+		if shape == null or not shape.shape is BoxShape3D: continue
+		var size: Vector3 = (shape.shape as BoxShape3D).size
+		if size.y >= 4.0 or maxf(size.x, size.z) > 4.0: continue
+		var at: Vector3 = child.position
+		_site_blocks.append(Vector3(at.x, at.z, maxf(size.x, size.z) * 0.5 + 0.30))
+	_site_blocks_ready = true
+
+## True where a solid stone stands: 견지 자리는 이런 곳을 피한다.
+func site_blocked(x: float, z: float) -> bool:
+	if not _site_blocks_ready: _collect_site_blocks()
+	for b: Vector3 in _site_blocks:
+		if Vector2(x - b.x, z - b.y).length() <= b.z: return true
+	return false
+
+## Which way the stream runs at a point and how fast (m/s), the same field the
+## water shader is given by _run_water(): quick where it is narrow and shallow,
+## nearly still in the pool, slack along the banks. 견지 자리 찾기(Gyeonji) reads
+## this.
+func current_at(x:float,z:float)->Vector2:
+	var way:=Vector2((cx(z+1.0)-cx(z-1.0))*.5,1.0).normalized()
+	var deep:=.45+1.9*exp(-pow((z+10.0)/12.0,2.0))+.25*(.5+.5*sin(z*.21))
+	var speed:=clampf(3.4/(hw(z)*deep),.05,.72)
+	var across:=clampf(absf(x-cx(z))/hw(z),0.0,1.4)
+	return way*speed*maxf(.10,1.35*(1.0-across*across*.85))
 
 ## Which way the stream runs and how fast, for the water's shader: quick where it
 ## is narrow and shallow, nearly still in the pool, slack along the banks.

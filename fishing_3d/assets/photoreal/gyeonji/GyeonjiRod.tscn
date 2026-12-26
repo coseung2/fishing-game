@@ -1,0 +1,49 @@
+[gd_scene load_steps=7 format=3]
+
+[ext_resource type="ShaderMaterial" path="res://assets/photoreal/gyeonji/GyeonjiFinish.tres" id="mat"]
+[ext_resource type="Script" path="res://assets/photoreal/gyeonji/GyeonjiRod.gd" id="scr"]
+[ext_resource type="ArrayMesh" path="res://assets/photoreal/gyeonji/Rod_Body_L0.res" id="Body0"]
+[ext_resource type="ArrayMesh" path="res://assets/photoreal/gyeonji/Rod_Body_L1.res" id="Body1"]
+[ext_resource type="ArrayMesh" path="res://assets/photoreal/gyeonji/Rod_Winding_L0.res" id="Winding0"]
+[ext_resource type="ArrayMesh" path="res://assets/photoreal/gyeonji/Rod_Winding_L1.res" id="Winding1"]
+
+[node name="GyeonjiRod" type="Node3D"]
+script = ExtResource("scr")
+
+[node name="grip" type="Marker3D" parent="."]
+
+[node name="spool" type="Node3D" parent="."]
+position = Vector3(0, 0.155, 0)
+
+[node name="line_exit" type="Marker3D" parent="spool"]
+position = Vector3(0.03237528469, 0.0592, 0.0007555784661)
+
+[node name="tip" type="Marker3D" parent="."]
+position = Vector3(0, 0.615, 0.00266)
+
+[node name="BodyL0" type="MeshInstance3D" parent="."]
+mesh = ExtResource("Body0")
+material_override = ExtResource("mat")
+lod_bias = 128.0
+visibility_range_end = 5.0
+extra_cull_margin = 0.24
+
+[node name="BodyL1" type="MeshInstance3D" parent="."]
+mesh = ExtResource("Body1")
+material_override = ExtResource("mat")
+lod_bias = 128.0
+visibility_range_begin = 5.0
+extra_cull_margin = 0.24
+
+[node name="WindingL0" type="MeshInstance3D" parent="spool"]
+mesh = ExtResource("Winding0")
+material_override = ExtResource("mat")
+lod_bias = 128.0
+visibility_range_end = 5.0
+
+[node name="WindingL1" type="MeshInstance3D" parent="spool"]
+mesh = ExtResource("Winding1")
+material_override = ExtResource("mat")
+lod_bias = 128.0
+visibility_range_begin = 5.0
+

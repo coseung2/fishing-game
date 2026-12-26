@@ -558,6 +558,7 @@ func _act(id:String) -> void:
 func _bait_now() -> Array:
 	var f=game.f
 	if f.rig=='lure': return ['lure','루어']
+	if f.rig=='gyeonji': return ['maggot', f.Baits.WORDS['maggot']]
 	var id:String=f.chosen_bait()
 	# How many casts are left of a bait that is bought or caught.
 	var left:=''
@@ -608,7 +609,7 @@ func _process(_dt:float) -> void:
 				_chip_icon.texture=icon(now[0])
 				chip.accessibility_name='지금 미끼와 채비: '+said
 		if game.lesson.visible: game.lesson.place(get_viewport_rect().size,phase=='fight' and game.f.tug==null,game.sign_prompt)
-	guide.follow(game.screen=='play' and not game.f.in_hand() and game.prefs.key_guide and game.pointer.mode!='pending' and not (game.f.phase in ['fight','land'] and game.f.tug!=null and not game.f.native_fight()))
+	guide.follow(game.screen=='play' and not game.f.in_hand() and game.prefs.key_guide and game.pointer.mode!='pending' and not (game.gv!=null and game.gv.active()) and not (game.f.phase in ['fight','land'] and game.f.tug!=null and not game.f.native_fight()))
 	if _sound_icon!=null:
 		var want:=icon('sound_on' if game.audible else 'sound_off')
 		if _sound_icon.texture!=want: _sound_icon.texture=want

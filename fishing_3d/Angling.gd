@@ -478,8 +478,13 @@ func _draw_species(bait_name: String, rig_id: String='') -> int:
 ## What the rig suits here is on its card of the tackle page (RigGuide). While
 ## a working shop hands out the bait, a rig with its own bait (the lure) is
 ## fished on the plain float (_bite_bait), and that is told as it is picked.
+## 견지대처럼 자리와 장소를 가리는 채비는 Lake가 이 문으로 허락한다.
+var rig_allowed: Callable
+
 func set_rig(id: String) -> bool:
 	if phase!='idle' or not Rigs.valid(id):
+		return false
+	if id=="gyeonji" and not (rig_allowed.is_valid() and rig_allowed.call(id)):
 		return false
 	if id!=rig and _guide_rig(id,str(Rigs.info(id).bait))!=id: notice.emit(SHOP_BAIT_ON_LURE)
 	rig=id
@@ -627,6 +632,25 @@ func _catch_entry(i:int,cm:float) -> Dictionary:
 		if bite_conditions.has(key):
 			entry[key]=str(bite_conditions[key])
 	return entry
+
+## A fish brought in with the gyeonji rod: it takes the same landing result as
+## one brought in on the cast, with its own length and look. The angler did
+## not cast, so the catch keeps the gyeonji rig and its bait.
+func catch_from_gyeonji(row:int, cm:float, own_seed:int, place:='') -> bool:
+	if phase!='idle' or not (catalog is Array) or catalog.is_empty() or row<0 or row>=catalog.size(): return false
+	if not is_finite(cm) or cm<=0.0: return false
+	index=row
+	hooked_cm=cm
+	appearance_seed=own_seed
+	strung=[]
+	_cast_rig='gyeonji'
+	_cast_bait='maggot'
+	_spot_place=place if not place.is_empty() else 'mist_valley'
+	_cast_spotted=false
+	_landed_entry=_catch_entry(row,cm)
+	_strung_entries=[]
+	landed.emit(row,cm)
+	return true
 
 ## Logs the fish just landed once the host keeps its record, so a fish let
 ## go without one is never logged. Only the landed fish itself counts: the

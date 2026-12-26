@@ -1,0 +1,61 @@
+[gd_scene load_steps=8 format=3]
+
+[ext_resource type="ShaderMaterial" path="res://assets/photoreal/gyeonji/GyeonjiFinish.tres" id="mat"]
+[ext_resource type="ArrayMesh" path="res://assets/photoreal/gyeonji/Tackle_Sleeve_L0.res" id="Sleeve0"]
+[ext_resource type="ArrayMesh" path="res://assets/photoreal/gyeonji/Tackle_Sleeve_L1.res" id="Sleeve1"]
+[ext_resource type="ArrayMesh" path="res://assets/photoreal/gyeonji/Tackle_Span_L0.res" id="Mainline0"]
+[ext_resource type="ArrayMesh" path="res://assets/photoreal/gyeonji/Tackle_Span_L1.res" id="Mainline1"]
+[ext_resource type="ArrayMesh" path="res://assets/photoreal/gyeonji/Tackle_SteelHook_L0.res" id="HookMetal0"]
+[ext_resource type="ArrayMesh" path="res://assets/photoreal/gyeonji/Tackle_SteelHook_L1.res" id="HookMetal1"]
+
+[node name="GyeonjiTackle" type="Node3D"]
+
+[node name="leader_in" type="Marker3D" parent="."]
+
+[node name="tube_out" type="Marker3D" parent="."]
+position = Vector3(0,-0.08,0)
+
+[node name="line_span" type="Node3D" parent="."]
+
+[node name="hook" type="Node3D" parent="."]
+position = Vector3(0,-0.830,0)
+
+[node name="hook_tip" type="Marker3D" parent="hook"]
+position = Vector3(0.0046, -0.00682, 0)
+
+[node name="SleeveL0" type="MeshInstance3D" parent="."]
+mesh = ExtResource("Sleeve0")
+material_override = ExtResource("mat")
+lod_bias = 128.0
+visibility_range_end = 5.0
+
+[node name="SleeveL1" type="MeshInstance3D" parent="."]
+mesh = ExtResource("Sleeve1")
+material_override = ExtResource("mat")
+lod_bias = 128.0
+visibility_range_begin = 5.0
+
+[node name="MainlineL0" type="MeshInstance3D" parent="line_span"]
+mesh = ExtResource("Mainline0")
+material_override = ExtResource("mat")
+lod_bias = 128.0
+visibility_range_end = 5.0
+
+[node name="MainlineL1" type="MeshInstance3D" parent="line_span"]
+mesh = ExtResource("Mainline1")
+material_override = ExtResource("mat")
+lod_bias = 128.0
+visibility_range_begin = 5.0
+
+[node name="HookMetalL0" type="MeshInstance3D" parent="hook"]
+mesh = ExtResource("HookMetal0")
+material_override = ExtResource("mat")
+lod_bias = 128.0
+visibility_range_end = 5.0
+
+[node name="HookMetalL1" type="MeshInstance3D" parent="hook"]
+mesh = ExtResource("HookMetal1")
+material_override = ExtResource("mat")
+lod_bias = 128.0
+visibility_range_begin = 5.0
+
