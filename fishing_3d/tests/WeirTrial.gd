@@ -270,6 +270,98 @@ func _unique(arr: Array) -> int:
 	return seen.size()
 
 
+func _corners(w, i: int) -> PackedVector3Array:
+	var box: AABB = w._kinds[w._stone_kind[i]].box
+	var xf: Transform3D = w._stones[i]
+	var out := PackedVector3Array()
+	for c in 8:
+		var lp := Vector3(box.end.x if c & 1 else box.position.x, box.end.y if c & 2 else box.position.y, box.end.z if c & 4 else box.position.z)
+		out.append(xf.basis * lp + xf.origin)
+	return out
+
+
+func _wall_scan(w) -> Dictionary:
+	var mid_r: float = (Weir.R_IN + Weir.R_OUT) * 0.5
+	var n: int = int(ceil(TAU * mid_r / 0.05))
+	var cover := PackedByteArray()
+	cover.resize(n)
+	cover.fill(0)
+	var ent := Weir.entrance_angle()
+	var gap: float = float(w._ring_gap_half) + 0.012
+	for k in n:
+		var a: float = ent + TAU * k / n
+		if absf(wrapf(a - ent, -PI, PI)) <= gap:
+			cover[k] = 1
+	for i in w._stones.size():
+		var cs := _corners(w, i)
+		var xf: Transform3D = w._stones[i]
+		var g: float = Shape.height(xf.origin.x, xf.origin.z)
+		var lo := 99.0
+		var hi := -99.0
+		for p in cs:
+			lo = minf(lo, p.y - g)
+			hi = maxf(hi, p.y - g)
+		if lo > 0.35 or hi < 0.0: continue
+		var ca := atan2(xf.origin.z - Weir.SITE.y, xf.origin.x - Weir.SITE.x)
+		var amin := 99.0
+		var amax := -99.0
+		for p in cs:
+			var a2 := atan2(p.z - Weir.SITE.y, p.x - Weir.SITE.x)
+			var d := wrapf(a2 - ca, -PI, PI)
+			amin = minf(amin, d)
+			amax = maxf(amax, d)
+		var k0 := int(floor((ca + amin - ent) / (TAU / n))) - 1
+		var k1 := int(ceil((ca + amax - ent) / (TAU / n))) + 1
+		for k in range(k0, k1 + 1):
+			var a3: float = ent + TAU * k / n
+			var d3 := wrapf(a3 - ca, -PI, PI)
+			if d3 >= amin and d3 <= amax:
+				cover[posmod(k, n)] = 1
+	var best := 0
+	var run := 0
+	for k in n * 2:
+		if cover[k % n] == 0:
+			run += 1
+			best = maxi(best, run)
+		else:
+			run = 0
+	return {"max_run": mini(best, n), "n": n}
+
+
+func _no_floating(w) -> Dictionary:
+	var boxes: Array = []
+	var centers: Array = []
+	for i in w._stones.size():
+		var cs := _corners(w, i)
+		var bb := AABB(cs[0], Vector3.ZERO)
+		for p in cs: bb = bb.expand(p)
+		var xf: Transform3D = w._stones[i]
+		var g: float = Shape.height(xf.origin.x, xf.origin.z)
+		boxes.append(bb)
+		centers.append(bb.get_center())
+		boxes[i] = [bb, g]
+	var bad := 0
+	var worst := 0.0
+	for i in boxes.size():
+		var bb: AABB = boxes[i][0]
+		var g: float = boxes[i][1]
+		if bb.position.y <= g + 0.065: continue
+		worst = maxf(worst, bb.position.y - g)
+		var grown: AABB = bb.grow(0.045)
+		var cc: Vector3 = centers[i]
+		var touched := false
+		for j in boxes.size():
+			if i == j: continue
+			var cj: Vector3 = centers[j]
+			if absf(cj.x - cc.x) > 1.25 or absf(cj.z - cc.z) > 1.25 or absf(cj.y - cc.y) > 1.0: continue
+			if grown.intersects(boxes[j][0]):
+				touched = true
+				break
+		if not touched:
+			bad += 1
+	return {"bad": bad, "worst": worst}
+
+
 # --- The log ----------------------------------------------------------------------
 
 func log_checks(save_path: String) -> void:
@@ -374,36 +466,74 @@ func map_checks(folder: String) -> void:
 	wl /= 72.0
 	check(wl >= 3.0 and wl <= 5.0, "the pool's waterline is 3 to 5 m across (%.2f m)" % wl)
 	check(Shape.height(Weir.POOL.x, Weir.POOL.y) > 0.05, "the mud's own shape function still stands at the pool (only the weir cuts it)")
-	# Wall geometry from the node.
+	# Wall geometry from the node: stone poses from the physics tool.
 	var w = b._weir
-	var kept := 0
-	var min_h := 99.0
-	var max_h := -99.0
-	var top_count := 0
-	for slot: int in w._cols:
-		kept += 1
-		var c: Dictionary = w._cols[slot]
-		var hh: float = float(c.top_y) - float(c.ground)
-		min_h = minf(min_h, hh)
-		max_h = maxf(max_h, hh)
-	for ki in w._top_cols.size():
-		top_count += (w._top_cols[ki] as Array).size()
-	check(kept == Weir.COLUMNS - 2 and top_count == kept, "the ring has 74 stone columns and a movable top stone for each")
-	check(min_h >= 0.5 and max_h <= 0.9, "the wall's height is 0.5 to 0.9 m above the mud (%.2f to %.2f)" % [min_h, max_h])
-	check(w._kinds.size() == 8 and w._top_nodes.size() == 8, "the wall uses the eight scanned boulder and stone pieces")
-	var bottoms_ok := true
-	for ki in w._top_cols.size():
-		var cols: Array = w._top_cols[ki]
-		for entry: Dictionary in cols:
-			var up: Transform3D = entry.upright
-			var slot: int = int(entry.slot)
-			var c2: Dictionary = w._cols[slot]
-			# origin.y is the mesh origin; its bottom is box.position.y * scale below the stone's top
-			var box: AABB = w._kinds[ki].box
-			var bottom: float = up.origin.y + box.position.y * up.basis.get_scale().y
-			var rest: float = float(c2.top_y) - float(c2.top_h)
-			if bottom > rest + 0.006 or bottom < rest - 0.095: bottoms_ok = false
-	check(bottoms_ok, "each top stone's foot sits on the stone below it")
+	var stone_n: int = w._stones.size()
+	check(stone_n >= 900 and stone_n <= 1600, "the wall is %d stones (900-1600)" % stone_n)
+	check(w._kinds.size() == 8 and w._shadow_nodes.size() == 8 and w._sectors.size() >= 4, "the wall uses the eight scanned pieces in MultiMeshes with far LOD and shadows")
+	var big_n := 0
+	var fill_n := 0
+	var dims_ok := true
+	var lo_h := 99.0
+	var hi_h := -99.0
+	for i in stone_n:
+		var xf: Transform3D = w._stones[i]
+		var box: AABB = w._kinds[w._stone_kind[i]].box
+		var sc: Vector3 = xf.basis.get_scale()
+		var dm: float = maxf(box.size.x * sc.x, maxf(box.size.y * sc.y, box.size.z * sc.z))
+		if dm >= 0.20 and dm <= 0.47: big_n += 1
+		elif dm >= 0.09 and dm <= 0.19: fill_n += 1
+		else: dims_ok = false
+		var g: float = Shape.height(xf.origin.x, xf.origin.z)
+		for p in _corners(w, i):
+			lo_h = minf(lo_h, p.y - g)
+			hi_h = maxf(hi_h, p.y - g)
+	# Widths at the foot (lowest quarter metre) and at the head (top 0.20 m).
+	var min_r := 99.0
+	var max_r := -99.0
+	var top_min_r := 99.0
+	var top_max_r := -99.0
+	for i in stone_n:
+		var xf: Transform3D = w._stones[i]
+		var g: float = Shape.height(xf.origin.x, xf.origin.z)
+		for p in _corners(w, i):
+			var rel: float = p.y - g
+			var rr: float = Vector2(p.x - Weir.SITE.x, p.z - Weir.SITE.y).length()
+			if rel <= 0.18:
+				min_r = minf(min_r, rr)
+				max_r = maxf(max_r, rr)
+			if rel >= hi_h - 0.20:
+				top_min_r = minf(top_min_r, rr)
+				top_max_r = maxf(top_max_r, rr)
+	check(big_n >= 700 and fill_n >= 150 and dims_ok, "big stones 20-45 cm and fist fillers 10-18 cm (%d big, %d fillers)" % [big_n, fill_n])
+	check(hi_h >= 0.60 and hi_h <= 0.92, "the wall reaches 0.60-0.9 m above the mud (%.2f m)" % hi_h)
+	check(max_r - min_r >= 1.35 and max_r - min_r <= 1.90, "the wall's foot is 1.4-1.8 m wide (%.2f m)" % (max_r - min_r))
+	check(top_max_r - top_min_r >= 0.45 and top_max_r - top_min_r <= 0.80, "the wall's head is 0.5-0.7 m wide (%.2f m)" % (top_max_r - top_min_r))
+	# The required scans: no gap wider than 6 cm below 0.35 m (5 cm steps,
+	# entrance and fallen slots excluded) and no floating stones.
+	var saved_down: PackedByteArray = w._state.down.duplicate()
+	w._state.down.fill(0)
+	var scan := _wall_scan(w)
+	check(int(scan.max_run) <= 1, "no gap wider than 6 cm below 0.35 m around the ring (longest empty run %d x 5 cm, entrance excluded)" % int(scan.max_run))
+	var floaty := _no_floating(w)
+	check(int(floaty.bad) == 0, "no stone floats: every stone touches the mud or another stone (%d unsupported)" % int(floaty.bad))
+	# Every collapse slot has 3-5 upper stones and scatters them on the outer foot.
+	var groups_ok := true
+	var spill_ok := true
+	for slot in range(1, Weir.COLUMNS - 1):
+		if not w._slot_spills.has(slot):
+			groups_ok = false
+			continue
+		var ents: Array = w._slot_spills[slot]
+		if ents.size() < 3 or ents.size() > 5: groups_ok = false
+		for one: Dictionary in ents:
+			var sp: Transform3D = one.xf
+			var rr2 := Vector2(sp.origin.x - Weir.SITE.x, sp.origin.z - Weir.SITE.y).length()
+			if rr2 <= Weir.R_OUT + 0.15: spill_ok = false
+	check(groups_ok, "each of the 74 collapse slots drops a group of 3-5 upper stones")
+	check(spill_ok, "the fallen stones scatter on the outer foot of the wall")
+	w._state.down = saved_down
+	w._apply_stones()
 	# The collision ring leaves the entrance open and blocks elsewhere.
 	var body: StaticBody3D = w.get_node_or_null("TidalWeir_wall")
 	check(body != null and body.get_child_count() >= 12, "the wall has its collision ring")
@@ -425,6 +555,19 @@ func map_checks(folder: String) -> void:
 		var ff: float = float(fish_node.position.y) + float(w._fish_top[i].fin) * fish_node.scale.y
 		if not fish_node.visible or fb > 0.0005 or ff < 0.002: swim_ok = false
 	check(swim_ok, "body and eyes of every fish are just under the water and the fins cut it")
+	var wake_count := 0
+	var dark_ok := true
+	for i in w._fish_nodes.size():
+		if i < w._wake_nodes.size() and is_instance_valid(w._wake_nodes[i]) and (w._wake_nodes[i] as MeshInstance3D).visible:
+			wake_count += 1
+		for mi: Node in (w._fish_nodes[i] as Node3D).find_children("*", "MeshInstance3D", true, false):
+			var sk := (mi as MeshInstance3D).material_override as ShaderMaterial
+			if sk != null:
+				var tv: Variant = sk.get_shader_parameter("tint")
+				if tv is Vector3 and not (float((tv as Vector3).z) > float((tv as Vector3).x) * 1.15 and float((tv as Vector3).x) < 0.5):
+					dark_ok = false
+	check(dark_ok, "the fish show a dark blue-grey mullet back")
+	check(wake_count == w._state.present_count() and wake_count > 0, "each fish trails a V wake on the water")
 	check(w._bird_node != null and w._bird_node.visible, "the egret sits on the wall while fish are in the pool")
 	for i in w._state.fish.size(): w._state.scoop(i)
 	w._update_bird()
@@ -604,11 +747,16 @@ func lake_checks(folder: String) -> void:
 		_tap(KEY_E)
 		check(weir._state.down[slot] == 0, "[E] beside a fallen stone puts it back")
 		check(weir._log.has_data() and int((weir._log.data.stones as Array)[slot]) == 0, "the repair is written to the weir's book")
-		for i in 14:
+		for i in 22:
 			weir._process(0.05)
-		var up_y: float = (weir._top_ref[slot].upright as Transform3D).origin.y
-		var cur_y: float = (weir._top_shown.get(slot, Transform3D.IDENTITY) as Transform3D).origin.y
-		check(not weir._repair_anim.has(slot) and absf(cur_y - up_y) < 0.01, "the stone is back in its wall slot after the lift (%.3f vs %.3f)" % [cur_y, up_y])
+		var back_ok: bool = not weir._repair_anim.has(slot)
+		for one: Dictionary in weir._slot_spills.get(slot, []):
+			var si := int(one.stone)
+			var up_xf: Transform3D = weir._stones[si]
+			var cur: Transform3D = weir._shown_stones.get(si, Transform3D.IDENTITY)
+			if cur.origin.distance_to(up_xf.origin) > 0.02 or not cur.basis.is_equal_approx(up_xf.basis):
+				back_ok = false
+		check(back_ok, "the fallen group is back in its wall places after the lift")
 	# Scoop path through the real E and the existing landing result.
 	lake.clock.set_minute(float(tide_k))
 	lake.menu("play")

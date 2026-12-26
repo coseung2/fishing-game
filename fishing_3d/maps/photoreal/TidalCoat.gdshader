@@ -26,6 +26,11 @@ uniform float weed_top = 0.0;
 // colour hides the scan. The old values keep every earlier coat as it was.
 uniform float shell_scale = 1.0;
 uniform float wet_cover = 0.92;
+// Scanned rocks keep their atlas UVs as they are, and the wall shows a crust
+// of oyster and barnacle shells in its tide band.
+uniform float atlas = 0.0;
+uniform float shell_crust = 0.0;
+uniform float grey_mix = 0.0;
 uniform float rust = 0.0;
 // Old boards: split along the grain, grey, green where they stay damp.
 uniform float worn = 0.0;
@@ -67,7 +72,7 @@ void fragment() {
 	// Not in the water's mirror, whose eye is under the water with it.
 	if (CAMERA_POSITION_WORLD.y < 0.0 && wp.y < 0.0) discard;
 	vec3 c, nm, arm;
-	float shift = odd * 7.0;
+	float shift = mix(odd * 7.0, 0.0, atlas);
 	if (grained > 0.5) {
 		vec2 uv = (turned > 0.5 ? UV.yx : UV) * scale + shift;
 		c = texture(scan, uv).rgb;
@@ -89,6 +94,10 @@ void fragment() {
 	}
 	float grey = dot(c, vec3(0.3, 0.59, 0.11));
 	vec3 col = mix(c * tint, tint * (0.72 + 0.6 * grey), painted);
+	if (grey_mix > 0.0) {
+		float gl = dot(col, vec3(0.299, 0.587, 0.114));
+		col = mix(col, vec3(gl) * vec3(1.04, 0.99, 0.93), grey_mix);
+	}
 	if (worn > 0.0) {
 		col = mix(col, vec3(dot(col, vec3(0.3, 0.59, 0.11))) * vec3(1.42, 1.50, 1.60), 0.94 * worn);
 		col *= mix(1.0, (0.62 + 0.62 * noise(wp.xz * 1.1 + odd * 5.0)) * (0.72 + 0.5 * fract(odd * 13.7)), worn);
@@ -118,6 +127,9 @@ void fragment() {
 		col = mix(col, vec3(0.085, 0.090, 0.045), 0.55 * smoothstep(boot + 0.09, boot, edge) * (1.0 - below) * smoothstep(0.3, 0.6, slime));
 	}
 	col *= 0.86 + 0.28 * odd;
+	if (atlas > 0.5) {
+		col *= vec3(1.0 + 0.14 * (odd - 0.5), 1.0 + 0.06 * (fract(odd * 7.31) - 0.5), 1.0 - 0.12 * (odd - 0.5));
+	}
 	float face = 1.0 - abs(normalize(wn).y);
 	vec2 across = abs(normalize(wn).x) > 0.6 ? wp.zy : wp.xy;
 	float blot = noise(wp.xz * 0.9 + wp.y * 0.7) * 0.6 + noise(wp.xz * 3.7 + wp.y * 2.0) * 0.4;
@@ -176,8 +188,27 @@ void fragment() {
 		float wet = 1.0 - smoothstep(weed_top - 0.10, weed_top + 0.10, wp.y + ragged);
 		float shell = smoothstep(0.60, 0.72, noise(across * 34.0)) * smoothstep(weed_top - 0.55, weed_top - 0.12, wp.y) * wet;
 		vec3 weed = mix(vec3(0.030, 0.036, 0.018), vec3(0.070, 0.078, 0.030), blot);
-		col = mix(col, mix(weed, vec3(0.34, 0.33, 0.30), shell * 0.8 * shell_scale), wet * wet_cover);
-		r = mix(r, 0.42, wet * (1.0 - shell * shell_scale));
+		if (atlas > 0.5) {
+			// Scanned stone: the wet band darkens the rock itself, flattening
+			// its baked light-dark streaks so the scan does not read as cracks.
+			float gl = dot(col, vec3(0.299, 0.587, 0.114));
+			weed = mix(vec3(gl) * vec3(0.46, 0.45, 0.42), col * 0.46, 0.42);
+			weed *= mix(0.86, 1.0, shell * shell_scale);
+		}
+		col = mix(col, mix(weed, vec3(0.30, 0.29, 0.26), shell * 0.8 * shell_scale), wet * wet_cover);
+		r = mix(r, atlas > 0.5 ? 0.94 : 0.42, wet * (1.0 - shell * shell_scale));
+		shine_here = mix(shine_here, atlas > 0.5 ? 0.04 : 0.40, wet);
+		if (shell_crust > 0.0) {
+			float band_lo = weed_top - 0.42;
+			float band_hi = weed_top - 0.04;
+			float in_band = smoothstep(band_lo, band_lo + 0.06, wp.y + ragged) * (1.0 - smoothstep(band_hi - 0.02, band_hi + 0.08, wp.y + ragged));
+			float oys = smoothstep(0.68, 0.84, noise(across * vec2(21.0, 35.0) + 3.0) * 0.5 + noise(across * 79.0 + odd * 4.0) * 0.5);
+			float barn = smoothstep(0.72, 0.84, noise(across * 137.0 + odd * 17.0));
+			float spots = clamp(oys * 0.75 + barn * 0.65, 0.0, 1.0) * in_band * shell_crust;
+			vec3 shell_col = mix(vec3(0.22, 0.22, 0.20), vec3(0.43, 0.41, 0.36), oys * 0.6 + barn * 0.4);
+			col = mix(col, shell_col, spots);
+			r = mix(r, 0.72, spots);
+		}
 		shine_here = mix(shine_here, 0.4, wet);
 	}
 	if (silt > 0.0) {

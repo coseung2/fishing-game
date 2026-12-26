@@ -27,18 +27,21 @@ const FLOOD_START := LOW_AT + 60.0
 const SITE := Vector2(13.0, -10.0)
 const POOL := Vector2(9.25, -8.25)
 const SPAWN := Vector2(0.0, 19.2)
-## Inner and outer wall radius; the wall is about 0.75 m thick.
-const R_IN := 7.4
-const R_OUT := 8.15
+## Inner and outer foot radius of the wall: 1.45 m wide at the foot, with the
+## inner clear diameter 14.0 m. The wall narrows to about 0.66 m at the top.
+const R_IN := 7.0
+const R_OUT := 8.45
 ## Wall columns round the ring, two of them (0 and COLUMNS-1) left open at the
-## entrance, which faces the spawn.
+## entrance, which faces the spawn. Every other column is a collapse slot: 3-5
+## upper stones fall out into a V-shaped notch and scatter on the outer foot.
 const COLUMNS := 76
-## Pool: waterline about 3.9 m across, 0.30 m deep below the water plane y=0.
-const POOL_IN := 1.25
-const POOL_OUT := 2.35
-const POOL_DEPTH := 0.30
-## Wall tall as built (metres above the local mud), and bedded depth.
-const WALL_MIN := 0.5
+## Pool: a shallow, irregular bowl cut into the mud. The waterline is about
+## 4 m across (3.5-5.0 m with the irregular rim); 0.29 m deep below y=0.
+const POOL_IN := 0.95
+const POOL_OUT := 2.85
+const POOL_DEPTH := 0.29
+## Wall tall as built (metres above the local mud).
+const WALL_MIN := 0.6
 const WALL_MAX := 0.9
 
 # --- Interaction and behaviour (game numbers) -------------------------------------
@@ -91,11 +94,14 @@ static func site_rule(height_at: Callable, shore_at: Callable, marsh_at: Callabl
 		for xi in range(-60, 61):
 			var cx: float = xi * 0.5
 			var cz: float = zi * 0.5
+			# The east bank of the creek: the plank walk and the way down from
+			# the apron are on this side, and the mud there is bare and firm.
+			if cx < 0.0: continue
 			if cz > 15.0 or cz - R_OUT <= -18.5: continue
 			var d_c: float = float(shore_at.call(cx, cz))
 			if d_c < R_OUT + 0.25 or d_c > R_OUT + 1.4: continue
 			var plank: float = absf(cx - (24.0 + cz * 0.12)) / sqrt(1.0 + 0.12 * 0.12)
-			if plank < R_OUT + 1.35: continue
+			if plank < R_OUT + 1.2: continue
 			if Vector2(cx, cz).distance_to(SPAWN) < R_OUT + 4.0: continue
 			var berth_ok := true
 			for bi in 3:
@@ -173,17 +179,26 @@ static func pool_for(site: Vector2, height_at: Callable) -> Vector2:
 	return site + Vector2(best[1], best[2])
 
 
-## Ground height inside the ring: the pool bowl cut into the flat. The same
-## formula as tidal_height_k() in maps/photoreal/TidalShape.gdshaderinc.
+## Irregular radius of the pool rim: the circle nudged by three slow lobes,
+## so the rim reads as dug mud instead of a crisp disc. The same formula as
+## weir_pool_q() in maps/photoreal/TidalShape.gdshaderinc.
+static func pool_q(x: float, z: float) -> float:
+	var dx: float = x - POOL.x
+	var dz: float = z - POOL.y
+	var a: float = atan2(dz, dx)
+	return Vector2(dx, dz).length() + 0.20 * sin(3.0 * a + 0.7) + 0.11 * sin(5.0 * a + 2.1) + 0.06 * sin(8.0 * a + 0.3)
+
+
+## Ground height inside the ring: the pool bowl cut into the flat, gently and
+## unevenly. The same formula as tidal_height_k() in TidalShape.gdshaderinc.
 static func pool_ground(h: float, x: float, z: float) -> float:
-	var k: float = 1.0 - smoothstep(POOL_IN, POOL_OUT, Vector2(x, z).distance_to(POOL))
+	var k: float = 1.0 - smoothstep(POOL_IN, POOL_OUT, pool_q(x, z))
 	return lerpf(h, minf(h, -POOL_DEPTH), k)
 
 
 ## True inside the pool's outer rim plus margin (not its wall).
 static func in_pool(x: float, z: float, margin := 0.0) -> bool:
-	var r: float = POOL_OUT + margin
-	return Vector2(x, z).distance_squared_to(POOL) < r * r
+	return pool_q(x, z) < POOL_OUT + margin
 
 
 # --- Wall geometry (scene and tests share it) -------------------------------------
@@ -207,8 +222,8 @@ static func column_center(i: int, radius: float) -> Vector2:
 	return Vector2(SITE.x + cos(a) * radius, SITE.y + sin(a) * radius)
 
 
-## Where the top stone of column `i` lies after it rolls off: inside the ring
-## by the foot of its column, or closer to the wall where that would lie in the
+## Where the angler reaches to put column `i`'s fallen stones back: by the
+## inner foot of the column, or closer to the wall where that would lie in the
 ## pool. Always on the dry mud inside the ring.
 static func fallen_spot(i: int) -> Vector2:
 	var a: float = column_angle(i)
@@ -216,6 +231,12 @@ static func fallen_spot(i: int) -> Vector2:
 	if inside.distance_to(POOL) < POOL_OUT + 0.35:
 		return Vector2(SITE.x + cos(a) * (R_IN - 0.45), SITE.y + sin(a) * (R_IN - 0.45))
 	return inside
+
+
+## Where column `i`'s fallen stones scatter: on the outer foot of the wall.
+static func fallen_outer(i: int) -> Vector2:
+	var a: float = column_angle(i)
+	return Vector2(SITE.x + cos(a) * (R_OUT + 0.55), SITE.y + sin(a) * (R_OUT + 0.55))
 
 
 # --- Tide clock -------------------------------------------------------------------
@@ -593,8 +614,8 @@ func nearest_fallen(player: Vector3) -> int:
 	var near := REPAIR_REACH
 	for i in COLUMNS:
 		if down[i] == 0: continue
-		var at := fallen_spot(i)
-		var d := Vector2(player.x, player.z).distance_to(at)
+		var at := Vector2(player.x, player.z)
+		var d := minf(at.distance_to(fallen_spot(i)), at.distance_to(fallen_outer(i)))
 		if d <= near:
 			near = d
 			best = i

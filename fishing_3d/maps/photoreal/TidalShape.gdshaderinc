@@ -9,12 +9,19 @@ const float HEAD_Z = 20.0;
 const float SEA_Z = -150.0;
 const float DIKE_TOP = 3.2;
 // The stone weir's pool (scripts/fishing/Weir.gd POOL, POOL_IN, POOL_OUT,
-// POOL_DEPTH; TidalFlat.height() cuts the same bowl into the walkable ground):
-// a hand-deep hollow in the bare mud inside the ring.
+// POOL_DEPTH, pool_q(); TidalFlat.height() cuts the same bowl into the walkable
+// ground): a shallow, softly sloping hollow in the bare mud inside the ring,
+// its rim nudged out of round so it reads as dug mud and not a crisp disc.
 const vec2 WEIR_POOL = vec2(9.25, -8.25);
-const float WEIR_POOL_IN = 1.25;
-const float WEIR_POOL_OUT = 2.35;
-const float WEIR_POOL_DEPTH = 0.30;
+const float WEIR_POOL_IN = 0.95;
+const float WEIR_POOL_OUT = 2.85;
+const float WEIR_POOL_DEPTH = 0.29;
+
+float weir_pool_q(vec2 p) {
+	vec2 d = p - WEIR_POOL;
+	float a = atan(d.y, d.x);
+	return length(d) + 0.20 * sin(3.0 * a + 0.7) + 0.11 * sin(5.0 * a + 2.1) + 0.06 * sin(8.0 * a + 0.3);
+}
 
 float tidal_cx(float z) {
 	return 6.0 * sin(z * 0.03) + 2.5 * sin(z * 0.085 + 1.3) - (6.0 * sin(HEAD_Z * 0.03) + 2.5 * sin(HEAD_Z * 0.085 + 1.3));
@@ -137,7 +144,7 @@ float tidal_height_k(vec2 p, float soft, float ck) {
 	y += (y >= 0.0 ? 1.0 : -1.0) * near0 * lip_s;
 	if (p.y > 22.0) y = max(y, smoothstep(22.0, 30.0, p.y) * DIKE_TOP - smoothstep(38.0, 44.0, p.y) * (DIKE_TOP - 1.0));
 	// The weir's pool: outside its outer rim y is untouched (k is exactly 0).
-	float weir_k = 1.0 - smoothstep(WEIR_POOL_IN, WEIR_POOL_OUT, length(p - WEIR_POOL));
+	float weir_k = 1.0 - smoothstep(WEIR_POOL_IN, WEIR_POOL_OUT, weir_pool_q(p));
 	y = mix(y, min(y, -WEIR_POOL_DEPTH), weir_k);
 	return y;
 }
