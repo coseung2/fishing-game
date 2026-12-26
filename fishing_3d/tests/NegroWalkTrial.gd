@@ -61,9 +61,9 @@ func planks(trees) -> void:
 		stood += 1
 		for root: Vector3 in trees.UCUUBA_ROOTS[int(set_out[1][i])]:
 			# The upper edge of the root's end, not its foot: none of it shows.
-			var tip := t * Vector3(root.x, 0, root.z)
+			var tip := t * Vector3(root.x, .03, root.z)
 			if tip.y > map.drawn_height(tip.x, tip.z) + .01: loose += 1
-			if t.origin.z > 0.0 and trees.off_trail(map, tip.x, tip.z) < .6: close += 1
+			if t.origin.z > 0.0 and trees.off_trail(map, tip.x, tip.z) < .9: close += 1
 	print('ucuuba stood=%d loose=%d' % [stood, loose])
 	check(stood > 60, 'the wood has its ucuuba: %d' % stood)
 	check(loose == 0, '%d plank roots end in the air' % loose)
@@ -147,8 +147,8 @@ func stems() -> void:
 	man.position = back
 
 
-## Nor over a ucuuba's plank root: walked at from the side, a third of the way
-## out, he comes up against it and does not reach its far side.
+## Nor over a ucuuba's plank root: walked at from the side, a third and
+## three fifths of the way out, he comes up against it and does not reach its far side.
 func over_roots(trees, middle: Vector3) -> void:
 	var set_out: Array = map.get_meta(&'ucuuba', [[], []])
 	var order := range(set_out[0].size())
@@ -160,38 +160,38 @@ func over_roots(trees, middle: Vector3) -> void:
 		var t: Transform3D = set_out[0][i]
 		for root: Vector3 in trees.UCUUBA_ROOTS[int(set_out[1][i])]:
 			var out := (t.basis * Vector3(root.x, 0, root.z)) * Vector3(1, 0, 1)
-			var mid := t.origin + out * .35
-			var side := out.normalized().cross(Vector3.UP)
-			var from := mid + side * 1.3
-			man.position = Vector3(from.x, map.drawn_height(from.x, from.z) + .05, from.z)
-			man.rotation.y = atan2(side.x, side.z)
-			for k in 10:
-				await physics_frame
-				man.step(DT, true)
-			var nearest := 9.0
-			var across := 0
-			hold(true)
-			for k in 80:
-				var off: float = (man.position - mid).dot(side)
-				nearest = minf(nearest, off)
-				# Round its end is a way past, and a step over where the slope leaves
-				# less than a foot of it showing; across it where it stands higher is not.
-				if off < 0.0:
-					var share: float = (man.position - t.origin).dot(out) / out.length_squared()
-					var knee: float = minf(.44, root.y * .62)
-					var top: float = lerpf(root.y * .72, knee, share / .5) if share < .5 else lerpf(knee, .06, (share - .5) / .44)
-					var at: Vector3 = t.origin + out * share
-					var shows: float = at.y + top * t.basis.get_scale().y - map.drawn_height(at.x, at.z)
-					if share > .1 and share < .94 and shows > .30: across += 1
-					shares.append('%.2f:%.2f' % [share, shows])
-					break
-				await physics_frame
-				man.step(DT, true)
-			hold(false)
-			# Another tree in the way: that one says nothing.
-			if nearest > .8: continue
-			met += 1
-			passed += across
+			for part: float in [.35, .60]:
+				var mid := t.origin + out * part
+				var side := out.normalized().cross(Vector3.UP)
+				var from := mid + side * 1.3
+				man.position = Vector3(from.x, map.drawn_height(from.x, from.z) + .05, from.z)
+				man.rotation.y = atan2(side.x, side.z)
+				for k in 10:
+					await physics_frame
+					man.step(DT, true)
+				var nearest := 9.0
+				var across := 0
+				hold(true)
+				for k in 80:
+					var off: float = (man.position - mid).dot(side)
+					nearest = minf(nearest, off)
+					# Round its end is a way past, and a step over where the slope leaves
+					# less than a foot of it showing; across it where it stands higher is not.
+					if off < 0.0:
+						var share: float = (man.position - t.origin).dot(out) / out.length_squared()
+						var top: float = trees.plank_top(root.y, share)
+						var at: Vector3 = t.origin + out * share
+						var shows: float = at.y + top * t.basis.get_scale().y - map.drawn_height(at.x, at.z)
+						if share > .1 and share < .94 and shows > .30: across += 1
+						shares.append('%.2f:%.2f' % [share, shows])
+						break
+					await physics_frame
+					man.step(DT, true)
+				hold(false)
+				# Another tree in the way: that one says nothing.
+				if nearest > .8: continue
+				met += 1
+				passed += across
 	print('roots met=%d passed=%d, went by at %s' % [met, passed, shares])
 	check(met > 5, 'he walked up to %d plank roots' % met)
 	check(passed == 0, 'he walked through %d plank roots' % passed)

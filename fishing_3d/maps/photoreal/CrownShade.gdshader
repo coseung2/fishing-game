@@ -27,7 +27,8 @@ void vertex() {
 		vec2 sway = wind_sway(root, tall, TIME, stiffness) * min(tall * lean, 1.45) * u * u;
 		VERTEX += inverse(mat3(MODEL_MATRIX)) * vec3(sway.x, -dot(sway, sway) * 0.12, sway.y);
 	}
-	// Drawn from the light alone, whose view turns only with the sun.
+	// Only ever cast, never seen (SHADOWS_ONLY): the view here is the light's and
+	// turns only with the sun. Drawn for the eye it would follow the eye about.
 	vec3 at = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
 	across = vec2(dot(at, INV_VIEW_MATRIX[0].xyz), dot(at, INV_VIEW_MATRIX[1].xyz));
 	across += vec2(sin(TIME * 0.7 + root.x), sin(TIME * 0.9 + root.z)) * 0.05;

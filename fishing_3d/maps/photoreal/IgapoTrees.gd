@@ -9,8 +9,8 @@ const SHADE := preload('res://maps/photoreal/CrownShade.gdshader')
 ## Start metres, blend half-width, end metres, blend half-width of l0..l3.
 const LEVELS: Array[Vector4] = [Vector4(-1, 1, 14, 1.4), Vector4(14, 1.4, 29, 2.5), Vector4(29, 2.5, 58, 4), Vector4(58, 4, -1, 1)]
 const SPECIES := {
-	'arapari': {'forms': ['spread', 'fork', 'lean'], 'high': 11.0, 'tint': ['eef2dc', 'd3e0b4'], 'gain': .82, 'through': .75, 'waxy': .10, 'wood': .55, 'tone': .95},
-	'jacareuba': {'forms': ['column', 'fork', 'edge', 'slender', 'leaner'], 'high': 21.0, 'tint': ['f0f4ec', 'd7e4d3'], 'gain': .94, 'through': .70, 'waxy': .24, 'wood': .75},
+	'arapari': {'forms': ['spread', 'fork', 'lean'], 'high': 11.0, 'tint': ['eef2dc', 'd3e0b4'], 'gain': .82, 'through': .75, 'waxy': .10, 'wood': .55, 'tone': .95, 'toes': .16},
+	'jacareuba': {'forms': ['column', 'fork', 'edge', 'slender', 'leaner'], 'high': 21.0, 'tint': ['f0f4ec', 'd7e4d3'], 'gain': .94, 'through': .70, 'waxy': .24, 'wood': .75, 'toes': .38},
 	'ucuuba': {'forms': ['mature', 'twin', 'bend'], 'high': 18.3, 'tint': ['edf2de', 'd6dfc3'], 'gain': .93, 'through': .68, 'waxy': .17, 'wood': .85},
 	'camu': {'forms': ['flood_vase', 'channel_lean', 'low_stool'], 'high': 3.0, 'tint': ['f1f0dc', 'dce9ca'], 'gain': 1.0, 'through': .84, 'waxy': .30, 'wood': .78},
 	# 'high' under three metres would have BayouTree.gdshader shape its stems as
@@ -102,6 +102,7 @@ static func _wood(world, id: String, level: int) -> ShaderMaterial:
 	m.set_shader_parameter('tone', tone)
 	m.set_shader_parameter('day_fill', .35)
 	m.set_shader_parameter('motley', 1.0)
+	m.set_shader_parameter('toes', SPECIES[id].get('toes', 0.0))
 	# By night the stems stood out paler than the sky through the wood.
 	m.set_shader_parameter('night_fill', .22 / tone)
 	m.set_shader_parameter('night_bark', SPECIES[id].get('night', .40) / tone)
@@ -266,7 +267,7 @@ static func bank(world, ordinary: Array, tall: Array) -> void:
 		var tip := (fposmod(other * 17.3, 1.0) - .5) * (.10 if form < 3 else .20)
 		var way := fposmod(luck * 53.9, 1.0) * TAU
 		turn = Basis(Vector3(cos(way), 0, sin(way)), tip) * turn
-		poses.append(Transform3D(turn.scaled_local(Vector3(girth, k, girth)), p + Vector3(0, .3 if form < 3 else .1, 0)))
+		poses.append(Transform3D(turn.scaled_local(Vector3(girth, k, girth)), p + Vector3(0, .32 if form < 3 else .30, 0)))
 		forms.append(form)
 	var feet := PackedVector3Array()
 	for t: Transform3D in poses + low + broad: feet.append(t.origin)
@@ -275,6 +276,7 @@ static func bank(world, ordinary: Array, tall: Array) -> void:
 	grove(world, 'arapari', low)
 	grove(world, 'ucuuba', broad, broad_forms)
 	planks(world, broad, broad_forms)
+	runners(world, poses, forms, feet)
 	boles(world, 'jacareuba', poses, forms)
 	boles(world, 'arapari', low, [])
 
@@ -300,7 +302,7 @@ static func _broad(world, places: Array, forms: Array) -> Array:
 		if not free: continue
 		var set_in := _footing(world, kind, p, k, luck * TAU * 9.0)
 		if is_nan(set_in.x): continue
-		out.append(Transform3D(Basis(Vector3.UP, set_in.x).scaled(Vector3.ONE * k), Vector3(p.x, world.drawn_height(p.x, p.z) - .02 - set_in.y, p.z)))
+		out.append(Transform3D(Basis(Vector3.UP, set_in.x).scaled(Vector3.ONE * k), Vector3(p.x, world.drawn_height(p.x, p.z) - .05 - set_in.y, p.z)))
 		forms.append(kind)
 	# For the trials: a headless renderer gives no pose back.
 	world.set_meta(&'ucuuba', [out, forms])
@@ -315,7 +317,8 @@ static func _among(at: Vector3, broad: Array) -> bool:
 
 
 ## The turn at which the plank roots of this form follow the ground best, and how
-## far the tree is let into it so that the upper edge of none ends in the air.
+## far the tree is let into it so that the upper edge of none ends in the air
+## (that edge ends five centimetres over the foot's own level: _broad()).
 ## NAN where the ground falls too steeply for any.
 static func _footing(world, form: int, at: Vector3, k: float, first: float) -> Vector2:
 	var mid: float = world.drawn_height(at.x, at.z)
@@ -345,6 +348,13 @@ static func _body(world) -> StaticBody3D:
 	return body
 
 
+## How high a plank root's solid stands (model metres) a share of the way out:
+## its upper edge hollows on its way down, and this keeps under it.
+static func plank_top(high: float, share: float) -> float:
+	var knee := minf(.44, high * .62)
+	return lerpf(high * .72, knee * .95, share / .55) if share < .55 else lerpf(knee, .06, (share - .50) / .44)
+
+
 ## The ucuuba's stems and each of its plank roots, solid.
 static func planks(world, poses: Array, forms: Array) -> void:
 	var body := _body(world)
@@ -355,15 +365,15 @@ static func planks(world, poses: Array, forms: Array) -> void:
 		for root: Vector3 in UCUUBA_ROOTS[int(forms[i])]:
 			var out := Vector3(root.x, 0, root.z)
 			var side := out.cross(Vector3.UP).normalized()
-			# The root's upper edge hollows on its way down: two wedges, one steep
-			# and one low, keep under it. [share of the way out, height, half width]
+			# Two wedges, one steep and one low; each end is its share of the way
+			# out, height and half width.
 			var knee := minf(.44, root.y * .62)
-			for run: Array in [[0.0, root.y * .72, .13, .55, knee * .95, .09], [.50, knee, .10, .94, .06, .05]]:
+			for run: Array in [[Vector3(0, root.y * .72, .13), Vector3(.55, knee * .95, .09)], [Vector3(.50, knee, .10), Vector3(.94, .06, .05)]]:
 				var fin := PackedVector3Array()
 				for s: float in [-1.0, 1.0]:
-					for e: int in [0, 3]:
-						fin.append(t * (out * run[e] + side * s * run[e + 2] + Vector3(0, run[e + 1], 0)))
-						fin.append(t * (out * run[e] + side * s * run[e + 2] + Vector3(0, -.25, 0)))
+					for end: Vector3 in run:
+						fin.append(t * (out * end.x + side * s * end.z + Vector3(0, end.y, 0)))
+						fin.append(t * (out * end.x + side * s * end.z + Vector3(0, -.25, 0)))
 				var wedge := ConvexPolygonShape3D.new()
 				wedge.points = fin
 				var piece := CollisionShape3D.new()
@@ -559,6 +569,80 @@ static func jara(world, bushes: Array) -> void:
 
 
 const FLOOR := 'res://assets/photoreal/amazon_blackwater/floor/'
+const RUNNER := 'res://assets/photoreal/cypress/ground_branch_roots/'
+## From the bark to the last tip of each, in the model's metres.
+const RUNNER_LONG: Array[float] = [1.87, 2.12, 2.47, 2.45]
+## Metres from the middle of a jacareuba to its bark at the ground.
+const JACAREUBA_FOOT: Array[float] = [.38, .48, .43]
+const RUNNER_NEAR := Vector4(-1, 1, 13, 2)
+const RUNNER_FAR := Vector4(13, 2, 42, 4)
+
+
+## Roots that leave the jacareubas along the top of the soil and go down into it
+## again, forked, their backs a few centimetres high: only drawn. The bayou's
+## models (grow_branch_roots.py) in this wood's bark.
+static func runners(world, poses: Array, forms: Array, feet: PackedVector3Array) -> void:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 90616
+	var laid := [[], [], [], []]
+	for i in poses.size():
+		var t: Transform3D = poses[i]
+		var at := Vector2(t.origin.x, t.origin.z)
+		if int(forms[i]) > 2 or at.length() > float(world.walk_radius) + 6.0 or at.y < 0.0 or world.shore(at.x, at.y) < 4.0: continue
+		var girth := t.basis.get_scale().x
+		var a := rng.randf() * TAU
+		for k in rng.randi_range(3, 5):
+			a += rng.randf_range(.8, 1.9)
+			var kind := rng.randi_range(0, 3)
+			var size := rng.randf_range(.75, 1.25) * clampf(girth, .8, 1.25)
+			var thick := rng.randf_range(.9, 1.45)
+			var way := Vector2.from_angle(a)
+			var from := at + way * (JACAREUBA_FOOT[int(forms[i])] * girth - .04)
+			var to := from + way * RUNNER_LONG[kind] * size
+			var free := true
+			for foot in feet:
+				if absf(foot.x - at.x) < .05 and absf(foot.z - at.y) < .05: continue
+				if Vector2(foot.x, foot.z).distance_to(Geometry2D.get_closest_point_to_segment(Vector2(foot.x, foot.z), from, to)) < .7:
+					free = false
+					break
+			if not free or Vector2(to.x, to.y - world.HOUSE_Z).length() < 7.5: continue
+			var a3 := Vector3(from.x, world.drawn_height(from.x, from.y), from.y)
+			var b3 := Vector3(to.x, world.drawn_height(to.x, to.y), to.y)
+			# The soil has to be near a plane along it, or it hangs or drowns.
+			for u: float in [.25, .5, .75]:
+				var p := from.lerp(to, u)
+				if absf(float(world.drawn_height(p.x, p.y)) - lerpf(a3.y, b3.y, u)) > .06: free = false
+			if not free: continue
+			var mid := from.lerp(to, .5)
+			var across := way.orthogonal() * .45
+			var tilt := float(world.drawn_height(mid.x + across.x, mid.y + across.y)) - float(world.drawn_height(mid.x - across.x, mid.y - across.y))
+			var along := (b3 - a3).normalized()
+			var up := Vector3(across.x * 2.0, tilt, across.y * 2.0).cross(along).normalized()
+			if up.y < 0.0: up = -up
+			var turn := Basis(along, up, along.cross(up).normalized()) * Basis.from_scale(Vector3(size, size * thick, size * thick))
+			laid[kind].append(Transform3D(turn, a3 + Vector3.DOWN * rng.randf_range(.01, .035) * size))
+	for kind in 4:
+		for level in 2:
+			var band := RUNNER_NEAR if level == 0 else RUNNER_FAR
+			var scene := (load(RUNNER + 'branch_0%d_l%d.glb' % [kind + 1, level]) as PackedScene).instantiate()
+			var mesh := (scene.find_children('*', 'MeshInstance3D', true, false)[0] as MeshInstance3D).mesh.duplicate(false) as ArrayMesh
+			scene.free()
+			var bark := _wood(world, 'jacareuba', 0)
+			bark.set_shader_parameter('model_height', 4.0)
+			bark.set_shader_parameter('ranges', band)
+			bark.set_shader_parameter('toes', 0.0)
+			# Worn by feet and water, a root's back is paler than the stem.
+			bark.set_shader_parameter('tone', .95)
+			bark.set_shader_parameter('lichen', 0.0)
+			bark.set_shader_parameter('gust', 0.0)
+			mesh.surface_set_material(0, bark)
+			var bins := {}
+			for t: Transform3D in laid[kind]:
+				var c := Vector2i(floori(t.origin.x / 14.0), floori(t.origin.z / 14.0))
+				if not bins.has(c): bins[c] = []
+				bins[c].append(t)
+			for c: Vector2i in bins: _lay(world, 'runner%d_%d_%d_l%d' % [kind, c.x, c.y, level], mesh, Vector3((c.x + .5) * 14.0, 0, (c.y + .5) * 14.0), bins[c], band, false)
+	world.set_meta(&'runners', laid)
 
 
 ## Rotten logs, and heaps of leaves blown together against the stems, wherever
