@@ -10,6 +10,7 @@ extends SceneTree
 const MapCatalog := preload("res://maps/MapCatalog.gd")
 const Spots := preload("res://scripts/fishing/Spots.gd")
 const SightFish := preload("res://scripts/fishing/SightFish.gd")
+const SightView := preload("res://maps/CasimbuSightView.gd")
 
 var checks := 0
 var failures := 0
@@ -62,6 +63,53 @@ func _run() -> void:
 	var view = map._sight_view
 	_check(view != null and view._shoal_node != null and view._shoal_node.multimesh.instance_count == 36, "the plain view draws the thirty-six shoal mesh")
 	_check(view._singles.size() == 6 and view._models.is_empty(), "six single fish are drawn with the plain mesh, no scan loaded")
+	# The scanned model is not drawn headless, but its assembled mesh is still
+	# checked: two surfaces, the half-size LOD 1 index list, and every shader
+	# parameter that the water view sets on it.
+	var mesh: ArrayMesh = view._model_mesh("peacock_bass")
+	_check(mesh != null and mesh.get_surface_count() == 2, "the peacock bass scan mesh has body and fins surfaces")
+	var lod_ok := mesh != null and mesh.get_surface_count() == 2
+	var shader_ok := mesh != null and mesh.get_surface_count() == 2
+	var scene: Node = load("res://catch/models/peacock_bass.glb").instantiate()
+	var parts := ["Body", "Fins"]
+	for i in parts.size():
+		var from: MeshInstance3D = scene.find_child(parts[i], true, false)
+		if from == null or mesh == null or i >= mesh.get_surface_count():
+			lod_ok = false
+			shader_ok = false
+			continue
+		var source: Array = from.mesh.surface_get_arrays(0)
+		var full: PackedInt32Array = source[Mesh.ARRAY_INDEX] if source[Mesh.ARRAY_INDEX] != null else PackedInt32Array()
+		var out: Array = mesh.surface_get_arrays(i)
+		var got: PackedInt32Array = out[Mesh.ARRAY_INDEX] if out[Mesh.ARRAY_INDEX] != null else PackedInt32Array()
+		var imp := ImporterMesh.new()
+		imp.add_surface(Mesh.PRIMITIVE_TRIANGLES, source)
+		imp.generate_lods(60.0, 60.0, [])
+		var steps := imp.get_surface_lod_count(0)
+		var want := PackedInt32Array()
+		if steps > 0:
+			want = imp.get_surface_lod_indices(0, clampi(view.MODEL_LOD, 0, steps - 1))
+		if got != want or got.size() >= full.size():
+			lod_ok = false
+		var mat: ShaderMaterial = mesh.surface_get_material(i)
+		var skin: Variant = mat.get_shader_parameter(&"skin") if mat != null else null
+		if mat == null or mat.shader == null or mat.shader.resource_path != SightView.SHADER:
+			shader_ok = false
+			continue
+		if skin == null or skin.resource_path != "res://catch/models/peacock_bass_%s.webp" % ("fins" if i == 1 else "body"):
+			shader_ok = false
+		if absf(float(mat.get_shader_parameter(&"fins")) - (1.0 if i == 1 else 0.0)) > .001:
+			shader_ok = false
+		var tint: Vector3 = mat.get_shader_parameter(&"tint")
+		var water: Vector3 = mat.get_shader_parameter(&"water")
+		if tint.distance_to(Vector3(1.0, 1.0, .93)) > .001 or water.distance_to(Vector3(.015, .07, .075)) > .001:
+			shader_ok = false
+		if (absf(float(mat.get_shader_parameter(&"haze")) - .55) > .001 or absf(float(mat.get_shader_parameter(&"sheen")) - .8) > .001
+				or absf(float(mat.get_shader_parameter(&"wag")) - .07) > .001 or absf(float(mat.get_shader_parameter(&"cruise")) - .5) > .001):
+			shader_ok = false
+	scene.free()
+	_check(lod_ok, "both surfaces take the LOD 1 index list, smaller than the full source")
+	_check(shader_ok, "both surfaces carry the shoal shader's skin, fins and water parameters")
 
 	# The shoal scatters when the cast lands .5 m from its centre and closes
 	# again after its recovery.
@@ -99,6 +147,23 @@ func _run() -> void:
 	var aimara: Dictionary = state.of("aimara")
 	map.tread(aimara.pos + Vector3(2.0, 0, 0), 3.1, .016, false, false)
 	_check(aimara.state == SightFish.ALARM and map._sight.cast_penalty(Vector3(aimara.pos.x + 2.0, 0, aimara.pos.z)) == 1.0, "the map's tread startles the aimara without the cast x.3")
+
+	# WeatherLook turns the sun through the day; the next tread and its shadow
+	# follow the sun that is actually drawn now, not the one at map setup.
+	var old_shadow: Vector3 = state.shadow_dir
+	map.sun.rotate_y(PI)
+	var new_shadow: Vector3 = map._shadow_dir()
+	_check(new_shadow.length() > .99 and new_shadow.distance_to(old_shadow) > .5, "turning the sun changes the drawn shadow direction")
+	var walker: Dictionary = {}
+	for seen: Dictionary in state.fish:
+		if str(seen.species) == "tambaqui" and int(seen.state) == SightFish.CALM:
+			walker = seen
+			break
+	_check(not walker.is_empty(), "a calm tambaqui is there for the turned-sun shadow test")
+	if not walker.is_empty():
+		map.tread(walker.pos - new_shadow * 1.2, 0.0, .016, false, false)
+		_check(state.shadow_dir.distance_to(new_shadow) < .001, "tread reads the turned sun's shadow direction anew")
+		_check(int(walker.state) == SightFish.ALARM and str(walker.cause) == "shadow", "the turned sun's shadow starts the fish")
 
 	# Only a deep pool rise at dawn or dusk becomes an invisible payara.
 	var stamp := Time.get_ticks_msec() + 100000
