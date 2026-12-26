@@ -179,6 +179,8 @@ const Rigs=preload('res://scripts/fishing/Rigs.gd')
 const Baits:=preload('res://scripts/fishing/Baits.gd')
 ## The rig on the line. Z cycles it while idle; it is free and never saved.
 var rig:=Rigs.DEFAULT
+## 채비를 견지대로 바꾸기 전에 쓰던 채비. 견지를 거둘 때 이 채비로 돌아간다.
+var _rig_before_gyeonji:=Rigs.DEFAULT
 ## What tells of a bite once this rod lies on its stand (BiteAlarm). X changes
 ## it on the rod in the hand; free and never saved, like the rig.
 var alarm:='bell'
@@ -478,12 +480,25 @@ func _draw_species(bait_name: String, rig_id: String='') -> int:
 ## What the rig suits here is on its card of the tackle page (RigGuide). While
 ## a working shop hands out the bait, a rig with its own bait (the lure) is
 ## fished on the plain float (_bite_bait), and that is told as it is picked.
+## 견지대처럼 자리와 장소를 가리는 채비는 Lake가 이 문으로 허락한다.
+var rig_allowed: Callable
+
 func set_rig(id: String) -> bool:
 	if phase!='idle' or not Rigs.valid(id):
 		return false
+	if id=="gyeonji" and not (rig_allowed.is_valid() and rig_allowed.call(id)):
+		return false
 	if id!=rig and _guide_rig(id,str(Rigs.info(id).bait))!=id: notice.emit(SHOP_BAIT_ON_LURE)
+	if id=="gyeonji" and rig!="gyeonji": _rig_before_gyeonji=rig
 	rig=id
 	return true
+
+## 견지대를 거둔 뒤 돌아갈 채비(견지대로 바꾸기 전의 채비).
+func restore_rig_before_gyeonji() -> void:
+	if rig!="gyeonji": return
+	var back:=_rig_before_gyeonji
+	if back=="gyeonji" or not Rigs.valid(back): back=Rigs.DEFAULT
+	rig=back
 const SHOP_BAIT_ON_LURE:='상점 미끼라 이번에는 루어 대신 기본 찌로 낚아요'
 
 ## The rig the next cast will most likely be fished on, as _bite_bait picks it.
@@ -628,6 +643,25 @@ func _catch_entry(i:int,cm:float) -> Dictionary:
 			entry[key]=str(bite_conditions[key])
 	return entry
 
+## A fish brought in with the gyeonji rod: it takes the same landing result as
+## one brought in on the cast, with its own length and look. The angler did
+## not cast, so the catch keeps the gyeonji rig and its bait.
+func catch_from_gyeonji(row:int, cm:float, own_seed:int, place:='') -> bool:
+	if phase!='idle' or not (catalog is Array) or catalog.is_empty() or row<0 or row>=catalog.size(): return false
+	if not is_finite(cm) or cm<=0.0: return false
+	index=row
+	hooked_cm=cm
+	appearance_seed=own_seed
+	strung=[]
+	_cast_rig='gyeonji'
+	_cast_bait='maggot'
+	_spot_place=place if not place.is_empty() else 'mist_valley'
+	_cast_spotted=false
+	_landed_entry=_catch_entry(row,cm)
+	_strung_entries=[]
+	landed.emit(row,cm)
+	return true
+
 ## A fish brought up on a spring reel (YoyoBayou), with no cast thrown:
 ## short pull to hand, then the same catch card and record as any fish. The
 ## entry is made by the reel (rig "yoyo") instead of a cast's conditions.
@@ -639,7 +673,6 @@ func yoyo_landed(row: int, cm: float, seed: int, entry: Dictionary) -> void:
 	_strung_entries = []
 	_landed_entry = entry
 	landed.emit(row, cm)
-
 
 ## Logs the fish just landed once the host keeps its record, so a fish let
 ## go without one is never logged. Only the landed fish itself counts: the

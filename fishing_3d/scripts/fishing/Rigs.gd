@@ -27,6 +27,10 @@ const RIGS := {
 		"hint": "왼쪽 버튼으로 감고 멈추고, 오른쪽 버튼으로 톡 채거나 길게 당겨 루어를 움직여요", "fight": {"bait_key": "lure"}},
 	"wakasagi": {"title": "빙어 채비", "column": "mid", "bait": "",
 		"hint": "후지산 호숫가의 빙어 떼에 내리는 가지바늘이에요", "fight": {"float_depth": 0.85}},
+	# 물안개 계곡의 여울에서만 쓰는 68 cm 견지대. 보통 채비 차례(ORDER)에는
+	# 넣지 않고, 자리에 섰을 때만 고를 수 있다(scripts/fishing/Gyeonji.gd).
+	"gyeonji": {"title": "견지대", "column": "", "bait": "",
+		"hint": "여울에 들어서 견지대로 스침질해요", "fight": {}},
 }
 
 ## The branched rig: small hooks one above the other on a single line, for a
