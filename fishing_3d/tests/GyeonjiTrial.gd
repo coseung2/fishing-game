@@ -8,6 +8,7 @@ extends SceneTree
 ## 그대로인지 시험한다. 세이브는 user://의 새 임시 폴더에만 쓴다.
 
 const Gyeonji := preload("res://scripts/fishing/Gyeonji.gd")
+const GyeonjiView := preload("res://maps/GyeonjiView.gd")
 const MapCatalog := preload("res://maps/MapCatalog.gd")
 const MistValley := preload("res://maps/MistValley.gd")
 const Walker := preload("res://Walker.gd")
@@ -15,7 +16,7 @@ const Angling := preload("res://Angling.gd")
 const AnglerHands := preload("res://assets/AnglerHands.gd")
 const LAKE := preload("res://Lake.tscn")
 const DT := 1.0 / 60.0
-const SITE_KEYS := ["-40:-250", "90:350", "-20:360", "110:550", "40:630"]
+const SITE_KEYS := ["90:350", "-20:360", "40:630"]
 ## 이 지도의 지금 건설 난수 상태(seed 70421). 자리 찾기가 숫자를 쓰면 여기서 걸린다.
 const GOLDEN_RNG_STATE := -3140837100792111293
 
@@ -455,6 +456,17 @@ func map_and_walker() -> void:
 	check(sites.size() == SITE_KEYS.size() and str(sites) == str(again), "the rule finds the same %d sites twice" % sites.size())
 	var keys: Array = sites.map(func(s: Dictionary) -> String: return str(s.key))
 	check(keys == SITE_KEYS, "the sites on the scanned valley are where they were: %s" % str(keys))
+	var riffles: Array = m.riffle_centres()
+	var tail: Vector2 = m.riffle_tail()
+	check(riffles.size() == 4 and tail.x > 0.0 and tail.y <= 4.0, "the valley names its four riffles and their lower ends: %s %s" % [str(riffles), str(tail)])
+	for s: Dictionary in sites:
+		var z := float(s.z)
+		var on_tail := false
+		for r: Variant in riffles:
+			if z >= float(r) + tail.x - 0.0001 and z <= float(r) + tail.y + 0.0001:
+				on_tail = true
+				break
+		check(on_tail, "%s stands on the lower end of a drawn riffle (z=%.1f)" % [str(s.key), z])
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 20261226
 	var before := [rng.randf(), rng.randf()]
@@ -611,7 +623,7 @@ func scene_flow() -> void:
 	check(g.gv != null and g.gv.sites.size() == SITE_KEYS.size(), "the view carries the rule's %d sites" % SITE_KEYS.size())
 	check(g.f.rig == "float", "arriving starts with the ordinary float")
 	check(not g.f.set_rig("gyeonji"), "gyeonji cannot be picked at the spawn, away from the riffle")
-	var site: Dictionary = g.gv.sites[1]
+	var site: Dictionary = g.gv.sites[0]
 	g.p.clear_walk_recovery()
 	g.p.position = Vector3(site.stand.x, g.w.drawn_height(site.stand.x, site.stand.z) + 0.06, site.stand.z)
 	g.p.velocity = Vector3.ZERO
@@ -622,13 +634,37 @@ func scene_flow() -> void:
 	check(g.f.set_rig("gyeonji") and g.f.rig == "gyeonji", "the rig flow accepts the gyeonji rod at the riffle")
 	for i in 6: await physics_frame
 	check(g.gv.active() and g.gv.rod.visible and g.gv.tackle.visible and g.gv._line_node.visible, "the rod, rig and line appear in the angler's hands and the water")
-	var hidden_pieces := true
-	for piece in g.gear.pieces:
-		if piece is GeometryInstance3D and (piece as GeometryInstance3D).visible: hidden_pieces = false
-	check(hidden_pieces and not g.gear.reel.visible and not g.gear.bob.visible and not g.gear.line.visible, "the ordinary spinning rod is hidden while the gyeonji rod is held")
+	# 기존 낚싯대의 보이는 메시가 하나라도 되살아나면 실패한다: 오른손만 남아야 한다.
+	var spin_seen: Array = []
+	var right_hand: Node = g.gear.hands.right
+	for node: Node in g.gear.rod.find_children("*", "GeometryInstance3D", true, false):
+		if g.gv._hangs_under(node, right_hand) or g.gv._hangs_under(node, g.gv.rod): continue
+		if (node as GeometryInstance3D).is_visible_in_tree(): spin_seen.append(str(node.name))
+	check(spin_seen.is_empty(), "no mesh of the old spinning rod is visible while the gyeonji rod is held: %s" % str(spin_seen))
+	check(g.gv._hangs_under(g.gear.rod.get_node("Handle"), g.gear.rod) and not (g.gear.rod.get_node("Handle") as Node3D).is_visible_in_tree(),
+		"the old cork handle, reel seat and butt cap are hidden")
+	check(right_hand.is_visible_in_tree() and g.gear.hands.has_method("grip_right"),
+		"the right hand stays and closes round the 15 mm gyeonji grip")
+	var palm_grip: Vector3 = g.gear.hands.right.global_transform * AnglerHands.HELD
+	var rod_grip: Vector3 = g.gv.rod.global_transform * Vector3.ZERO
+	check(palm_grip.distance_to(rod_grip) < 0.003, "the gyeonji grip sits in the palm of the hand that held the old rod (%.3f m)" % palm_grip.distance_to(rod_grip))
+	check(not g.bail_control.visible, "the spinning-reel icon is gone while the gyeonji rod is held")
 	check(g.gv.rod.get_parent() == g.gear.rod and g.gv.rod.position.distance_to(Vector3(0, 0, AnglerHands.GRIP_AT)) < 0.001,
-		"the gyeonji grip sits in the hand that held the old rod")
+		"the gyeonji rod is mounted at the rod's grip")
 	check(not (g.gv.tackle.get_node("line_span") as Node3D).visible, "the static sample line_span is hidden")
+	# 줄: 기존 줄 재질·굵기, 물 위는 수면에서 끝나고 물속은 따로 흐린다.
+	check(g.gv._line_mat == g.w.material("e5d2a6"), "the line uses the map's existing fishing-line material")
+	check(is_zero_approx(g.gv._entry_pos.y) and g.gv._line_node.visible and g.gv._under_node.visible, "the bright line ends at the water surface and the dim line continues below it")
+	var above_y := 99.0
+	var under_y := -99.0
+	var verts: PackedVector3Array = g.gv._line_mesh.surface_get_arrays(0)[Mesh.ARRAY_VERTEX]
+	for v: Vector3 in verts: above_y = minf(above_y, v.y)
+	verts = g.gv._under_mesh.surface_get_arrays(0)[Mesh.ARRAY_VERTEX]
+	for v: Vector3 in verts: under_y = maxf(under_y, v.y)
+	check(above_y > -0.01 and under_y < 0.01, "above-water line vertices stop at the surface (%.3f) and underwater ones stay below (%.3f)" % [above_y, under_y])
+	var above_mat: Material = g.gv._line_node.material_override
+	check(g.gv._under_mat.albedo_color.v < (above_mat as StandardMaterial3D).albedo_color.v if above_mat is StandardMaterial3D else true,
+		"the underwater part is drawn darker than the line above the water")
 	check(g._helm_key_spec() == [[["icon:mouse_left"]]], "the existing key guide row shows only the mouse key: %s" % str(g._helm_key_spec()))
 	# LOD: 자동 전환을 끄고 같은 5 m 기준점 거리로 한꺼번에 바꾼다.
 	var ranged := true
@@ -651,6 +687,9 @@ func scene_flow() -> void:
 	g.p.velocity = Vector3.ZERO
 	for i in 4: await physics_frame
 	check(not g.gv.active() and g.f.rig == "float", "stepping out of the riffle puts the gyeonji rod away and restores the float")
+	await physics_frame
+	check(g.gear.rod.get_node("Handle").is_visible_in_tree() and g.gear.reel.is_visible_in_tree() and g.bail_control.visible,
+		"stepping out restores the old spinning rod, its handle and the reel icon")
 	# 다시 자리에 서서 마우스로 스침질·입질·챔질·힘겨루기·낚기까지.
 	g.p.clear_walk_recovery()
 	g.p.position = Vector3(site.stand.x, g.w.drawn_height(site.stand.x, site.stand.z) + 0.06, site.stand.z)
@@ -661,7 +700,8 @@ func scene_flow() -> void:
 	check(g.f.set_rig("gyeonji"), "the rod can be taken again at the site")
 	for i in 6: await physics_frame
 	check(g.gv.active(), "the view turns on again")
-	var beat_frames := int(1.9 / DT)
+	var beat_hold: float = clampf(Gyeonji.water_period(float(site.speed)) * 1.08, 0.6, 2.8)
+	var beat_frames := int(beat_hold / DT)
 	var guard := 0
 	while g.gv.session.phase == "sweep" and guard < 12:
 		_mouse_left(g, true)
@@ -680,6 +720,10 @@ func scene_flow() -> void:
 	check(g.gv.session.phase == "fight" and g.gv.session.fish == hooked, "clicking on the bite sets the hook: %s %.1f cm" % [str(hooked.get("species", "")), float(hooked.get("cm", 0.0))])
 	_mouse_left(g, false)
 	var frames := 0
+	var fish_far_hidden := true
+	var saw_fish_near := false
+	var fish_moved := false
+	var first_fish_pos := Vector3.INF
 	while g.gv.session.phase == "fight" and frames < 4000:
 		var tension := float(g.gv.session.fight_state.get("tension", 0.0))
 		var wind := tension < 78.0
@@ -688,11 +732,21 @@ func scene_flow() -> void:
 		g.gv.set_lift(tension < 50.0)
 		await physics_frame
 		frames += 1
+		var live_m: float = float(g.gv.session.fight_state.get("distance", 0.0)) * float(g.gv.session.fight_per_unit)
+		if live_m > GyeonjiView.FISH_SHOW_M + 0.15 and g.gv.held_fish_visible(): fish_far_hidden = false
+		if live_m <= GyeonjiView.FISH_SHOW_M and g.gv.session.phase == "fight":
+			if g.gv.held_fish_visible():
+				saw_fish_near = true
+				if first_fish_pos == Vector3.INF: first_fish_pos = g.gv._fish_model.global_position
+				elif g.gv._fish_model.global_position.distance_to(first_fish_pos) > 0.02: fish_moved = true
+	check(fish_far_hidden, "the hooked fish stays out of sight beyond 3 m")
+	check(saw_fish_near and fish_moved, "inside 3 m the hooked fish is shown at the hook and moves with the fight")
 	check(frames > 60 and frames < 4000, "the real fight takes seconds to tens of seconds (%d frames)" % frames)
 	check(g.gv.session.fight_state.get("result", "") == "caught" and g.screen == "lift", "the landed fish goes to the existing catch result (%s)" % g.screen)
 	await process_frame
 	check(g._landed_once and not g.pending.is_empty() and int(g.pending.get("id", -1)) == int(hooked.get("row", -2)), "the caught fish is the hooked one: %s" % str(g.pending))
 	check(not g.gv.active(), "the rod is put down for the catch result")
+	check(not g.gv.held_fish_visible(), "the fight fish is handed over to the existing catch screen")
 	g.queue_free()
 	await process_frame
 	await process_frame

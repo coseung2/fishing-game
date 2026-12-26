@@ -127,6 +127,7 @@ const Gyeonji=preload('res://scripts/fishing/Gyeonji.gd')
 const GyeonjiView=preload('res://maps/GyeonjiView.gd')
 ## 물안개 계곡의 견지 화면(모델이 있을 때만), 없으면 null.
 var gv=null
+var _gy_bail_hidden:=false
 const Kit=preload('res://ui/Kit.gd')
 const KeyGuide=preload('res://ui/KeyGuide.gd')
 const CatchChime=preload('res://scripts/audio/CatchChime.gd')
@@ -1147,7 +1148,9 @@ func _layout_bail() -> void:
 ## calls the part the bail.) Its key is on the first lesson's cue.
 const REEL_UNLOCKED:=.5
 func _refresh_bail() -> void:
-	bail_control.visible=screen=='play' and camp.hand>=0
+	# 견지대에는 릴이 없다: 스피닝릴 아이콘도 내린다.
+	_gy_bail_hidden=gv!=null and gv.active()
+	bail_control.visible=screen=='play' and camp.hand>=0 and not _gy_bail_hidden
 	if not bail_control.visible: return
 	bail_control.modulate.a=REEL_UNLOCKED if f.bail_open else 1.0
 	var said:='릴 풀림, 누르면 잠가요' if f.bail_open else '릴 잠김, 누르면 풀어요'
@@ -1943,6 +1946,10 @@ func _physics_process(dt):
 	chum_drift.tick(dt)
 	f.tick(dt,p,gear.tip.global_position,w)
 	if gv!=null: gv.step_tick(dt)
+	var gy_hidden: bool = gv!=null and gv.active()
+	if gy_hidden!=_gy_bail_hidden:
+		_gy_bail_hidden=gy_hidden
+		_refresh_bail()
 	if f.rig==Gyeonji.RIG and not _rig_allowed(Gyeonji.RIG) and (gv==null or not gv.line_out()): f.rig="float"
 	# While a fish turns for the drowned trees, the tree shakes and the water
 	# moves against it; when the window ends the map restores the trunk.

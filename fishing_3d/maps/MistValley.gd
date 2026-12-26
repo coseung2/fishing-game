@@ -5,6 +5,15 @@ extends 'res://maps/MapBase.gd'
 ## A pavilion (정자) sits on a terrace above the pool. Morning mist hangs low.
 const FALL_Z:=-35.0
 const LEDGE:=7.0
+## Broken-water riffles drawn across the stream and heard from the bank.
+const RIFFLES:=[34.0,47.0,61.0,76.0]
+## Where a gyeonji spot may stand on a riffle: the lower end going downstream
+## from its centre (m). Gyeonji.site_rule reads this through riffle_centres().
+const RIFFLE_TAIL:=Vector2(.5,4.0)
+func riffle_centres()->Array:
+	return RIFFLES
+func riffle_tail()->Vector2:
+	return RIFFLE_TAIL
 ## 견지 자리에 서려고 물에 들어갈 수 있는 깊이(m). 깊은 소(약 1.5~2.5 m)는
 ## 못 들어간다. 자리는 깊이 0.25~0.55 m에 있다(scripts/fishing/Gyeonji.gd).
 const WADE:=.60
@@ -444,7 +453,13 @@ func _plain_pavilion(c:Vector3,floor_y:float)->void:
 
 func riverbed():
 	# Pebble bars and mid-stream rocks, then riffles and driftwood downstream.
-	if dress!=null: return # The water's own shader breaks white (_breaks).
+	if dress!=null:
+		# Photoreal tier: the water's shader breaks white around stones, and the
+		# drawn riffle lace lies where the current is quickest and the riffle is
+		# heard (RIFFLES), so the flow is seen as well as measured.
+		if scanned:
+			for z:float in RIFFLES: _riffle(z)
+		return
 	var stones=[]
 	for i in 2600:
 		var z=_build_randf_range(-32,95)
@@ -461,7 +476,7 @@ func riverbed():
 		var x=cx(z)+_build_randf_range(-.8,.8)*hw(z)
 		mid.append(Transform3D(Basis(Vector3.UP,_build_randf()*TAU).scaled(Vector3(1.4,.7,1.1)*_build_randf_range(.5,1.4)),Vector3(x,height(x,z)+.2,z)))
 	boulders(mid,Color('857f74'))
-	for z in [34.0,47.0,61.0,76.0]:
+	for z:float in RIFFLES:
 		if scanned:
 			_riffle(z)
 			continue
@@ -1020,5 +1035,5 @@ func life():
 	fish_rises(scan_rise_spots(80,2.5,-.45),9.0,.3,Color('6d7462'))
 	# The falls roar from upstream; each riffle chatters as you pass it.
 	emitter('res://maps/audio/waterfall.ogg',Vector3(cx(FALL_Z),2.5,FALL_Z+2),18,3.0,140)
-	for z in [34.0,61.0]:
+	for z:float in RIFFLES:
 		emitter('res://maps/audio/riffle.ogg',Vector3(cx(z),.3,z),6,-4.0,45)

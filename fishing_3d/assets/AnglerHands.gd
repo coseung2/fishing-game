@@ -35,9 +35,8 @@ func setup(rod: Node3D, reel) -> void:
 	var frame := Basis(Vector3.RIGHT, Vector3(0, cos(slant), -sin(slant)), Vector3(0, sin(slant), cos(slant)))
 	frame = Basis(Vector3.BACK, deg_to_rad(24.0)) * frame
 	right.transform = Transform3D(frame, Vector3(0, 0, GRIP_AT) - frame * HELD)
-	var along := frame.inverse() * Vector3.FORWARD
-	right.grip(HELD, along, GRIP_RADIUS, Hand.FINGERS, {'Index': .10, 'Middle': .07, 'Ring': -.10, 'Little': -.10})
-	right.oppose(HELD, along, GRIP_RADIUS, .10)
+	_grip_along = frame.inverse() * Vector3.FORWARD
+	grip_right(GRIP_RADIUS)
 	left = Hand.new()
 	left.name = 'WindingHand'
 	rod.add_child(left)
@@ -55,6 +54,14 @@ func setup(rod: Node3D, reel) -> void:
 
 func knob() -> Vector3:
 	return _reel.transform * (_reel.crank.transform * Vector3(-.088, -.042, .037))
+
+## The right hand closing round a handle of another thickness (m). The finger
+## joints close until they touch it, so a 15 mm gyeonji grip is held, not just
+## rested against by fingers shaped for the spinning rod's cork.
+var _grip_along := Vector3.FORWARD
+func grip_right(radius: float) -> void:
+	right.grip(HELD, _grip_along, radius, Hand.FINGERS, {'Index': .10, 'Middle': .07, 'Ring': -.10, 'Little': -.10})
+	right.oppose(HELD, _grip_along, radius, .10)
 
 ## The left hand leaves the crank and closes round something in the world: a
 ## net's grip or a fish. `axis` runs through the fist, out at the thumb.

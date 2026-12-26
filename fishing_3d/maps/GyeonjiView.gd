@@ -16,9 +16,24 @@ const Tackle := preload("res://Tackle.gd")
 
 ## 대와 채비의 LOD를 바꾸는 거리(m). 씬의 기본 5 m와 같고, 두 쪽이 함께 바뀐다.
 const LOD_M := 5.0
-## 줄 굵기: 눈에서 먼 만큼 굵게 그려 흘러가는 줄을 따라볼 수 있게 한다.
-const LINE_SIDES := 4
-const LINE_MIN_RADIUS := 0.0014
+## 줄 굵기는 기존 낚싯줄(Tackle.connect_hanging_line / _update_leader)과
+## 같은 거리 규칙이다: 물 위 원줄 max(.0015, 거리*.00040), 물속 실 max(.00135, 거리*.00028).
+const LINE_SIDES := 5
+const LINE_MIN_ABOVE := 0.0015
+const LINE_K_ABOVE := 0.00040
+const LINE_MIN_UNDER := 0.00135
+const LINE_K_UNDER := 0.00028
+## 견지대 손잡이 지름 15 mm.
+const HANDLE_RADIUS := 0.0075
+## 고기가 보이고 수면에서 퍼덕이기 시작하는 거리(m).
+const FISH_SHOW_M := 3.0
+const FISH_TOP_M := 1.2
+## 대 끝이 휘는 방향(견지대 로컬 XZ): 아래·왼쪽으로 꺾여 화면에서 잘 보인다.
+const BEND_DIR := Vector2(-0.55, -0.85)
+## 채고 내리는 회전 폭(rad).
+const RAISE_SWING := 0.78
+## 다리·줄이 물살에 끌고 가는 V 물결의 간격(s).
+const WAKE_EVERY := 0.15
 const FLOW_STEP := 0.25
 const MAX_TRACE := 10.5
 
@@ -33,7 +48,15 @@ var site: Dictionary = {}
 var session = null
 var _line_node: MeshInstance3D
 var _line_mesh := ImmediateMesh.new()
-var _line_mat: StandardMaterial3D
+var _line_mat: Material
+var _under_node: MeshInstance3D
+var _under_mesh := ImmediateMesh.new()
+var _under_mat: StandardMaterial3D
+var _entry_pos := Vector3.ZERO
+var _fish_model: Node3D
+var _fish_splash_acc := 0.0
+var _fish_splash_next := 0.0
+var _wake_acc := 0.0
 var _rod_l0: Array = []
 var _rod_l1: Array = []
 var _tackle_l0: Array = []
@@ -77,11 +100,14 @@ func setup(owner_game, owner_world, angler, owner_gear) -> void:
 	var span := tackle.get_node_or_null("line_span")
 	if span != null:
 		span.visible = false
-	_line_mat = StandardMaterial3D.new()
-	_line_mat.albedo_color = Color(0.80, 0.90, 0.85)
-	_line_mat.roughness = 0.32
-	_line_mat.metallic = 0.05
-	_line_mat.cull_mode = BaseMaterial3D.CULL_DISABLED
+	# 기존 낚싯줄과 같은 재질(맵의 줄 색)을 그대로 쓴다.
+	if world != null and world.has_method("material"):
+		_line_mat = world.material("e5d2a6")
+	if _line_mat == null:
+		var fallback := StandardMaterial3D.new()
+		fallback.albedo_color = Color("e5d2a6")
+		fallback.roughness = 0.83
+		_line_mat = fallback
 	_line_node = MeshInstance3D.new()
 	_line_node.name = "GyeonjiLine"
 	_line_node.mesh = _line_mesh
@@ -90,6 +116,20 @@ func setup(owner_game, owner_world, angler, owner_gear) -> void:
 	_line_node.layers = 2
 	add_child(_line_node)
 	_line_node.visible = false
+	# 물속 부분은 물에 비쳐 흐리게 보이도록 어둡고 가는 재질로 따로 그린다.
+	_under_mat = StandardMaterial3D.new()
+	_under_mat.albedo_color = Color(0.58, 0.56, 0.46)
+	_under_mat.roughness = 0.9
+	_under_mat.metallic = 0.0
+	_under_mat.cull_mode = BaseMaterial3D.CULL_DISABLED
+	_under_node = MeshInstance3D.new()
+	_under_node.name = "GyeonjiUnderLine"
+	_under_node.mesh = _under_mesh
+	_under_node.material_override = _under_mat
+	_under_node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	_under_node.layers = 2
+	add_child(_under_node)
+	_under_node.visible = false
 	_collect_lods()
 	_set_builtin_lod_off()
 
@@ -132,9 +172,13 @@ func dispose() -> void:
 	if tackle != null:
 		tackle.queue_free()
 		tackle = null
+	_free_fish()
 	if _line_node != null:
 		_line_node.queue_free()
 		_line_node = null
+	if _under_node != null:
+		_under_node.queue_free()
+		_under_node = null
 	session = null
 
 
@@ -162,6 +206,11 @@ func set_on_screen(playing: bool) -> void:
 ## 줄이 물속에 있어 자리를 뜨지 못하는 동안.
 func line_out() -> bool:
 	return _on and session != null and session.phase in ["sweep", "bite", "snag", "fight"]
+
+
+## 버티는 동안 바늘에 물린 고기 모델이 보이는가(시험·확인용).
+func held_fish_visible() -> bool:
+	return _fish_model != null and is_instance_valid(_fish_model) and _fish_model.is_visible_in_tree()
 
 
 func stance_point() -> Vector3:
@@ -276,17 +325,17 @@ func step_tick(dt: float) -> void:
 			lake.play_tackle(TackleSounds.SWITCH)
 	_update_pose(dt)
 	_update_rig(dt)
+	_update_fight_fish(dt)
 	_draw_line()
 	_apply_lod()
-	# 물결: 물속 채비 둘레와 지나가는 다리.
-	if _on and world.has_method("pass_water"):
-		world.pass_water(&"rig", _hook_pos, minf(_hook_pos.y, 0.0), 0.05, dt)
+	_update_water_wakes(dt)
 	if gear != null and gear.hands != null:
 		gear.hands.pose(0.0, 0.0, 0.0, 0.0)
 
 
 func _finish_fight(res: String) -> void:
 	_resolved = true
+	_free_fish()
 	match res:
 		"caught":
 			var hooked: Dictionary = session.fish
@@ -336,6 +385,9 @@ func _turn_on() -> void:
 	rod.visible = true
 	tackle.visible = true
 	_line_node.visible = true
+	_under_node.visible = true
+	_wake_acc = 0.0
+	_fish_splash_acc = 0.0
 	_trace_flow()
 
 
@@ -344,9 +396,11 @@ func _turn_off() -> void:
 	_held = false
 	_wind = false
 	_lift = false
+	_free_fish()
 	if rod != null: rod.visible = false
 	if tackle != null: tackle.visible = false
 	if _line_node != null: _line_node.visible = false
+	if _under_node != null: _under_node.visible = false
 	_hold_regular(false)
 
 
@@ -358,33 +412,67 @@ func _begin_site() -> void:
 	_bend = 0.0
 
 
-## 기존 낚싯대 부품을 숨기고 오른손만 남긴다(견지대를 쥔 손).
-func _hold_regular(hide: bool) -> void:
+## Whether `node` is `of` itself or hangs under it.
+static func _hangs_under(node: Node, of: Node) -> bool:
+	while node != null:
+		if node == of:
+			return true
+		node = node.get_parent()
+	return false
+
+
+## 보이는 기존 낚싯대(코르크 손잡이·릴 시트·끝마개·릴·가이드·줄)를 하나도 남기지
+## 않고, 견지대를 쥔 오른손만 남긴다. 손가락은 15 mm 손잡이에 맞게 더 닫는다.
+func hide_spin_gear(hide: bool) -> void:
 	if gear == null:
 		return
+	var right_hand: Node = gear.hands.right if gear.get("hands") != null and gear.hands.get("right") != null else null
+	var geometries: Array = gear.rod.find_children("*", "GeometryInstance3D", true, false)
 	if hide:
 		gear.rod.position = Tackle.ROD_HOME
 		gear.rod.rotation = Tackle.HOME_TURN
-		for p in gear.pieces:
-			if p is GeometryInstance3D: (p as GeometryInstance3D).visible = false
+		var handle := gear.rod.get_node_or_null("Handle") as Node3D
+		if handle != null: handle.visible = false
+		for node: GeometryInstance3D in geometries:
+			if right_hand != null and _hangs_under(node, right_hand):
+				continue
+			if rod != null and _hangs_under(node, rod):
+				continue
+			node.visible = false
 		if gear.get("reel") != null: gear.reel.visible = false
 		if gear.get("bob") != null: gear.bob.visible = false
+		if gear.get("lure") != null and gear.lure is Node3D: (gear.lure as Node3D).visible = false
 		if gear.get("line") != null: gear.line.visible = false
 		for n in ["LeaderLine", "LeaderFuzz", "WireLeader", "GuideThread"]:
 			var node := gear.get_node_or_null(n) as Node3D
 			if node != null: node.visible = false
-		# The rod's own thread is built again each frame by Tackle._update_guide_thread.
-		var thread := gear.rod.get_node_or_null("GuideThread") as Node3D
-		if thread != null: thread.visible = false
+		if gear.get("_hook_rig") != null and gear._hook_rig is Node3D: (gear._hook_rig as Node3D).visible = false
+		if gear.hands != null:
+			gear.hands.grip_right(HANDLE_RADIUS)
 	else:
-		var thread := gear.rod.get_node_or_null("GuideThread") as Node3D
-		if thread != null: thread.visible = true
-		for p in gear.pieces:
-			if p is GeometryInstance3D: (p as GeometryInstance3D).visible = true
+		var handle := gear.rod.get_node_or_null("Handle") as Node3D
+		if handle != null: handle.visible = true
+		for node: GeometryInstance3D in geometries:
+			if right_hand != null and _hangs_under(node, right_hand):
+				continue
+			if rod != null and _hangs_under(node, rod):
+				continue
+			node.visible = true
+		# The spinning rod's own first two lengths stay hidden under its handle.
+		for i in mini(2, gear.pieces.size()):
+			if gear.pieces[i] is GeometryInstance3D: (gear.pieces[i] as GeometryInstance3D).visible = false
 		if gear.get("reel") != null: gear.reel.visible = true
-		for n in ["LeaderLine", "LeaderFuzz", "WireLeader", "GuideThread"]:
+		for n in ["LeaderLine", "LeaderFuzz", "WireLeader", "GuideThread", "line", "bob"]:
 			var node := gear.get_node_or_null(n) as Node3D
 			if node != null: node.visible = false
+		if gear.get("_hook_rig") != null and gear._hook_rig is Node3D: (gear._hook_rig as Node3D).visible = false
+		if gear.hands != null:
+			gear.hands.grip_right(gear.hands.GRIP_RADIUS)
+			gear.hands.pose(0.0, 0.0, 1.0, 0.0)
+
+
+func _hold_regular(hide: bool) -> void:
+	hide_spin_gear(hide)
 
 
 ## 자리에서 물살을 따라 내려가며, 물이 있을 만큼 깊은 구간의 점과 거리를 적는다.
@@ -431,28 +519,29 @@ func _update_pose(dt: float) -> void:
 	var bend_to := 0.0
 	if session.phase == "sweep":
 		if _held:
-			raise_to = 0.85
-			bend_to = 0.13
+			raise_to = 1.0
+			bend_to = 0.06
 		else:
-			raise_to = 0.05
+			raise_to = 0.02
 			bend_to = 0.05
 	elif session.phase == "bite":
-		raise_to = 0.24
-		bend_to = 0.42 + 0.08 * sin(_now * 58.0) + 0.035 * sin(_now * 97.0)
+		# 정지 화면에서도 분명히 보이게 대를 세우고 끝을 아래·옆으로 꺾는다.
+		raise_to = 0.62
+		bend_to = 0.60 + 0.07 * sin(_now * 58.0) + 0.03 * sin(_now * 97.0)
 	elif session.phase == "snag":
-		raise_to = 0.10
-		bend_to = 0.18 + 0.04 * sin(_now * 9.0)
+		raise_to = 0.08
+		bend_to = 0.22 + 0.04 * sin(_now * 9.0)
 	elif session.phase == "fight":
 		var limit := 106.0
 		var load := clampf(float(session.fight_state.get("tension", 0.0)) / limit, 0.0, 1.35)
-		raise_to = 0.56 + (0.34 if _lift else 0.0)
+		raise_to = 0.62 + (0.30 if _lift else 0.0)
 		bend_to = 0.12 + load * 0.98 + 0.025 * sin(_now * (24.0 if _wind else 9.0))
 	var smooth := 1.0 - exp(-dt * (28.0 if session.phase in ["bite", "fight"] else 12.0)) if dt > 0.0 else 1.0
 	_raise = lerpf(_raise, raise_to, smooth)
 	_bend = lerpf(_bend, bend_to, smooth)
 	if rod != null:
-		rod.rotation.x = -PI * 0.5 + _raise * 0.62
-		rod.set_bend(clampf(_bend, 0.0, 1.15), Vector2(0.0, -1.0))
+		rod.rotation.x = -PI * 0.5 + _raise * RAISE_SWING
+		rod.set_bend(clampf(_bend, 0.0, 1.15), BEND_DIR)
 		rod.set_spool_angle(_spool_angle)
 
 
@@ -460,8 +549,11 @@ func _update_rig(dt: float) -> void:
 	if session == null or tackle == null:
 		return
 	var distance := float(session.line_m)
+	var surface := 0.0
 	if session.phase == "fight":
 		distance = clampf(float(session.fight_state.get("distance", 0.0)) * float(session.fight_per_unit), 0.9, Gyeonji.MAX_LINE)
+		# 3 m 안으로 들어오면 고기가 수면 쪽으로 떠오른다.
+		surface = clampf((FISH_SHOW_M - distance) / (FISH_SHOW_M - FISH_TOP_M), 0.0, 1.0)
 	var at := _point_on_flow(distance)
 	var p: Vector2 = at.pos
 	var wd := maxf(float(at.depth), 0.18)
@@ -489,6 +581,9 @@ func _update_rig(dt: float) -> void:
 	var wd_here := maxf(0.05, minf(-bed, -bed_ahead))
 	var leader_depth := minf(clampf(wd_here * 0.34, 0.02, 0.32), maxf(0.015, wd_here - 0.05))
 	var hook_depth := clampf(wd_here * 0.82, leader_depth + 0.015, maxf(leader_depth + 0.015, wd_here - 0.025))
+	if surface > 0.0:
+		leader_depth = lerpf(leader_depth, 0.04, surface)
+		hook_depth = lerpf(hook_depth, 0.065 + 0.025 * sin(_now * 11.0), surface)
 	var drop := minf(hook_depth - leader_depth, 0.70)
 	var rig_len := 0.83
 	var horiz := sqrt(maxf(rig_len * rig_len - drop * drop, 0.01))
@@ -515,49 +610,61 @@ func _update_rig(dt: float) -> void:
 		_hook_pos.y = min_y
 
 
+## Where the line from the tip first passes through the water surface (y=0).
+func _water_entry(tip: Vector3, leader: Vector3) -> Vector3:
+	var chord := leader - tip
+	if tip.y > 0.0 and chord.y < -0.0001:
+		var t := clampf((0.0 - tip.y) / chord.y, 0.0, 1.0)
+		var at := tip + chord * t
+		at.y = 0.0
+		return at
+	return Vector3(leader.x, 0.0, leader.z)
+
+
 func _draw_line() -> void:
 	if _line_node == null or rod == null or tackle == null:
 		return
 	var exit := (rod.get_node("spool/line_exit") as Node3D).global_position
 	var tip := (rod.get_node("tip") as Node3D).global_position
 	var leader := (tackle.get_node("leader_in") as Node3D).global_position
-	# 1) 설장 출구 -> 끝고리 -> 물속 leader_in까지 팽팽한 원줄.
-	var main := PackedVector3Array()
-	main.append(exit)
-	main.append(tip)
-	var count := 10
-	var chord := tip.distance_to(leader)
-	var flow3 := Vector3(_flow_dir.x, 0.0, _flow_dir.y)
-	for i in range(1, count + 1):
-		var t := float(i) / float(count)
-		var at := tip.lerp(leader, t)
-		# 팽팽한 줄: 물살 쪽으로 아주 조금만 배가 부르다.
-		at += flow3 * (0.012 * chord * sin(PI * t))
-		var bed := float(world.height(at.x, at.z))
-		if at.y < bed + 0.03:
-			at.y = bed + 0.03
-		main.append(at)
-	# 2) 정지 샘플 line_span은 숨겼으니, 관 끝(tube_out)에서 바늘(hook)까지
+	var entry := _water_entry(tip, leader)
+	_entry_pos = entry
+	# 1) 물 위: 설장 출구 -> 끝고리 -> 수면을 뚫는 곳에서 끝난다.
+	var above := PackedVector3Array([exit, tip])
+	if tip.distance_to(entry) > 0.01:
+		above.append(entry)
+	# 2) 물속: 수면 아래는 따로, 어둡고 가는 재질로 이어 준다.
+	var under_main := PackedVector3Array([entry])
+	var under_leader := leader
+	var bed_leader := float(world.height(leader.x, leader.z))
+	if under_leader.y < bed_leader + 0.025:
+		under_leader.y = bed_leader + 0.025
+	under_main.append(under_leader)
+	# 3) 정지 샘플 line_span은 숨겼으니, 관 끝(tube_out)에서 바늘(hook)까지
 	#    동적 목줄을 그린다. 쇠관 안(leader_in~tube_out)은 겹쳐 그리지 않는다.
 	var tube := (tackle.get_node("tube_out") as Node3D).global_position
 	var hook := (tackle.get_node("hook") as Node3D).global_position
-	var rig := PackedVector3Array()
-	rig.append(tube)
+	var under_rig := PackedVector3Array([tube])
 	var spans := 4
 	for i in range(1, spans + 1):
 		var at := tube.lerp(hook, float(i) / float(spans))
-		at += flow3 * (0.006 * sin(PI * float(i) / float(spans)))
-		rig.append(at)
+		under_rig.append(at)
 	var cam := get_viewport().get_camera_3d()
 	var cam_pos := cam.global_position if cam != null else Vector3.ZERO
 	_line_mesh.clear_surfaces()
 	_line_mesh.surface_begin(Mesh.PRIMITIVE_TRIANGLES)
-	_push_tube(main, cam_pos, 0.00038)
-	_push_tube(rig, cam_pos, 0.00050)
+	_push_tube(_line_mesh, above, cam_pos, LINE_MIN_ABOVE, LINE_K_ABOVE)
 	_line_mesh.surface_end()
+	_under_mesh.clear_surfaces()
+	_under_mesh.surface_begin(Mesh.PRIMITIVE_TRIANGLES)
+	_push_tube(_under_mesh, under_main, cam_pos, LINE_MIN_UNDER, LINE_K_UNDER)
+	_push_tube(_under_mesh, under_rig, cam_pos, LINE_MIN_UNDER, LINE_K_UNDER)
+	_under_mesh.surface_end()
+	_line_node.visible = _on
+	_under_node.visible = _on
 
 
-func _push_tube(pts: PackedVector3Array, cam_pos: Vector3, thick: float) -> void:
+func _push_tube(mesh: ImmediateMesh, pts: PackedVector3Array, cam_pos: Vector3, min_r: float, k: float) -> void:
 	var last := pts.size() - 1
 	if last < 1:
 		return
@@ -570,7 +677,7 @@ func _push_tube(pts: PackedVector3Array, cam_pos: Vector3, thick: float) -> void
 		side = side.normalized()
 		var up := side.cross(tangent).normalized()
 		var dist := cam_pos.distance_to(pts[i])
-		var radius := maxf(LINE_MIN_RADIUS, dist * thick)
+		var radius := maxf(min_r, dist * k)
 		for j in LINE_SIDES:
 			var a := TAU * float(j) / float(LINE_SIDES)
 			var n := side * cos(a) + up * sin(a)
@@ -581,8 +688,106 @@ func _push_tube(pts: PackedVector3Array, cam_pos: Vector3, thick: float) -> void
 			var a := i * LINE_SIDES + j
 			var b := i * LINE_SIDES + (j + 1) % LINE_SIDES
 			for v in [a, b + LINE_SIDES, b, a, a + LINE_SIDES, b + LINE_SIDES]:
-				_line_mesh.surface_set_normal(normals[v])
-				_line_mesh.surface_add_vertex(positions[v])
+				mesh.surface_set_normal(normals[v])
+				mesh.surface_add_vertex(positions[v])
+
+
+## 버티는 동안 바늘에 물린 고기를 YoyoBayou처럼 바늘 입에 물려 움직인다.
+## 3 m 안에서만 보이고, 1.2 m 안에서는 수면으로 떠올라 퍼덕이며 물이 튄다.
+func _update_fight_fish(dt: float) -> void:
+	if session == null or session.phase != "fight":
+		_free_fish()
+		return
+	if _fish_model == null or not is_instance_valid(_fish_model):
+		_fish_model = null
+		var row := int(session.fish.get("row", 0))
+		var cm := float(session.fish.get("cm", 0.0))
+		var seed_i := int(session.fish.get("seed", 0))
+		if row < 0 or cm <= 0.0 or gear == null:
+			return
+		var made = gear.fish(self, row, cm, seed_i)
+		if made == null:
+			return
+		_fish_model = made
+		_fish_model.visible = false
+		_fish_model.in_open_air()
+		_fish_model.motion(13.0, 0.16)
+		_fish_model.feel(&"fight")
+	if _fish_model == null:
+		return
+	var dist := clampf(float(session.fight_state.get("distance", 0.0)) * float(session.fight_per_unit), 0.9, Gyeonji.MAX_LINE)
+	var show := dist <= FISH_SHOW_M
+	_fish_model.visible = show
+	if not show:
+		return
+	var top := clampf((FISH_SHOW_M - dist) / (FISH_SHOW_M - FISH_TOP_M), 0.0, 1.0)
+	var size := float(session.fish.get("cm", 15.0)) * 0.01
+	var mouth: Vector3 = _hook_pos
+	# 가까워지면 입이 수면 위로 들렸다 잠기며 퍼덕인다.
+	var flap := sin(_now * (9.0 + 5.0 * top))
+	# 수면 가까이에서는 등이 물 위로 드러날 만큼 입을 들어 올린다.
+	mouth.y = lerpf(mouth.y, 0.012 + 0.060 * maxf(0.0, flap), top)
+	var flow3 := Vector3(_flow_dir.x, 0.0, _flow_dir.y)
+	var side3 := Vector3(-flow3.z, 0.0, flow3.x)
+	var to_angler := (-flow3 + side3 * 0.35 * sin(_now * 5.7)).normalized()
+	var yaw := atan2(-to_angler.z, to_angler.x)
+	var roll := 0.30 * sin(_now * 7.9) + 0.25 * top * sin(_now * 13.0)
+	var pitch := 0.10 * sin(_now * 6.1) - 0.20 * top
+	var b := Basis(Vector3.UP, yaw) * Basis(Vector3.RIGHT, roll) * Basis(Vector3.BACK, pitch)
+	var sb := b * Basis.from_scale(Vector3.ONE * size)
+	_fish_model.call("_pin_lip")
+	_fish_model.global_transform = Transform3D(sb, mouth - sb * Vector3(0.47, 0.0, 0.0))
+	_fish_model.motion(11.0 + 3.0 * sin(_now * 2.1), 0.16)
+	_fish_model.feel(&"fight")
+	var lip: Vector3 = _fish_model.global_transform * Vector3(0.47, 0.0, 0.0)
+	if world != null and world.has_method("pass_water"):
+		world.pass_water(&"fish", Vector3(lip.x, clampf(lip.y, -0.12, 0.04), lip.z), clampf(lip.y, -0.10, 0.03), size * 0.28, dt)
+	if top > 0.30:
+		var pos := Vector3(mouth.x, 0.0, mouth.z)
+		_fish_splash_acc += dt
+		if _fish_splash_acc >= _fish_splash_next:
+			_fish_splash_acc = 0.0
+			_fish_splash_next = 0.40 + 0.24 * absf(sin(_now * 3.1))
+			if world != null and world.has_method("splash_burst"):
+				world.splash_burst(pos + flow3 * 0.16, 0.22 + 0.22 * top, 0.30, true)
+			if world != null and world.has_method("touch_water"):
+				world.touch_water(pos, 0.25 + 0.20 * top)
+
+
+func _free_fish() -> void:
+	if _fish_model != null and is_instance_valid(_fish_model):
+		_fish_model.queue_free()
+	_fish_model = null
+
+
+## 다리 둘레와 줄이 물에 들어간 자리에서 물살을 따라 하류로 끌리는 V 물결.
+## 그리는 것이 아니라 물 셰이더의 파문(LiveWater.draw_through)에 밀어 넣는다.
+func _update_water_wakes(dt: float) -> void:
+	if world == null or not _on:
+		return
+	if world.has_method("pass_water"):
+		world.pass_water(&"rig", Vector3(_entry_pos.x, 0.0, _entry_pos.z), 0.0, 0.06, dt)
+	_wake_acc += dt
+	if _wake_acc < WAKE_EVERY:
+		return
+	_wake_acc = 0.0
+	if not world.has_method("flow_wake"):
+		return
+	var here := Vector2(player.position.x, player.position.z)
+	if player.position.y < -0.04 and world.has_method("current_at"):
+		var leg_flow: Vector2 = world.current_at(here.x, here.y)
+		if leg_flow.length() > 0.05:
+			var way := leg_flow.normalized()
+			var side := Vector2(-way.y, way.x)
+			for sgn: float in [-1.0, 1.0]:
+				var leg: Vector2 = here + side * 0.10 * sgn
+				world.flow_wake(leg - way * 0.18, leg + way * 0.55, 0.085, 0.40)
+	if world.has_method("current_at"):
+		var entry_flow: Vector2 = world.current_at(_entry_pos.x, _entry_pos.z)
+		if entry_flow.length() > 0.05:
+			var ew := entry_flow.normalized()
+			var e := Vector2(_entry_pos.x, _entry_pos.z)
+			world.flow_wake(e - ew * 0.10, e + ew * 0.45, 0.06, 0.40)
 
 
 func _apply_lod() -> void:

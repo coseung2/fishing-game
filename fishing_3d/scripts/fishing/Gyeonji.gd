@@ -40,6 +40,10 @@ const SITE_DEPTH := Vector2(0.25, 0.55)
 const SITE_FLOW := Vector2(0.40, 0.55)
 ## 물길을 따라 2 m 아래·위를 재어, 내려가며 깊어지는 곳(여울 끝·소머리)만 고른다.
 const SITE_PROBE_M := 2.0
+## 자리는 이 맵에 그려진 여울(MistValley.RIFFLES)의 아래쪽 끝에서만 고른다:
+## 중심에서 하류 쪽 오프셋(m). 물살이 보이고 소리가 나는 여울 꼬리다.
+const RIFFLE_FROM := 0.5
+const RIFFLE_TO := 4.0
 const SITE_DEEPEN_M := 0.06
 const SITE_SLOPE_M := 0.12
 const SITE_GRID_M := 1.0
@@ -183,11 +187,24 @@ static func site_rule(world: Object) -> Array:
 	var rocks: Array = []
 	if world.has_method("set_boulders"):
 		rocks = world.call("set_boulders")
+	# 여울 꼬리 구간: 이 맵에 그려진 여울이 없으면 자리도 없다.
+	var riffles: Array = world.call("riffle_centres") if world.has_method("riffle_centres") else []
+	var tail: Vector2 = world.call("riffle_tail") if world.has_method("riffle_tail") else Vector2(RIFFLE_FROM, RIFFLE_TO)
 	var cands: Array = []
 	var grid := SITE_GRID_M
 	var n := int(ceil(reach / grid))
 	for zi in range(-n, n + 1):
 		var z := float(zi) * grid
+		if riffles.is_empty():
+			continue
+		var on_riffle := false
+		for r: Variant in riffles:
+			var tail_z := float(r)
+			if z >= tail_z + tail.x - EPS and z <= tail_z + tail.y + EPS:
+				on_riffle = true
+				break
+		if not on_riffle:
+			continue
 		for xi in range(-n, n + 1):
 			var x := float(xi) * grid
 			if Vector2(x, z).length() > reach:
