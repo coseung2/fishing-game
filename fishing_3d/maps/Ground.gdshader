@@ -287,9 +287,14 @@ void fragment(){
 		// it, and the lights and darks of the scan drawn together a little.
 		float lum=dot(ALBEDO,vec3(.30,.55,.15));
 		float drawn=mix(lum*1.45,.105,.34);
-		vec3 soil_tint=mix(vec3(1.62,.90,.42),vec3(1.22,.92,.58),night_soil_far);
+		// At arm's reach keep the forest floor's warm earth even when the far
+		// open slopes cool to the moon; night_soil_far stays 0 elsewhere, so its
+		// default expression is unchanged.
+		float floor_near=1.-smoothstep(6.,18.,length(CAMERA_POSITION_WORLD-wp));
+		vec3 soil_tint=mix(vec3(1.62,.90,.42),vec3(1.22,.92,.58),night_soil_far*(1.-.72*floor_near));
 		ALBEDO=mix(ALBEDO,soil_tint*drawn,.72*k);
 		ALBEDO*=mix(1.,mix(1.75,1.18,dry),k);
+		ALBEDO*=mix(vec3(1.),vec3(1.22,1.10,1.04),floor_near*night_soil_far);
 		SPECULAR*=mix(1.,.35,k);
 		ROUGHNESS=mix(ROUGHNESS,max(ROUGHNESS,.75),k);
 		// The moon grazes: full relief turns every clod into a black hole.

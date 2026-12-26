@@ -20,8 +20,12 @@ const VISIBLE_GAP := .018
 const BACKER_WIDTH := WIDTH - .056
 const BACKER_HEIGHT := HEIGHT - .056
 ## Generic real-viewer LOD distance, not a review camera location or a spot id.
-## Both envelopes are identical and transitions have zero fade margin.
+## Both envelopes are identical and transitions use the 2 m dithered LOD_FADE below.
 const NEAR_DISTANCE := 34.0
+## Dithered LOD overlap: 2 m fade with the boundary shifted outward, so no
+## stipple ever appears inside the walkable 19 m band.
+const LOD_FADE := 2.0
+const LOD_CLEAR := 2.5
 
 
 class Part:
@@ -241,7 +245,10 @@ static func place(world:Node3D,blocks:Array,cap_material:ShaderMaterial)->bool:
 		var pose:=render_pose(b)
 		var section:=render_size(b)
 		var id:String=IDS[ids[i]]
-		var by:Dictionary=assets[id]
+		# The mortar_patch sculpt is a shallow recess in the same concrete finish:
+		# up close only its rim reads, an outline with no patch inside. Use the
+		# plain cast face for that variant so the wall shows weather, not a rim.
+		var by:Dictionary=assets["cast_joint" if id=="mortar_patch" else id]
 		var at:=pose*Transform3D(Basis.IDENTITY,Vector3(0.,-section.y*.5,0.))
 		var near_mesh:=_mesh(by.near,section.z,materials)
 		var far_mesh:=_mesh(by.far,section.z,materials)
@@ -259,11 +266,14 @@ static func place(world:Node3D,blocks:Array,cap_material:ShaderMaterial)->bool:
 			node.mesh=item[lod]
 			node.transform=item.at
 			node.gi_mode=GeometryInstance3D.GI_MODE_STATIC
-			node.visibility_range_begin=NEAR_DISTANCE if lod=="far" else 0.
-			node.visibility_range_end=NEAR_DISTANCE if lod=="near" else 0.
-			node.visibility_range_begin_margin=0.
-			node.visibility_range_end_margin=0.
-			node.visibility_range_fade_mode=GeometryInstance3D.VISIBILITY_RANGE_FADE_DISABLED
+			# Dithered near/far overlap, starting past the 34 m logical boundary;
+			# no fade stipple appears inside 19 m.
+			var fade_boundary:=NEAR_DISTANCE+LOD_CLEAR
+			node.visibility_range_begin=0. if lod=="near" else fade_boundary
+			node.visibility_range_end=fade_boundary if lod=="near" else 0.
+			node.visibility_range_begin_margin=LOD_FADE if lod=="far" else 0.
+			node.visibility_range_end_margin=LOD_FADE if lod=="near" else 0.
+			node.visibility_range_fade_mode=GeometryInstance3D.VISIBILITY_RANGE_FADE_SELF
 			# Breakwater parapet belongs to the wall-lamp layer, as the old cap did.
 			node.layers|=8
 			world.add_child(node)
