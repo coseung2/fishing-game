@@ -820,10 +820,6 @@ var _window_lit_mats:Array[Dictionary]=[]
 var _wall_spots:Array[Dictionary]=[]
 ## Baked lamp pools (additive cards under real modelled lamps) and emissive-only
 ## wall sconces share one night-only parent, so nothing brightens the day scene.
-func _night_add(node:Node3D)->Node3D:
-	node.visible=false
-	_night_only.append(node)
-	return node
 func _night_glow_mat(colour:Color, energy:float)->StandardMaterial3D:
 	var m:=StandardMaterial3D.new()
 	m.albedo_color=Color(.10,.10,.09);m.roughness=.25
@@ -840,8 +836,9 @@ func _night_halo(parent:Node3D, at:Vector3, colour:Color, size:float, power:floa
 	h.name='NightHalo'
 	return h
 ## A warm card on the ground below a lamp. flat_y keeps quay cards off the
-## apron's own height field; otherwise the card follows the terrain.
-func _night_pool(centre:Vector3, radius:float, colour:Color, strength:float, flat_y:float=-1e9)->void:
+## apron's own height field; otherwise the card follows the terrain. It ends at
+## every plane of edges.
+func _night_pool(centre:Vector3, radius:float, colour:Color, strength:float, flat_y:float=-1e9, edges:Array[Plane]=[])->void:
 	if _night_decor==null: return
 	var mesh:=ArrayMesh.new()
 	var arr:=[]
@@ -853,6 +850,10 @@ func _night_pool(centre:Vector3, radius:float, colour:Color, strength:float, fla
 			var u:=float(ix)/n;var v:=float(iz)/n
 			var px:=centre.x+(u-.5)*2.0*radius;var pz:=centre.z+(v-.5)*2.0*radius
 			var py:=flat_y if flat_y>-1e8 else drawn_height(px,pz)+.045
+			for edge in edges:
+				var over:=maxf(0.0,edge.distance_to(Vector3(px,py,pz)))
+				px-=edge.normal.x*over;pz-=edge.normal.z*over
+			u=(px-centre.x)/(2.0*radius)+.5;v=(pz-centre.z)/(2.0*radius)+.5
 			verts.append(Vector3(px,py,pz));uvs.append(Vector2(u,v));norms.append(Vector3.UP)
 	for iz in n:
 		for ix in n:
@@ -929,7 +930,7 @@ func _wall_security_light(spot:Dictionary, colour:Color, real:bool, fitting:Surf
 	if int(spot['row'])==0:
 		_night_pool(Vector3(g.x,0,g.z),3.1,colour,.42)
 	else:
-		_night_pool(g,2.8,colour,.40,g.y+.02)
+		_night_pool(g,2.8,colour,.40,g.y,spot['yard'])
 ## A street lamp post. Its imported lantern glass is opaque and hides the small
 ## glowing bulb behind it, so the glass itself carries a warm, centre-bright
 ## emission after dark; the scan's grille lines stay dark and read as glazing
@@ -1111,27 +1112,6 @@ func _night_lights()->void:
 	for lx:float in [2.0,38.5]:
 		var lz:float=46.6 if lx<20.0 else 46.4
 		_night_pool(Vector3(lx,0,lz),3.6,Color('ffcf96'),.46)
-	# Warm spill on the nearest retaining wall from each real street lamp, so a
-	# stone wall under the lamp reads as lit rather than only moonlit.
-	if _hillside_instance!=null:
-		var street_lamps:Array=[Vector3(3,5.82,ROOT_Z+7.6),Vector3(15,5.82,ROOT_Z+7.6),Vector3(30,5.82,ROOT_Z+7.6),
-			Vector3(2,4.4,46.6),Vector3(38.5,4.2,46.4)]
-		for lpos:Vector3 in street_lamps:
-			var wash_best:Dictionary={};var wash_score:=INF
-			for inst:Dictionary in _hillside_instance._masonry_instances:
-				var mid:=String(inst['id'])
-				if mid=="worn_flight" or not mid in ["shore_rubble","split_ledges","mended_course","bonded_corner","stacked_bond"]: continue
-				var pose:Transform3D=inst['pose'];var n:=pose.basis.z.normalized()
-				var c:=pose.origin+Vector3(0,.72,0)+n*.34
-				var dv:=lpos-c;var dist:=dv.length()
-				if dist>9.5: continue
-				var face:=n.dot(dv/maxf(dist,.001))
-				if face<.12: continue
-				var score:=dist*(1.25-face)
-				if score<wash_score:
-					wash_score=score;wash_best={'c':c+Vector3(0,.85,0),'n':n,'f':clampf(1.0-dist/11.0,.45,1.0)}
-			if not wash_best.is_empty():
-				_night_wash({'at':wash_best['c'],'out':wash_best['n']},Color('ffcf96'),.36*float(wash_best['f']))
 	# Alley and doorway sconces on house fronts. The existing street, hall and
 	# parapet lamps keep their real omni lights; the new sconces are emissive
 	# bulbs, halos, baked wall washes and pools only, so no shadow or light count
@@ -1353,8 +1333,10 @@ func _apply_wear(root:Node3D,base_y:float,seed_val:float,fade:=.6,sat:=1.0,dirt:
 			if not made.has(key):
 				made[key]=_prop_wear_mat(src,base_y,fade,seed_val,sat,dirt,tint_mul)
 			mi.set_surface_override_material(s,made[key])
-		mi.visibility_range_end=LIFE_FAR
-		mi.visibility_range_end_margin=4.0
+		# A model with its own levels keeps where each of them ends.
+		if mi.visibility_range_end<=0.0 or mi.visibility_range_end>LIFE_FAR:
+			mi.visibility_range_end=LIFE_FAR
+			mi.visibility_range_end_margin=4.0
 
 func _life_box(pos:Vector3,size:Vector3,yaw:float=0.0)->void:
 	solid_at(Transform3D(Basis(Vector3.UP,yaw),pos+Vector3(0,size.y*.5,0)),size)
@@ -1549,42 +1531,6 @@ func _place_laundry(h:Dictionary,side:float,flip:bool,idx:int) -> bool:
 	_laundry_lines.append({'node':root,'at':Vector3(c.x,root_y,c.z)})
 	return true
 
-func _place_laundry_roof(h:Dictionary,side:float,flip:bool,idx:int) -> bool:
-	# Hillside living-house flat roof: line sits back from the parapet on two
-	# posts, clear of the roof edge and visible above the row below.
-	if not bool(h.get('custom',false)) or bool(h.get('gable',false)):return false
-	var xf:Transform3D=h['xf'];var w:=float(h['w']);var d:=float(h['d'])
-	var roof:=float(h['roof_y'])
-	var lx:=side*(w*.5-2.05);var lz:=d*.5-.88
-	var wp:Vector3=xf*Vector3(lx,0,lz)
-	var root_y:=roof+.28
-	var root:Node3D=load(LAUNDRY_SCENE).instantiate() as Node3D
-	root.name='SolbaramLaundry_%d'%idx
-	root.position=Vector3(wp.x,root_y,wp.z)
-	root.rotation.y=xf.basis.get_euler().y+(PI if flip else 0.0)+(-.07 if idx%2 else .06)
-	add_child(root)
-	for level in 3:
-		var branch:=root.get_node_or_null('LOD%d'%level)
-		if branch==null:continue
-		var beg:float=[0.0,10.0,28.0][level];var end:float=[10.0,28.0,LIFE_FAR][level]
-		for node in branch.find_children('*','MeshInstance3D',true,false):
-			var mi:=node as MeshInstance3D
-			mi.visibility_range_begin=beg;mi.visibility_range_end=end
-			mi.visibility_range_begin_margin=0.0;mi.visibility_range_end_margin=0.0
-			if level==2:mi.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	var post_surf:=Mesher.surface()
-	for en in ['end_a','end_b']:
-		var marker:=root.get_node_or_null(en) as Node3D
-		if marker==null:continue
-		var ep:=root.transform*marker.position
-		var ph:=ep.y-(roof-.02)+.06
-		Timber.piece(post_surf,Transform3D(Basis(Vector3.UP,root.rotation.y),Vector3(ep.x,roof-.02+ph*.5,ep.z)),Vector3(.065,ph,.065),.008)
-	var posts:=Timber.put(self,post_surf,paint('7c7463',.92),Transform3D.IDENTITY,LIFE_FAR)
-	posts.name='SolbaramLaundryPosts%d'%idx
-	posts.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_ON
-	_laundry_lines.append({'node':root,'at':Vector3(wp.x,root_y,wp.z)})
-	return true
-
 func _place_village_life() -> void:
 	var conduit:=Mesher.surface()
 	var meters_done:=0
@@ -1632,7 +1578,12 @@ func _place_village_life() -> void:
 			if hv['row']!=1 or hv['coop']:continue
 			var xf:Transform3D=hv['xf'];var w:=float(hv['w']);var d:=float(hv['d'])
 			var sx:=float(hv['side'])
-			var mxf:=xf*Transform3D(Basis.IDENTITY,Vector3(-sx*(w*.5-.42),1.46,d*.5+.004))
+			var spot:=Vector2(-sx*(w*.5-.42),d*.5)
+			if hv['custom']:
+				# Its own foot is at 1.46 m; it is .42 by .56 with its pipe below.
+				spot=_hillside_kit().wall_spot(Vector2(w,d),1,int(hv['n']),hv['gable'],int(hv['storeys']),spot.x,1.72,Vector2(.46,.60))
+				if is_nan(spot.x):continue
+			var mxf:=xf*Transform3D(Basis.IDENTITY,Vector3(spot.x,1.46,spot.y+.004))
 			_place_meter(mxf,float(xf.origin.y),conduit,meters_done);meters_done+=1
 	if meters_done>0:
 		var cp:=Timber.put(self,conduit,paint('5c5f58',.74,.35),Transform3D.IDENTITY,LIFE_FAR)
@@ -1976,10 +1927,22 @@ func _village_scan()->void:
 					_village_board(front_sets.get(n,sets[n%5]),house_xf,Vector2(w,d),n,turn)
 			if row<=2:
 				var sx_off:float=(w*.5-.85) if (n%4==1) else -(w*.5-.85)
-				var lamp_at:Vector3=house_xf*Vector3(sx_off,2.55,d*.5+.10)
-				var lamp_out:Vector3=house_xf.basis.z.normalized()
-				var ground:Vector3=house_xf*Vector3(sx_off,house_at.y+.02,d*.5+1.15)
-				_wall_spots.append({'at':lamp_at,'out':lamp_out,'ground':ground,'row':row,'n':n})
+				var face:float=d*.5+.10
+				var lamp_y:=2.55
+				if custom_house:
+					# These stand back from the front of their lots, each its own way.
+					lamp_y=2.32
+					var plain:=hillside.wall_spot(Vector2(w,d),row,n,gable,storeys,sx_off,lamp_y,Vector2(.40,.30))
+					sx_off=plain.x;face=plain.y
+				if not is_nan(face):
+					var lamp_at:Vector3=house_xf*Vector3(sx_off,lamp_y,face)
+					var lamp_out:Vector3=house_xf.basis.z.normalized()
+					var side:Vector3=house_xf.basis.x.normalized()*signf(sx_off)
+					var ground:Vector3=house_xf*Vector3(sx_off,.02,face+1.05)
+					# The yard ends 1.9 m before the house and little past its sides.
+					var yard:Array[Plane]=[Plane(lamp_out,house_xf*Vector3(0,0,d*.5+1.85)),
+						Plane(side,house_xf*Vector3(signf(sx_off)*w*.5,0,0))]
+					_wall_spots.append({'at':lamp_at,'out':lamp_out,'ground':ground,'row':row,'n':n,'yard':yard})
 			if custom_house:
 				roof_y=house_at.y+hillside.house_height(row,n,gable,storeys)
 				var body_h:=maxf(.5,roof_y-at.y)
@@ -1989,7 +1952,7 @@ func _village_scan()->void:
 			if row<=2:
 				_life_houses.append({'row':row,'n':n,'w':w,'d':d,'xf':house_xf,
 					'y':house_at.y,'side':1.0 if (n%4==1) else -1.0,'coop':is_coop,'shop_front':shop_front,
-					'custom':custom_house,'gable':gable,'roof_y':roof_y})
+					'custom':custom_house,'gable':gable,'storeys':storeys,'roof_y':roof_y})
 			x+=w+rng.randf_range(1.2,3.4)
 			n+=1
 	if _row_window_proposals>0:

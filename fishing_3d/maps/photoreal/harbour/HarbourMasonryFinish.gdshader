@@ -165,9 +165,6 @@ void fragment() {
 		} else if (pick == 2) {
 			scan = tri_rgb(rock2_diff, q, tw); arm = texture(rock2_arm, dom_uv(q, tw)).rgb;
 			n_q = tri_nrm(rock2_nor, q, nq, tw, n_depth); ref_l = .026;
-		} else if (pick == 2) {
-			scan = tri_rgb(rock2_diff, q, tw); arm = texture(rock2_arm, dom_uv(q, tw)).rgb;
-			n_q = tri_nrm(rock2_nor, q, nq, tw, n_depth); ref_l = .158;
 		} else {
 			scan = tri_rgb(rock0_diff, q, tw); arm = texture(rock0_arm, dom_uv(q, tw)).rgb;
 			n_q = tri_nrm(rock0_nor, q, nq, tw, n_depth); ref_l = .056;

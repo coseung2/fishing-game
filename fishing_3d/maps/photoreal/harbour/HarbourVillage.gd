@@ -724,6 +724,50 @@ func house_height(row: int, serial: int, gable: bool, storeys: int) -> float:
 	return float(_assets[_variant(row, serial, gable, storeys) + "_" + _lod(row)]["height"])
 
 
+## Where the bare front wall of such a house stands (z, from its middle) at a
+## place (x, y) on its face, or NAN: its porches and side rooms stand back, and
+## doors, windows and awnings before it.
+func wall_front(size: Vector2, row: int, serial: int, gable: bool, storeys: int, at: Vector2) -> float:
+	if not _ready or row <= 0:
+		return NAN
+	var id := _variant(row, serial, gable, storeys)
+	var nominal: Vector2 = HOUSE_SIZE[id]
+	var wall := NAN
+	var first := -INF
+	for slice: Dictionary in _assets[id + "_" + _lod(row)]["slices"]:
+		if not slice.has("solid"):
+			var soup := ArrayMesh.new()
+			soup.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, slice["arrays"])
+			slice["solid"] = soup.generate_triangle_mesh()
+		var back: Transform3D = (slice["pose"] as Transform3D).affine_inverse()
+		var hit: Dictionary = (slice["solid"] as TriangleMesh).intersect_ray(
+			back * Vector3(at.x * nominal.x / size.x, at.y, nominal.y * .5 + 3.0), (back.basis * Vector3(0, 0, -1)).normalized())
+		if hit.is_empty():
+			continue
+		var z := ((slice["pose"] as Transform3D) * (hit["position"] as Vector3)).z * size.y / nominal.y
+		first = maxf(first, z)
+		if slice["tag"] == "wall":
+			wall = z if is_nan(wall) else maxf(wall, z)
+	return wall if not is_nan(wall) and first - wall < .05 else NAN
+
+
+## The nearest place in from one end of the front (x) where a thing of this
+## size, held at height y, has plain wall behind all of it: (x, z of the wall),
+## or NAN where the house has none.
+func wall_spot(size: Vector2, row: int, serial: int, gable: bool, storeys: int, from: float, y: float, thing: Vector2) -> Vector2:
+	for step in floori(size.x / .2):
+		var x := from - signf(from) * .2 * step
+		var z := wall_front(size, row, serial, gable, storeys, Vector2(x, y))
+		var plain := not is_nan(z)
+		for corner: Vector2 in [Vector2(-1, -1), Vector2(1, -1), Vector2(-1, 1), Vector2(1, 1)]:
+			if plain:
+				var other := wall_front(size, row, serial, gable, storeys, Vector2(x, y) + corner * thing * .5)
+				plain = not is_nan(other) and absf(other - z) < .03
+		if plain:
+			return Vector2(x, z)
+	return Vector2(NAN, NAN)
+
+
 func add_house(pose: Transform3D, size: Vector2, row: int, serial: int, gable: bool, storeys: int) -> bool:
 	if not _ready or _finished or row <= 0:
 		return false
