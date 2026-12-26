@@ -201,20 +201,14 @@ func _cascade()->void:
 		by[id].append(Transform3D((Basis(Quaternion(Vector3.UP,up))*Basis(Vector3.UP,rng.randf()*TAU)).scaled(Vector3.ONE*rng.randf_range(.7,1.25)*(.6 if id=='shrub' else 1.0)),at-up*.03))
 	for id:String in by:
 		if not by[id].is_empty(): cover.spread(self,id,by[id],24.0,110.0,id!='grass')
-	# The stream above.
+	# Upper reach only: its last 5 m now narrow into the measured granite cleft.
 	var upper:=PlaneMesh.new()
-	upper.size=Vector2(w,60)
+	upper.size=Vector2(w,55)
 	var stream=shaded('res://maps/Stream.gdshader',{'speed':.35,'foam':.15,'opacity':.96,'stretch':Vector2(10,14),'water_color':Color('1f322c')})
-	draw_mesh(self,upper,Vector3(x,LEDGE-.17,FALL_Z-32.3),stream).cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	# Narrow main cascade and two secondary runnels over the new mass.
-	var feet:PackedVector3Array=Cliff.water(self,cliff.grid,x,FALL_Z,LEDGE)
-	# Where it comes down the pool boils, and strings of bubbles run out of it.
-	for i in feet.size():
-		var big:=3.6 if i==0 else 1.8
-		_foam(Vector3(feet[i].x,.034+.004*i,feet[i].z+big*.30),Vector2(big*1.15,big),.78,.8,.95)
-		_foam(Vector3(feet[i].x+.3*i,.026+.004*i,feet[i].z+big*1.15),Vector2(big*1.5,big*2.3),.36,.55,.8)
-	load('res://maps/photoreal/MistVolumes.gd').add(self,Vector3(x,2.2,FALL_Z+4.8),Vector3(w+3.5,5.0,7.0),
-		{'density':.52,'scale':.45,'drift':Vector3(.03,.45,.12),'tint':Color('eef4f2'),'pool':.75,'edge':.6,'glow':.6},true)
+	draw_mesh(self,upper,Vector3(x,LEDGE-.17,FALL_Z-34.8),stream).cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	# The impact rides over _breaks()' existing broad white water; don't stack
+	# the former six alpha foam plates or the self-lit plunge fog on it.
+	preload('res://maps/photoreal/mist/MistFallsFlow.gd').add(self,cliff.grid,x,FALL_Z,LEDGE,face,cliff.mesh)
 
 func falls():
 	if dress!=null:
