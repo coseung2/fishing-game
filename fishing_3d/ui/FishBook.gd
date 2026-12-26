@@ -423,6 +423,7 @@ func _now_line(row: int, id: String) -> String:
 func _place(place: Dictionary, wide: float) -> Control:
 	var here: bool = place.id == game.map_id
 	var box := VBoxContainer.new()
+	box.custom_minimum_size.x = wide
 	box.add_theme_constant_override(&"separation", 1)
 	box.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	var view := TextureRect.new()
@@ -433,10 +434,30 @@ func _place(place: Dictionary, wide: float) -> Control:
 	view.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	box.add_child(view)
 	var title := _ink(Label.new(), 14, Kit.CREAM if here else Kit.CREAM_SOFT)
-	title.text = str(place.title)
-	title.clip_text = true
+	title.text = _place_title(str(place.title), wide)
+	# A long place name takes the cell's width and wraps at its words; it never
+	# runs into the next place or stops halfway through a name.
+	title.autowrap_mode = TextServer.AUTOWRAP_WORD
+	title.custom_minimum_size.x = wide
+	title.size_flags_horizontal = Control.SIZE_FILL
 	box.add_child(title)
 	return box
+
+
+## Keeps place words together when a cell is narrow, splitting at a space.
+static func _place_title(text: String, wide: float) -> String:
+	if wide <= 0.0 or Kit.FONT.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, 14).x <= wide: return text
+	var lines := PackedStringArray()
+	var line := ""
+	for word: String in text.split(" ", false):
+		var next_line := word if line.is_empty() else line + " " + word
+		if not line.is_empty() and Kit.FONT.get_string_size(next_line, HORIZONTAL_ALIGNMENT_LEFT, -1, 14).x > wide:
+			lines.append(line)
+			line = word
+		else:
+			line = next_line
+	if not line.is_empty(): lines.append(line)
+	return "\n".join(lines)
 
 
 ## A heading and four cells, each [word, icon, liked].
