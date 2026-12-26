@@ -136,6 +136,7 @@ func run() -> void:
 	walker.queue_free()
 	map.queue_free()
 	await process_frame
-	print("TRAIL_WALK_TRIAL checks=%d, failures=%d frames=%d stalls=%d max_pen=%.3f max_dy=%.3f floor=%.0f%% eye=%.2f..%.2f nearest_trunk=%.3f" % [
-		checks, failures, frames, stalls, max_pen, max_dy, floor_pct * 100.0, min_eye, max_eye, nearest_trunk])
+	print("TRAIL_WALK_TRIAL checks=%d, failures=%d" % [checks, failures])
+	print("TRAIL_WALK_SUMMARY frames=%d stalls=%d max_pen=%.3f max_dy=%.3f floor=%.0f%% eye=%.2f..%.2f nearest_trunk=%.3f" % [
+		frames, stalls, max_pen, max_dy, floor_pct * 100.0, min_eye, max_eye, nearest_trunk])
 	quit(0 if failures == 0 else 1)
