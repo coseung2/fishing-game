@@ -1661,6 +1661,9 @@ func touch_water(at:Vector3,force:float)->void:
 ## over the water as it lies there, `broad` how wide it is (LiveWater.passing).
 func pass_water(key:StringName,at:Vector3,under:float,broad:float,dt:float)->void:
 	if _live!=null: _live.passing(key,at,under,broad,dt)
+## 물살에 서 있는 것 둘레로 하류 쪽 V자 물결을 그린다(LiveWater.draw_through).
+func flow_wake(from:Vector2,to:Vector2,broad:=.12,share:=1.0)->void:
+	if _live!=null: _live.draw_through(from,to,broad,share)
 ## How much the rings lift the water at a point, for what floats on it.
 func ripple_at(at:Vector3)->float:
 	return _live.height_at(at) if _live!=null else 0.0

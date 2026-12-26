@@ -5,10 +5,29 @@ extends 'res://maps/MapBase.gd'
 ## A pavilion (정자) sits on a terrace above the pool. Morning mist hangs low.
 const FALL_Z:=-35.0
 const LEDGE:=7.0
+## Broken-water riffles drawn across the stream and heard from the bank.
+const RIFFLES:=[34.0,47.0,61.0,76.0]
+## Where a gyeonji spot may stand on a riffle: the lower end going downstream
+## from its centre (m). Gyeonji.site_rule reads this through riffle_centres().
+const RIFFLE_TAIL:=Vector2(.5,4.0)
+## How white a riffle's crests break in the water's shader, 0 to 1.
+const RIFFLE_WHITE:=.70
+func riffle_centres()->Array:
+	return RIFFLES
+func riffle_tail()->Vector2:
+	return RIFFLE_TAIL
+## 견지 자리에 서려고 물에 들어갈 수 있는 깊이(m). 깊은 소(약 1.5~2.5 m)는
+## 못 들어간다. 자리는 깊이 0.25~0.55 m에 있다(scripts/fishing/Gyeonji.gd).
+const WADE:=.60
 var pebbles=[]
 ## The big bank rocks riverbed() sets, as (x, size, z); the kit's boulders
 ## keep clear of them.
 var _bank_rocks:=[]
+## Solid rocks that stand in or by the water, as Vector3(x, z, radius). A
+## 견지 자리(Gyeonji.site_rule) must be in open water with a clear way in from
+## the bank, not inside or behind one of these.
+var _site_blocks:=[]
+var _site_blocks_ready:=false
 ## Photoreal tier: where woods() planted its solid trees, by 2 m cell, so
 ## the kit's real trees keep their trunks clear of them.
 var _crown_cells:={}
@@ -79,6 +98,8 @@ func build():
 	# props use its paint keys and the prop scans for their flat metal too.
 	Props.bind_place(self)
 	_seed_construction(70421)
+	# The angler steps into the riffle's shallows (견지낚시), never the deep pool.
+	wade=WADE
 	# Morning air drains down the valley; gusts roll through every few seconds.
 	set_wind(Vector2(.25,1.0),.5)
 	terrain()
@@ -127,6 +148,7 @@ func build():
 		_run_water(m)
 	mist()
 	life()
+	_collect_site_blocks()
 	Props.release()
 
 ## The valley's ground. Photoreal tier: lichen-grey granite, a leafy forest
@@ -450,7 +472,7 @@ func riverbed():
 		var x=cx(z)+_build_randf_range(-.8,.8)*hw(z)
 		mid.append(Transform3D(Basis(Vector3.UP,_build_randf()*TAU).scaled(Vector3(1.4,.7,1.1)*_build_randf_range(.5,1.4)),Vector3(x,height(x,z)+.2,z)))
 	boulders(mid,Color('857f74'))
-	for z in [34.0,47.0,61.0,76.0]:
+	for z:float in RIFFLES:
 		if scanned:
 			_riffle(z)
 			continue
@@ -839,6 +861,42 @@ func kit_tree_ok(at:Vector2)->bool:
 				if at.distance_to(c)<1.5: return false
 	return true
 
+## Solid stones in and by the stream (kit boulders and the like), from the
+## collision boxes the place actually walks on and casts by. Trees and big
+## decks/roofs are left out: the terrain's own rules keep sites off those.
+func _collect_site_blocks()->void:
+	_site_blocks.clear()
+	for child in get_children():
+		if not child is StaticBody3D: continue
+		var shape := child.get_child(0) as CollisionShape3D
+		if shape == null or not shape.shape is BoxShape3D: continue
+		var size: Vector3 = (shape.shape as BoxShape3D).size
+		if size.y >= 4.0 or maxf(size.x, size.z) > 4.0: continue
+		var at: Vector3 = child.position
+		_site_blocks.append(Vector3(at.x, at.z, maxf(size.x, size.z) * 0.5 + 0.30))
+	_site_blocks_ready = true
+
+## True where a solid stone stands: 견지 자리는 이런 곳을 피한다.
+func site_blocked(x: float, z: float) -> bool:
+	if not _site_blocks_ready: _collect_site_blocks()
+	for b: Vector3 in _site_blocks:
+		if Vector2(x - b.x, z - b.y).length() <= b.z: return true
+	return false
+
+## Which way the stream runs at a point and how fast (m/s), the same field the
+## water shader is given by _run_water(): quick where it is narrow and shallow,
+## nearly still in the pool, slack along the banks. 견지 자리 찾기(Gyeonji) reads
+## this.
+func _flow_at(x:float,z:float)->Vector2:
+	var way:=Vector2((cx(z+1.0)-cx(z-1.0))*.5,1.0).normalized()
+	var deep:=.45+1.9*exp(-pow((z+10.0)/12.0,2.0))+.25*(.5+.5*sin(z*.21))
+	var speed:=clampf(3.4/(hw(z)*deep),.05,.72)
+	var across:=clampf(absf(x-cx(z))/hw(z),0.0,1.4)
+	return way*speed*maxf(.10,1.35*(1.0-across*across*.85))
+
+func current_at(x:float,z:float)->Vector2:
+	return _flow_at(x,z)
+
 ## Which way the stream runs and how fast, for the water's shader: quick where it
 ## is narrow and shallow, nearly still in the pool, slack along the banks.
 func _run_water(m:ShaderMaterial)->void:
@@ -847,12 +905,8 @@ func _run_water(m:ShaderMaterial)->void:
 	var map:=Image.create_empty(ROW,ROW,false,Image.FORMAT_RGF)
 	for j in ROW:
 		var z:=float(j-HALF)
-		var way:=Vector2((cx(z+1.0)-cx(z-1.0))*.5,1.0).normalized()
-		var deep:=.45+1.9*exp(-pow((z+10.0)/12.0,2.0))+.25*(.5+.5*sin(z*.21))
-		var speed:=clampf(3.4/(hw(z)*deep),.05,.72)
 		for i in ROW:
-			var across:=clampf(absf(float(i-HALF)-cx(z))/hw(z),0.0,1.4)
-			var v:=way*speed*maxf(.10,1.35*(1.0-across*across*.85))
+			var v:=_flow_at(float(i-HALF),z)
 			map.set_pixel(i,j,Color(v.x,v.y,0))
 	# Boiling under the fall.
 	for j in range(int(FALL_Z)+HALF+2,int(FALL_Z)+HALF+10):
@@ -863,7 +917,8 @@ func _run_water(m:ShaderMaterial)->void:
 	m.set_shader_parameter('break_map',ImageTexture.create_from_image(_breaks(map,HALF)))
 
 ## White water: a cushion before each stone that breaks the stream, a line off
-## its shoulders and a torn tail; and the boil where the fall lands.
+## its shoulders and a torn tail; the broken crests of the RIFFLES; and the boil
+## where the fall lands.
 func _breaks(run:Image,half:int)->Image:
 	const FINE:=4
 	var row:=(half*2+1)*FINE
@@ -890,6 +945,24 @@ func _breaks(run:Image,half:int)->Image:
 					white=maxf(white,.95*smoothstep(.6,1.1,a)*exp(-b*b/.5)*exp(-maxf(a-1.0,0.0)/1.5))
 				white*=speed
 				if white>map.get_pixelv(q).r: map.set_pixelv(q,Color(white,0,0))
+	# A riffle stands up rough over its shallow bed: clumps of broken crests
+	# across the quick middle, strung out and thinning downstream.
+	var torn:=FastNoiseLite.new()
+	torn.seed=4127
+	torn.frequency=1.0
+	for z:float in RIFFLES:
+		for j in range(roundi((z-3.5+half+.5)*FINE),roundi((z+5.0+half+.5)*FINE)):
+			var zz:=float(j)/FINE-half-.5
+			var wide:=hw(zz)*.8
+			for i in range(roundi((cx(zz)-wide+half+.5)*FINE),roundi((cx(zz)+wide+half+.5)*FINE)):
+				if i<0 or j<0 or i>=row or j>=row: continue
+				var xx:=float(i)/FINE-half-.5
+				var along:=zz-z
+				var clump:=torn.get_noise_2d(xx*.75,zz*.38)*.65+torn.get_noise_2d(xx*2.1+40.0,zz*1.0)*.35
+				var white:=RIFFLE_WHITE*smoothstep(-.12,.34,clump)
+				white*=smoothstep(-3.5,-1.2,along)*(1.0-smoothstep(.5,5.0,along))
+				white*=1.0-smoothstep(.55,1.0,absf(xx-cx(zz))/wide)
+				if white>map.get_pixel(i,j).r: map.set_pixel(i,j,Color(white,0,0))
 	# The water comes down some 3.4 m out from FALL_Z: whitest there.
 	var foot:=Vector2(cx(FALL_Z),FALL_Z+3.6)
 	for j in range(-6*FINE,9*FINE):
@@ -976,5 +1049,5 @@ func life():
 	fish_rises(scan_rise_spots(80,2.5,-.45),9.0,.3,Color('6d7462'))
 	# The falls roar from upstream; each riffle chatters as you pass it.
 	emitter('res://maps/audio/waterfall.ogg',Vector3(cx(FALL_Z),2.5,FALL_Z+2),18,3.0,140)
-	for z in [34.0,61.0]:
+	for z:float in RIFFLES:
 		emitter('res://maps/audio/riffle.ogg',Vector3(cx(z),.3,z),6,-4.0,45)

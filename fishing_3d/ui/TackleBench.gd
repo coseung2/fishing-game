@@ -186,7 +186,9 @@ func turn(step: int) -> void:
 		&"hook":
 			var had := _hooks()
 			if f.rig != "lure": f.set_hook(had[posmod(had.find(f.hook_size) + step, had.size())])
-		&"rig": _fit_rig(Rigs.ORDER[posmod(Rigs.ORDER.find(f.rig) + step, Rigs.ORDER.size())])
+		&"rig":
+			var rigs: Array = _rigs_here()
+			_fit_rig(rigs[posmod(rigs.find(f.rig) + step, rigs.size())])
 		&"bait":
 			if _bait_is_free():
 				var had := _baits()
@@ -202,8 +204,19 @@ func turn(step: int) -> void:
 
 ## Another rig on the line. What was waiting to be said of the lure on the water
 ## (Angling.set_rig) goes with the lure.
+## 지금 고를 수 있는 채비들. 견지대는 여울 자리에서만 차례에 들어온다.
+func _rigs_here() -> Array:
+	var out: Array = Rigs.ORDER.duplicate()
+	if game._rig_allowed("gyeonji") or game.f.rig == "gyeonji": out.append("gyeonji")
+	return out
+
+
 func _fit_rig(id: String) -> bool:
 	if not game.f.set_rig(id): return false
+	# 견지대에서 다른 채비로 바꿨으면 흘리던 줄을 거둔다. 새 채비는 그대로 남는다.
+	var view = game.get("gv")
+	if id != "gyeonji" and view != null and view.session != null:
+		view.reel_up()
 	if id != "lure" and game.message.text == game.f.SHOP_BAIT_ON_LURE: game.expire = 0.0
 	return true
 
@@ -331,11 +344,12 @@ func _options(kind: StringName) -> Array:
 					"extra": "버티는 무게 %s" % Hooks.made_for(size), "state": st,
 					"owned": owned, "selectable": owned and f.rig != "lure" and _ashore(), "chosen": f.hook_size == size})
 		&"rig":
-			for id: String in Rigs.ORDER:
+			for id: String in _rigs_here():
 				var st: Dictionary = base.duplicate()
 				st["rig"] = id
+				var can: bool = _ashore() and (id != "gyeonji" or game._rig_allowed(id))
 				out.append({"id": id, "title": str(Rigs.info(id).title), "about": _rig_about(id), "extra": "",
-					"state": st, "owned": true, "selectable": _ashore(), "chosen": f.rig == id})
+					"state": st, "owned": true, "selectable": can, "chosen": f.rig == id})
 		&"bait":
 			if f.rig == "lure":
 				var st: Dictionary = base.duplicate()
@@ -369,6 +383,8 @@ func _options(kind: StringName) -> Array:
 
 ## The rig guide that Z used to speak on the water, for the rig's own card.
 func _rig_about(id: String) -> String:
+	if id == "gyeonji":
+		return "물안개 계곡의 여울 자리에서만 쓰는 68 cm 견지대예요" if game._rig_allowed(id) else "물안개 계곡의 여울 자리에서만 쓸 수 있어요"
 	var f = game.f
 	var about: Dictionary = Rigs.info(id)
 	# The branched rig is for one lake: its card says what it does there, and
