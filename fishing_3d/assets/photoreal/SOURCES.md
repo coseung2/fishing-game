@@ -577,7 +577,8 @@ Source originals, exact URLs, byte counts and SHA: [ground source manifest](../.
 | amazon_blackwater/trees/kapok/kapok_far_color.png | 668484 | 0c4fe67071c703c7cba3db51c26869d027820250d7db94bfa7183112f2b924d2 |
 | amazon_blackwater/trees/kapok/kapok_far_normal.png | 553379 | 9eec911d8a5d9c23b57d3978f37e30bb13ba3485594ff84fd526d50a6a33891d |
 | amazon_blackwater/trees/kapok/kapok_far_nt.webp | 280512 | 1052437b4efef810c6b9ac5235eb84f2d72e07a6b2dc2dc833d0a0e36921fb17 |
-| amazon_blackwater/trees/kapok/kapok_giant.glb | 4820232 | 59db5522c681630dcad1074e83b388386f1ab504a52f5bf5ad394cebc2c04515 |
+| amazon_blackwater/trees/canopy_gaps.png | 81677 | 482d67eb603f612e56a0ecaf4f77afa794307c43608de1878b36764277b70110 |
+| amazon_blackwater/trees/kapok/kapok_giant.glb | 4820232 | 90d47e0b42f660bddd55be574943d1ab4b8418037e0a552bb2c716a3fcb271c2 |
 | amazon_blackwater/trees/kapok/kapok_near_color.png | 411522 | 12980a8f9dd65874bbfc7ee66652ab4e9f020e80dc25b753d2a15410da3be272 |
 | amazon_blackwater/trees/kapok/kapok_near_normal.png | 339808 | 9cbdc84e6a89453341fc941a1f44a0f680a657a49d34be7b3b61eb0103a5c3e8 |
 | amazon_blackwater/trees/kapok/kapok_near_nt.webp | 227528 | 5a10a8afe56dfb5e4016d906b9ff2f5ba4059407a3a20d3c4051f4d82dcb2a66 |
