@@ -44,8 +44,45 @@ func go(to: Vector3, most := 900) -> bool:
 	return false
 
 
+func path(t: float) -> Vector3:
+	var p: Vector2 = load('res://maps/photoreal/IgapoTrees.gd').trail(map, t)
+	return Vector3(p.x, 0, p.y)
+
+
+## Nobody walks through a tree: straight at the ten stems nearest the path's
+## middle, he stops at the bark.
+func stems() -> void:
+	var body := map.get_node_or_null('IgapoBoles')
+	check(body != null and body.get_child_count() > 100, 'the trees are solid')
+	if body == null: return
+	var middle := path(.5)
+	var near := body.get_children()
+	near.sort_custom(func(a, b): return Vector2(a.position.x - middle.x, a.position.z - middle.z).length() < Vector2(b.position.x - middle.x, b.position.z - middle.z).length())
+	var back: Vector3 = man.position
+	for i in 10:
+		var stem: Vector3 = near[i].position
+		var from := (middle - stem) * Vector3(1, 0, 1)
+		from = from.normalized() * minf(from.length(), 1.6)
+		man.position = Vector3(stem.x + from.x, map.drawn_height(stem.x + from.x, stem.z + from.z) + .05, stem.z + from.z)
+		for k in 10:
+			await physics_frame
+			man.step(DT, true)
+		var closest := 9.0
+		hold(true)
+		for k in 90:
+			var d := Vector2(stem.x - man.position.x, stem.z - man.position.z)
+			closest = minf(closest, d.length())
+			man.rotation.y = atan2(-d.x, -d.y)
+			await physics_frame
+			man.step(DT, true)
+		hold(false)
+		check(closest > near[i].shape.radius, 'stopped by the stem %d, closest %.2f' % [i, closest])
+	man.position = back
+
+
 func run() -> void:
 	map = load('res://maps/MapCatalog.gd').create('amazon_blackwater')
+	map.scanned = true # the photoreal wood, whose trees are solid
 	root.add_child(map)
 	man = load('res://Walker.gd').new()
 	root.add_child(man)
@@ -68,8 +105,14 @@ func run() -> void:
 			check(await go(Vector3(-.2, 0, z + lane)), 'up the steps, lane %.2f' % lane)
 			check(man.position.y > steps.position.y - .2, 'stands on the gangway, lane %.2f' % lane)
 		check(await go(Vector3(0, 0, z)) and await go(Vector3(-4.2, 0, z)), 'down again')
-		check(await go(map.KAPOK + Vector3(6.6, 0, -3), 1800), 'through the wood to the kapok')
-		check(await go(Vector3(-4.2, 0, z), 1800), 'back from the kapok to the steps')
+		var there := true
+		for i in range(1, 9): there = there and await go(path(i / 8.0))
+		check(there, 'along the path to the kapok')
+		there = true
+		for i in range(7, -1, -1): there = there and await go(path(i / 8.0))
+		check(there and await go(Vector3(-4.2, 0, z)), 'back along the path to the steps')
+		await stems()
+		check(await go(Vector3(-4.2, 0, z)), 'to the steps again')
 		check(await go(Vector3(0, 0, z)), 'up on the gangway')
 	check(await go(Vector3(0, 0, 14.0), 1500), 'back on the dock')
 	print('NEGRO_WALK_TRIAL checks=%d, failures=%d' % [checks, failures])
