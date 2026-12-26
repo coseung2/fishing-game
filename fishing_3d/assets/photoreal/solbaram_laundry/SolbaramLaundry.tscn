@@ -1,0 +1,16 @@
+[gd_scene load_steps=6 format=3]
+[ext_resource type="PackedScene" path="laundry_L0.glb" id="1_l0"]
+[ext_resource type="PackedScene" path="laundry_L1.glb" id="2_l1"]
+[ext_resource type="PackedScene" path="laundry_L2.glb" id="3_l2"]
+[ext_resource type="ShaderMaterial" path="LaundryWind.tres" id="4_mat"]
+[ext_resource type="Script" path="LaundrySetup.gd" id="5_script"]
+[node name="SolbaramLaundry" type="Node3D"]
+script = ExtResource("5_script")
+cloth_surface = ExtResource("4_mat")
+[node name="end_a" type="Marker3D" parent="."]
+position = Vector3(-1.6, 1.00138619, -0.04889694)
+[node name="end_b" type="Marker3D" parent="."]
+position = Vector3(1.6, 1.00138619, -0.04889694)
+[node name="LOD0" parent="." instance=ExtResource("1_l0")]
+[node name="LOD1" parent="." instance=ExtResource("2_l1")]
+[node name="LOD2" parent="." instance=ExtResource("3_l2")]
