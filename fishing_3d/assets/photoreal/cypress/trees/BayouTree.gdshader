@@ -34,6 +34,10 @@ uniform bool washed_colour=true;
 // stem of a flooded forest is stained alike, and above it lichens hold.
 uniform float flood_level=-100.0;
 uniform float lichen=0.0;
+// How much of its own light a stem gives by day, and how far one tree's bark is
+// darker or lighter than the next.
+uniform float day_fill=1.0;
+uniform float motley=0.0;
 varying flat vec2 per_root;
 varying vec3 world_p;
 varying float root_height;
@@ -163,7 +167,7 @@ void fragment() {
     texel*=(light-over*.72)/max(light,.001);
     float bleached=dot(texel,vec3(.2126,.7152,.0722));
     // Weathered grey on some, still red where the bark has stripped on others.
-    vec3 bark=mix(vec3(bleached)*vec3(1.08,1.02,.93),texel,max(mix(.26,.66,per_root.x*per_root.x),unbleached))*mix(1.02,1.25,per_root.y);    // A broken dark water mark climbs 20-40 cm up every wet stem and piling,
+    vec3 bark=mix(vec3(bleached)*vec3(1.08,1.02,.93),texel,max(mix(.26,.66,per_root.x*per_root.x),unbleached))*mix(1.02,1.25,per_root.y); bark*=mix(1.,mix(.78,1.28,fract(per_root.x*7.31+per_root.y*3.17)),motley);    // A broken dark water mark climbs 20-40 cm up every wet stem and piling,
     // with a thin moss collar just above it.
     // Water mark 30-60 cm above the lake, its upper boundary broken across
     // 10-35 cm by fbm and speckle instead of a knife line.
@@ -191,7 +195,7 @@ void fragment() {
         float under=1.-smoothstep(-.34,.26,high-flood_level-ragged);
         // Each year's last standing water left its own fainter line below.
         float lower=.5+.5*sin((high+ragged)*9.2+per_root.x*2.0);
-        ALBEDO*=mix(vec3(1.),vec3(.52,.46,.39)*mix(.93,1.06,lower),under*.78);
+        ALBEDO*=mix(vec3(1.),vec3(.52,.46,.39)*mix(.93,1.06,lower),under*.78); ALBEDO=max(ALBEDO,texel*vec3(.17,.15,.125));
         // Crusts no bigger than a hand, grey-green, following the bark, off the wet.
         float reach=distance(world_p,CAMERA_POSITION_WORLD);
         if (lichen>0.0 && reach<34.0) {
@@ -213,6 +217,6 @@ void fragment() {
     // A gentle sky-and-bounce fill on shaded bark, so grooves stay readable
     // under the canopy without lifting the sky, fog or sunlit wood.
     float nightfill=1.0-smoothstep(.14,.52,dot(day_light,vec3(.333)));
-    EMISSION=bark*COLOR.rgb*tone*(vec3(.105,.112,.105)*day_light+vec3(.055,.068,.075)*nightfill*night_fill)*(1.-wash*.55);
+    EMISSION=bark*COLOR.rgb*tone*(vec3(.105,.112,.105)*day_light*day_fill+vec3(.055,.068,.075)*nightfill*night_fill)*(1.-wash*.55);
     ALBEDO*=mix(1.0,night_bark,nightfill);
 }

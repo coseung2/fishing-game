@@ -577,7 +577,8 @@ Source originals, exact URLs, byte counts and SHA: [ground source manifest](../.
 | amazon_blackwater/trees/kapok/kapok_far_color.png | 668484 | 0c4fe67071c703c7cba3db51c26869d027820250d7db94bfa7183112f2b924d2 |
 | amazon_blackwater/trees/kapok/kapok_far_normal.png | 553379 | 9eec911d8a5d9c23b57d3978f37e30bb13ba3485594ff84fd526d50a6a33891d |
 | amazon_blackwater/trees/kapok/kapok_far_nt.webp | 280512 | 1052437b4efef810c6b9ac5235eb84f2d72e07a6b2dc2dc833d0a0e36921fb17 |
-| amazon_blackwater/trees/kapok/kapok_giant.glb | 4820232 | 59db5522c681630dcad1074e83b388386f1ab504a52f5bf5ad394cebc2c04515 |
+| amazon_blackwater/trees/canopy_gaps.png | 81677 | 482d67eb603f612e56a0ecaf4f77afa794307c43608de1878b36764277b70110 |
+| amazon_blackwater/trees/kapok/kapok_giant.glb | 4820232 | 90d47e0b42f660bddd55be574943d1ab4b8418037e0a552bb2c716a3fcb271c2 |
 | amazon_blackwater/trees/kapok/kapok_near_color.png | 411522 | 12980a8f9dd65874bbfc7ee66652ab4e9f020e80dc25b753d2a15410da3be272 |
 | amazon_blackwater/trees/kapok/kapok_near_normal.png | 339808 | 9cbdc84e6a89453341fc941a1f44a0f680a657a49d34be7b3b61eb0103a5c3e8 |
 | amazon_blackwater/trees/kapok/kapok_near_nt.webp | 227528 | 5a10a8afe56dfb5e4016d906b9ff2f5ba4059407a3a20d3c4051f4d82dcb2a66 |
@@ -674,3 +675,6 @@ Source originals, exact URLs, byte counts and SHA: [ground source manifest](../.
 | gyeonji/Tackle_Span_L1.res | 926 | 72577dce410c1af17c4bb6bec77ceb9e673071f81e3aae6fb7318af4c5975d54 |
 | gyeonji/Tackle_SteelHook_L0.res | 6873 | b38b779ceec67633d451358509ccfc84116ed591b1552feb8a6e039cbf8e9cdd |
 | gyeonji/Tackle_SteelHook_L1.res | 3917 | f3e0e2629539e18c941fd5d596fc526ab5c130a97fc8d24ac33158f35052b8c1 |
+
+## 솔바람항 생활 소품 (2026-12-26, 닷츠 제작)
+`solbaram_harbour/drums/` 드럼통 2종(L0/L1/L2, 자체 1024² basecolor·512² normal·ORM), `solbaram_harbour/meter/` 벽걸이 계량기함(L0/L1, 896² 3맵), `solbaram_harbour/aframe/` 접이식 입간판(L0/L1, 내장 공용 아틀라스), `solbaram_laundry/` 빨랫줄 씬(LaundryWind 셰이더, L0/L1/L2, 1024² 3맵)은 모두 이 프로젝트를 위해 새로 만든 절차적 에셋입니다. 외부 모델·사진 픽셀·스캔·상표·로고·문구는 포함하지 않았습니다. 참고 사진/PDF와 라이선스는 `fishing_3d/Credits.txt`의 “Solbaram harbour life props”에 적었으며 사진·문서 자체는 저장소에 넣지 않았습니다. 받은 패키지의 생성 스크립트·증거·fixture는 넣지 않았습니다.
