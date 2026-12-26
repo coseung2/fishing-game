@@ -2,9 +2,9 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://dpdrgdiuasua1"
-path.s3tc="res://.godot/imported/MudRoughness.png-3de7ed604e3da2c3e10833530b540cca.s3tc.ctex"
-path.etc2="res://.godot/imported/MudRoughness.png-3de7ed604e3da2c3e10833530b540cca.etc2.ctex"
+uid="uid://b6h17xa102csr"
+path.s3tc="res://.godot/imported/MudFieldsR2.png-8b95fc9d26b87c969919588e76ea5526.s3tc.ctex"
+path.etc2="res://.godot/imported/MudFieldsR2.png-8b95fc9d26b87c969919588e76ea5526.etc2.ctex"
 metadata={
 "imported_formats": ["s3tc_bptc", "etc2_astc"],
 "vram_texture": true
@@ -12,8 +12,8 @@ metadata={
 
 [deps]
 
-source_file="res://assets/photoreal/tidal_worms/clods/MudRoughness.png"
-dest_files=["res://.godot/imported/MudRoughness.png-3de7ed604e3da2c3e10833530b540cca.s3tc.ctex", "res://.godot/imported/MudRoughness.png-3de7ed604e3da2c3e10833530b540cca.etc2.ctex"]
+source_file="res://assets/photoreal/tidal_worms/clods/MudFieldsR2.png"
+dest_files=["res://.godot/imported/MudFieldsR2.png-8b95fc9d26b87c969919588e76ea5526.s3tc.ctex", "res://.godot/imported/MudFieldsR2.png-8b95fc9d26b87c969919588e76ea5526.etc2.ctex"]
 
 [params]
 
@@ -23,7 +23,7 @@ compress/lossy_quality=0.7
 compress/uastc_level=0
 compress/rdo_quality_loss=0.0
 compress/hdr_compression=1
-compress/normal_map=2
+compress/normal_map=0
 compress/channel_pack=0
 mipmaps/generate=true
 mipmaps/limit=-1

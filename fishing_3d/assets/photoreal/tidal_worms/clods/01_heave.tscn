@@ -7,3 +7,10 @@
 
 [node name="Body" parent="Clod_1" index="0"]
 material_override = ExtResource("2")
+visibility_range_end = 2.4
+custom_aabb = AABB(-0.10636280, 0.00000000, -0.07279155, 0.21286780, 0.08136660, 0.14583319)
+
+[node name="FarProfile_Body" parent="Clod_1/Body" index="0"]
+material_override = ExtResource("2")
+visibility_range_begin = 2.4
+custom_aabb = AABB(-0.10636280, 0.00000000, -0.07279155, 0.21286780, 0.08136660, 0.14583319)

@@ -7,6 +7,20 @@
 
 [node name="Lobe_L" parent="Clod_3" index="0"]
 material_override = ExtResource("2")
+visibility_range_end = 2.4
+custom_aabb = AABB(-0.07668648, 0.00001085, -0.08244082, 0.12011259, 0.08777987, 0.13247675)
+
+[node name="FarProfile_L" parent="Clod_3/Lobe_L" index="0"]
+material_override = ExtResource("2")
+visibility_range_begin = 2.4
+custom_aabb = AABB(-0.07668648, 0.00001085, -0.08244082, 0.12011259, 0.08777987, 0.13247675)
 
 [node name="Lobe_R" parent="Clod_3" index="1"]
 material_override = ExtResource("2")
+visibility_range_end = 2.4
+custom_aabb = AABB(-0.06463829, -0.00011450, -0.07821131, 0.13031120, 0.08804700, 0.14693070)
+
+[node name="FarProfile_R" parent="Clod_3/Lobe_R" index="0"]
+material_override = ExtResource("2")
+visibility_range_begin = 2.4
+custom_aabb = AABB(-0.06463829, -0.00011450, -0.07821131, 0.13031120, 0.08804700, 0.14693070)

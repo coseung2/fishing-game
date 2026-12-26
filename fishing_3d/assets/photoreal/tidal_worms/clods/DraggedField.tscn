@@ -1,0 +1,26 @@
+[gd_scene load_steps=3 format=3]
+
+[ext_resource type="PackedScene" path="res://assets/photoreal/tidal_worms/clods/DraggedField.glb" id="1"]
+[ext_resource type="ShaderMaterial" path="res://assets/photoreal/tidal_worms/clods/MudFinish.tres" id="2"]
+
+[node name="LooseMaterial" instance=ExtResource("1")]
+
+[node name="Crumbs" parent="RakedField" index="0"]
+material_override = ExtResource("2")
+visibility_range_end = 2.4
+custom_aabb = AABB(-0.09598840, 0.00000000, -0.10720690, 0.18701060, 0.01306500, 0.15629830)
+
+[node name="FarProfile_Crumbs" parent="RakedField/Crumbs" index="0"]
+material_override = ExtResource("2")
+visibility_range_begin = 2.4
+custom_aabb = AABB(-0.09598840, 0.00000000, -0.10720690, 0.18701060, 0.01306500, 0.15629830)
+
+[node name="DragTrace" parent="RakedField" index="1"]
+material_override = ExtResource("2")
+visibility_range_end = 2.4
+custom_aabb = AABB(-0.06178280, -0.00008340, -0.06817040, 0.10674620, 0.00246950, 0.08600250)
+
+[node name="FarProfile_DragTrace" parent="RakedField/DragTrace" index="0"]
+material_override = ExtResource("2")
+visibility_range_begin = 2.4
+custom_aabb = AABB(-0.06178280, -0.00008340, -0.06817040, 0.10674620, 0.00246950, 0.08600250)
