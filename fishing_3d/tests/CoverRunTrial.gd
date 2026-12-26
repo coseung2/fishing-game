@@ -183,6 +183,7 @@ func _strike(id: String, cm: float, rig: String, line: float, near := true, wire
 	f._bank_m = 2.6
 	f.wear_slot = -1
 	for row: PackedFloat64Array in f.equipment.rows: row.fill(0.0)
+	if wire: f.purse.wire = true
 	f.purse.set_wire(wire)
 	f.beginner = true
 	f.held = false
@@ -234,7 +235,7 @@ func _real() -> void:
 			broke_at = t
 			break
 	_check(f.cover.snapped and broke_at >= 2.10 and broke_at <= 2.35, "fixed tension 50 parts the leader near 2.2 s: %.3f s" % broke_at)
-	_check(str(f.state.get("broken_part", "")) == "leader" and str(f.state.get("result", "")) == "leader_break", "the forest break names the leader")
+	_check(str(f.state.get("result", "")) == "leader_break" and not f.state.has("broken_part") and not f.state.has("fray_from"), "the forest break names the leader and clears stale fight marks")
 	_check(is_equal_approx(float(f.equipment.rows[slot][2]), 1.0) and is_zero_approx(float(f.equipment.rows[slot][1]))
 		and is_zero_approx(float(f.equipment.rows[slot][0])) and is_zero_approx(float(f.equipment.rows[slot][3]))
 		and is_zero_approx(float(f.equipment.rows[slot][4])), "full leader wear is saved and other parts are untouched")
@@ -285,7 +286,7 @@ func _real() -> void:
 		f.pulling = false
 		f.tick(DT, lake.p, lake.gear.tip.global_position, lake.w)
 		t += DT
-	_check(f.cover.snapped and str(f.state.get("broken_part", "")) == "leader", "hands off both buttons parts the leader by 3 s: %.2f s" % t)
+	_check(f.cover.snapped and not f.state.has("broken_part") and not f.state.has("fray_from"), "hands off both buttons parts the leader by 3 s: %.2f s" % t)
 
 	# 5. Far from the trees, an adult, or another species has no window.
 	var far_armed := _strike("peacock_bass", peacock_cm, "float", 102.0, false)

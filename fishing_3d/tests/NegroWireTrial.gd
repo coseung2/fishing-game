@@ -12,6 +12,10 @@ const TackleSounds := preload("res://scripts/audio/TackleSounds.gd")
 const MapCatalog := preload("res://maps/MapCatalog.gd")
 const Technique := preload("res://Technique.gd")
 const Shelf := preload("res://ui/ShopShelf.gd")
+const TacklePictures := preload("res://ui/TacklePictures.gd")
+const TackleItems := preload("res://assets/TackleItems.gd")
+const CoverRun := preload("res://scripts/fishing/CoverRun.gd")
+const SizeClass := preload("res://scripts/data/SizeClass.gd")
 
 var checks := 0
 var failures := 0
@@ -61,6 +65,36 @@ func _strike(id: String, cm: float, wire: bool, rig := "float", place := "amazon
 	f.purse.set_wire(wire)
 	f.struck.emit(30.0)
 	return f.state
+
+
+## Sets up a cast outside the fight with no fish on the line, so the leader
+## under the float is the rod's saved one.
+func _float_phase(phase_name := "wait", wire := false) -> void:
+	var f = lake.f
+	if not f.purse.set_wire(wire):
+		f.purse.wire = true
+		f.purse.set_wire(wire)
+	f.phase = phase_name
+	f.rig = "float"
+	f.tech = Technique.new()
+	f.spin = null
+	f.clung = null
+	f.story = null
+	f.start = lake.p.eye.global_position + Vector3(0, -.2, -2.0)
+	f.target = f.start
+	f.in_from = f.start
+	f.in_s = 1.0
+	f.timer = 1.0
+	f.bob = lake.p.eye.global_position + Vector3(.15, -1.0, -1.5)
+	f.wear_slot = -1
+	f.cover.reset()
+	lake.gear.update_gear(f, 1.0 / 60.0)
+
+
+func _set_wear(slot: int, value: float) -> void:
+	var row: PackedFloat64Array = lake.f.equipment.rows[slot]
+	row[2] = value
+	lake.f.equipment.rows[slot] = row
 
 
 func _run() -> void:
@@ -150,6 +184,20 @@ func _run() -> void:
 	var opts: Array = lake.tackle_bench._options(&"leader")
 	_check(opts.size() == 2 and opts[0].id == "leader" and opts[1].id == "wire" and opts[1].owned and not opts[1].chosen, "the tackle page offers the wire once owned")
 	_check(f.set_wire(true) and lake.tackle_bench._options(&"leader")[1].chosen, "the tackle page marks the fitted wire")
+	f.rig = "lure"
+	f.phase = "idle"
+	var lure_opts: Array = lake.tackle_bench._options(&"leader")
+	_check(lure_opts[0].selectable and lure_opts[1].selectable and f.set_wire(true) and lake.tackle_bench.spec(&"leader") == "와이어 목줄", "the wire leader can be fitted on a lure rod too")
+	f.set_wire(false)
+	f.rig = "float"
+	_check(TacklePictures.key_of(&"leader", {"wire": true}) == "leader:wire" and TacklePictures.key_of(&"leader", {"wire": false}) == "leader", "the wire leader has its own picture key")
+	var plain_item: Node3D = TackleItems.build(&"leader", {"worn": 0.0, "wire": false}, Callable())
+	var wire_item: Node3D = TackleItems.build(&"leader", {"worn": 0.0, "wire": true}, Callable())
+	var plain_part: MeshInstance3D = plain_item.find_children("*", "MeshInstance3D", true, false)[0]
+	var wire_part: MeshInstance3D = wire_item.find_children("*", "MeshInstance3D", true, false)[0]
+	_check(plain_part.material_override != wire_part.material_override, "the wire leader card shows a different finish from the soft leader")
+	plain_item.free()
+	wire_item.free()
 
 	# --- Teeth fray: red piranha on the blackwater, no wire -> fray 2.8 a s. ---
 	f.purse.set_wire(false)
@@ -215,7 +263,8 @@ func _run() -> void:
 	_check(lake.gear._frayed > 0.0 and lake.gear.hung_line.size() > 1 and lake.gear.line.mesh == lake.gear.cast_line, "the hanging line is drawn with a frayed tip above the water")
 	# The tooth wear belongs to the leader under the float, at its true place:
 	# a 36 cm leader and the existing HookRig below the float, not fur from the float.
-	f.phase = "retrieve"
+	# During the fight the display follows the fight state.
+	f.phase = "fight"
 	f.rig = "float"
 	f.purse.set_wire(false)
 	f.tech = Technique.new()
@@ -225,7 +274,9 @@ func _run() -> void:
 	f.in_s = 1.0
 	f.timer = 1.0
 	f.bob = lake.p.eye.global_position + Vector3(.15, -1.0, -1.5)
-	lake.gear.update_gear(f, 1.0 / 60.0)
+	f.cover.reset()
+	f.wear_slot = -1
+	var common := {"tension": 70.0, "fish_side": 0.0, "distance": 20.0, "weakest": "leader", "break_limit": 100.0, "whole": 106.4}
 	var leader_vertices := func() -> int:
 		if lake.gear._leader_mesh.get_surface_count() == 0:
 			return 0
@@ -235,14 +286,14 @@ func _run() -> void:
 			return 0
 		return (lake.gear._fuzz_mesh.surface_get_arrays(0)[Mesh.ARRAY_VERTEX] as PackedVector3Array).size()
 	# Intact: straight leader and hook, no fuzz.
-	f.state = {"fray_from": "", "leader_new": 111.0, "leader": 111.0}
+	f.state = common.merged({"fray_from": "", "leader_new": 111.0, "leader": 111.0})
 	f.purse.set_wire(false)
 	lake.gear.update_gear(f, 1.0 / 60.0)
 	var plain_info: Dictionary = lake.gear._leader_state(f)
 	_check(lake.gear.leader_line.visible and not lake.gear.wire_line.visible and not lake.gear.leader_fuzz.visible and lake.gear._hook_rig != null and lake.gear._hook_rig.visible, "an intact float rig hangs the leader and hook under the float")
 	_check(not plain_info.broken and is_equal_approx(float(plain_info.damage), 0.0) and leader_vertices.call() > 0, "an intact leader has a clean tube and no fray")
 	# 35%: lower part slightly kinked and scuffed, hook and no lint yet.
-	f.state = {"fray_from": "teeth", "leader_new": 111.0, "leader": 111.0, "scars": true}
+	f.state = common.merged({"fray_from": "teeth", "leader_new": 111.0, "leader": 111.0, "scars": true})
 	lake.gear.update_gear(f, 1.0 / 60.0)
 	var light_info: Dictionary = lake.gear._leader_state(f)
 	_check(is_equal_approx(float(light_info.damage), .35) and lake.gear._hook_rig.visible and fuzz_vertices.call() == 0, "35 percent tooth wear kinks and scuffs the leader while keeping the hook")
@@ -252,7 +303,7 @@ func _run() -> void:
 	var mid_info: Dictionary = lake.gear._leader_state(f)
 	_check(is_equal_approx(float(mid_info.damage), .70) and lake.gear._hook_rig.visible and fuzz_vertices.call() > 0, "70 percent tooth wear adds short fuzz fibers without dropping the hook")
 	# 100% (broken): no hook, only a short curled remainder.
-	f.state = {"fray_from": "teeth", "leader_new": 111.0, "leader": 0.0, "broken_part": "leader", "scars": true}
+	f.state = common.merged({"fray_from": "teeth", "leader_new": 111.0, "leader": 0.0, "broken_part": "leader", "scars": true})
 	lake.gear.update_gear(f, 1.0 / 60.0)
 	var broken_info: Dictionary = lake.gear._leader_state(f)
 	_check(bool(broken_info.broken) and not lake.gear._hook_rig.visible and lake.gear.leader_line.visible and fuzz_vertices.call() > 0, "a broken leader shows a short curled end and no hook")
@@ -276,6 +327,73 @@ func _run() -> void:
 	_check(lake.tackle_news == TackleSounds.FRAY and lake.creak_audio.stream.resource_name == "fray", "the worn leader chatters over the line's player")
 	f.phase = "idle"
 	f.cancel()
+
+	# --- Between fights the rod shows the leader now tied on it ---
+	for row: PackedFloat64Array in f.equipment.rows: row.fill(0.0)
+	lake.camp.hand = 0
+	var slot0: int = f.hand_slot()
+	# ① Broken, then replaced: a fresh cast is clean, even with stale state.
+	f.phase = "fight"
+	f.state = common.merged({"fray_from": "teeth", "leader_new": 111.0, "leader": 0.0, "broken_part": "leader", "scars": true})
+	f.wear_slot = slot0
+	lake.gear.update_gear(f, 1.0 / 60.0)
+	var fight_broken: Dictionary = lake.gear._leader_state(f)
+	_check(bool(fight_broken.broken), "during the fight the broken leader comes from the fight state")
+	f.cancel()
+	_check(not f.state.has("broken_part") and not f.state.has("fray_from"), "cancel clears the fight's leader marks")
+	_check(is_equal_approx(f.equipment.rows[slot0][2], 1.0), "the broken leader is saved in the rod's wear slot")
+	_set_wear(slot0, 0.0)
+	f.state = {"broken_part": "leader", "fray_from": "teeth", "leader_new": 111.0, "leader": 0.0}
+	_float_phase("wait", false)
+	var fresh_info: Dictionary = lake.gear._leader_state(f)
+	_check(not fresh_info.broken and is_equal_approx(float(fresh_info.damage), 0.0) and lake.gear._hook_rig.visible and not lake.gear.leader_fuzz.visible, "after replacing a broken leader the next cast hangs a clean leader and hook")
+	# ② 70% worn and not replaced: the next cast still shows 70%.
+	_set_wear(slot0, 0.70)
+	_float_phase("wait", false)
+	var worn_info: Dictionary = lake.gear._leader_state(f)
+	_check(is_equal_approx(float(worn_info.damage), 0.70) and not worn_info.broken and lake.gear._hook_rig.visible and fuzz_vertices.call() > 0, "a 70 percent worn leader is still shown at 70 percent on the next cast")
+	_float_phase("wait", true)
+	var wire_saved_info: Dictionary = lake.gear._leader_state(f)
+	_check(bool(wire_saved_info.wire) and not wire_saved_info.broken and is_equal_approx(float(wire_saved_info.damage), 0.0) and lake.gear.wire_line.visible and lake.gear._hook_rig.visible, "a fitted wire still overrides the saved leader wear")
+	f.purse.set_wire(false)
+	# ③ The drowned forest breaks the leader; after replacing it the hook is back.
+	for row: PackedFloat64Array in f.equipment.rows: row.fill(0.0)
+	f.phase = "fight"
+	f.state = common.merged({"tension": 50.0, "fray_from": "teeth", "leader_new": 111.0, "leader": 0.0, "broken_part": "leader", "result": "leader_break", "scars": true})
+	f.cover.reset()
+	f.cover.begin(true, "peacock_bass", SizeClass.BIG, 1.0, Vector3.RIGHT)
+	f.cover.active = true
+	f.cover.elapsed = CoverRun.GRACE
+	f.cover.loose = 1.0
+	var cover_snap: bool = f.cover.tick(1.0 / 60.0, 50.0)
+	if cover_snap:
+		f.state.result = "leader_break"
+		f.state.broken_part = "leader"
+		f.wear_slot = slot0
+		f.cancel()
+	_check(cover_snap and f.cover.snapped and is_equal_approx(f.equipment.rows[slot0][2], 1.0) and not f.state.has("broken_part") and not f.state.has("fray_from"), "the drowned-forest break saves the leader and clears its marks")
+	_set_wear(slot0, 0.0)
+	_float_phase("wait", false)
+	var forest_info: Dictionary = lake.gear._leader_state(f)
+	_check(not forest_info.broken and is_equal_approx(float(forest_info.damage), 0.0) and lake.gear._hook_rig.visible and not lake.gear.leader_fuzz.visible, "after the drowned-forest leader is replaced the next cast shows the hook again")
+	# ④ Another rod shows its own saved leader wear.
+	for row: PackedFloat64Array in f.equipment.rows: row.fill(0.0)
+	lake.camp.hand = 0
+	_set_wear(0, 0.70)
+	_float_phase("wait", false)
+	var rod_one: Dictionary = lake.gear._leader_state(f)
+	_check(is_equal_approx(float(rod_one.damage), 0.70), "rod 1 shows its own 70 percent leader")
+	lake.camp.hand = 1
+	_set_wear(1, 0.40)
+	_float_phase("wait", false)
+	var rod_two: Dictionary = lake.gear._leader_state(f)
+	_check(is_equal_approx(float(rod_two.damage), 0.40) and not rod_two.broken and lake.gear._hook_rig.visible, "switching rods shows that rod's saved leader wear")
+	_set_wear(1, 0.0)
+	_float_phase("wait", false)
+	var rod_two_new: Dictionary = lake.gear._leader_state(f)
+	_check(is_equal_approx(float(rod_two_new.damage), 0.0) and lake.gear._hook_rig.visible, "the other rod's new leader shows clean")
+	lake.camp.hand = 0
+	for row: PackedFloat64Array in f.equipment.rows: row.fill(0.0)
 
 	lake.queue_free()
 	await process_frame

@@ -238,8 +238,9 @@ func spec(id: StringName) -> String:
 		&"reel": return "소형 스피닝 릴"
 		&"line": return "강화 원줄" if _strong() else "기본 원줄"
 		&"leader":
+			if f.wire_fitted(): return "와이어 목줄"
 			if f.rig == "lure": return "루어 직결"
-			return "와이어 목줄" if f.wire_fitted() else "%d호 바늘 목줄" % _hook()
+			return "%d호 바늘 목줄" % _hook()
 		&"hook": return "루어 바늘" if f.rig == "lure" else "%d호 가지바늘" % _hook() if _strings() else "%d호 바늘" % f.hook_size
 		&"rig": return str(Rigs.info(f.rig).title)
 		&"bait": return "루어" if f.rig == "lure" else Baits.WORDS[f.chosen_bait()]
@@ -313,13 +314,13 @@ func _options(kind: StringName) -> Array:
 			var fitted: bool = f.wire_fitted()
 			var plain: Dictionary = base.duplicate()
 			plain["wire"] = false
-			out.append({"id": "leader", "title": "일반 목줄", "about": "바늘에 맞춘 목줄", "extra": "이빨에 약해요",
-				"state": plain, "owned": true, "selectable": _ashore() and f.rig != "lure", "chosen": not fitted})
+			out.append({"id": "leader", "title": "루어 직결" if f.rig == "lure" else "일반 목줄", "about": "바늘에 맞춘 목줄", "extra": "이빨에 약해요",
+				"state": plain, "owned": true, "selectable": _ashore(), "chosen": not fitted})
 			var wire_state: Dictionary = base.duplicate()
 			wire_state["wire"] = true
 			out.append({"id": WIRE, "title": "와이어 목줄", "about": "이빨에 끊기지 않아요" if owned_wire else BUY_WHERE,
 				"extra": "다른 고기는 덜 물어요" if owned_wire else "관리소 300점", "state": wire_state,
-				"owned": owned_wire, "selectable": owned_wire and _ashore() and f.rig != "lure", "chosen": fitted})
+				"owned": owned_wire, "selectable": owned_wire and _ashore(), "chosen": fitted})
 		&"hook":
 			for size: int in Hooks.ORDER:
 				var owned: bool = f.has_hook(size)

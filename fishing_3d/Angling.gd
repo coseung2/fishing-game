@@ -667,6 +667,12 @@ func tell_requests(done_before:PackedStringArray) -> void:
 		notice.emit(finished)
 		request_done.emit()
 
+func _clear_fray_marks() -> void:
+	if state is Dictionary:
+		state.erase('broken_part')
+		state.erase('fray_from')
+
+
 func cancel(msg=''):
 	save_wear()
 	cover.active=false
@@ -695,6 +701,7 @@ func cancel(msg=''):
 	robbed=false
 	_settling=Vector3.ZERO
 	if msg!='': notice.emit(msg)
+	_clear_fray_marks()
 func pull(pressed:bool,player,world):
 	if phase=='wait' and spin!=null: spin.pull(pressed)
 	# A lure is struck with the rod as well. A float is not: the right button only
@@ -820,6 +827,7 @@ func click(pressed,player,world):
 		latched.emit()
 	held=pressed and (phase=='idle' or not bail_open)
 	if pressed and phase=='idle':
+		_clear_fray_marks()
 		phase='charge'
 		timer=0
 		power=0

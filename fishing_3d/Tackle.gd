@@ -685,21 +685,33 @@ func _leader_state(f) -> Dictionary:
 	var purse = f.get('purse')
 	if purse is Object and purse.has_method('wire_fitted'):
 		wire = bool(purse.wire_fitted())
-	var st: Dictionary = f.get('state') if f.get('state') is Dictionary else {}
 	var broken := false
 	var damage := 0.0
 	if not wire:
-		broken = str(st.get('broken_part', '')) == 'leader' or bool(st.get('leader_broken', false))
-		if str(st.get('fray_from', '')) == Teeth.FRAY_FROM:
-			damage = clampf(Teeth.fray_amount(st), 0.0, 1.0)
-			if not broken and damage >= .999:
-				damage = .95
-		if not broken and f is Object and f.has_method('hand_slot'):
+		var phase: String = str(f.get('phase') if f.get('phase') != null else '')
+		var st: Dictionary = f.get('state') if f.get('state') is Dictionary else {}
+		if phase in ['fight', 'land']:
+			broken = str(st.get('broken_part', '')) == 'leader'
+			if str(st.get('fray_from', '')) == Teeth.FRAY_FROM:
+				damage = clampf(Teeth.fray_amount(st), 0.0, 1.0)
+				if not broken and damage >= .999:
+					damage = .95
+			if not broken and f is Object and f.has_method('hand_slot'):
+				var slot: int = f.hand_slot()
+				var equip = f.get('equipment')
+				if slot >= 0 and equip != null and slot < equip.rows.size():
+					if float(equip.rows[slot][2]) >= .999:
+						broken = true
+		elif f is Object and f.has_method('hand_slot'):
+			# Between fights the rod shows the leader now tied on it: saved
+			# tooth wear stays visible until replaced, and a fresh one is clean.
 			var slot: int = f.hand_slot()
 			var equip = f.get('equipment')
 			if slot >= 0 and equip != null and slot < equip.rows.size():
-				if float(equip.rows[slot][2]) >= .999:
+				damage = clampf(float(equip.rows[slot][2]), 0.0, 1.0)
+				if damage >= .999:
 					broken = true
+					damage = 1.0
 		if broken:
 			damage = 1.0
 	return {'wire': wire, 'broken': broken, 'damage': damage}
