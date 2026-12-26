@@ -27,7 +27,7 @@ void fragment() {
 	vec3 c = vcol * gain * (0.86 + 0.28 * g);
 	if (night > 0.0) {
 		float nl = dot(c, vec3(0.30, 0.59, 0.11));
-		c = mix(c, vec3(nl) * vec3(0.34, 0.40, 0.54), night);
+		c = mix(c, vec3(nl) * vec3(0.44, 0.52, 0.70), night);
 	}
 	float grain = fract(sin(dot(floor(FRAGCOORD.xy * 0.7), vec2(12.9898, 78.233))) * 43758.5);
 	ALBEDO = c * (0.92 + 0.16 * grain);

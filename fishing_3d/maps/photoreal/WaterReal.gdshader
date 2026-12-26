@@ -109,6 +109,10 @@ uniform float swash = 0.0;
 // it stands and its light, thrown back by every ripple that faces it.
 uniform vec3 glint_to = vec3(0.0, 0.17, -0.98);
 uniform vec3 glint = vec3(0.0);
+// Opt-in (0 default, other maps unchanged): fade the glint on sheets only a
+// few centimetres thick, and break it with fine ripples into glitter.
+uniform float glint_thin = 0.0;
+uniform float glint_sparkle = 0.0;
 
 // The colours above are authored for Compatibility's sRGB output.
 vec3 lin(vec3 c) {
@@ -718,7 +722,13 @@ void fragment() {
 		float facing = max(dot(nw, half_way), 0.0);
 		float lobe = a * a / (3.1416 * pow(facing * facing * (a * a - 1.0) + 1.0, 2.0));
 		float back = WATER_F0 + (1.0 - WATER_F0) * pow(1.0 - max(dot(-view_dir, half_way), 0.0), 5.0);
-		color += glint * min(lobe * back / max(4.0 * cos_i, 0.12), 24.0) * edge * (1.0 - clamp(foam, 0.0, 1.0));
+		float thin = mix(1.0, smoothstep(0.08, 0.28, thick), glint_thin);
+		float spk = 1.0;
+		if (glint_sparkle > 0.0) {
+			float fine = n(wp.xz * 6.3 + vec2(TIME * 0.23, -TIME * 0.17)) * 0.55 + n(wp.xz * 17.0 - vec2(TIME * 0.41, TIME * 0.29)) * 0.45;
+			spk = mix(1.0, smoothstep(0.28, 0.76, fine), glint_sparkle);
+		}
+		color += glint * min(lobe * back / max(4.0 * cos_i, 0.12), 24.0) * edge * (1.0 - clamp(foam, 0.0, 1.0)) * thin * spk;
 	}
 	float wet = (1.0 - smoothstep(0.0, shore_fade * 0.25, thick)) * (1.0 - band);
 	color *= 1.0 - 0.12 * wet;
