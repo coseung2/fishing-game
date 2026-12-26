@@ -121,12 +121,18 @@ static func _bed(world:Node3D,walls:Array,x:float,z:float,head:float)->float:
 ## leak in the wall from there.
 const LIP_HALF:=.70
 const SPREAD:=.72
+## Half the water's depth in the notch, and how fast it leaves the lip (m/s).
+## The shoulders stand a metre above the notch: a thin film clinging under them
+## is hidden from the bank, so the stream fills the notch and shoots clear.
+const DEEP:=.15
+const SHOOT:=1.9
 
 static func _route(g:Dictionary,xc:float,fz:float,head:float,walls:Array,world:Node3D)->Dictionary:
 	var throat:=_mouth(g,xc,head)
 	var shelf_z:=fz+2.55
-	var lip_y:=_bed(world,walls,throat,shelf_z,head)-.118
-	var lip_z:=_exact(walls,throat,lip_y-.075,fz,fz+3.13)-.055
+	var rim_y:=_bed(world,walls,throat,shelf_z,head)-.193 # just under the notch's edge
+	var lip_y:=rim_y+.193+DEEP
+	var lip_z:=_exact(walls,throat,rim_y,fz,fz+3.13)-.055
 	var pts:=PackedVector3Array()
 	var radii:=PackedVector2Array()
 	var depth:=PackedFloat32Array()
@@ -143,19 +149,19 @@ static func _route(g:Dictionary,xc:float,fz:float,head:float,walls:Array,world:N
 		var x:=lerpf(xc,throat,smoothstep(.02,.74,v))+.055*sin(v*TAU)*sin(v*PI)
 		var ground_y:=_bed(world,walls,x,z,head)
 		var join:=smoothstep(fz-7.30,fz-4.90,z)
-		var height_y:=lerpf(head-.204,ground_y+.026,join)
+		var height_y:=lerpf(head-.204,ground_y+DEEP,join)
 		# Carry water under the raised front rim, then turn it down around the lip.
 		height_y=lerpf(height_y,lip_y,smoothstep(fz+2.46,lip_z,z))
 		var at:=Vector3(x,height_y,z)
 		if j>0:clock+=pts[-1].distance_to(at)/lerpf(.95,1.8,v)
 		pts.append(at)
 		var rx:=lerpf(2.70,LIP_HALF,smoothstep(.015,.72,v))
-		var rz:=.029+.004*sin(PI*v)
+		var rz:=lerpf(.029,DEEP,smoothstep(.45,.85,v))
 		radii.append(Vector2(rx,rz))
 		depth.append(0.);travel.append(clock);kick.append(0.)
 	var begin:=pts.size()
 	var last_z:=lip_z
-	var velocity:=1.35
+	var velocity:=SHOOT
 	var impulse:=0.
 	var old_time:=0.
 	var clip_heights:=PackedFloat32Array()
@@ -166,7 +172,7 @@ static func _route(g:Dictionary,xc:float,fz:float,head:float,walls:Array,world:N
 		var t:float=(sqrt(1.05*1.05+19.62*drop)-1.05)/9.81
 		var radius:float=LIP_HALF-.09*smoothstep(0.,.24,q)+SPREAD*smoothstep(.22,1.,q)
 		radius*=1.+.025*sin(q*17.6)*sin(PI*q)+.016*sin(q*35.)*sin(PI*q)
-		var thick:float=.030+.190*smoothstep(.055,.85,q)
+		var thick:float=lerpf(DEEP,.06,smoothstep(0.,.14,q))+.170*smoothstep(.10,.85,q)
 		var at_x:=throat+.13*q+.09*sin(q*4.6)*q
 		var frontier:=_span(g,at_x,h,radius+.04,fz-1.25)
 		var next_front:=_span(g,at_x,h-.095,radius+.04,fz-1.25)
@@ -179,7 +185,7 @@ static func _route(g:Dictionary,xc:float,fz:float,head:float,walls:Array,world:N
 		var at_z:=maxf(proposed,safe)
 		if j>0:
 			impulse=maxf(impulse*.86,clampf(force*4.5,0.,1.))
-			velocity=lerpf(velocity,.95+impulse*.75,.08)
+			velocity=lerpf(velocity,SHOOT*.85+impulse*.40,.05)
 		var at:=Vector3(at_x,h,at_z)
 		if j==0:clock+=pts[-1].distance_to(at)/1.8
 		pts.append(at)
@@ -198,7 +204,7 @@ static func _route(g:Dictionary,xc:float,fz:float,head:float,walls:Array,world:N
 		var f:float=clip_heights[j]
 		if f>score:score=f;tap=begin+j
 	return {"points":pts,"radii":radii,"depth":depth,"time":travel,"kick":kick,"tap":tap,
-		"begin":begin,"throat":throat,"lip_y":lip_y,"lip_z":lip_z,"force":maxf(score if tap>=0 else 0.,0.)}
+		"begin":begin,"throat":throat,"rim_y":rim_y,"lip_y":lip_y,"lip_z":lip_z,"force":maxf(score if tap>=0 else 0.,0.)}
 
 static func _main_mesh(r:Dictionary,walls:Array,world:Node3D,fz:float,head:float)->ArrayMesh:
 	# Actual folded surface, no facing card. A shallow open inlet under the
@@ -213,7 +219,7 @@ static func _main_mesh(r:Dictionary,walls:Array,world:Node3D,fz:float,head:float
 	var lips:=PackedFloat32Array()
 	for i in SIDES+1:
 		var u:=cos(TAU*float(i%SIDES)/SIDES)
-		var cut:=_exact(walls,r.throat+u*LIP_HALF,r.lip_y-.075,fz,r.lip_z)
+		var cut:=_exact(walls,r.throat+u*LIP_HALF,r.rim_y,fz,r.lip_z)
 		lips.append(clampf(cut-.065,r.lip_z-.155,r.lip_z+.115))
 	for j in pts.size():
 		var tangent:Vector3=(pts[mini(j+1,pts.size()-1)]-pts[maxi(0,j-1)]).normalized()
@@ -234,7 +240,7 @@ static func _main_mesh(r:Dictionary,walls:Array,world:Node3D,fz:float,head:float
 				p.z+=(lips[i]-r.lip_z)*join_lip
 				if p.z>fz-.8 and p.z<lips[i]-.16:
 					var bed:=_bed(world,walls,p.x,p.z,head)
-					var target:=minf(bed+.018,pts[j].y+.075)
+					var target:=minf(bed+DEEP*.6,pts[j].y+.075)
 					var w:=smoothstep(fz-.8,fz-.2,p.z)*(1.-smoothstep(lips[i]-.48,lips[i]-.16,p.z))
 					p.y=lerpf(p.y,target,w)
 			elif j==begin:
@@ -243,7 +249,7 @@ static func _main_mesh(r:Dictionary,walls:Array,world:Node3D,fz:float,head:float
 				var z0:=_exact(walls,p.x,p.y-.022,fz,pts[j].z)
 				var target:=z0-.063+smoothstep(.006,.07,q)*.107
 				var landing:=lerpf(lips[i],target,smoothstep(0.,.039,q))
-				p.z=lerpf(landing,p.z,smoothstep(.049,.21,q))
+				p.z=maxf(lerpf(landing,p.z,smoothstep(.01,.06,q)),lips[i])
 			if j>begin:p.z=maxf(p.z,mids[(j-1)*(SIDES+1)+i].z+.0001)
 			mids.append(p)
 	for j in pts.size():

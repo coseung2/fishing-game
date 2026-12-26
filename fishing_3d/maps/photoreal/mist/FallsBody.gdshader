@@ -45,6 +45,8 @@ void fragment(){
 	ALBEDO=mix(neutral,air_color,foam)*mix(vec3(.74),vec3(1.),clamp(day_light,vec3(0.),vec3(1.)));
 	ROUGHNESS=mix(.10+.10*(1.-gates),.47+.15*cell.b,foam);
 	SPECULAR=mix(.49,.26,foam);
+	// Whole and clear where it slides through the notch: no glass edge above the rim.
+	coverage*=mix(.25,1.,smoothstep(.0,.045,d));
 	// The last hand's breadth is lost unevenly in its own froth.
 	coverage*=1.-smoothstep(.955+.04*fine.g,1.,d)*(1.-.35*foam);
 	ALPHA=clamp(coverage,.008,.86);
