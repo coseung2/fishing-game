@@ -146,12 +146,18 @@ func run_trial() -> void:
 		ck(typ in VILLAGE.MASONRY_IDS,"chunk type meta")
 		ck((node.position-center).length()<1e-4 and node.transform.basis.is_equal_approx(Basis.IDENTITY),"chunk node at cell center")
 		ck(node.custom_aabb.get_center().length()<1e-4,"chunk custom AABB centred on visibility origin")
+		var near_fade_end:=near_end+VILLAGE.LOD_CLEAR
+		var mid_fade_end:=mid_end+VILLAGE.LOD_CLEAR
 		if lod=="near":
-			ck(is_equal_approx(node.visibility_range_begin,0.0) and absf(node.visibility_range_end-near_end)<1e-3,"near range")
+			ck(is_equal_approx(node.visibility_range_begin,0.0) and absf(node.visibility_range_end-near_fade_end)<1e-3,"near range")
+			ck(node.visibility_range_begin_margin==0.0 and node.visibility_range_end_margin==VILLAGE.LOD_FADE and node.visibility_range_fade_mode==GeometryInstance3D.VISIBILITY_RANGE_FADE_SELF,"near overlap fade")
 		elif lod=="mid":
-			ck(is_equal_approx(node.visibility_range_begin,near_end) and absf(node.visibility_range_end-mid_end)<1e-3,"mid range")
+			ck(is_equal_approx(node.visibility_range_begin,near_fade_end) and absf(node.visibility_range_end-mid_fade_end)<1e-3,"mid range")
+			ck(node.visibility_range_begin_margin==VILLAGE.LOD_FADE and node.visibility_range_end_margin==VILLAGE.LOD_FADE and node.visibility_range_fade_mode==GeometryInstance3D.VISIBILITY_RANGE_FADE_SELF,"mid overlap fade")
 		else:
-			ck(is_equal_approx(node.visibility_range_begin,mid_end) and is_equal_approx(node.visibility_range_end,VILLAGE.MASONRY_FAR_END),"far range")
+			ck(is_equal_approx(node.visibility_range_begin,mid_fade_end) and is_equal_approx(node.visibility_range_end,VILLAGE.MASONRY_FAR_END),"far range")
+			ck(node.visibility_range_begin_margin==VILLAGE.LOD_FADE and node.visibility_range_end_margin==VILLAGE.LOD_FADE and node.visibility_range_fade_mode==GeometryInstance3D.VISIBILITY_RANGE_FADE_SELF,"far overlap fade")
+		ck(node.visibility_range_begin-node.visibility_range_begin_margin>=19.0 or lod=="near","fade stipple inside 19 m")
 		var key:="%d_%d_%s_%s" % [cell.x,cell.y,typ,tag]
 		if not groups.has(key):groups[key]={}
 		groups[key][lod]=node

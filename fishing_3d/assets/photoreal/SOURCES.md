@@ -460,6 +460,11 @@ blender --background --factory-startup --python tools/blender/angler_kit.py -- a
 ## Solbaram quay iron (QuayIron758, 2026-12-26)
 `harbour_quay_iron/`의 고리 2종·사다리 1종 near/mid/far GLB 9개와 `QuayIronFitments.tscn`. `tools/scenery/harbour_quay_iron/make_quay_iron.py`(Python·NumPy·Pillow)가 합성 PBR 텍스처까지 절차적으로 생성하며 재생성 시 동일 바이너리를 낸다. 검증·배치 수치는 `tools/scenery/harbour_quay_iron/{asset_manifest,godot_validation,mounts,composition}.json`. 외부 모델·사진·상표 없음. 참고 자료(미포함)와 라이선스는 `Credits.txt`와 `harbour_quay_iron/CREDITS.txt`에 적었다.
 
+## Solbaram hillside facade 862 (2026-12-26)
+`harbour_village_facade_862/`의 지붕설비 5종×3·실외설비 5종×3·갈라진 벽 5종×원 몸체 2×디테일 3 = GLB 60개와 `FacadeFit862.gd`, `FacadeWall862.gdshader`, `FacadeMetal862.gdshader`. 기준은 main `44ef33fd9b2353bea48d39585ebca8b05ff0e9b5`(r54/PR300)다. 닷츠2가 2026-12-26 Python 3·NumPy로 절차 생성한 색·UV·법선·인덱스 메시와 Blender 4.3.2 A/B 검수로 만들었고, 받은 ZIP의 `SHA256SUMS`로 파일을 확인했다. 기존 r54 주택·창·지붕·석축의 GLB는 바꾸지 않고, 벽 일부 면만 실제 홈과 국소 보수면으로 다시 만들며 `HarbourVillage.gd`의 선택형 로더가 설치한다. 테스트는 `tools/scenery/harbour_village/facade862/Facade862Trial.gd`. 외부 모델·사진 픽셀·스캔·텍스처·상표·로고는 넣지 않았다. 형상 참고(열람만)는 `Credits.txt`에 적은 Mobius6(CC BY-SA 4.0)·RHEINZINK·Kee Safety·Coerco·Mitsubishi Electric·Hubbell·Poly Haven(CC0)·US NPS Preservation Brief 22·Gamcheon Culture Village 사진이다. 검증 도구는 Godot 4.8 Linux headless, Python, NumPy, Pillow, Blender 4.3.2였다.
+
+## Solbaram quay front-row shops 887 (2026-12-26)
+`harbour_shop_facade_887/`의 일반 상가 3채(seed201·202·203) 외벽·출입구·차양/셔터·벽 설비 near/mid/far GLB 27개와 `ShopFit887.gd`, `FrontShopWall887.gdshader`, `ShopMetal887.gdshader`, `ShopTank887.gdshader`. 기준은 main `44ef33fd9b2353bea48d39585ebca8b05ff0e9b5`(r54/PR300)이고, 수협(seed200)과 위판장·언덕집 862는 건드리지 않는다. 닷츠2가 2026-12-26 NumPy/Python과 Blender 4.3.2의 제한된 Delaunay 절차 기하로 만들었고, 받은 ZIP의 `SHA256SUMS`로 확인했다. 선택형 훅은 `EstuaryBreakwater.gd`·`Harbour.gd`·`HarbourFacade.gd`에만 들어가며 실패할 때 기존 경로로 돌아간다. 테스트는 `tools/scenery/harbour_shop_facade_887/Shop887Trial.gd`와 `lot-fixture.json`. 외부 사진 픽셀·스캔·텍스처·상표·로고·문구는 넣지 않았다. 기존 상점의 이름/간판 글자와 창·문 개구는 유지한다. 시각 참고(열람만)는 `Credits.txt`에 적은 Mobius6·Sergiy Galyonkin(CC BY-SA 4.0)·Poly Haven(CC0)·US NPS Preservation Brief 22와 Hozelock·Schneider Electric·아쿠아에이원·Hart Doors·Aluprof·Markilux 자료다. 검증 도구는 Godot 4.8 Linux headless·Python·NumPy·Blender 4.3.2였다.
 ## Rio Negro / Amazon Blackwater (2026-12-24)
 
 Source originals, exact URLs, byte counts and SHA: [ground source manifest](../../tools/scenery/amazon_blackwater/ground/sources.json), [ridges](../../tools/scenery/amazon_blackwater/ridges/README.md), [life](../../tools/scenery/amazon_blackwater/life/README.md), [props](../../tools/scenery/amazon_blackwater/props/README.md). Copernicus GLO-30 and ESA WorldCover modified data attribution and liability notice: [NOTICE](amazon_blackwater/ridges/NOTICE.txt). Reference photos are not shipped.
@@ -577,10 +582,31 @@ Source originals, exact URLs, byte counts and SHA: [ground source manifest](../.
 | amazon_blackwater/trees/kapok/kapok_near_normal.png | 339808 | 9cbdc84e6a89453341fc941a1f44a0f680a657a49d34be7b3b61eb0103a5c3e8 |
 | amazon_blackwater/trees/kapok/kapok_near_nt.webp | 227528 | 5a10a8afe56dfb5e4016d906b9ff2f5ba4059407a3a20d3c4051f4d82dcb2a66 |
 | amazon_blackwater/trees/kapok/kapok_sprays.json | 1285 | 69f3433f1d62de08fe06bdc00f10b04692b44e6a31c25a81ba9abd0c3d109633 |
+| amazon_blackwater/trees/eugenia/eugenia_bark_color.png | 174841 | 003aff10a22ff13a4bb011a683ec832aa149bbd8846dbafa8640b545421d74b3 |
+| amazon_blackwater/trees/eugenia/eugenia_bark_normal.png | 445861 | 702d752e3a693371632870449d454862e896aff83da117711980edaaa86b970f |
+| amazon_blackwater/trees/eugenia/eugenia_bark_orm.png | 220684 | 87b326885dd87bcb06017e6cf51212015cae647ab187a839d311d7fe7dd720a7 |
+| amazon_blackwater/trees/eugenia/eugenia_far_color.png | 316515 | c28ee971ede773977038b899ccb824da3f84f5ddeb5f87b7f16c8730400f1f47 |
+| amazon_blackwater/trees/eugenia/eugenia_far_normal.png | 150079 | db21fcbd1c4e638b6f3be7f418ca124bdcf0e767c5ccb777b8099aef759f2c49 |
+| amazon_blackwater/trees/eugenia/eugenia_far_nt.webp | 177704 | e0d674d3d006881af1324c5042477609b944f3b50f90b1634b9f4c26ad5f7a48 |
+| amazon_blackwater/trees/eugenia/eugenia_near_color.png | 191035 | eb935d5b7e00fbb1f5757145cb7f73aad31278b05e1b792c2833d1746c23838b |
+| amazon_blackwater/trees/eugenia/eugenia_near_normal.png | 118714 | b302cda2c72ef15b35b463464df51e3a96887bf0d21f607c91db553d84d1b842 |
+| amazon_blackwater/trees/eugenia/eugenia_near_nt.webp | 126528 | b35061a33ee95d4b7f3da440e5d394cb783591337b06da8347758504853e13ec |
+| amazon_blackwater/trees/eugenia/eugenia_skirt.glb | 500336 | a3ae52b1e061a63beecbf7e81f0e4d260d1485cde2aed078207d066612e01fb0 |
+| amazon_blackwater/trees/eugenia/eugenia_sweep.glb | 500332 | a25517307ed3c2cad79499db63d71e300a0e6e1babba99117f76813c4e36d2c4 |
+| amazon_blackwater/trees/jacareuba/jacareuba_leaner.glb | 1721996 | f5377699eb170fe0b9defb30e37454a412f04c32f401b9a29b057b40ac05012d |
+| amazon_blackwater/trees/jacareuba/jacareuba_slender.glb | 1236488 | 132902710cbbb17a9a0650a1e61011257c9103983dd2f17115124d32c028423f |
+| amazon_blackwater/floor/deadfall/deadfall.glb | 1215244 | 787ebb5c55c76a1895d82390872082407abbd94bc03e7feed721e426535a31ea |
+| amazon_blackwater/floor/deadfall/deadfall_color.png | 2090132 | d6f0f6e4ec12b7b1eadae1aac42be2fdf1e906a0969650d829435c608bbd5c26 |
+| amazon_blackwater/floor/deadfall/deadfall_normal.png | 2414391 | f8fd2ed42c8910b37e35e712fe219ab54beef78a75a605ead1b1b7c0bfe7020f |
+| amazon_blackwater/floor/deadfall/deadfall_orm.png | 1377730 | 6e62acbb40e4a532fc4c8d0e0b5be3c67f5c3c3af3cb8718c9b40bac3ded8ef2 |
+| amazon_blackwater/floor/litter/litter.glb | 311604 | b896dd0d92ace89f15b2033408a4fcb4ede7f43c7ea0136233c13b1b9c7a3672 |
+| amazon_blackwater/floor/litter/litter_color.png | 1100918 | b4b79be5a319ed2fc908ba7f3727fd85e36cae6a7e412f19899410d2f7f783d5 |
+| amazon_blackwater/floor/litter/litter_normal.png | 1384383 | 6f7830f4974a57fe613019c4404a9f9ea9bb68160fce2cb031e31e301c696bba |
+| amazon_blackwater/floor/litter/litter_orm.png | 528093 | 4801ff47929c909acbcd06c2dbba45ba0be6a9bb2b82baa249306877dac52cdd |
 
 ### 네그루강의 나무와 풀 (2026-12-26, 닷츠 제작)
 
-`amazon_blackwater/trees/`의 여섯 종은 이 게임을 위해 처음부터 만든 모델과 텍스처입니다. 외부 모델, 사진, 스캔을 쓰지 않았고 아래는 형태를 확인한 참고 자료입니다(그림과 글을 옮기지 않음).
+`amazon_blackwater/trees/`의 일곱 종과 `floor/`의 두 가지는 이 게임을 위해 처음부터 만든 모델과 텍스처입니다. 외부 모델, 사진, 스캔을 쓰지 않았고 아래는 형태를 확인한 참고 자료입니다(그림과 글을 옮기지 않음).
 
 | 폴더 | 종 | 쓰임 | 참고 |
 |---|---|---|---|
@@ -590,5 +616,15 @@ Source originals, exact URLs, byte counts and SHA: [ground source manifest](../.
 | camu | 카무카무(Myrciaria dubia) | 얕은 물과 숲 앞자락의 덤불 | 제작자 인계서 |
 | aruma | 아루마(Ischnosiphon polyphyllus) | 숲 바닥 | 아나빌랴나스 이가포 조사 |
 | kapok | 수마우마 케이폭(Ceiba pentandra) | 집 뒤의 거목 한 그루 | 제작자 인계서 |
+| eugenia | 이눈다타 유지니아(Eugenia inundata) | 강 건너 숲의 앞자락, 숲 안쪽과 쓰러진 나무 자리의 관목 | 상파울루대 Guia Igapó, Kew POWO, De Candolle 1828 |
+| ../floor/deadfall, ../floor/litter | 썩은 통나무, 낙엽과 잔가지 더미 | 걸어 다니는 숲의 바닥 | 각 폴더의 Credits.txt |
 
 `kapok/kapok_buttresses.json`은 제작자가 준 판근 단면에서 충돌용으로 추린 것입니다. `props/bank_steps.obj`는 `tools/scenery/amazon_blackwater/props/bake.py`가 만듭니다.
+
+## 갯벌 목선 (`nature/tidal_wooden_skiff.glb`)
+
+닷츠 직접 제작(2026-12-26, r34). `tools/scenery/make_tidal_skiff.py`로 삼각형 13,126 / 8,416 / 4,196단계와 1536×2048 아틀라스 3장(Albedo·Normal·AO/roughness/metallic)을 GLB에 넣는다. 외형은 서해 갯벌에 남은 평저 작업 목선을 독자 설계한 것이며 실물 복제·상표·문자·외부 사진은 쓰지 않았다. 스캔 재질은 기존 Poly Haven CC0 `rough_wood`(diff·OpenGL normal·ARM)와 `wood_peeling_paint_weathered`(도료 침식 마스크용 diffuse)이고 새 외부 자산은 없다. `rough_wood`와 `wood_peeling_paint_weathered`는 위 표의 2K 항목이며, 출처와 이용 표기는 `fishing_3d/Credits.txt`를 따른다.
+
+## 갯벌 갑문 문짝 (`tidal_sluice/leaf.glb`)
+
+닷츠 직접 제작(2026-12-26, r34). `tools/scenery/tidal/make_sluice_leaf.py`가 실제 H단면 보강재와 삼각 지지판, 3등급 문짝(8,712 / 5,184 / 1,228 삼각형)을 만든다. 외부 모델·로고·신규 텍스처 없음. 녹·용접·물때 마감은 `TidalLeafFinish.gdshader`가 기존 Poly Haven CC0 `rusty_metal_02` 2K Albedo/Normal/ARM(위 표의 2K)으로 입힌다. 형태 참고는 `tools/scenery/tidal/SLUICE.md`와 `SLUICE_R34.md`에 적은 공개 배수문 사진 링크이며 사진을 텍스처로 쓰지 않았다. r36(2026-12-26): 닷츠 Local #823 후보 패치(기준 207af3e6)로 `TidalLeafFinish.gdshader`만 바꿔 밝은 민트 도막 대신 회녹색 도막 위 절단면·용접·홈과 하부 30~55 cm 물튀김에 녹·물때가 모이게 했다. 실제 강판 5.50×2.36 m 좌표와 용접·볼트 위치를 제작기에서 읽었고 새 텍스처·모델·공용 수정은 없다. 출처는 기존 Poly Haven CC0 `rusty_metal_02` 그대로다.

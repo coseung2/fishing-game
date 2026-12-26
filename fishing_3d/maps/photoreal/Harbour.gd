@@ -467,13 +467,15 @@ static func door(world,at:Vector3,foot:float,steel:Material)->void:
 ## window_hook: optional deep-room owner hook (see HarbourVillage.add_window_insert_758).
 ## When valid it replaces the glazing of each regular window and needs the hollow
 ## core inset so the 1.03 m room behind each pane is not filled by solid wall.
-static func house(tools: Dictionary, at: Transform3D, size: Vector2, floors: int, gable: bool, seed_value: int, window_hook: Callable = Callable()) -> void:
+static func house(tools: Dictionary, at: Transform3D, size: Vector2, floors: int, gable: bool, seed_value: int, window_hook: Callable = Callable(), front887: RefCounted = null) -> void:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = seed_value
 	var storey := rng.randf_range(2.75, 3.05)
 	var tall := storey * floors + .25
 	var put := func(tool: String, p: Vector3, s: Vector3, bevel := .02) -> void: Timber.piece(tools[tool], at * Transform3D(Basis(), p), s, bevel)
 	var deep_room := window_hook.is_valid()
+	var shop887: bool = front887 != null and front887.fits(seed_value,size,floors,gable,storey)
+	if shop887: front887.record(seed_value,at)
 	# The box stands .16 back of the wall's face, seen only through the openings.
 	var core_inset := 2.30 if deep_room else .48
 	put.call('wall', Vector3(0, tall * .5 - .5, 0), Vector3(size.x - core_inset, tall + 1.0, size.y - core_inset))
@@ -502,12 +504,13 @@ static func house(tools: Dictionary, at: Transform3D, size: Vector2, floors: int
 				# The wall round the opening: under, over, and the piers.
 				var z := deep - .12
 				if wide <= 0.0:
-					Timber.piece(tools.wall, turn * Transform3D(Basis(), Vector3(x, low + storey * .5, z)), Vector3(bay, storey, .24), .004)
+					if not shop887: Timber.piece(tools.wall, turn * Transform3D(Basis(), Vector3(x, low + storey * .5, z)), Vector3(bay, storey, .24), .004)
 					continue
 				var below := .5 if f == 0 else 0.0
-				Timber.piece(tools.wall, turn * Transform3D(Basis(), Vector3(x, low + (sill - below) * .5, z)), Vector3(bay, sill + below, .24), .004)
-				Timber.piece(tools.wall, turn * Transform3D(Basis(), Vector3(x, low + (head + storey) * .5, z)), Vector3(bay, storey - head, .24), .004)
-				for s: float in [-1.0, 1.0]: Timber.piece(tools.wall, turn * Transform3D(Basis(), Vector3(x + s * (wide + bay) * .25, low + (sill + head) * .5, z)), Vector3((bay - wide) * .5, head - sill, .24), .004)
+				if not shop887:
+					Timber.piece(tools.wall, turn * Transform3D(Basis(), Vector3(x, low + (sill - below) * .5, z)), Vector3(bay, sill + below, .24), .004)
+					Timber.piece(tools.wall, turn * Transform3D(Basis(), Vector3(x, low + (head + storey) * .5, z)), Vector3(bay, storey - head, .24), .004)
+					for s: float in [-1.0, 1.0]: Timber.piece(tools.wall, turn * Transform3D(Basis(), Vector3(x + s * (wide + bay) * .25, low + (sill + head) * .5, z)), Vector3((bay - wide) * .5, head - sill, .24), .004)
 				var mid := low + (sill + head) * .5
 				if b == door or street_shop:
 					if street_shop:rng.randf() # Preserve original per-window AC draw.
@@ -516,7 +519,12 @@ static func house(tools: Dictionary, at: Transform3D, size: Vector2, floors: int
 							# Glazed sliding shop entry: the old inner box no longer sits directly
 							# behind it, so keep a dark curtain card inside the glass.
 							Facade.box(tools.arch_curtain,turn,Vector3(x,mid,deep-.239),Vector3(wide-.04,head-sill-.04,.006),Basis.IDENTITY,Color(.06,.065,.07).srgb_to_linear())
-						Facade.doorfront(tools,turn,x,sill,head,wide,deep,seed_value+side)
+						if shop887 and street_shop:
+							# Preserve the existing odd glass entry only. Other legacy entry
+							# surfaces go into temporary, unsealed buffers, never rendered.
+							front887.entry(seed_value,turn*Transform3D(Basis(),Vector3(x,sill,deep)))
+							Facade.doorfront(tools,turn,x,sill,head,wide,deep,seed_value+side,false)
+						else: Facade.doorfront(tools,turn,x,sill,head,wide,deep,seed_value+side)
 						continue
 					Timber.piece(tools.steel, turn * Transform3D(Basis(), Vector3(x, mid, deep - .185)), Vector3(wide, head - sill, .05), .008)
 					Timber.piece(tools.trim, turn * Transform3D(Basis(), Vector3(x, head + .12, deep + .28)), Vector3(wide + .7, .10, .72), .02)

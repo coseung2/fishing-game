@@ -21,6 +21,9 @@ const CoopEmblem:=preload('res://maps/photoreal/harbour/HarbourCoopEmblem.gd')
 const Timber:=preload('res://maps/photoreal/Timber.gd')
 const Mesher:=preload('res://assets/AquariumMeshes.gd')
 const MarketStall:=preload('res://maps/photoreal/MarketStall.gd')
+const StemProfile:=preload('res://maps/photoreal/StemProfile.gd')
+## Tree kinds whose low boughs are cleared in the walking eye band.
+const TREE_PRUNE_KINDS:Array[String]=["pine_a","pine_b"]
 ## The auction hall's board and scale under the open piloti floor: in the west
 ## bay between the front pillars (9.0 and 13.2), on the 1.30m quay apron and
 ## clear of the 41.6m street lamp, cart, washstand and rear piloti equipment.
@@ -119,20 +122,87 @@ func _east_natural(x:float)->float:
 	# East of the quay the shore is natural sand; the quay front behind the
 	# concrete wall stays a vertical terrace.
 	return smoothstep(EAST_X+1.0,EAST_X+7.0,x)
-const TRAIL_PTS:=[Vector2(-36.0,42.5),Vector2(-29.0,45.5),Vector2(-23.0,51.0),Vector2(-18.0,57.5),Vector2(-13.0,62.0),Vector2(-8.0,62.5),Vector2(-3.0,60.5)]
+## The eastern sandbar's shore wanders out of the straight quay line: a low
+## curved beach between the quay and the stream mouth, not a wedge cut by a rule.
+func _east_shore(x:float)->float:
+	var n:=_east_natural(x)
+	if n<=0.0: return 0.0
+	var u:=(x-(EAST_X+1.0))*.075
+	return n*(1.25*sin(u+.35)+.65*sin(u*2.1+1.4)+.32*sin(u*3.7+2.2))
+const TRAIL_PTS:=[Vector2(-36.0,42.5),Vector2(-29.0,45.5),Vector2(-23.0,51.0),Vector2(-18.0,57.5),Vector2(-13.0,62.0),Vector2(-8.0,62.5),Vector2(-4.9,61.25)]
+## Trunk collider half-width (.31) plus Walker capsule radius (.32), with a few
+## centimetres to spare: no tree grows or collides on the footpath.
+const TRAIL_TRUNK_CLEAR:=.31+.32+.06
 func _trail_distance(x:float,z:float)->float:
 	var p:=Vector2(x,z);var best:=INF
 	for i in TRAIL_PTS.size()-1:
 		best=minf(best,p.distance_to(Geometry2D.get_closest_point_to_segment(p,TRAIL_PTS[i],TRAIL_PTS[i+1])))
 	return best
+## A bough crossing the footpath at eye height reads as a rubber pipe at arm's
+## length. Test the scan's own bark geometry in the 1.2-2.2 m band and turn the
+## tree until that band leaves the lane, or drop it when no turn clears.
+func _bark_path_points(trees,id:String)->PackedVector3Array:
+	var out:=PackedVector3Array()
+	var meshes:Array=trees.meshes(self,id,.01)
+	if meshes.is_empty(): return out
+	var mesh:ArrayMesh=meshes[0]
+	for s in mesh.get_surface_count():
+		var m:=mesh.surface_get_material(s) as ShaderMaterial
+		if m==null or m.shader==null or not m.shader.resource_path.ends_with('TreeBark.gdshader'): continue
+		var arr:=mesh.surface_get_arrays(s)
+		var vs:Variant=arr[Mesh.ARRAY_VERTEX]
+		if vs is PackedVector3Array:
+			for v:Vector3 in vs:
+				if v.y>=0.0 and v.y<=7.5: out.append(v)
+	return out
+func _tree_clears_path(pts:PackedVector3Array,tree_h:float,hx:float,hz:float,xf:Transform3D)->bool:
+	if pts.is_empty(): return true
+	var unit:=1.0/maxf(tree_h,.01)
+	var wt:=Transform3D(xf.basis*unit,xf.origin)
+	var ground:=float(drawn_height(xf.origin.x,xf.origin.z))
+	for v in pts:
+		var wv:=wt*v
+		var hy:=wv.y-ground
+		if hy<1.15 or hy>2.25: continue
+		if _trail_distance(wv.x,wv.z)<hx: return false
+	return true
+func _turn_trees_off_path(poses:Dictionary)->Dictionary:
+	var trees=load("res://maps/photoreal/ScanTrees.gd")
+	var bark:={}
+	var heights:={}
+	for id:String in ["broad_a","broad_b","pine_a","pine_b"]:
+		var meshes:Array=trees.meshes(self,id,.01)
+		heights[id]=trees.height(id)
+		bark[id]=_bark_path_points(trees,id)
+	var turned:=0;var dropped:=0
+	for id:String in poses:
+		if not bark.has(id): continue
+		var stay:Array=[]
+		for xf:Transform3D in poses[id]:
+			var x:=xf.origin.x;var z:=xf.origin.z
+			if x<-58.0 or x>50.0 or z<40.0 or z>100.0 or _trail_distance(x,z)>7.0:
+				stay.append(xf);continue
+			var pts:PackedVector3Array=bark[id]
+			if _tree_clears_path(pts,float(heights[id]),1.50,1.50,xf):
+				stay.append(xf);continue
+			var placed:=false
+			for k in [1,-1,2,-2,3,-3]:
+				var nb:=Basis(Vector3.UP,float(k)*PI*.25)*xf.basis
+				var nxf:=Transform3D(nb,xf.origin)
+				if _tree_clears_path(pts,float(heights[id]),1.50,1.50,nxf):
+					stay.append(nxf);turned+=1;placed=true;break
+			if not placed: dropped+=1
+		poses[id]=stay
+	return {"rotated":turned,"removed":dropped}
 func shore(x,z):
 	if on_breakwater(x,z): return 1.0
-	var d=z-zs(x)
+	var d=z-zs(x)-_east_shore(x)
 	if d<0: return d
 	# The stream's channel cuts the land east of the harbour.
 	return minf(d,absf(x-54.0)-5.5-1.5*sin(z*.05))
 func height(x,z):
-	var d=z-zs(x)
+	var nat0:=_east_natural(x)
+	var d=z-zs(x)-_east_shore(x)
 	var river=absf(x-54.0)-5.5-1.5*sin(z*.05)
 	if d<0:
 		var depth=.35+minf(-d,40)*.16+noise.get_noise_2d(x*.3,z*.3)*.3
@@ -146,7 +216,7 @@ func height(x,z):
 			depth=lerpf(depth,minf(depth,shelf),nat)
 		return -depth
 	if river<0:
-		return -(.25+minf(-river,4)*.3)
+		return -(.02+minf(-river,4)*.18+minf(maxf(-river-4.0,0.0),20.0)*.12)
 	var bank=minf(d,river)
 	# The village terrace behind the quay, rising at its back into the hill.
 	var east:float
@@ -165,7 +235,7 @@ func height(x,z):
 		var side:float=bank-crest
 		west+=smoothstep(-8.0,-14.0,x)*(.17*exp(-side*side*(1.4 if side<0.0 else .35))+.09*smoothstep(1.0,4.0,bank)*noise.get_noise_2d(x*5.0,z*5.0))
 	var h=lerpf(west,east,smoothstep(-22.0,-4.0,x))
-	var nat:=_east_natural(x)
+	var nat:=nat0
 	if nat>.0:
 		h=lerpf(h,east*smoothstep(0.0,6.5,bank),nat)
 	# The stream comes down a valley that opens toward the harbour.
@@ -173,7 +243,9 @@ func height(x,z):
 	return minf(h,55)
 func ground_color(x,z)->Color:
 	# Alpha 0 is sand and gravel, alpha 1 the grassy, wooded ground.
-	var d=z-zs(x)
+	var east_nat:=_east_natural(x)
+	var d=z-zs(x)-_east_shore(x)
+	var east_bank:=minf(d,absf(x-54.0)-5.5-1.5*sin(z*.05))
 	var n=noise.get_noise_2d(x*2.5,z*2.5)
 	var grass=Color('e4e8cf').lerp(Color('b8c29c'),smoothstep(20,44,d+maxf(0,z-80)))*(.94+.1*n)
 	if d<0:
@@ -194,7 +266,7 @@ func ground_color(x,z)->Color:
 		to_grass=smoothstep(9,15,d)
 	else:
 		sand=Color('b4b0a6')*(.95+.06*n)
-		var nat:=_east_natural(x)
+		var nat:=east_nat
 		if scanned and nat>.0:
 			# The east sandbar is the same coastal sand, not a flat grey plate.
 			var granite:=Color('d9d2c2').lerp(Color('b9b2a3'),clampf(.5+1.1*noise.get_noise_2d(x*.55+40.,z*.9),0.,1.))
@@ -203,7 +275,10 @@ func ground_color(x,z)->Color:
 		to_grass=smoothstep(56,66,z)*.9+.1*smoothstep(72,80,z)
 	if scanned and wet_region>.0:
 		var wet_top:=2.50+1.3*noise.get_noise_2d(x*1.1,17.)+.5*noise.get_noise_2d(x*4.,31.)
-		var wet:=wet_region*(1.-smoothstep(wet_top*.55,wet_top,d))
+		# East, measure from whichever water edge is nearer (sea or stream), so
+		# the dark wet band follows the stream bank too, not only the quay line.
+		var wet_d: float = east_bank if (east_nat>.0 and x>-4.0) else d
+		var wet:=wet_region*(1.-smoothstep(wet_top*.55,wet_top,wet_d))
 		sand=sand.lerp(sand*Color(.52,.50,.47),wet)
 	var river=absf(x-54)-7.0
 	if river<4: to_grass=minf(to_grass,smoothstep(0,4,river))
@@ -725,6 +800,26 @@ var _halos:Array[MeshInstance3D]=[]
 var _bulbs:StandardMaterial3D
 var _fleet:Node3D
 var _lit_mats:Array[StandardMaterial3D]=[]
+var _street_glass_mats:Array[ShaderMaterial]=[]
+## A street lamp post. Its imported lantern glass is opaque and hides the small
+## glowing bulb behind it, so the glass itself carries a warm, centre-bright
+## emission after dark; the scan's grille lines stay dark and read as glazing
+## bars. No extra light source is added.
+func _street_lamp(at:Vector3,span:float,far:float=140.0)->Node3D:
+	var pivot:Node3D=scenery('street_lamp_01',at,span,PI,far)
+	for m in pivot.find_children('*','MeshInstance3D',true,false):
+		var mi:=m as MeshInstance3D
+		if mi.mesh==null: continue
+		for s in mi.mesh.get_surface_count():
+			var src:=mi.mesh.surface_get_material(s) as StandardMaterial3D
+			if src==null or not src.resource_name.contains('glass'): continue
+			var lit:=ShaderMaterial.new()
+			lit.shader=preload('res://maps/photoreal/harbour/StreetLampGlass.gdshader')
+			lit.set_shader_parameter('glass_tex',src.albedo_texture)
+			lit.set_shader_parameter('lit',0.0)
+			mi.set_surface_override_material(s,lit)
+			_street_glass_mats.append(lit)
+	return pivot
 var _shadow_far:=0.0
 var _light_period:=''
 var _water_mat:ShaderMaterial
@@ -776,6 +871,8 @@ func _show_lamps(lit:float)->void:
 	for m:StandardMaterial3D in _lit_mats:
 		m.emission=Color('e5efe8').lerp(Color('ffc888'),lit)
 		m.emission_energy_multiplier=lerpf(.55,1.1,lit)
+	for m:ShaderMaterial in _street_glass_mats:
+		m.set_shader_parameter('lit',lit)
 	for lamp in _lights:
 		lamp.visible=lit>0.0
 		lamp.light_energy=lit*float(lamp.get_meta('full'))
@@ -820,6 +917,10 @@ func _night_lights()->void:
 	Timber.put(self,fitting,paint('6d7378',.5,.6)).name='ParapetLamps'
 	for light:Array in [[Vector3(0,DECK+10.62,HEAD_Z),Color('ff3a26')],[Vector3(EAST_X-.3,DECK+10.62,-31),Color('38ff9a')]]:
 		var o:=_lamp(light[0]+Vector3(0,.0,0),light[1],9.0,46.0,0.0,1.25,6)
+		# The beacon still lights its tower, but at night its mirror-like
+		# specular on the basin made a round coloured stain on the water. Keep a
+		# third of it: a faint glint joining lamp and viewer, not a glowing disc.
+		o.light_specular=0.33
 		_beacon_lamps.append(o)
 		var glare:=QuadMesh.new();glare.size=Vector2(7.5,7.5)
 		var m:=ShaderMaterial.new()
@@ -827,6 +928,10 @@ func _night_lights()->void:
 		m.set_shader_parameter('colour',light[1])
 		var halo:MeshInstance3D=draw_mesh(self,glare,light[0],m)
 		halo.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF;halo.visible=false
+		# The water's mirror camera sees layer 1 only. The eye keeps the halo,
+		# but its 7.5 m glow must not be reflected as a round coloured blotch on
+		# the basin; what the water shows is the real lantern and its glint.
+		halo.layers=2
 		_halos.append(halo)
 	_fleet=Node3D.new();_fleet.name='SquidFleet';_fleet.visible=false
 	add_child(_fleet)
@@ -934,12 +1039,12 @@ func quay():
 	add_child(MarketStall.new(self,market_board))
 	if scanned:
 		_hall()
-		for x in [3.0,15.0,30.0]: scenery('street_lamp_01',Vector3(x,1.2,ROOT_Z+7.6),5.2,PI,140)
+		for x in [3.0,15.0,30.0]: _street_lamp(Vector3(x,1.2,ROOT_Z+7.6),5.2,140)
 		# The two village-street bulbs in _night_lights need their own posts and hats.
 		for lamp:Array in [[2.0,4.4,46.6],[38.5,4.2,46.4]]:
 			var lx:float=lamp[0];var lz:float=lamp[2]
 			var lb:=drawn_height(lx,lz)
-			scenery('street_lamp_01',Vector3(lx,lb,lz),(float(lamp[1])-lb)/.8885,PI,140)
+			_street_lamp(Vector3(lx,lb,lz),(float(lamp[1])-lb)/.8885,140)
 		for i in 4: Harbour.quay_things(self,Vector3([7.0,12.4,24.6,32.8][i],1.30,ROOT_Z+2.6+.5*(i%2)),610+i)
 		Harbour.dock_cart(self,Vector3(19.8,1.30,38.05))
 		preload('res://maps/photoreal/harbour/HarbourDockGear.gd').post_coil(self,Vector3(17.4,1.28,38.5))
@@ -959,7 +1064,7 @@ func quay():
 	slab(Transform3D(Basis(Vector3.RIGHT,.08),Vector3(18,3.7,ROOT_Z+6.5)),Vector3(17.5,.08,6.6),shed_roof,false)
 	slab(Transform3D(Basis(),Vector3(18,1.6,ROOT_Z+6.5)),Vector3(5,.8,1.2),steel,true)
 	for x in [3.0,15.0,30.0]:
-		scenery('street_lamp_01',Vector3(x,1.2,ROOT_Z+7.6),5.2,PI,140)
+		_street_lamp(Vector3(x,1.2,ROOT_Z+7.6),5.2,140)
 	scenery('modular_electricity_poles',Vector3(36,1.2,ROOT_Z+10),8.5,0,160)
 
 ## A shallow brushed concrete skirt eases the apron's north and east edges into
@@ -1100,7 +1205,7 @@ func _house_tools()->Dictionary:
 	var out:={}
 	for id in ['wall','trim','glass','roof','steel','seal','shutter','pipe','frame','oxide','arch_band','arch_glass','arch_curtain','arch_lit','arch_stain','arch_tank']: out[id]=Mesher.surface()
 	return out
-func _house_put(tools:Dictionary,wall:Material,roof:Material)->void:
+func _house_put(tools:Dictionary,wall:Material,roof:Material,band887:Material=null)->void:
 	var by:={'wall':wall,'trim':paint('b5b2aa',.5),'glass':preload('res://maps/photoreal/harbour/HarbourFacade.gd').glazing(),'roof':roof,'steel':paint('6d7378',.5,.6),'seal':paint('252a2a',.88),'shutter':Timber.finish('green_metal_rust',.55,Color('8a9991'),.79),'pipe':paint('a9a89f',.76,.08),'frame':preload('res://maps/photoreal/harbour/HarbourFacade.gd').frame_material(),'oxide':Timber.finish('rusty_metal_02',.9,Color('75614c'),.85)}
 	var glass:=ShaderMaterial.new()
 	glass.shader=preload('res://maps/photoreal/harbour/HarbourBuildingGlass.gdshader')
@@ -1111,7 +1216,7 @@ func _house_put(tools:Dictionary,wall:Material,roof:Material)->void:
 	var lit:=StandardMaterial3D.new()
 	lit.vertex_color_use_as_albedo=true;lit.roughness=.85
 	lit.emission_enabled=true;lit.emission=Color('e7d3aa');lit.emission_energy_multiplier=.30
-	var band:=Harbour.plaster(Color('9d998e'),1.2)
+	var band:Material=band887 if band887!=null else Harbour.plaster(Color('9d998e'),1.2)
 	var tank:=Timber.finish('green_metal_rust',.6,Color('6d8279'),.62)
 	by.merge({'arch_band':band,'arch_glass':glass,'arch_curtain':curtain,'arch_lit':lit,'arch_stain':stain,'arch_tank':tank})
 	for id:String in tools:
@@ -1192,6 +1297,16 @@ func _village_scan()->void:
 	# Only the uphill houses use this kit. A missing import retains the baseline.
 	var hillside: HarbourVillage = _hillside_kit()
 	var village_ok: bool = hillside.prepare()
+	# Optional trio of ordinary row-zero shops only; cooperative and hall remain
+	# on the original route. Never changes the village or lot RNG.
+	var front887: RefCounted
+	var front_path:="res://assets/photoreal/harbour_shop_facade_887/ShopFit887.gd"
+	if village_ok and hillside.window758_ready() and ResourceLoader.exists(front_path):
+		var script:=load(front_path) as Script
+		if script!=null and script.can_instantiate():
+			var candidate:RefCounted=script.new()
+			if candidate.prepare(): front887=candidate
+	var front_sets:Dictionary={}
 	var n:=0
 	var cooperative_done:=false
 	_lots.clear()
@@ -1276,9 +1391,14 @@ func _village_scan()->void:
 					var row_hook:=Callable()
 					if village_ok and row==0 and hillside.window758_ready():
 						row_hook=Callable(self,"_row_window_insert").bind(hillside,[])
-					Harbour.house(sets[n%5],house_xf,Vector2(w,d),storeys,gable,200+n,row_hook)
+					var use_front:bool=front887!=null and row==0 and front887.matches_lot(200+n,Vector2(w,d),storeys,gable)
+					var put_tools:Dictionary=sets[n%5]
+					if use_front:
+						put_tools=_house_tools()
+						front_sets[n]=put_tools
+					Harbour.house(put_tools,house_xf,Vector2(w,d),storeys,gable,200+n,row_hook,front887 if use_front else null)
 				if row==0 and n%2==0:
-					_village_board(sets[n%5],house_xf,Vector2(w,d),n,turn)
+					_village_board(front_sets.get(n,sets[n%5]),house_xf,Vector2(w,d),n,turn)
 			if custom_house:
 				var roof_y:=house_at.y+hillside.house_height(row,n,gable,storeys)
 				var body_h:=maxf(.5,roof_y-at.y)
@@ -1297,6 +1417,13 @@ func _village_scan()->void:
 	if not lane_arrays.is_empty() and lane_arrays[Mesh.ARRAY_VERTEX]!=null and not lane_arrays[Mesh.ARRAY_VERTEX].is_empty():
 		Timber.put(self,lanes,Harbour.wall(Color('8f8c84'),.75)).name='VillageLanes'
 	for i in 5: _house_put(sets[i],Harbour.plaster(Color(walls[i]).darkened(.20)),surface('corrugated_iron_02',.6,Color(roofs[i%4])))
+	if front887!=null:
+		for k:int in front_sets:
+			var t:Dictionary=front_sets[k]
+			# Old opaque base/sill stain cards are excluded from these three lots only.
+			t.erase("arch_stain")
+			_house_put(t,front887.plain_wall(200+k),surface('corrugated_iron_02',.6,Color(roofs[k%4])),front887.plain_band())
+		front887.finish(self)
 	var posts:=Mesher.surface()
 	var wires:=Mesher.surface()
 	for i in 6:
@@ -1436,9 +1563,15 @@ func _woods()->void:
 		var z:=zs(x)+bank
 		if z>146.0 or rng.randf()>lerpf(1.0,.25,smoothstep(14.0,60.0,bank)): continue
 		if rng.randf()>lerpf(1.0,.35,smoothstep(60.0,140.0,absf(x))): continue
+		# Keep every draw of the original stream, then drop only trees on the
+		# footpath or the open sand/beach strip.
+		var trail_clear:=_trail_distance(x,z)>=TRAIL_TRUNK_CLEAR
+		var on_sand:bool=float(shore(x,z))<13.0 and z<74.0
 		var tall:=rng.randf_range(7.5,12.5)
 		var lean:=Basis(Vector3(rng.randf_range(.4,1.0),0,rng.randf_range(-.4,.4)).normalized(),rng.randf_range(.02,.16))
-		poses['pine_a' if rng.randf()<.55 else 'pine_b'].append(Transform3D(lean*Basis(Vector3.UP,rng.randf()*TAU).scaled(Vector3(tall*1.2,tall,tall*1.2)),Vector3(x,drawn_height(x,z)-.25,z)))
+		var pine_id:='pine_a' if rng.randf()<.55 else 'pine_b'
+		var pine_xf:=Transform3D(lean*Basis(Vector3.UP,rng.randf()*TAU).scaled(Vector3(tall*1.2,tall,tall*1.2)),Vector3(x,drawn_height(x,z)-.25,z))
+		if trail_clear and not on_sand: poses[pine_id].append(pine_xf)
 	# The hill's wood in stands: pine on the ridges and the poor sandy side, oak
 	# and hornbeam in the hollows, old crowns over young ones, gaps between.
 	for i in 2100:
@@ -1447,6 +1580,8 @@ func _woods()->void:
 		if absf(x-STREAM_X)<9.0 and z<118.0: continue
 		if x<EAST_X+8.0 and z<104.0 and rng.randf()>.42+.4*smoothstep(88.0,104.0,z): continue
 		if x>=EAST_X+8.0 and z<70.0 and rng.randf()>smoothstep(52.0,70.0,z): continue
+		var trail_clear:=_trail_distance(x,z)>=TRAIL_TRUNK_CLEAR
+		var on_sand:bool=float(shore(x,z))<13.0 and z<74.0
 		if _built_on(x,z): continue
 		var stand:=noise.get_noise_2d(x*.9+300.0,z*.9)
 		if noise.get_noise_2d(x*2.6,z*2.6+90.0)<-.34: continue
@@ -1456,7 +1591,8 @@ func _woods()->void:
 		var wide:=tall*rng.randf_range(1.0,1.45)
 		var id:=('pine_a' if rng.randf()<.6 else 'pine_b') if pine else ('broad_a' if rng.randf()<.5 else 'broad_b')
 		var lean:=Basis(Vector3(rng.randf()-.5,0,rng.randf()-.5).normalized(),rng.randf_range(0.0,.10))
-		poses[id].append(Transform3D(lean*Basis(Vector3.UP,rng.randf()*TAU).scaled(Vector3(wide,tall,wide)),Vector3(x,drawn_height(x,z)-.3,z)))
+		var hill_xf:=Transform3D(lean*Basis(Vector3.UP,rng.randf()*TAU).scaled(Vector3(wide,tall,wide)),Vector3(x,drawn_height(x,z)-.3,z))
+		if trail_clear and not on_sand: poses[id].append(hill_xf)
 	# Low understory over the walkable slopes, taller scrub gathered in colonies,
 	# and a 1.6 m footpath from the beach up to the village kept clear at eye height.
 	var colonies:={}
@@ -1491,6 +1627,7 @@ func _woods()->void:
 		solid(Vector3(cx,drawn_height(cx,cz)+.55,cz),Vector3(3.8,1.1,3.8))
 		blocked_colonies+=1
 	set_meta('forest_path_report',{'low':low_n,'tall':tall_n,'tall_colonies':colonies.size(),'blocked_colonies':blocked_colonies,'trail_width':1.6})
+	set_meta('forest_branch_clear',_turn_trees_off_path(poses))
 	# Sea wind and salt: a duller, darker green than the lake's trees. (The odd
 	# turning value keeps this place's leaves apart from the shared ones.)
 	var trees=load('res://maps/photoreal/ScanTrees.gd')
@@ -1503,7 +1640,21 @@ func _woods()->void:
 					# from floating as chalk lines over the dark crown at night.
 					m.set_shader_parameter('night_lift',0.045)
 					m.set_shader_parameter('twig_night_w',1.0)
-					m.set_shader_parameter('near_fade',1.35)
+					# The scan's twig surface has collapsed (0..1) UVs, so when it
+					# is revealed at arm's length it renders as flat colour. Keep
+					# only that thin twig geometry dithered aside; trunk/bough bark
+					# stays solid.
+					var bark_tex=m.get_shader_parameter('colour')
+					if bark_tex is Texture2D and (bark_tex as Texture2D).resource_path.contains('twig_'):
+						m.set_shader_parameter('near_fade',1.35)
+					# Pines carry thick bare boughs low on the trunk; they read as
+					# flat pipes across the eye band. Clear those boughs while
+					# keeping the trunk and root flare.
+					if leaf[0] in TREE_PRUNE_KINDS:
+						m.set_shader_parameter('prune_lo',.75)
+						m.set_shader_parameter('prune_hi',3.30)
+						m.set_shader_parameter('prune_stub',StemProfile.STUB)
+						m.set_shader_parameter('stem_lut',StemProfile.lut(leaf[0]))
 				m.set_shader_parameter('backlight_gain',1.30)
 				if m==null or m.get_shader_parameter('tint_a')==null: continue
 				m.set_shader_parameter('tint_a',Color(leaf[1]))
@@ -1511,9 +1662,17 @@ func _woods()->void:
 				m.set_shader_parameter('gain',leaf[3])
 				m.set_shader_parameter('turning',0.0)
 				m.set_shader_parameter('night_lift',0.78)
-				# Tall crowns start 2.3 m above the ground; leaf sprays within
-				# arm's reach of the eye dither away. Low scrub stays below eye level.
-				m.set_shader_parameter('pruned',2.35)
+				# Distant crowns dim to dark silhouettes at night; near woods keep
+				# their night_lift.
+				preload('res://maps/photoreal/harbour/HarbourHinterland.gd').night_far(m)
+				# Tall crowns start above the eye; leaf sprays within arm's reach of
+				# the eye dither away. Pines align their needle prune with the stem
+				# prune so no needles hang from cleared boughs.
+				if leaf[0] in TREE_PRUNE_KINDS:
+					m.set_shader_parameter('pruned',0.0)
+					m.set_shader_parameter('prune_world',3.30)
+				else:
+					m.set_shader_parameter('pruned',2.35)
 				m.set_shader_parameter('near_fade',1.35)
 				m.set_shader_parameter('backlight_gain',1.30)
 	# Trunks the walker can reach now have physical bodies; far forest is wild.
@@ -1524,11 +1683,12 @@ func _woods()->void:
 			if tall_t<3.0: continue
 			var px:=t.origin.x;var pz:=t.origin.z
 			if px<-55.0 or px>48.0 or pz<35.0 or pz>96.0: continue
+			if _trail_distance(px,pz)<TRAIL_TRUNK_CLEAR: continue
 			solid(Vector3(px,t.origin.y+tall_t*.42,pz),Vector3(.62,minf(tall_t*.8,4.2),.62))
 			trunk_count+=1
 	set_meta('forest_trunk_colliders',trunk_count)
 	preload('res://maps/photoreal/harbour/HarbourHinterland.gd').install(self,poses)
-	preload('res://maps/photoreal/harbour/HarbourHinterland.gd').forest_floor(self)
+	preload('res://maps/photoreal/harbour/HarbourHinterland.gd').forest_floor(self,poses)
 	trees.plant(self,poses,{'broad_a':.01,'broad_b':.01,'pine_a':.01,'pine_b':.01})
 	# The tide's line on the sand: shingle, weed-dark pebbles, a few sticks.
 	var pebbles:=[[],[]]

@@ -109,6 +109,10 @@ uniform float swash = 0.0;
 // it stands and its light, thrown back by every ripple that faces it.
 uniform vec3 glint_to = vec3(0.0, 0.17, -0.98);
 uniform vec3 glint = vec3(0.0);
+// Opt-in (0 default, other maps unchanged): fade the glint on sheets only a
+// few centimetres thick, and break it with fine ripples into glitter.
+uniform float glint_thin = 0.0;
+uniform float glint_sparkle = 0.0;
 
 // The colours above are authored for Compatibility's sRGB output.
 vec3 lin(vec3 c) {
@@ -215,6 +219,9 @@ uniform float rain = 0.0;
 uniform float daylight = 1.0;
 uniform float night_spec = 1.0;
 uniform float night_reflect = 1.0;
+// By night, how much of the sky a calm black river gives back even straight
+// down, where Fresnel leaves next to nothing (0 off).
+uniform float night_mirror = 0.0;
 vec3 lake_gradient(vec2 x, float px) {
 	vec2 along = normalize(WIND);
 	mat2 turn = mat2(vec2(along.x, -along.y), vec2(along.y, along.x));
@@ -398,11 +405,18 @@ void fragment() {
 		vec2 to_rise = wp.xz - risen.xy;
 		float r = length(to_rise);
 		// The other ripples push it out of true and break it here and there.
+		// With rise_broken the flow also drags the ring out of round and shifts
+		// it off centre, so one set of rings never reads as a perfect target.
+		float soft = clamp(rise_broken, 0.0, 1.0);
+		vec2 bend = vec2(n(wp.xz * 0.8 + vec2(3.0, 7.0)), n(wp.xz * 0.8 + vec2(11.0, 5.0))) - 0.5;
+		to_rise += soft * bend * 0.24 * min(risen.z, 2.0);
+		r = length(to_rise * vec2(1.0, 1.0 + 0.24 * soft));
 		r += (n(wp.xz * 1.4 + 5.0) - 0.5) * 0.30 * min(risen.z, 2.0) * rise_broken;
 		float off = r - risen.z * 0.62;
 		float left = (1.0 - smoothstep(0.4, mix(4.0, 2.4, rise_broken), risen.z)) * risen.w * (1.0 - live) * mix(1.0, smoothstep(0.30, 0.75, n(wp.xz * 0.9 - TIME * 0.2)), rise_broken);
 		float tight = mix(11.0, 7.0, rise_broken);
-		grad += to_rise / max(r, 0.001) * (cos(off * tight) * tight - 2.0 * sign(off) * sin(off * tight)) * exp(-abs(off) * 2.0) * mix(0.0085, 0.0024, rise_broken) * left * smoothstep(0.0, 0.35, r) * (1.0 - smoothstep(0.05, 0.22, px));
+		float amp = mix(0.0085, 0.0024, rise_broken) * mix(1.0, 0.72, soft);
+		grad += to_rise / max(r, 0.001) * (cos(off * tight) * tight - 2.0 * sign(off) * sin(off * tight)) * exp(-abs(off) * 2.0) * amp * left * smoothstep(0.0, 0.35, r) * (1.0 - smoothstep(0.05, 0.22, px));
 	}
 
 	if (rain > 0.0) grad += rain_gradient(wp.xz, px) + (rain * 0.10) * vec2(n(wp.xz * 9.0 + TIME * 7.0) - 0.5, n(wp.zx * 9.0 - TIME * 7.0) - 0.5);
@@ -627,7 +641,7 @@ void fragment() {
 		}
 		thrown *= mix(reflect_far, reflect_near, near_water) / weight;
 		color = mix(under, under * (1.0 - share / weight) + thrown, edge);
-	} else color = mix(under, refl, fresnel * edge);
+	} else color = mix(under, refl, max(fresnel, night_mirror * night_glint2) * edge);
 
 	// Foam laps where the water thins to nothing, breaking up with noise,
 	// and a darker wet line just inside it, lit by the scene's light. With
@@ -718,7 +732,13 @@ void fragment() {
 		float facing = max(dot(nw, half_way), 0.0);
 		float lobe = a * a / (3.1416 * pow(facing * facing * (a * a - 1.0) + 1.0, 2.0));
 		float back = WATER_F0 + (1.0 - WATER_F0) * pow(1.0 - max(dot(-view_dir, half_way), 0.0), 5.0);
-		color += glint * min(lobe * back / max(4.0 * cos_i, 0.12), 24.0) * edge * (1.0 - clamp(foam, 0.0, 1.0));
+		float thin = mix(1.0, smoothstep(0.08, 0.28, thick), glint_thin);
+		float spk = 1.0;
+		if (glint_sparkle > 0.0) {
+			float fine = n(wp.xz * 6.3 + vec2(TIME * 0.23, -TIME * 0.17)) * 0.55 + n(wp.xz * 17.0 - vec2(TIME * 0.41, TIME * 0.29)) * 0.45;
+			spk = mix(1.0, smoothstep(0.28, 0.76, fine), glint_sparkle);
+		}
+		color += glint * min(lobe * back / max(4.0 * cos_i, 0.12), 24.0) * edge * (1.0 - clamp(foam, 0.0, 1.0)) * thin * spk;
 	}
 	float wet = (1.0 - smoothstep(0.0, shore_fade * 0.25, thick)) * (1.0 - band);
 	color *= 1.0 - 0.12 * wet;

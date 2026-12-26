@@ -61,6 +61,23 @@ void fragment(){
     vec3 soil=mc*vec3(1.03,.96,.85)+vec3(.013,.011,.009);
     float foot=texture(ground_feet,wp.xz/feet_width+.5).g;
     float dune=clamp(.94+.12*relief, .93,1.07);
+    // The river goes down a hand's breadth at a time and rests: every rest
+    // leaves a line of stained sand and fine litter, broken where the bar is
+    // trodden or blown over, fainter the longer ago it was.
+    float above=wp.y-swash_rest+.030*curl+.050*(relief-.5);
+    float rest_at=above/.105+.35*drift.r;
+    float rung=abs(fract(rest_at)-.5);
+    float line=smoothstep(.36,.485,rung)*smoothstep(.02,.07,above)*(1.-smoothstep(.45,.95,above));
+    line*=smoothstep(.36,.62,.5*drift.g+.5*relief+.22*sin(wp.x*.61+floor(rest_at+.5)*2.4))*(1.-organic);
+    // Crumbs and stain, not a stroke of paint.
+    line*=smoothstep(.12,.50,texture(drift_colour,wp.xz*.83).g+.35*(texture(alt_height,wp.xz*1.9).r-.5));
+    // Below the last of them the sand has not dried yet.
+    float drying=(1.-smoothstep(.05,.34,above+.05*(drift.b-.5)))*(1.-organic);
+    // On the dry bar the wind draws low ripples across the river.
+    vec2 blown=vec2(.42,.91);
+    float reach=length(wp-CAMERA_POSITION_WORLD);
+    float crest=dot(wp.xz,blown)*44.+3.1*relief+2.6*sin(wp.x*.83+wp.z*.31)+1.4*sin(wp.x*2.9-wp.z*1.7);
+    float rippled=(1.-organic)*smoothstep(.10,.30,above)*smoothstep(.40,.62,relief+.18*curl)*(1.-smoothstep(5.,13.,reach));
     float shade=(1.-.47*foot*foot)*mix(.83,1.06,clamp(dot(COLOR.rgb,vec3(.22,.66,.12)),0.,1.));
     float top=wet_level*.58+wet_breakup*(.46*curl+.54*(relief-.5));
     float wet=1.-smoothstep(top-wet_edge*.70,top+wet_edge*1.1,wp.y);
@@ -72,10 +89,14 @@ void fragment(){
         film=(1.-smoothstep(last_height-.003,last_height+.003,wp.y))*smoothstep(now-.002,now+.005,wp.y)*exp(-last.y/SWASH_DRY);
     }
     float damp=max(wet,rain_wet*.85);
+    sand*=mix(vec3(1.),vec3(.70,.61,.50),line*.62)*mix(vec3(1.),vec3(.80,.77,.73),drying)*(1.+.055*sin(crest)*rippled);
+    // Over the river the eye looks in under closed crowns: no bare lit slope.
+    soil*=mix(1.,.40,(1.-smoothstep(-60.,-46.,wp.z))*smoothstep(2.5,9.,shore));
     ALBEDO=mix(sand*dune,soil,organic)*shade*mix(vec3(1.),vec3(.57,.54,.50),damp)*(1.-.12*film);
     vec3 a=mix(texture(sand_arm,fine_uv).rgb,texture(mud_arm,mud_uv).rgb,organic);
     // BC5 stores only x/y; reconstruct z before blending in tangent space.
     vec2 sn=texture(sand_normal,fine_uv).rg*2.-1., mn=texture(mud_normal,mud_uv).rg*2.-1.;
+    sn+=vec2(blown.x,-blown.y)*.30*cos(crest)*rippled;
     vec3 ns=vec3(sn,sqrt(max(.001,1.-dot(sn,sn)))),nm=vec3(mn,sqrt(max(.001,1.-dot(mn,mn))));
     NORMAL_MAP=normalize(mix(ns,nm,organic))*.5+.5;
     NORMAL_MAP_DEPTH=mix(mix(.56,.86,organic),.41,damp);
