@@ -54,7 +54,7 @@ func path(t: float) -> Vector3:
 func planks(trees) -> void:
 	var stood := 0
 	var loose := 0
-	var close := 0
+	var nearest := INF
 	var set_out: Array = map.get_meta(&'ucuuba', [[], []])
 	for i in set_out[0].size():
 		var t: Transform3D = set_out[0][i]
@@ -63,11 +63,11 @@ func planks(trees) -> void:
 			# The upper edge of the root's end, not its foot: none of it shows.
 			var tip := t * Vector3(root.x, .03, root.z)
 			if tip.y > map.drawn_height(tip.x, tip.z) + .01: loose += 1
-			if t.origin.z > 0.0 and trees.off_trail(map, tip.x, tip.z) < .9: close += 1
-	print('ucuuba stood=%d loose=%d' % [stood, loose])
+			nearest = minf(nearest, trees.off_trail(map, tip.x, tip.z))
+	print('ucuuba stood=%d loose=%d, the nearest root %.2f m off the path' % [stood, loose, nearest])
 	check(stood > 60, 'the wood has its ucuuba: %d' % stood)
 	check(loose == 0, '%d plank roots end in the air' % loose)
-	check(close == 0, '%d ucuuba roots reach into the path' % close)
+	check(nearest >= 1.0, 'a ucuuba root reaches to %.2f m of the path' % nearest)
 	var palms: Array = map.get_meta(&'jara', [[], []])
 	var low := 0
 	for t: Transform3D in palms[0]:
@@ -103,22 +103,26 @@ func stems() -> void:
 	for id: String in ['jacareuba', 'jauari']:
 		for form in trees.SPECIES[id].forms.size():
 			var mesh: ArrayMesh = trees._meshes(id, trees.SPECIES[id].forms[form])[0]
-			var bark := PackedVector3Array()
+			var bark := PackedVector3Array() # three to a face
 			for s in mesh.get_surface_count():
-				if String(mesh.surface_get_material(s).resource_name).begins_with('Bark'): bark.append_array(mesh.surface_get_arrays(s)[Mesh.ARRAY_VERTEX])
+				if not String(mesh.surface_get_material(s).resource_name).begins_with('Bark'): continue
+				var parts := mesh.surface_get_arrays(s)
+				for v: int in parts[Mesh.ARRAY_INDEX]: bark.append(parts[Mesh.ARRAY_VERTEX][v])
 			var lean: Vector4 = trees.LEANS[id][form]
 			for y: float in [.3, 1.2, 2.2]:
-				var xs := []
-				var zs := []
-				for v in bark:
-					if absf(v.y - y) < .25:
-						xs.append(v.x)
-						zs.append(v.z)
-				xs.sort()
-				zs.sort()
-				if xs.size() < 4: continue
+				# The middle of the cut through it at that height. The median of the
+				# points near it lies on one side of a stem of six.
 				var f := (y - .3) / 1.9
-				var off := Vector2(xs[xs.size() / 2] - lerpf(lean.x, lean.z, f), zs[zs.size() / 2] - lerpf(lean.y, lean.w, f)).length()
+				var at := Vector2(lerpf(lean.x, lean.z, f), lerpf(lean.y, lean.w, f))
+				var cut := Rect2()
+				for v in bark.size():
+					var a := bark[v]
+					var b := bark[v + 1 if v % 3 < 2 else v - 2]
+					if (a.y < y) == (b.y < y): continue
+					var on := a.lerp(b, (y - a.y) / (b.y - a.y))
+					cut = cut.expand(Vector2(on.x, on.z)) if cut.has_area() or cut.position != Vector2.ZERO else Rect2(on.x, on.z, 0, 0)
+				if cut.size == Vector2.ZERO: continue
+				var off := cut.get_center().distance_to(at)
 				check(off < .10, '%s %d: the solid is %.2f m off the stem at %.1f m' % [id, form, off, y])
 	var middle := path(.5)
 	planks(trees)
@@ -147,37 +151,39 @@ func stems() -> void:
 	man.position = back
 
 
-## Nor over a ucuuba's plank root: walked at from the side, a third and
-## three fifths of the way out, he comes up against it and does not reach its far side.
+## How far down from the middle of this solid the ground is.
+func above(piece: CollisionShape3D) -> float:
+	return clampf((piece.position.y - map.drawn_height(piece.position.x, piece.position.z)) / piece.transform.basis.y.normalized().y, 0.0, 1.7)
+
+
 ## No stem stands inside another. Asked of the solid stems, not of the rule that
-## set them out; the stems of one tree may touch.
+## set them out. The two of one tree do meet, at its root.
 func apart() -> void:
 	var body: Node = map.get_node_or_null('IgapoBoles')
 	var stood := []
 	if body:
 		for piece in body.get_children():
 			if piece is CollisionShape3D and piece.shape is CylinderShape3D: stood.append(piece)
-	var own := []
-	for set_out: Array in [map.get_meta(&'ucuuba', [[], []]), map.get_meta(&'jara', [[], []])]:
-		for t: Transform3D in set_out[0]: own.append(t.origin)
 	var inside := 0
 	for i in stood.size():
 		var a: CollisionShape3D = stood[i]
-		var up_a := a.transform.basis.y.normalized() * 1.7
+		# From the ground to 2.2 m, where the solid follows the wood: it runs on
+		# into the ground, where roots may cross, and straight on overhead.
+		var up_a := a.transform.basis.y.normalized()
 		for j in i:
 			var b: CollisionShape3D = stood[j]
-			if a.position.distance_to(b.position) > 4.0: continue
-			var up_b := b.transform.basis.y.normalized() * 1.7
-			var near := Geometry3D.get_closest_points_between_segments(a.position - up_a, a.position + up_a, b.position - up_b, b.position + up_b)
+			if a.position.distance_to(b.position) > 4.0 or a.get_meta(&'tree') == b.get_meta(&'tree'): continue
+			var up_b := b.transform.basis.y.normalized()
+			var near := Geometry3D.get_closest_points_between_segments(a.position - up_a * above(a), a.position + up_a, b.position - up_b * above(b), b.position + up_b)
 			if near[0].distance_to(near[1]) >= a.shape.radius + b.shape.radius: continue
-			var one_tree := false
-			for foot: Vector3 in own:
-				if Vector2(foot.x - a.position.x, foot.z - a.position.z).length() < 1.4 and Vector2(foot.x - b.position.x, foot.z - b.position.z).length() < 1.4: one_tree = true
-			if not one_tree: inside += 1
+			inside += 1
+			print('  a stem of %.2f m on %s in one of %.2f m on %s' % [a.shape.radius, a.get_meta(&'tree'), b.shape.radius, b.get_meta(&'tree')])
 	print('stems=%d, through each other=%d' % [stood.size(), inside])
 	check(stood.size() > 100 and inside == 0, 'no stem stands inside another (%d)' % inside)
 
 
+## Nor over a ucuuba's plank root: walked at from the side, a third and three
+## fifths of the way out, he comes up against it and does not reach its far side.
 func over_roots(trees, middle: Vector3) -> void:
 	var set_out: Array = map.get_meta(&'ucuuba', [[], []])
 	var order := range(set_out[0].size())
@@ -227,6 +233,11 @@ func over_roots(trees, middle: Vector3) -> void:
 
 
 func run() -> void:
+	# Four times as fast by the clock and the same sixtieth to every step: the
+	# whole walk took 156 of the gate's 180 seconds.
+	Engine.physics_ticks_per_second = 240
+	Engine.max_physics_steps_per_frame = 32
+	Engine.time_scale = 4.0
 	map = load('res://maps/MapCatalog.gd').create('amazon_blackwater')
 	map.scanned = true # the photoreal wood, whose trees are solid
 	root.add_child(map)
