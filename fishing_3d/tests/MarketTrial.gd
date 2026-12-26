@@ -42,6 +42,7 @@ func run() -> void:
 	boards()
 	bites()
 	book()
+	late()
 	broken()
 	await harbour()
 	for file in DirAccess.get_files_at(here): DirAccess.remove_absolute(here.path_join(file))
@@ -123,7 +124,7 @@ func fish(want: Dictionary, cm: float, tag: int, place := "bag") -> Dictionary:
 ## Keeps a fish as the game does: the book first, then the record, then its worth.
 func keep(hall: FishMarket, purse: Purse, day: int, records: Dictionary, rec: Dictionary) -> void:
 	purse.ready_for_catch()
-	hall.mind_day(day, purse)
+	hall.mind_day(day, purse, records)
 	records.extended.append(rec)
 	purse.settle(records, catalog)
 
@@ -202,6 +203,29 @@ func book() -> void:
 	check(seen > 10, "the desk turns away what is too short, and leaves its first points be: %d days" % seen)
 
 
+## A fish kept before today whose worth was only settled after the day began
+## is still yesterday's; one put in the bag today is still weighed.
+func late() -> void:
+	var day := big_day()
+	var want: Dictionary = FishMarket.board(day, catalog).scarce[0]
+	var cm := size_for(want)
+	var records := {"extended": [fish(want, cm - .2, 70)]}
+	var purse := Purse.new(here.path_join("late.purse.json"))
+	purse.begin(records)
+	var old := fish(want, cm, 71)
+	records.extended.append(old)
+	var hall := FishMarket.new(here.path_join("late.market-v1.json"), purse)
+	hall.mind_day(day, purse, records)
+	purse.settle(records, catalog)
+	check(hall.lines(day, records, catalog, purse)[0].ready.is_empty(), "an old fish settled after the day began is not today's")
+	var now := fish(want, cm + .2, 72)
+	records.extended.append(now)
+	purse.settle(records, catalog)
+	var line: Dictionary = hall.lines(day, records, catalog, purse)[0]
+	var mark: String = Purse._marks(records.extended)[records.extended.size() - 1]
+	check(line.ready.size() == 1 and line.ready[0].mark == mark, "but one kept today still is: %s" % line)
+
+
 ## A disk that will not take it, a game cut off in between, and a book that
 ## cannot be read.
 func broken() -> void:
@@ -250,14 +274,26 @@ func broken() -> void:
 	purse.locked = true
 	check(hall.weigh(day, records, catalog, purse).why != "", "nothing is weighed with a purse that cannot be read")
 	purse.locked = false
+	# One hurt original: read the backup beside it and put it back.
+	var saved := FileAccess.get_file_as_string(at)
+	check(DirAccess.copy_absolute(at, at + ".bak") == OK, "a good backup beside the book")
+	var hurt := FileAccess.open(at, FileAccess.WRITE)
+	hurt.store_string("{not a book")
+	hurt.close()
+	hall = FishMarket.new(at, purse)
+	check(not hall.locked and FileAccess.get_file_as_string(at) == saved and hall._day == FishMarket._read(at), "a hurt book is read from its backup and put back")
+	# Both hurt, so there is nothing left to read from.
 	for bad: String in ["{not a book", "[]", '{"version":2,"day":1,"from":{},"weighed":[]}', '{"version":1,"day":-1,"from":{},"weighed":[]}', '{"version":1,"day":1,"from":{"a":1.5},"weighed":[]}',
-			'{"version":1,"day":1,"from":{},"weighed":[{"mark":"a"}]}', '{"version":1,"day":1,"from":{},"weighed":[],"open":{"purse":"","count":3}}']:
-		var file := FileAccess.open(at, FileAccess.WRITE)
-		file.store_string(bad)
-		file.close()
+			'{"version":1,"day":1,"from":{},"weighed":[{"mark":"a"}]}', '{"version":1,"day":1,"from":{},"weighed":[],"open":{"purse":"","count":3}}',
+			'{"version":1,"day":1,"from":{},"weighed":[],"already":"a"}']:
+		for hurt_path: String in [at, at + ".bak"]:
+			var file := FileAccess.open(hurt_path, FileAccess.WRITE)
+			file.store_string(bad)
+			file.close()
 		hall = FishMarket.new(at, purse)
 		hall.mind_day(day, purse)
-		check(hall.locked and hall.weigh(day, records, catalog, purse).why == FishMarket.UNREAD and purse.points == had and FileAccess.get_file_as_string(at) == bad, "left alone: " + bad)
+		check(hall.locked and hall.weigh(day, records, catalog, purse).why == FishMarket.UNREAD and purse.points == had \
+			and FileAccess.get_file_as_string(at) == bad and FileAccess.get_file_as_string(at + ".bak") == bad, "left alone: " + bad)
 
 
 # --- At the harbour --------------------------------------------------------------------
@@ -311,9 +347,13 @@ func harbour() -> void:
 	g.pointer.mode = "drag"
 	var page = g.market_page
 	check(not page.offered(), "the reservoir has no such board")
+	await process_frame
+	check(page._warm_day == -1, "nor are the harbour's portraits prepared away from it")
 	g.travel(FishMarket.PLACE)
 	g.menu("play")
 	g.pointer.mode = "drag"
+	await process_frame
+	check(page._warm_day == FishMarket.today(), "the harbour prepares today's portraits there")
 	check(g.f.species_weights == FishMarket.odds_here(FishMarket.PLACE, MapCatalog.find(FishMarket.PLACE).species, FishMarket.today(), catalog), "the day's catch is about off the breakwater")
 	for i in 6: await physics_frame
 	check(not page.offered(), "nor can it be read from the breakwater")
@@ -386,6 +426,7 @@ func harbour() -> void:
 	check(not page._weigh.disabled and page._rows[0].ready.size() == 1 and page._rows[1].ready.is_empty(), "with the one in the bag ready")
 	var gain := FishMarket.gain(catalog[wants[0].row], size_for(wants[0]), wants[0].times)
 	check(page._sum.text == "+%d점" % gain, "and what it adds: " + page._sum.text)
+	check(page._row_stamps.size() == 3 and page._row_stamps.values().all(func(mark) -> bool: return mark.stamp().is_empty()), "before weighing, the three stamp places are empty")
 	await process_frame
 	await process_frame
 	var rail: Vector3 = g.w.market_board * Vector3(0.0, -stall.SIZE.y * .5 - .03, .06)
@@ -397,6 +438,9 @@ func harbour() -> void:
 	press(KEY_ENTER)
 	press(KEY_ENTER, false)
 	check(g.f.purse.points == had + gain and page._weigh.disabled and page._said.text.contains("+%d점" % gain), "Enter weighs it: " + page._said.text)
+	check(g.market_stamps != null and g.market_stamps.stamp(str(wants[0].species)).get("day", -1) == today \
+		and is_equal_approx(float(g.market_stamps.stamp(str(wants[0].species)).get("cm", 0.0)), size_for(wants[0])), "and leaves its stamp in the book: %s" % g.market_stamps.stamp(str(wants[0].species)))
+	check(page._row_stamps.get(str(wants[0].species), null) != null and not page._row_stamps[str(wants[0].species)].stamp().is_empty(), "with the stamp shown on its line")
 	press(KEY_ENTER)
 	press(KEY_ENTER, false)
 	check(g.f.purse.points == had + gain and Purse.new(g.f.purse.path).points == had + gain, "once")
