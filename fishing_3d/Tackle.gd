@@ -708,6 +708,8 @@ func _leader_state(f) -> Dictionary:
 				if not state_broken and state_damage >= .999:
 					state_damage = .95
 			broken = state_broken or saved_broken
+			# Saved wear is 0..1; tooth fray starts at .35 scuff and runs to 1.
+			# Take the larger so a worn leader keeps its bend until teeth pass it.
 			damage = maxf(saved_damage, state_damage)
 		else:
 			# Between fights the rod shows the leader now tied on it: saved
