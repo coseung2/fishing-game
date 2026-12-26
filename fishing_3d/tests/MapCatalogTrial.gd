@@ -260,7 +260,7 @@ func visit(a, place: Dictionary) -> void:
 		# is the same everywhere: a minute of all of it at every place ran out
 		# the gate's three minutes.
 		if j < 240: a._physics_process(1.0 / 60.0)
-		else: f.tick(1.0 / 60.0, a.p)
+		else: f.tick(1.0 / 60.0, a.p, a.gear.tip.global_position, a.w)
 	var ended := '%s, species %d, %s' % [f.phase, species, f.state]
 	if f.phase == 'land': Land.finish(f, a.p, a.w)
 	a.landing._process(2.1)
