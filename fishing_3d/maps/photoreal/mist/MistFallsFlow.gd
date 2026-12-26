@@ -1,11 +1,11 @@
 extends RefCounted
-## Biryong-type ordinary flow: one narrow water body, a rock-wetting finger,
+## R2 · Biryong-type ordinary flow: one narrow water body, a rock-wetting finger,
 ## a brief lateral jet when a shelf intercepts it and a small plunge boil.
 ## +Z points out from this cliff. All coordinates come from the map-built grid.
 ## Build may run off-tree. No global RNG, collision, viewport, or frame callback.
 const CELL := 0.25
-const STEPS := 66
-const SIDES := 18
+const STEPS := 84
+const SIDES := 32
 const FLOW := preload("res://maps/photoreal/mist/FallsBody.gdshader")
 const FINGER := preload("res://maps/photoreal/mist/FallsRunnel.gdshader")
 const IMPACT := preload("res://maps/photoreal/mist/FallsBoil.gdshader")
@@ -108,28 +108,45 @@ static func _mouth(g:Dictionary,xc:float,head:float)->float:
 		if cost<best:best=cost;chosen=at
 	return chosen
 
-static func _route(g:Dictionary,xc:float,fz:float,head:float)->Dictionary:
+static func _bed(world:Node3D,walls:Array,x:float,z:float,head:float)->float:
+	# Use the visible granite triangles, not the top of a conservative 25 cm cell.
+	var floor_y:float=world.height(x,z)
+	for wall:TriangleMesh in walls:
+		var cut:=wall.intersect_segment(Vector3(x,head+3.,z),Vector3(x,-2.,z))
+		if not cut.is_empty():floor_y=maxf(floor_y,cut.position.y)
+	return floor_y
+
+static func _route(g:Dictionary,xc:float,fz:float,head:float,walls:Array,world:Node3D)->Dictionary:
 	var throat:=_mouth(g,xc,head)
-	var lip_y:=clampf(_top(g,throat,head)+.045,head-1.6,head-.22)
-	var lip_z:=_span(g,throat,lip_y-.24,.4,fz-1.2)+.09
+	var shelf_z:=fz+2.55
+	var lip_y:=_bed(world,walls,throat,shelf_z,head)-.118
+	var lip_z:=_exact(walls,throat,lip_y-.075,fz,fz+3.13)-.055
 	var pts:=PackedVector3Array()
 	var radii:=PackedVector2Array()
 	var depth:=PackedFloat32Array()
 	var travel:=PackedFloat32Array()
 	var kick:=PackedFloat32Array()
 	var clock:=0.0
-	# Carries the existing upper stream to the low cleft. The broad end
-	# starts a few cm beneath the near edge of the upstream reach.
-	for j in 18:
-		var v:=j/18.0
-		var smooth:=smoothstep(0.,1.,v)
-		var at:=Vector3(lerpf(xc,throat,smooth)+sin(v*PI)*.11, lerpf(head-.174,lip_y,smoothstep(.13,1.,v)),lerpf(fz-7.43,lip_z,v))
+	# The upstream surface is contiguous with the existing upper reach. Converge in
+	# its rock-lined trough, not in a raised, rounded 5.4-m funnel. The vertices
+	# on either side meet the projecting granite instead of covering the shoulders.
+	for j in 42:
+		var v:=float(j)/42.
+		var eased:=1.-pow(1.-v,1.36)
+		var z:=lerpf(fz-7.43,lip_z,eased)
+		var x:=lerpf(xc,throat,smoothstep(.02,.74,v))+.055*sin(v*TAU)*sin(v*PI)
+		var ground_y:=_bed(world,walls,x,z,head)
+		var join:=smoothstep(fz-7.30,fz-4.90,z)
+		var height_y:=lerpf(head-.204,ground_y+.026,join)
+		# Carry water under the raised front rim, then turn it down around the lip.
+		height_y=lerpf(height_y,lip_y,smoothstep(fz+2.46,lip_z,z))
+		var at:=Vector3(x,height_y,z)
 		if j>0:clock+=pts[-1].distance_to(at)/lerpf(.95,1.8,v)
 		pts.append(at)
-		radii.append(Vector2(lerpf(2.7,.46,smoothstep(.03,.96,v)),lerpf(.012,.073,smooth)))
-		depth.append(0.)
-		travel.append(clock)
-		kick.append(0.)
+		var rx:=lerpf(2.70,.455,smoothstep(.015,.72,v))
+		var rz:=.029+.004*sin(PI*v)
+		radii.append(Vector2(rx,rz))
+		depth.append(0.);travel.append(clock);kick.append(0.)
 	var begin:=pts.size()
 	var last_z:=lip_z
 	var velocity:=.60
@@ -141,14 +158,17 @@ static func _route(g:Dictionary,xc:float,fz:float,head:float)->Dictionary:
 		var h:float=lerpf(lip_y,-.08,q)
 		var drop:=lip_y-h
 		var t:float=(sqrt(1.05*1.05+19.62*drop)-1.05)/9.81
-		var radius:float=.45-.104*smoothstep(0.,.32,q)+.153*smoothstep(.34,1.,q)
-		radius*=1.+.038*sin(q*17.6+.9)+.031*sin(q*35.-.4)
-		var thick:float=.076+.055*smoothstep(.1,.8,q)
+		var radius:float=.455-.078*smoothstep(0.,.24,q)+.444*smoothstep(.25,1.,q)
+		radius*=1.+.025*sin(q*17.6)*sin(PI*q)+.016*sin(q*35.)*sin(PI*q)
+		var thick:float=.030+.088*smoothstep(.055,.79,q)
 		var at_x:=throat+.13*q+.09*sin(q*4.6)*q
-		var frontier:=_span(g,at_x,h,radius+.055,fz-1.25)
-		var next_front:=_span(g,at_x,h-.095,radius+.055,fz-1.25)
+		var frontier:=_span(g,at_x,h,radius+.04,fz-1.25)
+		var next_front:=_span(g,at_x,h-.095,radius+.04,fz-1.25)
 		var proposed:=last_z+velocity*(t-old_time)
-		var safe:=maxf(frontier,lerpf(frontier,next_front,.55))+thick+.065
+		var inside:=_exact(walls,at_x,h-.025,fz,lip_z)
+		var precise:=inside-.024+smoothstep(.02,.11,q)*.087
+		var safe:=lerpf(precise,maxf(frontier,lerpf(frontier,next_front,.55))+thick+.045,smoothstep(.055,.19,q))
+		if j==0:proposed=lip_z;safe=lip_z
 		var force:=maxf(safe-proposed,0.)
 		var at_z:=maxf(proposed,safe)
 		if j>0:
@@ -173,6 +193,81 @@ static func _route(g:Dictionary,xc:float,fz:float,head:float)->Dictionary:
 		if f>score:score=f;tap=begin+j
 	return {"points":pts,"radii":radii,"depth":depth,"time":travel,"kick":kick,"tap":tap,
 		"begin":begin,"throat":throat,"lip_y":lip_y,"lip_z":lip_z,"force":maxf(score if tap>=0 else 0.,0.)}
+
+static func _main_mesh(r:Dictionary,walls:Array,world:Node3D,fz:float,head:float)->ArrayMesh:
+	# Actual folded surface, no facing card. A shallow open inlet under the
+	# existing upper reach, a rock-fitted bend and a widening broken skirt.
+	var h:=Hull.new()
+	var pts:PackedVector3Array=r.points
+	var begin:int=r.begin
+	# First solve the connected mid-surface. Derive the paired front/back
+	# normals from its *final* path in pass two, including the real lip bend.
+	# Replacing Z after extrusion would pinch, invert or backtrack that bend.
+	var mids:=PackedVector3Array()
+	var lips:=PackedFloat32Array()
+	for i in SIDES+1:
+		var u:=cos(TAU*float(i%SIDES)/SIDES)
+		var cut:=_exact(walls,r.throat+u*.455,r.lip_y-.075,fz,r.lip_z)
+		lips.append(clampf(cut-.065,r.lip_z-.155,r.lip_z+.115))
+	for j in pts.size():
+		var tangent:Vector3=(pts[mini(j+1,pts.size()-1)]-pts[maxi(0,j-1)]).normalized()
+		var east:Vector3=(Vector3.RIGHT-tangent*tangent.x).normalized()
+		var face:=tangent.cross(east).normalized()
+		var q:=clampf(float(j-begin)/float(pts.size()-1-begin),0.,1.)
+		for i in SIDES+1:
+			var a:=TAU*float(i%SIDES)/SIDES
+			var u:=cos(a)
+			var rib_phase:=u*14.9+q*5.2+.44*sin(5.8*u-q*4.1)
+			var width:float=r.radii[j].x
+			var hem:=smoothstep(.008,.16,q)*smoothstep(.61,.99,absf(u))
+			var irregular:=hem*(.023*sin(q*37.2+u*2.41)+.013*sin(q*66.7-u*3.11))
+			var corrugate:=smoothstep(.008,.16,q)*(.017+.035*q)*(sin(rib_phase)+.30*sin(2.*rib_phase+.12))
+			var p:Vector3=pts[j]+east*(u*(width+irregular))+face*corrugate
+			if j<begin:
+				var join_lip:=smoothstep(r.lip_z-1.55,r.lip_z,p.z)
+				p.z+=(lips[i]-r.lip_z)*join_lip
+				if p.z>fz-.8 and p.z<lips[i]-.16:
+					var bed:=_bed(world,walls,p.x,p.z,head)
+					var target:=minf(bed+.018,pts[j].y+.075)
+					var w:=smoothstep(fz-.8,fz-.2,p.z)*(1.-smoothstep(lips[i]-.48,lips[i]-.16,p.z))
+					p.y=lerpf(p.y,target,w)
+			elif j==begin:
+				p.z=lips[i]
+			elif q<.21:
+				var z0:=_exact(walls,p.x,p.y-.022,fz,pts[j].z)
+				var target:=z0-.063+smoothstep(.006,.07,q)*.107
+				var landing:=lerpf(lips[i],target,smoothstep(0.,.039,q))
+				p.z=lerpf(landing,p.z,smoothstep(.049,.21,q))
+			if j>begin:p.z=maxf(p.z,mids[(j-1)*(SIDES+1)+i].z+.0001)
+			mids.append(p)
+	for j in pts.size():
+		for i in SIDES+1:
+			var k:=j*(SIDES+1)+i
+			var a:=TAU*float(i%SIDES)/SIDES
+			var u:=cos(a);var v:=sin(a)
+			var along:=mids[mini(pts.size()-1,j+1)*(SIDES+1)+i]-mids[maxi(j-1,0)*(SIDES+1)+i]
+			var across:=mids[j*(SIDES+1)+(i+1)%SIDES]-mids[j*(SIDES+1)+(i+SIDES-1)%SIDES]
+			if across.length_squared()<.0000001:across=Vector3.RIGHT
+			if across.x<0.:across=-across
+			var normal:=along.cross(across).normalized()
+			if normal.dot(along.cross(Vector3.RIGHT))<0.:normal=-normal
+			var p:Vector3=mids[k]+normal*(v*r.radii[j].y)
+			var outward:Vector3=(across.normalized()*(u/r.radii[j].x)+normal*(v/r.radii[j].y)).normalized()
+			h.put(p,outward,Vector2(u*r.radii[j].x,r.time[j]),Vector2(r.depth[j],0.),Color(u*.5+.5,r.kick[j],v*.5+.5,1.))
+	# Finite differences supply the tilted normals on each corrugation.
+	for j in pts.size():
+		for i in SIDES+1:
+			var k:=j*(SIDES+1)+i
+			var along:=h.p[mini(pts.size()-1,j+1)*(SIDES+1)+i]-h.p[maxi(j-1,0)*(SIDES+1)+i]
+			var across:=h.p[j*(SIDES+1)+(i+1)%SIDES]-h.p[j*(SIDES+1)+(i+SIDES-1)%SIDES]
+			var norm:=across.cross(along).normalized()
+			if norm.dot(h.n[k])<0:norm=-norm
+			if norm.length_squared()>.2:h.n[k]=norm
+			if j>0 and i>0:
+				h.tri(k-SIDES-2,k-1,k);h.tri(k-SIDES-2,k,k-SIDES-1)
+	# No inlet end face to photograph as a blue cap. Inlet is under the far
+	# reach, discharge is beneath the opaque bed water, no end discs needed.
+	return h.make()
 
 static func _tube(pts:PackedVector3Array,radii:PackedVector2Array,share:PackedFloat32Array,
 		clock:PackedFloat32Array,hit:PackedFloat32Array,sides:int,kind:float,walls:Array=[],map_front:float=0.)->ArrayMesh:
@@ -243,7 +338,7 @@ static func _stone_finger(g:Dictionary,r:Dictionary,fz:float,walls:Array)->Dicti
 		var h:=lerpf(mouth_y-.07,.13,q)
 		var offset:=lerpf(-.31,-.78,smoothstep(.01,.31,q))-.18*sin(q*5.5)
 		var x:=px+offset
-		var w:=.052+.045*pow(sin(q*PI),2)+.024*smoothstep(.6,.83,q)
+		var w:=(.046+.034*pow(sin(q*PI),2))*(.78+.22*sin(q*19.+.5)+.12*sin(q*33.))
 		var backup:=_wall(g,x,minf(h,_top(g,x,mouth_y)-.20),r.lip_z)
 		var z:=_exact(walls,x,h,fz,_span(g,x,h,w,backup))+.017
 		var p:=Vector3(x,h,z)
@@ -319,33 +414,30 @@ static func _shed(g:Dictionary,r:Dictionary,intercept:Dictionary)->Dictionary:
 	return {"points":p,"radii":rad,"depth":d,"time":tt,"kick":hit}
 
 static func _boil()->ArrayMesh:
-	# One patch only. Undrawn areas are genuinely absent via the opaque
-	# shader's crest discard; the map's pre-existing break_map is the base.
-	var geo:=Hull.new()
-	const SPOKES:=72
-	const RINGS:=30
+	# One low disc of froth, wider across the fall than along it; its shader
+	# tears it. Metres from the strike in UV, share of the radius in UV2.
+	var h:=Hull.new()
+	const RINGS:=9
+	const ROUND:=30
 	for j in RINGS+1:
-		var f:=float(j)/RINGS
-		for i in SPOKES+1:
-			var a:=TAU*float(i%SPOKES)/SPOKES
-			var radius:=1.+.055*sin(3.*a-.7)+.04*sin(5.*a+.45)
-			var x:=cos(a)*1.77*radius*f
-			var z:=sin(a)*(2.68 if sin(a)>0. else 1.20)*radius*f
-			geo.put(Vector3(x,-.005,z),Vector3.UP,Vector2(x,z),Vector2(f,0.))
+		var share:=float(j)/RINGS
+		for i in ROUND+1:
+			var a:=TAU*(i%ROUND)/ROUND
+			var p:=Vector3(cos(a)*share*1.25,.030,sin(a)*share*.95)
+			h.put(p,Vector3.UP,Vector2(p.x,p.z),Vector2(share,0.))
 			if i>0 and j>0:
-				var k:=j*(SPOKES+1)+i
-				geo.tri(k-SPOKES-2,k-1,k)
-				geo.tri(k-SPOKES-2,k,k-SPOKES-1)
-	return geo.make()
+				var k:=j*(ROUND+1)+i
+				h.tri(k-ROUND-2,k-ROUND-1,k);h.tri(k-ROUND-2,k,k-1)
+	return h.make()
 
 static func _drop_mesh()->ArrayMesh:
 	var g:=Hull.new()
-	var rings:=[Vector2(-1.,.05),Vector2(-.42,.88),Vector2(.24,1.),Vector2(.77,.59),Vector2(1.,.07)]
+	var rings:=[Vector2(-.64,.65),Vector2(.08,1.),Vector2(.73,.48)]
 	for j in rings.size():
 		for i in 7:
 			var a:=TAU*(i%6)/6.
 			var p:=Vector3(cos(a)*rings[j].y,rings[j].x,sin(a)*rings[j].y)
-			g.put(p,Vector3(p.x,p.y*.6,p.z).normalized(),Vector2(i/6.,j/4.),Vector2.ZERO)
+			g.put(p,Vector3(p.x,p.y*.6,p.z).normalized(),Vector2(i/6.,j/2.),Vector2.ZERO)
 			if i>0 and j>0:
 				var k:=j*7+i
 				g.tri(k-8,k-1,k);g.tri(k-8,k,k-7)
@@ -360,7 +452,7 @@ static func _spray(root:Node3D,foot:Vector3,ledge_hit:Vector3,with_hit:bool)->vo
 	var p:=GPUParticles3D.new()
 	p.name="MistCascade_Drops"
 	p.position=foot
-	p.amount=74
+	p.amount=174
 	p.lifetime=.92
 	p.preprocess=.92
 	p.fixed_fps=36
@@ -392,12 +484,12 @@ static func _wet(face:MeshInstance3D,plates:MeshInstance3D,throat:float,lip_y:fl
 	plates.material_override=m
 
 static func add(world:Node3D,g:Dictionary,xc:float,fz:float,head:float,face:MeshInstance3D,plates:MeshInstance3D)->Dictionary:
-	var r:=_route(g,xc,fz,head)
+	var walls:Array=[face.mesh.generate_triangle_mesh(),plates.mesh.generate_triangle_mesh()]
+	var r:=_route(g,xc,fz,head,walls,world)
 	var group:=Node3D.new()
 	group.name="MistFalls_R1"
 	world.add_child(group)
-	var main:=_node(group,"MistCascade_Main",_tube(r.points,r.radii,r.depth,r.time,r.kick,SIDES,0.),_material(FLOW))
-	var walls:Array=[face.mesh.generate_triangle_mesh(),plates.mesh.generate_triangle_mesh()]
+	var main:=_node(group,"MistCascade_Main",_main_mesh(r,walls,world,fz,head),_material(FLOW))
 	var film:=_stone_finger(g,r,fz,walls)
 	var finger:=_node(group,"MistCascade_Film",_tube(film.points,film.radii,film.depth,film.time,film.kick,10,1.,walls,fz),_material(FINGER))
 	var intercept:=_intercept(r,film,walls,fz)
@@ -407,6 +499,8 @@ static func add(world:Node3D,g:Dictionary,xc:float,fz:float,head:float,face:Mesh
 	foot.y=0.
 	var pool:=_node(group,"MistCascade_Plunge",_boil(),_material(IMPACT))
 	pool.position=foot
+	var mist:=preload("res://maps/photoreal/MistVolumes.gd").add(group,foot+Vector3.UP*.60,Vector3(3.,1.20,3.),{"density":.019,"scale":1.18,"drift":Vector3(.097,.045,.031),"pool":.58,"edge":.54,"ragged":.49,"tint":Color(.85,.88,.88),"glow":0.},true)
+	mist.name="MistCascade_SprayHaze"
 	var strike:Vector3=intercept.get("point",foot)
 	_spray(group,foot,strike,not flake.is_empty())
 	_wet(face,plates,r.throat,r.lip_y,r.lip_z)

@@ -1,51 +1,33 @@
 shader_type spatial;
 // renderer: forward_plus
-// A small lifting/breaking free surface. Only isolated crest slivers retain
-// opaque depth, leaving the existing _breaks white-water field intact below.
-render_mode cull_back, diffuse_burley, specular_schlick_ggx;
+// Where the fall strikes: froth heaped up and torn, thrown outward and gone
+// within a metre. The stream's own _breaks carries the white water beyond it.
+render_mode blend_mix,cull_back,depth_draw_never,diffuse_burley,specular_schlick_ggx;
 global uniform vec3 day_light;
-uniform sampler2D flow_field : repeat_enable, filter_linear_mipmap_anisotropic;
-varying float v_wave;
-varying float v_eddy;
-varying float v_sector;
-
-vec3 surface_terms(vec2 point,float tm) {
-	vec2 p=vec2(point.x*1.12,point.y*.86);
-	float radius=max(length(p),.0001);
-	vec2 dir=p/radius;
-	float front=radius*11.1-tm*7.05+dir.x*.97+sin(dir.y*3.+radius)*.49;
-	float wave=sin(front);
-	float beads=.55+.45*sin(dir.x*6.1+dir.y*2.8+radius*2.2-tm*.43);
-	float pockets=sin(point.x*5.6+tm*3.3+sin(point.y*4.3-tm*1.5))*.53+sin(point.y*9.1-tm*4.9+cos(point.x*4.4))*.32+cos(point.x*9.6+point.y*2.8-tm*3.9)*.15;
-	float core=1.-smoothstep(.32,.93,radius);
-	float arc=smoothstep(.30,.63,beads);
-	float ring_height=.078*pow(wave*.5+.5,3.)*exp(-radius*.63)*arc;
-	float h=.01+core*(.14+.11*pockets)+ring_height;
-	return vec3(h,wave,pockets);
+uniform sampler2D flow_field: repeat_enable,filter_linear_mipmap_anisotropic;
+// UV: metres from the strike; UV2.x: 0 there, 1 at the rim.
+void vertex(){
+	float swell=sin(TIME*6.1+UV.x*9.0)*sin(TIME*4.7-UV.y*8.0);
+	VERTEX.y+=(1.-smoothstep(.10,.80,UV2.x))*(.022+.020*swell);
 }
-void vertex() {
-	vec2 pt=UV;
-	float fade=1.-smoothstep(.88,.995,UV2.x);
-	vec3 t=surface_terms(pt,TIME);
-	float dx=(surface_terms(pt+vec2(.033,0.),TIME).x-t.x)/.033;
-	float dz=(surface_terms(pt+vec2(0.,.033),TIME).x-t.x)/.033;
-	VERTEX.y+=fade*t.x-.028*(1.-fade);
-	NORMAL=normalize(vec3(-dx*fade,1.,-dz*fade));
-	v_wave=t.y;v_eddy=t.z;
-	v_sector=.5+.5*sin(pt.x*2.9-pt.y*1.38+TIME*.45);
-}
-void fragment() {
-	vec2 pt=UV;
-	float r=length(pt*vec2(1.12,.86));
-	float near=1.-smoothstep(.25,.88,r);
-	vec4 micro=texture(flow_field,vec2(pt.x*1.1+sin(TIME*.8)*.06,pt.y*.91-TIME*.30));
-	float local_foam=smoothstep(-.03,.65,v_eddy+micro.g*.55-.21)*near;
-	float arcs=smoothstep(.29,.87,v_wave)*smoothstep(.31,.73,v_sector+micro.g*.27-.11)*(1.-near);
-	float cut=max(local_foam*.91,arcs*(.75+.16*micro.b))*(1.-smoothstep(.85,.989,UV2.x));
-	if(cut<.49)discard;
-	float white=smoothstep(.22,.96,local_foam)*(.48+.38*micro.g)+arcs*.23;
-	// Small raised crests replace underlying pixels (not additive whites).
-	ALBEDO=mix(vec3(.12,.225,.225),vec3(.72,.81,.80),clamp(white,0.,.93))*mix(vec3(.60),vec3(1.),clamp(day_light,vec3(0),vec3(1)));
-	ROUGHNESS=mix(.095,.61,white);
-	SPECULAR=mix(.46,.22,white);
+void fragment(){
+	vec2 out_way=UV/max(length(UV),.02);
+	float froth=0.;
+	for(int i=0;i<2;i++){
+		// Two pictures drifting outward, each faded before it is stretched.
+		float ph=fract(TIME*.85+.5*float(i));
+		vec2 q=UV-out_way*(ph-.5)*.42+vec2(.37,.61)*float(i);
+		vec4 big=texture(flow_field,q*.95);
+		vec4 fine=texture(flow_field,q*2.7+.17);
+		froth+=(.50*big.g+.30*fine.r+.20*fine.b)*(1.-abs(2.*ph-1.));
+	}
+	float r=UV2.x+(froth-.5)*.55;
+	float heap=1.-smoothstep(.18,.92,r);
+	float torn=smoothstep(.62-.46*heap,.80-.36*heap,froth);
+	vec3 tone=mix(vec3(.50,.53,.53),vec3(.84,.86,.85),smoothstep(.30,.72,froth));
+	ALBEDO=tone*mix(vec3(.70),vec3(1.),clamp(day_light,vec3(0.),vec3(1.)));
+	NORMAL=normalize(NORMAL+(VIEW_MATRIX*vec4((froth-.5)*out_way.x,0.,(froth-.5)*out_way.y,0.)).xyz*.8);
+	ROUGHNESS=.62;
+	SPECULAR=.24;
+	ALPHA=clamp(torn*heap*1.25,0.,.90)*(1.-smoothstep(.86,1.,UV2.x));
 }

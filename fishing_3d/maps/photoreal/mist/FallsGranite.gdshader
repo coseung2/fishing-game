@@ -66,13 +66,23 @@ void fragment() {
 	float blot = n(vec2(wp.x + wp.z, wp.y) * 1.3) * 0.6 + n(vec2(wp.x - wp.z, wp.y * 1.4) * 4.1) * 0.4;
 	float g = smoothstep(0.30, 0.75, nn.y * 0.75 + blot * 0.62 - 0.55 + grown * 0.6);
 	g *= smoothstep(water_y + 0.05, water_y + 0.7, wp.y + blot * 0.4);
-	vec3 oc = lay(over_colour, p * over_scale, w) * over_gain;
-	vec3 oa = lay(over_arm, p * over_scale, w);
+	// Just the reported right-hand face, not all granite. Geometric projection
+	// weights suppress elongated top-down moss on upright faces with rounded
+	// lighting normals. Body scan, silhouette, other moss and mesh stay intact.
+	float moss_patch=smoothstep(.82,1.09,wp.x-spill_origin.x)*(1.-smoothstep(1.86,2.17,wp.x-spill_origin.x))
+		*smoothstep(1.79,2.09,wp.y)*(1.-smoothstep(2.91,3.19,wp.y))*smoothstep(spill_origin.z-1.40,spill_origin.z-.49,wp.z);
+	vec3 geo=abs(cross(dFdx(wp),dFdy(wp)));
+	vec3 gw=pow(geo/max(max(geo.x,geo.y),max(geo.z,.000001)),vec3(3.0));
+	gw/=max(dot(gw,vec3(1.)),.00001);
+	vec3 moss_w=mix(w,gw,moss_patch*.85);
+	vec3 oc = lay(over_colour, p * over_scale, moss_w) * over_gain;
+	vec3 oa = lay(over_arm, p * over_scale, moss_w);
 	c = mix(c, oc, g);
 	a = mix(a, oa, g);
-	nn = normalize(mix(nn, bump(over_relief, p * over_scale, w, nrm, 1.0), g));
+	nn = normalize(mix(nn, bump(over_relief, p * over_scale, moss_w, nrm, 1.0), g));
 	// Water marks, running down from the seams.
 	float run = n(vec2((wp.x + wp.z) * 2.3, wp.y * 0.16)) * 0.6 + n(vec2((wp.x + wp.z) * 7.0, wp.y * 0.3 + 5.0)) * 0.4;
+	run=mix(run,blot,moss_patch*.79);
 	c *= 1.0 - streaks * 0.62 * smoothstep(0.52, 0.76, run) * (1.0 - g) * (1.0 - abs(nrm.y));
 	float open = COLOR.r;
 	c *= mix(0.34, 1.0, smoothstep(0.1, 0.85, open));
@@ -83,17 +93,21 @@ void fragment() {
 	float travel_fraction = clamp((spill_origin.y - wp.y) / max(spill_origin.y, 1.0), 0., 1.);
 	float main_x = spill_origin.x + .13*travel_fraction + .09*sin(travel_fraction*4.6)*travel_fraction;
 	float side_x = spill_origin.x + mix(-.31, -.78, smoothstep(.01,.31,travel_fraction)) - .18*sin(travel_fraction*5.5);
-	float skirt = .31 + .28*run + .12*travel_fraction;
-	float crossing = max(1.-smoothstep(skirt,skirt+.35,abs(wp.x-main_x)),
-	                     1.-smoothstep(.11,.24+.16*run,abs(wp.x-side_x)));
-	float runoff = crossing * smoothstep(spill_origin.z-1.6,spill_origin.z-.30,wp.z)
-		* (1.-smoothstep(spill_origin.y-.02,spill_origin.y+.26,wp.y)) * smoothstep(-.12,.31,wp.y);
-	c *= mix(vec3(1.), vec3(.55,.59,.61), runoff * (.71+.29*run));
+	// Outer extent measured from actual fall/film edges, not their centre.
+	float main_r=.455-.078*smoothstep(0.,.24,travel_fraction)+.444*smoothstep(.25,1.,travel_fraction);
+	float film_r=.064;
+	float edge_distance=min(abs(wp.x-main_x)-main_r,abs(wp.x-side_x)-film_r);
+	float reach=.45+.31*clamp(.61*blot+.39*run,0.,1.);
+	float crossing=1.-smoothstep(max(.14,reach-.34),reach,edge_distance);
+	float runoff=crossing*smoothstep(spill_origin.z-1.85,spill_origin.z-.52,wp.z)
+		*(1.-smoothstep(spill_origin.y-.02,spill_origin.y+.22,wp.y))*smoothstep(-.12,.21,wp.y);
+	c*=mix(vec3(1.),vec3(.47,.485,.49),runoff*(.86+.14*blot));
 	ALBEDO = c * mix(1.0, 0.62, rain_wet);
 	NORMAL = normalize((VIEW_MATRIX * vec4(FRONT_FACING ? nn : -nn, 0.0)).xyz);
 	ROUGHNESS = mix(mix(max(a.g, 0.72), 0.66, wet), 0.38, rain_wet);
-	ROUGHNESS = mix(ROUGHNESS, .26+.10*(1.-run),runoff*.92);
-	SPECULAR = mix(mix(0.22, 0.12, wet),.45,runoff);
+	// Wet, but no mirror: a flat block face must not flash as one bright tile.
+	ROUGHNESS = mix(ROUGHNESS, .36+.16*(1.-blot),runoff*.92);
+	SPECULAR = mix(mix(0.22, 0.12, wet),.34,runoff);
 	AO = a.r * mix(0.45, 1.0, open);
 	AO_LIGHT_AFFECT = 0.45;
 }

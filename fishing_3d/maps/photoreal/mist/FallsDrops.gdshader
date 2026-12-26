@@ -6,6 +6,15 @@ render_mode disable_velocity;
 uniform vec3 shelf_source=vec3(0.);
 uniform float shelf_spray=0.;
 float rnd(float x){return fract(sin(x*34.167+.731)*4375.331);}
+// Unit mesh diameter 2; radial 0.002..0.005 m = 4..10 mm. Install the
+// final pose in *start* too: never render a one-frame unscaled sphere.
+mat3 droplet_pose(vec3 velocity,float radius){
+	vec3 axis=normalize(velocity+vec3(.00001,0.,0.));
+	vec3 ref=abs(axis.z)<.92?vec3(0.,0.,1.):vec3(1.,0.,0.);
+	vec3 lateral=normalize(cross(axis,ref));vec3 other=cross(lateral,axis);
+	float streak=mix(3.,6.,smoothstep(.55,5.25,length(velocity)));
+	return mat3(lateral*radius,axis*radius*streak,other*radius);
+}
 void start(){
 	float id=float(NUMBER%32749u)+float(RANDOM_SEED%997u);
 	float s=rnd(id+.37);
@@ -18,8 +27,10 @@ void start(){
 	float hspeed=mix(.56+1.5*s,1.3+1.0*k,fork);
 	VELOCITY=vec3(cos(a)*hspeed+fork*flank*.78, flight*4.75, (sin(a)*.66+.58)*hspeed);
 	TRANSFORM[3]=vec4(src,1.);
-	CUSTOM=vec4(0.,.010+.014*rnd(id+3.14),.48+.41*rnd(id+4.8),fork);
-	COLOR=vec4(.64+.26*s,.74+.20*s,.77+.18*s,1.);
+	CUSTOM=vec4(0.,.002+.003*rnd(id+3.14),.48+.41*rnd(id+4.8),fork);
+	COLOR=vec4(vec3(.86+.09*s),mix(.55,.90,k));
+	mat3 basis=droplet_pose(VELOCITY,CUSTOM.y);
+	TRANSFORM[0]=vec4(basis[0],0.);TRANSFORM[1]=vec4(basis[1],0.);TRANSFORM[2]=vec4(basis[2],0.);
 }
 void process(){
 	CUSTOM.x+=DELTA;
@@ -27,11 +38,7 @@ void process(){
 	TRANSFORM[3].xyz+=VELOCITY*DELTA;
 	float t=CUSTOM.x/CUSTOM.z;
 	if(t>1. || TRANSFORM[3].y<-.025){ACTIVE=false;}
-	vec3 up=normalize(VELOCITY+vec3(.0001,0.,0.));
-	vec3 ref=abs(up.z)<.92?vec3(0.,0.,1.):vec3(1.,0.,0.);
-	vec3 side=normalize(cross(up,ref));vec3 last=cross(side,up);
-	float size=CUSTOM.y*(1.-smoothstep(.72,1.,t))+.0001;
-	TRANSFORM[0].xyz=side*size;
-	TRANSFORM[1].xyz=up*size*(1.05+.31*length(VELOCITY));
-	TRANSFORM[2].xyz=last*size;
+	mat3 basis=droplet_pose(VELOCITY,CUSTOM.y);
+	TRANSFORM[0]=vec4(basis[0],0.);TRANSFORM[1]=vec4(basis[1],0.);TRANSFORM[2]=vec4(basis[2],0.);
+	COLOR.a=(.64+.18*CUSTOM.w)*(1.-smoothstep(.74,1.,t));
 }
