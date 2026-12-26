@@ -1,0 +1,25 @@
+[remap]
+
+importer="wavefront_obj"
+importer_version=1
+type="Mesh"
+uid="uid://dwkjbn4h275lr"
+path="res://.godot/imported/bank_steps.obj-041c95883117278acdeb7ba53913bcb7.mesh"
+
+[deps]
+
+files=["res://.godot/imported/bank_steps.obj-041c95883117278acdeb7ba53913bcb7.mesh"]
+
+source_file="res://assets/photoreal/amazon_blackwater/props/bank_steps.obj"
+dest_files=["res://.godot/imported/bank_steps.obj-041c95883117278acdeb7ba53913bcb7.mesh", "res://.godot/imported/bank_steps.obj-041c95883117278acdeb7ba53913bcb7.mesh"]
+
+[params]
+
+generate_tangents=true
+generate_lods=true
+generate_shadow_mesh=true
+generate_lightmap_uv2=false
+generate_lightmap_uv2_texel_size=0.2
+scale_mesh=Vector3(1, 1, 1)
+offset_mesh=Vector3(0, 0, 0)
+force_disable_mesh_compression=false
