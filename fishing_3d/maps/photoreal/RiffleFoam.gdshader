@@ -9,8 +9,6 @@ uniform float speed = 1.1;
 // How much of the patch is white, 0 to 1.
 uniform float cover = 0.45;
 uniform float opacity = 0.85;
-// How light the bubbles are; under trees less than in the open.
-uniform float tone = 1.0;
 varying vec3 wp;
 // Where the river runs, on the ground.
 uniform vec2 way = vec2(0.0, 1.0);
@@ -47,7 +45,7 @@ void fragment() {
 	float edge = smoothstep(0.0, 0.32, UV.x) * smoothstep(1.0, 0.68, UV.x) * smoothstep(0.0, 0.25, UV.y) * smoothstep(1.0, 0.55, UV.y);
 	// Torn along its edge, not faded out evenly.
 	w *= smoothstep(0.12, 0.55, edge + (n(p * 1.9) - 0.5) * 0.5);
-	ALBEDO = vec3(0.70, 0.73, 0.71) * tone;
+	ALBEDO = vec3(0.70, 0.73, 0.71);
 	ROUGHNESS = 0.75;
 	SPECULAR = 0.25;
 	ALPHA = clamp(w * opacity, 0.0, 0.9);

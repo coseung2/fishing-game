@@ -10,6 +10,8 @@ const RIFFLES:=[34.0,47.0,61.0,76.0]
 ## Where a gyeonji spot may stand on a riffle: the lower end going downstream
 ## from its centre (m). Gyeonji.site_rule reads this through riffle_centres().
 const RIFFLE_TAIL:=Vector2(.5,4.0)
+## How white a riffle's crests break in the water's shader, 0 to 1.
+const RIFFLE_WHITE:=.70
 func riffle_centres()->Array:
 	return RIFFLES
 func riffle_tail()->Vector2:
@@ -453,13 +455,7 @@ func _plain_pavilion(c:Vector3,floor_y:float)->void:
 
 func riverbed():
 	# Pebble bars and mid-stream rocks, then riffles and driftwood downstream.
-	if dress!=null:
-		# Photoreal tier: the water's shader breaks white around stones, and the
-		# drawn riffle lace lies where the current is quickest and the riffle is
-		# heard (RIFFLES), so the flow is seen as well as measured.
-		if scanned:
-			for z:float in RIFFLES: _riffle(z)
-		return
+	if dress!=null: return # The water's own shader breaks white (_breaks).
 	var stones=[]
 	for i in 2600:
 		var z=_build_randf_range(-32,95)
@@ -501,7 +497,7 @@ func riverbed():
 func _foam(at:Vector3,size:Vector2,cover:float,speed:float,opacity:float)->void:
 	var plane:=PlaneMesh.new()
 	plane.size=size
-	var o:MeshInstance3D=draw_mesh(self,plane,at,shaded('res://maps/photoreal/RiffleFoam.gdshader',{'cover':cover,'speed':speed,'opacity':opacity,'tone':.55}))
+	var o:MeshInstance3D=draw_mesh(self,plane,at,shaded('res://maps/photoreal/RiffleFoam.gdshader',{'cover':cover,'speed':speed,'opacity':opacity}))
 	o.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 
 func _riffle(z:float):
@@ -547,7 +543,7 @@ func _riffle_ribbon(z:float,off:float,wscale:float,half:float,salt:float):
 				st.set_uv(v[1])
 				st.add_vertex(v[0])
 	st.generate_normals()
-	var o=draw_mesh(self,st.commit(),Vector3.ZERO,shaded('res://maps/photoreal/RiffleFoam.gdshader',{'cover':.33,'speed':1.0,'opacity':.50,'tone':.44}))
+	var o=draw_mesh(self,st.commit(),Vector3.ZERO,shaded('res://maps/photoreal/RiffleFoam.gdshader',{'cover':.40,'speed':1.0,'opacity':.75}))
 	o.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	o.extra_cull_margin=.5
 
@@ -891,12 +887,15 @@ func site_blocked(x: float, z: float) -> bool:
 ## water shader is given by _run_water(): quick where it is narrow and shallow,
 ## nearly still in the pool, slack along the banks. 견지 자리 찾기(Gyeonji) reads
 ## this.
-func current_at(x:float,z:float)->Vector2:
+func _flow_at(x:float,z:float)->Vector2:
 	var way:=Vector2((cx(z+1.0)-cx(z-1.0))*.5,1.0).normalized()
 	var deep:=.45+1.9*exp(-pow((z+10.0)/12.0,2.0))+.25*(.5+.5*sin(z*.21))
 	var speed:=clampf(3.4/(hw(z)*deep),.05,.72)
 	var across:=clampf(absf(x-cx(z))/hw(z),0.0,1.4)
 	return way*speed*maxf(.10,1.35*(1.0-across*across*.85))
+
+func current_at(x:float,z:float)->Vector2:
+	return _flow_at(x,z)
 
 ## Which way the stream runs and how fast, for the water's shader: quick where it
 ## is narrow and shallow, nearly still in the pool, slack along the banks.
@@ -906,12 +905,8 @@ func _run_water(m:ShaderMaterial)->void:
 	var map:=Image.create_empty(ROW,ROW,false,Image.FORMAT_RGF)
 	for j in ROW:
 		var z:=float(j-HALF)
-		var way:=Vector2((cx(z+1.0)-cx(z-1.0))*.5,1.0).normalized()
-		var deep:=.45+1.9*exp(-pow((z+10.0)/12.0,2.0))+.25*(.5+.5*sin(z*.21))
-		var speed:=clampf(3.4/(hw(z)*deep),.05,.72)
 		for i in ROW:
-			var across:=clampf(absf(float(i-HALF)-cx(z))/hw(z),0.0,1.4)
-			var v:=way*speed*maxf(.10,1.35*(1.0-across*across*.85))
+			var v:=_flow_at(float(i-HALF),z)
 			map.set_pixel(i,j,Color(v.x,v.y,0))
 	# Boiling under the fall.
 	for j in range(int(FALL_Z)+HALF+2,int(FALL_Z)+HALF+10):
@@ -922,7 +917,8 @@ func _run_water(m:ShaderMaterial)->void:
 	m.set_shader_parameter('break_map',ImageTexture.create_from_image(_breaks(map,HALF)))
 
 ## White water: a cushion before each stone that breaks the stream, a line off
-## its shoulders and a torn tail; and the boil where the fall lands.
+## its shoulders and a torn tail; the broken crests of the RIFFLES; and the boil
+## where the fall lands.
 func _breaks(run:Image,half:int)->Image:
 	const FINE:=4
 	var row:=(half*2+1)*FINE
@@ -949,6 +945,24 @@ func _breaks(run:Image,half:int)->Image:
 					white=maxf(white,.95*smoothstep(.6,1.1,a)*exp(-b*b/.5)*exp(-maxf(a-1.0,0.0)/1.5))
 				white*=speed
 				if white>map.get_pixelv(q).r: map.set_pixelv(q,Color(white,0,0))
+	# A riffle stands up rough over its shallow bed: clumps of broken crests
+	# across the quick middle, strung out and thinning downstream.
+	var torn:=FastNoiseLite.new()
+	torn.seed=4127
+	torn.frequency=1.0
+	for z:float in RIFFLES:
+		for j in range(roundi((z-3.5+half+.5)*FINE),roundi((z+5.0+half+.5)*FINE)):
+			var zz:=float(j)/FINE-half-.5
+			var wide:=hw(zz)*.8
+			for i in range(roundi((cx(zz)-wide+half+.5)*FINE),roundi((cx(zz)+wide+half+.5)*FINE)):
+				if i<0 or j<0 or i>=row or j>=row: continue
+				var xx:=float(i)/FINE-half-.5
+				var along:=zz-z
+				var clump:=torn.get_noise_2d(xx*.75,zz*.38)*.65+torn.get_noise_2d(xx*2.1+40.0,zz*1.0)*.35
+				var white:=RIFFLE_WHITE*smoothstep(-.12,.34,clump)
+				white*=smoothstep(-3.5,-1.2,along)*(1.0-smoothstep(.5,5.0,along))
+				white*=1.0-smoothstep(.55,1.0,absf(xx-cx(zz))/wide)
+				if white>map.get_pixel(i,j).r: map.set_pixel(i,j,Color(white,0,0))
 	# The water comes down some 3.4 m out from FALL_Z: whitest there.
 	var foot:=Vector2(cx(FALL_Z),FALL_Z+3.6)
 	for j in range(-6*FINE,9*FINE):
