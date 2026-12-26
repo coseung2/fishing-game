@@ -5,6 +5,7 @@ extends RefCounted
 ## and salt grass among them. Every leaf is a solid shape.
 
 const Shape := preload('res://maps/photoreal/TidalShape.gd')
+const Weir := preload('res://scripts/fishing/Weir.gd')
 const Wetland := preload('res://maps/photoreal/Wetland.gd')
 const Works := preload('res://maps/photoreal/TidalWorks.gd')
 const Mud := preload('res://maps/photoreal/TidalMud.gd')
@@ -137,6 +138,8 @@ static func _seepweed(w) -> void:
 				if zone < .38: kind = 0 if Shape.n(x * .51 + 1.0, z * .51) < .5 else 1
 				elif zone < .50: kind = 2
 				else: kind = 3
+				# Nothing stands in the weir's pool; the dice were already rolled.
+				if Weir.in_pool(x, z, .25): continue
 				out.append_array([x, Shape.height(x, z) - .030 * minf(size, 1.0), z, turn, size, kind])
 		return out)
 	for i in range(0, spots.size(), 6): Mud.stand(spots[i], spots[i + 2], .14 + .34 * spots[i + 4], .55 + .45 * minf(spots[i + 4], 1.0))
@@ -317,7 +320,9 @@ static func _reeds(w) -> void:
 				var thick := Shape.n(x * .55 + 21.0, z * .55) * .65 + Shape.n(x * 1.7, z * 1.7 + 12.0) * .35 - .62 * pow(minf(rel, 1.3), 2.0)
 				if thick < -.02: continue
 				var s := rng.randf_range(.55, 1.15) * lerpf(.62, 1.22, smoothstep(-.02, .40, thick))
-				tall.append_array([x, Shape.height(x, z) - .05, z, rng.randf() * TAU, s])
+				var turn := rng.randf() * TAU
+				if Weir.in_pool(x, z, .25): continue
+				tall.append_array([x, Shape.height(x, z) - .05, z, turn, s])
 			for i in isle[3] * 2:
 				var lb: Array = lobes[i % lobes.size()]
 				var a := rng.randf() * TAU
@@ -325,14 +330,20 @@ static func _reeds(w) -> void:
 				var x: float = lb[0] + cos(a) * r * 1.35
 				var z: float = lb[1] + sin(a) * r * .8
 				if z > 22.4 or not _root(x, z) or Shape.shore(x, z) < 4.0 or Shape.n(x * .8 + 3.0, z * .8 + 61.0) < .42: continue
-				low.append_array([x, Shape.height(x, z) - .012, z, rng.randf() * TAU, rng.randf_range(.45, 1.5)])
+				var lturn := rng.randf() * TAU
+				var lsize := rng.randf_range(.45, 1.5)
+				if Weir.in_pool(x, z, .25): continue
+				low.append_array([x, Shape.height(x, z) - .012, z, lturn, lsize])
 		for i in 9000:
 			var x := rng.randf_range(-95.0, 95.0)
 			var z := rng.randf_range(-6.0, 23.0)
 			# Swards here, bare mud there.
 			var sward := Shape.n(x * .16 + 70.0, z * .16) * .55 + Shape.n(x * .7, z * .7 + 14.0) * .45
 			if sward < .60 or not _root(x, z) or Shape.shore(x, z) < 5.0 or Shape.cut(x, z) > .04: continue
-			low.append_array([x, Shape.height(x, z) - .012, z, rng.randf() * TAU, lerpf(.35, 1.5, pow(rng.randf(), 1.8)) * lerpf(.7, 1.3, smoothstep(.60, .74, sward))])
+			var sturn := rng.randf() * TAU
+			var ssize := lerpf(.35, 1.5, pow(rng.randf(), 1.8)) * lerpf(.7, 1.3, smoothstep(.60, .74, sward))
+			if Weir.in_pool(x, z, .25): continue
+			low.append_array([x, Shape.height(x, z) - .012, z, sturn, ssize])
 		# Between the stones along the dike's foot and up its face.
 		for i in 900:
 			var x := rng.randf_range(-100.0, 100.0)

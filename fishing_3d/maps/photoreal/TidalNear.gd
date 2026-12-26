@@ -6,6 +6,7 @@ extends RefCounted
 ## runnels, never in standing water. Real MultiMesh geometry, never shader dots.
 
 const Shape := preload('res://maps/photoreal/TidalShape.gd')
+const Weir := preload('res://scripts/fishing/Weir.gd')
 
 const CELL := 2.0
 const BOUND := 60.0 # TidalFlat.walk_radius: the mud the angler can reach.
@@ -288,12 +289,14 @@ static func _firm(x: float, z: float) -> bool:
 
 
 static func _particle_ok(x: float, z: float) -> bool:
+	if Weir.in_pool(x, z, .25): return false
 	if Shape.height(x, z) < .065: return false
 	if Shape.cut(x, z) > .028: return false
 	return _dry_margin(x, z) >= .004
 
 
 static func _spot_ok(x: float, z: float) -> bool:
+	if Weir.in_pool(x, z, .35): return false
 	if x * x + z * z > BOUND * BOUND: return false
 	if z > LAND_Z: return false
 	# Concrete apron and its landing, the plank walk, and the grounded hulls.
@@ -459,6 +462,7 @@ static func _grow(ix: int, iz: int, cx: float, cz: float, tiles: Dictionary) -> 
 ## walkable mud and never by view. Real MultiMesh lumps in 6 m tiles; the
 ## shader's clod relief carries the same ground farther off.
 static func _clod_ok(x: float, z: float) -> bool:
+	if Weir.in_pool(x, z, .3): return false
 	if x * x + z * z > BOUND * BOUND: return false
 	if z > LAND_Z: return false
 	if absf(x) < 9.2 and z > 13.0: return false

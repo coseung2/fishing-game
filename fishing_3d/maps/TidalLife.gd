@@ -9,6 +9,7 @@ extends "res://maps/LakeLife.gd"
 ## mud ticking as the air goes out of it.
 
 const Shape := preload('res://maps/photoreal/TidalShape.gd')
+const Weir := preload('res://scripts/fishing/Weir.gd')
 const Works := preload('res://maps/photoreal/TidalWorks.gd')
 const Wetland := preload('res://maps/photoreal/Wetland.gd')
 const Near := preload('res://maps/photoreal/TidalNear.gd')
@@ -544,6 +545,8 @@ func _set_crabs() -> void:
 		if h < .10 or Shape.cut(x, z) > .03: continue
 		var home := Vector3(x, h - .012, z)
 		_crabs.append({'home': home, 'at': home, 'yaw': rng.randf() * TAU, 'goal': home, 'wait': rng.randf() * 4.0, 'in': 0.0, 'step': 0.0, 'go': 0.0, 'size': rng.randf_range(.040, .064), 'hide': 0.0})
+	# None stand in the weir's pool, which is water; the dice stay as they were.
+	_crabs = _crabs.filter(func(c: Dictionary) -> bool: return not Weir.in_pool(c.home.x, c.home.z, .2))
 	_crab_mm.visible_instance_count = _crabs.size()
 
 
@@ -618,6 +621,7 @@ func _set_skippers() -> void:
 			at.y = Shape.height(at.x, at.z) - .010
 			if at.y > .0 and at.y < .34: break
 		_skippers.append({'at': at, 'yaw': rng.randf() * TAU, 'wait': rng.randf() * 6.0, 'left': 0.0, 'v': 0.0, 'hop': 0.0, 'size': rng.randf_range(.11, .165), 'gone': 0.0, 'home': at, 'drawn': false})
+	_skippers = _skippers.filter(func(s: Dictionary) -> bool: return not Weir.in_pool(s.home.x, s.home.z, .2))
 
 
 func _keep_skippers(dt: float) -> void:

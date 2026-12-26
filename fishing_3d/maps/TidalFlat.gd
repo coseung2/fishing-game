@@ -14,6 +14,12 @@ extends 'res://maps/MapBase.gd'
 const Shape:=preload('res://maps/photoreal/TidalShape.gd')
 const Works:=preload('res://maps/photoreal/TidalWorks.gd')
 const Plants:=preload('res://maps/photoreal/TidalPlants.gd')
+const Weir:=preload('res://scripts/fishing/Weir.gd')
+## The stone weir is put in the creek's east bank by the terrain rule
+## (scripts/fishing/Weir.gd). Tests and A/B timing set this false before the
+## place is built to leave it out.
+var place_weir:=true
+var _weir=null
 
 ## The creek's head under the apron, and where the flats meet the open sea.
 const HEAD_Z:=20.0
@@ -53,7 +59,15 @@ static func creek(x:float,z:float)->float: return Shape.creek(x,z)
 static func shore_at(x:float,z:float)->float: return Shape.shore(x,z)
 
 func shore(x,z): return Shape.shore(x,z)
-func height(x,z): return Shape.height(x,z)
+func height(x,z):
+	var h:float=Shape.height(x,z)
+	return Weir.pool_ground(h,x,z) if place_weir else h
+## The angler's [E] at the stone weir: a fallen stone put back, or a fish scooped.
+func place_e(player):
+	return _weir!=null and _weir.use_e(player)
+## Lake hands the tidal flat its save path and clock on arrival.
+func bind_weir(save_path:String,clock,day:=-1)->void:
+	if _weir!=null: _weir.bind(save_path,clock,day)
 
 ## Only the plain look reads this: the photoreal mud colours itself.
 func ground_color(x,z)->Color:
@@ -96,6 +110,11 @@ func build():
 	set_wind(Vector2(.7,.7),.45)
 	terrain()
 	Works.build(self)
+	if place_weir:
+		_weir=preload('res://maps/TidalWeir.gd').new()
+		_weir.name='TidalWeir'
+		add_child(_weir)
+		_weir.setup(self)
 	if scanned: Plants.build(self)
 	var env:Environment=weather({'sky_light':true,
 		'horizon':Vector3(1.0,.62,.34),'zenith':Vector3(.26,.34,.58),
@@ -407,6 +426,8 @@ func kit_keep(piece:String,at:Vector2,scale:float)->bool:
 	var used:float=_kit_used.get(cell,0.0)
 	if used+area>KIT_STEP*KIT_BAND*(1.0-KIT_BARE): return false
 	_kit_used[cell]=used+area
+	# The weir's pool is bare of tufts; the cell keeps its share used either way.
+	if place_weir and Weir.in_pool(at.x,at.y,.35): return false
 	return true
 ## Only on the stretch, clear of where the angler stands and of the apron.
 ## Tall stalks follow the ground itself: firm low mud beside the marsh, off
