@@ -276,7 +276,6 @@ static func bank(world, ordinary: Array, tall: Array) -> void:
 	grove(world, 'arapari', low)
 	grove(world, 'ucuuba', broad, broad_forms)
 	planks(world, broad, broad_forms)
-	runners(world, poses, forms, feet)
 	boles(world, 'jacareuba', poses, forms)
 	boles(world, 'arapari', low, [])
 
@@ -569,84 +568,10 @@ static func jara(world, bushes: Array) -> void:
 
 
 const FLOOR := 'res://assets/photoreal/amazon_blackwater/floor/'
-const RUNNER := 'res://assets/photoreal/cypress/ground_branch_roots/'
-## From the bark to the last tip of each, in the model's metres.
-const RUNNER_LONG: Array[float] = [1.87, 2.12, 2.47, 2.45]
-## Metres from the middle of a jacareuba to its bark at the ground.
-const JACAREUBA_FOOT: Array[float] = [.38, .48, .43]
-const RUNNER_NEAR := Vector4(-1, 1, 13, 2)
-const RUNNER_FAR := Vector4(13, 2, 42, 4)
-
-
-## Roots that leave the jacareubas along the top of the soil and go down into it
-## again, forked, their backs a few centimetres high: only drawn. The bayou's
-## models (grow_branch_roots.py) in this wood's bark.
-static func runners(world, poses: Array, forms: Array, feet: PackedVector3Array) -> void:
-	var rng := RandomNumberGenerator.new()
-	rng.seed = 90616
-	var laid := [[], [], [], []]
-	for i in poses.size():
-		var t: Transform3D = poses[i]
-		var at := Vector2(t.origin.x, t.origin.z)
-		if int(forms[i]) > 2 or at.length() > float(world.walk_radius) + 6.0 or at.y < 0.0 or world.shore(at.x, at.y) < 4.0: continue
-		var girth := t.basis.get_scale().x
-		var a := rng.randf() * TAU
-		for k in rng.randi_range(3, 5):
-			a += rng.randf_range(.8, 1.9)
-			var kind := rng.randi_range(0, 3)
-			var size := rng.randf_range(.75, 1.25) * clampf(girth, .8, 1.25)
-			var thick := rng.randf_range(.9, 1.45)
-			var way := Vector2.from_angle(a)
-			var from := at + way * (JACAREUBA_FOOT[int(forms[i])] * girth - .04)
-			var to := from + way * RUNNER_LONG[kind] * size
-			var free := true
-			for foot in feet:
-				if absf(foot.x - at.x) < .05 and absf(foot.z - at.y) < .05: continue
-				if Vector2(foot.x, foot.z).distance_to(Geometry2D.get_closest_point_to_segment(Vector2(foot.x, foot.z), from, to)) < .7:
-					free = false
-					break
-			if not free or Vector2(to.x, to.y - world.HOUSE_Z).length() < 7.5: continue
-			var a3 := Vector3(from.x, world.drawn_height(from.x, from.y), from.y)
-			var b3 := Vector3(to.x, world.drawn_height(to.x, to.y), to.y)
-			# The soil has to be near a plane along it, or it hangs or drowns.
-			for u: float in [.25, .5, .75]:
-				var p := from.lerp(to, u)
-				if absf(float(world.drawn_height(p.x, p.y)) - lerpf(a3.y, b3.y, u)) > .06: free = false
-			if not free: continue
-			var mid := from.lerp(to, .5)
-			var across := way.orthogonal() * .45
-			var tilt := float(world.drawn_height(mid.x + across.x, mid.y + across.y)) - float(world.drawn_height(mid.x - across.x, mid.y - across.y))
-			var along := (b3 - a3).normalized()
-			var up := Vector3(across.x * 2.0, tilt, across.y * 2.0).cross(along).normalized()
-			if up.y < 0.0: up = -up
-			var turn := Basis(along, up, along.cross(up).normalized()) * Basis.from_scale(Vector3(size, size * thick, size * thick))
-			laid[kind].append(Transform3D(turn, a3 + Vector3.DOWN * rng.randf_range(.01, .035) * size))
-	for kind in 4:
-		for level in 2:
-			var band := RUNNER_NEAR if level == 0 else RUNNER_FAR
-			var scene := (load(RUNNER + 'branch_0%d_l%d.glb' % [kind + 1, level]) as PackedScene).instantiate()
-			var mesh := (scene.find_children('*', 'MeshInstance3D', true, false)[0] as MeshInstance3D).mesh.duplicate(false) as ArrayMesh
-			scene.free()
-			var bark := _wood(world, 'jacareuba', 0)
-			bark.set_shader_parameter('model_height', 4.0)
-			bark.set_shader_parameter('ranges', band)
-			bark.set_shader_parameter('toes', 0.0)
-			# Worn by feet and water, a root's back is paler than the stem.
-			bark.set_shader_parameter('tone', .95)
-			bark.set_shader_parameter('lichen', 0.0)
-			bark.set_shader_parameter('gust', 0.0)
-			mesh.surface_set_material(0, bark)
-			var bins := {}
-			for t: Transform3D in laid[kind]:
-				var c := Vector2i(floori(t.origin.x / 14.0), floori(t.origin.z / 14.0))
-				if not bins.has(c): bins[c] = []
-				bins[c].append(t)
-			for c: Vector2i in bins: _lay(world, 'runner%d_%d_%d_l%d' % [kind, c.x, c.y, level], mesh, Vector3((c.x + .5) * 14.0, 0, (c.y + .5) * 14.0), bins[c], band, false)
-	world.set_meta(&'runners', laid)
 
 
 ## Rotten logs, and heaps of leaves blown together against the stems, wherever
-## the angler can walk in the wood. They keep the material they were made with.
+## the angler can walk in the wood. The logs keep the material they were made with.
 static func deadfall(world) -> void:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 90614
@@ -693,6 +618,22 @@ static func deadfall(world) -> void:
 		var up := Vector3(world.drawn_height(x - e, z) - world.drawn_height(x + e, z), 2.0 * e, world.drawn_height(x, z - e) - world.drawn_height(x, z + e)).normalized()
 		var turn := Basis(Quaternion(Vector3.UP, up)) * Basis(Vector3.UP, yaw)
 		heaps[form].append(Transform3D(turn.scaled(Vector3(size, size * .9, size)), at - up * .012))
+	# What falls is blown up against the stems and stays there: no bole of a wood
+	# comes out of a swept floor.
+	for foot: Vector3 in world.get_meta(&'igapo_feet', PackedVector3Array()):
+		if foot.z < 0.0 or Vector2(foot.x, foot.z).length() > float(world.walk_radius) + 4.0 or world.shore(foot.x, foot.z) < 9.0: continue
+		var a := rng.randf() * TAU
+		for k in rng.randi_range(2, 4):
+			a += rng.randf_range(1.2, 2.2)
+			var off := rng.randf_range(.42, .66)
+			var x := foot.x + cos(a) * off
+			var z := foot.z + sin(a) * off
+			var size := rng.randf_range(.55, .95)
+			var up := Vector3(world.drawn_height(x - .45, z) - world.drawn_height(x + .45, z), .9, world.drawn_height(x, z - .45) - world.drawn_height(x, z + .45)).normalized()
+			# Leant on the bark: higher toward the stem.
+			up = (up + Vector3(cos(a), 0, sin(a)) * .22).normalized()
+			var turn := Basis(Quaternion(Vector3.UP, up)) * Basis(Vector3.UP, rng.randf() * TAU)
+			heaps[rng.randi_range(0, 1)].append(Transform3D(turn.scaled(Vector3(size, size * 1.3, size)), Vector3(x, world.drawn_height(x, z) + .015, z)))
 	_strew(world, 'deadfall', 0, logs, 12.0, 60.0)
 	for form in 2: _strew(world, 'litter', form, heaps[form], 6.5, 19.0)
 
@@ -708,6 +649,12 @@ static func _strew(world, kind: String, form: int, poses: Array, near: float, fa
 		bins[c].append(t)
 	for level in 2:
 		var mesh: Mesh = (scene.find_child('%d_l%d' % [form, level], true, false) as MeshInstance3D).mesh
+		if kind == 'litter':
+			# Scanned dry and in the open: damp and of the wood's own floor here.
+			mesh = mesh.duplicate(false)
+			var damp := mesh.surface_get_material(0).duplicate() as BaseMaterial3D
+			damp.albedo_color = Color(.36, .31, .19).linear_to_srgb()
+			mesh.surface_set_material(0, damp)
 		for c: Vector2i in bins:
 			var mm := MultiMesh.new()
 			mm.transform_format = MultiMesh.TRANSFORM_3D
