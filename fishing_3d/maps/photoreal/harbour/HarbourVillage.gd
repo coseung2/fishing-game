@@ -13,6 +13,16 @@ const GlassShader := preload("res://maps/photoreal/harbour/HarbourBuildingGlass.
 const ROOT := "res://assets/photoreal/harbour_village/"
 const WINDOW_ROOT := "res://assets/photoreal/harbour_village_windows/"
 const FINISH_SHADER := "res://maps/photoreal/harbour/HarbourVillageFinish.gdshader"
+const MASONRY_SHADER := "res://maps/photoreal/harbour/HarbourMasonryFinish.gdshader"
+## Drain outlet centre in each retaining module's local XY (from the masonry
+## kit metrics): the shader runs damp/moss below the real bore.
+const MASONRY_DRAIN := {
+	"shore_rubble": Vector2(0.551401, 0.469200),
+	"split_ledges": Vector2(-0.650163, 0.730876),
+	"mended_course": Vector2(0.839897, 0.479458),
+	"bonded_corner": Vector2(-0.521013, 0.736416),
+	"stacked_bond": Vector2(-1.130204, 0.518073),
+}
 const WINDOW758_ROOT := "res://assets/photoreal/harbour_window_inserts_758/"
 const WINDOW758_JOINERY := WINDOW758_ROOT + "HarbourRoomJoinery758.gdshader"
 const WINDOW758_GLASS := WINDOW758_ROOT + "HarbourRoomGlass758.gdshader"
@@ -852,6 +862,10 @@ func _masonry_slice_mesh(id: String, lod: String, tag: String) -> ArrayMesh:
 	return mesh
 
 
+func _masonry_material_key(id: String) -> String:
+	return "masonry_stairs" if id == "worn_flight" else "masonry_" + id
+
+
 ## Build per-type MultiMesh chunks in 8 m cells with near/mid/far visibility
 ## ranges measured on the cell's real geometry. Returns node/triangle totals.
 func _build_masonry(world: Node3D) -> Dictionary:
@@ -933,7 +947,7 @@ func _build_masonry(world: Node3D) -> Dictionary:
 					var node := MultiMeshInstance3D.new()
 					node.name = "Masonry_%s_%s_%s_%d_%d" % [id, lod, tag, key.x, key.y]
 					node.multimesh = mm
-					node.material_override = _material("masonry") if tag == "roof" else _material("joinery")
+					node.material_override = _material(_masonry_material_key(id) if tag == "roof" else "joinery")
 					node.transform = Transform3D(Basis.IDENTITY, center)
 					node.custom_aabb = local_box
 					node.gi_mode = GeometryInstance3D.GI_MODE_STATIC
@@ -1202,6 +1216,17 @@ func _material(key: String) -> Material:
 	if _material_cache.has(key):
 		return _material_cache[key]
 	var material: Material
+	if key.begins_with("masonry"):
+		var stone := ShaderMaterial.new()
+		stone.shader = load(MASONRY_SHADER)
+		if key == "masonry_stairs":
+			stone.set_shader_parameter("mas_stairs", 1.0)
+		else:
+			stone.set_shader_parameter("mas_wall", 1.0)
+			var kind := key.trim_prefix("masonry_")
+			stone.set_shader_parameter("mas_drain", MASONRY_DRAIN.get(kind, Vector2(0.551401, 0.469200)))
+		_material_cache[key] = stone
+		return stone
 	if key == "glass":
 		var glass := ShaderMaterial.new()
 		glass.shader = (load(WINDOW758_GLASS) as Shader) if _room758_active else GlassShader

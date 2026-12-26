@@ -121,10 +121,12 @@ def polycap(s,ring,col,want):
     for i in range(len(ring)):s.face([ring[i],ring[(i+1)%len(ring)],center],col,want)
 IDS=['shore_rubble','split_ledges','mended_course','bonded_corner','stacked_bond']
 PALETTES={
- 'shore_rubble':['8d8b80','858782','93938b','8b8276','83827d','99948b','898c88','8c887f'],
- 'split_ledges':['8f9090','878987','9b9990','8b8c86','89857e','9a9487','818281'],
- 'mended_course':['93918a','88877b','969083','8d9088','898b87','9e9c91','827e74'],
- 'bonded_corner':['96958b','918a80','8a8b86','8b8b80','9a968b','888882','94918a']}
+ # r59: real harbour fieldstone is not one grey: warm tuff, sand-grey, a few
+ # blue-slate and darker weathered stones sit side by side in each panel.
+ 'shore_rubble':['8d8b80','858782','a39a88','8b8276','7d8283','b0a696','898c88','9b8e7d','778084','a59c8b'],
+ 'split_ledges':['8f9090','878987','9b9990','9a8c79','89857e','a79e8e','818281','788287','a19581','8d8576'],
+ 'mended_course':['93918a','88877b','aba08c','8d9088','898b87','b2a999','827e74','97928b','7e8588','a69a82'],
+ 'bonded_corner':['96958b','918a80','a99e8b','8b8b80','9a968b','888882','b0a798','94918a','7d8486','9e917d']}
 def noise2(x,y,seed=0):
     # Continuous, seeded value noise, stable at LOD boundaries.
     a=math.floor(x);b=math.floor(y);x=x-a;y=y-b;x=x*x*(3-2*x);y=y*y*(3-2*y)
@@ -176,7 +178,7 @@ def seeds_cells(kind):
     cells=[]
     for k,n in enumerate(rows):
         # Vary lengths; split selected long stones into two weathered repair pieces.
-        widths=np.array([g.uniform(.60,1.4) for _ in range(n)])
+        widths=np.array([g.uniform(.42,1.85) for _ in range(n)])
         if k%2:widths[0]*=.64
         edges=[-2]+list(-2+4*np.cumsum(widths)/sum(widths));edges[-1]=2
         if kind=='mended_course' and k in (0,2):
@@ -195,6 +197,67 @@ def mini_center(poly):
     c=centerpoly(poly)
     d=min(abs(cross(b-a,c-a))/max(1e-12,np.linalg.norm(b-a)) for a,b in zip(poly,poly[1:]+poly[:1]))
     return c,d
+def inset_var(poly,g):
+    # r59: deeper, uneven joints. Each edge of the stone shrinks by its own
+    # random recess so courses wander instead of keeping one equal gap.
+    out=[V(q) for q in poly]
+    for i in range(len(poly)):
+        a,b=poly[i],poly[(i+1)%len(poly)]
+        d=b-a;le=np.linalg.norm(d)
+        if le<1e-6:continue
+        n=V((d[1],-d[0]))/le
+        gap=g.uniform(.008,.032)
+        out=clip(out,n,np.dot(n,a)-gap)
+        if len(out)<3:return []
+    return clean(out)
+def chip_ring(poly,g,depth=.034):
+    # r59: knock a small broken bite out of selected stone corners instead of
+    # one clean symmetric chamfer on every block. Bounded inside the cell.
+    if len(poly)<4:return poly
+    c=centerpoly(poly);out=[]
+    for i,a in enumerate(poly):
+        out.append(a)
+        v=poly[(i+1)%len(poly)]-a;le=np.linalg.norm(v)
+        if le<.15 or g.random()>.50:continue
+        t=min(g.uniform(.028,.062),le*.24)
+        t2=min(t+g.uniform(.020,.052),le*.38)
+        pull=(c-a)/max(np.linalg.norm(c-a),1e-6)
+        d=g.uniform(.40,1.0)*depth
+        out.append(a+v/le*t+pull*d)
+        out.append(a+v/le*t2+pull*d*g.uniform(.22,.62))
+    return clean(out)
+def add_mortar_ooze(s,cells,kind,hc,rad,lod):
+    # r59: lime mortar squeezed out along selected joints. Thin, uneven strips
+    # sit in front of the recessed bed but behind the stone faces, so they show
+    # only through the open joints, with varying width and small bulges.
+    if lod=='far':return
+    seen=set()
+    for ci,poly in enumerate(cells):
+        for a,b in zip(poly,poly[1:]+poly[:1]):
+            if abs(a[0])>1.93 or abs(b[0])>1.93 or min(a[1],b[1])<.05 or max(a[1],b[1])>1.18:continue
+            e=b-a;le=np.linalg.norm(e)
+            if le<.15:continue
+            t=np.clip(np.dot(hc-a,e)/(le*le),0,1);nearest=a+t*e
+            if np.linalg.norm(nearest-hc)<rad+.17:continue
+            key=tuple(sorted((tuple(np.round(a,4)),tuple(np.round(b,4)))))
+            if key in seen:continue
+            seen.add(key)
+            g=rng('ooze',kind,key)
+            if g.random()>(.26 if lod=='near' else .15):continue
+            t0=g.uniform(.05,.30);t1=g.uniform(.58,.98)
+            if t1-t0<.28:continue
+            ns={'near':5,'mid':3}[lod]
+            nrm=V((-e[1],e[0]))/le
+            colg=g.uniform(.86,1.06);basecol=linear(['a29b8e','9a9385','8f897c','aaa294','918b7d'][g.randrange(5)])*colg
+            lo=[];hi=[]
+            for j in range(ns):
+                u=t0+(t1-t0)*j/(ns-1);q=a+e*u
+                bulge=.55+.55*sin(u*7.1+g.random()*6.28)+.30*noise2(q[0]*8,q[1]*8,71)
+                w=(.014+.038*g.random())*max(.35,bulge)*(1.0 if lod=='near' else 1.1)
+                z=min(bedz(*q)+(.026+.042*g.random())*max(.25,bulge),.236)
+                lo.append(xy(q+nrm*w,z));hi.append(xy(q-nrm*w,min(.238,z+g.uniform(-.004,.004))))
+            for j in range(ns-1):
+                s.face([lo[j],lo[j+1],hi[j+1],hi[j]],basecol*(.90+.10*noise2(j*.4,3.1,17)),(0,0,1))
 def module(kind,lod,options=None):
     s=Surf();P=PALETTES.get(kind,PALETTES['split_ledges']);cells=seeds_cells(kind);withhole=[]
     for i,p in enumerate(cells):
@@ -205,7 +268,7 @@ def module(kind,lod,options=None):
     core_x=1.938 if kind=='bonded_corner' else 1.998
     coretop=1.35 if kind=='stacked_bond' else 1.314
     rec=list(map(V,[(-core_x,0),(core_x,0),(core_x,coretop),(-core_x,coretop)]));back=-.35
-    fr=dense_ring(rec,hc,angles);opening=rad*1.14;earthen=linear('8d8778')*.97
+    fr=dense_ring(rec,hc,angles);opening=rad*1.14;earthen=linear('a29b8e')*.98
     for facez,dep in [(1,None),(-1,back)]:
         outline=fr if dep is None else dense_ring([V((a[0]*2/core_x,a[1])) for a in rec],hc,angles)
         out=[xy(a,bedz(*a) if dep is None else dep) for a,n,t in outline]
@@ -225,22 +288,24 @@ def module(kind,lod,options=None):
     depthstats=[];rock_records=[];all_stones=0
     for i,p in enumerate(cells):
         g=rng(922,kind,i);c,_=mini_center(p)
-        gap=g.uniform(.004,.016) if kind!='mended_course' else g.uniform(.005,.019)
-        raw=inset(p,gap)
+        raw=inset_var(p,g)
         if len(raw)<3:continue
-        cnt=chamfer(raw,g.uniform(.026,.062),g);inner=inset(cnt,g.uniform(.013,.023));inner=inner if len(inner)>=3 else list(cnt)
+        cnt=chamfer(raw,g.uniform(.020,.070),g)
+        if lod=='near':cnt=chip_ring(cnt,g,.052)
+        elif lod=='mid':cnt=chip_ring(cnt,g,.034)
+        inner=inset(cnt,g.uniform(.013,.023));inner=inner if len(inner)>=3 else list(cnt)
         # Keep ring topology stable between shoulder and broken face.
         mid=cnt;c=centerpoly(cnt);inner=[c+(q-c)*g.uniform(.896,.94) for q in cnt]
         near_end=max(q[0] for q in p)>1.999 or min(q[0] for q in p)<-1.999
         wrap=kind=='bonded_corner' and near_end
         rgb=linear(P[g.randrange(len(P))])*g.uniform(.91,1.04);rgb*=1-.11*max(0,(.5-c[1])/.5)
-        az=g.uniform(0,2*pi);sx=g.uniform(-.065,.065);sy=g.uniform(-.040,.05)
-        base=g.uniform(.267,.316)-.013*c[1]
+        az=g.uniform(0,2*pi);sx=g.uniform(-.108,.108);sy=g.uniform(-.075,.085)
+        base=g.uniform(.258,.315)-.013*c[1]
         wdir=V((cos(az),sin(az)));bend=g.uniform(-.035,.055)
         def f(q):
             d=q-c
             if kind=='stacked_bond' and i==1:return min(.35,.357+.017*d[0]+.012*d[1])
-            return min(.344,base+sx*d[0]+sy*d[1]-.083*max(0,np.dot(d,wdir)-bend)+.008*(noise2(q[0]*6.2,q[1]*6.2,i)-.5)+.003*(noise2(q[0]*15,q[1]*15,i+113)-.5))
+            return min(.342,base+sx*d[0]+sy*d[1]-.078*max(0,np.dot(d,wdir)-bend)+.012*(noise2(q[0]*6.2,q[1]*6.2,i)-.5)+.004*(noise2(q[0]*15,q[1]*15,i+113)-.5))
         wet=.25+.16*sin(i*1.78)
         def colface(q):
             x,y=q;midnoise=noise2(x*8.+i,y*8.,291);vein=noise2(x*6+y*.9,y*17+i,378);broad=noise2(x*3.1,y*2.6+i,432)
@@ -294,7 +359,7 @@ def module(kind,lod,options=None):
             quadstrip(s,end,backrim,earthen,(0,0,-1))
         else:
             if lod=='near':
-                pts=interiorgrid(inner,.088,300*i+len(kind))
+                pts=interiorgrid(inner,.074,300*i+len(kind))
                 for tri in Delaunay(np.array(pts)).simplices:facingtri(s,[pts[k] for k in tri],f,colface)
             elif lod=='far':facingtri(s,inner,f,colface)
             else:
@@ -302,6 +367,7 @@ def module(kind,lod,options=None):
         depthstats.append(f(c)-bedz(*c))
         rock_records.append(dict(x=float(c[0]),y=float(c[1]),depth=round(float(depthstats[-1]),5),wrap=bool(wrap),weeps=i==drain_i))
         all_stones+=1
+    add_mortar_ooze(s,cells,kind,hc,rad,lod)
     # Fine pinning stones interrupt selected wide joints. Each is a clipped,
     # tapered piece bedded into the core; never a face-on quad or through-gap.
     candidates=[]
@@ -411,11 +477,12 @@ def stairs(source,lod):
         g=rng('steps',i);h=(i+1)*H;z0=front-run*i;z1=z0-run
         split=(i in [1,4,7,10]);joint=g.uniform(-.33,.17);spans=[(x_left,joint-.008),(joint+.008,x_right)] if split else [(x_left,x_right)]
         # Both sides of a joint use the same central valley position and witness edge.
-        middle=-.11+.07*sin(i*1.39);amp=g.uniform(.019,.033);chip=g.uniform(-.54,.33);edgechip=g.uniform(.019,.056)
+        middle=-.11+.07*sin(i*1.39);amp=g.uniform(.019,.033);chip=g.uniform(-.54,.33);edgechip=g.uniform(.021,.061)
+        chip2=g.uniform(-.60,.36);edgechip2=g.uniform(.012,.034)
         def wear_y(x,u):
             return amp*exp(-((x-middle)/.256)**2)*(.29+.71*exp(-((u-.31)/.42)**2)) + .0027*(.5+.5*sin(11*x+3.2*i))*sin(pi*u)**2
         def nose(x):
-            return (.007+.008*(.5+.5*sin(10*x+i))) + edgechip*exp(-((x-chip)/.082)**2)
+            return (.007+.008*(.5+.5*sin(10*x+i))) + edgechip*exp(-((x-chip)/.082)**2) + edgechip2*exp(-((x-chip2)/.047)**2)
         def bottom(x,z):return max(0.,h-.19+.005*sin(x*4+i))
         # Bed sits behind the riser and below the trough. The joint can be seen
         # from above/oblique without seeing through to a hollow false staircase.
