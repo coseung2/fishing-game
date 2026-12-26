@@ -378,11 +378,20 @@ func harbour() -> void:
 	press(KEY_E)
 	press(KEY_E, false)
 	check(g.screen == "market" and page.visible and page._list.get_child_count() == 3, "E opens the page")
+	var waiting := true
+	for picture: TextureRect in page._list.find_children("Picture", "TextureRect", true, false):
+		var glow := picture.get_parent().get_node_or_null("Glow") as CanvasItem
+		waiting = waiting and glow != null and glow.visible == (picture.texture != null)
+	check(waiting, "a portrait not yet ready stays an empty slot without its glow")
 	check(not page._weigh.disabled and page._rows[0].ready.size() == 1 and page._rows[1].ready.is_empty(), "with the one in the bag ready")
 	var gain := FishMarket.gain(catalog[wants[0].row], size_for(wants[0]), wants[0].times)
 	check(page._sum.text == "+%d점" % gain, "and what it adds: " + page._sum.text)
 	await process_frame
 	await process_frame
+	var rail: Vector3 = g.w.market_board * Vector3(0.0, -stall.SIZE.y * .5 - .03, .06)
+	var on_rail: Vector2 = g.p.eye.unproject_position(rail)
+	check(page._key.get_global_rect().get_center().distance_to(on_rail) < 3.0,
+		"the E key sits on the board's lower rail: %s at %s" % [page._key.get_global_rect().get_center(), on_rail])
 	var room: Rect2 = root.get_visible_rect()
 	check(room.encloses(page._weigh.get_global_rect()) and room.encloses(page._list.get_global_rect()), "all on the screen: %s %s" % [page._weigh.get_global_rect(), page._list.get_global_rect()])
 	press(KEY_ENTER)

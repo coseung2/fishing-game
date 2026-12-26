@@ -9,6 +9,7 @@ extends "res://ui/Page.gd"
 const FishMarket := preload("res://scripts/shop/FishMarket.gd")
 const BookHints := preload("res://scripts/records/BookHints.gd")
 const MarketBell := preload("res://scripts/audio/MarketBell.gd")
+const MarketStall := preload("res://maps/photoreal/MarketStall.gd")
 ## The columns after the fish itself: title, width.
 const COLUMNS := [["오늘 시세", 104], ["받는 수", 104], ["크기", 128], ["오늘 잡은 것", 132], ["더 받는 점수", 104]]
 const PICTURE := 236
@@ -31,6 +32,8 @@ var _plenty: Label
 var _weigh: Button
 ## The day the breakwater's odds were last taken for.
 var _odds_day := FishMarket.today()
+## The day whose three portraits were asked for ahead of opening the page.
+var _warm_day := -1
 var _key: Control
 var _bell := AudioStreamPlayer.new()
 
@@ -46,9 +49,7 @@ func setup(owner_game, pictures, hall: FishMarket) -> void:
 	_key.name = &"MarketKey"
 	_key.hide()
 	game.ui.add_child(_key)
-	_key.set_anchors_and_offsets_preset(PRESET_CENTER)
-	_key.anchor_top = .76
-	_key.anchor_bottom = .76
+	_key.set_anchors_and_offsets_preset(PRESET_TOP_LEFT)
 	_bell.volume_db = -10
 	add_child(_bell)
 	var column := VBoxContainer.new()
@@ -62,16 +63,22 @@ func setup(owner_game, pictures, hall: FishMarket) -> void:
 	_plenty.name = &"Plenty"
 	column.add_child(_plenty)
 	column.add_child(_foot())
+	# Its three portraits take a while to draw, so ask before the page opens.
+	_warm()
 
 
 func open() -> void:
+	_warm()
 	day = FishMarket.today()
 	tell("")
 	show()
 
 
 func close() -> void:
-	if visible and portraits != null: portraits.drop_pending()
+	if visible and portraits != null:
+		portraits.drop_pending()
+		# What was dropped is asked for again while the harbour is still on screen.
+		_warm_day = -1
 	hide()
 
 
@@ -147,11 +154,40 @@ func page_text() -> String:
 
 
 func _process(_dt: float) -> void:
+	_warm()
 	if _key == null: return
 	_key.visible = offered()
-	if _key.visible and _odds_day != FishMarket.today():
+	if not _key.visible: return
+	_place_key()
+	if _odds_day != FishMarket.today():
 		_odds_day = FishMarket.today()
 		game.f.species_weights = game._species_weights_here()
+
+
+## Today's three fish on the board, asked for as soon as the harbour is; the
+## page's pictures then come from the ready set when it opens.
+func _warm() -> void:
+	if market == null or portraits == null or game == null: return
+	var f = game.get("f")
+	if f == null or not (f.get("catalog") is Array): return
+	var today := FishMarket.today()
+	if today == _warm_day: return
+	_warm_day = today
+	for one: Dictionary in FishMarket.board(today, f.catalog).scarce:
+		var row: int = int(one.row)
+		if row < 0 or row >= f.catalog.size(): continue
+		var rec := {"id": row, "cm": float(f.catalog[row].nominal_cm), "appearance_seed": 0}
+		portraits.want(_key_of(rec), rec)
+
+
+## The E key sits on the board's lower wooden rail, clear of its chalk lines.
+func _place_key() -> void:
+	var board: Variant = game.w.get("market_board")
+	if not board is Transform3D: return
+	var at: Vector3 = (board as Transform3D) * Vector3(0.0, -MarketStall.SIZE.y * .5 - .03, .06)
+	var eye: Camera3D = game.p.eye
+	if eye.is_position_behind(at): return
+	_key.position = eye.unproject_position(at) - _key.size * .5
 
 
 func _ready_count() -> int:
@@ -186,6 +222,10 @@ func _heads() -> Control:
 	return pad
 
 
+static func _key_of(rec: Dictionary) -> String:
+	return "book:%d:%.1f:0" % [int(rec.id), float(rec.cm)]
+
+
 func _line(row: Dictionary) -> Control:
 	var species: Dictionary = game.f.catalog[row.row]
 	var pane := PanelContainer.new()
@@ -195,11 +235,12 @@ func _line(row: Dictionary) -> Control:
 	line.add_theme_constant_override(&"separation", 18)
 	pane.add_child(line)
 	var rec := {"id": row.row, "cm": float(species.nominal_cm), "appearance_seed": 0}
-	var key := "book:%d:%.1f:0" % [row.row, rec.cm]
+	var key := _key_of(rec)
 	var frame_of := Control.new()
 	frame_of.custom_minimum_size = Vector2(PICTURE, 0)
 	line.add_child(frame_of)
 	var pool := Kit.glow()
+	pool.name = &"Glow"
 	frame_of.add_child(pool)
 	pool.set_anchors_and_offsets_preset(PRESET_FULL_RECT)
 	var picture := TextureRect.new()
@@ -209,10 +250,10 @@ func _line(row: Dictionary) -> Control:
 	picture.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 	picture.texture_filter = TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
 	picture.mouse_filter = MOUSE_FILTER_IGNORE
-	picture.texture = portraits.picture(key)
-	portraits.want(key, rec)
 	frame_of.add_child(picture)
 	picture.set_anchors_and_offsets_preset(PRESET_FULL_RECT)
+	_show_picture(picture, key)
+	portraits.want(key, rec)
 	var words := VBoxContainer.new()
 	words.size_flags_horizontal = SIZE_EXPAND_FILL
 	words.alignment = BoxContainer.ALIGNMENT_CENTER
@@ -250,7 +291,14 @@ func _foot() -> Control:
 	return line
 
 
+## An unready portrait stays an empty slot: the glow behind it waits for it too.
+func _show_picture(picture: TextureRect, key: String) -> void:
+	picture.texture = portraits.picture(key)
+	var pool := picture.get_parent().get_node_or_null("Glow") as CanvasItem
+	if pool != null: pool.visible = picture.texture != null
+
+
 func _portrait_ready(key: String) -> void:
 	if not visible: return
 	for picture: TextureRect in _list.find_children("Picture", "TextureRect", true, false):
-		if picture.get_meta(&"key", "") == key: picture.texture = portraits.picture(key)
+		if picture.get_meta(&"key", "") == key: _show_picture(picture, key)

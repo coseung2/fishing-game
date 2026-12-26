@@ -145,11 +145,11 @@ func _shade(place, head: Vector3, way: Vector3) -> void:
 	light.position = head + way * .10
 	light.basis = Basis.looking_at(way, Vector3.UP if absf(way.y) < .95 else Vector3.BACK)
 	light.light_color = Color("ffd6a4")
-	light.light_energy = 2.6
+	light.light_energy = 1.9
 	light.light_specular = .35
-	light.spot_range = 5.0
-	light.spot_angle = 62.0
-	light.spot_angle_attenuation = .8
+	light.spot_range = 2.7
+	light.spot_angle = 58.0
+	light.spot_angle_attenuation = 1.2
 	light.distance_fade_enabled = true
 	light.distance_fade_begin = 60.0
 	light.distance_fade_length = 15.0
