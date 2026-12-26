@@ -452,9 +452,25 @@ def rope_link():
     m.rings('rope',rs,smooth=True)
     return m
 
+def bank_steps():
+    """Steep steps from the gangway's edge down to the sand. The top nosing is the
+    origin; it goes down along -X, 1.45 m in 2.03 m, on two raked strings let into
+    the bank. Six treads, notched in and worn hollow in the middle."""
+    m=Model('bank_steps'); rise,run,n=1.45,2.03,7
+    for z,k in ((-.40,3),(.40,8)):
+        plank(m,(.10,-.10+.10*rise/run,z),(-run-.42,-rise-.10-.42*rise/run,z),.060,.215,k,'hewn',.05)
+    for i in range(1,n):
+        x=-run*(i-.5)/n; y=-rise*i/n
+        plank(m,(x+.004*jitter(i),y-.0205,-.475),(x-.004*jitter(i,2),y-.0205,.475),.262,.041,60+i,'deck',.07)
+        for z in (-.40,.40):
+            for dx in (-.07,.065): nail(m,x+dx,y+.0006,z+.006*jitter(i,3),.0065)
+    # A stake each side of the foot keeps the strings from walking down the sand.
+    for z in (-.49,.49): dowel(m,'hewn',(-run-.02,-rise-.55,z),(-run+.02,-rise+.24,z),.075,.05,n=9)
+    return m
+
 def main():
     opts=argparse.ArgumentParser(description=__doc__)
-    models=[landing,ramp_tread,piling,house,canoe,recreio,rope_link]
+    models=[landing,ramp_tread,bank_steps,piling,house,canoe,recreio,rope_link]
     opts.add_argument('--out',type=pathlib.Path,default=DEST)
     opts.add_argument('--only',choices=[f.__name__ for f in models]);args=opts.parse_args();args.out.mkdir(exist_ok=True,parents=True)
     scans={'deck':'weathered_brown_planks','hewn':'rough_wood','dark':'rough_wood','hull':'rough_wood','iron':'rusty_metal_02'}

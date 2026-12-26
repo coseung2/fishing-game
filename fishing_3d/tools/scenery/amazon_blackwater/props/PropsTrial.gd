@@ -24,10 +24,12 @@ func expected(w)->Dictionary:
 			e[sig(Transform3D(Basis(),Vector3(x,1.55,z)),Vector3(.16,2.4,.16))]=false
 	for i in 8:
 		var t:float=(i+.5)/8.
-		var y:=lerpf(.35,2.7,smoothstep(.15,1.,t))
 		var z:=lerpf(19.6,31.,t)
-		var xf:=Transform3D(Basis(Vector3.RIGHT,-.18*smoothstep(0.,.4,t)),Vector3(0,y-.06,z))
-		e[sig(xf,Vector3(1.4,.1,(33.-2.-15.-4.6)/8+.06))]=true
+		var span:float=(33.-2.-15.-4.6)/8
+		var low:=lerpf(.35,2.7,smoothstep(.15,1.,i/8.))
+		var high:=lerpf(.35,2.7,smoothstep(.15,1.,(i+1)/8.))
+		var xf:=Transform3D(Basis(Vector3.RIGHT,-atan2(high-low,span)),Vector3(0,(low+high)*.5-.05,z))
+		e[sig(xf,Vector3(1.4,.1,Vector2(span,high-low).length()+.02))]=true
 	var g:float=w.height(0,33.)
 	for x:float in [-4.,-1.4,1.4,4.]:
 		for z:float in [31.,34.5,38.]:
@@ -73,6 +75,9 @@ func check_world(tier:bool)->void:
 	var wood:=0
 	for col:CollisionShape3D in w.find_children('*','CollisionShape3D',true,false):
 		var b:=col.get_parent() as StaticBody3D
+		if b!=null and b.name=='Negro_BankStepsSlope':
+			ck(b.get_meta(&'footstep_surface',&'')==&'wood','the steps to the sand sound of wood')
+			continue
 		var s:=col.shape as BoxShape3D
 		ck(s!=null and b!=null and b.collision_layer==1 and b.collision_mask==1,'unchanged static box/layer/mask')
 		if not (s and b):continue

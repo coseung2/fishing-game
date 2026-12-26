@@ -131,20 +131,34 @@ func dock(w) -> void:
 			w.solid(Vector3(x,dy+1.2,z),Vector3(.16,2.4,.16))
 			_warm(w,5)
 	_thatch_draws(w,7.6)
+	var landing:=Vector3.ZERO
+	var lean:=0.
 	for i in 8:
 		var t:float=(i+.5)/8
 		var z:=lerpf(dz+4.6,w.HOUSE_Z-2.,t)
-		var y:=lerpf(dy,w.FLOOR_Y,smoothstep(.15,1.,t))
-		var xf:=Transform3D(Basis(Vector3.RIGHT,-.18*smoothstep(0.,.4,t)),Vector3(0,y-.06,z))
+		# Each tread runs from edge to edge of its neighbours: laid at one rake
+		# they stood a hand's breadth over each other, and nobody got up them.
+		var span:float=(w.HOUSE_Z-2.-dz-4.6)/8
+		var low:=lerpf(dy,w.FLOOR_Y,smoothstep(.15,1.,i/8.))
+		var high:=lerpf(dy,w.FLOOR_Y,smoothstep(.15,1.,(i+1)/8.))
+		var y:=(low+high)*.5
+		var length:=Vector2(span,high-low).length()
+		var xf:=Transform3D(Basis(Vector3.RIGHT,-atan2(high-low,span)),Vector3(0,y-.05,z))
 		_warm(w,i%3)
-		_wood(w,xf,Vector3(1.4,.1,(w.HOUSE_Z-2.-dz-4.6)/8+.06))
+		_wood(w,xf,Vector3(1.4,.1,length+.02))
 		var n:=place(w,'ramp_tread',xf.origin)
 		n.name='Negro_Ramp_'+str(i)
-		n.transform=xf
+		# Steps to the sand leave from the tread whose drop suits them best.
+		var drop:float=y-w.drawn_height(-STEPS_RUN-.7,z)
+		if absf(drop-STEPS_RISE)<absf(landing.y-STEPS_RISE):
+			landing=Vector3(z,drop,y)
+			lean=(high-low)/span
+		n.transform=xf.scaled_local(Vector3(1,1,length/span))
 		if i%2==0:
 			for x:float in [-.62,.62]:
 				_warm(w,5)
 				_leg(w,x,z,y-.105,.083,2*i+int(x>0.))
+	_bank_steps(w,landing.x,landing.y,landing.z,lean)
 	# One driven guide pile on each side at the rear; the forward fishing
 	# lane and the access ramp remain open.
 	_leg(w,-3.51,dz+3.65,dy+.52,.109,50)
@@ -161,6 +175,31 @@ func dock(w) -> void:
 	tether.name='Negro_CanoePainter'
 	tether.fit(craft,Vector3(3.51,dy+.39,dz+3.58),mesh('rope_link'))
 	w.add_child(tether)
+
+## The way down to the bank and, above all, back up: the gangway stands higher
+## over the sand than an angler can jump, and who stepped off it was stranded.
+const STEPS_RISE:=1.45
+const STEPS_RUN:=2.23
+func _bank_steps(w,z:float,drop:float,top:float,lean:float) -> void:
+	var n:=place(w,'bank_steps',Vector3(-.70,top,z))
+	n.scale=Vector3(STEPS_RUN/2.03,drop/STEPS_RISE,1.)
+	# One slope to walk on, up over the tread's edge, which leans with the
+	# gangway, and down on to it again: a bare edge there stops the foot.
+	var points:=PackedVector3Array()
+	for side:float in [-.475,.475]:
+		for p:Vector2 in [Vector2(-STEPS_RUN,-drop),Vector2(0,lean*side+.03),Vector2(.45,lean*side-.02)]:
+			points.append(Vector3(p.x,p.y,side))
+			points.append(Vector3(p.x,p.y-.12,side))
+	var slope:=ConvexPolygonShape3D.new()
+	slope.points=points
+	var shape:=CollisionShape3D.new()
+	shape.shape=slope
+	var body:=StaticBody3D.new()
+	body.name='Negro_BankStepsSlope'
+	body.set_meta(&'footstep_surface',&'wood')
+	body.position=Vector3(-.70,top,z)
+	body.add_child(shape)
+	w.add_child(body)
 
 func palafita(w) -> void:
 	var y:float=w.FLOOR_Y

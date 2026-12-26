@@ -14,8 +14,8 @@ const SPECIES := {
 	'camu': {'forms': ['flood_vase', 'channel_lean', 'low_stool'], 'high': 3.0, 'tint': ['f1f0dc', 'dce9ca'], 'gain': 1.0, 'through': .84, 'waxy': .30, 'wood': .78},
 	# 'high' under three metres would have BayouTree.gdshader shape its stems as
 	# cypress knees; 'end' and 'shade' are where so low a plant stops being drawn.
-	'aruma': {'forms': ['thicket', 'splay', 'rise'], 'high': 3.0, 'end': 74.0, 'shade': 26.0, 'plain_stems': true, 'tint': ['eef0e2', 'cfe0c2'], 'gain': .76, 'through': .60, 'waxy': .19, 'wood': .91},
-	'kapok': {'forms': ['giant'], 'high': 40.72, 'tint': ['eaf1dd', 'd8e7b9'], 'gain': .91, 'through': .82, 'waxy': .19, 'wood': .92, 'tone': .60},
+	'aruma': {'forms': ['thicket', 'splay', 'rise'], 'high': 3.0, 'end': 135.0, 'shade': 26.0, 'plain_stems': true, 'tint': ['eef0e2', 'cfe0c2'], 'gain': .76, 'through': .60, 'waxy': .19, 'wood': .91},
+	'kapok': {'forms': ['giant'], 'high': 40.72, 'tint': ['eaf1dd', 'd8e7b9'], 'gain': .91, 'through': .82, 'waxy': .19, 'wood': .92},
 	'jauari': {'forms': ['waterline', 'lean', 'young'], 'high': 8.5, 'tint': ['edf2df', 'cdddb0'], 'gain': .90, 'through': .85, 'waxy': .22, 'wood': .70},
 }
 ## Metres to the top of each jacareuba, and of bare stem on each jauari.
@@ -59,6 +59,8 @@ static func _wood(world, id: String, level: int) -> ShaderMaterial:
 	m.set_shader_parameter('model_height', SPECIES[id].high)
 	m.set_shader_parameter('unbleached', SPECIES[id].wood)
 	m.set_shader_parameter('tone', SPECIES[id].get('tone', 1.0))
+	# By night the stems stood out paler than the sky through the wood.
+	m.set_shader_parameter('night_fill', .22)
 	m.set_shader_parameter('washed_colour', not SPECIES[id].has('plain_stems'))
 	m.set_shader_parameter('ranges', _band(id, level))
 	return world.windy(m)
@@ -221,9 +223,9 @@ static func shrubs(world) -> void:
 		var yaw := rng.randf() * TAU
 		var form := rng.randi_range(0, 1) if wet else rng.randi_range(0, 2)
 		var chance := rng.randf()
-		if poses.size() >= 760: continue
+		if poses.size() >= 1000: continue
 		var z: float = world.zb(x) + d if near else world.zf(x) - d
-		if thick.get_noise_2d(x, 60.0 if near else -60.0) + (.0 if wet else .08) < lerpf(-.10 if near else -.22, .26, chance): continue
+		if thick.get_noise_2d(x, 60.0 if near else -60.0) + (.0 if wet else .08) < lerpf(-.10 if near else -.40, .26 if near else .12, chance): continue
 		if near and absf(x) < 15.0: continue
 		if Vector2(x + 46.0, z - 4.0).length() < 17.0 or Vector2(x, z - world.HOUSE_Z).length() < 9.0: continue
 		var crowded := false
@@ -248,15 +250,16 @@ static func floor_plants(world) -> void:
 	var poses := []
 	for i in 26000:
 		var x := rng.randf_range(-112.0, 112.0)
-		var near := rng.randf() < .72
-		var d := 5.2 + 30.0 * pow(rng.randf(), 1.5)
+		var near := rng.randf() < .55
+		# Over the river only the foot of the slope is seen, between the stems.
+		var d := 5.2 + (30.0 if near else 17.0) * pow(rng.randf(), 1.5)
 		var size := rng.randf_range(.65, 1.2)
 		var yaw := rng.randf() * TAU
 		var tip := Vector2(rng.randf_range(-.08, .08), rng.randf_range(-.08, .08))
 		var chance := rng.randf()
-		if poses.size() >= 5200: continue
+		if poses.size() >= 6800: continue
 		var z: float = world.zb(x) + d if near else world.zf(x) - d
-		if absf(z) > 112.0 or drift.get_noise_2d(x, z) < lerpf(-.02, .34, chance) + d * .004: continue
+		if absf(z) > 112.0 or drift.get_noise_2d(x, z) < lerpf(-.02 if near else -.30, .34 if near else .16, chance) + d * .004: continue
 		if near and (absf(x) < 1.7 and z < world.HOUSE_Z or Vector2(x, z - world.HOUSE_Z).length() < 7.0): continue
 		var turn := Basis(Vector3.RIGHT, tip.x) * Basis(Vector3.BACK, tip.y) * Basis(Vector3.UP, yaw)
 		poses.append(Transform3D(turn.scaled(Vector3(size, size, size)), Vector3(x, world.drawn_height(x, z) - .02, z)))

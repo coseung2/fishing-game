@@ -21,6 +21,8 @@ uniform float model_height = 20.0;
 // start metres, blend half-width, end metres, blend half-width. -1 = unbounded.
 uniform vec4 ranges=vec4(-1.,1.,-1.,1.);
 uniform float tone=1.0;
+// How much of the night's fill reaches the bark: little under a closed wood.
+uniform float night_fill=1.0;
 // At least this much of the scan's own colour; 0 weathers it grey as the boles.
 uniform float unbleached=0.0;
 // The vertex colour is a wash over the bark. Off where it carries wind instead.
@@ -177,5 +179,5 @@ void fragment() {
     // A gentle sky-and-bounce fill on shaded bark, so grooves stay readable
     // under the canopy without lifting the sky, fog or sunlit wood.
     float nightfill=1.0-smoothstep(.14,.52,dot(day_light,vec3(.333)));
-    EMISSION=bark*COLOR.rgb*tone*(vec3(.105,.112,.105)*day_light+vec3(.055,.068,.075)*nightfill)*(1.-wash*.55);
+    EMISSION=bark*COLOR.rgb*tone*(vec3(.105,.112,.105)*day_light+vec3(.055,.068,.075)*nightfill*night_fill)*(1.-wash*.55);
 }
