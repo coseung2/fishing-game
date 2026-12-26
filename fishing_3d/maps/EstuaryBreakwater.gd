@@ -1425,16 +1425,18 @@ func _harbour_life_props() -> void:
 	# Existing harbour models only, placed by use (loading bay, auction hall,
 	# goods shed, quay edge beside the boats); faded paint, rain streaks and
 	# ground splash come from HarbourPropWear, and every piece has a solid box.
-	_life_prop('wooden_crate_01',Vector3(38.55,1.30,39.55),.52,.35,1.1,.72,Color('d4cbb9'),Vector3(.52,.48,.52))
-	_life_prop('wooden_crate_01',Vector3(39.18,1.30,39.22),.47,-.55,2.4,.82,Color('c9c3b2'),Vector3(.46,.43,.46))
-	_life_prop('plastic_crate_01',Vector3(38.72,1.30,38.78),.45,.2,3.7,.66,Color('c8c2ad'),Vector3(.44,.34,.40))
-	_life_prop('metal_jerrycan',Vector3(39.52,1.30,39.60),.29,.75,4.3,.58,Color('c8c4b4'),Vector3(.22,.42,.16))
-	_life_prop('wooden_crate_01',Vector3(8.45,1.30,39.08),.50,.52,5.2,.78,Color('d0c6b4'),Vector3(.50,.46,.50))
+	var cy:=func(x:float,z:float)->float: return drawn_height(x,z)
+	# East loading bay: keep the truck turning area clear; cluster everything
+	# beside the utility pole and the slope at the north edge.
+	_life_prop('plastic_crate_01',Vector3(36.70,cy.call(36.70,43.30),43.30),.45,.35,1.1,.72,Color('c8c2ad'),Vector3(.44,.34,.40))
+	_life_prop('plastic_crate_01',Vector3(37.25,cy.call(37.25,43.68),43.68),.44,-.55,2.4,.82,Color('c1c0b3'),Vector3(.44,.33,.40))
+	_life_prop('plastic_crate_01',Vector3(36.42,cy.call(36.42,42.92),42.92),.42,.20,3.7,.66,Color('b8bfb2'),Vector3(.41,.32,.38))
+	_life_prop('plastic_crate_01',Vector3(8.45,1.30,39.08),.46,.52,5.2,.78,Color('d0c6b4'),Vector3(.44,.34,.40))
 	_life_prop('plastic_crate_01',Vector3(8.12,1.30,39.63),.44,-.24,6.1,.70,Color('bfc4b4'),Vector3(.44,.33,.40))
 	_life_prop('old_tyre',Vector3(29.15,1.30,39.45),.62,.28,7.4,.70,Color('b9b5a8'),Vector3(.60,.24,.60))
 	_life_prop('plastic_crate_01',Vector3(29.78,1.30,39.05),.45,-.42,8.2,.72,Color('c4bca7'),Vector3(.44,.33,.40))
 	_life_prop('lifebuoy',Vector3(25.08,1.30,38.98),.58,.12,9.3,.82,Color('d3c6b0'),Vector3(.54,.17,.54))
-	_life_prop('metal_jerrycan',Vector3(24.62,1.30,39.28),.29,-.5,10.1,.62,Color('c4c2b4'),Vector3(.22,.42,.16))
+	_life_prop('plastic_crate_01',Vector3(24.62,1.30,39.28),.42,-.5,10.1,.72,Color('bcc0b2'),Vector3(.41,.33,.38))
 	_life_net(Vector3(37.9,1.30,35.7),.42,7613)
 
 func _place_drum(path:String,pos:Vector3,yaw:float,seed_val:float) -> void:
@@ -1458,8 +1460,11 @@ func _place_drum(path:String,pos:Vector3,yaw:float,seed_val:float) -> void:
 func _place_harbour_drums() -> void:
 	# Loading bay and the auction hall's steel columns: oil/diesel drums stay
 	# tight to a structure, never in the apron middle; yaw differs per pair.
-	_place_drum(DRUM_TIDE,Vector3(39.22,1.30,40.80),.38,11.2)
-	_place_drum(DRUM_OAT,Vector3(39.86,1.30,40.46),2.25,12.6)
+	# Loading bay: keep the truck/loader turning area empty; cluster beside the
+	# utility pole and north edge instead of inside the white bay.
+	_place_drum(DRUM_TIDE,Vector3(35.22,drawn_height(35.22,43.48),43.48),.38,11.2)
+	_place_drum(DRUM_OAT,Vector3(35.92,drawn_height(35.92,43.74),43.74),2.25,12.6)
+	# Auction hall columns: tight against the hall columns.
 	_place_drum(DRUM_TIDE,Vector3(22.22,1.30,38.82),1.57,13.4)
 	_place_drum(DRUM_OAT,Vector3(22.82,1.30,39.16),3.62,14.8)
 
@@ -1538,7 +1543,8 @@ func _place_laundry(h:Dictionary,side:float,flip:bool,idx:int) -> bool:
 	for pr in pts:gmin=minf(gmin,float(pr[1]));gmax=maxf(gmax,float(pr[1]))
 	if gmax-gmin>.13 or gmax>12.0:return false
 	var c:Vector3=pts[2][0]
-	var root_y:=gmax+.27
+	var yard_y:=float(h['y'])
+	var root_y:=yard_y+.27
 	var root:Node3D=load(LAUNDRY_SCENE).instantiate() as Node3D
 	root.name='SolbaramLaundry_%d'%idx
 	root.position=Vector3(c.x,root_y,c.z)
@@ -1559,7 +1565,7 @@ func _place_laundry(h:Dictionary,side:float,flip:bool,idx:int) -> bool:
 		var marker:=root.get_node_or_null(en) as Node3D
 		if marker==null:continue
 		var ep:=root.transform*marker.position
-		var gh:=drawn_height(ep.x,ep.z)
+		var gh:=yard_y-.02
 		var ph:=maxf(.45,ep.y-gh+.07)
 		Timber.piece(post_surf,Transform3D(Basis(Vector3.UP,root.rotation.y),Vector3(ep.x,gh+ph*.5,ep.z)),Vector3(.065,ph,.065),.008)
 		_life_box(Vector3(ep.x,gh,ep.z),Vector3(.07,ph,.07),root.rotation.y)
@@ -1567,6 +1573,42 @@ func _place_laundry(h:Dictionary,side:float,flip:bool,idx:int) -> bool:
 	posts.name='SolbaramLaundryPosts'
 	posts.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_ON
 	_laundry_lines.append({'node':root,'at':Vector3(c.x,root_y,c.z)})
+	return true
+
+func _place_laundry_roof(h:Dictionary,side:float,flip:bool,idx:int) -> bool:
+	# Hillside living-house flat roof: line sits back from the parapet on two
+	# posts, clear of the roof edge and visible above the row below.
+	if not bool(h.get('custom',false)) or bool(h.get('gable',false)):return false
+	var xf:Transform3D=h['xf'];var w:=float(h['w']);var d:=float(h['d'])
+	var roof:=float(h['roof_y'])
+	var lx:=side*(w*.5-2.05);var lz:=d*.5-.88
+	var wp:Vector3=xf*Vector3(lx,0,lz)
+	var root_y:=roof+.28
+	var root:Node3D=load(LAUNDRY_SCENE).instantiate() as Node3D
+	root.name='SolbaramLaundry_%d'%idx
+	root.position=Vector3(wp.x,root_y,wp.z)
+	root.rotation.y=xf.basis.get_euler().y+(PI if flip else 0.0)+(-.07 if idx%2 else .06)
+	add_child(root)
+	for level in 3:
+		var branch:=root.get_node_or_null('LOD%d'%level)
+		if branch==null:continue
+		var beg:float=[0.0,10.0,28.0][level];var end:float=[10.0,28.0,LIFE_FAR][level]
+		for node in branch.find_children('*','MeshInstance3D',true,false):
+			var mi:=node as MeshInstance3D
+			mi.visibility_range_begin=beg;mi.visibility_range_end=end
+			mi.visibility_range_begin_margin=0.0;mi.visibility_range_end_margin=0.0
+			if level==2:mi.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	var post_surf:=Mesher.surface()
+	for en in ['end_a','end_b']:
+		var marker:=root.get_node_or_null(en) as Node3D
+		if marker==null:continue
+		var ep:=root.transform*marker.position
+		var ph:=ep.y-(roof-.02)+.06
+		Timber.piece(post_surf,Transform3D(Basis(Vector3.UP,root.rotation.y),Vector3(ep.x,roof-.02+ph*.5,ep.z)),Vector3(.065,ph,.065),.008)
+	var posts:=Timber.put(self,post_surf,paint('7c7463',.92),Transform3D.IDENTITY,LIFE_FAR)
+	posts.name='SolbaramLaundryPosts%d'%idx
+	posts.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_ON
+	_laundry_lines.append({'node':root,'at':Vector3(wp.x,root_y,wp.z)})
 	return true
 
 func _place_village_life() -> void:
@@ -1621,25 +1663,24 @@ func _place_village_life() -> void:
 	if meters_done>0:
 		var cp:=Timber.put(self,conduit,paint('5c5f58',.74,.35),Transform3D.IDENTITY,LIFE_FAR)
 		cp.name='SolbaramMeterConduits';cp.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	# Laundry: 3 visible front-row yards, on the opposite side from any shop
-	# sign, varied sides and reversed front-back; uphill rows are fallback.
+	# Laundry: only in uphill living streets (row 1 then row 2), at least 12 m
+	# apart so two lines never share one view; 1-2 valid flat 3.2 m yards only.
 	var candidates:Array=[]
+	var row0_spans:Array=[]
 	for hv:Dictionary in _life_houses:
-		if hv['coop'] or int(hv['row'])>1:continue
-		candidates.append(hv)
-	candidates.sort_custom(func(a,b):return int(a['row'])<int(b['row']))
+		if int(hv['row'])==0:
+			var o:Vector3=hv['xf'].origin;row0_spans.append(Vector2(o.x-float(hv['w'])*.5-.4,o.x+float(hv['w'])*.5+.4))
+	for hv:Dictionary in _life_houses:
+		if hv['coop'] or int(hv['row'])!=1:continue
+		var o1:Vector3=hv['xf'].origin
+		var open_south:=true
+		for sp:Vector2 in row0_spans:
+			if o1.x>sp.x-1.0 and o1.x<sp.y+1.0:open_south=false
+		if open_south:candidates.append(hv)
 	for hv:Dictionary in candidates:
-		var nk:=int(hv['n'])
-		var side:float=-float(sign_sides[nk]) if sign_sides.has(nk) else (1.0 if laundry_done%2==0 else -1.0)
-		if _place_laundry(hv,side,laundry_done%2==1,laundry_done):
+		if laundry_done>=2:break
+		if _place_laundry(hv,-1.0,false,laundry_done):
 			laundry_done+=1
-			if laundry_done>=3:break
-	if laundry_done<3:
-		for hv:Dictionary in _life_houses:
-			if laundry_done>=3:break
-			if hv['coop'] or int(hv['row'])>2:continue
-			if _place_laundry(hv,1.0 if laundry_done%2==0 else -1.0,laundry_done%2==1,laundry_done):
-				laundry_done+=1
 	print('SOLBARAM_LIFE meters=%d signs=%d laundry=%d existing=11'%[meters_done,signs_done,laundry_done])
 
 func _quay_scan()->void:
@@ -1899,6 +1940,7 @@ func _village_scan()->void:
 			last_end=at.x+w*.5
 			var house_xf:=Transform3D(Basis(Vector3.UP,turn),house_at)
 			var custom_house:=false
+			var roof_y:float=house_at.y+storeys*3.0
 			var is_coop:=false
 			var shop_front:=false
 			if row==0 and not gable and not cooperative_done:
@@ -1965,14 +2007,15 @@ func _village_scan()->void:
 				var ground:Vector3=house_xf*Vector3(sx_off,house_at.y+.02,d*.5+1.15)
 				_wall_spots.append({'at':lamp_at,'out':lamp_out,'ground':ground,'row':row,'n':n})
 			if custom_house:
-				var roof_y:=house_at.y+hillside.house_height(row,n,gable,storeys)
+				roof_y=house_at.y+hillside.house_height(row,n,gable,storeys)
 				var body_h:=maxf(.5,roof_y-at.y)
 				solid(Vector3(at.x,at.y+body_h*.5,at.z),Vector3(w,body_h,d))
 			else:
 				solid(at+Vector3(0,storeys*1.5,0),Vector3(w,storeys*3.0+1.0,d))
 			if row<=2:
 				_life_houses.append({'row':row,'n':n,'w':w,'d':d,'xf':house_xf,
-					'y':house_at.y,'side':1.0 if (n%4==1) else -1.0,'coop':is_coop,'shop_front':shop_front})
+					'y':house_at.y,'side':1.0 if (n%4==1) else -1.0,'coop':is_coop,'shop_front':shop_front,
+					'custom':custom_house,'gable':gable,'roof_y':roof_y})
 			x+=w+rng.randf_range(1.2,3.4)
 			n+=1
 	if _row_window_proposals>0:
