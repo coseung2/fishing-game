@@ -663,5 +663,26 @@ Source originals, exact URLs, byte counts and SHA: [ground source manifest](../.
 ## 노을 갯골 돌살 부착 패각 (`assets/tidal_shells/`, 2026-12-26 닷츠 제작)
 
 `acorn_crescent.glb`, `oyster_with_settlers.glb`, `oyster_shingle.glb`(각 약 200 삼각형)과 공용 재질 `weir_shell_shared.tres`(768² 베이스·노멀·ORM). 따개비·굴·겹친 빈 껍데기를 절차적 삼각형과 절차적 PBR로 새로 만든 것이며 외부 메시·사진·생성 이미지·상표는 없다. 2026-12-27 속이 검은 육각형 구멍처럼 보이던 컵 모양을 고쳐, 세 껍데기 모두 바닥까지 닫힌 볼록 껍데기(각 200 삼각형, 아래는 평평하고 위는 둥근 면)로 다시 만들었다. 같은 공용 재질과 참고 자료를 그대로 쓴다. 참고(그림·글을 옮기지 않음): MABIK Chthamalus challengeri / KOGL Type 1(https://www.kogl.or.kr/recommend/recommendDivView.do?division=img&recommendIdx=167725), NIBR K-BON 해양무척추동물 안내(https://species.nibr.go.kr/nibr/K-BON_GUIDE.pdf#page=70), Rosario Beach Marine Laboratory Magallana gigas(https://inverts.wallawalla.edu/Mollusca/Bivalvia/Ostreoida/Ostreidae/Crassostrea_gigas.html), Marine Biological Association / MarLIN(https://www.marlin.ac.uk/species/detail/1676). 돌살 담에는 젖은 옆면과 그늘진 틈에만 군락으로 붙이고 12 m 밖에서는 그리지 않는다.
+
+## 물안개 계곡 견지대와 편동 채비 (`gyeonji/`, 2026-12-26, 닷츠 r1)
+
+물안개 계곡의 견지낚시용 68 cm 견지대(`GyeonjiRod.tscn`: 본체·설장·감긴 줄, L0/L1)와 편동 채비(`GyeonjiTackle.tscn`: 찌고무 관·편동 감김·주선 구간·5호 바늘, L0/L1)입니다. 닷츠가 이 게임을 위해 처음부터 만든 모델이고 GLB 교환본은 게임에 넣지 않았습니다. 텍스처는 1024×1024 UV 아틀라스 세 장(Albedo·Normal(OpenGL)·ORM, PBR 공용)입니다. 참고한 기사·도해·사진의 권리는 `docs/references/mist_valley_gyeonji.md`와 `fishing_3d/Credits.txt`를 따르며 그림·본문·사진을 옮기지 않았습니다. 재사용한 외부 입력은 Poly Haven `fine_grained_wood`(Rob Tuytel, CC0, https://polyhaven.com/a/fine_grained_wood) 뿐이고 나뭇결을 잘라 아틀라스에 넣었습니다. 입력 SHA-256: col 2k `d97b1ab2c5206ac43bc0c42f21878da14f4d02497fd21396399406c03f3755a9`, rough 2k `7e8f5fc146ae7accd3b9deb2a173c1cf253707ccdee5070ce16cefd4ee68f1b7`, nor_gl 2k `c76fcd29434978227db5a35b5b0238da1bee0fb5fa8cdfc6819a76c7ef723f3c`. 대 곡률(끝 68 cm)·설장 20 cm·폭 70 mm·편동 폭 10 mm·5호 바늘·찌고무 8 cm 등 게임 치수는 `docs/place-purpose/mist_valley.md` 9장에 적었습니다.
+
+| 파일 | 바이트 | SHA-256 |
+|---|---|---|
+| gyeonji/Albedo.png | 1170034 | 369a8a054e88d3446de3346a96e7f69cf751ea5830a00c546f5f70de378677ed |
+| gyeonji/Normal.png | 851813 | 7881be14989bdc5c234a2fcc8caf55462012fb15a5d095b5482e5cba09d70ff2 |
+| gyeonji/ORM.png | 697442 | e590c1cd7786df38bb5dad7026f0f73d37bae6e149390c3d45ddf523202f041c |
+| gyeonji/Rod_Body_L0.res | 29092 | f47d9bf9a56563ab9900175e6e55ba924e0a92aaadd906c3656ea2e3ec998cb2 |
+| gyeonji/Rod_Body_L1.res | 11624 | e961f32ebe887a6927054805ada971e3d39d3a1a370cb91721b32f18f0ffaed0 |
+| gyeonji/Rod_Winding_L0.res | 67821 | 19bd847b52b6642ce830a9067c1e827b8202cedd4943f6fd18e7c824484e6c04 |
+| gyeonji/Rod_Winding_L1.res | 24642 | e096e96ff430d52fe8b86f980e30563364ea50784601b4f46b651c102876a5a3 |
+| gyeonji/Tackle_Sleeve_L0.res | 9606 | 66879935af50e4a42b43e16ea157f004191dd9849c0729944d70371ae4998736 |
+| gyeonji/Tackle_Sleeve_L1.res | 3957 | 27bbb8845efb3b19a2de159a9ca90b132fe1f55a38972c8543d31fca0350f406 |
+| gyeonji/Tackle_Span_L0.res | 1192 | 372d346046a707b0682e522e74789150c3ffa0700a9aed145c1f5395f7e776a5 |
+| gyeonji/Tackle_Span_L1.res | 926 | 72577dce410c1af17c4bb6bec77ceb9e673071f81e3aae6fb7318af4c5975d54 |
+| gyeonji/Tackle_SteelHook_L0.res | 6873 | b38b779ceec67633d451358509ccfc84116ed591b1552feb8a6e039cbf8e9cdd |
+| gyeonji/Tackle_SteelHook_L1.res | 3917 | f3e0e2629539e18c941fd5d596fc526ab5c130a97fc8d24ac33158f35052b8c1 |
+
 ## 솔바람항 생활 소품 (2026-12-26, 닷츠 제작)
 `solbaram_harbour/drums/` 드럼통 2종(L0/L1/L2, 자체 1024² basecolor·512² normal·ORM), `solbaram_harbour/meter/` 벽걸이 계량기함(L0/L1, 896² 3맵), `solbaram_harbour/aframe/` 접이식 입간판(L0/L1, 내장 공용 아틀라스), `solbaram_laundry/` 빨랫줄 씬(LaundryWind 셰이더, L0/L1/L2, 1024² 3맵)은 모두 이 프로젝트를 위해 새로 만든 절차적 에셋입니다. 외부 모델·사진 픽셀·스캔·상표·로고·문구는 포함하지 않았습니다. 참고 사진/PDF와 라이선스는 `fishing_3d/Credits.txt`의 “Solbaram harbour life props”에 적었으며 사진·문서 자체는 저장소에 넣지 않았습니다. 받은 패키지의 생성 스크립트·증거·fixture는 넣지 않았습니다.

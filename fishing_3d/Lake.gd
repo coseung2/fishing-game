@@ -123,6 +123,11 @@ const SmeltShoals=preload('res://maps/SmeltShoals.gd')
 const GameClock=preload('res://scripts/fishing/GameClock.gd')
 const Weathers=preload('res://scripts/fishing/Weathers.gd')
 const Tides=preload('res://scripts/fishing/Tides.gd')
+const Gyeonji=preload('res://scripts/fishing/Gyeonji.gd')
+const GyeonjiView=preload('res://maps/GyeonjiView.gd')
+## 물안개 계곡의 견지 화면(모델이 있을 때만), 없으면 null.
+var gv=null
+var _gy_bail_hidden:=false
 const Kit=preload('res://ui/Kit.gd')
 const KeyGuide=preload('res://ui/KeyGuide.gd')
 const CatchChime=preload('res://scripts/audio/CatchChime.gd')
@@ -248,6 +253,7 @@ func _ready():
 	add_child(f)
 	add_child(gear)
 	gear.setup(w,p.eye)
+	f.rig_allowed=Callable(self,"_rig_allowed")
 	add_child(camp)
 	camp.setup(self)
 	add_child(chum_drift)
@@ -422,6 +428,7 @@ func _ready():
 	chrome.setup(self)
 	prefs=Preferences.new(Preferences.path_for(save_path))
 	if prefs.sound: set_audio(true)
+	_attach_gyeonji()
 	menu('intro')
 	if journal!=null and not journal.notice.is_empty(): status.text=journal.notice
 	elif collection!=null and not collection.notice.is_empty(): status.text=collection.notice
@@ -1084,6 +1091,7 @@ func _visit_tank(row: int) -> void:
 ## The rod is in sight only on the play screen, in a hand that holds one.
 func show_rod() -> void:
 	gear.rod.visible=screen=='play' and camp.hand>=0
+	if gv!=null: gv.set_on_screen(screen=='play')
 	_refresh_bail()
 
 func _bare_handed() -> bool:
@@ -1101,6 +1109,9 @@ func _reset_hand():
 	chrome.reset_contacts()
 	f.release_actions()
 	if f.phase=='charge': f.cancel()
+
+func _gyeonji_blocks() -> bool:
+	return gv!=null and gv.active()
 
 func _setup_bail() -> void:
 	ui.add_child(bail_control)
@@ -1144,7 +1155,9 @@ func _layout_bail() -> void:
 ## calls the part the bail.) Its key is on the first lesson's cue.
 const REEL_UNLOCKED:=.5
 func _refresh_bail() -> void:
-	bail_control.visible=screen=='play' and camp.hand>=0
+	# 견지대에는 릴이 없다: 스피닝릴 아이콘도 내린다.
+	_gy_bail_hidden=gv!=null and gv.active()
+	bail_control.visible=screen=='play' and camp.hand>=0 and not _gy_bail_hidden
 	if not bail_control.visible: return
 	bail_control.modulate.a=REEL_UNLOCKED if f.bail_open else 1.0
 	var said:='릴 풀림, 누르면 잠가요' if f.bail_open else '릴 잠김, 누르면 풀어요'
@@ -1237,7 +1250,7 @@ func needs_lesson() -> bool:
 
 ## The first lesson's cue for this moment (FirstLesson), or [] for none.
 func lesson_cue() -> Array:
-	if screen!='play' or not needs_lesson() or f.in_hand(): return []
+	if screen!='play' or not needs_lesson() or f.in_hand() or _gyeonji_blocks(): return []
 	if f.phase=='land':
 		if not f.in_reach: return [['W','A','S','D'],'물가로 다가가기']
 		if f.gap>f.WITHIN: return [['icon:mouse_left'],'당겨 오기']
@@ -1254,7 +1267,11 @@ func _refresh_lesson() -> void:
 ## and, where a key needs one short word, the word itself. Nothing at other
 ## places, and nothing that reads as a paragraph.
 func _helm_key_spec() -> Array:
-	if screen!='play' or w==null or not w.has_method('helm_step'): return []
+	if screen!='play': return []
+	# 견지대: 기존 키 안내 줄에 마우스 키 이름만 보인다.
+	if _gyeonji_blocks():
+		return gv.hint_keys()
+	if w==null or not w.has_method('helm_step'): return []
 	if _helm_up:
 		var keys: Array = [['W','S'],['A','D'],['E']]
 		if _helm_lines_blocked(): return [keys, [['Q'],'채비 거두기']]
@@ -1783,10 +1800,17 @@ func _input(e):
 				if not (e.ctrl_pressed or e.alt_pressed or e.meta_pressed): press_slot(e.physical_keycode-KEY_1)
 			KEY_B,KEY_N:
 				if not (e.ctrl_pressed or e.alt_pressed or e.meta_pressed):
-					open_gear(&"bait")
+					# 견지대를 쥐고 있으면 미끼는 구더기 하나뿐이라, 미끼 키가 곧
+					# 구더기를 갈아 깻묵 한 줌을 던지는 동작이 된다. 새 화면은 없다.
+					if gv!=null and gv.active():
+						gv.rebait()
+					else:
+						open_gear(&"bait")
 			KEY_Q:
 				_reset_hand()
-				if camp.hand<0: camp.gather()
+				if gv!=null and gv.active():
+					gv.reel_up()
+				elif camp.hand<0: camp.gather()
 				elif f.phase in ['wait','bite'] and f.spin==null: f.reel_up()
 				elif f.phase!='retrieve': f.cancel()
 			KEY_I: menu('bag')
@@ -1828,6 +1852,13 @@ func _input(e):
 			_reset_hand()
 			return
 		if e.button_index==MOUSE_BUTTON_LEFT:
+			if _gyeonji_blocks():
+				if e.pressed:
+					if pointer.press(e.device,e.position): gv.press(true)
+				else:
+					var released_gy:=pointer.release(e.device,e.position)
+					if released_gy!=FishingPointer.Release.IGNORE: gv.press(false)
+				return
 			if e.pressed:
 				if pointer.press(e.device,e.position):
 					if _helm_up:
@@ -1864,7 +1895,9 @@ func _input(e):
 				return
 			# Right button: a closer look at the float, and the rod lifted in a fight.
 			_right_down=e.pressed
-			if not _helm_up:
+			if _gyeonji_blocks():
+				gv.set_lift(e.pressed)
+			elif not _helm_up:
 				# Held while the float is out, it is looked at closer.
 				p.zoom=e.pressed and (f.phase=='idle' or (f.phase in ['wait','bite'] and f.spin==null))
 				f.pull(e.pressed,p,w)
@@ -1922,12 +1955,22 @@ func _physics_process(dt):
 			if turn!=0.0 or move!=Vector2.ZERO: _carry_boat(turn,move)
 		if _helm_up: p.position=w.helm_stand_at()
 		# Once the line is out, step within reach of where the cast was made.
-		var stance = null if _helm_up else (f.stance if f.phase in ['wait','bite','retrieve','fight','land'] else null)
-		p.step(dt,f.phase=='idle' and not _helm_up,stance)
+		var gy_locked: bool = gv!=null and gv.line_out()
+		var stance = null if _helm_up else (gv.stance_point() if gy_locked else (f.stance if f.phase in ['wait','bite','retrieve','fight','land'] else null))
+		p.step(dt,f.phase=='idle' and not _helm_up and not gy_locked,stance)
 	var last=f.phase
 	f.ground.tick(dt)
 	chum_drift.tick(dt)
 	f.tick(dt,p,gear.tip.global_position,w)
+	if gv!=null: gv.step_tick(dt)
+	# 지금 붙잡고 있지 않은 자리들의 신선도도 게임 시간으로 회복한다.
+	var gy_key: String = gv.session.site_key_now() if gv!=null and gv.active() and gv.session!=null else ""
+	Gyeonji.recover_sites(dt, gy_key)
+	var gy_hidden: bool = gv!=null and gv.active()
+	if gy_hidden!=_gy_bail_hidden:
+		_gy_bail_hidden=gy_hidden
+		_refresh_bail()
+	if f.rig==Gyeonji.RIG and not _rig_allowed(Gyeonji.RIG) and (gv==null or not gv.line_out()): f.rig="float"
 	# While a fish turns for the drowned trees, the tree shakes and the water
 	# moves against it; when the window ends the map restores the trunk.
 	if w.has_method('cover_cue'):
@@ -1991,7 +2034,7 @@ func _physics_process(dt):
 		audio.volume_db=lerpf(audio.volume_db,_ambience.birds+bias.birds+6*land-room,dt*2)
 	if f.phase in ['fight','land']: p.zoom=false
 	gear.light_up(chemlight())
-	gear.update_gear(f, dt)
+	if gv==null or not gv.active(): gear.update_gear(f, dt)
 	camp.show_hands(dt)
 	camp.tick(dt)
 	if yoyo!=null: yoyo.tick(dt)
@@ -2058,6 +2101,9 @@ func _tend_schools(dt: float) -> void:
 func press_slot(slot:int) -> void:
 	if screen!='play' or pointer.mode not in ['drag','locked']: return
 	if slot<camp.SLOTS:
+		# 견지대를 들고 있으면 먼저 온전히 거두고 이전 채비로 돌린 뒤 평소처럼 내려놓는다.
+		if gv!=null and gv.active():
+			gv.reel_up()
 		_reset_hand()
 		camp.press(slot)
 	elif slot==camp.SLOTS: camp.sit()
@@ -2351,7 +2397,31 @@ func _arrive() -> void:
 	f.chum.clear()
 	camp.learn_baits(f.Baits.at_place(map_id))
 	_ground_cue=_ground_rng.randf_range(6.0,14.0)
+	# On the first call gear is not set up yet; _ready attaches it after setup.
+	if gear.world!=null: _attach_gyeonji()
 	_attach_yoyo()
+
+## 물안개 계곡의 여울 자리에서만 견지대를 고를 수 있다. 모델이 없으면 꺼진다.
+func _rig_allowed(id: String) -> bool:
+	if id!=Gyeonji.RIG: return true
+	return gv!=null and Gyeonji.can_equip(map_id,w,p.position)
+
+func _attach_gyeonji() -> void:
+	_drop_gyeonji()
+	if map_id!=Gyeonji.PLACE or not Gyeonji.models_ready(): return
+	var node=GyeonjiView.new()
+	add_child(node)
+	node.setup(self,w,p,gear)
+	gv=node
+	if f.rig==Gyeonji.RIG and not _rig_allowed(Gyeonji.RIG): f.rig="float"
+
+func _drop_gyeonji() -> void:
+	if gv==null: return
+	# 맵을 떠날 때도 먼저 견지를 거둬 이전 채비·손·옛 낚싯대를 되돌린다.
+	gv.reel_up()
+	gv.dispose()
+	gv.queue_free()
+	gv=null
 
 ## The wind bell over the lodge's door goes with the place it hangs in.
 func _hang_door_chime() -> void:
@@ -2421,6 +2491,7 @@ func travel(id: String) -> bool:
 	if retired_sanbit!=null:
 		retired_sanbit.retire_sanbit_weather()
 	var old=w
+	_drop_gyeonji()
 	remove_child(old)
 	old.free()
 	# The factory installs a private construction stream before _ready.

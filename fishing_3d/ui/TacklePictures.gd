@@ -14,7 +14,7 @@ var _eye: Camera3D
 
 static func key_of(id: StringName, state: Dictionary) -> String:
 	match id:
-		&"rig": return "rig:%s" % (state.rig if state.rig in ["lure", "wakasagi"] else "float")
+		&"rig": return "rig:%s" % (state.rig if state.rig in ["lure", "wakasagi", "gyeonji"] else "float")
 		&"bait": return "bait:%s" % ("lure" if state.rig == "lure" else state.bait)
 		&"alarm": return "alarm:%s" % state.alarm
 		&"line": return "line:%s" % state.strong

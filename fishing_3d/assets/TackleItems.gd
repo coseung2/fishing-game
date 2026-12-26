@@ -49,6 +49,9 @@ static func build(id: StringName, state: Dictionary, fish: Callable) -> Node3D:
 				one.add_child(spoon)
 				spoon.rotation = Vector3(0, -PI * .5, 0)
 			elif state.rig == "wakasagi": one.add_child(_string(state.get("bold", 1.0)))
+			elif state.rig == "gyeonji":
+				var gj: Node3D = load("res://assets/photoreal/gyeonji/GyeonjiRod.tscn").instantiate()
+				one.add_child(gj)
 			else:
 				var body := StrikeFloat.build()
 				(body.material_override as ShaderMaterial).set_shader_parameter(&"water_height", -1000.0)
