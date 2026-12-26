@@ -11,7 +11,9 @@ const PANE := preload('res://assets/photoreal/amazon_blackwater/props/PilotPane.
 # scan, colour, coating, normal contribution, roughness floor, metal, water contact, repetitions/m
 const KEYS := ['coating','normal_relief','rough_floor','metallic_mix','water_stain','repeat_m']
 const FINISHES := {
-	'deck':['weathered_brown_planks','91806a',.22,.77,.47,0.,.24,Vector2(.65,.61)],
+	# One board, one piece of wood: a scan of a whole floor put a seam across
+	# every board each hand's breadth, and the wharf read as roof shingles.
+	'deck':['rough_wood','8f7a60',.38,.84,.50,0.,.24,Vector2(.62,.42)],
 	'hewn':['rough_wood','776854',.31,.84,.48,0.,1.,Vector2(.76,.50)],
 	'dark':['rough_wood','4e5140',.48,.72,.43,0.,.88,Vector2(.71,.67)],
 	'teal':['wood_peeling_paint_weathered','69978c',.77,.59,.41,0.,0.,Vector2(.63,.54)],
@@ -47,6 +49,7 @@ func _finish(slot:String)->Material:
 		mat.set_shader_parameter('arm_scan',load(path+'_arm.webp'))
 		mat.set_shader_parameter('pigment',Color.from_string(d[1],Color.WHITE))
 		for i in KEYS.size():mat.set_shader_parameter(KEYS[i],d[i+2])
+		mat.set_shader_parameter('grain_across',d[0]=='wood_peeling_paint_weathered')
 	_finishes[slot]=mat
 	return mat
 
