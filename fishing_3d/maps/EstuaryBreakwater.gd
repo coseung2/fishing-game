@@ -1129,7 +1129,7 @@ func _house_tools()->Dictionary:
 	var out:={}
 	for id in ['wall','trim','glass','roof','steel','seal','shutter','pipe','frame','oxide','arch_band','arch_glass','arch_curtain','arch_lit','arch_stain','arch_tank']: out[id]=Mesher.surface()
 	return out
-func _house_put(tools:Dictionary,wall:Material,roof:Material)->void:
+func _house_put(tools:Dictionary,wall:Material,roof:Material,band887:Material=null)->void:
 	var by:={'wall':wall,'trim':paint('b5b2aa',.5),'glass':preload('res://maps/photoreal/harbour/HarbourFacade.gd').glazing(),'roof':roof,'steel':paint('6d7378',.5,.6),'seal':paint('252a2a',.88),'shutter':Timber.finish('green_metal_rust',.55,Color('8a9991'),.79),'pipe':paint('a9a89f',.76,.08),'frame':preload('res://maps/photoreal/harbour/HarbourFacade.gd').frame_material(),'oxide':Timber.finish('rusty_metal_02',.9,Color('75614c'),.85)}
 	var glass:=ShaderMaterial.new()
 	glass.shader=preload('res://maps/photoreal/harbour/HarbourBuildingGlass.gdshader')
@@ -1140,7 +1140,7 @@ func _house_put(tools:Dictionary,wall:Material,roof:Material)->void:
 	var lit:=StandardMaterial3D.new()
 	lit.vertex_color_use_as_albedo=true;lit.roughness=.85
 	lit.emission_enabled=true;lit.emission=Color('e7d3aa');lit.emission_energy_multiplier=.30
-	var band:=Harbour.plaster(Color('9d998e'),1.2)
+	var band:Material=band887 if band887!=null else Harbour.plaster(Color('9d998e'),1.2)
 	var tank:=Timber.finish('green_metal_rust',.6,Color('6d8279'),.62)
 	by.merge({'arch_band':band,'arch_glass':glass,'arch_curtain':curtain,'arch_lit':lit,'arch_stain':stain,'arch_tank':tank})
 	for id:String in tools:
@@ -1221,6 +1221,16 @@ func _village_scan()->void:
 	# Only the uphill houses use this kit. A missing import retains the baseline.
 	var hillside: HarbourVillage = _hillside_kit()
 	var village_ok: bool = hillside.prepare()
+	# Optional trio of ordinary row-zero shops only; cooperative and hall remain
+	# on the original route. Never changes the village or lot RNG.
+	var front887: RefCounted
+	var front_path:="res://assets/photoreal/harbour_shop_facade_887/ShopFit887.gd"
+	if village_ok and hillside.window758_ready() and ResourceLoader.exists(front_path):
+		var script:=load(front_path) as Script
+		if script!=null and script.can_instantiate():
+			var candidate:RefCounted=script.new()
+			if candidate.prepare(): front887=candidate
+	var front_sets:Dictionary={}
 	var n:=0
 	var cooperative_done:=false
 	_lots.clear()
@@ -1305,9 +1315,14 @@ func _village_scan()->void:
 					var row_hook:=Callable()
 					if village_ok and row==0 and hillside.window758_ready():
 						row_hook=Callable(self,"_row_window_insert").bind(hillside,[])
-					Harbour.house(sets[n%5],house_xf,Vector2(w,d),storeys,gable,200+n,row_hook)
+					var use_front:bool=front887!=null and row==0 and front887.matches_lot(200+n,Vector2(w,d),storeys,gable)
+					var put_tools:Dictionary=sets[n%5]
+					if use_front:
+						put_tools=_house_tools()
+						front_sets[n]=put_tools
+					Harbour.house(put_tools,house_xf,Vector2(w,d),storeys,gable,200+n,row_hook,front887 if use_front else null)
 				if row==0 and n%2==0:
-					_village_board(sets[n%5],house_xf,Vector2(w,d),n,turn)
+					_village_board(front_sets.get(n,sets[n%5]),house_xf,Vector2(w,d),n,turn)
 			if custom_house:
 				var roof_y:=house_at.y+hillside.house_height(row,n,gable,storeys)
 				var body_h:=maxf(.5,roof_y-at.y)
@@ -1326,6 +1341,13 @@ func _village_scan()->void:
 	if not lane_arrays.is_empty() and lane_arrays[Mesh.ARRAY_VERTEX]!=null and not lane_arrays[Mesh.ARRAY_VERTEX].is_empty():
 		Timber.put(self,lanes,Harbour.wall(Color('8f8c84'),.75)).name='VillageLanes'
 	for i in 5: _house_put(sets[i],Harbour.plaster(Color(walls[i]).darkened(.20)),surface('corrugated_iron_02',.6,Color(roofs[i%4])))
+	if front887!=null:
+		for k:int in front_sets:
+			var t:Dictionary=front_sets[k]
+			# Old opaque base/sill stain cards are excluded from these three lots only.
+			t.erase("arch_stain")
+			_house_put(t,front887.plain_wall(200+k),surface('corrugated_iron_02',.6,Color(roofs[k%4])),front887.plain_band())
+		front887.finish(self)
 	var posts:=Mesher.surface()
 	var wires:=Mesher.surface()
 	for i in 6:
