@@ -196,8 +196,14 @@ var bag_page=preload('res://ui/BagPage.gd').new()
 ## The auction hall at Solbaram harbour: its book of the day and its page.
 const FishMarket=preload('res://scripts/shop/FishMarket.gd')
 const MarketStamps=preload('res://scripts/shop/MarketStamps.gd')
+const Yoyo=preload('res://scripts/fishing/Yoyo.gd')
+const YoyoLog=preload('res://scripts/records/YoyoLog.gd')
+const YoyoBayou=preload('res://maps/YoyoBayou.gd')
 var market: FishMarket
 var market_stamps: MarketStamps
+## 낙우송 호수의 요요 릴 장부와 화면 쪽 노드(모델이 있을 때만 만든다).
+var yoyo_log: YoyoLog
+var yoyo: Node3D = null
 var market_page=preload('res://ui/MarketPage.gd').new()
 ## Where the book was opened from, and the aquarium fish it was opened on.
 var _book_from := 'play'
@@ -345,6 +351,7 @@ func _ready():
 	f.catch_log=CatchLog.new(CatchLog.path_for(save_path))
 	odd_book=BycatchBook.new(BycatchBook.path_for(save_path))
 	if odd_book.notice!='': _later_notices.append(odd_book.notice)
+	yoyo_log=YoyoLog.new(YoyoLog.path_for(save_path))
 	home=HomeWater.new(HomeWater.path_for(save_path))
 	_turn_home()
 	home.leave_kept(catch_view())
@@ -745,6 +752,7 @@ func _tick_conditions(dt: float) -> void:
 		_turn_home()
 		if f.Schools.enabled(map_id): f.schools.turn(_day_out())
 	weather.advance(passed)
+	if yoyo_log!=null: yoyo_log.run(passed)
 	_sync_bite_conditions()
 	_tend_boils()
 ## The boils go by the clock, and the birds and the water show them.
@@ -1821,6 +1829,7 @@ func _input(e):
 			KEY_E:
 				if _near_travel_sign(): _open_travel_picker()
 				elif _helm_toggle(): pass
+				elif yoyo!=null and f.phase=='idle' and yoyo.interact(p.global_position): pass
 				elif market_page.offered(): menu('market')
 	if e is InputEventMouseButton:
 		if screen!='play':
@@ -1905,6 +1914,7 @@ func _notification(what):
 		set_audio(true)
 
 func _exit_tree():
+	if yoyo_log!=null: yoyo_log.keep()
 	if is_instance_valid(f):
 		f.save_wear()
 		f.equipment.flush()
@@ -2017,6 +2027,7 @@ func _physics_process(dt):
 	if gv==null or not gv.active(): gear.update_gear(f, dt)
 	camp.show_hands(dt)
 	camp.tick(dt)
+	if yoyo!=null: yoyo.tick(dt)
 	landing.follow(dt)
 	haul.follow(dt)
 	if w.blocks!=null: w.blocks.near(p.position)
@@ -2330,6 +2341,15 @@ func _sign_prompt_tapped(e: InputEvent) -> bool:
 	var wide:float=minf(box.size.x,sign_prompt.get_minimum_size().x+24.0)
 	return Rect2(box.get_center()-Vector2(wide*.5,box.size.y*.5),Vector2(wide,box.size.y)).has_point(e.position)
 
+## 낙우송 호수이고 요요 모델이 다 있을 때만 화면 쪽 노드를 붙인다.
+func _attach_yoyo() -> void:
+	yoyo=null
+	if map_id!=Yoyo.PLACE or yoyo_log==null or not YoyoBayou.models_ready(): return
+	var node=YoyoBayou.new()
+	node.setup(self,w,yoyo_log)
+	w.add_child(node)
+	yoyo=node
+
 func _arrive() -> void:
 	_helm_up=false
 	p.eye_height=p.EYE_HEIGHT
@@ -2385,6 +2405,7 @@ func _drop_gyeonji() -> void:
 	gv.dispose()
 	gv.queue_free()
 	gv=null
+	_attach_yoyo()
 
 ## The wind bell over the lodge's door goes with the place it hangs in.
 func _hang_door_chime() -> void:

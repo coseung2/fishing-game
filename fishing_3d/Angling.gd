@@ -652,6 +652,18 @@ func catch_from_gyeonji(row:int, cm:float, own_seed:int, place:='') -> bool:
 	landed.emit(row,cm)
 	return true
 
+## A fish brought up on a spring reel (YoyoBayou), with no cast thrown:
+## short pull to hand, then the same catch card and record as any fish. The
+## entry is made by the reel (rig "yoyo") instead of a cast's conditions.
+func yoyo_landed(row: int, cm: float, seed: int, entry: Dictionary) -> void:
+	index = row
+	hooked_cm = cm
+	appearance_seed = seed
+	strung = []
+	_strung_entries = []
+	_landed_entry = entry
+	landed.emit(row, cm)
+
 ## Logs the fish just landed once the host keeps its record, so a fish let
 ## go without one is never logged. Only the landed fish itself counts: the
 ## species row and length must be the ones that were landed.
