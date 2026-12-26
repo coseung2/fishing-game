@@ -577,10 +577,31 @@ Source originals, exact URLs, byte counts and SHA: [ground source manifest](../.
 | amazon_blackwater/trees/kapok/kapok_near_normal.png | 339808 | 9cbdc84e6a89453341fc941a1f44a0f680a657a49d34be7b3b61eb0103a5c3e8 |
 | amazon_blackwater/trees/kapok/kapok_near_nt.webp | 227528 | 5a10a8afe56dfb5e4016d906b9ff2f5ba4059407a3a20d3c4051f4d82dcb2a66 |
 | amazon_blackwater/trees/kapok/kapok_sprays.json | 1285 | 69f3433f1d62de08fe06bdc00f10b04692b44e6a31c25a81ba9abd0c3d109633 |
+| amazon_blackwater/trees/eugenia/eugenia_bark_color.png | 174841 | 003aff10a22ff13a4bb011a683ec832aa149bbd8846dbafa8640b545421d74b3 |
+| amazon_blackwater/trees/eugenia/eugenia_bark_normal.png | 445861 | 702d752e3a693371632870449d454862e896aff83da117711980edaaa86b970f |
+| amazon_blackwater/trees/eugenia/eugenia_bark_orm.png | 220684 | 87b326885dd87bcb06017e6cf51212015cae647ab187a839d311d7fe7dd720a7 |
+| amazon_blackwater/trees/eugenia/eugenia_far_color.png | 316515 | c28ee971ede773977038b899ccb824da3f84f5ddeb5f87b7f16c8730400f1f47 |
+| amazon_blackwater/trees/eugenia/eugenia_far_normal.png | 150079 | db21fcbd1c4e638b6f3be7f418ca124bdcf0e767c5ccb777b8099aef759f2c49 |
+| amazon_blackwater/trees/eugenia/eugenia_far_nt.webp | 177704 | e0d674d3d006881af1324c5042477609b944f3b50f90b1634b9f4c26ad5f7a48 |
+| amazon_blackwater/trees/eugenia/eugenia_near_color.png | 191035 | eb935d5b7e00fbb1f5757145cb7f73aad31278b05e1b792c2833d1746c23838b |
+| amazon_blackwater/trees/eugenia/eugenia_near_normal.png | 118714 | b302cda2c72ef15b35b463464df51e3a96887bf0d21f607c91db553d84d1b842 |
+| amazon_blackwater/trees/eugenia/eugenia_near_nt.webp | 126528 | b35061a33ee95d4b7f3da440e5d394cb783591337b06da8347758504853e13ec |
+| amazon_blackwater/trees/eugenia/eugenia_skirt.glb | 500336 | a3ae52b1e061a63beecbf7e81f0e4d260d1485cde2aed078207d066612e01fb0 |
+| amazon_blackwater/trees/eugenia/eugenia_sweep.glb | 500332 | a25517307ed3c2cad79499db63d71e300a0e6e1babba99117f76813c4e36d2c4 |
+| amazon_blackwater/trees/jacareuba/jacareuba_leaner.glb | 1721996 | f5377699eb170fe0b9defb30e37454a412f04c32f401b9a29b057b40ac05012d |
+| amazon_blackwater/trees/jacareuba/jacareuba_slender.glb | 1236488 | 132902710cbbb17a9a0650a1e61011257c9103983dd2f17115124d32c028423f |
+| amazon_blackwater/floor/deadfall/deadfall.glb | 1215244 | 787ebb5c55c76a1895d82390872082407abbd94bc03e7feed721e426535a31ea |
+| amazon_blackwater/floor/deadfall/deadfall_color.png | 2090132 | d6f0f6e4ec12b7b1eadae1aac42be2fdf1e906a0969650d829435c608bbd5c26 |
+| amazon_blackwater/floor/deadfall/deadfall_normal.png | 2414391 | f8fd2ed42c8910b37e35e712fe219ab54beef78a75a605ead1b1b7c0bfe7020f |
+| amazon_blackwater/floor/deadfall/deadfall_orm.png | 1377730 | 6e62acbb40e4a532fc4c8d0e0b5be3c67f5c3c3af3cb8718c9b40bac3ded8ef2 |
+| amazon_blackwater/floor/litter/litter.glb | 311604 | b896dd0d92ace89f15b2033408a4fcb4ede7f43c7ea0136233c13b1b9c7a3672 |
+| amazon_blackwater/floor/litter/litter_color.png | 1100918 | b4b79be5a319ed2fc908ba7f3727fd85e36cae6a7e412f19899410d2f7f783d5 |
+| amazon_blackwater/floor/litter/litter_normal.png | 1384383 | 6f7830f4974a57fe613019c4404a9f9ea9bb68160fce2cb031e31e301c696bba |
+| amazon_blackwater/floor/litter/litter_orm.png | 528093 | 4801ff47929c909acbcd06c2dbba45ba0be6a9bb2b82baa249306877dac52cdd |
 
 ### 네그루강의 나무와 풀 (2026-12-26, 닷츠 제작)
 
-`amazon_blackwater/trees/`의 여섯 종은 이 게임을 위해 처음부터 만든 모델과 텍스처입니다. 외부 모델, 사진, 스캔을 쓰지 않았고 아래는 형태를 확인한 참고 자료입니다(그림과 글을 옮기지 않음).
+`amazon_blackwater/trees/`의 일곱 종과 `floor/`의 두 가지는 이 게임을 위해 처음부터 만든 모델과 텍스처입니다. 외부 모델, 사진, 스캔을 쓰지 않았고 아래는 형태를 확인한 참고 자료입니다(그림과 글을 옮기지 않음).
 
 | 폴더 | 종 | 쓰임 | 참고 |
 |---|---|---|---|
@@ -590,5 +611,7 @@ Source originals, exact URLs, byte counts and SHA: [ground source manifest](../.
 | camu | 카무카무(Myrciaria dubia) | 얕은 물과 숲 앞자락의 덤불 | 제작자 인계서 |
 | aruma | 아루마(Ischnosiphon polyphyllus) | 숲 바닥 | 아나빌랴나스 이가포 조사 |
 | kapok | 수마우마 케이폭(Ceiba pentandra) | 집 뒤의 거목 한 그루 | 제작자 인계서 |
+| eugenia | 이눈다타 유지니아(Eugenia inundata) | 강 건너 숲의 앞자락, 숲 안쪽과 쓰러진 나무 자리의 관목 | 상파울루대 Guia Igapó, Kew POWO, De Candolle 1828 |
+| ../floor/deadfall, ../floor/litter | 썩은 통나무, 낙엽과 잔가지 더미 | 걸어 다니는 숲의 바닥 | 각 폴더의 Credits.txt |
 
 `kapok/kapok_buttresses.json`은 제작자가 준 판근 단면에서 충돌용으로 추린 것입니다. `props/bank_steps.obj`는 `tools/scenery/amazon_blackwater/props/bake.py`가 만듭니다.

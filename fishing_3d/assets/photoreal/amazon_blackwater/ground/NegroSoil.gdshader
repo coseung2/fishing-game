@@ -69,6 +69,8 @@ void fragment(){
     float rung=abs(fract(rest_at)-.5);
     float line=smoothstep(.36,.485,rung)*smoothstep(.02,.07,above)*(1.-smoothstep(.45,.95,above));
     line*=smoothstep(.36,.62,.5*drift.g+.5*relief+.22*sin(wp.x*.61+floor(rest_at+.5)*2.4))*(1.-organic);
+    // Crumbs and stain, not a stroke of paint.
+    line*=smoothstep(.12,.50,texture(drift_colour,wp.xz*.83).g+.35*(texture(alt_height,wp.xz*1.9).r-.5));
     // Below the last of them the sand has not dried yet.
     float drying=(1.-smoothstep(.05,.34,above+.05*(drift.b-.5)))*(1.-organic);
     // On the dry bar the wind draws low ripples across the river.
@@ -87,7 +89,7 @@ void fragment(){
         film=(1.-smoothstep(last_height-.003,last_height+.003,wp.y))*smoothstep(now-.002,now+.005,wp.y)*exp(-last.y/SWASH_DRY);
     }
     float damp=max(wet,rain_wet*.85);
-    sand*=mix(vec3(1.),vec3(.66,.56,.45),line*.80)*mix(vec3(1.),vec3(.80,.77,.73),drying)*(1.+.055*sin(crest)*rippled);
+    sand*=mix(vec3(1.),vec3(.70,.61,.50),line*.62)*mix(vec3(1.),vec3(.80,.77,.73),drying)*(1.+.055*sin(crest)*rippled);
     // Over the river the eye looks in under closed crowns: no bare lit slope.
     soil*=mix(1.,.40,(1.-smoothstep(-60.,-46.,wp.z))*smoothstep(2.5,9.,shore));
     ALBEDO=mix(sand*dune,soil,organic)*shade*mix(vec3(1.),vec3(.57,.54,.50),damp)*(1.-.12*film);

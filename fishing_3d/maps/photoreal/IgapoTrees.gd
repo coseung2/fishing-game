@@ -19,7 +19,9 @@ const SPECIES := {
 	'eugenia': {'forms': ['skirt', 'sweep'], 'high': 3.4, 'tint': ['eef4e4', 'cadba9'], 'gain': .92, 'through': .76, 'waxy': .24, 'wood': .68},
 	'jauari': {'forms': ['waterline', 'lean', 'young'], 'high': 8.5, 'tint': ['edf2df', 'cdddb0'], 'gain': .90, 'through': .85, 'waxy': .22, 'wood': .70},
 }
-## Metres to the top of each jacareuba, and of bare stem on each jauari.
+## Metres to the top of each jacareuba's wood (its last leaves stand up to .9
+## higher), and of bare stem on each jauari. 'high' above is what the wind and
+## the root flare measure by, not the tallest leaf.
 const JACAREUBA_TOP: Array[float] = [21.551, 23.090, 19.187, 10.893, 18.134]
 const JAUARI_BOLE: Array[float] = [7.05, 8.15, 4.35]
 ## Metres from the middle of a stem to its bark at the height of a chest.
