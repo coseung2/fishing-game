@@ -13,6 +13,14 @@ uniform sampler2D drift_colour:source_color,filter_linear_mipmap_anisotropic,rep
 uniform sampler2D mud_colour:source_color,filter_linear_mipmap_anisotropic,repeat_enable;
 uniform sampler2D mud_normal:hint_normal,filter_linear_mipmap_anisotropic,repeat_enable;
 uniform sampler2D mud_arm:filter_linear_mipmap_anisotropic,repeat_enable;
+// The fallen leaves lying over the soil in the wood.
+uniform sampler2D litter_colour:source_color,filter_linear_mipmap_anisotropic,repeat_enable;
+uniform sampler2D litter_normal:hint_normal,filter_linear_mipmap_anisotropic,repeat_enable;
+uniform sampler2D litter_arm:filter_linear_mipmap_anisotropic,repeat_enable;
+uniform sampler2D litter_height:filter_linear_mipmap,repeat_enable;
+// Where the angler's path runs (from, to) and how far it bends: trodden bare.
+uniform vec4 trail_line=vec4(0.);
+uniform float trail_bend=1.8;
 uniform float mirror_level=0.;
 uniform float wet_level=.24;
 uniform float wet_breakup=.15;
@@ -60,6 +68,25 @@ void fragment(){
     vec3 sand=(ac*vec3(1.54,1.56,1.58)+vec3(.061,.053,.040))*(.76+.74*dot(drift,vec3(.28,.52,.20)));
     vec3 soil=mc*vec3(1.03,.96,.85)+vec3(.013,.011,.009);
     float foot=texture(ground_feet,wp.xz/feet_width+.5).g;
+    // Leaves lie two and three deep, thinner on the path, over the roots of the
+    // slope and where the last flood washed; the soil shows between the lowest.
+    vec2 turned=mat2(vec2(.819,.574),vec2(-.574,.819))*wp.xz;
+    vec2 leaf_uv=wp.xz/1.75+vec2(drift.r,drift.b)*.35, leaf_uv2=turned/2.35+vec2(.37,.61);
+    float pick=smoothstep(.40,.60,texture(alt_height,wp.xz/5.3).r+.22*sin(wp.x*.93+wp.z*1.31));
+    float lying=mix(texture(litter_height,leaf_uv).r,texture(litter_height,leaf_uv2).r,pick);
+    vec2 way=trail_line.zw-trail_line.xy;
+    float along=dot(wp.xz-trail_line.xy,way)/max(dot(way,way),.01);
+    vec2 side=normalize(vec2(way.y,-way.x)+vec2(.0001,0.));
+    float off=abs(dot(wp.xz-trail_line.xy,side)-sin(clamp(along,0.,1.)*3.14159)*trail_bend);
+    float trodden=(1.-smoothstep(.22,.95,off+.30*(relief-.5)))*step(-.03,along)*step(along,1.03)*step(.01,dot(way,way));
+    float deep=.80+.42*(relief-.5)+.20*foot-.62*trodden-.34*(1.-smoothstep(tongue+1.,tongue+6.,shore));
+    float leaves=smoothstep(-.10,.13,lying-(1.-deep));
+    vec3 lc=mix(texture(litter_colour,leaf_uv).rgb,texture(litter_colour,leaf_uv2).rgb,pick);
+    // Newly fallen are tan, the old are black with tannin.
+    float age=texture(alt_height,wp.xz/2.7+vec2(.3,.7)).r;
+    lc=mix(vec3(dot(lc,vec3(.2126,.7152,.0722))),lc,.70);
+    vec3 litter=lc*mix(vec3(1.02,.87,.72),vec3(.58,.50,.43),smoothstep(.30,.72,age));
+    soil=mix(soil*(1.-.35*leaves*(1.-leaves)*2.),litter,leaves);
     float dune=clamp(.94+.12*relief, .93,1.07);
     // The river goes down a hand's breadth at a time and rests: every rest
     // leaves a line of stained sand and fine litter, broken where the bar is
@@ -93,9 +120,14 @@ void fragment(){
     // Over the river the eye looks in under closed crowns: no bare lit slope.
     soil*=mix(1.,.40,(1.-smoothstep(-60.,-46.,wp.z))*smoothstep(2.5,9.,shore));
     ALBEDO=mix(sand*dune,soil,organic)*shade*mix(vec3(1.),vec3(.57,.54,.50),damp)*(1.-.12*film);
-    vec3 a=mix(texture(sand_arm,fine_uv).rgb,texture(mud_arm,mud_uv).rgb,organic);
+    vec3 la=mix(texture(litter_arm,leaf_uv).rgb,texture(litter_arm,leaf_uv2).rgb,pick);
+    vec3 a=mix(texture(sand_arm,fine_uv).rgb,mix(texture(mud_arm,mud_uv).rgb,la,leaves),organic);
     // BC5 stores only x/y; reconstruct z before blending in tangent space.
     vec2 sn=texture(sand_normal,fine_uv).rg*2.-1., mn=texture(mud_normal,mud_uv).rg*2.-1.;
+    vec2 ln=texture(litter_normal,leaf_uv).rg*2.-1., ln2=texture(litter_normal,leaf_uv2).rg*2.-1.;
+    // The second lay is turned: its slopes are turned back.
+    ln2=vec2(.819*ln2.x-.574*ln2.y,.574*ln2.x+.819*ln2.y);
+    mn=mix(mn,mix(ln,ln2,pick),leaves);
     sn+=vec2(blown.x,-blown.y)*.30*cos(crest)*rippled;
     vec3 ns=vec3(sn,sqrt(max(.001,1.-dot(sn,sn)))),nm=vec3(mn,sqrt(max(.001,1.-dot(mn,mn))));
     NORMAL_MAP=normalize(mix(ns,nm,organic))*.5+.5;

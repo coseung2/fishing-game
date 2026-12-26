@@ -336,4 +336,5 @@ Source: https://registry.opendata.aws/copernicus-dem/ (Copernicus GLO-30). Licen
 Modification: crop, filtered relative surface elevation above 13 m and quantisation to an 8-bit crown-envelope control, fitted to the game’s existing channel. This is not bare-earth elevation or bathymetry.
 
 Sky: Kloofendal 48d Partly Cloudy (Pure Sky), Greg Zaal, sky edits by Jarod Guest. Poly Haven CC0. https://polyhaven.com/a/kloofendal_48d_partly_cloudy_puresky , https://creativecommons.org/publicdomain/zero/1.0/ . 2K HDR unmodified. It represents compatible daylight, not an image taken in the Amazon.
+Ucuuba bark relief: Rob Tuytel / Poly Haven, Bark Brown 02, CC0 1.0. https://polyhaven.com/a/bark_brown_02 . Forest floor: forest_leaves_03 (Poly Haven, CC0 1.0, listed above).
 Foliage: original procedural closed 3D forms (tools/scenery/amazon_blackwater/ridges/bake.py); existing game CC0 scans LeafSet016, fern_02, jolcham_oak_bark_01; shelf uses forest_leaves_03, sandy_gravel. No pixels from reference photographs in any game asset.
