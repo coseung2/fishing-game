@@ -16,8 +16,10 @@ const INK_SOFT := Color('c9d1cf')
 ## A warning that is not yet a danger.
 const INK_WARM := Color('f2b35c')
 const RED := Color('ff6b57')
-## The quieter red ink of the auction hall's scale stamp.
+## The quieter red ink of the auction hall's scale stamp, and the faint dark
+## wash inside it that keeps the letters readable over a fish's scales.
 const STAMP := Color('d65a4b')
+const STAMP_WASH := Color(0.02, 0.03, 0.04, 0.34)
 ## Quieter words: the names of figures, second lines.
 const CREAM_SOFT := Color('c9d1cf')
 const SHADOW := Color('00000066')
@@ -69,6 +71,15 @@ static func stamp_box(ink: Color, fill := 0.0, width := 2, corner := 4) -> Style
 	s.bg_color = Color(ink.r, ink.g, ink.b, fill)
 	s.border_color = ink
 	s.set_border_width_all(width)
+	s.set_corner_radius_all(corner)
+	s.anti_aliasing = true
+	return s
+
+
+## The faint dark backing inside a stamp, so its red letters read over scales.
+static func stamp_backing(corner := 4) -> StyleBoxFlat:
+	var s := StyleBoxFlat.new()
+	s.bg_color = STAMP_WASH
 	s.set_corner_radius_all(corner)
 	s.anti_aliasing = true
 	return s

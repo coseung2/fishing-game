@@ -569,14 +569,21 @@ func _build() -> void:
 	_name = _sheet.title
 	_number = _sheet.note
 	_picture = _sheet.picture
+	var space := Control.new()
+	space.name = &"StampSpace"
+	space.custom_minimum_size = Vector2(0, FishStamp.top_band(true))
+	space.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var box: Node = _picture.get_parent()
+	box.add_child(space)
+	box.move_child(space, _picture.get_index())
 	_stamp = FishStamp.new(true)
 	_stamp.name = &"Stamp"
 	_picture.add_child(_stamp)
-	_stamp.set_anchors_and_offsets_preset(Control.PRESET_TOP_RIGHT)
-	_stamp.offset_left = -FishStamp.BIG.x - 4.0
-	_stamp.offset_right = -4.0
-	_stamp.offset_top = 4.0
-	_stamp.offset_bottom = FishStamp.BIG.y + 4.0
+	_stamp.set_anchors_and_offsets_preset(Control.PRESET_TOP_LEFT)
+	_stamp.offset_left = FishStamp.PAD
+	_stamp.offset_right = FishStamp.PAD + FishStamp.BIG.x
+	_stamp.offset_top = FishStamp.PAD - FishStamp.top_band(true)
+	_stamp.offset_bottom = FishStamp.PAD - FishStamp.top_band(true) + FishStamp.BIG.y
 	_scale = _sheet.size_scale
 	_table = _sheet.rows
 	_visit = _sheet.add_action("수족관에서 보기", func() -> void: tank_requested.emit(picked))

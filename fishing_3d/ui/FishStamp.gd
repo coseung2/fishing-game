@@ -6,9 +6,15 @@ extends Control
 const Kit := preload("res://ui/Kit.gd")
 const MarketStamps := preload("res://scripts/shop/MarketStamps.gd")
 
-const BIG := Vector2(118, 74)
-const SMALL := Vector2(74, 44)
+const BIG := Vector2(108, 54)
+const SMALL := Vector2(88, 48)
+const PAD := 4.0
 const TILT := -0.105
+
+
+## Height kept clear above the picture so the stamp sits above its tail.
+static func top_band(is_big: bool) -> float:
+	return PAD + ceilf((BIG.y if is_big else SMALL.y) * 0.9)
 
 var big := true
 var data := {}
@@ -65,7 +71,8 @@ func _draw_empty(rect: Rect2) -> void:
 func _draw_stamp(rect: Rect2) -> void:
 	var center := size * 0.5
 	var ink := Kit.STAMP
-	# Ink that seeped past the edge and a wash inside it.
+	# A faint dark wash inside, then ink that seeped past the edge.
+	draw_style_box(Kit.stamp_backing(4), rect.grow(-1.5))
 	draw_style_box(Kit.stamp_box(Color(ink, 0.10), 0.04, 2, 4), Rect2(rect.position + Vector2(1.6, 0.9), rect.size))
 	draw_style_box(Kit.stamp_box(Color(ink, 0.07), 0.03, 2, 4), Rect2(rect.position + Vector2(-1.0, 0.7), rect.size))
 	draw_style_box(Kit.stamp_box(Color(ink, 0.14), 0.035, 1, 4), rect.grow(1.4))
@@ -77,13 +84,10 @@ func _draw_stamp(rect: Rect2) -> void:
 		draw_circle(Vector2(rect.size.x * float(speck[0]), rect.size.y * float(speck[1])), float(speck[2]), Color(ink, 0.18))
 	var date := MarketStamps.date_words(int(data.get("day", 0)))
 	var length := "%.1f cm" % float(data.get("cm", 0.0))
-	if big:
-		_word(Kit.FONT, Vector2(-center.x, -center.y + 20.0), "위판장", 14, Color(ink, 0.76), center.x * 2.0)
-		_word(Kit.BOLD, Vector2(-center.x, 2.0), date, 14, Color(ink, 0.92), center.x * 2.0)
-		_word(Kit.BOLD, Vector2(-center.x, center.y - 10.0), length, 17, Color(ink, 0.96), center.x * 2.0)
-	else:
-		_word(Kit.BOLD, Vector2(-center.x, -center.y + 18.0), date, 14, Color(ink, 0.92), center.x * 2.0)
-		_word(Kit.BOLD, Vector2(-center.x, center.y - 8.0), length, 14, Color(ink, 0.96), center.x * 2.0)
+	var date_y := -center.y + (22.0 if big else 19.0)
+	var length_y := center.y - (9.0 if big else 7.0)
+	_word(Kit.BOLD, Vector2(-center.x, date_y), date, 17, Color(ink, 0.96), center.x * 2.0)
+	_word(Kit.BOLD, Vector2(-center.x, length_y), length, 17, Color(ink, 0.97), center.x * 2.0)
 
 
 func _word(font: Font, at: Vector2, text: String, size: int, color: Color, width: float) -> void:

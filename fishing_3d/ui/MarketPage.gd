@@ -275,17 +275,18 @@ func _line(row: Dictionary) -> Control:
 	picture.mouse_filter = MOUSE_FILTER_IGNORE
 	frame_of.add_child(picture)
 	picture.set_anchors_and_offsets_preset(PRESET_FULL_RECT)
+	picture.offset_top = FishStamp.top_band(false)
 	_show_picture(picture, key)
 	portraits.want(key, rec)
 	var stamp := FishStamp.new(false)
 	stamp.name = &"Stamp"
 	stamp.set_meta(&"species", str(row.species))
 	frame_of.add_child(stamp)
-	stamp.set_anchors_and_offsets_preset(PRESET_TOP_RIGHT)
-	stamp.offset_left = -FishStamp.SMALL.x - 4.0
-	stamp.offset_right = -4.0
-	stamp.offset_top = 4.0
-	stamp.offset_bottom = FishStamp.SMALL.y + 4.0
+	stamp.set_anchors_and_offsets_preset(PRESET_TOP_LEFT)
+	stamp.offset_left = FishStamp.PAD
+	stamp.offset_right = FishStamp.PAD + FishStamp.SMALL.x
+	stamp.offset_top = FishStamp.PAD
+	stamp.offset_bottom = FishStamp.PAD + FishStamp.SMALL.y
 	stamp.set_stamp(stamps.stamp(str(row.species)) if stamps != null else {})
 	_row_stamps[str(row.species)] = stamp
 	var words := VBoxContainer.new()
