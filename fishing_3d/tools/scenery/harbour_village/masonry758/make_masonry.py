@@ -119,32 +119,49 @@ def bow_edges(poly,g,amp):
             side=la*math.sin(math.pi*t)*g.uniform(.30,1.0)
             out.append(a+e*(le*t)+nrm*side)
     return clean(out)
-def chamfer(poly,r,g,broken=False):
-    # r59c: each corner is cut independently. Almost half stay nearly square or
-    # with only a small tight round; the rest vary from a small facet to a deep
-    # broken shoulder. Near LOD adds an inward fracture point on larger cuts.
-    ans=[];c=centerpoly(poly) if broken else None
-    n=len(poly)
+def chamfer(poly,r,g,broken=False,height=.30):
+    # r60: chipped corners are obtuse knock-offs, never needle V grooves.
+    # A cut's sagitta from the original corner stays under 8% of the stone
+    # height and its endpoints leave an edge at least 1.5 cm wide.
+    cap=.062*height;ans=list(poly);c=centerpoly(ans)
+    lo=[float(min(q[0] for q in poly)),float(min(q[1] for q in poly))]
+    hi=[float(max(q[0] for q in poly)),float(max(q[1] for q in poly))]
     for i,a in enumerate(poly):
-        u,v=poly[i-1]-a,poly[(i+1)%n]-a
+        u=poly[i-1]-a;v=poly[(i+1)%len(poly)]-a
         lu,lv=np.linalg.norm(u),np.linalg.norm(v)
+        if lu<1e-5 or lv<1e-5:continue
+        eu,ev=u/lu,v/lv
+        theta=math.atan2(abs(cross(eu,ev)),np.clip(np.dot(eu,ev),-1,1))
+        if theta<math.radians(22):continue
         roll=g.random()
-        if roll<.46:
-            ku=0.0 if g.random()<.55 else g.uniform(.03,.16)
-            kv=ku*g.uniform(.4,1.8)
-        elif roll<.72:
-            ku=g.uniform(.22,.72);kv=g.uniform(.22,.72)
-        else:
-            ku=g.uniform(.72,2.35);kv=g.uniform(.72,2.30)
-        ku*=g.uniform(.78,1.24);kv*=g.uniform(.78,1.24)
-        cu=min(ku*r,lu*.32);cv=min(kv*r,lv*.32)
-        pu=a+norm(u)*cu;pv=a+norm(v)*cv
-        ans.extend([pu,pv])
-        if broken and (cu+cv)>.42*r and g.random()<.46:
-            m=(pu+pv)*.5
-            pull=(c-m)/max(np.linalg.norm(c-m),1e-6)
-            ans.append(m+pull*g.uniform(.012,.052)*min(1.0,r/.045))
-    return clean(ans)
+        if roll<.40:continue
+        d=cap*(.28+.72*(g.random()**1.25)) if roll<.80 else cap
+        d=min(d,cap)
+        bis=norm(eu+ev);nout=-bis
+        k=np.dot(nout,a)-d
+        cand=clip(ans,nout,k)
+        if len(cand)<3:continue
+        # The new facet must not leave a needle: check its width and the
+        # remaining interior angle at both chord endpoints (>=100 deg).
+        pts=[p for p in cand if abs(np.dot(nout,p)-k)<1e-6]
+        if len(pts)>=2:
+            chord=np.linalg.norm(pts[0]-pts[-1])
+            if chord<.015:continue
+        ang=math.degrees(math.pi-theta*.5)
+        if ang<100.0:continue
+        ans=cand
+    return clean([V([min(hi[0],max(lo[0],q[0])),min(hi[1],max(lo[1],q[1]))]) for q in ans])
+def drop_short_edges(poly,minlen=.015):
+    q=clean(poly)
+    for _ in range(4):
+        if len(q)<=3:break
+        worst=None;wl=minlen
+        for i,a in enumerate(q):
+            le=np.linalg.norm(q[(i+1)%len(q)]-a)
+            if le<wl:wl=le;worst=i
+        if worst is None:break
+        q.pop((worst+1)%len(q))
+    return q
 def centerpoly(poly):
     q=np.array(poly);z=np.roll(q,-1,axis=0);f=q[:,0]*z[:,1]-z[:,0]*q[:,1]
     return np.sum((q+z)*f[:,None],axis=0)/(3*f.sum())
@@ -193,7 +210,10 @@ def noise2(x,y,seed=0):
         h=((h^(h>>15))*0x846ca68b)&0xffffffff
         return (h^(h>>16))/4294967295.
     return (n(a,b)*(1-x)+n(a+1,b)*x)*(1-y)+(n(a,b+1)*(1-x)+n(a+1,b+1)*x)*y
-def bedz(x,y):return .190+.024*sin(2.7*x+.8*y)+.024*cos(6.2*y-1.7*x)-.013*y+.011*(noise2(x*8,y*8,11)-.5)
+def bedz(x,y):
+    # r60: filled lime mortar bed ~1.5-2.5 cm behind the stone faces, not a
+    # deep dark cavity. Small undulation keeps the bed from reading as a plate.
+    return .232+.004*sin(2.7*x+.8*y)+.004*cos(6.2*y-1.7*x)+.003*(noise2(x*8,y*8,11)-.5)
 def field_normal(f,q):
     e=.002
     return norm(V([-(f(q+V([e,0]))-f(q-V([e,0])))/(2*e),-(f(q+V([0,e]))-f(q-V([0,e])))/(2*e),1]))
@@ -271,22 +291,29 @@ def inset_var(poly,g):
         out=clip(out,n,np.dot(n,a)-gap)
         if len(out)<3:return []
     return clean(out)
-def chip_ring(poly,g,depth=.034):
-    # r59: knock a small broken bite out of selected stone corners instead of
-    # one clean symmetric chamfer on every block. Bounded inside the cell.
-    if len(poly)<4:return poly
-    c=centerpoly(poly);out=[]
+def chip_ring(poly,g,cap=.016):
+    # r60: shallow obtuse spalls along an edge. Base width is >=2.8 cm, depth
+    # <= 8% of the stone height and <= 55% of the half-base, so the cavity
+    # angle stays well above 100 degrees and no thin sliver is cut off.
+    if len(poly)<3:return poly
+    out=[]
     for i,a in enumerate(poly):
+        b=poly[(i+1)%len(poly)];v=b-a;le=np.linalg.norm(v)
         out.append(a)
-        v=poly[(i+1)%len(poly)]-a;le=np.linalg.norm(v)
-        if le<.15 or g.random()>.50:continue
-        t=min(g.uniform(.028,.062),le*.24)
-        t2=min(t+g.uniform(.020,.052),le*.38)
-        pull=(c-a)/max(np.linalg.norm(c-a),1e-6)
-        d=g.uniform(.40,1.0)*depth
-        out.append(a+v/le*t+pull*d)
-        out.append(a+v/le*t2+pull*d*g.uniform(.22,.62))
-    return clean(out)
+        if le<.11 or g.random()>.40:continue
+        e=v/le;w=g.uniform(.016,.036)
+        if 2*w/le>.52:continue
+        d=min(cap,.55*w,g.uniform(.003,.014))
+        if d<.0025:continue
+        t0=g.uniform(.14,.78);s0=t0*le;s1=s0+2*w
+        if s1>.90*le:continue
+        nrm=V((-e[1],e[0]))
+        c=centerpoly(poly)
+        if np.dot(nrm,c-(a+e*(s0+w)))<0:nrm=-nrm
+        q0=a+e*s0;q1=a+e*s1;ap=(q0+q1)*.5+nrm*d
+        if np.linalg.norm(ap-q0)<.015 or np.linalg.norm(q1-ap)<.015:continue
+        out.extend([q0,ap,q1])
+    return drop_short_edges(clean(out),.015)
 def add_mortar_ooze(s,cells,kind,hc,rad,lod):
     # r59: lime mortar squeezed out along selected joints. Thin, uneven strips
     # sit in front of the recessed bed but behind the stone faces, so they show
@@ -316,8 +343,8 @@ def add_mortar_ooze(s,cells,kind,hc,rad,lod):
                 u=t0+(t1-t0)*j/(ns-1);q=a+e*u
                 bulge=.55+.55*sin(u*7.1+g.random()*6.28)+.30*noise2(q[0]*8,q[1]*8,71)
                 w=(.014+.038*g.random())*max(.35,bulge)*(1.0 if lod=='near' else 1.1)
-                z=min(bedz(*q)+(.026+.042*g.random())*max(.25,bulge),.236)
-                lo.append(xy(q+nrm*w,z));hi.append(xy(q-nrm*w,min(.238,z+g.uniform(-.004,.004))))
+                z=min(bedz(*q)+.006+.012*max(.25,bulge),bedz(*q)+.030)
+                lo.append(xy(q+nrm*w,z));hi.append(xy(q-nrm*w,min(bedz(*q)+.032,z+g.uniform(-.004,.004))))
             for j in range(ns-1):
                 s.face([lo[j],lo[j+1],hi[j+1],hi[j]],basecol*(.90+.10*noise2(j*.4,3.1,17)),(0,0,1))
 def module(kind,lod,options=None):
@@ -356,23 +383,30 @@ def module(kind,lod,options=None):
         used_codes.add(code);s.alpha=code/255.0
         raw=inset_var(p,g)
         if len(raw)<3:continue
+        height=float(max(q[1] for q in p)-min(q[1] for q in p))
+        raw=drop_short_edges(raw,.015)
         if lod=='near':raw=bow_edges(raw,g,.0065)
-        cnt=chamfer(raw,g.uniform(.020,.070),g,broken=(lod=='near'))
-        if lod=='near':cnt=chip_ring(cnt,g,.052)
-        elif lod=='mid':cnt=chip_ring(cnt,g,.034)
+        cnt=chamfer(raw,g.uniform(.020,.070),g,False,height)
+        if lod=='near':cnt=chip_ring(cnt,g,min(.056*height,.016))
+        elif lod=='mid':cnt=chip_ring(cnt,g,min(.056*height,.010))
+        cnt=drop_short_edges(clean(cnt),.015)
+        cnt=[V([min(2.0,max(-2.0,q[0])),min(1.35,max(0.0,q[1]))]) for q in cnt]
         inner=inset(cnt,g.uniform(.013,.023));inner=inner if len(inner)>=3 else list(cnt)
+        inner=[V([min(2.0,max(-2.0,q[0])),min(1.35,max(0.0,q[1]))]) for q in inner]
         # Keep ring topology stable between shoulder and broken face.
         mid=cnt;c=centerpoly(cnt);inner=[c+(q-c)*g.uniform(.896,.94) for q in cnt]
         near_end=max(q[0] for q in p)>1.999 or min(q[0] for q in p)<-1.999
         wrap=kind=='bonded_corner' and near_end
         rgb=linear(P[g.randrange(len(P))])*g.uniform(.91,1.04);rgb*=1-.11*max(0,(.5-c[1])/.5)
-        az=g.uniform(0,2*pi);sx=g.uniform(-.108,.108);sy=g.uniform(-.075,.085)
-        base=g.uniform(.258,.315)-.013*c[1]
+        az=g.uniform(0,2*pi);sx=g.uniform(-.009,.009);sy=g.uniform(-.008,.008)
         wdir=V((cos(az),sin(az)));bend=g.uniform(-.035,.055)
         def f(q):
-            d=q-c
-            if kind=='stacked_bond' and i==1:return min(.35,.357+.017*d[0]+.012*d[1])
-            return min(.342,base+sx*d[0]+sy*d[1]-.078*max(0,np.dot(d,wdir)-bend)+.012*(noise2(q[0]*6.2,q[1]*6.2,i)-.5)+.004*(noise2(q[0]*15,q[1]*15,i+113)-.5))
+            d=q-c;bz=bedz(q[0],q[1])
+            if kind=='stacked_bond' and i==1:return bz+.026+.003*sin(q[0]*3.1+q[1]*2.3)
+            raw=bz+.027+sx*d[0]+sy*d[1]-.011*max(0,np.dot(d,wdir)-bend)+.003*float(noise2(q[0]*6.2,q[1]*6.2,i)-.5)+.002*float(noise2(q[0]*15,q[1]*15,i+113)-.5)
+            # Filled lime joint: the face stays 1.5-2.6 cm in front of the
+            # mortar bed everywhere, so the joint is never a deep dark slot.
+            return min(bz+.036,max(bz+.019,raw))
         wet=.25+.16*sin(i*1.78)
         def colface(q):
             x,y=q;midnoise=noise2(x*8.+i,y*8.,291);vein=noise2(x*6+y*.9,y*17+i,378);broad=noise2(x*3.1,y*2.6+i,432)
@@ -381,7 +415,7 @@ def module(kind,lod,options=None):
             if i%7==1:field+=.13*exp(-((vein-.60)/.093)**2)*(.35+.65*broad)
             damp=(1-min(1.,max(0.,(y-.012)/(.22+.19*broad))))*(.52+.48*midnoise)
             return rgb*field*(1.-.29*damp)*V((1.-.055*damp,1.,1.-.028*damp))
-        r1=[xy(q,f(q)-.023-.026*noise2(q[0]*7,q[1]*11,i)) for j,q in enumerate(cnt)]
+        r1=[xy(q,f(q)-.007-.005*noise2(q[0]*7,q[1]*11,i)) for j,q in enumerate(cnt)]
         r2=[xy(q,f(q)) for q in inner]
         z0=(-.330 if wrap else .129)
         r0=[xy(q,z0 if wrap else min(z0,bedz(*q)-.008)) for q in cnt]
@@ -413,7 +447,11 @@ def module(kind,lod,options=None):
                 # Far keeps only the radial annulus; put a flush collar just
                 # behind it so the cap edge and the coarse bevel never crack
                 # open a one-pixel ray at the drain rim. The bore stays open.
-                ext=[xy(hc+(q-hc)*1.18,f(q)-.007) for q,n,a in ring]
+                ext=[]
+                for q,n,a in ring:
+                    qq=hc+(q-hc)*1.18
+                    qq[0]=min(1.995,max(-1.995,qq[0]));qq[1]=min(1.35,max(0.0,qq[1]))
+                    ext.append(xy(qq,f(qq)-.007))
                 for j in range(len(out)):
                     v=(j+1)%len(out)
                     q2=[out[j][:2],out[v][:2],ext[v][:2],ext[j][:2]]
