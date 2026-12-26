@@ -76,12 +76,15 @@ func run(minutes: float) -> void:
 ## 걸린 릴이 있으면 지금까지의 시계를 적어 둔다.
 func keep() -> void:
 	if not hung.is_empty() and clock > _kept:
+		# Said to be kept even when it is not: a full disk is asked again in half
+		# a minute, not in every frame.
 		_kept = clock
 		_write(hung, tags)
 
 
 ## 빈 자리에 릴을 건다. minute는 하루 중 시각이다. 규칙에 맞지 않거나 적지 못하면 {}.
 func hang(spot_key: String, spot_label: String, minute: float, catalog: Array, weights: Array) -> Dictionary:
+	reread = false
 	if locked or spot_key.is_empty() or hung.has(spot_key) or not Yoyo.may_hang(hung):
 		return {}
 	if not is_finite(minute):
@@ -100,6 +103,7 @@ func hang(spot_key: String, spot_label: String, minute: float, catalog: Array, w
 ## 걸어 둔 릴을 확인한다. 결과 {"outcome", "entry", "tag_changed"} 또는 {}.
 ## 물린 릴이면 이름표의 기록도 이때 함께 적는다.
 func check(spot_key: String) -> Dictionary:
+	reread = false
 	if locked or not hung.has(spot_key):
 		return {}
 	var one: Dictionary = hung[spot_key]

@@ -173,7 +173,7 @@ func _pick_site(g, want_snap: bool, taken: Array = []) -> int:
 			continue
 		var good := true
 		for delta in [0.0, 0.1, 0.2, 0.3, 0.4]:
-			var roll := Yoyo.roll(str(sites[i].key), str(sites[i].spot), snappedf(now + delta, 0.1), g.clock.minute, catalog, weights)
+			var roll := Yoyo.roll(str(sites[i].key), str(sites[i].spot), snappedf(now + delta, 0.1), g.clock.minute + delta, catalog, weights)
 			if roll.is_empty() or bool(roll.snap) != want_snap:
 				good = false
 				break
@@ -418,6 +418,11 @@ func storage() -> void:
 	check(not YoyoLog.new(shared).hang("b:2", "edge", 600.0, catalog, weights).is_empty(), "another copy writes the file")
 	check(mine.hang("c:3", "edge", 600.0, catalog, weights).is_empty() and mine.reread and mine.has("b:2"), "a file changed outside is read again, not written over")
 	check(not mine.hang("c:3", "edge", 600.0, catalog, weights).is_empty() and not mine.reread and YoyoLog.new(shared).count() == 3, "and the second try is written")
+	# 시계를 적다가 물러난 일은 그다음의 다른 실패 탓으로 남지 않는다.
+	check(not YoyoLog.new(shared).hang("d:4", "edge", 600.0, catalog, weights).is_empty(), "another copy writes again")
+	mine.run(YoyoLog.KEEP_EVERY + 1.0)
+	check(mine.reread and mine.has("d:4"), "keeping the clock steps back from a changed file")
+	check(mine.hang("d:4", "edge", 600.0, catalog, weights).is_empty() and not mine.reread, "a branch already taken is not put down to the file")
 
 
 # --- 지도에서 찾은 자리와 Walker --------------------------------------------------
