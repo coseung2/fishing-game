@@ -61,6 +61,9 @@ uniform float clarity = 1.0;
 // Metres of water over which the shore turns from wet line to water body.
 uniform float shore_fade = 1.4;
 uniform float shore_foam = 0.35;
+// Breakwater surf: 1 keeps the net open as lace (clear holes over drowned rock)
+// and dims foam light under the moon; 0 keeps the other places' dense froth.
+uniform float foam_lace = 0.0;
 // How far the surface climbs whatever stands in it (0 leaves it flat): a
 // stone, a post or a hull is ringed by a thin line that turns to the sky.
 uniform float meniscus = 0.0;
@@ -662,8 +665,10 @@ void fragment() {
 		float net = (1.0 - abs(2.0 * n(bent * 1.9) - 1.0)) * 0.42 + (1.0 - abs(2.0 * n(bent * 4.7 + 7.0 - TIME * 0.07) - 1.0)) * 0.34 + (1.0 - abs(2.0 * n(bent * 11.0 + TIME * 0.12) - 1.0)) * 0.24;
 		float in_reach = 1.0 - smoothstep(0.0, max(reach, 0.05), off);
 		// Never quite gone from the line where rock and water meet.
-		float thick_foam = max(in_reach * mix(in_reach, 1.0, 0.4) * (0.45 + 0.55 * hit), 0.85 * (1.0 - smoothstep(0.1, 0.9 * weight + 0.2, off)));
-		float froth = smoothstep(mix(0.93, 0.26, thick_foam), mix(1.05, 0.56, thick_foam), net) * smoothstep(0.0, 0.10, thick_foam);
+		float thick_foam = max(in_reach * mix(in_reach, 1.0, 0.4) * (0.45 + 0.55 * hit), mix(0.85, 0.78, foam_lace) * (1.0 - smoothstep(0.1, 0.9 * weight + 0.2, off)));
+		float froth_lo = mix(0.26, 0.34, foam_lace);
+		float froth_hi = mix(0.56, 0.68, foam_lace);
+		float froth = smoothstep(mix(0.93, froth_lo, thick_foam), mix(1.05, froth_hi, thick_foam), net) * smoothstep(0.0, 0.10, thick_foam);
 		float fizz = 0.55 + 0.45 * smoothstep(0.25, 0.70, n(wp.xz * 37.0 + TIME * 0.6) * 0.6 + n(wp.xz * 83.0) * 0.4);
 		// Too far to see its threads: their share of white.
 		// But torn into rags still, or it lies round a far rock like a beach.
@@ -671,9 +676,11 @@ void fragment() {
 		froth = mix(froth, thick_foam * thick_foam * 0.95 * rags, smoothstep(0.02, 0.10, px));
 		foam = max(foam, froth * mix(fizz, 0.8, smoothstep(0.006, 0.03, px)) * (0.55 + 0.45 * thick_foam));
 		// And the water it has beaten air into stays pale round it.
-		color = mix(color, vec3(0.30, 0.46, 0.46) * scene_light, 0.42 * thick_foam * mix(1.0, 0.25 + 0.75 * rags, smoothstep(0.02, 0.10, px)));
+		color = mix(color, vec3(0.30, 0.46, 0.46) * scene_light, mix(0.42, 0.28, foam_lace) * thick_foam * mix(1.0, 0.25 + 0.75 * rags, smoothstep(0.02, 0.10, px)));
 	}
-	color = mix(color, vec3(0.82, 0.84, 0.82) * scene_light, clamp(foam, 0.0, 0.85));
+	float night_glint = 1.0 - smoothstep(0.25, 0.75, dot(day_light, vec3(0.333)));
+	float foam_light = scene_light * mix(1.0, mix(1.0, 0.58, night_glint), foam_lace);
+	color = mix(color, vec3(0.82, 0.84, 0.82) * foam_light, clamp(foam, 0.0, 0.85));
 	color = mix(color, vec3(0.50, 0.50, 0.44) * scene_light, scum * 0.55);
 	if (running > 0.0) {
 		// White water: torn streaks lying along the current where it is quick
@@ -723,8 +730,8 @@ void fragment() {
 	EMISSION = color;
 	METALLIC = 0.0;
 	// Moving water breaks the sun up instead of holding it in one spot.
-	float night_glint = 1.0 - smoothstep(0.25, 0.75, dot(day_light, vec3(0.333)));
-	SPECULAR = mix(0.5, 0.012, clamp(running, 0.0, 1.0)) * (1.0 - clamp(foam, 0.0, 1.0)) * edge * mix(1.0, night_spec, night_glint);
+	float night_glint_spec = 1.0 - smoothstep(0.25, 0.75, dot(day_light, vec3(0.333)));
+	SPECULAR = mix(0.5, 0.012, clamp(running, 0.0, 1.0)) * (1.0 - clamp(foam, 0.0, 1.0)) * edge * mix(1.0, night_spec, night_glint_spec);
 	ROUGHNESS = (sea > 0.0 ? clamp(sqrt(sqrt(unseen + pow(roughness, 4.0))), 0.0, 1.0) : roughness) + 0.25 * clamp(foam, 0.0, 1.0);
 	ALPHA = 1.0;
 }

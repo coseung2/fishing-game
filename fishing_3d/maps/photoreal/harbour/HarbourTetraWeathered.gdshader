@@ -31,6 +31,24 @@ vec3 tri(sampler2D tex,vec3 p,vec3 w){return texture(tex,p.zy).rgb*w.x+texture(t
 #include "res://maps/photoreal/harbour/HarbourContactTide.gdshaderinc"
 void fragment(){
 	if(CAMERA_POSITION_WORLD.y<0.&&wp.y<0.)discard;
+	// Mesh UV.x is a per-face material-role marker, not a texture coordinate.
+	// glTF uses a single surface/material; separate closed colony meshes have
+	// constant .5 (shell) or 1.0 (weed), concrete remains zero.
+	if (UV.x>.25) {
+		if (wp.y>=-.18) discard;
+		float mottling=fbm(wp*49.);
+		float depth_tint=mix(.30,.66,smoothstep(-1.25,-.18,wp.y));
+		if (UV.x<.75){
+			if (wp.y<-.72) discard;
+			ALBEDO=mix(vec3(.095,.078,.052),vec3(.26,.23,.17),mottling)*depth_tint;
+			ROUGHNESS=.84; SPECULAR=.19;
+		} else {
+			if (wp.y<-1.8) discard;
+			ALBEDO=mix(vec3(.013,.024,.008),vec3(.052,.064,.021),mottling)*depth_tint;
+			ROUGHNESS=.83; SPECULAR=.15;
+		}
+		METALLIC=0.; AO=.82; AO_LIGHT_AFFECT=.30;
+	} else {
 	vec3 n=normalize(wn);
 	vec3 weights=pow(abs(n),vec3(4.));weights/=max(dot(weights,vec3(1.)),.0001);
 	vec3 p=wp+vec3(seed_value*.37,0.,seed_value*.71);
@@ -45,7 +63,7 @@ void fragment(){
 		dry=mix(dry,base_color*(.40+1.85*lum)*(.85+.30*broad),detail_mix);
 		vec3 arm=tri(detail_arm,dp,weights);
 		AO=mix(1.,arm.r,detail_mix)*mix(.75,1.,COLOR.r);AO_LIGHT_AFFECT=.3;
-		rough=mix(rough,arm.g,detail_mix);
+		rough=mix(rough,clamp(arm.g,.79,.97),detail_mix);
 		vec3 tx=texture(detail_normal,dp.zy).rgb*2.-1.;
 		vec3 ty=texture(detail_normal,dp.xz).rgb*2.-1.;
 		vec3 tz=texture(detail_normal,dp.xy).rgb*2.-1.;
@@ -88,10 +106,10 @@ void fragment(){
 	float film=smoothstep(.10,.95,film_at);
 	dry=mix(dry,dry*vec3(.56,.57,.56),film);
 	dry=mix(dry,dry*vec3(.62,.62,.60),smoothstep(.62,.84,film_at));
-	// Air holes left by the casting, and the odd hairline.
+	// Fine air voids and hairline crazing complement the larger geometric pores.
 	float holes=smoothstep(.77,.86,vn(p*88.))*smoothstep(.35,.65,vn(p*3.1+19.));
 	float hair=1.-smoothstep(.0,.016,abs(vn(p*vec3(1.9,1.4,1.9)+61.)-.5));
-	dry*=1.-.42*holes;
+	dry*=1.-.27*holes;
 	dry*=1.-.38*hair*smoothstep(.52,.70,vn(p*.9+88.));
 	// Broken corners reveal sand and 4–15 mm coarse aggregate; only the
 	// geometrically recessed/chipped surfaces carry this vertex mask.
@@ -116,7 +134,7 @@ void fragment(){
 		exposed=damage*rim*broken;
 	}
 	float grit=smoothstep(.48,.78,vn(p*95.))*smoothstep(.35,.63,vn(p*35.));
-	dry=mix(dry,dry*mix(.70,1.32,grit),exposed*.72);
+	dry=mix(dry,dry*mix(.60,1.45,grit),exposed*.78);
 	rough=mix(rough,max(.83,rough),exposed*.55);
 	dry=mix(dry,dry*1.16,salt*.36);
 	// This harbour's sun is strong: pale concrete would burn out to white.
@@ -129,21 +147,28 @@ void fragment(){
 	float spray=1.-smoothstep(thrown-.30,thrown+.08,wp.y);
 	wet=max(wet,spray*.86);
 	vec3 col=mix(dry,damp,wet);
-	// Black tide-line lichen and slime between the tide and the spray.
+	// Mineral spray/shadow grime, distinct from submerged biological growth.
 	float tar=spray*(1.-smoothstep(wet_top+.05,wet_top+.60,wp.y+.35*(runny-.5)))*smoothstep(.30,.62,fbm(p*5.5+47.));
 	col=mix(col,col*vec3(.50,.53,.47),tar*.8);
 	// Identical world wet boundary; material tint remains tied to scan.
-	float algae=harbour_algae_band(wp)*smoothstep(.23,.57,fbm(wp*vec3(2.0,1.35,2.0)+41.));
-	float barnacle=harbour_shell_band(wp)*harbour_shell_dots(wp,n)*smoothstep(.32,.64,fbm(wp*vec3(3.3,2.4,3.3)+13.))*.75;
+	// Persistent bio-colonies are strictly below the nominal world sea level.
+	// Never use local Y, instance rotation, camera, crest height or spray here.
+	// Swell=.13m; Swell.gdshaderinc bounds |shape| <= 1.35,
+	// so y<=-.18 is always submerged even at a trough.
+	float submerged_growth=1.-smoothstep(-.25,-.18,wp.y);
+	float algae=submerged_growth*harbour_algae_band(wp)*smoothstep(.23,.57,fbm(wp*vec3(2.0,1.35,2.0)+41.));
+	float barnacle=submerged_growth*harbour_shell_band(wp)*harbour_shell_dots(wp,n)*smoothstep(.32,.64,fbm(wp*vec3(3.3,2.4,3.3)+13.))*.75;
 	vec3 algae_tint=mix(vec3(.34,.60,.27),vec3(.48,.38,.19),smoothstep(.30,.70,grain));
 	col=mix(col,col*algae_tint,algae*.88);
 	col=mix(col,col*.72+vec3(.11,.086,.056)*(.72+.56*grain)*mix(.12,1.,smoothstep(-.12,.10,wp.y)),barnacle*.60);
 	vec3 weed=mix(vec3(.008,.010,.003),vec3(.016,.010,.004),smoothstep(.35,.65,fbm(p*2.2)))*(.6+.8*fbm(p*19.));
-	col=mix(col,weed*mix(1.,.45,1.-smoothstep(-1.4,-.2,wp.y)),under*.95);
+	col=mix(col,weed*mix(1.,.45,1.-smoothstep(-1.4,-.2,wp.y)),under*.95*submerged_growth);
 	// What is always under is grown over, and lit it would glow through the water.
 	col*=mix(.32,1.,smoothstep(-.32,.02,wp.y));
 	ALBEDO=col;
-	ROUGHNESS=mix(clamp(rough,.65,.96),.48,wet);
-	ROUGHNESS=mix(mix(ROUGHNESS,.55,algae),.90,under);
-	SPECULAR=mix(.28,.20,wet)*(1.-.7*under);METALLIC=0.;
+	// Concrete remains coarse even when damp; smooth, uniform wet plastic is wrong.
+	ROUGHNESS=mix(clamp(rough,.80,.97),.68,wet);
+	ROUGHNESS=mix(mix(ROUGHNESS,.73,algae),.90,under);
+	SPECULAR=mix(.22,.16,wet)*(1.-.7*under);METALLIC=0.;
+	}
 }

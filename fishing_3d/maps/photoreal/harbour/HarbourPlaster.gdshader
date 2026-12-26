@@ -47,9 +47,12 @@ void fragment() {
 	col = mix(col, render * mix(.50, .72, fbm(wp * 3.1)), bare * .85);
 	// Flat tops hold soot and moss.
 	col = mix(col, vec3(.13, .13, .11) * mix(.8, 1.3, fbm(wp * 1.7)), smoothstep(.6, .9, wn.y) * .62);
-	// Hairline cracks near by only.
-	float crack = abs(fbm(vec3(uv * 1.1, 9.)) - .5);
-	col *= 1. - .35 * (1. - smoothstep(.0, .006, crack)) * close * upright;
+	// Soft trowel mottling and fine pores; long noise contours read as
+	// hand-drawn loops on a wall, so the old crack ridge is removed.
+	col *= mix(1.0, .86 + .28 * fbm(vec3(uv * 2.7, 5.)), close * upright * .35);
+	col *= .94 + .12 * fbm(vec3(uv * 13., 9.));
+	float bits = step(.86, vnoise(vec3(uv * 43., 3.)));
+	col *= 1. - .10 * bits * close * upright;
 	col *= mix(1., lum, .35 * close + .10 * mid);
 	ALBEDO = col;
 	ROUGHNESS = .93;

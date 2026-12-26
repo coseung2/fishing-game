@@ -1,0 +1,6 @@
+Godot Engine v4.8.stable.official.6b1d9928d - https://godotengine.org
+
+WINDOW758 true lots=16 total rooms=101 physical fixtures=101 lit=31 dark=70 near/far lit=(12, 19) warm/cool=18/13
+WINDOW758 front actual wall-hit to front-hit (m)=0.09989327564836..0.1001022271812 frame rays=202 actual glass to opaque rear min (m)=0.69542020559311 styles lit={ "linen_tasklamp": 13, "reed_pendant": 14, "pantry_sconce": 4 }
+WINDOW758 sampled CPU shader falloff on exact batched backs: 12121 samples; per-room max/min=10.4346586107612..124.89274248905. Not GPU timings/pixel values.
+WINDOW758 checks=49820 failures=0

@@ -446,3 +446,16 @@ blender --background --factory-startup --python tools/blender/angler_kit.py -- a
 | cypress/trees/bald_fluted_root5.glb | 5496712 | 9b81546198d343b05304565b0ccefec68ce916218963039a1007d83a9a911209 |
 | cypress/trees/bald_fluted_root6.glb | 5496776 | ea2af0b215ff81eb88ed52c2fa8d1907c67fe317eed2cd3259e0e13531d1fb05 |
 | cypress/trees/bald_fork_root5.glb | 5572204 | 4cb917bc77bc982c84684486b064976611c27ae1919a713a86dadaf6bd853f21 |
+
+## 테트라포드 실제 거푸집·기포·골재·수중 생물 부착 (r50, 2026-12-26)
+기존 자체 제작 PR293 weathered 메시를 `tools/blender/tetrapod_cast_surface.py`·`validate_cast_surface.py`(Blender 4.3.2 고정 시드)로 변형. 새 외부 바이너리·사진·스캔·상표 없음. Poly Haven `concrete_wall_007`(CC0, https://polyhaven.com/a/concrete_wall_007) 게임 스캔 참조 유지. `docs/references/estuary_breakwater.md` 참고 기록(사진 미포함).
+
+
+## Solbaram hillside masonry (Masonry758, 2026-12-26)
+자체 제작 절차 지오메트리. 외부 모델·사진·텍스처 없음. 참고 기록: Mobius6 Jumunjin Lighthouse 006 / Harbor 005 / Beach 015, CC BY-SA 4.0 (사진 미포함).
+
+## Solbaram deep windows (Window758, 2026-12-26)
+`harbour_village_windows/` 주택 10 GLB(near/far)와 `window_contract.json`, `harbour_window_inserts_758/` 인서트 6 GLB와 실내 셰이더 2종. `tools/scenery/harbour_village/window758/`의 `build_window758.py`(Blender 4.3.2, 고정 시드)가 절차적으로 재생성하며 오프라인 재생성 17개 파일이 SHA-256까지 일치한다. 기존 주택 원본은 이 저장소의 `harbour_village_windows/`와 `make_harbour_village_windows.py`다. 외부 모델·사진·텍스처·상표 없음. 참고 사진은 `Credits.txt`에 적은 Mobius6의 Jumunjin Harbor 사진 2장(CC BY-SA 4.0, 미포함)뿐이다. 받은 ZIP의 기준 커밋은 `af2d0042d1df3c517a487d1c5098ff5b7b24876f`이고 `SHA256SUMS.txt`로 검증했다.
+
+## Solbaram quay iron (QuayIron758, 2026-12-26)
+`harbour_quay_iron/`의 고리 2종·사다리 1종 near/mid/far GLB 9개와 `QuayIronFitments.tscn`. `tools/scenery/harbour_quay_iron/make_quay_iron.py`(Python·NumPy·Pillow)가 합성 PBR 텍스처까지 절차적으로 생성하며 재생성 시 동일 바이너리를 낸다. 검증·배치 수치는 `tools/scenery/harbour_quay_iron/{asset_manifest,godot_validation,mounts,composition}.json`. 외부 모델·사진·상표 없음. 참고 자료(미포함)와 라이선스는 `Credits.txt`와 `harbour_quay_iron/CREDITS.txt`에 적었다.

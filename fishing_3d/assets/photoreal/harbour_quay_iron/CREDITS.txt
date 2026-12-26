@@ -1,0 +1,10 @@
+솔바람항 부두 고리·사다리 / 제작 및 출처
+2026-12-26. 프로젝트 의뢰에 맞춘 신규 절차 메시와 합성 PBR 3종. 제작 도구: Python, NumPy, Pillow. Blender 4.3.2로 GLB 스튜디오 검수, Godot 4.8로 리소스·배치 검수. 고리나 사다리의 사진·서드파티 모델·타사 로고·문구를 텍스처나 모델에 복제하지 않았다. 재생성 스크립트 동봉.
+제작 사양: 솔바람항 r50 af2d0042, 실제 미터 단위 계선 고리와 짧은 쇠사다리, 녹과 마모 및 고정부의 입체 구현. deterministic procedural, 생성형 이미지 또는 광고사진 픽셀 비포함.
+
+시각 참고만 사용. 다음 사진·PDF는 ZIP에 포함하지 않으며 타사 사진 저작권/라이선스는 사진 원본에 적용된다.
+1. “Anneau amarrage” / Jebulon, 2011, CC0 1.0 / La Rochelle 실제 항만 철 고리와 석재 면: https://commons.wikimedia.org/wiki/File:Anneau_amarrage.jpg
+2. NJ Maritech, Corporate Profile, “Quay Side Furniture” (p.22), 제조사 사진·제품 자료, 별도 재사용허가 없음 / 손잡이 곡선, 물가 고리·장착 형태 참고: https://www.njmaritech.com/Catalogs/NJ%20Maritech%20-%20Corporate%20Profile_HR.pdf#page=22
+3. “Jumunjin Harbor 20220501 005” / Mobius6, 2022, CC BY-SA 4.0 / 주문진 물양장 연석·타이어·배 공간: https://commons.wikimedia.org/wiki/File:Jumunjin_Harbor_20220501_005.jpg
+
+기존 장소 레퍼런스: 원본 저장소 docs/references/estuary_breakwater.md. 참고 사진이나 Windows 게임샷을 포함하지 않는다. 모델 형태는 사진의 복제가 아닌 독립 설계이며 상용 작업장용 사양서가 아니다.

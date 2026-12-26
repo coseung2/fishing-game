@@ -1,0 +1,12 @@
+{
+  "tile_courtyard_near.glb": "version https://git-lfs.github.com/spec/v1\noid sha256:86e0fcbbce74b567656c93785802fea920c1e95d347167d5cec0df3aaa56caf9\nsize 1353120\n",
+  "tile_courtyard_far.glb": "version https://git-lfs.github.com/spec/v1\noid sha256:df9d301db292da79b8670c84927fe89683688253a95fa978bc162bd4338f9b90\nsize 114416\n",
+  "tin_lean_to_near.glb": "version https://git-lfs.github.com/spec/v1\noid sha256:471710947d57b6d5a3234b216d34028c619a7dca166cf2f55a012b814c286ce7\nsize 362924\n",
+  "tin_lean_to_far.glb": "version https://git-lfs.github.com/spec/v1\noid sha256:f485dfd489a1d2effc2a8d62cefeea40c13bd84e9f27b137bec64eb964f8a718\nsize 74816\n",
+  "stair_slab_near.glb": "version https://git-lfs.github.com/spec/v1\noid sha256:4c6cd7d1f098b5da3f83ccb9f5feddc5cae2e8fb7b8b01bc3905a8f0ff92a682\nsize 255920\n",
+  "stair_slab_far.glb": "version https://git-lfs.github.com/spec/v1\noid sha256:8992ab94df9d5f82480e6808fada42c87797e0aa388700aa5d10ff81512dcacd\nsize 134552\n",
+  "corner_balcony_near.glb": "version https://git-lfs.github.com/spec/v1\noid sha256:e97e6e15e720349cd37342fc0732a97ea72c30b976ad9424fcfbb1d2df57080d\nsize 321188\n",
+  "corner_balcony_far.glb": "version https://git-lfs.github.com/spec/v1\noid sha256:d4772c92880f302d30b0bdcaf1aeece6ab65c77de590e90b078a7ebe11955271\nsize 131692\n",
+  "tank_roof_near.glb": "version https://git-lfs.github.com/spec/v1\noid sha256:42ee01bd2156dad512031eb47b9fd22c81bb4d6cd3f2ba9ea3013616b041d63e\nsize 487088\n",
+  "tank_roof_far.glb": "version https://git-lfs.github.com/spec/v1\noid sha256:89ebfc7d230d0f184933543779f4e042b85859a02513138246929f3ad4f107a1\nsize 183316\n"
+}

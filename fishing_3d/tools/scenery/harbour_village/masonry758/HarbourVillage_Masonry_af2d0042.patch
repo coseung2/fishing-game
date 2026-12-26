@@ -1,0 +1,172 @@
+--- a/fishing_3d/maps/photoreal/harbour/HarbourVillage.gd
++++ b/fishing_3d/maps/photoreal/harbour/HarbourVillage.gd
+@@ -34,6 +34,10 @@
+ 	"tank_grey": {"paint": "8a877d", "accent": "c9ab52"},
+ 	"tank_green": {"paint": "648176", "accent": "c9ab52"},
+ }
++# Geometry is preflighted as one kit. These names do not change house IDs,
++# RNG, lot records, yard collision, terrain, or the existing batch materials.
++const MASONRY_ROOT := "res://assets/photoreal/harbour_village_masonry/"
++const MASONRY_IDS := ["shore_rubble", "split_ledges", "mended_course", "bonded_corner", "stacked_bond", "worn_flight"]
+ const RETAIN_WIDTH := 4.0
+ const RETAIN_HEIGHT := 1.35
+ const RETAIN_DEPTH := 0.70
+@@ -123,6 +127,7 @@
+ 		return result
+ 
+ 
++var _masonry_kit_active := false
+ var _assets: Dictionary = {}
+ var _batches: Dictionary = {}
+ var _material_cache: Dictionary = {}
+@@ -161,7 +166,10 @@
+ 	if not _window_kit_active:
+ 		_assets.clear()
+ 		push_warning("HarbourVillage: complete marked window kit unavailable; retaining original houses")
+-	var required_ids: Array = MODULE_IDS if _window_kit_active else HOUSE_IDS + MODULE_IDS
++	_masonry_kit_active = _prepare_masonry()
++	var required_ids: Array = [] if _window_kit_active else HOUSE_IDS.duplicate()
++	if not _masonry_kit_active:
++		required_ids.append_array(MODULE_IDS)
+ 	for id: String in required_ids:
+ 		for lod: String in ["near", "far"]:
+ 			if not _load_asset(id, lod):
+@@ -172,9 +180,27 @@
+ 	return true
+ 
+ 
++func _prepare_masonry() -> bool:
++	# No mix of old/new walls and no global RNG. On partial installs retain the
++	# complete original module set AND the previous backing face.
++	for id: String in MASONRY_IDS:
++		for lod: String in ["near", "mid", "far"]:
++			if not ResourceLoader.exists(MASONRY_ROOT + id + "_" + lod + ".glb"):
++				return false
++	for id: String in MASONRY_IDS:
++		for lod: String in ["near", "mid", "far"]:
++			if not _load_asset(id, lod):
++				for failed_id: String in MASONRY_IDS:
++					for level: String in ["near", "mid", "far"]:
++						_assets.erase(failed_id + "_" + level)
++				return false
++	return true
++
++
+ func _load_asset(id: String, lod: String, window_kit := false) -> bool:
+ 	var key := id + "_" + lod
+-	var path := (WINDOW_ROOT if window_kit else ROOT) + key + ".glb"
++	var dir := MASONRY_ROOT if id in MASONRY_IDS else (WINDOW_ROOT if window_kit else ROOT)
++	var path := dir + key + ".glb"
+ 	if not ResourceLoader.exists(path):
+ 		return false
+ 	var scene := load(path) as PackedScene
+@@ -609,6 +635,46 @@
+ func _retaining(id: String, lod: String, center: Vector3, yaw: float, span: float, tall: float, serial: int) -> void:
+ 	if tall < .12 or span < .15:
+ 		return
++	# New fieldstone contains a continuous recessed solid bed pierced by a
++	# real drain. The old +.30 m flat quad would bury the joints and bore.
++	if not _masonry_kit_active:
++		_append_legacy_mortar(center, yaw, span, tall)
++	# A tall hillside wall is courses, not giant vertically stretched rocks.
++	# Courses overlap very slightly to avoid a light gap where modules meet.
++	var columns := maxi(1, roundi(span / RETAIN_WIDTH))
++	var levels := maxi(1, ceili(tall / 1.7))
++	var width := span / columns
++	var rise := tall / levels
++	var rotation := Basis(Vector3.UP, yaw)
++	for j in columns:
++		for k in levels:
++			var dx := -span * .5 + width * (j + .5)
++			var p := center + rotation * Vector3(dx, 0.0, 0.0) + Vector3.UP * (rise * k)
++			var scale := Vector3(width / RETAIN_WIDTH, (rise + (.014 if k < levels - 1 else 0.0)) / RETAIN_HEIGHT, 1.0)
++			var mesh_id := id
++			var mesh_lod := lod
++			if _masonry_kit_active:
++				# A corner module spans the same width as any straight and turns
++				# its stones onto the two exposed end faces without a new pose.
++				var terminal := 0 if posmod(serial + k, 2) == 0 else columns - 1
++				var end_return := is_equal_approx(yaw, PI) and j == terminal
++				var side_seed := roundi(center.x * 8.0) + 17 * roundi(center.z * 8.0) + 37 * k
++				var pick := posmod(serial + j * 2 + k, 3) if is_equal_approx(yaw, PI) else _hash_pick(93, serial + j, side_seed, 3)
++				mesh_id = MASONRY_IDS[3] if end_return else MASONRY_IDS[pick]
++				var return_face := not is_equal_approx(yaw, PI)
++				if k < levels - 1:
++					mesh_id = "stacked_bond" # no exposed coping on intermediate lifts
++					mesh_lod = "far" if return_face or lod != "near" else "mid"
++				elif return_face and lod == "near":
++					mesh_lod = "mid"  # side returns taper back into terrain
++				elif return_face and lod == "mid":
++					mesh_lod = "far"
++
++			_append(mesh_id, mesh_lod, Transform3D(rotation * Basis.from_scale(scale), p), serial)
++			_module_count += 1
++
++
++func _append_legacy_mortar(center: Vector3, yaw: float, span: float, tall: float) -> void:
+ 	# A mortar backing fills the deep joints between the scanned stones.
+ 	var prot := Basis(Vector3.UP, yaw)
+ 	var pv := PackedVector3Array()
+@@ -633,20 +699,13 @@
+ 	ma[Mesh.ARRAY_COLOR] = pc
+ 	ma[Mesh.ARRAY_INDEX] = pi
+ 	_bucket("roof").append(ma, Transform3D.IDENTITY, {}, [], [])
+-	# A tall hillside wall is courses, not giant vertically stretched rocks.
+-	# Courses overlap very slightly to avoid a light gap where modules meet.
+-	var columns := maxi(1, roundi(span / RETAIN_WIDTH))
+-	var levels := maxi(1, ceili(tall / 1.7))
+-	var width := span / columns
+-	var rise := tall / levels
+-	var rotation := Basis(Vector3.UP, yaw)
+-	for j in columns:
+-		for k in levels:
+-			var dx := -span * .5 + width * (j + .5)
+-			var p := center + rotation * Vector3(dx, 0.0, 0.0) + Vector3.UP * (rise * k)
+-			var scale := Vector3(width / RETAIN_WIDTH, (rise + (.014 if k < levels - 1 else 0.0)) / RETAIN_HEIGHT, 1.0)
+-			_append(id, lod, Transform3D(rotation * Basis.from_scale(scale), p), serial)
+-			_module_count += 1
++
++
++func _masonry_lod(row: int) -> String:
++	# Static row staging; not three overlapping render submissions.
++	if not _masonry_kit_active or row == 1:
++		return _lod(row)
++	return "mid" if row == 2 else "far"
+ 
+ 
+ func _yard_top(at: Vector3, w: float, front: float, rear: float) -> void:
+@@ -678,7 +737,7 @@
+ 		return false
+ 	var front := at.z - d * .5 - 1.9
+ 	var rear := at.z + d * .5 + .45
+-	var lod := _lod(row)
++	var lod := _masonry_lod(row)
+ 	var id: String = MODULE_IDS[posmod(serial + row, 2)]
+ 	var span := w + .88
+ 	var low := minf(float(world.height(at.x - w * .5, front)), float(world.height(at.x + w * .5, front))) - .12
+@@ -709,7 +768,7 @@
+ 	if not _ready or _finished or row <= 0:
+ 		return false
+ 	var total := 22.0 * .43
+-	var lod := _lod(row)
++	var lod := _masonry_lod(row)
+ 	var flight := total * .5
+ 	# A shallow slope still gets usable-sized risers; if terrain turns level,
+ 	# leave the original lane so it does not become an unnatural staircase.
+@@ -724,7 +783,7 @@
+ 		var y1 := middle if i == 0 else top
+ 		var scale := Vector3(wide / STEP_WIDTH, (y1-y0) / STEP_RISE, flight / STEP_LENGTH)
+ 		var center := Vector3(x, y0 - .035, z0 + flight * .5)
+-		_append("alley_steps", lod, Transform3D(Basis(Vector3.UP,PI) * Basis.from_scale(scale), center), serial)
++		_append("worn_flight" if _masonry_kit_active else "alley_steps", lod, Transform3D(Basis(Vector3.UP,PI) * Basis.from_scale(scale), center), serial)
+ 		_module_count += 1
+ 	return true
+ 
+@@ -778,6 +837,7 @@
+ 		"modules": _module_count, "surfaces": calls, "triangles": triangles,
+ 		"lights_warm": _lights_warm, "lights_cool": _lights_cool,
+ 		"window_kit_active": _window_kit_active,
++		"masonry_kit_active": _masonry_kit_active,
+ 	}
+ 	world.set_meta("harbour_village_batch_stats", stats)
+ 	return stats
