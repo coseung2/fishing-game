@@ -11,7 +11,9 @@ uniform float near_fade = 0.0;
 // carry thick bare lower branches, flat and pipe-like at arm's length.
 uniform float prune_lo = 0.0;
 uniform float prune_hi = 0.0;
-uniform float prune_trunk = 0.0;
+uniform float prune_stub = 0.20;
+// Height-indexed stem centre (raw x,z) and trunk radius, from StemProfile.gd.
+uniform sampler2D stem_lut : filter_linear, repeat_disable;
 // renderer: forward_plus
 // Photoscanned trees (tools/scenery/trees): the scan's own bark on the near
 // mesh, moving with the sprays of TreeScan.gdshader.
@@ -31,7 +33,9 @@ uniform sampler2D plate_relief : hint_normal, filter_linear_mipmap_anisotropic, 
 varying vec3 grown;
 varying vec3 side;
 varying vec3 bark_wp;
-varying vec3 bark_local_m;
+varying float prune_h;
+varying float prune_radial;
+varying float prune_keep;
 
 void vertex() {
 	if (flare > 0.0) {
@@ -55,11 +59,24 @@ void vertex() {
 	float bough = wind_bough(at, COLOR.b, root, TIME) * COLOR.g * 0.055 * min(1.0, tall * 0.2);
 	VERTEX += inverse(mat3(MODEL_MATRIX)) * vec3(push.x, bough - dot(push, push) * 0.4, push.y);
 	bark_wp = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
-	bark_local_m = vec3(VERTEX.x * length(MODEL_MATRIX[0].xyz), VERTEX.y * length(MODEL_MATRIX[1].xyz), VERTEX.z * length(MODEL_MATRIX[2].xyz));
+	if (prune_hi > 0.0) {
+		float t = clamp(VERTEX.y / max(piece_height, 0.01), 0.0, 1.0);
+		vec4 stem = texture(stem_lut, vec2(t, 0.5));
+		vec3 cw = (MODEL_MATRIX * vec4(stem.r, VERTEX.y, stem.g, 1.0)).xyz;
+		vec3 wp0 = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
+		prune_radial = length(vec2(wp0.x - cw.x, wp0.z - cw.z));
+		float hs = sqrt(length(MODEL_MATRIX[0].xyz) * length(MODEL_MATRIX[2].xyz));
+		prune_keep = stem.b * hs + prune_stub;
+		prune_h = wp0.y - MODEL_MATRIX[3].y;
+	} else {
+		prune_radial = 0.0;
+		prune_keep = 1.0e9;
+		prune_h = 0.0;
+	}
 }
 
 void fragment() {
-	if (prune_hi > 0.0 && bark_local_m.y > prune_lo && bark_local_m.y < prune_hi && length(bark_local_m.xz) > prune_trunk) discard;
+	if (prune_hi > 0.0 && prune_h > prune_lo && prune_h < prune_hi && prune_radial > prune_keep) discard;
 	if (near_fade > 0.0) {
 		float fd = length(CAMERA_POSITION_WORLD - bark_wp);
 		float fade = smoothstep(near_fade * 0.72, near_fade, fd);

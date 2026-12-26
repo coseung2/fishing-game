@@ -26,10 +26,10 @@ const KIND_TINT := {
 	"shrub": [Color("b6c19a"), Color("82966e"), .27],
 	"grass": [Color("b0b78c"), Color("84966a"), .28],
 	"meadow": [Color("b7b88c"), Color("8e9872"), .35],
-	# Bracken-like olive with a dry straw cast; kept darker than the broadleaf
-	# crowns but still readable in shade and under the moon, like the tree leaves.
-	"fern": [Color("99905a"), Color("626b45"), .56],
-	"fern_dry": [Color("a69666"), Color("766b4d"), .74],
+	# Bracken-like olive with a dry straw cast; a little green is back so it sits
+	# between the r55 green and the yellow-olive r56 tone.
+	"fern": [Color("a0a274"), Color("6b7a54"), .46],
+	"fern_dry": [Color("a89e72"), Color("7a7658"), .66],
 	"herb": [Color("b4bc90"), Color("7d9068"), .30],
 	"dock": [Color("b0ba8a"), Color("788b64"), .32],
 }
@@ -50,9 +50,17 @@ static func _plant(w,slots:Dictionary,spacing:Dictionary,kind:String,t:Transform
 	var form:=clampi(int(salt*forms.size()),0,forms.size()-1)
 	var shape:AABB=forms[form][0].get_aabb()
 	var hr:Vector2=KIND_H.get(kind,Vector2(.23,.53))
-	var h:=lerpf(hr.x,hr.y,M.salt(p.x+.19*p.z)) if kind=="shrub" else lerpf(hr.x,hr.y,M.salt(p.z+.29*p.x))
+	var h:float
+	var wide:float
+	if kind=="fern":
+		# Max 0.75 m and a wide 0.45-1.0 size spread, so fronds do not fill the
+		# view as one repeated plate.
+		h=.75*lerpf(.45,1.0,M.salt(p.x+.17*p.z))
+	else:
+		h=lerpf(hr.x,hr.y,M.salt(p.x+.19*p.z)) if kind=="shrub" else lerpf(hr.x,hr.y,M.salt(p.z+.29*p.x))
 	var size:=h*boost/maxf(shape.size.y,.01)
-	var wide:=size*lerpf(.91,1.19,M.salt(.17*p.x-p.z))
+	if kind=="fern": wide=size*lerpf(.78,1.30,M.salt(.17*p.x-p.z))
+	else: wide=size*lerpf(.91,1.19,M.salt(.17*p.x-p.z))
 	# Wind-bent groups keep their natural spread; two scan centres cannot share
 	# the same crown footprint. World positions determine this before rendering.
 	var rad:=clampf(maxf(shape.size.x,shape.size.z)*wide*.40,.64,1.35) if kind=="shrub" else .18
@@ -333,25 +341,30 @@ static func forest_floor(w, poses:Dictionary = {}) -> void:
 				kind="fern" if rng.randf()<.62 else "meadow"
 			else:
 				var roll:=rng.randf()
+				var patch:float=clampf(w.noise.get_noise_2d(jx*.37+53.0,jz*.37-17.0),-.6,.6)
+				if patch < -.42 and rng.randf()<.55: continue
 				if bank<16.0:
 					if roll>.86: continue
 					kind="meadow" if rng.randf()<.68 else "grass"
 				elif canopy>.55:
 					if roll>.985: continue
 					var r:=rng.randf()
-					kind="fern" if r<.68 else ("meadow" if r<.95 else "grass")
+					var fw:=clampf(.48 + .30 * patch, .20, .78)
+					kind="fern" if r<fw else ("meadow" if r<.96 else "grass")
 				elif slope>.44:
 					if roll>.98: continue
 					var r:=rng.randf()
-					kind="fern" if r<.66 else ("meadow" if r<.95 else "grass")
+					var fw:=clampf(.46 + .30 * patch, .20, .76)
+					kind="fern" if r<fw else ("meadow" if r<.96 else "grass")
 				else:
 					if roll>.98: continue
 					var r:=rng.randf()
-					kind="meadow" if r<.42 else ("fern" if r<.95 else "grass")
+					var fw:=clampf(.36 + .25 * patch, .14, .64)
+					kind="fern" if r<fw else ("meadow" if r<.90 else "grass")
 			# A giant frond at the path's edge reads as a cut-out leaf; keep the
 			# broad ferns and meadow just back from the lane while grass stays.
 			if kind in ["fern","meadow"] and w._trail_distance(jx,jz)<1.55: continue
-			var boost:=1.50 if kind in ["fern","meadow"] else 1.34
+			var boost:=1.50 if kind=="meadow" else (1.0 if kind=="fern" else 1.34)
 			var use_slots:Dictionary=slots
 			if kind=="fern" and M.salt(jx*1.73+jz*.91)<.24:
 				use_slots=dry_wrap

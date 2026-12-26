@@ -36,6 +36,9 @@ uniform bool mirror_only = false;
 uniform float pruned = 0.0;
 // r50: prune all tall trees from a height above ground, independent of size.
 uniform float prune_floor = 0.0;
+// Fixed metres above the trunk base below which no leaf spray is drawn. Used
+// with TreeBark's stem prune so no needles are left floating on cut boughs.
+uniform float prune_world = 0.0;
 // r50: dither leaves away within this camera distance (0 keeps the old look).
 uniform float near_fade = 0.0;
 // Extra light through leaves inside a dense wood (1 keeps the old look).
@@ -71,7 +74,7 @@ void vertex() {
 	vec3 root = MODEL_MATRIX[3].xyz;
 	own = vec2(rand(floor(root.xz * 7.0)), rand(floor(root.zx * 5.0) + 3.7));
 	float scale_y = length(MODEL_MATRIX[1].xyz);
-	lift = VERTEX.y * scale_y - (pruned * smoothstep(4.0, 8.0, piece_height * scale_y) + prune_floor * smoothstep(2.5, 4.0, piece_height * scale_y)) * (0.7 + 0.6 * own.y);
+	lift = VERTEX.y * scale_y - (pruned * smoothstep(4.0, 8.0, piece_height * scale_y) + prune_floor * smoothstep(2.5, 4.0, piece_height * scale_y)) * (0.7 + 0.6 * own.y) - prune_world;
 	sky_up = (VIEW_MATRIX * vec4(0.0, 1.0, 0.0, 0.0)).xyz;
 	float along = clamp(VERTEX.y / piece_height, 0.0, 1.0);
 	float tall = piece_height * length(MODEL_MATRIX[1].xyz);

@@ -21,6 +21,9 @@ const CoopEmblem:=preload('res://maps/photoreal/harbour/HarbourCoopEmblem.gd')
 const Timber:=preload('res://maps/photoreal/Timber.gd')
 const Mesher:=preload('res://assets/AquariumMeshes.gd')
 const MarketStall:=preload('res://maps/photoreal/MarketStall.gd')
+const StemProfile:=preload('res://maps/photoreal/StemProfile.gd')
+## Tree kinds whose low boughs are cleared in the walking eye band.
+const TREE_PRUNE_KINDS:Array[String]=["pine_a","pine_b"]
 ## The auction hall's board and scale under the open piloti floor: in the west
 ## bay between the front pillars (9.0 and 13.2), on the 1.30m quay apron and
 ## clear of the 41.6m street lamp, cart, washstand and rear piloti equipment.
@@ -1639,10 +1642,11 @@ func _woods()->void:
 					# Pines carry thick bare boughs low on the trunk; they read as
 					# flat pipes across the eye band. Clear those boughs while
 					# keeping the trunk and root flare.
-					if leaf[0].begins_with('pine'):
+					if leaf[0] in TREE_PRUNE_KINDS:
 						m.set_shader_parameter('prune_lo',.75)
 						m.set_shader_parameter('prune_hi',3.30)
-						m.set_shader_parameter('prune_trunk',.55)
+						m.set_shader_parameter('prune_stub',StemProfile.STUB)
+						m.set_shader_parameter('stem_lut',StemProfile.lut(leaf[0]))
 				m.set_shader_parameter('backlight_gain',1.30)
 				if m==null or m.get_shader_parameter('tint_a')==null: continue
 				m.set_shader_parameter('tint_a',Color(leaf[1]))
@@ -1650,9 +1654,14 @@ func _woods()->void:
 				m.set_shader_parameter('gain',leaf[3])
 				m.set_shader_parameter('turning',0.0)
 				m.set_shader_parameter('night_lift',0.78)
-				# Tall crowns start 2.3 m above the ground; leaf sprays within
-				# arm's reach of the eye dither away. Low scrub stays below eye level.
-				m.set_shader_parameter('pruned',2.35)
+				# Tall crowns start above the eye; leaf sprays within arm's reach of
+				# the eye dither away. Pines align their needle prune with the stem
+				# prune so no needles hang from cleared boughs.
+				if leaf[0] in TREE_PRUNE_KINDS:
+					m.set_shader_parameter('pruned',0.0)
+					m.set_shader_parameter('prune_world',3.30)
+				else:
+					m.set_shader_parameter('pruned',2.35)
 				m.set_shader_parameter('near_fade',1.35)
 				m.set_shader_parameter('backlight_gain',1.30)
 	# Trunks the walker can reach now have physical bodies; far forest is wild.
