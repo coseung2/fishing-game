@@ -128,6 +128,8 @@ static func _patch_material(land:MeshInstance3D) -> ShaderMaterial:
 		m.set_shader_parameter(pair[0],load(A+pair[1]+'.webp'))
 	for pair:Array in [['mud_colour','diff'],['mud_normal','nor'],['mud_arm','arm']]:
 		m.set_shader_parameter(pair[0],load(ROOT+'mud_forest_'+pair[1]+'.webp'))
+	for pair:Array in [['litter_colour','diff'],['litter_normal','nor'],['litter_arm','arm'],['litter_height','height']]:
+		m.set_shader_parameter(pair[0],load(ROOT+'forest_leaves_03_'+pair[1]+'.webp'))
 	m.set_shader_parameter('mirror_level',0.0)
 	return m
 
@@ -175,6 +177,10 @@ static func lay(w,land:MeshInstance3D) -> Node3D:
 	if not Patch.ready_for(MUD,SAND) or not ResourceLoader.exists(A+'shore_forms.glb'):return null
 	var holder:=Node3D.new();holder.name='NegroBank';w.add_child(holder)
 	var soil:=_patch_material(land)
+	var paths=load('res://maps/photoreal/IgapoTrees.gd')
+	var from:Vector2=paths.trail(w,0.0)
+	var to:Vector2=paths.trail(w,1.0)
+	soil.set_shader_parameter('trail_line',Vector4(from.x,from.y,to.x,to.y))
 	var calm:=[[Rect2(-3.75,10.3,7.50,9.9),.0],[Rect2(-.98,19.4,1.96,12.),.04],[Rect2(-4.35,30.85,8.70,7.5),.24]]
 	var skin=Patch.lay(w,land,1.15,132.25,MUD,SAND,Vector2(.043,.038),calm)
 	# Do not change w._soil or introduce any new ground collision.

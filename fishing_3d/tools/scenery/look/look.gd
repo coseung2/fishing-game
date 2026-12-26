@@ -5,7 +5,9 @@ extends SceneTree
 ## "stand" puts the eye 1.62 m over the drawn ground there.
 ## walk:<seed>:<n> instead of view names stands at n places drawn by lot from all
 ## the angler can walk to, looking any way: fixed views flatter a place that was
-## dressed for them, these do not. The same seed gives the same places.
+## dressed for them, these do not. The same seed gives the same places as long as
+## nothing solid moved. To compare two states of a place whose solids differ, use
+## at:<file.json>, the SPOT lines of both walks: a spot inside something is left out.
 
 
 func _initialize() -> void: run.call_deferred()
@@ -31,7 +33,12 @@ func run() -> void:
 	if a.size() > 3 and a[3].begins_with('walk:'):
 		for i in 3: await physics_frame
 		views = _by_lot(map, int(a[3].get_slice(':', 1)), int(a[3].get_slice(':', 2)))
-	for id: String in (Array(a[3].split(',')) if a.size() > 3 and a[3] != 'all' and not a[3].begins_with('walk:') else views.keys()):
+	var chosen := a.size() > 3 and a[3] != 'all' and not a[3].begins_with('walk:')
+	if a.size() > 3 and a[3].begins_with('at:'):
+		for i in 3: await physics_frame
+		views = _free(map, JSON.parse_string(FileAccess.get_file_as_string(a[3].substr(3))))
+		chosen = false
+	for id: String in (Array(a[3].split(',')) if chosen else views.keys()):
 		var v: Array = views[id]
 		eye.position = Vector3(v[0][0], v[0][1], v[0][2])
 		eye.rotation_degrees = Vector3(v[1][0], v[1][1], v[1][2])
@@ -75,6 +82,20 @@ func _foot(map, x: float, z: float, y: float) -> float:
 	body.shape = round_him
 	body.transform.origin = Vector3(x, at + 1.05, z)
 	return INF if not space.intersect_shape(body, 1).is_empty() else at
+
+
+## Those of the spots with room for an eye and what is right before it.
+func _free(map, spots: Dictionary) -> Dictionary:
+	var out := {}
+	var room := SphereShape3D.new()
+	room.radius = .45
+	for id: String in spots:
+		var body := PhysicsShapeQueryParameters3D.new()
+		body.shape = room
+		body.transform.origin = Vector3(spots[id][0][0], spots[id][0][1], spots[id][0][2])
+		if map.get_world_3d().direct_space_state.intersect_shape(body, 1).is_empty(): out[id] = spots[id]
+	print('LOOK at: %d of %d spots are free' % [out.size(), spots.size()])
+	return out
 
 
 func _by_lot(map, lot: int, n: int) -> Dictionary:
