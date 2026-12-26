@@ -20,7 +20,7 @@ const VISIBLE_GAP := .018
 const BACKER_WIDTH := WIDTH - .056
 const BACKER_HEIGHT := HEIGHT - .056
 ## Generic real-viewer LOD distance, not a review camera location or a spot id.
-## Both envelopes are identical and transitions have zero fade margin.
+## Both envelopes are identical and transitions use the 2 m dithered LOD_FADE below.
 const NEAR_DISTANCE := 34.0
 ## Dithered LOD overlap: 2 m fade with the boundary shifted outward, so no
 ## stipple ever appears inside the walkable 19 m band.

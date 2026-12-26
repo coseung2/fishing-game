@@ -120,6 +120,16 @@ static func _cover(w,kind:String,cells:Dictionary,r55:=false,patch:float=PATCH)-
 			n.visibility_range_end=far if level else near
 			# Overhead expensive cast is unnecessary for these already shaded edge plants.
 			WATER.laid(n,rel);w.add_child(n)
+## Far hillside leaves at night: beyond 40 m from the eye, dim and colourless
+## so the slope reads as a dark mass below the sky. Near forest keeps its
+## night_lift untouched.
+static func night_far(mat:ShaderMaterial)->void:
+	mat.set_shader_parameter("night_far",1.0)
+	mat.set_shader_parameter("night_far_start",40.0)
+	mat.set_shader_parameter("night_far_end",44.0)
+	mat.set_shader_parameter("night_far_lift",0.24)
+	mat.set_shader_parameter("night_far_dim",0.14)
+	mat.set_shader_parameter("night_far_sat",0.0)
 ## Forest floor cover uses only the scan's light LOD per MultiMesh cell: no
 ## whole-cell high-LOD switch when the eye passes a cell centre, and well under
 ## the old near/far node count.
@@ -129,6 +139,7 @@ static func _cover(w,kind:String,cells:Dictionary,r55:=false,patch:float=PATCH)-
 static func _leaf_fill(mat:ShaderMaterial)->void:
 	mat.set_shader_parameter("night_lift",0.78)
 	mat.set_shader_parameter("backlight_gain",1.30)
+	night_far(mat)
 static func _cover_far(w,kind:String,cells:Dictionary,patch:float,look:String="")->void:
 	if cells.is_empty(): return
 	var forms:Array=COVER.forms(w,kind)

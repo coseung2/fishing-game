@@ -917,6 +917,10 @@ func _night_lights()->void:
 	Timber.put(self,fitting,paint('6d7378',.5,.6)).name='ParapetLamps'
 	for light:Array in [[Vector3(0,DECK+10.62,HEAD_Z),Color('ff3a26')],[Vector3(EAST_X-.3,DECK+10.62,-31),Color('38ff9a')]]:
 		var o:=_lamp(light[0]+Vector3(0,.0,0),light[1],9.0,46.0,0.0,1.25,6)
+		# The beacon still lights its tower, but at night its mirror-like
+		# specular on the basin made a round coloured stain on the water. Keep a
+		# third of it: a faint glint joining lamp and viewer, not a glowing disc.
+		o.light_specular=0.33
 		_beacon_lamps.append(o)
 		var glare:=QuadMesh.new();glare.size=Vector2(7.5,7.5)
 		var m:=ShaderMaterial.new()
@@ -924,6 +928,10 @@ func _night_lights()->void:
 		m.set_shader_parameter('colour',light[1])
 		var halo:MeshInstance3D=draw_mesh(self,glare,light[0],m)
 		halo.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF;halo.visible=false
+		# The water's mirror camera sees layer 1 only. The eye keeps the halo,
+		# but its 7.5 m glow must not be reflected as a round coloured blotch on
+		# the basin; what the water shows is the real lantern and its glint.
+		halo.layers=2
 		_halos.append(halo)
 	_fleet=Node3D.new();_fleet.name='SquidFleet';_fleet.visible=false
 	add_child(_fleet)
@@ -1654,6 +1662,9 @@ func _woods()->void:
 				m.set_shader_parameter('gain',leaf[3])
 				m.set_shader_parameter('turning',0.0)
 				m.set_shader_parameter('night_lift',0.78)
+				# Distant crowns dim to dark silhouettes at night; near woods keep
+				# their night_lift.
+				preload('res://maps/photoreal/harbour/HarbourHinterland.gd').night_far(m)
 				# Tall crowns start above the eye; leaf sprays within arm's reach of
 				# the eye dither away. Pines align their needle prune with the stem
 				# prune so no needles hang from cleared boughs.

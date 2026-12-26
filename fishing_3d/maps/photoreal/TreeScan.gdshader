@@ -43,6 +43,17 @@ uniform float prune_world = 0.0;
 uniform float near_fade = 0.0;
 // Extra light through leaves inside a dense wood (1 keeps the old look).
 uniform float backlight_gain = 1.0;
+// r58: far hillside leaves at night are dark, colourless silhouettes, quieter
+// than the sky. 0 leaves every place as it was; 1 dims leaves beyond the
+// distance window (night only) by night_far_lift (emission), night_far_dim
+// (lit colour) and leaves night_far_sat of their chroma. Near woods keep the
+// night_lift the place gave them.
+uniform float night_far = 0.0;
+uniform float night_far_start = 40.0;
+uniform float night_far_end = 44.0;
+uniform float night_far_lift = 0.24;
+uniform float night_far_dim = 0.14;
+uniform float night_far_sat = 0.0;
 // For the trees that only cast shade: how much of the canopy stands open. The
 // gaps run along the light, through every crown in the way, so whole patches
 // of sun reach the floor (0: none).
@@ -117,7 +128,7 @@ void fragment() {
 		float dither = fract(52.9829189 * fract(dot(FRAGCOORD.xy, vec2(0.06711056, 0.00583715))));
 		if (dither > fade) discard;
 	}
-	if (pruned > 0.0) ALPHA *= smoothstep(-0.5, 0.35, lift + (COLOR.b - 0.5) * 1.6);
+	if (pruned > 0.0 || prune_world > 0.0) ALPHA *= smoothstep(-0.5, 0.35, lift + (COLOR.b - 0.5) * 1.6);
 	ALPHA_SCISSOR_THRESHOLD = 0.4;
 	// The cut's own edge spread over the samples, or a far wood crawls.
 	ALPHA_ANTIALIASING_EDGE = 0.3;
@@ -153,13 +164,20 @@ void fragment() {
 	// Leaves are thin: one seen from below still glows with the sky above it.
 	NORMAL = normalize(mix(NORMAL, sky_up, 0.55 * smoothstep(0.35, -0.5, dot(NORMAL, sky_up))));
 	NORMAL_MAP = texture(relief, UV).rgb;
+	float night_lift_mix = 1.0 - smoothstep(0.22, 0.70, dot(day_light, vec3(0.333333)));
+	float far_k = night_lift_mix * night_far
+			* smoothstep(night_far_start, night_far_end, length(CAMERA_POSITION_WORLD - leaf_wp));
+	float far_lum = dot(base, vec3(0.3, 0.59, 0.11));
+	base = mix(base, vec3(far_lum), far_k * (1.0 - night_far_sat));
+	BACKLIGHT *= mix(1.0, night_far_dim, far_k);
 	ALBEDO = base * mix(0.74, 1.0, smoothstep(0.35, 0.95, open));
+	ALBEDO *= mix(1.0, night_far_dim, far_k);
 	AO = open;
 	AO_LIGHT_AFFECT = 0.2;
 	ALBEDO *= mix(1.0, 0.82, rain_wet);
 	ROUGHNESS = mix(ROUGHNESS, 0.42, rain_wet);
-	float night_lift_mix = 1.0 - smoothstep(0.22, 0.70, dot(day_light, vec3(0.333333)));
 	// Lift the outer and upper leaves; the hollow inside the crown stays dark.
 	float lift_mask = smoothstep(0.24, 0.86, open * 0.72 + rise * 0.52 + (COLOR.g - 0.5) * 0.18);
-	EMISSION = base * vec3(0.56, 0.68, 0.88) * night_lift_mix * night_lift * (0.20 + 0.80 * lift_mask);
+	EMISSION = base * vec3(0.56, 0.68, 0.88) * night_lift_mix * night_lift * (0.20 + 0.80 * lift_mask)
+			* mix(1.0, night_far_lift, far_k);
 }
