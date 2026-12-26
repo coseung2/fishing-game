@@ -754,6 +754,7 @@ func scene_flow() -> void:
 	var min_angle := 180.0
 	var min_tip_mouth := 99.0
 	var fight_bad_order := 0
+	var line_dev := 0.0
 	while g.gv.session.phase == "fight" and frames < 4000:
 		var tension := float(g.gv.session.fight_state.get("tension", 0.0))
 		var wind := tension < 78.0
@@ -763,6 +764,8 @@ func scene_flow() -> void:
 		await physics_frame
 		frames += 1
 		# 대 끝 - leader_in - hook 각과 거리, leader_in->tube_out->hook 순서.
+		if g.gv.session == null or g.gv.session.phase != "fight":
+			break
 		var tip_w: Vector3 = (g.gv.rod.get_node("tip") as Node3D).global_position
 		var leader_w: Vector3 = (g.gv.tackle.get_node("leader_in") as Node3D).global_position
 		var tube_w: Vector3 = (g.gv.tackle.get_node("tube_out") as Node3D).global_position
@@ -775,6 +778,13 @@ func scene_flow() -> void:
 		var along_fight := (hook_w - leader_w).normalized()
 		if (tube_w - leader_w).dot(along_fight) < 0.075 or (hook_w - tube_w).dot(along_fight) < 0.74:
 			fight_bad_order += 1
+		# 실제로 그린 물속 줄 꼭짓점도 tip-hook 직선 위에 있어야 한다(꺾임 방지).
+		if g.gv._under_mesh.get_surface_count() > 0:
+			var uverts: PackedVector3Array = g.gv._under_mesh.surface_get_arrays(0)[Mesh.ARRAY_VERTEX]
+			var line_dir := (hook_w - tip_w).normalized()
+			for v: Vector3 in uverts:
+				var rel := v - tip_w
+				line_dev = maxf(line_dev, (rel - line_dir * rel.dot(line_dir)).length())
 		var live_m: float = float(g.gv.session.fight_state.get("distance", 0.0)) * float(g.gv.session.fight_per_unit)
 		if live_m > GyeonjiView.FISH_SHOW_M + 0.15 and g.gv.held_fish_visible(): fish_far_hidden = false
 		if live_m <= GyeonjiView.FISH_SHOW_M and g.gv.session.phase == "fight":
@@ -784,6 +794,7 @@ func scene_flow() -> void:
 				elif g.gv._fish_model.global_position.distance_to(first_fish_pos) > 0.02: fish_moved = true
 	check(min_angle > 170.0, "while fighting the line is straight: tip-leader_in-hook stays above 170 degrees (min %.1f)" % min_angle)
 	check(min_tip_mouth > 0.83 and fight_bad_order == 0, "leader_in, tube_out and hook lie in order on that line and the fish lands before it comes nearer than 0.83 m to the tip (min %.2f m, %d bad)" % [min_tip_mouth, fight_bad_order])
+	check(line_dev < 0.02, "the drawn line stays on that straight line, not bent at the surface (max %.3f m off)" % line_dev)
 	check(fish_far_hidden, "the hooked fish stays out of sight beyond 3 m")
 	check(saw_fish_near and fish_moved, "inside 3 m the hooked fish is shown at the hook and moves with the fight")
 	check(frames > 60 and frames < 4000, "the real fight takes seconds to tens of seconds (%d frames)" % frames)

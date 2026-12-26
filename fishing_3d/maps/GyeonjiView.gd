@@ -668,28 +668,41 @@ func _draw_line() -> void:
 	var exit := (rod.get_node("spool/line_exit") as Node3D).global_position
 	var tip := (rod.get_node("tip") as Node3D).global_position
 	var leader := (tackle.get_node("leader_in") as Node3D).global_position
-	var entry := _water_entry(tip, leader)
-	_entry_pos = entry
-	# 1) 물 위: 설장 출구 -> 끝고리 -> 수면을 뚫는 곳에서 끝난다.
-	var above := PackedVector3Array([exit, tip])
-	if tip.distance_to(entry) > 0.01:
-		above.append(entry)
-	# 2) 물속: 수면 아래는 따로, 어둡고 가는 재질로 이어 준다.
-	var under_main := PackedVector3Array([entry])
-	var under_leader := leader
-	var bed_leader := float(world.height(leader.x, leader.z))
-	if under_leader.y < bed_leader + 0.025:
-		under_leader.y = bed_leader + 0.025
-	under_main.append(under_leader)
-	# 3) 정지 샘플 line_span은 숨겼으니, 관 끝(tube_out)에서 바늘(hook)까지
-	#    동적 목줄을 그린다. 쇠관 안(leader_in~tube_out)은 겹쳐 그리지 않는다.
 	var tube := (tackle.get_node("tube_out") as Node3D).global_position
 	var hook := (tackle.get_node("hook") as Node3D).global_position
-	var under_rig := PackedVector3Array([tube])
-	var spans := 4
-	for i in range(1, spans + 1):
-		var at := tube.lerp(hook, float(i) / float(spans))
-		under_rig.append(at)
+	# 줄 경로는 exit -> tip -> leader_in -> tube_out -> hook. 버티는 동안은
+	# 앞의 세 점이 한 직선이므로 수면을 뚫는 곳(entry)도 그 직선 위에 있다.
+	# 물 위 부분은 수면을 뚫는 곳에서 끝나고, 그 아래는 어둡고 가는 재질이다.
+	var above := PackedVector3Array()
+	above.append(exit)
+	above.append(tip)
+	var under := PackedVector3Array()
+	var trail := PackedVector3Array([tip, leader, tube, hook])
+	var prev := tip
+	var crossed := tip.y < 0.0
+	if crossed:
+		under.append(tip)
+	for i in range(1, trail.size()):
+		var p := trail[i]
+		if not crossed:
+			if p.y >= 0.0:
+				above.append(p)
+			else:
+				# 수면(y=0)을 뚫는 정확한 점을 잘라 넣는다.
+				var t := clampf(prev.y / maxf(prev.y - p.y, 0.00001), 0.0, 1.0)
+				var at := prev.lerp(p, t)
+				at.y = 0.0
+				above.append(at)
+				under.append(at)
+				under.append(p)
+				crossed = true
+		else:
+			under.append(p)
+		prev = p
+	if under.is_empty():
+		# 깊은 수면 위에만 떠 있는 경우에도 기준점은 마지막 점이다.
+		under.append(leader)
+	_entry_pos = under[0]
 	var cam := get_viewport().get_camera_3d()
 	var cam_pos := cam.global_position if cam != null else Vector3.ZERO
 	_line_mesh.clear_surfaces()
@@ -698,8 +711,7 @@ func _draw_line() -> void:
 	_line_mesh.surface_end()
 	_under_mesh.clear_surfaces()
 	_under_mesh.surface_begin(Mesh.PRIMITIVE_TRIANGLES)
-	_push_tube(_under_mesh, under_main, cam_pos, LINE_MIN_UNDER, LINE_K_UNDER)
-	_push_tube(_under_mesh, under_rig, cam_pos, LINE_MIN_UNDER, LINE_K_UNDER)
+	_push_tube(_under_mesh, under, cam_pos, LINE_MIN_UNDER, LINE_K_UNDER)
 	_under_mesh.surface_end()
 	_line_node.visible = _on
 	_under_node.visible = _on
@@ -763,17 +775,16 @@ func _update_fight_fish(dt: float) -> void:
 		return
 	var top := clampf((FISH_SHOW_M - dist) / (FISH_SHOW_M - FISH_TOP_M), 0.0, 1.0)
 	var size := float(session.fish.get("cm", 15.0)) * 0.01
+	# 입은 바늘(hook)에 고정한다: 팽팽한 줄은 대 끝에서 입까지 한 직선이다.
 	var mouth: Vector3 = _hook_pos
-	# 가까워지면 입이 수면 위로 들렸다 잠기며 퍼덕인다.
+	# 가까워지면 입을 축으로 머리를 들었다 놓으며 퍼덕인다.
 	var flap := sin(_now * (9.0 + 5.0 * top))
-	# 수면 가까이에서는 등이 물 위로 드러날 만큼 입을 들어 올린다.
-	mouth.y = lerpf(mouth.y, 0.012 + 0.060 * maxf(0.0, flap), top)
 	var flow3 := Vector3(_flow_dir.x, 0.0, _flow_dir.y)
 	var side3 := Vector3(-flow3.z, 0.0, flow3.x)
 	var to_angler := (-flow3 + side3 * 0.35 * sin(_now * 5.7)).normalized()
 	var yaw := atan2(-to_angler.z, to_angler.x)
 	var roll := 0.30 * sin(_now * 7.9) + 0.25 * top * sin(_now * 13.0)
-	var pitch := 0.10 * sin(_now * 6.1) - 0.20 * top
+	var pitch := 0.10 * sin(_now * 6.1) - (0.20 + 0.22 * maxf(0.0, flap)) * top
 	var b := Basis(Vector3.UP, yaw) * Basis(Vector3.RIGHT, roll) * Basis(Vector3.BACK, pitch)
 	var sb := b * Basis.from_scale(Vector3.ONE * size)
 	_fish_model.call("_pin_lip")
