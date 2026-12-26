@@ -139,6 +139,13 @@ void fragment() {
     vec2 xy=nr.rg*2.-1.;
     NORMAL_MAP=vec3(nr.rg,.5+.5*sqrt(max(0.,1.-dot(xy,xy))));
     float wet=clamp(rain_wet,0.,1.);
+    // Lichen and split fibre, twice and three times as light as the bark, stood
+    // on it like flecks of paint: what is over the bark's own tone comes down.
+    const vec3 EYE=vec3(.2126,.7152,.0722);
+    float own_tone=dot(textureLod(base_map,vec2(.5),10.).rgb,EYE)*1.25;
+    float light=dot(texel,EYE);
+    float over=max(light-own_tone,0.);
+    texel*=(light-over*.72)/max(light,.001);
     float bleached=dot(texel,vec3(.2126,.7152,.0722));
     // Weathered grey on some, still red where the bark has stripped on others.
     vec3 bark=mix(vec3(bleached)*vec3(1.08,1.02,.93),texel,max(mix(.26,.66,per_root.x*per_root.x),unbleached))*mix(1.02,1.25,per_root.y);    // A broken dark water mark climbs 20-40 cm up every wet stem and piling,
