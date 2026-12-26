@@ -270,14 +270,24 @@ func _unique(arr: Array) -> int:
 	return seen.size()
 
 
-func _corners(w, i: int) -> PackedVector3Array:
-	var box: AABB = w._kinds[w._stone_kind[i]].box
-	var xf: Transform3D = w._stones[i]
-	var out := PackedVector3Array()
-	for c in 8:
-		var lp := Vector3(box.end.x if c & 1 else box.position.x, box.end.y if c & 2 else box.position.y, box.end.z if c & 4 else box.position.z)
-		out.append(xf.basis * lp + xf.origin)
-	return out
+var _mesh_local := {}
+
+func _local_verts(w, i: int) -> PackedVector3Array:
+	var k: int = w._stone_kind[i]
+	if not _mesh_local.has(k):
+		# The native L0 mesh is a triangle soup; keep one copy of each vertex
+		# for the scans and contact test.
+		var arr: Array = w._kinds[k].mesh.surface_get_arrays(0)
+		var soup: PackedVector3Array = arr[Mesh.ARRAY_VERTEX]
+		var seen := {}
+		var out := PackedVector3Array()
+		for p in soup:
+			var key := Vector3i(roundi(p.x * 500.0), roundi(p.y * 500.0), roundi(p.z * 500.0))
+			if seen.has(key): continue
+			seen[key] = true
+			out.append(p)
+		_mesh_local[k] = out
+	return _mesh_local[k]
 
 
 func _wall_scan(w) -> Dictionary:
@@ -293,23 +303,23 @@ func _wall_scan(w) -> Dictionary:
 		if absf(wrapf(a - ent, -PI, PI)) <= gap:
 			cover[k] = 1
 	for i in w._stones.size():
-		var cs := _corners(w, i)
 		var xf: Transform3D = w._stones[i]
 		var g: float = Shape.height(xf.origin.x, xf.origin.z)
-		var lo := 99.0
-		var hi := -99.0
-		for p in cs:
-			lo = minf(lo, p.y - g)
-			hi = maxf(hi, p.y - g)
-		if lo > 0.35 or hi < 0.0: continue
 		var ca := atan2(xf.origin.z - Weir.SITE.y, xf.origin.x - Weir.SITE.x)
 		var amin := 99.0
 		var amax := -99.0
-		for p in cs:
+		var any := false
+		for lp in _local_verts(w, i):
+			var p: Vector3 = xf * lp
+			if p.y - g > 0.35 or p.y - g < -0.05: continue
+			var rr: float = Vector2(p.x - Weir.SITE.x, p.z - Weir.SITE.y).length()
+			if rr < mid_r - 1.0 or rr > mid_r + 1.0: continue
+			any = true
 			var a2 := atan2(p.z - Weir.SITE.y, p.x - Weir.SITE.x)
 			var d := wrapf(a2 - ca, -PI, PI)
 			amin = minf(amin, d)
 			amax = maxf(amax, d)
+		if not any: continue
 		var k0 := int(floor((ca + amin - ent) / (TAU / n))) - 1
 		var k1 := int(ceil((ca + amax - ent) / (TAU / n))) + 1
 		for k in range(k0, k1 + 1):
@@ -328,38 +338,228 @@ func _wall_scan(w) -> Dictionary:
 	return {"max_run": mini(best, n), "n": n}
 
 
+func _hull2d(pts: Array) -> Array:
+	var p: Array = []
+	for q: Vector3 in pts: p.append(Vector2(q.x, q.z))
+	# Strict x then z order. (is_equal_approx here would make the comparator
+	# intransitive for world-coordinate values a fraction of a millimetre apart.)
+	p.sort_custom(func(a: Vector2, b: Vector2) -> bool:
+		if a.x != b.x: return a.x < b.x
+		return a.y < b.y)
+	if p.size() <= 2: return p
+	var lo: Array = []
+	for q: Vector2 in p:
+		while lo.size() >= 2 and _cross2(lo[lo.size() - 2], lo[lo.size() - 1], q) <= 0.0:
+			lo.pop_back()
+		lo.append(q)
+	var hi: Array = []
+	for idx in range(p.size() - 1, -1, -1):
+		var q: Vector2 = p[idx]
+		while hi.size() >= 2 and _cross2(hi[hi.size() - 2], hi[hi.size() - 1], q) <= 0.0:
+			hi.pop_back()
+		hi.append(q)
+	lo.pop_back(); hi.pop_back()
+	return lo + hi
+
+
+func _cross2(a: Vector2, b: Vector2, c: Vector2) -> float:
+	return (b.x - a.x) * (c.y - a.y) - (b.y - a.y) * (c.x - a.x)
+
+
+## The near mesh is the one drawn close; contacts are real vertex touches
+## (ground within 2.8 cm, another stone's mesh within 3.5 cm), clustered so a
+## single touching face is one place. A stone floats unless it has at least two
+## separate contacts below its centre of mass and that centre projects inside
+## (or, for two places, between) them.
+func _support_ok(pts: Array, com: Vector3) -> bool:
+	if pts.size() < 2: return false
+	var max_y := -99.0
+	for pt: Vector3 in pts: max_y = maxf(max_y, pt.y)
+	if com.y + 0.006 < max_y: return false
+	var hull := _hull2d(pts)
+	if hull.size() == 2:
+		var a: Vector2 = hull[0]
+		var b: Vector2 = hull[1]
+		var c := Vector2(com.x, com.z)
+		var ab := b - a
+		var t := clampf((c - a).dot(ab) / maxf(ab.length_squared(), 1e-8), 0.0, 1.0)
+		return c.distance_to(a + ab * t) <= 0.02 and t >= 0.05 and t <= 0.95
+	if hull.size() >= 3:
+		var c2 := Vector2(com.x, com.z)
+		for hi in hull.size():
+			var a2: Vector2 = hull[hi]
+			var b2: Vector2 = hull[(hi + 1) % hull.size()]
+			if _cross2(a2, b2, c2) < -0.015 * maxf(0.02, a2.distance_to(b2)):
+				return false
+		return true
+	return false
+
+
+func _pt_tri_d2(p: Vector3, a: Vector3, b: Vector3, c: Vector3) -> float:
+	var ab := b - a
+	var ac := c - a
+	var ap := p - a
+	var d1 := ab.dot(ap)
+	var d2 := ac.dot(ap)
+	if d1 <= 0.0 and d2 <= 0.0: return p.distance_squared_to(a)
+	var bp := p - b
+	var d3 := ab.dot(bp)
+	var d4 := ac.dot(bp)
+	if d3 >= 0.0 and d4 <= d3: return p.distance_squared_to(b)
+	var vc := d1 * d4 - d3 * d2
+	if vc <= 0.0 and d1 >= 0.0 and d3 <= 0.0:
+		return p.distance_squared_to(a + ab * (d1 / (d1 - d3)))
+	var cp := p - c
+	var d5 := ab.dot(cp)
+	var d6 := ac.dot(cp)
+	if d6 >= 0.0 and d5 <= d6: return p.distance_squared_to(c)
+	var vb := d5 * d2 - d1 * d6
+	if vb <= 0.0 and d2 >= 0.0 and d6 <= 0.0:
+		return p.distance_squared_to(a + ac * (d2 / (d2 - d6)))
+	var va := d3 * d6 - d5 * d4
+	if va <= 0.0 and (d4 - d3) >= 0.0 and (d5 - d6) >= 0.0:
+		return p.distance_squared_to(b + (c - b) * ((d4 - d3) / ((d4 - d3) + (d5 - d6))))
+	var denom := 1.0 / (va + vb + vc)
+	return p.distance_squared_to(a + ab * (vb * denom) + ac * (vc * denom))
+
+
+## The near L0 mesh is the one drawn close. Its unique vertices are the contact
+## probes: ground within 2.8 cm, another stone's vertex within 3.5 cm, or (for
+## a flat face resting on a face) another stone's triangle within 3.5 cm. A
+## stone floats unless at least two contact vertices lie at or below its centre
+## of mass and that centre projects inside their hull (or, for two, on the line
+## between them).
 func _no_floating(w) -> Dictionary:
+	var n: int = w._stones.size()
+	var verts: Array = []
+	var comps: Array = []
 	var boxes: Array = []
-	var centers: Array = []
-	for i in w._stones.size():
-		var cs := _corners(w, i)
-		var bb := AABB(cs[0], Vector3.ZERO)
-		for p in cs: bb = bb.expand(p)
+	const CELL := 0.04
+	const TOUCH := 0.035
+	const SUPPORT_UP := 0.005
+	var grid := {}
+	# Cells are offset by 1024 and packed into 11 bits each (world +/-41 m).
+	var cell_off: Array = []
+	for dz in range(-1, 2):
+		for dy in range(-1, 2):
+			for dx in range(-1, 2):
+				cell_off.append(dx + (dy << 11) + (dz << 22))
+	for i in n:
 		var xf: Transform3D = w._stones[i]
-		var g: float = Shape.height(xf.origin.x, xf.origin.z)
-		boxes.append(bb)
-		centers.append(bb.get_center())
-		boxes[i] = [bb, g]
+		var loc := _local_verts(w, i)
+		var v := PackedVector3Array()
+		v.resize(loc.size())
+		var lo := Vector3(INF, INF, INF)
+		var hi := Vector3(-INF, -INF, -INF)
+		for k in loc.size():
+			var p: Vector3 = xf * loc[k]
+			v[k] = p
+			lo = Vector3(minf(lo.x, p.x), minf(lo.y, p.y), minf(lo.z, p.z))
+			hi = Vector3(maxf(hi.x, p.x), maxf(hi.y, p.y), maxf(hi.z, p.z))
+			var key: int = (int(floor(p.x / CELL)) + 1024) + ((int(floor(p.y / CELL)) + 1024) << 11) + ((int(floor(p.z / CELL)) + 1024) << 22)
+			if not grid.has(key): grid[key] = []
+			grid[key].append((i << 9) | k)
+		verts.append(v)
+		comps.append(xf.origin)
+		boxes.append(AABB(lo, hi - lo))
+	# First pass on vertices alone; most contacts are vertex-to-vertex.
+	var failed: Array = []
+	for i in n:
+		var v: PackedVector3Array = verts[i]
+		var com: Vector3 = comps[i]
+		var pts: Array = []
+		for k in v.size():
+			var p: Vector3 = v[k]
+			if p.y > com.y + SUPPORT_UP: continue
+			var hit := false
+			var g := Shape.height(p.x, p.z)
+			if p.y - g <= 0.028 and p.y - g >= -0.08:
+				hit = true
+			else:
+				var base: int = (int(floor(p.x / CELL)) + 1024) + ((int(floor(p.y / CELL)) + 1024) << 11) + ((int(floor(p.z / CELL)) + 1024) << 22)
+				for off: int in cell_off:
+					var lst = grid.get(base + off)
+					if lst == null: continue
+					for enc: int in lst:
+						if (enc >> 9) == i: continue
+						var q: Vector3 = verts[enc >> 9][enc & 511]
+						if p.distance_squared_to(q) <= TOUCH * TOUCH:
+							hit = true
+							break
+					if hit: break
+			if hit: pts.append(p)
+		if not _support_ok(pts, com): failed.append(i)
+	if failed.is_empty():
+		return {"bad": 0, "ids": []}
+	# Second pass for the failed ones: exact vertex-to-triangle distance against
+	# neighbouring stones, so a flat face resting on a face still finds contacts.
 	var bad := 0
-	var worst := 0.0
-	for i in boxes.size():
-		var bb: AABB = boxes[i][0]
-		var g: float = boxes[i][1]
-		if bb.position.y <= g + 0.065: continue
-		worst = maxf(worst, bb.position.y - g)
-		var grown: AABB = bb.grow(0.045)
-		var cc: Vector3 = centers[i]
-		var touched := false
-		for j in boxes.size():
-			if i == j: continue
-			var cj: Vector3 = centers[j]
-			if absf(cj.x - cc.x) > 1.25 or absf(cj.z - cc.z) > 1.25 or absf(cj.y - cc.y) > 1.0: continue
-			if grown.intersects(boxes[j][0]):
-				touched = true
-				break
-		if not touched:
+	var bad_ids: Array = []
+	var r2 := TOUCH * TOUCH
+	for i: int in failed:
+		var v: PackedVector3Array = verts[i]
+		var com: Vector3 = comps[i]
+		var cand := {}
+		var pts: Array = []
+		for k in v.size():
+			var p: Vector3 = v[k]
+			if p.y > com.y + SUPPORT_UP: continue
+			var hit := false
+			var g := Shape.height(p.x, p.z)
+			if p.y - g <= 0.028 and p.y - g >= -0.08:
+				hit = true
+			if not hit:
+				var base: int = (int(floor(p.x / CELL)) + 1024) + ((int(floor(p.y / CELL)) + 1024) << 11) + ((int(floor(p.z / CELL)) + 1024) << 22)
+				for off: int in cell_off:
+					var lst = grid.get(base + off)
+					if lst == null: continue
+					for enc: int in lst:
+						if (enc >> 9) == i: continue
+						var q: Vector3 = verts[enc >> 9][enc & 511]
+						if p.distance_squared_to(q) <= r2:
+							hit = true
+							break
+					if hit: break
+			if not hit:
+				for j in n:
+					if j == i: continue
+					var bj: AABB = boxes[j]
+					if p.x < bj.position.x - TOUCH or p.x > bj.end.x + TOUCH or p.y < bj.position.y - TOUCH or p.y > bj.end.y + TOUCH or p.z < bj.position.z - TOUCH or p.z > bj.end.z + TOUCH:
+						continue
+					if not cand.has(j):
+						var xj: Transform3D = w._stones[j]
+						var arrj: Array = w._kinds[w._stone_kind[j]].mesh.surface_get_arrays(0)
+						var soupj: PackedVector3Array = arrj[Mesh.ARRAY_VERTEX]
+						var tc := soupj.size() / 3
+						var tarr := PackedVector3Array()
+						tarr.resize(tc * 3)
+						var tbox: Array = []
+						for t in tc:
+							var a: Vector3 = xj * soupj[t * 3]
+							var b: Vector3 = xj * soupj[t * 3 + 1]
+							var c: Vector3 = xj * soupj[t * 3 + 2]
+							tarr[t * 3] = a; tarr[t * 3 + 1] = b; tarr[t * 3 + 2] = c
+							var tlo := Vector3(minf(a.x, minf(b.x, c.x)), minf(a.y, minf(b.y, c.y)), minf(a.z, minf(b.z, c.z)))
+							var thi := Vector3(maxf(a.x, maxf(b.x, c.x)), maxf(a.y, maxf(b.y, c.y)), maxf(a.z, maxf(b.z, c.z)))
+							tbox.append(AABB(tlo, thi - tlo))
+						cand[j] = {"tris": tarr, "box": tbox}
+					var cn: Dictionary = cand[j]
+					var tris: PackedVector3Array = cn.tris
+					var tb: Array = cn.box
+					for t in tb.size():
+						var bb: AABB = tb[t]
+						if p.x < bb.position.x - TOUCH or p.x > bb.end.x + TOUCH or p.y < bb.position.y - TOUCH or p.y > bb.end.y + TOUCH or p.z < bb.position.z - TOUCH or p.z > bb.end.z + TOUCH:
+							continue
+						if _pt_tri_d2(p, tris[t * 3], tris[t * 3 + 1], tris[t * 3 + 2]) <= r2:
+							hit = true
+							break
+					if hit: break
+			if hit: pts.append(p)
+		if not _support_ok(pts, com):
 			bad += 1
-	return {"bad": bad, "worst": worst}
+			if bad_ids.size() < 12: bad_ids.append(i)
+
+	return {"bad": bad, "ids": bad_ids}
 
 
 # --- The log ----------------------------------------------------------------------
@@ -470,33 +670,37 @@ func map_checks(folder: String) -> void:
 	var w = b._weir
 	var stone_n: int = w._stones.size()
 	check(stone_n >= 900 and stone_n <= 1600, "the wall is %d stones (900-1600)" % stone_n)
-	check(w._kinds.size() == 8 and w._shadow_nodes.size() == 8 and w._sectors.size() >= 4, "the wall uses the eight scanned pieces in MultiMeshes with far LOD and shadows")
+	check(w._kinds.size() == 16 and w._shadow_nodes.size() == 16 and w._sectors.size() >= 4, "the wall uses the sixteen Doksal pieces in MultiMeshes with L1 far LOD and L2 shadows")
 	var big_n := 0
 	var fill_n := 0
 	var dims_ok := true
 	var lo_h := 99.0
 	var hi_h := -99.0
+	var min_r := 99.0
+	var max_r := -99.0
 	for i in stone_n:
 		var xf: Transform3D = w._stones[i]
 		var box: AABB = w._kinds[w._stone_kind[i]].box
 		var sc: Vector3 = xf.basis.get_scale()
 		var dm: float = maxf(box.size.x * sc.x, maxf(box.size.y * sc.y, box.size.z * sc.z))
-		if dm >= 0.20 and dm <= 0.47: big_n += 1
-		elif dm >= 0.09 and dm <= 0.19: fill_n += 1
+		if dm >= 0.25 and dm <= 0.50: big_n += 1
+		elif dm >= 0.08 and dm <= 0.17: fill_n += 1
 		else: dims_ok = false
 		var g: float = Shape.height(xf.origin.x, xf.origin.z)
-		for p in _corners(w, i):
-			lo_h = minf(lo_h, p.y - g)
-			hi_h = maxf(hi_h, p.y - g)
+		var lo := 99.0
+		var hi := -99.0
+		for lp in _local_verts(w, i):
+			var p: Vector3 = xf * lp
+			lo = minf(lo, p.y - g)
+			hi = maxf(hi, p.y - g)
+		lo_h = minf(lo_h, lo); hi_h = maxf(hi_h, hi)
 	# Widths at the foot (lowest quarter metre) and at the head (top 0.20 m).
-	var min_r := 99.0
-	var max_r := -99.0
 	var top_min_r := 99.0
 	var top_max_r := -99.0
 	for i in stone_n:
-		var xf: Transform3D = w._stones[i]
-		var g: float = Shape.height(xf.origin.x, xf.origin.z)
-		for p in _corners(w, i):
+		for lp in _local_verts(w, i):
+			var p: Vector3 = (w._stones[i] as Transform3D) * lp
+			var g: float = Shape.height((w._stones[i] as Transform3D).origin.x, (w._stones[i] as Transform3D).origin.z)
 			var rel: float = p.y - g
 			var rr: float = Vector2(p.x - Weir.SITE.x, p.z - Weir.SITE.y).length()
 			if rel <= 0.18:
@@ -505,9 +709,9 @@ func map_checks(folder: String) -> void:
 			if rel >= hi_h - 0.20:
 				top_min_r = minf(top_min_r, rr)
 				top_max_r = maxf(top_max_r, rr)
-	check(big_n >= 700 and fill_n >= 150 and dims_ok, "big stones 20-45 cm and fist fillers 10-18 cm (%d big, %d fillers)" % [big_n, fill_n])
+	check(big_n >= 700 and fill_n >= 100 and dims_ok, "big stones 25-50 cm and 8-17 cm fillers (%d big, %d fillers)" % [big_n, fill_n])
 	check(hi_h >= 0.60 and hi_h <= 0.92, "the wall reaches 0.60-0.9 m above the mud (%.2f m)" % hi_h)
-	check(max_r - min_r >= 1.35 and max_r - min_r <= 1.90, "the wall's foot is 1.4-1.8 m wide (%.2f m)" % (max_r - min_r))
+	check(max_r - min_r >= 1.38 and max_r - min_r <= 1.82, "the wall's foot is about 1.4-1.8 m wide (%.2f m)" % (max_r - min_r))
 	check(top_max_r - top_min_r >= 0.45 and top_max_r - top_min_r <= 0.80, "the wall's head is 0.5-0.7 m wide (%.2f m)" % (top_max_r - top_min_r))
 	# The required scans: no gap wider than 6 cm below 0.35 m (5 cm steps,
 	# entrance and fallen slots excluded) and no floating stones.
@@ -516,7 +720,24 @@ func map_checks(folder: String) -> void:
 	var scan := _wall_scan(w)
 	check(int(scan.max_run) <= 1, "no gap wider than 6 cm below 0.35 m around the ring (longest empty run %d x 5 cm, entrance excluded)" % int(scan.max_run))
 	var floaty := _no_floating(w)
-	check(int(floaty.bad) == 0, "no stone floats: every stone touches the mud or another stone (%d unsupported)" % int(floaty.bad))
+	check(int(floaty.bad) == 0, "no stone floats: two or more near-mesh contacts with the centre of mass above and inside them (%d unsupported %s)" % [int(floaty.bad), str(floaty.get("ids", []))])
+	# Doksal dry/wet blend with a per-stone wobble of +/-8 cm and no old crust.
+	var wob_lo := 2.0
+	var wob_hi := -1.0
+	for wob in w._stone_wobble:
+		wob_lo = minf(wob_lo, float(wob)); wob_hi = maxf(wob_hi, float(wob))
+	check(w._wall_mat != null and wob_hi - wob_lo > 0.7 and w._tide_y > 0.3, "stones blend dry to wet on height with a +/-8 cm per-stone wobble (spread %.2f)" % (wob_hi - wob_lo))
+	# Shell colonies: clustered on wet sides/shaded gaps, at most 25% of stones,
+	# and not drawn at all past 12 m.
+	var shell_hosts_ok: bool = w._shell_hosts.size() > 0 and w._shell_hosts.size() <= int(floor(float(stone_n) * 0.25))
+	var shell_wet_ok := true
+	for si: int in w._shell_hosts:
+		if w._shell_points(si, w._tide_y).is_empty(): shell_wet_ok = false
+	var shell_range_ok: bool = w._shell_nodes.size() > 0
+	for node: Node in w._shell_nodes:
+		if (node as GeometryInstance3D).visibility_range_end > 12.0 + 0.001: shell_range_ok = false
+	check(shell_hosts_ok and shell_wet_ok and shell_range_ok, "barnacle/oyster colonies sit on wet sides and shaded gaps of %d/%d stones (<=25%%) and stop at 12 m" % [w._shell_hosts.size(), stone_n])
+	check(w.find_children("Weir_mud_foot*", "", true, false).is_empty() and w.find_children("Weir_puddle*", "", true, false).is_empty() and w.find_children("Weir_stain*", "", true, false).is_empty() and w.find_children("Weir_flow*", "", true, false).is_empty(), "no pale foot band, puddle sheet or ghost trickle meshes remain")
 	# Every collapse slot has 3-5 upper stones and scatters them on the outer foot.
 	var groups_ok := true
 	var spill_ok := true

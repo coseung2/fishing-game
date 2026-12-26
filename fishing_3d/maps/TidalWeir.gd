@@ -6,29 +6,37 @@ extends Node3D
 ## terrain and the tide do. It is attached by maps/TidalFlat.gd alone.
 ##
 ## The wall's stone poses come from tools/scenery/weir_wall/make_wall.py
-## (Blender rigid body settlement); maps/photoreal/weir_wall.json holds the
-## poses and collapse groups, weir_wall_lod.bin the low-poly meshes. Nothing
-## here runs physics.
+## (Blender rigid body settlement on the real local ground); the rocks, their
+## dry/wet atlas and LOD meshes are the Doksal pack in res://assets/Doksal.
+# --- Build (inside the map's make(), possibly off the main thread) ------------------
 
 const Weir := preload("res://scripts/fishing/Weir.gd")
 const WeirLog := preload("res://scripts/records/WeirLog.gd")
 const Shape := preload("res://maps/photoreal/TidalShape.gd")
-const TidalWorks := preload("res://maps/photoreal/TidalWorks.gd")
 const TidalLife := preload("res://maps/TidalLife.gd")
 const Specimen := preload("res://Specimen.gd")
 const Kit := preload("res://ui/Kit.gd")
 const KeyGuide := preload("res://ui/KeyGuide.gd")
 
-const STONE_NAMES := ["boulder_0", "boulder_1", "boulder_2", "boulder_3", "boulder_4", "boulder_5", "stone_0", "stone_1"]
+const DOKSAL := "res://assets/Doksal/"
 const WALL_JSON := "res://maps/photoreal/weir_wall.json"
-const WALL_LOD := "res://maps/photoreal/weir_wall_lod.bin"
+const WALL_SHADER := preload("res://assets/Doksal/DoksalBlend.gdshader")
 const WEIR_WAKE_SHADER := preload("res://maps/photoreal/WeirWake.gdshader")
-const WEIR_FOOT_SHADER := preload("res://maps/photoreal/WeirFoot.gdshader")
-const WEIR_PUDDLE_SHADER := preload("res://maps/photoreal/WeirPuddle.gdshader")
-## Near stones (original scan meshes) inside this distance, far 200-400 tri
-## meshes beyond; shadows only within 40 m of the site.
+const SHELL_DIR := "res://assets/tidal_shells/"
+const SHELL_NAMES := ["acorn_crescent", "oyster_with_settlers", "oyster_shingle"]
+const SHELL_MAT := "res://assets/tidal_shells/weir_shell_shared.tres"
+const SHELL_RANGE := 12.0
+## Near stone meshes inside this distance, far LOD meshes beyond; shadows only
+## within 40 m of the site. Shells are only drawn within 12 m.
 const NEAR_DIST := 6.5
 const SHADOW_RANGE := 40.0
+## The tide line of the dry/wet blend: world height at the wall foot plus the
+## lower half metre of the wall, with a per-stone shift of +/-WET_WOBBLE.
+const WET_ABOVE_SITE := 0.36
+const WET_WOBBLE := 0.08
+const SHELL_MAX_HOSTS := 0.25
+const SHELL_TARGET_HOSTS := 0.05
+const SHELL_COLONIES := 10
 const REPAIR_TIME := 0.55
 ## Unbound (just looked at, not played): mid-flood, fish in the pool.
 const PREVIEW_MINUTE := 500.0
@@ -46,10 +54,11 @@ var _bound := false
 var _preview_minute := NAN
 var _save_told := false
 
-## The eight scanned rock kinds: {name, mesh, box, mat}.
+## The Doksal rock kinds: {name, mesh (L0), far (L1), shadow (L2/L1), box,
+## mat, large}.
 var _kinds: Array[Dictionary] = []
-var _lods := {}
-var _far_meshes: Array = []
+var _wall_mat: ShaderMaterial = null
+var _tide_y := 0.0
 var _wall_turn := Basis.IDENTITY
 var _ring_gap_half := 0.11
 const WALL_SECTORS := 6
@@ -57,18 +66,20 @@ const WALL_SECTORS := 6
 ## Wall stones, in local-ring order changed to the site's world frame.
 var _stones: Array[Transform3D] = []
 var _stone_kind: PackedInt32Array = PackedInt32Array()
-var _kind_stones: Array = [[], [], [], [], [], [], [], []]
+var _kind_stones: Array = []
 var _stone_kind_idx: PackedInt32Array = PackedInt32Array()
+var _stone_wobble: PackedFloat32Array = PackedFloat32Array()
 var _stone_views: Array = []
 var _sectors: Array = []
 var _shadow_nodes: Array = []
 var _shadow_mat: StandardMaterial3D = null
 var _shown_stones := {}
+var _shell_hosts: Array = []
+var _shell_nodes: Array = []
 ## Per collapse slot: [{stone, xf}] where the group of 3-5 stones lies outside.
 var _slot_spills := {}
 var _repair_anim := {}
 var _wall_body: StaticBody3D = null
-var _gap_marks := {}
 var _perch_top := 0.8
 var _perch_low := 0.55
 var _perch_angle := 0.0
@@ -114,11 +125,9 @@ func setup(world) -> void:
 	var parsed: Variant = JSON.parse_string(FileAccess.get_file_as_string("res://catalog.json"))
 	_catalog = parsed if parsed is Array else []
 	_wall_turn = Basis(Vector3.UP, -Weir.entrance_angle())
-	_load_kinds()
 	_load_wall()
 	_build_wall()
-	_build_foot()
-	_build_gap_marks()
+	_build_shells()
 	_build_bird()
 	_build_sounds()
 	_state = Weir.new()
@@ -132,108 +141,49 @@ func _ground(x: float, z: float) -> float:
 	return Shape.height(x, z)
 
 
-func _load_kinds() -> void:
+## The Doksal pack: L0 is the drawn stone, L1 the distance mesh, L2 (big
+## stones only) the low-poly shadow. One shared material blends dry and wet
+## atlas by world height, shifted a little per stone.
+func _load_kinds(defs: Array) -> void:
 	_kinds.clear()
-	_far_meshes.clear()
-	var lods := _read_lods()
-	var scene: PackedScene = load("res://assets/photoreal/basalt_boulders.glb") as PackedScene
-	if scene == null: return
-	var root: Node = scene.instantiate()
-	for name in STONE_NAMES:
-		var found: Node = root.find_child(name, true, false)
-		if found == null:
-			for child in root.find_children("*", "MeshInstance3D", true, false):
-				if String(child.name) == name or String(child.name).begins_with(name + "_"):
-					found = child
-					break
-		if found is MeshInstance3D and (found as MeshInstance3D).mesh != null:
-			var mesh: Mesh = (found as MeshInstance3D).mesh
-			var k := _kinds.size()
-			_kinds.append({"name": name, "mesh": mesh, "box": mesh.get_aabb(), "mat": _stone_material(name)})
-			var lod: Dictionary = lods.get(name, {})
-			_far_meshes.append(_far_mesh(lod, mesh))
-	root.free()
+	_kind_stones.clear()
+	for d in defs:
+		if not (d is Dictionary): continue
+		var nm := String(d.get("name", ""))
+		var near_p := DOKSAL + "native/" + nm + "_L0.res"
+		var far_p := DOKSAL + "native/" + nm + "_L1.res"
+		var sh_p := DOKSAL + "native/" + nm + "_L2.res"
+		if nm == "" or not ResourceLoader.exists(near_p): continue
+		var near: Mesh = load(near_p) as Mesh
+		var far: Mesh = load(far_p) as Mesh if ResourceLoader.exists(far_p) else near
+		var sh: Mesh = load(sh_p) as Mesh if ResourceLoader.exists(sh_p) else far
+		if near == null: continue
+		_kinds.append({"name": nm, "mesh": near, "far": far, "shadow": sh,
+			"box": near.get_aabb(), "mat": _wall_mat, "large": bool(d.get("large", true))})
+		_kind_stones.append([])
 
 
-func _read_lods() -> Dictionary:
-	var out := {}
-	var bytes := FileAccess.get_file_as_bytes(WALL_LOD)
-	if bytes.size() < 6 or bytes.decode_u32(0) != 0x31444C57: return out
-	var p := 4
-	var count := bytes.decode_u16(p); p += 2
-	for _i in count:
-		var nl := bytes.decode_u16(p); p += 2
-		var name := bytes.slice(p, p + nl).get_string_from_ascii(); p += nl
-		var tris := bytes.decode_u32(p); p += 4
-		var vertices := PackedVector3Array()
-		var normals := PackedVector3Array()
-		var uvs := PackedVector2Array()
-		var n := tris * 3
-		vertices.resize(n); normals.resize(n); uvs.resize(n)
-		for v in n:
-			vertices[v] = Vector3(bytes.decode_float(p), bytes.decode_float(p + 4), bytes.decode_float(p + 8))
-			normals[v] = Vector3(bytes.decode_float(p + 12), bytes.decode_float(p + 16), bytes.decode_float(p + 20))
-			uvs[v] = Vector2(bytes.decode_float(p + 24), bytes.decode_float(p + 28))
-			p += 32
-		out[name] = {"verts": vertices, "normals": normals, "uvs": uvs, "tris": tris}
-	return out
+func _make_wall_mat() -> ShaderMaterial:
+	var m := ShaderMaterial.new()
+	m.shader = WALL_SHADER
+	for pair in [["dry_color", "A_albedo.jpg"], ["dry_normal", "A_normal.png"], ["dry_orm", "A_ORM.png"],
+			["wet_color", "B_albedo.jpg"], ["wet_normal", "B_normal.png"], ["wet_orm", "B_ORM.png"]]:
+		m.set_shader_parameter(pair[0], load(DOKSAL + "atlas/" + pair[1]))
+	_tide_y = _ground(Weir.SITE.x, Weir.SITE.y) + WET_ABOVE_SITE
+	m.set_shader_parameter("tide_y", _tide_y)
+	m.set_shader_parameter("transition_m", 0.11)
+	return m
 
 
-## The far mesh of one rock kind: the decimated mesh from the tool, triangulated
-## and with tangents for the scan material (UVs kept, so the atlas maps right).
-func _far_mesh(lod: Dictionary, near: Mesh) -> ArrayMesh:
-	var st := SurfaceTool.new()
-	st.begin(Mesh.PRIMITIVE_TRIANGLES)
-	if not lod.is_empty():
-		var lv: PackedVector3Array = lod.verts
-		var ln: PackedVector3Array = lod.normals
-		var lu: PackedVector2Array = lod.uvs
-		for i in lv.size():
-			st.set_normal(ln[i])
-			st.set_uv(lu[i])
-			st.add_vertex(lv[i])
-	elif near != null and near.get_surface_count() > 0:
-		var na: Array = near.surface_get_arrays(0)
-		var nvv: PackedVector3Array = na[Mesh.ARRAY_VERTEX]
-		var nn: PackedVector3Array = na[Mesh.ARRAY_NORMAL]
-		var nu: PackedVector2Array = na[Mesh.ARRAY_TEX_UV]
-		var ni: PackedInt32Array = na[Mesh.ARRAY_INDEX]
-		if ni.size() == 0:
-			for i in nvv.size(): ni.append(i)
-		for i in ni:
-			st.set_normal(nn[i]); st.set_uv(nu[i]); st.add_vertex(nvv[i])
-	else:
-		return ArrayMesh.new()
-	st.index()
-	st.generate_tangents()
-	var fm: ArrayMesh = st.commit()
-	return fm if fm != null else ArrayMesh.new()
-
-
-func _stone_material(scan: String) -> Material:
-	if _world != null and _world.scanned:
-		var more := {
-			"grained": 1.0, "scale": 1.0, "atlas": 1.0, "grey_mix": 0.55,
-			"tint": Color(0.88, 0.86, 0.81), "rough": 0.98, "shine": 0.03, "relief": 0.0,
-			# The foot of the wall stays wet and dark, with barnacle and oyster
-			# crusts in its lower 40 cm; above the tide line it dries grey-brown.
-			"weed_top": 0.58, "wet_cover": 0.68, "shell_scale": 0.10, "shell_crust": 0.50,
-			"silt": 0.20, "silt_top": 0.68,
-		}
-		var m: Material = TidalWorks.coat(_world, scan, Color.WHITE, more)
-		if m != null: return m
-	var fallback := StandardMaterial3D.new()
-	var pf: String = "res://assets/photoreal/%s_diff.webp" % scan
-	if ResourceLoader.exists(pf):
-		fallback.albedo_texture = load(pf)
-	fallback.albedo_color = Color(.62, .58, .52)
-	fallback.roughness = .92
-	return fallback
+func _wobble_for(i: int) -> float:
+	var x := sin(float(i) * 12.9898 + 4.1) * 43758.5453
+	return x - floor(x)
 
 
 func _load_wall() -> void:
-	_stones.clear(); _stone_kind.clear(); _kind_stones = [[], [], [], [], [], [], [], []]
-	_stone_kind_idx.clear(); _slot_spills.clear(); _shown_stones.clear()
+	_stones.clear(); _stone_kind.clear(); _kind_stones.clear()
+	_stone_kind_idx.clear(); _stone_wobble.clear()
+	_slot_spills.clear(); _shown_stones.clear(); _kinds.clear()
 	_stones.resize(0)
 	if not FileAccess.file_exists(WALL_JSON): return
 	var parsed: Variant = JSON.parse_string(FileAccess.get_file_as_string(WALL_JSON))
@@ -241,18 +191,22 @@ func _load_wall() -> void:
 	var data: Dictionary = parsed
 	var ring: Dictionary = data.get("ring", {})
 	_ring_gap_half = float(ring.get("gap_half", 0.11))
+	_wall_mat = _make_wall_mat()
+	_load_kinds(data.get("kinds", []))
+	if _kinds.is_empty(): return
 	var site3 := Vector3(Weir.SITE.x, 0.0, Weir.SITE.y)
+	# Poses are on the real local ground, so the height is used as written.
 	for sv in data.get("stones", []):
 		var st: Array = sv
 		var kind := clampi(int(st[0]), 0, _kinds.size() - 1)
 		var local_b := Basis(Vector3(float(st[1]), float(st[2]), float(st[3])), Vector3(float(st[4]), float(st[5]), float(st[6])), Vector3(float(st[7]), float(st[8]), float(st[9])))
 		var lp := Vector3(float(st[10]), 0.0, float(st[12]))
 		var wp := site3 + _wall_turn * lp
-		var gy := _ground(wp.x, wp.z)
-		var xf := Transform3D(_wall_turn * local_b, Vector3(wp.x, float(st[11]) + gy, wp.z))
+		var xf := Transform3D(_wall_turn * local_b, Vector3(wp.x, float(st[11]), wp.z))
 		var si := _stones.size()
 		_stones.append(xf)
 		_stone_kind.append(kind)
+		_stone_wobble.append(_wobble_for(si))
 		_kind_stones[kind].append(si)
 		_stone_kind_idx.append(_kind_stones[kind].size() - 1)
 	for key in data.get("collapses", {}):
@@ -264,8 +218,7 @@ func _load_wall() -> void:
 			var b := Basis(Vector3(float(ent[1]), float(ent[2]), float(ent[3])), Vector3(float(ent[4]), float(ent[5]), float(ent[6])), Vector3(float(ent[7]), float(ent[8]), float(ent[9])))
 			var lp := Vector3(float(ent[10]), 0.0, float(ent[12]))
 			var wp := site3 + _wall_turn * lp
-			var gy := _ground(wp.x, wp.z)
-			var xf := Transform3D(_wall_turn * b, Vector3(wp.x, float(ent[11]) + gy, wp.z))
+			var xf := Transform3D(_wall_turn * b, Vector3(wp.x, float(ent[11]), wp.z))
 			entries.append({"stone": int(ent[0]), "kind": kind, "xf": xf})
 		_slot_spills[slot] = entries
 
@@ -288,7 +241,7 @@ func _build_wall() -> void:
 			continue
 		var smm := MultiMesh.new()
 		smm.transform_format = MultiMesh.TRANSFORM_3D
-		smm.mesh = _far_meshes[k]
+		smm.mesh = _kinds[k].shadow
 		smm.instance_count = idxs.size()
 		for j in idxs.size():
 			var xf: Transform3D = _stones[int(idxs[j])]
@@ -330,10 +283,13 @@ func _build_wall() -> void:
 			for mode in 2:
 				var mm := MultiMesh.new()
 				mm.transform_format = MultiMesh.TRANSFORM_3D
-				mm.mesh = _kinds[int(k)].mesh if mode == 0 else _far_meshes[int(k)]
+				mm.use_custom_data = true
+				mm.mesh = _kinds[int(k)].mesh if mode == 0 else _kinds[int(k)].far
 				mm.instance_count = idxs.size()
 				for j in idxs.size():
-					mm.set_instance_transform(j, _stones[int(idxs[j])])
+					var si := int(idxs[j])
+					mm.set_instance_transform(j, _stones[si])
+					mm.set_instance_custom_data(j, Color(_stone_wobble[si], 0.0, 0.0, 0.0))
 				var node := MultiMeshInstance3D.new()
 				node.layers = 2
 				node.name = "Weir_%s_s%d_%d" % ["wall" if mode == 0 else "far", sec, int(k)]
@@ -407,7 +363,7 @@ func _build_collision() -> void:
 	var a1 := Weir.entrance_angle() + TAU - d
 	const SEGS := 18
 	var span := a1 - a0
-	var radius: float = Weir.R_IN + 0.30
+	var radius: float = (Weir.R_IN + Weir.R_OUT) * 0.5
 	for s in SEGS:
 		var step := span / SEGS
 		var mid := a0 + step * (s + 0.5)
@@ -416,192 +372,147 @@ func _build_collision() -> void:
 		var length: float = 2.0 * radius * sin(step * 0.5) + 0.05
 		var col := CollisionShape3D.new()
 		var box := BoxShape3D.new()
-		box.size = Vector3(0.55, 0.95, length)
+		box.size = Vector3(1.45, 0.9, length)
 		col.shape = box
 		col.transform = Transform3D(Basis(Vector3.UP, -mid), Vector3(c.x, g + 0.36, c.y))
 		_wall_body.add_child(col)
 
 
-# --- Foot deposits, puddles and gap marks ------------------------------------------
+# --- Shell colonies ----------------------------------------------------------------
 
-func _build_foot() -> void:
-	if _world == null or not _world.scanned: return
-	var foot_mesh := _ribbon_ring(Weir.R_OUT - 0.06, Weir.R_OUT + 0.58, 0.035, 0.0)
-	var inner_mesh := _ribbon_ring(Weir.R_IN - 0.46, Weir.R_IN + 0.05, -0.035, 0.0)
-	for mesh in [foot_mesh, inner_mesh]:
-		if mesh == null: continue
-		var mi := MeshInstance3D.new()
-		mi.name = "Weir_mud_foot"
-		mi.mesh = mesh
-		var mat := ShaderMaterial.new()
-		mat.shader = WEIR_FOOT_SHADER
-		mat.set_shader_parameter("mode", 0.0)
-		mi.material_override = mat
-		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		add_child(mi)
-	# Puddles held in the outer foot, at the lowest patches of the ring.
-	var puddles := [[0.45, 0.32, 0.20], [1.05, 0.24, 0.17], [1.75, 0.36, 0.22], [2.5, 0.22, 0.15], [3.1, 0.30, 0.18], [3.85, 0.25, 0.16], [4.6, 0.35, 0.20], [5.25, 0.22, 0.15], [5.9, 0.30, 0.19]]
-	for one in puddles:
-		var a := float(one[0])
-		var c := Vector2(Weir.SITE.x + cos(a) * (Weir.R_OUT + 0.38), Weir.SITE.y + sin(a) * (Weir.R_OUT + 0.38))
-		var h := _ground(c.x, c.y)
-		if h < 0.025: continue
-		var quads := _puddle_mesh(c, float(one[1]), float(one[2]), h + 0.014, a)
-		var pi := MeshInstance3D.new()
-		pi.name = "Weir_puddle"
-		pi.mesh = quads
-		var pm := ShaderMaterial.new()
-		pm.shader = WEIR_PUDDLE_SHADER
-		pm.set_shader_parameter("mode", 0.0)
-		pi.material_override = pm
-		pi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		add_child(pi)
+func _shell_mesh(nm: String) -> Mesh:
+	var ps: PackedScene = load(SHELL_DIR + nm + ".glb") as PackedScene
+	if ps == null: return null
+	var inst: Node = ps.instantiate()
+	var mi := inst as MeshInstance3D
+	if mi == null:
+		for ch in inst.find_children("*", "MeshInstance3D", true, false):
+			mi = ch as MeshInstance3D
+			if mi != null: break
+	var out: Mesh = mi.mesh if mi != null else null
+	inst.free()
+	return out
 
 
-func _ribbon_ring(r0: float, r1: float, side: float, mode: float) -> ArrayMesh:
-	var segs := 128
-	var rows := 4
-	var verts := PackedVector3Array()
-	var norms := PackedVector3Array()
-	var uvs := PackedVector2Array()
-	var idx := PackedInt32Array()
-	for s in segs + 1:
-		var a := TAU * s / segs
-		for j in rows:
-			var t := float(j) / float(rows - 1)
-			var r: float = lerpf(r0, r1, t)
-			var x: float = Weir.SITE.x + cos(a) * r
-			var z: float = Weir.SITE.y + sin(a) * r
-			var g: float = _ground(x, z)
-			var bump := 0.018 * sin(a * 7.0 + t * 5.0) + 0.012 * sin(a * 17.0 + t * 11.0)
-			var y: float = g + 0.014 + bump * (1.0 if side > 0.0 else 0.5)
-			verts.append(Vector3(x, y, z))
-			norms.append(Vector3(0.0, 1.0, 0.0))
-			uvs.append(Vector2(t, float(s) / float(segs)))
-	for s in segs:
-		for j in rows - 1:
-			var a0 := s * rows + j
-			var a1 := a0 + 1
-			var b0 := (s + 1) * rows + j
-			var b1 := b0 + 1
-			idx.append_array(PackedInt32Array([a0, b0, a1, a1, b0, b1]))
-	var arrays := []
-	arrays.resize(Mesh.ARRAY_MAX)
-	arrays[Mesh.ARRAY_VERTEX] = verts
-	arrays[Mesh.ARRAY_NORMAL] = norms
-	arrays[Mesh.ARRAY_TEX_UV] = uvs
-	arrays[Mesh.ARRAY_INDEX] = idx
-	var mesh := ArrayMesh.new()
-	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
-	return mesh
+## Points on one stone's near mesh in the wet band: exposed sides and the
+## shaded undersides/crevices, never its top. Returns [world_point, normal].
+func _shell_points(si: int, tide: float) -> Array:
+	var xf := _stones[si]
+	var mesh: Mesh = _kinds[_stone_kind[si]].mesh
+	if mesh == null or mesh.get_surface_count() == 0: return []
+	var arr: Array = mesh.surface_get_arrays(0)
+	var verts: PackedVector3Array = arr[Mesh.ARRAY_VERTEX]
+	var norms: PackedVector3Array = arr[Mesh.ARRAY_NORMAL]
+	if norms.size() != verts.size(): return []
+	var tw: float = tide + (_stone_wobble[si] * 2.0 - 1.0) * WET_WOBBLE
+	var out: Array = []
+	for i in range(0, verts.size(), 2):
+		var p: Vector3 = xf * verts[i]
+		if p.y < tw - 0.32 or p.y > tw + 0.01: continue
+		var n: Vector3 = (xf.basis * norms[i]).normalized()
+		if n.y > 0.08 or n.y < -0.72: continue
+		out.append([p, n])
+	return out
 
 
-func _puddle_mesh(center: Vector2, length: float, wide: float, y: float, angle: float) -> ArrayMesh:
-	var verts := PackedVector3Array()
-	var norms := PackedVector3Array()
-	var uvs := PackedVector2Array()
-	var idx := PackedInt32Array()
-	var segs := 16
-	verts.append(Vector3(center.x, y, center.y))
-	norms.append(Vector3(0.0, 1.0, 0.0))
-	uvs.append(Vector2(0.5, 0.5))
-	for i in segs:
-		var a := TAU * i / segs
-		var lx := cos(a) * length
-		var lz := sin(a) * wide
-		var x := center.x + cos(angle) * lx - sin(angle) * lz
-		var z := center.y + sin(angle) * lx + cos(angle) * lz
-		verts.append(Vector3(x, _ground(x, z) + 0.016, z))
-		norms.append(Vector3(0.0, 1.0, 0.0))
-		uvs.append(Vector2(0.5 + cos(a) * 0.5, 0.5 + sin(a) * 0.5))
-	for i in segs:
-		idx.append_array(PackedInt32Array([0, 1 + (i + 1) % segs, 1 + i]))
-	var arrays := []
-	arrays.resize(Mesh.ARRAY_MAX)
-	arrays[Mesh.ARRAY_VERTEX] = verts
-	arrays[Mesh.ARRAY_NORMAL] = norms
-	arrays[Mesh.ARRAY_TEX_UV] = uvs
-	arrays[Mesh.ARRAY_INDEX] = idx
-	var mesh := ArrayMesh.new()
-	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
-	return mesh
-
-
-func _build_gap_marks() -> void:
-	if _world == null or not _world.scanned: return
-	_gap_marks.clear()
-	for slot in range(1, Weir.COLUMNS - 1):
-		var a := Weir.column_angle(slot)
-		var ring := _mark_ribbon(a, 0.14, 0.09, 0.06, 0.0)
-		var flow := _mark_ribbon(a, 0.026, 0.016, 0.008, 1.0)
-		for pair in [[ring, 1.0, "stain"], [flow, 0.0, "flow"]]:
-			var mi := MeshInstance3D.new()
-			mi.name = "Weir_%s_%d" % [pair[2], slot]
-			mi.mesh = pair[0]
-			var mat := ShaderMaterial.new()
-			if String(pair[2]) == "stain":
-				mat.shader = WEIR_FOOT_SHADER
-				mat.set_shader_parameter("mode", 1.0)
-			else:
-				mat.shader = WEIR_PUDDLE_SHADER
-				mat.set_shader_parameter("mode", 1.0)
-			mi.material_override = mat
-			mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-			mi.visible = false
-			add_child(mi)
-			if not _gap_marks.has(slot): _gap_marks[slot] = []
-			_gap_marks[slot].append(mi)
-
-
-func _mark_ribbon(angle: float, top_half: float, foot_half: float, lift: float, mode: float) -> ArrayMesh:
-	var steps := 8
-	var verts := PackedVector3Array()
-	var norms := PackedVector3Array()
-	var uvs := PackedVector2Array()
-	var idx := PackedInt32Array()
-	var tangent := Vector2(-sin(angle), cos(angle))
-	var dir := Vector2(cos(angle), sin(angle))
-	# The outer face of the wall: top (R_OUT - 0.45 at ground + 0.62) down to
-	# the outer foot (R_OUT + 0.35). Wider at the top, narrower at the foot.
-	var top_c := Vector2(Weir.SITE.x + dir.x * (Weir.R_OUT - 0.38), Weir.SITE.y + dir.y * (Weir.R_OUT - 0.38))
-	var foot_c := Vector2(Weir.SITE.x + dir.x * (Weir.R_OUT + 0.34), Weir.SITE.y + dir.y * (Weir.R_OUT + 0.34))
-	var g_top := _ground(top_c.x, top_c.y) + 0.60
-	var g_foot := _ground(foot_c.x, foot_c.y)
-	for i in steps + 1:
-		var t := float(i) / float(steps)
-		var c := top_c.lerp(foot_c, t)
-		var r_out := Weir.R_OUT - 0.38 + 0.72 * t + lift
-		c = Vector2(Weir.SITE.x + dir.x * r_out, Weir.SITE.y + dir.y * r_out)
-		var y: float = lerpf(g_top, g_foot + 0.015, t)
-		# Follow the outer face: slightly bulged between top and foot.
-		y = maxf(y, _ground(c.x, c.y) + 0.02)
-		var half: float = lerpf(top_half, foot_half, t)
-		for sgn in [-1.0, 1.0]:
-			var q: Vector2 = c + tangent * half * float(sgn)
-			var yy: float = maxf(y if step_lt(t, 0.999) else _ground(q.x, q.y) + 0.018, _ground(q.x, q.y) + 0.012)
-			verts.append(Vector3(q.x, yy + lift, q.y))
-			var nrm := Vector3(dir.x, 0.65, dir.y).normalized()
-			norms.append(nrm)
-			uvs.append(Vector2(1.0 if float(sgn) > 0.0 else 0.0, t))
-	for i in steps:
-		var a0 := i * 2
-		var a1 := a0 + 1
-		var b0 := a0 + 2
-		var b1 := a0 + 3
-		idx.append_array(PackedInt32Array([a0, a1, b0, b0, a1, b1]))
-	var arrays := []
-	arrays.resize(Mesh.ARRAY_MAX)
-	arrays[Mesh.ARRAY_VERTEX] = verts
-	arrays[Mesh.ARRAY_NORMAL] = norms
-	arrays[Mesh.ARRAY_TEX_UV] = uvs
-	arrays[Mesh.ARRAY_INDEX] = idx
-	var mesh := ArrayMesh.new()
-	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
-	return mesh
-
-
-func step_lt(a: float, b: float) -> bool:
-	return a < b
+## Barnacle and oyster colonies only on wet side faces and shaded gaps, a few
+## clustered colonies and at most 6% of the wall as hosts (limit 25%); nothing
+## is drawn past 12 m.
+func _build_shells() -> void:
+	_shell_hosts.clear(); _shell_nodes.clear()
+	if _kinds.is_empty() or _stones.is_empty(): return
+	var meshes: Array = []
+	for nm in SHELL_NAMES:
+		var m := _shell_mesh(nm)
+		if m == null: return
+		meshes.append(m)
+	var base_mat: StandardMaterial3D = load(SHELL_MAT) as StandardMaterial3D
+	if base_mat == null: return
+	# Same shared texture set, a little darker and less shiny so wet shells do
+	# not read as white paint in full sun.
+	var mat: StandardMaterial3D = base_mat.duplicate()
+	mat.albedo_color = Color(0.62, 0.60, 0.55)
+	mat.metallic_specular = 0.24
+	var used := {}
+	for slot in _slot_spills:
+		for ent: Dictionary in _slot_spills[slot]:
+			used[int(ent.stone)] = true
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 9127
+	var tide := _tide_y
+	var max_hosts: int = int(floor(float(_stones.size()) * SHELL_TARGET_HOSTS))
+	if max_hosts > int(floor(float(_stones.size()) * SHELL_MAX_HOSTS)):
+		max_hosts = int(floor(float(_stones.size()) * SHELL_MAX_HOSTS))
+	var order: Array = []
+	for i in _stones.size():
+		if not used.has(i): order.append(i)
+	for i in range(order.size() - 1, 0, -1):
+		var j := rng.randi_range(0, i)
+		var tmp: int = order[i]; order[i] = order[j]; order[j] = tmp
+	var cache := {}
+	var host_set := {}
+	var colonies := 0
+	for seed_si: int in order:
+		if colonies >= SHELL_COLONIES or _shell_hosts.size() >= max_hosts: break
+		if host_set.has(seed_si): continue
+		if not cache.has(seed_si): cache[seed_si] = _shell_points(seed_si, tide)
+		if (cache[seed_si] as Array).is_empty(): continue
+		# One colony: this stone and up to five touching neighbours.
+		var group: Array = [seed_si]
+		var seed_pos := _stones[seed_si].origin
+		for sj: int in order:
+			if group.size() >= 6 or _shell_hosts.size() + group.size() >= max_hosts: break
+			if sj == seed_si or host_set.has(sj) or group.has(sj): continue
+			if _stones[sj].origin.distance_to(seed_pos) > 1.15: continue
+			if not cache.has(sj): cache[sj] = _shell_points(sj, tide)
+			if not (cache[sj] as Array).is_empty(): group.append(sj)
+		colonies += 1
+		var col_center := Vector3.ZERO
+		for g: int in group: col_center += _stones[g].origin
+		col_center /= float(group.size())
+		var by_kind: Array = [[], [], []]
+		for g: int in group:
+			if _shell_hosts.size() >= max_hosts: break
+			_shell_hosts.append(g); host_set[g] = true
+			var pts: Array = cache[g]
+			# spread the shells round the colony stone
+			var orderp: Array = []
+			for k in pts.size(): orderp.append(k)
+			for k in range(orderp.size() - 1, 0, -1):
+				var jj := rng.randi_range(0, k)
+				var tmp: int = orderp[k]; orderp[k] = orderp[jj]; orderp[jj] = tmp
+			var take: int = mini(pts.size(), rng.randi_range(2, 4))
+			for n in take:
+				var one: Array = pts[int(orderp[n])]
+				var p: Vector3 = one[0]
+				var y: Vector3 = (one[1] as Vector3).normalized()
+				var ref := Vector3.UP if absf(y.y) < 0.9 else Vector3.RIGHT
+				var x := ref.cross(y).normalized()
+				x = x.rotated(y, rng.randf() * TAU)
+				var z := x.cross(y).normalized()
+				var sc := rng.randf_range(0.80, 1.15)
+				var basis := Basis(x, y, z).scaled(Vector3(sc, sc, sc))
+				var origin := p + y * 0.0012 - col_center
+				by_kind[rng.randi_range(0, 2)].append(Transform3D(basis, origin))
+		for kind in 3:
+			var list: Array = by_kind[kind]
+			if list.is_empty(): continue
+			var mm := MultiMesh.new()
+			mm.transform_format = MultiMesh.TRANSFORM_3D
+			mm.mesh = meshes[kind]
+			mm.instance_count = list.size()
+			for j in list.size(): mm.set_instance_transform(j, list[j])
+			var node := MultiMeshInstance3D.new()
+			node.name = "Weir_shells_%d_%d" % [_shell_nodes.size(), kind]
+			node.position = col_center
+			node.layers = 2
+			node.multimesh = mm
+			node.material_override = mat
+			node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			node.visibility_range_end = SHELL_RANGE
+			node.visibility_range_end_margin = 0.0
+			add_child(node)
+			_shell_nodes.append(node)
 
 
 # --- Bird -------------------------------------------------------------------------
@@ -904,7 +815,6 @@ func _process(dt: float) -> void:
 	_update_repair(dt)
 	_update_bird()
 	_update_leak()
-	_update_gap_marks()
 	_update_wall_lod()
 	_ensure_keycap(host)
 	_update_prompt(host)
@@ -1005,10 +915,6 @@ func _apply_stones() -> void:
 	for i in _stones.size():
 		if animating.has(i): continue
 		_set_stone(i, _resolve_stone(i))
-	for slot in _gap_marks:
-		var mark_on: bool = int(_state.down[slot]) != 0 and not _repair_anim.has(slot)
-		for mi: MeshInstance3D in _gap_marks[slot]:
-			mi.visible = mark_on
 
 
 func _start_repair(slot: int) -> void:
@@ -1253,14 +1159,6 @@ func _update_leak() -> void:
 	_leak_player.volume_db = -19.0 + 2.0 * float(mini(gaps, 4) - 1)
 	_leak_player.pitch_scale = .94 + .04 * float(mini(gaps, 4))
 	if not _leak_player.playing: _leak_player.play()
-
-
-func _update_gap_marks() -> void:
-	if _state == null or _gap_marks.is_empty(): return
-	for slot in _gap_marks:
-		var on: bool = int(_state.down[slot]) != 0 and not _repair_anim.has(slot)
-		for mi: MeshInstance3D in _gap_marks[slot]:
-			mi.visible = on
 
 
 func _ensure_keycap(host: Node) -> void:

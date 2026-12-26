@@ -1,16 +1,20 @@
-"""Settles the tidal flat's stone-weir wall (stones, spilling groups, LOD) in
-Blender rigid body physics (headless) and writes the pose list and low-poly
-meshes for the game. No physics is run at game runtime.
+"""Settles the tidal flat's stone-weir wall from the Doksal rubble pack in
+Blender rigid body physics (headless) and writes the pose list for the game.
+No physics is run at game runtime.
 
 Run:
   blender.exe -b --factory-startup --python tools/scenery/weir_wall/make_wall.py -- \
-      [--out <weir_wall.json>] [--lod <weir_wall_lod.bin>] [--stills <dir>]
+      [--pack <Doksal folder>] [--out <weir_wall.json>] [--ground <weir_ground.bin>]
 
-The wall is a ring of one pile, built inside a trapezoid form (base 1.45 m,
-top 0.55 m, height 0.80 m) with a walk-through entrance gap. Big stones are
-dropped first in three courses, small fist stones fill the gaps; the settled
-poses are recorded. The 74 collapse slots of scripts/fishing/Weir.gd each get
-a group of 3-5 upper stones that fall to scatter on the outer foot.
+The pack folder is read whole: manifest.json gives the forms (big stones and
+fillers, their dimensions, bottom and convex hull), geo/<form>_L0.glb gives
+the visual bounds and hulls are the supplied convex collision shapes.
+The wall is a ring on the real local tide-flat ground (weir_ground.bin, from
+TidalShape.height in ring-local coordinates). Big stones go down first in
+courses, broad face down and long axis radial, with fillers chinking the base;
+each course is then dropped onto the last. The 74 collapse slots of
+scripts/fishing/Weir.gd each get 3-5 upper stones that scatter on the outer
+foot. Poses carry world heights, so TidalWeir adds no ground again.
 """
 import bpy
 import bmesh
@@ -21,140 +25,173 @@ import random
 import struct
 import sys
 import time
-from mathutils import Vector, Matrix, Euler
+from mathutils import Vector, Matrix
+from mathutils.bvhtree import BVHTree
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 REPO = os.path.abspath(os.path.join(HERE, '..', '..', '..'))
 PROJECT = os.path.join(REPO, 'fishing_3d')
-GLB = os.path.join(PROJECT, 'assets', 'photoreal', 'basalt_boulders.glb')
+DEFAULT_PACK = os.path.join(PROJECT, 'assets', 'Doksal')
+DEFAULT_GROUND = os.path.join(HERE, 'weir_ground.bin')
 DEFAULT_OUT = os.path.join(PROJECT, 'maps', 'photoreal', 'weir_wall.json')
-DEFAULT_LOD = os.path.join(PROJECT, 'maps', 'photoreal', 'weir_wall_lod.bin')
 
-KINDS = ['boulder_0', 'boulder_1', 'boulder_2', 'boulder_3', 'boulder_4',
-         'boulder_5', 'stone_0', 'stone_1']
 SEED = 20261226
 COLUMNS = 76
-R_IN = 7.00          # inner face at the foot (inner diameter 14.0 m)
-R_OUT = 8.45         # outer face at the foot (base width 1.45 m)
-TOP_W = 0.52         # top width (top 7.465 .. 7.985)
-H_WALL = 0.70        # form height; stones mound a little over
-H_LIP = 1.12         # temporary chute above the wall top to hold late drops
-GAP_HALF = 0.110     # entrance half-angle about angle 0
+R_IN = 7.00          # inner foot radius (inner diameter 14.0 m)
+R_OUT = 8.45         # outer foot radius (base width 1.45 m)
+TOP_W = 0.50         # form width at the top (0.45-0.80 required)
+H_WALL = 0.62        # form wall height; stones mound a little over
+H_LIP = 0.95         # temporary chute above the wall top
 R_MID = (R_IN + R_OUT) * 0.5
 TOP_IN = R_MID - TOP_W * 0.5
 TOP_OUT = R_MID + TOP_W * 0.5
+GAP_HALF = 0.110     # entrance half-angle about local angle 0
 FPS = 24
-MAX_TOP_Z = 0.88
+MAX_REL_TOP = 0.86   # stones higher than this above local ground are cut
+MIN_REL_BOT = -0.10  # stones sunk deeper than this are cut
 
 
 def args():
-    out, lod, stills = DEFAULT_OUT, DEFAULT_LOD, ''
+    pack, out, ground = DEFAULT_PACK, DEFAULT_OUT, DEFAULT_GROUND
     a = sys.argv[sys.argv.index('--') + 1:] if '--' in sys.argv else []
     i = 0
     while i < len(a):
-        if a[i] == '--out': out = a[i + 1]; i += 2
-        elif a[i] == '--lod': lod = a[i + 1]; i += 2
-        elif a[i] == '--stills': stills = a[i + 1]; i += 2
+        if a[i] == '--pack': pack = a[i + 1]; i += 2
+        elif a[i] == '--out': out = a[i + 1]; i += 2
+        elif a[i] == '--ground': ground = a[i + 1]; i += 2
         else: i += 1
-    return out, lod, stills
+    return pack, out, ground
 
 
-# --- Godot frame ------------------------------------------------------------------
-# Blender (x, y, z) -> Godot (x, z, -y); the original glb mesh keeps its own
-# local coordinates, so a Blender world matrix M becomes C M C^-1.
+# --- Coordinates ------------------------------------------------------------------
+# Godot local mesh coordinates are glTF coordinates (x right, y up, z back).
+# Blender imports them as (x, -z, y). g_vec maps Blender -> Godot.
 def g_vec(v):
-    return (v.x, v.z, -v.y)
+    return Vector((v.x, v.z, -v.y))
 
 
-def g_basis_columns(m):
-    """The three columns of C M C^-1 for a Blender 3x3."""
-    cols = []
-    for i in range(3):
-        c = m.col[i]
-        cols.append(g_vec(c))
-    return cols
+def g_basis(rot_b):
+    """Columns of C R_b C^-1 for a Blender rotation (Godot local -> world)."""
+    return [g_vec(rot_b.col[0]), g_vec(rot_b.col[2]), -g_vec(rot_b.col[1])]
 
 
 def wrap(a):
     return (a + math.pi) % (2.0 * math.pi) - math.pi
 
 
-# --- Blender setup -----------------------------------------------------------------
+# --- Ground height field ------------------------------------------------------------
+class Ground:
+    """Local ring ground heights (absolute world y), sampled in Blender ring x,y."""
+    def __init__(self, path):
+        d = open(path, 'rb').read()
+        self.x0, self.y0, self.step = struct.unpack_from('<fff', d, 0)
+        self.nx, self.ny = struct.unpack_from('<II', d, 12)
+        self.h = struct.unpack_from('<%df' % (self.nx * self.ny), d, 20)
+
+    def at(self, x, y):
+        fx = max(0.0, min(float(self.nx - 1.001), (x - self.x0) / self.step))
+        fy = max(0.0, min(float(self.ny - 1.001), (y - self.y0) / self.step))
+        ix = int(fx); iy = int(fy)
+        tx = fx - ix; ty = fy - iy
+        n = self.nx
+        h = self.h
+        a = h[iy * n + ix] * (1.0 - tx) + h[iy * n + ix + 1] * tx
+        b = h[(iy + 1) * n + ix] * (1.0 - tx) + h[(iy + 1) * n + ix + 1] * tx
+        return a * (1.0 - ty) + b * ty
+
+
+# --- Pack loading -------------------------------------------------------------------
+def glb_geometry(path):
+    """Unique vertices and triangles of the first primitive, in glTF coords."""
+    d = open(path, 'rb').read()
+    jl, jt = struct.unpack_from('<II', d, 12)
+    j = json.loads(d[20:20 + jl])
+    off = 20 + jl
+    bl, bt = struct.unpack_from('<II', d, off)
+    bin_data = d[off + 8:off + 8 + bl]
+    pr = j['meshes'][0]['primitives'][0]
+
+    def read_acc(ai):
+        ac = j['accessors'][ai]
+        bv = j['bufferViews'][ac['bufferView']]
+        start = bv.get('byteOffset', 0) + ac.get('byteOffset', 0)
+        ncomp = {'SCALAR': 1, 'VEC2': 2, 'VEC3': 3, 'VEC4': 4}[ac['type']]
+        ctype = {5126: 'f', 5123: 'H', 5125: 'I', 5121: 'B'}[ac['componentType']]
+        size = struct.calcsize('<' + ctype) * ncomp
+        stride = bv.get('byteStride', size)
+        out = []
+        for i in range(ac['count']):
+            v = struct.unpack_from('<' + ctype * ncomp, bin_data, start + i * stride)
+            out.append(v[0] if ncomp == 1 else v)
+        return out
+
+    raw = read_acc(pr['attributes']['POSITION'])
+    idx = read_acc(pr['indices']) if 'indices' in pr else list(range(len(raw)))
+    uniq = {}
+    verts = []
+    remap = []
+    for p in raw:
+        key = (round(p[0], 4), round(p[1], 4), round(p[2], 4))
+        if key not in uniq:
+            uniq[key] = len(verts)
+            verts.append(Vector(key))
+        remap.append(uniq[key])
+    tris = []
+    for t in range(0, len(idx) - 2, 3):
+        tris.append((remap[idx[t]], remap[idx[t + 1]], remap[idx[t + 2]]))
+    return verts, tris
+
+
+def load_pack(folder):
+    man = json.load(open(os.path.join(folder, 'manifest.json'), encoding='utf-8'))
+    forms = []
+    for f in man['forms']:
+        name = f['name']
+        large = bool(f.get('large', False))
+        hull_g = [Vector(p) for p in f['hull_points']]
+        hull_b = [Vector((p.x, -p.z, p.y)) for p in hull_g]
+        vis_g, vis_tri = glb_geometry(os.path.join(folder, 'geo', name + '_L0.glb'))
+        vis_b = [Vector((p.x, -p.z, p.y)) for p in vis_g]
+        mn = Vector((min(p.x for p in vis_b), min(p.y for p in vis_b), min(p.z for p in vis_b)))
+        mx = Vector((max(p.x for p in vis_b), max(p.y for p in vis_b), max(p.z for p in vis_b)))
+        hmn = Vector((min(p.x for p in hull_b), min(p.y for p in hull_b), min(p.z for p in hull_b)))
+        hmx = Vector((max(p.x for p in hull_b), max(p.y for p in hull_b), max(p.z for p in hull_b)))
+        forms.append({'name': name, 'large': large, 'hull_b': hull_b,
+                      'vis_b': vis_b, 'vis_tri': vis_tri, 'min': mn, 'max': mx,
+                      'hmin': hmn, 'hmax': hmx,
+                      'long': mx.x - mn.x, 'wide': mx.y - mn.y, 'deep': mx.z - mn.z,
+                      'manifest': f})
+    return forms
+
+
+# --- Blender setup ------------------------------------------------------------------
 def clean_scene():
     bpy.ops.wm.read_factory_settings(use_empty=True)
     sc = bpy.context.scene
     sc.render.fps = FPS
     sc.frame_start = 1
-    sc.frame_end = 400
+    sc.frame_end = 600
     sc.unit_settings.system = 'METRIC'
 
 
-def import_rocks():
-    bpy.ops.import_scene.gltf(filepath=GLB)
-    objs = {}
-    for name in KINDS:
-        o = bpy.data.objects.get(name)
-        if o is None:
-            for cand in bpy.data.objects:
-                if cand.type == 'MESH' and cand.name.split('.')[0] == name:
-                    o = cand
-                    break
-        if o is None:
-            raise RuntimeError('rock mesh missing: ' + name)
-        objs[name] = o
-    return objs
-
-
-def hull_mesh(orig, name):
+def proxy_mesh(form, idx):
     bm = bmesh.new()
-    bm.from_mesh(orig.data)
-    res = bmesh.ops.convex_hull(bm, input=list(bm.verts))
+    verts = [bm.verts.new(p) for p in form['hull_b']]
+    res = bmesh.ops.convex_hull(bm, input=verts)
     interior = res.get('geom_interior', [])
     if interior:
         bmesh.ops.delete(bm, geom=interior, context='VERTS')
-    me = bpy.data.meshes.new(name)
+    bmesh.ops.recalc_face_normals(bm, faces=list(bm.faces))
+    me = bpy.data.meshes.new('hull_%02d_%s' % (idx, form['name']))
     bm.to_mesh(me)
     bm.free()
-    bm2 = bmesh.new()
-    bm2.from_mesh(me)
-    bmesh.ops.recalc_face_normals(bm2, faces=list(bm2.faces))
-    bm2.to_mesh(me)
-    bm2.free()
+    me.update()
     return me
 
 
-def lod_mesh(orig, target_tris):
-    """Decimated rock mesh for distance and shadows, keeping UVs and normals."""
-    me = orig.data.copy()
-    bm = bmesh.new()
-    bm.from_mesh(me)
-    tris = sum(len(f.verts) - 2 for f in bm.faces)
-    bm.free()
-    if tris > target_tris * 1.25:
-        tmp = bpy.data.objects.new('lod_tmp', me)
-        bpy.context.scene.collection.objects.link(tmp)
-        bpy.context.view_layer.objects.active = tmp
-        tmp.select_set(True)
-        mod = tmp.modifiers.new('dec', 'DECIMATE')
-        mod.decimate_type = 'COLLAPSE'
-        mod.ratio = max(0.05, min(1.0, target_tris / float(tris)))
-        mod.use_collapse_triangulate = True
-        bpy.ops.object.modifier_apply(modifier=mod.name)
-        tmp.select_set(False)
-        bpy.data.objects.remove(tmp, do_unlink=True)
-    # triangulate what is left
-    bm = bmesh.new()
-    bm.from_mesh(me)
-    bmesh.ops.triangulate(bm, faces=list(bm.faces))
-    bm.to_mesh(me)
-    bm.free()
-    return me
-
-
-# --- Formwork ----------------------------------------------------------------------
 def profile_radii(z):
     if z <= H_WALL:
-        t = z / H_WALL
+        t = max(0.0, z) / H_WALL
         return R_IN + (TOP_IN - R_IN) * t, R_OUT + (TOP_OUT - R_OUT) * t
     return TOP_IN, TOP_OUT
 
@@ -171,23 +208,50 @@ def make_passive(obj, friction=0.95):
     obj.select_set(False)
 
 
-def build_shell(name, radius_at, angle_lo, angle_hi, outward_sign):
-    """Curved wall strip in polar coords, solidified to a closed passive form."""
+def build_ground_slab(ground):
+    """Passive collision surface of the real ground under the wall footprint."""
     bm = bmesh.new()
-    zs = [0.0, H_WALL * 0.33, H_WALL * 0.66, H_WALL, H_LIP]
+    n = 110
+    lo, hi = -10.0, 10.0
+    rows = []
+    for j in range(n + 1):
+        y = lo + (hi - lo) * j / n
+        row = []
+        for i in range(n + 1):
+            x = lo + (hi - lo) * i / n
+            row.append(bm.verts.new((x, y, ground.at(x, y))))
+        rows.append(row)
+    for j in range(n):
+        for i in range(n):
+            bm.faces.new((rows[j][i], rows[j][i + 1], rows[j + 1][i + 1], rows[j + 1][i]))
+    bmesh.ops.recalc_face_normals(bm, faces=list(bm.faces))
+    me = bpy.data.meshes.new('ground_surface')
+    bm.to_mesh(me)
+    bm.free()
+    obj = bpy.data.objects.new('ground_surface', me)
+    bpy.context.scene.collection.objects.link(obj)
+    make_passive(obj, 0.95)
+    return obj
+
+
+def build_shell(name, radius_at, angle_lo, angle_hi, outward_sign, ground):
+    """Curved form strip in polar coords, following the real ground at its foot."""
+    bm = bmesh.new()
+    zs = [('g', 0.0), ('f', H_WALL * 0.40), ('f', H_WALL * 0.72), ('f', H_WALL), ('t', H_LIP)]
     segs = 180
     rows = []
-    for z in zs:
+    for kind, z in zs:
         r = radius_at(z)
         row = []
-        for i in range(segs + 1):
-            a = angle_lo + (angle_hi - angle_lo) * i / segs
-            row.append(bm.verts.new((r * math.cos(a), r * math.sin(a), z)))
+        for i in range(360 + 1):
+            a = angle_lo + (angle_hi - angle_lo) * i / 360
+            x = r * math.cos(a); y = r * math.sin(a)
+            zz = ground.at(x, y) + z if kind == 'g' else z
+            row.append(bm.verts.new((x, y, zz)))
         rows.append(row)
     for k in range(len(zs) - 1):
-        for i in range(segs):
-            vs = [rows[k][i], rows[k][i + 1], rows[k + 1][i + 1], rows[k + 1][i]]
-            bm.faces.new(vs)
+        for i in range(360):
+            bm.faces.new((rows[k][i], rows[k][i + 1], rows[k + 1][i + 1], rows[k + 1][i]))
     me = bpy.data.meshes.new(name)
     bm.to_mesh(me)
     bm.free()
@@ -204,66 +268,49 @@ def build_shell(name, radius_at, angle_lo, angle_hi, outward_sign):
     return obj
 
 
-def build_form(sc):
-    # floor slab with its top at z=0
-    bpy.ops.mesh.primitive_cube_add(size=1.0, location=(0, 0, -0.5))
-    floor = bpy.context.object
-    floor.name = 'form_floor'
-    floor.scale = (40.0, 40.0, 1.0)
-    bpy.ops.object.transform_apply(location=False, rotation=False, scale=True)
-    make_passive(floor, 0.95)
+def build_form(sc, ground):
     a0, a1 = GAP_HALF, 2.0 * math.pi - GAP_HALF
-    inner = build_shell('form_inner', lambda z: profile_radii(z)[0], a0, a1, 1.0)
-    outer = build_shell('form_outer', lambda z: profile_radii(z)[1], a0, a1, -1.0)
-    # radial end caps at both sides of the entrance gap
+    inner = build_shell('form_inner', lambda z: profile_radii(z)[0], a0, a1, 1.0, ground)
+    outer = build_shell('form_outer', lambda z: profile_radii(z)[1], a0, a1, -1.0, ground)
     caps = []
     for a in (GAP_HALF, -GAP_HALF):
-        bpy.ops.mesh.primitive_cube_add(size=1.0, location=(R_MID * math.cos(a), R_MID * math.sin(a), (H_LIP) * 0.5))
+        # end caps stand on the ground level at mid width; tall enough for the chute
+        zc = ground.at(R_MID * math.cos(a), R_MID * math.sin(a)) + H_LIP * 0.5
+        bpy.ops.mesh.primitive_cube_add(size=1.0, location=(R_MID * math.cos(a), R_MID * math.sin(a), zc))
         cap = bpy.context.object
         cap.name = 'form_cap'
-        cap.scale = (1.7, 0.10, H_LIP)
+        cap.scale = (1.8, 0.10, H_LIP + 0.35)
         cap.rotation_euler = (0.0, 0.0, a)
         bpy.ops.object.transform_apply(location=False, rotation=True, scale=True)
         make_passive(cap, 0.92)
         caps.append(cap)
-    return [floor, inner, outer] + caps
+    return [inner, outer] + caps
 
 
-# --- Rocks -------------------------------------------------------------------------
-def make_proxy_mesh(base_hull, sx, sy, sz, name):
-    me = base_hull.copy()
-    me.name = name
-    for v in me.vertices:
-        v.co.x *= sx
-        v.co.y *= sy
-        v.co.z *= sz
-    me.update()
-    return me
+# --- Stones --------------------------------------------------------------------------
+def rock_quat(angle, rng, tilt_deg, yaw_deg):
+    """Broad face down, long axis radial (local X -> radial), small tilt."""
+    roll = math.radians(rng.uniform(-tilt_deg, tilt_deg))
+    pitch = math.radians(rng.uniform(-tilt_deg, tilt_deg))
+    yaw = math.radians(rng.uniform(-yaw_deg, yaw_deg))
+    # local tilt about X (roll) and Y (pitch), then yaw to the radial angle
+    r = Matrix.Rotation(angle + yaw, 4, 'Z') @ Matrix.Rotation(roll, 4, 'X') @ Matrix.Rotation(pitch, 4, 'Y')
+    return r.to_quaternion()
 
 
-def add_rock(sc, kind_idx, kind_name, base_hull, size_m, rng, pos, axis_len):
-    """size_m is the longest axis of the rock's tight rotated box before jitter."""
-    # kind AABB longest dimension
-    scale0 = size_m / axis_len
-    # a little individual shape variation per rock
-    j = [rng.uniform(0.94, 1.04) for _ in range(3)]
-    # permute so the longest dimension stays roughly size_m
-    sx, sy, sz = scale0 * j[0], scale0 * j[1], scale0 * j[2]
-    me = make_proxy_mesh(base_hull, sx, sy, sz, 'rock_mesh')
-    obj = bpy.data.objects.new('rock', me)
+def add_rock(sc, idx, kind, mesh, rng, pos, angle, tilt_deg, yaw_deg, large):
+    obj = bpy.data.objects.new('rock_%04d' % idx, mesh)
     sc.collection.objects.link(obj)
     obj.location = Vector(pos)
-    q = Euler((rng.uniform(0, math.tau), rng.uniform(0, math.tau), rng.uniform(0, math.tau)), 'XYZ').to_quaternion()
     obj.rotation_mode = 'QUATERNION'
-    obj.rotation_quaternion = q
-    obj['kind_idx'] = kind_idx
-    obj['scale_x'] = sx
-    obj['scale_y'] = sy
-    obj['scale_z'] = sz
-    return {'obj': obj, 'kind': kind_idx, 'scale': (sx, sy, sz), 'friction': rng.uniform(0.82, 0.95)}
+    obj.rotation_quaternion = rock_quat(angle, rng, tilt_deg, yaw_deg)
+    obj['kind_idx'] = kind
+    obj['large'] = bool(large)
+    obj['friction'] = rng.uniform(0.82, 0.95)
+    return {'obj': obj, 'kind': kind, 'large': bool(large), 'friction': obj['friction']}
 
 
-def configure_rocks(made):
+def configure_rocks(made, forms):
     if not made:
         return
     bpy.ops.object.select_all(action='DESELECT')
@@ -274,7 +321,8 @@ def configure_rocks(made):
     for r in made:
         obj = r['obj']
         rb = obj.rigid_body
-        sx, sy, sz = r['scale']
+        f = forms[r['kind']]
+        sx, sy, sz = f['hmax'].x - f['hmin'].x, f['hmax'].y - f['hmin'].y, f['hmax'].z - f['hmin'].z
         rb.collision_shape = 'CONVEX_HULL'
         rb.friction = r.get('friction', 0.88)
         rb.restitution = 0.0
@@ -282,19 +330,8 @@ def configure_rocks(made):
         rb.angular_damping = 0.55
         rb.use_margin = True
         rb.collision_margin = 0.003
-        rb.mass = max(0.2, 0.42 * sx * sy * sz * 2000.0)
+        rb.mass = max(0.15, 0.55 * sx * sy * sz * 2100.0)
         obj.select_set(False)
-
-
-
-def rock_axis_len(orig):
-    me = orig.data
-    mn = Vector((1e9, 1e9, 1e9))
-    mx = Vector((-1e9, -1e9, -1e9))
-    for v in me.vertices:
-        mn.x = min(mn.x, v.co.x); mn.y = min(mn.y, v.co.y); mn.z = min(mn.z, v.co.z)
-        mx.x = max(mx.x, v.co.x); mx.y = max(mx.y, v.co.y); mx.z = max(mx.z, v.co.z)
-    return max(mx.x - mn.x, mx.y - mn.y, mx.z - mn.z)
 
 
 def advance(sc, n, label=''):
@@ -305,365 +342,508 @@ def advance(sc, n, label=''):
             print('  frames %s %d/%d %.1fs' % (label, i + 1, n, time.time() - t0), flush=True)
 
 
-def drop_wave(sc, form, kinds, hulls, axes, rng, specs, label):
-    """specs: list of dicts with kind,size,r,z,angle; adds all and settles."""
-    t0 = time.time()
+def pick_big(rng, forms, large):
+    ids = [i for i, f in enumerate(forms) if f['large'] == large]
+    return rng.choice(ids)
+
+
+def big_rows(rng, forms, ground, large, kind_ids, layer, nrows, row_lo, row_hi,
+             z_level, gap_extra, tilt_deg, yaw_deg, wave, per_row_cap=None,
+             clearance=0.022, angle_gap=None):
+    """Stones in evenly staggered rows across the form, long axis radial."""
+    out = []
+    if angle_gap is None:
+        angle_gap = GAP_HALF + 0.065
+    span_a = math.tau - 2.0 * angle_gap
+    # average tangential width of the chosen stone kinds (Blender local Y)
+    avg_w = sum(forms[i]['wide'] for i in kind_ids) / float(len(kind_ids))
+    for row in range(nrows):
+        frac = row_lo + (row_hi - row_lo) * (row / float(nrows - 1) if nrows > 1 else 0.5)
+        r_guess = R_IN + (R_MID - R_IN) + (frac - 0.5) * 1.0
+        step_ang = (avg_w + gap_extra) / r_guess
+        count = max(6, int(span_a / step_ang))
+        if per_row_cap is not None:
+            count = min(count, per_row_cap)
+        if nrows > 1:
+            off = 0.5 * (row % 2)
+        else:
+            off = 0.0
+        for k in range(count):
+            a = angle_gap + (k + 0.5 + off) * span_a / count
+            a += rng.uniform(-0.18, 0.18) * span_a / count
+            if a <= angle_gap or a >= math.tau - angle_gap:
+                continue
+            kind = rng.choice(kind_ids)
+            f = forms[kind]
+            # radial fit inside the form profile at this course height
+            ri, ro = profile_radii(min(H_WALL, z_level + f['wide'] * 0.5))
+            hx = max(abs(f['min'].x), abs(f['max'].x))
+            lo = ri + hx + 0.012
+            hi = ro - hx - 0.012
+            if hi < lo:
+                r = (ri + ro) * 0.5
+            else:
+                r = lo + (hi - lo) * frac + rng.uniform(-0.02, 0.02)
+                r = max(lo, min(hi, r))
+            x = r * math.cos(a); y = r * math.sin(a)
+            z = ground.at(x, y) + z_level + clearance - f['hmin'].z
+            out.append({'kind': kind, 'x': x, 'y': y, 'z': z, 'angle': a,
+                        'tilt': tilt_deg, 'yaw': yaw_deg, 'large': large,
+                        'wave': wave, 'kind_group': 'big'})
+    return out
+
+
+def filler_specs(rng, forms, ground, count, z_top, z_jitter=0.03, clearance=0.02,
+                 angle_gap=GAP_HALF + 0.07, radial_lo=0.02, radial_hi=0.98, wave='fill'):
+    fids = [i for i, f in enumerate(forms) if not f['large']]
+    out = []
+    for _ in range(count):
+        kind = rng.choice(fids)
+        f = forms[kind]
+        ri, ro = profile_radii(min(H_WALL, z_top))
+        frac = rng.uniform(radial_lo, radial_hi)
+        hx = max(abs(f['min'].x), abs(f['max'].x))
+        r = ri + 0.02 + (ro - ri - 0.04) * frac
+        a = rng.uniform(angle_gap, math.tau - angle_gap)
+        x = r * math.cos(a); y = r * math.sin(a)
+        z = ground.at(x, y) + z_top + rng.uniform(-z_jitter, z_jitter) + clearance - f['hmin'].z
+        out.append({'kind': kind, 'x': x, 'y': y, 'z': z, 'angle': a,
+                    'tilt': 25.0, 'yaw': 180.0, 'large': False,
+                    'wave': wave, 'kind_group': 'fill'})
+    return out
+
+
+def simulate(sc, forms, ground):
+    rng = random.Random(SEED)
+    build_ground_slab(ground)
+    build_form(sc, ground)
+    big = [i for i, f in enumerate(forms) if f['large']]
+    small = [i for i, f in enumerate(forms) if not f['large']]
+    # Bigger/taller stones are more likely in the base course; smaller plates cap.
+    base_pref = sorted(big, key=lambda i: -forms[i]['wide'] * forms[i]['deep'])
+    mid_pref = big
+    # course specs
+    waves = []
+    waves.append(('base', big_rows(rng, forms, ground, True, base_pref, 0, 4, 0.0, 1.0,
+                                   0.0, 0.026, 4.0, 3.0, 'base'), 46))
+    waves.append(('base_fill', filler_specs(rng, forms, ground, 105, 0.10, 0.025, 0.03,
+                                           radial_lo=0.02, radial_hi=0.98, wave='base_fill'), 20))
+    waves.append(('course2', big_rows(rng, forms, ground, True, mid_pref, 1, 3, 0.05, 0.95,
+                                      0.165, 0.034, 6.0, 4.0, 'course2'), 38))
+    waves.append(('fill2', filler_specs(rng, forms, ground, 70, 0.34, 0.025, 0.025,
+                                        radial_lo=0.10, radial_hi=0.90, wave='fill2'), 20))
+    waves.append(('course3', big_rows(rng, forms, ground, True, mid_pref, 2, 2, 0.14, 0.86,
+                                      0.315, 0.052, 8.0, 5.0, 'course3'), 32))
+    waves.append(('fill3', filler_specs(rng, forms, ground, 50, 0.47, 0.025, 0.025,
+                                        radial_lo=0.16, radial_hi=0.84, wave='fill3'), 20))
+    waves.append(('fill4', filler_specs(rng, forms, ground, 40, 0.57, 0.02, 0.025,
+                                        radial_lo=0.22, radial_hi=0.78, wave='fill4'), 20))
+
+    all_specs = []
+    for label, specs, frames in waves:
+        all_specs += specs
+    print('SPECS %d rocks (big %d fill %d)' % (
+        len(all_specs), sum(1 for s in all_specs if s['large']),
+        sum(1 for s in all_specs if not s['large'])), flush=True)
+    # Create all objects first (shared hull mesh per kind) and add rigid bodies per wave.
+    meshes = [proxy_mesh(forms[i], i) for i in range(len(forms))]
     made = []
-    for i, s in enumerate(specs):
-        pos = (s['r'] * math.cos(s['angle']), s['r'] * math.sin(s['angle']), s['z'])
-        made.append(add_rock(sc, s['kind'], kinds[s['kind']], hulls[s['kind']], s['size'], rng, pos, axes[s['kind']]))
-    configure_rocks(made)
+    for idx, sp in enumerate(all_specs):
+        rr = add_rock(sc, idx, sp['kind'], meshes[sp['kind']], rng,
+                      (sp['x'], sp['y'], sp['z']), sp['angle'], sp['tilt'], sp['yaw'], sp['large'])
+        made.append(rr)
     bpy.context.view_layer.update()
-    t_add = time.time() - t0
-    t1 = time.time()
-    advance(sc, 48)
-    t_sim = time.time() - t1
-    print('DROP %-8s %4d rocks add %.1fs sim %.1fs frame %d' % (label, len(specs), t_add, t_sim, sc.frame_current), flush=True)
+    cursor = 0
+    for label, specs, frames in waves:
+        group = made[cursor:cursor + len(specs)]
+        cursor += len(specs)
+        configure_rocks(group, forms)
+        bpy.context.view_layer.update()
+        pcs = [r['obj'].matrix_world.translation for r in group]
+        print('  %-9s %3d rocks z %.2f..%.2f' % (label, len(group), min(p.z for p in pcs), max(p.z for p in pcs)), flush=True)
+        advance(sc, frames, label)
+    advance(sc, 28, 'rest')
     return made
 
 
-def row_positions(rng, z0, max_size, kind_picker, nrows, layer_len, size_lo, size_hi,
-                  radial_margin, z_jitter=0.02, lift=0.0, phase_jitter=0.10,
-                  angle_gap=GAP_HALF + 0.045):
-    """Rocks on evenly staggered rows across the form width at the start height."""
-    out = []
-    r_in, r_out = profile_radii(min(z0, H_WALL))
-    span = r_out - r_in
-    # rows share width; tune radial margin to the actual average size
-    avg = (size_lo + size_hi) * 0.5
-    margin = max(size_lo, size_hi) * 0.5 + 0.012
-    usable = max(0.05, span - 2.0 * margin)
-    for row in range(nrows):
-        rr = (r_in + margin) + usable * (row / float(nrows - 1)) if nrows > 1 else R_MID
-        # stagger each row's phase
-        step = avg * layer_len
-        count = max(4, int((math.tau - 2.0 * angle_gap) * rr / step))
-        phase = rng.uniform(0.0, math.tau)
-        for k in range(count):
-            a = angle_gap + (k + 0.5 + 0.5 * (row % 2)) * (math.tau - 2.0 * angle_gap) / count
-            a += phase * (1.0 / count) * 0.0  # keep gap clear; phases come from row offsets
-            jitter_a = rng.uniform(-phase_jitter, phase_jitter) * (math.tau - 2.0 * angle_gap) / count
-            aa = a + jitter_a
-            if aa < angle_gap or aa > math.tau - angle_gap:
-                continue
-            size = rng.uniform(size_lo, size_hi)
-            r = rr + rng.uniform(-0.025, 0.025)
-            z = z0 + rng.uniform(-z_jitter, z_jitter) + lift
-            out.append({'kind': kind_picker(rng), 'size': size, 'r': r, 'z': z, 'angle': aa})
-    return out
+def relative_extents(obj, form, ground):
+    mw = obj.matrix_world
+    lo = 1e9; hi = -1e9; rmin = 1e9; rmax = 0.0
+    x = mw.translation.x; y = mw.translation.y
+    g = ground.at(x, y)
+    for p in form['vis_b']:
+        q = mw @ p
+        lo = min(lo, q.z - g)
+        hi = max(hi, q.z - g)
+        rr = math.hypot(q.x, q.y)
+        rmin = min(rmin, rr)
+        rmax = max(rmax, rr)
+    return lo, hi, rmin, rmax
 
 
-def filler_specs(rng, count, z_lo, z_hi, angle_gap=GAP_HALF + 0.06):
-    out = []
-    for _ in range(count):
-        z = rng.uniform(z_lo, z_hi)
-        r_in, r_out = profile_radii(min(z, H_LIP))
-        r = rng.uniform(r_in + 0.10, r_out - 0.10)
-        a = rng.uniform(angle_gap, math.tau - angle_gap)
-        out.append({'kind': rng.randrange(8), 'size': rng.uniform(0.11, 0.17), 'r': r, 'z': z, 'angle': a})
-    return out
-
-
-def pick_kind(rng):
-    # boulders 0..5 mostly; the flat stones 6..7 often enough to mix shapes
-    return rng.randrange(8)
-
-
-def simulate(sc, kinds, hulls, axes):
-    rng = random.Random(SEED)
-    form = build_form(sc)
-    waves = []
-    waves.append(('base', row_positions(rng, 0.18, 0.43, pick_kind, 3, 0.98, 0.36, 0.43, 0.0), 30, False))
-    waves.append(('fill1', filler_specs(rng, 65, 0.42, 0.50), 20, True))
-    waves.append(('midA', row_positions(rng, 0.56, 0.36, pick_kind, 2, 0.96, 0.28, 0.36, 0.0), 30, False))
-    waves.append(('midB', row_positions(rng, 0.88, 0.38, pick_kind, 1, 0.98, 0.30, 0.38, 0.0), 28, True))
-    waves.append(('fill2', filler_specs(rng, 60, 0.92, 1.00), 20, True))
-    waves.append(('fill3', filler_specs(rng, 50, 0.96, 1.04), 20, True))
-    all_specs = []
-    for label, specs, frames, raise_ in waves:
-        all_specs += specs
-    print('SPECS %d rocks' % len(all_specs), flush=True)
-    made = []
-    t0 = time.time()
-    for s in all_specs:
-        pos = (s['r'] * math.cos(s['angle']), s['r'] * math.sin(s['angle']), s['z'])
-        made.append(add_rock(sc, s['kind'], kinds[s['kind']], hulls[s['kind']], s['size'], rng, pos, axes[s['kind']]))
-    bpy.context.view_layer.update()
-    print('ADD %d mesh rocks %.1fs' % (len(made), time.time() - t0), flush=True)
-    cursor = 0
-    settled = []
-    for label, specs, frames, raise_ in waves:
-        group = made[cursor:cursor + len(specs)]
-        cursor += len(specs)
-        if raise_:
-            for r, sp in zip(group, specs):
-                ob = r['obj']
-                x = ob.location.x; y = ob.location.y
-                top = 0.0
-                for (sx, sy, sz) in settled:
-                    if abs(sx - x) < 0.55 and abs(sy - y) < 0.55:
-                        top = max(top, sz)
-                z = max(sp['z'], top + sp['size'] * 0.5 * 0.92 + 0.03)
-                rr = math.hypot(x, y)
-                ang = math.atan2(y, x)
-                ri, ro = profile_radii(min(z, H_LIP))
-                lo = ri + sp['size'] * 0.55 + 0.02
-                hi = ro - sp['size'] * 0.55 - 0.02
-                if hi < lo:
-                    rr = R_MID
-                else:
-                    rr = max(lo, min(hi, rr))
-                ob.location.x = rr * math.cos(ang)
-                ob.location.y = rr * math.sin(ang)
-                ob.location.z = z
-        configure_rocks(group)
-        bpy.context.view_layer.update()
-        pcs = [ob.matrix_world.translation for ob in (r['obj'] for r in group)]
-        print('  %-5s %3d rocks z %.2f..%.2f' % (label, len(group), min(p.z for p in pcs), max(p.z for p in pcs)), flush=True)
-        advance(sc, frames, label)
-        for r in group:
-            ob = r['obj']; mw = ob.matrix_world
-            bb = [mw @ Vector(c) for c in ob.bound_box]
-            settled.append((mw.translation.x, mw.translation.y, max(v.z for v in bb)))
-    advance(sc, 24, 'rest')
-    return form, made
-
-
-def pose_flat(rot_b, origin_b, scale_b):
-    """C M C^-1 with local scales, as [bx0,by0,bz0, bx1,..., ox,oy,oz]."""
-    gs = (scale_b[0], scale_b[2], scale_b[1])   # Godot local x,y,z scales
-    out = []
-    for i in range(3):
-        g = g_vec(rot_b.col[i])
-        out += [round(g[0] * gs[i], 6), round(g[1] * gs[i], 6), round(g[2] * gs[i], 6)]
-    o = g_vec(origin_b)
-    out += [round(o[0], 5), round(o[1], 5), round(o[2], 5)]
-    return out
-
-
-def export_poses(rocks, kinds):
-    """Returns (stones pose arrays, stats). Each pose: [kind, basis9, origin3]."""
-    out = []
-    stats = {'min_y': 1e9, 'max_y': -1e9, 'min_r': 1e9, 'max_r': -1e9}
-    n_big = n_fill = 0
+def filter_rocks(rocks, forms, ground, label):
+    kept = []
+    dropped = 0
+    n_in = n_top = n_bot = 0
+    lo_min = 99.0; hi_max = -99.0
     for r in rocks:
-        o = r['obj']
-        mw = o.matrix_world
+        obj = r['obj']
+        lo, hi, rmin, rmax = relative_extents(obj, forms[r['kind']], ground)
+        lo_min = min(lo_min, lo); hi_max = max(hi_max, hi)
+        inside = R_IN - 0.02 <= rmin and rmax <= R_OUT + 0.02
+        if not inside: n_in += 1
+        if hi > MAX_REL_TOP: n_top += 1
+        if lo < MIN_REL_BOT: n_bot += 1
+        if inside and hi <= MAX_REL_TOP and lo >= MIN_REL_BOT:
+            kept.append(r)
+        else:
+            dropped += 1
+            bpy.data.objects.remove(obj, do_unlink=True)
+    print('KEEP %s %d of %d (dropped %d; outside %d high %d low %d; rel %.3f..%.3f)' % (
+        label, len(kept), len(rocks), dropped, n_in, n_top, n_bot, lo_min, hi_max), flush=True)
+    return kept
+
+
+def shifted_visual(obj, form, drop):
+    off = Vector((0.0, 0.0, -drop))
+    mw = obj.matrix_world
+    return [mw @ p + off for p in form['vis_b']]
+
+
+def lower_floating(rocks, forms, ground, drops, passes=5, target=0.004, min_gap=0.006):
+    """Drop any stone whose visual mesh sits more than a few mm off the ground
+    or its supporting stones (the convex collision hull can bridge a concave
+    face), so no visible gap is left. Offsets only go down, in a parallel list;
+    the physics objects themselves are left untouched."""
+    total = 0
+    max_drop = 0.0
+    for it in range(passes):
+        n = len(rocks)
+        wv = []
+        boxes = []
+        bvhs = []
+        for i, r in enumerate(rocks):
+            f = forms[r['kind']]
+            verts = shifted_visual(r['obj'], f, drops[i])
+            wv.append(verts)
+            boxes.append((Vector((min(p.x for p in verts), min(p.y for p in verts), min(p.z for p in verts))),
+                          Vector((max(p.x for p in verts), max(p.y for p in verts), max(p.z for p in verts)))))
+            bvhs.append(BVHTree.FromPolygons(verts, f['vis_tri'], all_triangles=True))
+        moved = 0
+        for i, r in enumerate(rocks):
+            obj = r['obj']
+            com = obj.matrix_world.translation + Vector((0.0, 0.0, -drops[i]))
+            verts = wv[i]
+            ok_ground = [p for p in verts if p.z <= com.z + 0.01]
+            best = min((p.z - ground.at(p.x, p.y) for p in ok_ground), default=1e9)
+            if best > min_gap:
+                mn, mx = boxes[i]
+                cand = []
+                for j in range(n):
+                    if j == i:
+                        continue
+                    b0, b1 = boxes[j]
+                    if (mx.x + 0.12 < b0.x or mn.x - 0.12 > b1.x or
+                            mx.y + 0.12 < b0.y or mn.y - 0.12 > b1.y or
+                            mx.z + 0.12 < b0.z or mn.z - 0.12 > b1.z):
+                        continue
+                    cand.append(j)
+                for p in verts:
+                    if p.z > com.z + 0.006:
+                        continue
+                    for j in cand:
+                        res = bvhs[j].find_nearest(p, 0.16)
+                        if res[3] is not None and res[3] < best:
+                            best = res[3]
+                            if best <= min_gap:
+                                break
+                    if best <= min_gap:
+                        break
+            if best > min_gap:
+                drop = min(best - target, 0.12)
+                if drop > 0.001:
+                    drops[i] += drop
+                    moved += 1
+                    total += 1
+                    max_drop = max(max_drop, drop)
+        print('LOWER pass %d moved %d max %.3f' % (it + 1, moved, max_drop), flush=True)
+        if moved == 0:
+            break
+    print('LOWER total %d max drop %.3f' % (total, max_drop), flush=True)
+
+
+def _hull2d_py(pts):
+    p = sorted(set((round(q[0], 6), round(q[1], 6)) for q in pts))
+    if len(p) <= 2:
+        return p
+
+    def cross(o, a, b):
+        return (a[0] - o[0]) * (b[1] - o[1]) - (a[1] - o[1]) * (b[0] - o[0])
+
+    lo = []
+    for q in p:
+        while len(lo) >= 2 and cross(lo[-2], lo[-1], q) <= 1e-6:
+            lo.pop()
+        lo.append(q)
+    hi = []
+    for q in reversed(p):
+        while len(hi) >= 2 and cross(hi[-2], hi[-1], q) <= 1e-6:
+            hi.pop()
+        hi.append(q)
+    return lo[:-1] + hi[:-1]
+
+
+def support_pass(rocks, forms, ground, drops, touch=0.035):
+    """Remove stones whose visual mesh has fewer than two real contacts below
+    its centre of mass, or whose centre projects outside those contacts."""
+    n = len(rocks)
+    world_v = []
+    boxes = []
+    bvhs = []
+    for i, r in enumerate(rocks):
+        f = forms[r['kind']]
+        vs = shifted_visual(r['obj'], f, drops[i])
+        world_v.append(vs)
+        boxes.append((Vector((min(p.x for p in vs), min(p.y for p in vs), min(p.z for p in vs))),
+                      Vector((max(p.x for p in vs), max(p.y for p in vs), max(p.z for p in vs)))))
+        bvhs.append(BVHTree.FromPolygons(vs, f['vis_tri'], all_triangles=True))
+    bad = []
+    for i, r in enumerate(rocks):
+        com = r['obj'].matrix_world.translation + Vector((0.0, 0.0, -drops[i]))
+        vs = world_v[i]
+        pts = []
+        for p in vs:
+            if p.z > com.z + 0.005:
+                continue
+            g = ground.at(p.x, p.y)
+            d = p.z - g
+            hit = (-0.08 <= d <= 0.028)
+            if not hit:
+                mn, mx = boxes[i]
+                for j in range(n):
+                    if j == i:
+                        continue
+                    b0, b1 = boxes[j]
+                    if (p.x < b0.x - touch or p.x > b1.x + touch or
+                            p.y < b0.y - touch or p.y > b1.y + touch or
+                            p.z < b0.z - touch or p.z > b1.z + touch):
+                        continue
+                    res = bvhs[j].find_nearest(p, touch + 1e-4)
+                    if res[3] is not None and res[3] <= touch:
+                        hit = True
+                        break
+            if hit:
+                pts.append((p.x, p.y))
+        ok = False
+        if len(pts) >= 2:
+            hull = _hull2d_py(pts)
+            cx, cz = com.x, com.y
+            if len(hull) == 2:
+                a, b = hull
+                abx, abz = b[0] - a[0], b[1] - a[1]
+                t = max(0.0, min(1.0, ((cx - a[0]) * abx + (cz - a[1]) * abz) / max(1e-8, abx * abx + abz * abz)))
+                dx, dz = cx - (a[0] + abx * t), cz - (a[1] + abz * t)
+                ok = (dx * dx + dz * dz) ** 0.5 <= 0.002 and 0.15 <= t <= 0.85
+            elif len(hull) >= 3:
+                ok = True
+                for hi in range(len(hull)):
+                    a = hull[hi]
+                    b = hull[(hi + 1) % len(hull)]
+                    cr = (b[0] - a[0]) * (cz - a[1]) - (b[1] - a[1]) * (cx - a[0])
+                    if cr < 0.010 * ((b[0] - a[0]) ** 2 + (b[1] - a[1]) ** 2) ** 0.5:
+                        ok = False
+                        break
+        if not ok:
+            bad.append(i)
+    return bad
+
+
+def export_stones(rocks, forms, ground, drops):
+    stones = []
+    stats = {'big': 0, 'fill': 0, 'y_lo': 1e9, 'y_hi': -1e9,
+             'rel_lo': 1e9, 'rel_hi': -1e9, 'r_lo': 1e9, 'r_hi': -1e9}
+    for i, r in enumerate(rocks):
+        obj = r['obj']
+        mw = obj.matrix_world
         rot = mw.to_3x3().normalized()
-        flat = pose_flat(rot, mw.translation, r['scale'])
-        o = r['obj']
-        bb = [o.matrix_world @ Vector(c) for c in o.bound_box]
+        cols = g_basis(rot)
+        flat = []
+        for c in cols:
+            flat += [round(c.x, 6), round(c.y, 6), round(c.z, 6)]
+        o = g_vec(mw.translation + Vector((0.0, 0.0, -drops[i])))
+        flat += [round(o.x, 5), round(o.y, 5), round(o.z, 5)]
+        stones.append([r['kind']] + flat)
+        lo, hi, rmin, rmax = relative_extents(obj, forms[r['kind']], ground)
+        stats['rel_lo'] = min(stats['rel_lo'], lo); stats['rel_hi'] = max(stats['rel_hi'], hi)
+        stats['rmin'] = min(stats.get('rmin', 99.0), rmin)
+        stats['rmax'] = max(stats.get('rmax', 0.0), rmax)
+        stats['y_lo'] = min(stats['y_lo'], o.y); stats['y_hi'] = max(stats['y_hi'], o.y)
         rr = math.hypot(mw.translation.x, mw.translation.y)
-        stats['min_y'] = min(stats['min_y'], min(v.z for v in bb))
-        stats['max_y'] = max(stats['max_y'], max(v.z for v in bb))
-        stats['min_r'] = min(stats['min_r'], rr)
-        stats['max_r'] = max(stats['max_r'], rr)
-        if max(r['scale']) < 0.19: n_fill += 1
-        else: n_big += 1
-        out.append([r['kind']] + flat)
-    stats['big'] = n_big
-    stats['fill'] = n_fill
-    return out, stats
+        stats['r_lo'] = min(stats['r_lo'], rr); stats['r_hi'] = max(stats['r_hi'], rr)
+        stats['big' if r['large'] else 'fill'] += 1
+    return stones, stats
 
 
-def emit_lod(kinds, lods, path):
-    # binary: magic 'WLD1', uint16 count, then per kind: uint16 namelen, name,
-    # uint32 tri_count, then tri_count * 3 * 8 float32 (pos xyz, normal xyz, uv xy).
-    with open(path, 'wb') as f:
-        f.write(b'WLD1')
-        f.write(struct.pack('<H', len(kinds)))
-        for name, me in zip(kinds, lods):
-            me.calc_loop_triangles()
-            tris = []
-            normals = me.corner_normals
-            uvl = me.uv_layers.active.data if me.uv_layers.active else None
-            for tri in me.loop_triangles:
-                vs = []
-                for li in tri.loops:
-                    vi = me.loops[li].vertex_index
-                    v = me.vertices[vi].co
-                    n = normals[li].normal if hasattr(normals[li], 'normal') else normals[li].vector
-                    gv = (v.x, v.z, -v.y)
-                    gn = (n.x, n.z, -n.y)
-                    uv = uvl[li].uv if uvl is not None else None
-                    vs.append(gv + gn + ((uv.x, 1.0 - uv.y) if uv is not None else (0.0, 0.0)))
-                tris.append(vs)
-            nb = name.encode('ascii')
-            f.write(struct.pack('<H', len(nb)))
-            f.write(nb)
-            f.write(struct.pack('<I', len(tris)))
-            for vs in tris:
-                for v in vs:
-                    f.write(struct.pack('<8f', *v))
-
-
-def build_collapses(rocks, stones, rng):
-    """Each of the 74 slots gets 3-5 upper stones and where they scatter."""
-    # local Godot origin and centre height
+def build_collapses(rocks, stones, forms, ground, rng):
+    """Each of the 74 slots gets 3-5 upper stones and where they spill outside."""
     cen = []
     for i, st in enumerate(stones):
         ox, oy, oz = st[10], st[11], st[12]
-        cen.append((math.atan2(oz, ox), oy, math.hypot(ox, oz), i))
+        cen.append((math.atan2(-oz, ox), oy, math.hypot(ox, oz), i))
     collapses = {}
     used = {}
     for slot in range(1, COLUMNS - 1):
-        a = (slot + 0.5) * math.tau / COLUMNS
+        # Weir.column_angle(slot) = entrance + (slot+0.5)*tau/columns.
+        # Tool ring angle maps to world angle entrance - a, so use the negative.
+        a_slot = -((slot + 0.5) * math.tau / COLUMNS)
         cands = []
-        for ang, y, rad, i in cen:
-            diff = abs(wrap(ang - a))
-            if diff < 0.135 and y > 0.22:
-                # upper stones near the slot angle; higher is likelier
-                score = diff * 5.0 + max(0.0, 0.74 - y) * 2.6 + max(0.0, rad - 8.1) * 1.2
-                cands.append((score, i, diff, y))
+        for ang, oy, rad, i in cen:
+            diff = abs(wrap(ang - a_slot))
+            r = rocks[i]
+            g0 = ground.at(r['obj'].matrix_world.translation.x, r['obj'].matrix_world.translation.y)
+            rel_y = oy - g0
+            if diff < 0.135 and rel_y > 0.24:
+                score = diff * 5.0 + max(0.0, 0.72 - rel_y) * 2.6 + max(0.0, rad - 8.15) * 1.2
+                cands.append((score, i, diff, rel_y))
         cands.sort()
         if len(cands) < 3:
-            # wider net, lower stones if a sparse spot
             cands = []
-            for ang, y, rad, i in cen:
-                diff = abs(wrap(ang - a))
-                if diff < 0.24 and y > 0.14:
-                    score = diff * 4.0 + max(0.0, 0.7 - y) * 2.5
-                    cands.append((score, i, diff, y))
+            for ang, oy, rad, i in cen:
+                diff = abs(wrap(ang - a_slot))
+                r = rocks[i]
+                g0 = ground.at(r['obj'].matrix_world.translation.x, r['obj'].matrix_world.translation.y)
+                rel_y = oy - g0
+                if diff < 0.25 and rel_y > 0.13:
+                    score = diff * 4.0 + max(0.0, 0.7 - rel_y) * 2.5
+                    cands.append((score, i, diff, rel_y))
             cands.sort()
-        take = 3 + (slot % 3)  # 3, 4 or 5
+        take = 3 + (slot % 3)
         chosen = cands[:min(take, len(cands))]
         entries = []
         n = len(chosen)
-        for k, (_, si, diff, y) in enumerate(chosen):
-            st = stones[si]
+        for k, (_, si, diff, rel_y) in enumerate(chosen):
             r = rocks[si]
-            proxy = r['obj'].data
-            # scatter on the outer foot, each its own spot
-            spread = (k - (n - 1) * 0.5)
-            ang = a + spread * 0.075 + rng.uniform(-0.018, 0.018)
-            rad = R_OUT + 0.34 + (k % 3) * 0.20 + rng.uniform(-0.04, 0.10)
-            rot = Euler((rng.uniform(-0.55, 0.55), rng.uniform(-0.55, 0.55), rng.uniform(0, math.tau)), 'XYZ').to_matrix()
-            low = 1e9
-            for v in proxy.vertices:
-                low = min(low, (rot @ v.co).z)
-            origin = Vector((rad * math.cos(ang), rad * math.sin(ang), 0.012 - low))
-            flat = pose_flat(rot, origin, r['scale'])
+            f = forms[r['kind']]
+            spread = k - (n - 1) * 0.5
+            ang = a_slot + spread * 0.075 + rng.uniform(-0.018, 0.018)
+            rad = R_OUT + 0.36 + (k % 3) * 0.20 + rng.uniform(-0.04, 0.10)
+            x = rad * math.cos(ang); y = rad * math.sin(ang)
+            rot = (Matrix.Rotation(ang + rng.uniform(-0.4, 0.4), 4, 'Z') @
+                   Matrix.Rotation(rng.uniform(-0.55, 0.55), 4, 'X') @
+                   Matrix.Rotation(rng.uniform(-0.55, 0.55), 4, 'Y')).to_3x3()
+            low = min((rot @ p).z for p in f['vis_b'])
+            origin = Vector((x, y, ground.at(x, y) + 0.012 - low))
+            cols = g_basis(rot)
+            flat = []
+            for c in cols:
+                flat += [round(c.x, 6), round(c.y, 6), round(c.z, 6)]
+            o = g_vec(origin)
+            flat += [round(o.x, 5), round(o.y, 5), round(o.z, 5)]
             entries.append([si] + flat)
             used[si] = used.get(si, 0) + 1
         collapses[str(slot)] = entries
     return collapses, used
 
 
-def emit_lod(kinds, lods, path):
-    # binary: magic 'WLD1', uint16 count, then per kind: uint16 namelen, name,
-    # uint32 tri_count, then tri_count * 3 * 8 float32 (pos xyz, normal xyz, uv xy).
-    with open(path, 'wb') as f:
-        f.write(b'WLD1')
-        f.write(struct.pack('<H', len(kinds)))
-        for name, orig in zip(kinds, lods):
-            me = orig
-            me.calc_loop_triangles()
-            tris = []
-            normals = me.corner_normals
-            uvl = me.uv_layers.active.data if me.uv_layers.active else None
-            for tri in me.loop_triangles:
-                vs = []
-                for li in tri.loops:
-                    vi = me.loops[li].vertex_index
-                    v = me.vertices[vi].co
-                    n = normals[li].vector
-                    # Godot local coords: C applied on Blender coords
-                    gv = (v.x, v.z, -v.y)
-                    gn = (n.x, n.z, -n.y)
-                    uv = uvl[li].uv if uvl is not None else None
-                    vs.append(gv + gn + ((uv.x, 1.0 - uv.y) if uv is not None else (0.0, 0.0)))
-                tris.append(vs)
-            nb = name.encode('ascii')
-            f.write(struct.pack('<H', len(nb)))
-            f.write(nb)
-            f.write(struct.pack('<I', len(tris)))
-            for vs in tris:
-                for v in vs:
-                    f.write(struct.pack('<8f', *v))
-    return
-
-
 def main():
-    out_path, lod_path, stills_dir = args()
+    pack, out_path, ground_path = args()
     clean_scene()
     sc = bpy.context.scene
-    objs = import_rocks()
-    kinds = KINDS
-    axes = [rock_axis_len(objs[k]) for k in kinds]
-    hulls = []
-    lods = []
-    for k, name in enumerate(kinds):
-        hulls.append(hull_mesh(objs[name], 'hull_' + name))
-        target = 300 if name.startswith('boulder') else 0
-        if target > 0:
-            lods.append(lod_mesh(objs[name], target))
-        else:
-            me = objs[name].data.copy()
-            me.name = 'lod_' + name
-            lods.append(me)
-        # remove the imported visual objects so they do not collide
-        bpy.data.objects.remove(objs[name], do_unlink=True)
-    bpy.context.view_layer.objects.active = None
-    # rigid body world
+    forms = load_pack(pack)
+    ground = Ground(ground_path)
+    print('PACK %d forms, %d big, %d fill' % (
+        len(forms), sum(1 for f in forms if f['large']), sum(1 for f in forms if not f['large'])), flush=True)
     bpy.ops.rigidbody.world_add()
     rbw = sc.rigidbody_world
     rbw.substeps_per_frame = 2
     rbw.solver_iterations = 5
     rbw.use_split_impulse = True
     t0 = time.time()
-    form, rocks_all = simulate(sc, kinds, hulls, axes)
+    rocks_all = simulate(sc, forms, ground)
     print('SIM done %.1fs frame %d' % (time.time() - t0, sc.frame_current), flush=True)
-    # Keep the settled wall up to the form's wall height: stones that piled
-    # higher in the temporary chute are not part of the wall.
-    rocks = []
-    for r in rocks_all:
-        ob = r['obj']
-        bb = [ob.matrix_world @ Vector(c) for c in ob.bound_box]
-        if max(v.z for v in bb) <= MAX_TOP_Z:
-            rocks.append(r)
-    print('KEEP %d of %d rocks (top z <= %.2f)' % (len(rocks), len(rocks_all), MAX_TOP_Z), flush=True)
-    stones, stats = export_poses(rocks, kinds)
-    print('STONES total %d big %d fill %d y %.3f..%.3f r %.3f..%.3f' %
-          (len(stones), stats['big'], stats['fill'], stats['min_y'], stats['max_y'],
-           stats['min_r'], stats['max_r']))
-    # Height-band profile: widest radial extent of the stones at bands.
-    bands = [(0.0, 0.15), (0.15, 0.30), (0.30, 0.45), (0.45, 0.60), (0.60, 0.80)]
+    rocks = filter_rocks(rocks_all, forms, ground, '1')
+    # Let stones that lost a support settle; repeat until nothing else leaves
+    # the form, so the final pose list has no stone hanging on a removed one.
+    for it in range(10):
+        before = len(rocks)
+        advance(sc, 32, 'trim%d' % (it + 1))
+        rocks = filter_rocks(rocks, forms, ground, str(it + 2))
+        if len(rocks) == before:
+            break
+    rocks = list(rocks)
+    # Freeze the rigid bodies so the visual-only drop pass can move objects.
+    for r in rocks:
+        rb = r['obj'].rigid_body
+        if rb is not None:
+            rb.enabled = False
+    bpy.context.view_layer.update()
+    drops = [0.0] * len(rocks)
+    lower_floating(rocks, forms, ground, drops, passes=4)
+    for it in range(8):
+        bad = support_pass(rocks, forms, ground, drops)
+        if not bad:
+            break
+        print('SUPPORT pass %d drops %d stones' % (it + 1, len(bad)), flush=True)
+        badset = set(bad)
+        for i in sorted(bad, reverse=True):
+            bpy.data.objects.remove(rocks[i]['obj'], do_unlink=True)
+        rocks = [r for i, r in enumerate(rocks) if i not in badset]
+        drops = [d for i, d in enumerate(drops) if i not in badset]
+        lower_floating(rocks, forms, ground, drops, passes=2)
+    # Remove rare high outliers (tops above 0.80 m) so the measured crest is
+    # the broad two-row top, not one leaning stone.
+    keep = []
+    for i, r in enumerate(rocks):
+        vs = shifted_visual(r['obj'], forms[r['kind']], drops[i])
+        g = ground.at(r['obj'].matrix_world.translation.x, r['obj'].matrix_world.translation.y)
+        hi = max(p.z for p in vs) - g
+        if hi <= 0.72:
+            keep.append((r, drops[i]))
+        else:
+            bpy.data.objects.remove(r['obj'], do_unlink=True)
+    print('TOP trim keeps %d of %d' % (len(keep), len(rocks)), flush=True)
+    rocks = [k[0] for k in keep]
+    drops = [k[1] for k in keep]
+    stones, stats = export_stones(rocks, forms, ground, drops)
+    print('STONES total %d big %d fill %d y %.3f..%.3f rel %.3f..%.3f r %.3f..%.3f' % (
+        len(stones), stats['big'], stats['fill'], stats['y_lo'], stats['y_hi'],
+        stats['rel_lo'], stats['rel_hi'], stats['r_lo'], stats['r_hi']), flush=True)
+    # Height-band radial extents (relative to local ground), for the review sheet.
+    bands = [(0.0, 0.15), (0.15, 0.30), (0.30, 0.45), (0.45, 0.60), (0.60, 0.90)]
     bstats = []
     for lo, hi in bands:
         rs = []
         for r in rocks:
-            o = r['obj']
-            bb = [o.matrix_world @ Vector(c) for c in o.bound_box]
-            zc = sum(v.z for v in bb) / 8.0
+            obj = r['obj']; f = forms[r['kind']]
+            g0 = ground.at(obj.matrix_world.translation.x, obj.matrix_world.translation.y)
+            pts = [obj.matrix_world @ p for p in f['vis_b']]
+            zc = sum(p.z for p in pts) / len(pts) - g0
             if lo <= zc < hi:
-                rs.append((min(math.hypot(v.x, v.y) for v in bb), max(math.hypot(v.x, v.y) for v in bb)))
-        if rs:
-            bstats.append((lo, hi, len(rs), round(min(x[0] for x in rs), 3), round(max(x[1] for x in rs), 3)))
-        else:
-            bstats.append((lo, hi, 0, 0, 0))
-    print('BANDS', bstats)
-    # collapse groups and spill poses
+                rs.append((min(math.hypot(p.x, p.y) for p in pts), max(math.hypot(p.x, p.y) for p in pts)))
+        bstats.append((lo, hi, len(rs),
+                       round(min((x[0] for x in rs), default=0.0), 3),
+                       round(max((x[1] for x in rs), default=0.0), 3)))
+    print('BANDS', bstats, flush=True)
     c_rng = random.Random(SEED + 7)
-    collapses, used = build_collapses(rocks, stones, c_rng)
+    collapses, used = build_collapses(rocks, stones, forms, ground, c_rng)
     sizes = {}
     for slot, entries in collapses.items():
         sizes[len(entries)] = sizes.get(len(entries), 0) + 1
     print('COLLAPSE per slot sizes', sizes, 'unique stones', len(used),
-          'max reuse', max(used.values()) if used else 0)
+          'max reuse', max(used.values()) if used else 0, flush=True)
     data = {
-        'version': 1,
+        'version': 2,
         'ring': {'r_in': R_IN, 'r_out': R_OUT, 'top_width': TOP_W, 'height': H_WALL,
                  'columns': COLUMNS, 'gap_half': GAP_HALF},
-        'kinds': kinds,
+        'kinds': [{'name': f['name'], 'large': f['large']} for f in forms],
+        'ground': {'x0': ground.x0, 'y0': ground.y0, 'step': ground.step},
         'stones': stones,
         'collapses': collapses,
     }
+    os.makedirs(os.path.dirname(out_path), exist_ok=True)
     with open(out_path, 'w', encoding='utf-8') as f:
         json.dump(data, f, separators=(',', ':'))
-    os.makedirs(os.path.dirname(lod_path), exist_ok=True)
-    emit_lod(kinds, lods, lod_path)
-    print('WROTE %s (%d bytes), %s (%d bytes)' %
-          (out_path, os.path.getsize(out_path), lod_path, os.path.getsize(lod_path)))
+    print('WROTE %s (%d bytes)' % (out_path, os.path.getsize(out_path)), flush=True)
 
 
 if __name__ == '__main__':

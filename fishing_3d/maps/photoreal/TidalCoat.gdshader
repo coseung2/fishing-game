@@ -189,15 +189,15 @@ void fragment() {
 		float shell = smoothstep(0.60, 0.72, noise(across * 34.0)) * smoothstep(weed_top - 0.55, weed_top - 0.12, wp.y) * wet;
 		vec3 weed = mix(vec3(0.030, 0.036, 0.018), vec3(0.070, 0.078, 0.030), blot);
 		if (atlas > 0.5) {
-			// Scanned stone: the wet band darkens the rock itself, flattening
-			// its baked light-dark streaks so the scan does not read as cracks.
+			// Scanned stone: the wet band darkens the rock itself to 0.55-0.65x,
+			// grading slightly toward its luma so baked light bands fade.
 			float gl = dot(col, vec3(0.299, 0.587, 0.114));
-			weed = mix(vec3(gl) * vec3(0.46, 0.45, 0.42), col * 0.46, 0.42);
+			weed = mix(col, vec3(gl) * vec3(0.99, 0.97, 0.94), 0.35) * 0.58;
 			weed *= mix(0.86, 1.0, shell * shell_scale);
 		}
 		col = mix(col, mix(weed, vec3(0.30, 0.29, 0.26), shell * 0.8 * shell_scale), wet * wet_cover);
 		r = mix(r, atlas > 0.5 ? 0.94 : 0.42, wet * (1.0 - shell * shell_scale));
-		shine_here = mix(shine_here, atlas > 0.5 ? 0.04 : 0.40, wet);
+		shine_here = mix(shine_here, atlas > 0.5 ? 0.10 : 0.40, wet);
 		if (shell_crust > 0.0) {
 			float band_lo = weed_top - 0.42;
 			float band_hi = weed_top - 0.04;
@@ -209,7 +209,7 @@ void fragment() {
 			col = mix(col, shell_col, spots);
 			r = mix(r, 0.72, spots);
 		}
-		shine_here = mix(shine_here, 0.4, wet);
+		if (atlas < 0.5) shine_here = mix(shine_here, 0.4, wet);
 	}
 	if (silt > 0.0) {
 		float cover = (1.0 - smoothstep(silt_top - 0.18, silt_top + 0.12, wp.y + ragged)) * silt;
