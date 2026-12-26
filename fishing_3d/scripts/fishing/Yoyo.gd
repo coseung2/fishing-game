@@ -33,10 +33,14 @@ const MAX_HUNG := 6
 const BITES_IN := Vector2(20.0, 75.0)
 ## 물린 뒤 이만큼(게임 분)이 지나면 물고기가 빠진다.
 const LATE_AFTER := 90.0
+## 미끼를 다시 달지 않고 이만큼(게임 분, 24시간)이 지나면 미끼가 없어진다.
+const BAIT_LIFE := 1440.0
 ## 이만큼 큰 가아는 줄을 끊는다(종마다 cm).
 const GAR_SNAP_CM := {"alligator_gar": 90.0, "spotted_gar": 40.0}
 ## 조과 일지에 남는 채비 이름.
 const RIG := "yoyo"
+## 이름표의 가짜 번호(6자리). 이름·면허 같은 개인정보가 아니다.
+const TAG_DIGITS := 6
 
 static var _traits := {}
 
@@ -126,10 +130,14 @@ static func is_big_gar(species_id: String, cm: float) -> bool:
 
 
 ## 걸어 둔 릴이 지금 어떤 상태인가: "wait"(아직 안 물림), "on"(물려 있음),
-## "late"(빠짐), "snap"(큰 가아가 줄을 끊음).
+## "late"(빠짐), "snap"(큰 가아가 줄을 끊음), "eaten"(24시간이 지나 미끼가
+## 없어짐). 미끼가 없는 쪽이 먼저다.
 static func outcome(entry: Dictionary, now: float) -> String:
 	if entry.is_empty() or not is_finite(now):
 		return "wait"
+	var hung_at := float(entry.get("hung_at", INF))
+	if is_finite(hung_at) and now >= hung_at + BAIT_LIFE:
+		return "eaten"
 	var bite := float(entry.get("bite_at", INF))
 	if not is_finite(bite) or now < bite:
 		return "wait"
@@ -179,11 +187,38 @@ static func best(tags_for_spot: Dictionary, catalog: Array) -> Dictionary:
 	return {"species": best_id, "name": name, "cm": best_cm}
 
 
-## 이름표에 쓴 글자. 없으면 빈 문자열.
-static func tag_text(best_one: Dictionary) -> String:
+## 이름표에 함께 쓰는 6자리 가짜 번호. 세이브 경로처럼 플레이어 프로필을
+## 가리키는 글자에서만 뽑고, 사람 이름이나 개인정보는 쓰지 않는다.
+static func tag_number(seed_text: String) -> String:
+	var h := stable_hash("yoyo-tag|" + seed_text)
+	return "%06d" % (100000 + (h % 900000))
+
+
+static func is_tag_number(text: String) -> bool:
+	if text.length() != TAG_DIGITS:
+		return false
+	for ch in text:
+		if ch < "0" or ch > "9":
+			return false
+	return true
+
+
+## 같은 글자면 늘 같은 값(해시 시드에 기대지 않는다).
+static func stable_hash(text: String) -> int:
+	var h := 2166136261
+	for b: int in text.to_utf8_buffer():
+		h = ((h ^ b) * 16777619) & 0xffffffff
+	return h
+
+
+## 이름표에 쓴 글자: 번호와 가장 큰 물고기. 번호만 있으면 번호만, 둘 다
+## 없으면 빈 문자열.
+static func tag_text(best_one: Dictionary, number := "") -> String:
+	var no := number.strip_edges()
 	if best_one.is_empty():
-		return ""
-	return "%s %.1fcm" % [str(best_one.get("name", "")), float(best_one.get("cm", 0.0))]
+		return no
+	var fish := "%s %.1fcm" % [str(best_one.get("name", "")), float(best_one.get("cm", 0.0))]
+	return fish if no.is_empty() else "%s\n%s" % [no, fish]
 
 
 static func _row_of(catalog: Array, species_id: String) -> int:

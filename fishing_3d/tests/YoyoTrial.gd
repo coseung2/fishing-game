@@ -64,25 +64,22 @@ func _write_file(at: String, text: String) -> void:
 		file.close()
 
 
-func _fixture(kind: String) -> Node3D:
-	var root := Node3D.new()
-	root.name = kind
-	if kind == "reel":
-		for part in ["body", "spool", "trigger", "loop", "hook"]:
-			var child := Node3D.new()
-			child.name = part
-			root.add_child(child)
-	elif kind == "twine":
-		var loop := Node3D.new()
-		loop.name = "loop"
-		root.add_child(loop)
-	return root
-
-
-func _use_fixtures(on: bool) -> void:
+## 시험용 덮어쓰기와 캐시를 놓아준다. 모델이 있는 실제 상태에서는 override를 비운다.
+func _clear_fixtures() -> void:
 	YoyoBayou.model_override = {}
-	if on:
-		YoyoBayou.model_override = {"reel": _fixture("reel"), "tag": _fixture("tag"), "twine": _fixture("twine")}
+	YoyoBayou._forms_cache = []
+	YoyoBayou._forms_cache_key = ""
+	YoyoBayou._tree_map_id = 0
+	YoyoBayou._tree_cache = {}
+	YoyoBayou._scan_index = {}
+	YoyoBayou._scan_index_ready = false
+	YoyoBayou._scan_templates = {}
+
+
+## 모델이 없는 상태를 흉내 낸다(네 파일 모두 null).
+func _force_off() -> void:
+	_clear_fixtures()
+	YoyoBayou.model_override = {"bough": null, "reel": null, "tag": null, "twine": null}
 
 
 func _remove_tree(path: String) -> void:
@@ -97,6 +94,23 @@ func _remove_tree(path: String) -> void:
 
 func _row_of(id: String) -> int:
 	return catalog.find_custom(func(row: Dictionary) -> bool: return str(row.get("species_id", "")) == id)
+
+
+## 이름표 글자가 실제 글꼴 폭·높이로 100x43 mm 면의 안쪽 여백 안에 드는가.
+func _layout_fits(layout: Dictionary) -> bool:
+	var font: Font = preload("res://Gowun.ttf")
+	var fs := YoyoBayou.TAG_FONT_SIZE
+	var text := str(layout.get("text", ""))
+	var px := float(layout.get("pixel_size", 0.0))
+	if text.is_empty() or px <= 0.0:
+		return false
+	var maxw := 0.0
+	var lines := text.split("\n")
+	for line in lines:
+		maxw = maxf(maxw, font.get_string_size(line, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x)
+	var ms := font.get_multiline_string_size(text, HORIZONTAL_ALIGNMENT_CENTER, -1, fs)
+	var hp := ms.y if ms.y > 0.0 else float(lines.size()) * font.get_height(fs)
+	return maxw * px <= YoyoBayou.TAG_FIT.x + 0.0005 and hp * px <= YoyoBayou.TAG_FIT.y + 0.0005
 
 
 func _new_lake(name: String) -> Node:
@@ -157,7 +171,7 @@ func _pick_site(g, want_snap: bool, taken: Array = []) -> int:
 
 
 func run() -> void:
-	YoyoBayou.model_override = {}
+	_clear_fixtures()
 	YoyoBayou._sites_cache = {}
 	YoyoBayou._cell_cache = {}
 	YoyoBayou._props_cache = []
@@ -171,7 +185,7 @@ func run() -> void:
 	await map_and_sites()
 	await legacy_and_off()
 	await scene_flow()
-	YoyoBayou.model_override = {}
+	_clear_fixtures()
 	YoyoBayou._sites_cache = {}
 	YoyoBayou._cell_cache = {}
 	_remove_tree(folder)
@@ -182,7 +196,8 @@ func run() -> void:
 # --- 규칙 -----------------------------------------------------------------------
 
 func rules() -> void:
-	check(Yoyo.PLACE == "cypress_bayou" and Yoyo.MAX_HUNG == 6 and is_equal_approx(Yoyo.LATE_AFTER, 90.0), "place, six reels, 90 game minutes late")
+	check(Yoyo.PLACE == "cypress_bayou" and Yoyo.MAX_HUNG == 6 and is_equal_approx(Yoyo.LATE_AFTER, 90.0)
+		and is_equal_approx(Yoyo.BAIT_LIFE, 1440.0), "place, six reels, 90 game minutes late, 24 game hours of bait")
 	check(Yoyo.BAIT == Baits.LIVE and Yoyo.COLUMN == "bottom" and Yoyo.RIG == "yoyo", "live bait, bottom water, rig name")
 	var cond := Yoyo.conditions("edge", "night")
 	check(cond.get("time") == "night" and cond.get("spot") == "edge" and cond.get("column") == "bottom", "conditions use time, spot and column: %s" % str(cond))
@@ -213,6 +228,10 @@ func rules() -> void:
 	check(night_edge > .6 and day_edge > .45 and night_cat > .5, "the bayou's four kinds lead: night %.2f, day %.2f, night catfish %.2f" % [night_edge, day_edge, night_cat])
 	check(share.call("night", "shallows", main_four) > .5 and share.call("dusk", "sunken", main_four) > .5, "in shallows and under trees too")
 	check(share.call("night", "edge", catfish) > share.call("day", "edge", catfish) * 1.7, "catfish lead more by night than by day")
+	var bass := func(i: int, id: String) -> bool:
+		return id == "largemouth_bass"
+	check(share.call("night", "edge", bass) > 0.0 and share.call("night", "edge", bass) < 0.12
+		and share.call("day", "edge", bass) < 0.2, "largemouth bass is only a rare guest in the existing table: night %.2f, day %.2f" % [share.call("night", "edge", bass), share.call("day", "edge", bass)])
 
 	# 물고기 하나는 자리와 걸은 시각으로 정해진다: 같은 값이면 늘 같다.
 	var a := Yoyo.roll("-1:1", "edge", 1000.0, catalog, weights)
@@ -243,6 +262,8 @@ func rules() -> void:
 	check(Yoyo.outcome(plain, float(a.bite_at)) == "on" and Yoyo.outcome(plain, float(a.bite_at) + 89.9) == "on", "on the bite and until 90 minutes later it is on")
 	check(Yoyo.outcome(plain, float(a.bite_at) + 90.0) == "late", "at 90 minutes after the bite it is late")
 	check(Yoyo.outcome(snap_entry, float(a.bite_at) + 1.0) == "snap" and Yoyo.outcome(snap_entry, float(a.bite_at) + 90.0) == "late", "a big gar snaps inside the window and is gone after it")
+	check(Yoyo.outcome(plain, float(a.hung_at) + Yoyo.BAIT_LIFE - 0.1) == "late"
+		and Yoyo.outcome(plain, float(a.hung_at) + Yoyo.BAIT_LIFE) == "eaten", "after 24 game hours the bait is gone")
 	var hung := {}
 	for i in 6:
 		hung["k%d" % i] = a
@@ -258,9 +279,38 @@ func rules() -> void:
 	check(not Yoyo.note_tag(tags, "", "bluegill", 50.0) and not Yoyo.note_tag(tags, "t1", "", 50.0) and not Yoyo.note_tag(tags, "t1", "bluegill", -1.0), "bad tag writes are ignored")
 	var best: Dictionary = Yoyo.best(tags.t1, catalog)
 	check(str(best.species) == "channel_catfish" and is_equal_approx(float(best.cm), 41.5), "the tag shows the longest fish of the tree: %s" % str(best))
-	var text: String = Yoyo.tag_text(best)
-	check(text.contains("채널메기") and text.contains("41.5cm"), "as the kind's name and length: %s" % text)
-	check(Yoyo.tag_text({}).is_empty(), "an empty tag says nothing")
+	var text: String = Yoyo.tag_text(best, "482913")
+	check(text.contains("채널메기") and text.contains("41.5cm") and text.contains("482913"), "as the kind's name, length and the player's number: %s" % text)
+	check(Yoyo.tag_text({}, "482913") == "482913" and Yoyo.tag_text({}).is_empty(), "a tag with only a number says the number, and an empty tag says nothing")
+	check(is_equal_approx(YoyoBayou.HANG_BEND_G, 191.0 / 255.0) and YoyoBayou.BEND_RAD > 0.05 and YoyoBayou.MIN_HANG_Y >= 0.5,
+		"the bough's hang weight is the model's G (191/255) and a hooked reel may not drop below 0.5 m")
+	check(YoyoBayou.BAIT_DEPTH >= 0.10 and YoyoBayou.BAIT_DEPTH <= 0.30, "the bait waits 10-30 cm below the water surface")
+	YoyoBayou.model_override = {}
+	var real_forms: Array = YoyoBayou._bough_forms()
+	check(real_forms.size() == 2, "the delivered bough has two forms: %d" % real_forms.size())
+	if real_forms.size() == 2:
+		var f0: Dictionary = real_forms[0]
+		var f1: Dictionary = real_forms[1]
+		check((f0.hang_local as Vector3).is_equal_approx(Vector3(2.25, -0.45, 0.0)) and absf(f0.span - 3.0) < 0.01
+			and (f1.hang_local as Vector3).is_equal_approx(Vector3(3.375, -0.55, 0.0)) and absf(f1.span - 4.5) < 0.01,
+			"the bough's hang nodes and spans come from bough.glb: %s %s / %s %s" % [f0.hang_local, f0.span, f1.hang_local, f1.span])
+		check((f0.tail as PackedVector3Array).size() > 0 and (f1.tail as PackedVector3Array).size() > 0, "and its root cap vertices are there for the bark burial check")
+	var short_layout: Dictionary = YoyoBayou._tag_layout({"name": "블루길", "cm": 17.2}, "482913")
+	check(not str(short_layout.text).contains("\n") and str(short_layout.text).contains("482913") and str(short_layout.text).contains("블루길") and str(short_layout.text).contains("17.2cm")
+		and _layout_fits(short_layout), "a short name fits the 100x43 mm face on one line: %s (%.5f m px)" % [short_layout.text, short_layout.pixel_size])
+	var long_layout: Dictionary = YoyoBayou._tag_layout({"name": "앨리게이터가아", "cm": 123.4}, "482913")
+	check(str(long_layout.text).split("\n").size() == 2 and str(long_layout.text).contains("482913") and str(long_layout.text).contains("앨리게이터가아")
+		and str(long_layout.text).contains("123.4cm") and _layout_fits(long_layout), "a long name breaks into two lines and still fits by real glyph widths: %s (%.5f m px)" % [str(long_layout.text).replace("\n", " / "), long_layout.pixel_size])
+	var num_layout: Dictionary = YoyoBayou._tag_layout({}, "482913")
+	check(str(num_layout.text) == "482913" and _layout_fits(num_layout), "a bare number also fits its face")
+	var no_a := Yoyo.tag_number("user://journal.json")
+	var no_b := Yoyo.tag_number("user://journal.json")
+	var no_c := Yoyo.tag_number("user://other/journal.json")
+	var nos := {}
+	for seed_text in ["one", "two", "three", "four", "five"]:
+		nos[Yoyo.tag_number(seed_text)] = true
+	check(Yoyo.is_tag_number(no_a) and no_a == no_b and no_a != no_c and nos.size() >= 4,
+		"the tag number is six digits, fixed per save and different for another save: %s" % no_a)
 	for kind: StringName in [YoyoSounds.SPRING, YoyoSounds.SET, YoyoSounds.SNAP, YoyoSounds.EMPTY]:
 		var clip: AudioStreamWAV = YoyoSounds.clip(kind)
 		check(clip != null and clip.data.size() > 1000 and clip.format == AudioStreamWAV.FORMAT_16_BITS and YoyoSounds.clip(kind) == clip, "the %s sound is synthesised here: %d bytes" % [str(kind), clip.data.size() if clip != null else 0])
@@ -278,12 +328,15 @@ func storage() -> void:
 	check(path == dir.path_join("journal.yoyo-v1.json"), "the yoyo log sits beside the save with its own name")
 	var log := YoyoLog.new(path)
 	check(not log.locked and log.count() == 0 and log.tags.is_empty() and not FileAccess.file_exists(path), "a new log is empty and writes nothing")
+	check(Yoyo.is_tag_number(log.tag_number) and log.tag_number == Yoyo.tag_number(path), "the log carries a six-digit fake tag number: %s" % log.tag_number)
 	var now := 1000.0
 	var e1 := log.hang("a:1", "edge", now, catalog, weights)
 	check(not e1.is_empty() and log.count() == 1 and FileAccess.file_exists(path), "hanging writes the log")
+	check(str(YoyoLog._read(path).get("number", "")) == log.tag_number, "the tag number is kept in the log file")
 	check(FileAccess.get_file_as_string(journal) == other, "the save beside it is not touched")
 	var second := YoyoLog.new(path)
 	check(not second.locked and second.count() == 1 and second.entry("a:1").species == e1.species and is_equal_approx(float(second.entry("a:1").cm), float(e1.cm)), "a reopened log reads the hung reel back")
+	check(second.tag_number == log.tag_number, "and the same tag number for the same player")
 	check(log.hang("a:1", "edge", now, catalog, weights).is_empty(), "one tree holds one reel")
 	var e2 := log.hang("b:2", "shallows", now, catalog, weights)
 	check(not e2.is_empty() and log.count() == 2 and FileAccess.file_exists(path + ".bak"), "the earlier log is kept as .bak")
@@ -306,6 +359,13 @@ func storage() -> void:
 			filled += 1
 	check(filled == 6 and six.count() == Yoyo.MAX_HUNG, "six reels hang at once")
 	check(six.hang("s6", "edge", 2000.0, catalog, weights).is_empty() and six.count() == 6, "a seventh is refused")
+	# 24시간(게임)이 지난 미끼는 없어지고 확인하면 빈 바늘만 걷힌다.
+	var eat := YoyoLog.new(dir.path_join("eat.yoyo-v1.json"))
+	var eaten_roll := eat.hang("e:1", "shallows", 4000.0, catalog, weights)
+	check(not eaten_roll.is_empty() and Yoyo.outcome(eaten_roll, 4000.0 + Yoyo.BAIT_LIFE - 0.1) == "late", "just before 24 hours it is only late")
+	var eaten_done := eat.check("e:1", 4000.0 + Yoyo.BAIT_LIFE)
+	check(not eaten_done.is_empty() and str(eaten_done.outcome) == "eaten" and eat.count() == 0
+		and eat.tag("e:1").is_empty() and not bool(eaten_done.get("tag_changed", true)), "at 24 hours the bait is gone and checking writes no tag")
 	# 깨진 원본은 .bak에서 되살린다.
 	var kept_bak := FileAccess.get_file_as_string(path + ".bak")
 	_write_file(path, "{not a yoyo log")
@@ -360,6 +420,10 @@ func map_and_sites() -> void:
 	var keys := {}
 	var labels := {}
 	var sorted := true
+	var forms: Array = YoyoBayou._bough_forms()
+	var eye_height: float = preload("res://Walker.gd").EYE_HEIGHT
+	check(forms.size() == 2, "the delivered bough has two forms: %d" % forms.size())
+	var trunks: PackedVector3Array = map.get("_trunks")
 	for i in sites.size():
 		var site: Dictionary = sites[i]
 		keys[site.key] = true
@@ -367,11 +431,53 @@ func map_and_sites() -> void:
 		var anchor: Vector3 = site.anchor
 		var stand: Vector3 = site.stand
 		var water: Vector3 = site.water
+		var bark: Vector3 = site.bark
+		var trunk: Vector3 = site.trunk
+		var dir: Vector2 = site.dir
+		var span := float(site.span)
+		var form_index := int(site.form)
+		var form: Dictionary = {}
+		for one: Dictionary in forms:
+			if int(one.index) == form_index:
+				form = one
+				break
+		check(not form.is_empty(), "%s uses one of the delivered bough forms (%d)" % [site.key, form_index])
+		if form.is_empty():
+			continue
+		var hang_local: Vector3 = form.hang_local
+		var form_pivot: Vector2 = YoyoBayou.FORM_PIVOT[clampi(form_index, 0, YoyoBayou.FORM_PIVOT.size() - 1)]
+		check(float(site.pivot_y) >= form_pivot.x - 0.011 and float(site.pivot_y) <= form_pivot.y + 0.011,
+			"%s plants the pivot at the form's bark height: %.2f m" % [site.key, float(site.pivot_y)])
+		check(absf(span - float(form.span)) < 0.01 and span >= 2.4 and span <= 4.8,
+			"%s has a 2.4-4.8 m bough (%.2f m)" % [site.key, span])
+		var hit := YoyoBayou._tree_bark_point(map, trunks, int(site.trunk_index), float(site.pivot_y), dir)
+		check(not hit.is_empty() and (hit.point as Vector3).distance_to(bark) < 0.005,
+			"%s plants its pivot on the tree's real bark, not the proxy cylinder" % site.key)
+		check(absf(bark.y - float(site.pivot_y)) < 0.001 and absf(anchor.y - (bark.y + hang_local.y)) < 0.005,
+			"%s puts the reel loop at the bough's hang: %.2f m above water" % [site.key, anchor.y])
+		check(anchor.y >= YoyoBayou.HANG_HEIGHT.x - 0.005 and anchor.y <= YoyoBayou.HANG_HEIGHT.y + 0.005,
+			"%s hangs its reel loop 0.75-1.1 m above water (%.2f m)" % [site.key, anchor.y])
 		check(map.height(water.x, water.z) <= -0.1 and map.height(water.x, water.z) >= -2.8, "%s is over water (%.2f m)" % [site.key, -map.height(water.x, water.z)])
 		check(Spots.SPOTS.has(site.spot), "%s has an existing spot kind: %s" % [site.key, site.spot])
 		check(map.shore(stand.x, stand.z) >= 0.2 and stand.y >= 0.0 and Vector2(stand.x, stand.z).length() <= map.walk_radius - 1.0, "%s has a footing on walkable ground" % site.key)
-		check(anchor.y > stand.y + 1.2 and anchor.y < 4.0, "%s is a low branch" % site.key)
-		check(site.tag.distance_to(anchor) < 1.5 and site.tag.y < anchor.y, "%s has its name tag by the branch" % site.key)
+		check(anchor.y > stand.y + YoyoBayou.HANG_GROUND_GAP - 0.01 and anchor.y < stand.y + eye_height,
+			"%s hangs above the standing ground and below eye level (ground %.2f, hang %.2f)" % [site.key, stand.y, anchor.y])
+		var foot := Vector2(stand.x - anchor.x, stand.z - anchor.z).length()
+		check(foot <= YoyoBayou.HAND_REACH + 0.001, "%s is within hand reach of the standing angler (%.2f m)" % [site.key, foot])
+		var emb: Dictionary = site.get("embed", {})
+		check(not emb.is_empty() and float(emb.min) >= 0.047 and float(emb.max) <= 0.104,
+			"%s buries the bough's root 5-10 cm inside the bark all round: %.3f..%.3f m" % [site.key, float(emb.get("min", -1)), float(emb.get("max", -1))])
+		var tree := YoyoBayou._tree(map, trunks, int(site.trunk_index))
+		var root_xf := Transform3D(Basis(Vector3.UP, -atan2(dir.y, dir.x)), bark)
+		var tail: PackedVector3Array = form.tail
+		var emb2 := YoyoBayou._embed_depths(tree, root_xf, tail)
+		check(not emb2.is_empty(), "%s passes the embedding check again with the model's root vertices" % site.key)
+		check(site.tag.distance_to(anchor) < 3.0, "%s places its name tag on the bough" % site.key)
+		var tip := Vector2(bark.x, bark.z) + dir * span
+		check(YoyoBayou._seg_dist(Vector2(stand.x, stand.z), Vector2(bark.x, bark.z), tip) >= YoyoBayou.STAND_BOUGH_CLEAR - 0.01,
+			"%s does not stand the angler under the low bough" % site.key)
+		check(YoyoBayou._branch_clear_of_cast(map, trunk, Vector2(bark.x, bark.z), tip),
+			"%s keeps the bough out of the pier and trunk casting spots" % site.key)
 		if i > 0:
 			if float(site.ang) < float(sites[i - 1].ang):
 				sorted = false
@@ -531,8 +637,11 @@ func _walk(path: Array, to: Vector3) -> bool:
 # --- 옛 세이브와 모델이 없을 때 --------------------------------------------------
 
 func legacy_and_off() -> void:
-	_use_fixtures(false)
+	_force_off()
 	check(not YoyoBayou.models_ready(), "with no model files the feature is off")
+	YoyoBayou.model_override = {"bough": null, "reel": "missing", "tag": "missing", "twine": "missing"}
+	check(not YoyoBayou.models_ready(), "all four models are needed: a missing bough leaves the feature off")
+	_force_off()
 	var dir := folder.path_join("legacy")
 	DirAccess.make_dir_recursive_absolute(dir)
 	var journal_path := dir.path_join("journal.json")
@@ -558,8 +667,8 @@ func legacy_and_off() -> void:
 # --- 호수 안에서: 걸기·확인·늦음·줄 끊김·맵을 떠났다 돌아오기 ---------------------
 
 func scene_flow() -> void:
-	_use_fixtures(true)
-	check(YoyoBayou.models_ready(), "with the model files the feature comes on")
+	_clear_fixtures()
+	check(YoyoBayou.models_ready(), "with the four delivered model files the feature comes on")
 	var g = await _new_lake("scene")
 	check(g.yoyo_log.path == folder.path_join("scene").path_join("journal.yoyo-v1.json"), "the lake keeps its own yoyo log beside the save")
 	check(g.travel("cypress_bayou"), "travel to the cypress lake")
@@ -567,8 +676,47 @@ func scene_flow() -> void:
 	check(g.yoyo != null and g.yoyo.sites.size() == sites.size(), "the bayou builds the yoyo places: %d" % (g.yoyo.sites.size() if g.yoyo != null else -1))
 	for i in g.yoyo.sites.size():
 		var view: Dictionary = g.yoyo._views[i]
+		var site_i: Dictionary = g.yoyo.sites[i]
+		check((view.bough as Node3D).visible and (view.meshes as Array).size() == 2, "the bare bough is always part of the bayou (%d)" % i)
+		check(view.lod0 != null and view.lod1 != null and (bool(view.lod0.visible) != bool(view.lod1.visible)), "exactly one bough LOD shows at a time (%d)" % i)
+		var visible_meshes := 0
+		for node in (view.bough as Node3D).find_children("*", "MeshInstance3D", true, false):
+			var mi := node as MeshInstance3D
+			if mi != null and mi.visible:
+				visible_meshes += 1
+		check(visible_meshes == 1, "only the chosen form and LOD are drawn, never both forms (%d)" % i)
+		var form_index := int(site_i.form)
+		var visible_name := ""
+		for node in (view.meshes as Array):
+			var mi := node as MeshInstance3D
+			if mi != null and mi.visible:
+				visible_name = String(mi.name).to_lower()
+		check(visible_name == "%d_l0" % form_index or visible_name == "%d_l1" % form_index,
+			"the visible mesh belongs to form %d (%d: %s)" % [form_index, i, visible_name])
+		check(absf((view.hang as Node3D).global_position.y - float(site_i.hang_y)) < 0.03
+			and absf((view.hang as Node3D).global_position.y - float(site_i.stand.y)) >= YoyoBayou.HANG_GROUND_GAP - 0.03,
+			"its hang sits where the rule planted it, low above the stand (%d)" % i)
 		check((view.twine as Node3D).visible and not (view.reel as Node3D).visible, "an empty branch shows the twine loop, not a reel (%d)" % i)
-		check((view.tag as Node3D) != null and (view.label as Label3D) != null and (view.label as Label3D).text.is_empty() and not (view.label as Label3D).visible, "and a bare wooden tag (%d)" % i)
+		check((view.tag as Node3D) != null and (view.label as Label3D) != null
+			and (view.label as Label3D).text.contains(str(g.yoyo_log.tag_number))
+			and not (view.label as Label3D).visible, "and a wooden tag with the player's six-digit number, hidden far off (%d)" % i)
+		var shader_ok := true
+		var texture_carried := false
+		for one in view.meshes:
+			var mi := one as MeshInstance3D
+			if mi == null or mi.mesh == null:
+				shader_ok = false
+				continue
+			for s in mi.mesh.get_surface_count():
+				var bough_mat := mi.get_surface_override_material(s) as ShaderMaterial
+				if bough_mat == null or bough_mat.shader != YoyoBayou.BOUGH_SHADER:
+					shader_ok = false
+				elif bough_mat.get_shader_parameter("albedo_tex") != null:
+					texture_carried = true
+		check(shader_ok and texture_carried, "each bough surface wears the bending shader and the bark texture is carried over (%d)" % i)
+	check(g.yoyo.find_children("*", "CollisionShape3D", true, false).is_empty()
+		and g.yoyo.find_children("*", "StaticBody3D", true, false).is_empty(),
+		"the boughs and rigs add no collision to the walking path")
 	g.f.purse.bait[Baits.LIVE] = 4
 	check(g.f.has_bait(Baits.LIVE), "the bag has live bait for hanging")
 
@@ -577,7 +725,29 @@ func scene_flow() -> void:
 	var site_a: Dictionary = g.yoyo.sites[ia]
 	_place(g, site_a.stand)
 	await steps(6)
+	var look_a: Dictionary = g.yoyo._views[ia]
+	var spot_a: Node3D = look_a.node
+	check(spot_a.position.distance_to(site_a.bark as Vector3) < 0.002
+		and is_equal_approx(wrapf(spot_a.rotation.y - (-atan2((site_a.dir as Vector2).y, (site_a.dir as Vector2).x)), -PI, PI), 0.0)
+		and spot_a.scale.is_equal_approx(Vector3.ONE),
+		"the bough root sits on the real bark at the form's pivot height, turned along its direction and unscaled")
+	check(bool(look_a.lod0.visible) and not bool(look_a.lod1.visible), "standing at the tree shows the near bough mesh")
+	var tag_a_node: Node3D = look_a.tag
+	check(tag_a_node != null and tag_a_node.position.distance_to(look_a.tag_local as Vector3) < 0.002
+		and absf(tag_a_node.position.x - (float(site_a.span) - YoyoBayou.TAG_TIP_INSET)) < 0.02,
+		"the wooden name tag hangs near the bough tip, facing the angler")
+	var tag_to_stand: Vector3 = (site_a.stand as Vector3) - tag_a_node.global_position
+	tag_to_stand.y = 0.0
+	check(tag_a_node.global_transform.basis.z.normalized().dot(tag_to_stand.normalized()) > 0.9,
+		"the tag's blank face turns toward the angler")
+	var label_now: Label3D = look_a.label
+	check(label_now != null and str(label_now.get_parent().name) == "label_center" and label_now.get_parent().get_parent().name == "text_zone",
+		"the writing sits on the model's empty text_zone face (label_center)")
+	check(_layout_fits({"text": label_now.text, "pixel_size": label_now.pixel_size}) and label_now.visibility_range_end == 0.0,
+		"the tag's current text fits the 100x43 mm blank by real glyph widths: %s @ %.5f" % [label_now.text, label_now.pixel_size])
 	check(g.yoyo.offers(g.p.global_position), "standing by the branch, the spot offers E")
+	var far_at := Vector3(site_a.anchor.x + YoyoBayou.HAND_REACH + 0.15, g.p.global_position.y, site_a.anchor.z)
+	check(not g.yoyo.offers(far_at), "and does not offer E beyond the 1.4 m hand reach")
 	var spec: Array = g._helm_key_spec()
 	check(spec.size() == 1 and spec[0].size() == 1 and str(spec[0][0][0]) == "E", "only the short [ E ] keycap is shown, no words: %s" % str(spec))
 	await process_frame
@@ -589,15 +759,53 @@ func scene_flow() -> void:
 	check(not entry_a.is_empty() and g.yoyo_log.count() == 1, "E hangs a reel on the empty branch")
 	check(g.f.purse.left(Baits.LIVE) == 3, "hanging spends one live bait: %d" % g.f.purse.left(Baits.LIVE))
 	check(FileAccess.file_exists(g.yoyo_log.path) and YoyoLog._read(g.yoyo_log.path).hung.has(str(site_a.key)), "and it is written beside the save at once")
+	check(YoyoLog._read(g.yoyo_log.path).get("number") == g.yoyo_log.tag_number, "the player's tag number is kept in the file")
 	check(not (g.yoyo._views[ia].twine as Node3D).visible and (g.yoyo._views[ia].reel as Node3D).visible, "the twine loop is replaced by the reel")
+	check((g.yoyo._views[ia].bough as Node3D).visible, "the bough itself stays on the tree")
+	check((g.yoyo._views[ia].reel as Node3D).global_position.distance_to(site_a.anchor) < 0.02,
+		"the reel hangs from the branch's hang point")
+	check((g.yoyo._views[ia].twine as Node3D).global_position.distance_to(site_a.anchor) < 0.02,
+		"as does the empty twine loop")
 	check(str(g.yoyo.last_sound.get("kind")) == str(YoyoSounds.SET), "the hook and spring click as it goes on")
 	check(entry_a.get("spot") == site_a.spot and int(entry_a.hung_at) >= 1070, "the entry keeps the place and the game minute: %s" % str(entry_a))
+	var va: Dictionary = g.yoyo._views[ia]
+	var line_a: MeshInstance3D = va.line
+	var hook_a: Node3D = va.hook
+	var tip_a: Node3D = va.hook_tip
+	var leader_a: Node3D = va.leader_in
+	var exit_a: Vector3 = (va.line_exit as Node3D).global_position
+	check(line_a != null and line_a.visible and hook_a != null and hook_a.visible,
+		"with a reel on, the line and hook show")
+	if line_a != null and hook_a != null:
+		var half_a: Vector3 = line_a.global_transform.basis.y
+		var end1: Vector3 = line_a.global_position + half_a
+		var end2: Vector3 = line_a.global_position - half_a
+		var leader_w: Vector3 = hook_a.global_transform * leader_a.position
+		check(minf(end1.distance_to(exit_a), end2.distance_to(exit_a)) < 0.01
+			and minf(end1.distance_to(leader_w), end2.distance_to(leader_w)) < 0.01,
+			"the line runs from body/line_exit to hook/leader_in")
+		var tip_w: Vector3 = hook_a.global_transform * tip_a.position
+		var swell_a: float = g.w.swell_at(tip_w.x, tip_w.z)
+		var bait_depth: float = swell_a - tip_w.y
+		var bed_y: float = g.w.height(tip_w.x, tip_w.z)
+		check(bait_depth >= 0.099 and bait_depth <= 0.301 and tip_w.y > bed_y + 0.02,
+			"the bait (hook tip) waits 10-30 cm below the surface and above the bed: %.3f m deep, bed %.2f" % [bait_depth, bed_y])
+		check(Vector2(tip_w.x - site_a.anchor.x, tip_w.z - site_a.anchor.z).length() < 0.12 and exit_a.y > swell_a and tip_w.y < swell_a,
+			"the line hangs down from the reel over the water and the hook reaches into it")
+		var vtag: Node3D = va.tag
+		var tag_world: Vector3 = vtag.global_position
+		var tag_to_loop: float = Vector2(tag_world.x - site_a.anchor.x, tag_world.z - site_a.anchor.z).length()
+		check(tag_to_loop > 0.5 and tag_to_loop < 1.2 and absf(tag_world.y - site_a.anchor.y) < 0.3 and vtag.visible,
+			"the name tag hangs on the branch by the reel loop (%.2f m from it)" % tag_to_loop)
+		check(_layout_fits({"text": (va.label as Label3D).text, "pixel_size": (va.label as Label3D).pixel_size}),
+			"the hung tag's number fits its face")
 
 	# 아직 물리기 전에 확인: 릴을 거두고 미끼를 돌려받는다.
 	await _press_e(g)
 	await steps(2)
 	check(g.yoyo_log.count() == 0 and g.f.purse.left(Baits.LIVE) == 4, "an early check takes the reel back and returns the bait")
 	check((g.yoyo._views[ia].twine as Node3D).visible and not (g.yoyo._views[ia].reel as Node3D).visible and str(g.yoyo.last_sound.get("kind")) == str(YoyoSounds.EMPTY), "the empty loop is back")
+	check(not (g.yoyo._views[ia].line as MeshInstance3D).visible and g.yoyo._views[ia].get("fish") == null, "and the line and hook are stowed with the reel")
 
 	# 다시 걸고 물리게 둔다.
 	await _press_e(g)
@@ -619,16 +827,61 @@ func scene_flow() -> void:
 	check(str(g.yoyo.last_strike.get("key", "")) == str(site_a.key), "at the bite time the spring springs")
 	check(str(g.yoyo.last_sound.get("kind")) == str(YoyoSounds.SPRING) and str(g.yoyo.last_sound.get("key")) == str(site_a.key), "the spring sound is made at that branch")
 	check(g.yoyo._struck.has(str(site_a.key)), "the branch is marked struck")
-	var bend: float = (g.yoyo._views[ia].bough as Node3D).transform.basis.get_rotation_quaternion().get_angle()
-	check(bend > 0.04, "the branch bends down: %.3f rad" % bend)
+	var view_a: Dictionary = g.yoyo._views[ia]
+	var bend: float = float(view_a.get("bend", 0.0))
+	var hang_bent: Node3D = view_a.hang
+	var hang_local: Vector3 = view_a.hang_local
+	check(bend > 0.04 and (view_a.bough as Node3D).transform.is_equal_approx(Transform3D.IDENTITY),
+		"the bough bends through its tip shader, not by turning its pivot: %.3f rad" % bend)
+	check(hang_bent.position.y < hang_local.y - 0.04,
+		"the reel's hang point follows the bent tip down: %.3f m" % (hang_local.y - hang_bent.position.y))
+	var mesh_bend := -1.0
+	for one in view_a.meshes:
+		var mi := one as MeshInstance3D
+		if mi != null and mi.mesh != null:
+			var mat := mi.get_surface_override_material(0) as ShaderMaterial
+			if mat != null:
+				mesh_bend = float(mat.get_shader_parameter("bend"))
+	check(is_equal_approx(mesh_bend, bend), "the shader material receives the same bend angle: %.3f" % mesh_bend)
+	check((view_a.player as AudioStreamPlayer3D).position.distance_to(site_a.anchor) < 0.6,
+		"the 3D sound source stays on the bent branch")
 	var found_splash := false
 	for one in splashes:
 		if Vector2(one[0].x - site_a.water.x, one[0].z - site_a.water.z).length() < 0.05 and float(one[1]) > 0.1:
 			found_splash = true
 	check(found_splash, "and a ring and splash go out where the line enters the water")
 	var player: AudioStreamPlayer3D = g.yoyo._views[ia].player
-	check(player.stream != null and player.stream == YoyoSounds.clip(YoyoSounds.SPRING) and player.position.distance_to(site_a.anchor) < 0.01 and player.max_distance > 40.0 and player.unit_size > 1.0,
-		"a 3D sound source sits on the branch, so the ear hears distance and direction")
+	var bent_at: Vector3 = (view_a.node as Node3D).transform * hang_bent.position
+	check(player.stream != null and player.stream == YoyoSounds.clip(YoyoSounds.SPRING) and player.position.distance_to(bent_at) < 0.01 and player.position.distance_to(site_a.anchor) < 0.6 and player.max_distance > 40.0 and player.unit_size > 1.0,
+		"a 3D sound source rides the bending branch, so the ear hears distance and direction")
+	var tag_after: Node3D = view_a.tag
+	var want_tag_pos: Vector3 = YoyoBayou._bent_local(view_a.tag_local as Vector3, bend * float(view_a.tag_weight))
+	check(float(view_a.tag_weight) > 0.2 and float(view_a.tag_weight) <= 1.0 and tag_after.position.distance_to(want_tag_pos) < 0.002,
+		"the name tag moves with the same weighted CPU bend as the shader: weight %.3f" % float(view_a.tag_weight))
+	check((hang_bent as Node3D).global_position.y >= YoyoBayou.MIN_HANG_Y - 0.002,
+		"the bent hang never drops below 0.5 m above the water: %.3f m" % (hang_bent as Node3D).global_position.y)
+	var fish_a = view_a.get("fish")
+	check(fish_a != null and is_instance_valid(fish_a), "a hooked fish shows at the water surface")
+	if fish_a != null:
+		var fish3 := fish_a as Node3D
+		var lip_world: Vector3 = fish3.global_transform * Vector3(0.47, 0.0, 0.0)
+		var hook3: Node3D = view_a.hook
+		var tip3: Node3D = view_a.hook_tip
+		var tip_world: Vector3 = hook3.global_transform * tip3.position
+		var swell_f: float = g.w.swell_at(lip_world.x, lip_world.z)
+		check(lip_world.distance_to(tip_world) < 0.003,
+			"the hook tip stays in the fish's mouth: %.4f m apart" % lip_world.distance_to(tip_world))
+		check(lip_world.y <= swell_f + 0.06 and lip_world.y >= swell_f - 0.14 and absf(fish3.global_position.y - swell_f) < 0.3,
+			"the fish fights at the surface instead of dangling in the air: mouth %.2f, surface %.2f" % [lip_world.y, swell_f])
+		var line3: MeshInstance3D = view_a.line
+		var h3: Vector3 = line3.global_transform.basis.y
+		var l3a: Vector3 = line3.global_position + h3
+		var l3b: Vector3 = line3.global_position - h3
+		var exit3: Vector3 = (view_a.line_exit as Node3D).global_position
+		var leader3: Vector3 = hook3.global_transform * (view_a.leader_in as Node3D).position
+		check(line3.visible and minf(l3a.distance_to(exit3), l3b.distance_to(exit3)) < 0.01
+			and minf(l3a.distance_to(leader3), l3b.distance_to(leader3)) < 0.01,
+			"the line stays tied from line_exit to the hook's leader_in while the fish pulls")
 	g.w.splashed.disconnect(on_splash)
 
 	# 확인: 싸움 없이 기존 조과 결과 화면으로.
@@ -638,8 +891,15 @@ func scene_flow() -> void:
 	var tag_a: Dictionary = g.yoyo_log.tag(str(site_a.key))
 	check(is_equal_approx(float(tag_a.get(str(entry_a.species), 0.0)), float(entry_a.cm)), "the tree's tag holds the fish and its length: %s" % str(tag_a))
 	var label: Label3D = g.yoyo._views[ia].label
-	check(label.text.contains(str(catalog[int(entry_a.row)].name)) and label.text.contains("%.1fcm" % float(entry_a.cm)), "the wooden tag reads it: %s" % label.text)
+	check(label.text.contains(str(catalog[int(entry_a.row)].name)) and label.text.contains("%.1fcm" % float(entry_a.cm))
+		and label.text.contains(str(g.yoyo_log.tag_number)) and label.text.contains("\n"),
+		"the wooden tag reads the number and, on a second line, the fish: %s" % str(label.text).replace("\n", " / "))
+	check(_layout_fits({"text": label.text, "pixel_size": label.pixel_size}),
+		"after writing a fish the number, species and length still fit inside 100x43 mm")
 	check(not (g.yoyo._views[ia].reel as Node3D).visible and (g.yoyo._views[ia].twine as Node3D).visible, "the empty twine loop is back on the branch")
+	check(not (g.yoyo._views[ia].line as MeshInstance3D).visible and g.yoyo._views[ia].get("fish") == null,
+		"the line, hook and hooked-fish model are cleared when the reel is taken in")
+	check((g.yoyo._views[ia].bough as Node3D).visible and float(g.yoyo._views[ia].get("bend", 1.0)) == 0.0, "and the bough rests straight again")
 	for i in 600:
 		await process_frame
 		if g.screen == "result":
@@ -664,10 +924,15 @@ func scene_flow() -> void:
 	label = g.yoyo._views[ia].label
 	check(label.visible, "the tag's writing shows while standing by the tree")
 	_place(g, g.w.spawn().position)
-	await steps(3)
+	for i in 60:
+		await physics_frame
+		if not label.visible and not g.helm_keys.visible:
+			break
 	await process_frame
 	check(not label.visible, "and hides when walked away from")
 	check(not g.helm_keys.visible, "nor does the yoyo [ E ] keycap stay when far from the branch")
+	check(bool((g.yoyo._views[ia].lod1 as MeshInstance3D).visible) and not bool((g.yoyo._views[ia].lod0 as MeshInstance3D).visible),
+		"walking far swaps the bough to its lighter l1 mesh")
 
 	# 늦음: 물린 뒤 90 게임 분이 지나면 물고기가 빠지고 빈 바늘만 남는다.
 	var ib := _pick_site(g, false, [ia])
@@ -676,6 +941,8 @@ func scene_flow() -> void:
 		var site_b: Dictionary = g.yoyo.sites[ib]
 		_place(g, site_b.stand)
 		await steps(6)
+		check(bool((g.yoyo._views[ib].lod0 as MeshInstance3D).visible) and not bool((g.yoyo._views[ib].lod1 as MeshInstance3D).visible),
+			"standing at another tree swaps the bough back to its detailed l0 mesh")
 		var bait_before: int = g.f.purse.left(Baits.LIVE)
 		await _press_e(g)
 		await steps(2)
@@ -694,6 +961,7 @@ func scene_flow() -> void:
 			check(g.yoyo_log.tag(str(site_b.key)).is_empty(), "and nothing new is written on that tree's tag")
 			check(g.message.text.contains("빠졌"), "a short line says it got away: %s" % g.message.text)
 			check((g.yoyo._views[ib].twine as Node3D).visible and not (g.yoyo._views[ib].reel as Node3D).visible, "the empty twine loop is back")
+			check(not (g.yoyo._views[ib].line as MeshInstance3D).visible and g.yoyo._views[ib].get("fish") == null, "and the empty line and fish are cleared")
 
 	# 맵을 떠났다 돌아오기: 걸어 둔 릴은 그대로 있고 지난 게임 시간만큼 셈한다.
 	var ic := _pick_site(g, false, [ia, ib])
@@ -716,8 +984,8 @@ func scene_flow() -> void:
 		await steps(4)
 		check(g.yoyo != null, "the yoyo places are back")
 		check(g.yoyo._struck.has(str(site_c.key)) and g.yoyo.last_strike.is_empty(), "the reel that bit while away is found bitten, with no new sound on arrival")
-		var bend_back: float = (g.yoyo._views[ic].bough as Node3D).transform.basis.get_rotation_quaternion().get_angle()
-		check(bend_back > 0.05, "its branch still bends: %.3f rad" % bend_back)
+		var bend_back: float = float(g.yoyo._views[ic].get("bend", 0.0))
+		check(bend_back > 0.05, "its bough still bends through the shader: %.3f rad" % bend_back)
 		_place(g, site_c.stand)
 		await steps(5)
 		await _press_e(g)
@@ -757,6 +1025,33 @@ func scene_flow() -> void:
 			await _press_e(g)
 			await steps(2)
 			check(not g.yoyo_log.has(str(site_d.key)) and g.yoyo_log.tag(str(site_d.key)).is_empty() and g.screen == "play", "checking after the return finds it empty and writes no tag")
+
+	# 24시간(게임)이 지난 미끼: 없어지고 확인하면 빈 바늘만 걷힌다.
+	var ie := _pick_site(g, false, [ia, ib, ic, id])
+	check(ie >= 0, "a tree for the 24-hour bait check")
+	if ie >= 0:
+		var site_e: Dictionary = g.yoyo.sites[ie]
+		_place(g, site_e.stand)
+		await steps(6)
+		g.f.purse.bait[Baits.LIVE] = 2
+		await _press_e(g)
+		await steps(2)
+		var entry_e: Dictionary = g.yoyo_log.entry(str(site_e.key))
+		check(not entry_e.is_empty() and g.f.purse.left(Baits.LIVE) == 1, "hangs with a live bait on the tree")
+		if not entry_e.is_empty():
+			_set_minutes(g, float(entry_e.hung_at) + Yoyo.BAIT_LIFE + 0.5)
+			await steps(4)
+			check(not g.yoyo._struck.has(str(site_e.key)), "after 24 hours the bait is gone and nothing pulls")
+			check(g.yoyo._views[ie].get("fish") == null and (g.yoyo._views[ie].line as MeshInstance3D).visible,
+				"no fish shows on the eaten site, just the bare line and hook")
+			check(g.yoyo_log.has(str(site_e.key)), "the bare reel stays in the log until the angler checks it")
+			await _press_e(g)
+			await steps(2)
+			check(g.screen == "play" and g.pending.is_empty() and not g.yoyo_log.has(str(site_e.key)), "checking takes the reel in with no fish")
+			check(g.yoyo_log.tag(str(site_e.key)).is_empty(), "and writes nothing on the tag")
+			check(g.f.purse.left(Baits.LIVE) == 1, "the eaten bait is not returned: %d" % g.f.purse.left(Baits.LIVE))
+			check(g.message.text.contains("미끼") and g.message.text.contains("24"), "a short line says the bait is gone: %s" % g.message.text)
+			check((g.yoyo._views[ie].twine as Node3D).visible and not (g.yoyo._views[ie].reel as Node3D).visible, "the empty twine loop is back")
 	await _free_lake(g)
 
 	# 줄 끊김: 미리 적어 둔 큰 앨리게이터가아.
@@ -793,6 +1088,8 @@ func snap_case() -> void:
 		_set_minutes(g, 1090.5)
 		await steps(4)
 		check(g.yoyo._struck.has(str(site.key)) and bool(g.yoyo.last_strike.get("snap", false)), "the gar takes it and the spring springs")
+		check(g.yoyo._views[idx].get("fish") != null and (g.yoyo._views[idx].line as MeshInstance3D).visible,
+			"the big gar shows on the line before it breaks free")
 		_place(g, site.stand)
 		await steps(5)
 		var bait_had: int = g.f.purse.left(Baits.LIVE)
@@ -806,4 +1103,5 @@ func snap_case() -> void:
 		check(str(g.yoyo_log.tags) == str(tags_before) and g.yoyo_log.tag(str(site.key)).is_empty(), "no tag is written for it")
 		check(g.f.purse.left(Baits.LIVE) == bait_had, "and no bait comes back")
 		check((g.yoyo._views[idx].twine as Node3D).visible and not (g.yoyo._views[idx].reel as Node3D).visible, "the empty twine loop is back")
+		check(not (g.yoyo._views[idx].line as MeshInstance3D).visible and g.yoyo._views[idx].get("fish") == null, "the broken line and gar model are cleared")
 	await _free_lake(g)

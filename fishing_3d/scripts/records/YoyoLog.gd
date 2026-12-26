@@ -11,6 +11,8 @@ const Yoyo := preload("res://scripts/fishing/Yoyo.gd")
 var path := ""
 ## 파일을 읽지 못해 잠겼다.
 var locked := false
+## 이 플레이어의 이름표에 함께 쓰는 6자리 가짜 번호(이름·개인정보 아님).
+var tag_number := ""
 ## 자리 키 -> {row, species, cm, seed, hung_at, bite_at, snap, spot}
 var hung := {}
 ## 자리 키 -> {species_id: 가장 큰 cm}
@@ -95,6 +97,7 @@ func _load() -> void:
 	_digest = ""
 	locked = false
 	_backup_hurt = false
+	tag_number = Yoyo.tag_number(path)
 	if path.is_empty():
 		return
 	var main := _read(path)
@@ -111,6 +114,8 @@ func _load() -> void:
 		_backup_hurt = not _restore()
 	hung = main.hung.duplicate(true)
 	tags = main.tags.duplicate(true)
+	if main.has("number") and Yoyo.is_tag_number(str(main.number)):
+		tag_number = str(main.number)
 	_digest = _digest_of(path)
 
 
@@ -147,7 +152,7 @@ func _write(next_hung: Dictionary, next_tags: Dictionary) -> bool:
 	if _digest_of(path) != _digest:
 		_load()
 		return false
-	var text := JSON.stringify({"version": 1, "hung": next_hung, "tags": next_tags}, "", true, true)
+	var text := JSON.stringify({"version": 1, "number": tag_number, "hung": next_hung, "tags": next_tags}, "", true, true)
 	var tmp := path + ".tmp"
 	var file := FileAccess.open(tmp, FileAccess.WRITE)
 	if file == null:
@@ -188,6 +193,8 @@ static func _read(at: String) -> Dictionary:
 		return {}
 	var d: Dictionary = json.data
 	if d.get("version") != 1 or not d.get("hung") is Dictionary or not d.get("tags") is Dictionary:
+		return {}
+	if d.has("number") and not (d.number is String and Yoyo.is_tag_number(str(d.number))):
 		return {}
 	for key: Variant in d.hung:
 		if not (key is String and not str(key).is_empty()):
