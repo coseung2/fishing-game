@@ -2385,6 +2385,7 @@ func _arrive() -> void:
 	_ground_cue=_ground_rng.randf_range(6.0,14.0)
 	# On the first call gear is not set up yet; _ready attaches it after setup.
 	if gear.world!=null: _attach_gyeonji()
+	_attach_yoyo()
 
 ## 물안개 계곡의 여울 자리에서만 견지대를 고를 수 있다. 모델이 없으면 꺼진다.
 func _rig_allowed(id: String) -> bool:
@@ -2405,7 +2406,6 @@ func _drop_gyeonji() -> void:
 	gv.dispose()
 	gv.queue_free()
 	gv=null
-	_attach_yoyo()
 
 ## The wind bell over the lodge's door goes with the place it hangs in.
 func _hang_door_chime() -> void:
