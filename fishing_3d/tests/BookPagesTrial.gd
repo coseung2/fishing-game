@@ -431,15 +431,26 @@ func test_every_page() -> void:
 	shown.show_filter(&"all")
 	var tallest := 0.0
 	var clipped := ""
+	var places_wrapped := true
+	var long_place := false
 	for i in catalog.size():
 		shown._pick(i)
+		await process_frame
 		await process_frame
 		var board: Rect2 = shown.find_child("Page", true, false).get_parent().get_parent().get_global_rect()
 		tallest = maxf(tallest, board.size.y)
 		if shown._name.get_minimum_size().x > shown._name.size.x + 0.5:
 			clipped = str(catalog[i].name)
+		for node in shown._places.find_children("*", "Label", true, false):
+			var title := node as Label
+			if title == null: continue
+			places_wrapped = places_wrapped and not title.clip_text and title.autowrap_mode != TextServer.AUTOWRAP_OFF and title.get_visible_line_count() == title.get_line_count()
+			if title.text == "솔바람항 방파제":
+				long_place = true
+				places_wrapped = places_wrapped and (title.get_line_count() >= 2 or title.size.x > 90.0)
 	check(tallest <= 720.0, "the tallest page fits the screen: %.0f" % tallest)
 	check(clipped.is_empty(), "every name fits its page: " + clipped)
+	check(places_wrapped and long_place, "every place name wraps inside its cell and is read whole: wrapped=%s long=%s" % [places_wrapped, long_place])
 	# To the aquarium and back to the same page.
 	shown._pick(9)
 	check(shown._visit.visible, "a fish in the aquarium can be visited")
