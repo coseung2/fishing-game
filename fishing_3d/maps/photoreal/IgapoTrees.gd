@@ -103,7 +103,7 @@ static func _wood(world, id: String, level: int) -> ShaderMaterial:
 	m.set_shader_parameter('washed_colour', not SPECIES[id].has('plain_stems'))
 	m.set_shader_parameter('ranges', _band(id, level))
 	m.set_shader_parameter('flood_level', FLOOD)
-	m.set_shader_parameter('lichen', SPECIES[id].get('lichen', .75))
+	m.set_shader_parameter('lichen', SPECIES[id].get('lichen', .60))
 	return world.windy(m)
 
 

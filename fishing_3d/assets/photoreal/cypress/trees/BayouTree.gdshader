@@ -186,22 +186,21 @@ void fragment() {
         // Seamless round the stem: noise over the circle, not the angle.
         vec2 ring=vec2(cos(girth),sin(girth))*1.9+per_root*17.0;
         float high=world_p.y;
-        float ragged=.10*(bnoise(ring*2.1+high*.7)-.5)+.05*(bnoise(ring*7.0+high*3.0)-.5);
-        float under=1.-smoothstep(-.05,.05,high-flood_level-ragged);
+        // The stain ran down and was drawn up the furrows: long tongues, no edge.
+        float ragged=.34*(bnoise(ring*2.1+high*.4)-.5)+.40*(bnoise(ring*8.0+high*.5)-.5)+.26*(arm.g-.6);
+        float under=1.-smoothstep(-.34,.26,high-flood_level-ragged);
         // Each year's last standing water left its own fainter line below.
         float lower=.5+.5*sin((high+ragged)*9.2+per_root.x*2.0);
-        ALBEDO*=mix(vec3(1.),vec3(.47,.40,.33)*mix(.86,1.12,lower),under*.86);
-        float collar=smoothstep(.0,.08,high-flood_level-ragged)*(1.-smoothstep(.10,.55,high-flood_level-ragged));
-        ALBEDO=mix(ALBEDO,vec3(dot(ALBEDO,EYE))*vec3(1.34,1.33,1.22),collar*.55);
-        // Crusts the size of a hand, some white, some grey-green, off the wet.
+        ALBEDO*=mix(vec3(1.),vec3(.52,.46,.39)*mix(.93,1.06,lower),under*.78);
+        // Crusts no bigger than a hand, grey-green, following the bark, off the wet.
         float reach=distance(world_p,CAMERA_POSITION_WORLD);
         if (lichen>0.0 && reach<34.0) {
             vec3 on=vec3(round_stem,high).xzy+vec3(per_root.x*31.0,0.,per_root.y*17.0);
             float crowd=stem_noise(on*1.5);
-            float crust=stem_noise(on*vec3(9.0,7.6,9.0))+.30*(stem_noise(on*31.0)-.5);
-            float spot=smoothstep(.66,.74,crust+.34*(crowd-.62));
-            vec3 pale=mix(vec3(1.02,1.05,.94),vec3(.78,.90,.70),smoothstep(.38,.60,stem_noise(on*2.7+5.0)));
-            vec3 lich=pale*mix(dot(ALBEDO,EYE),.23,.55);
+            float crust=stem_noise(on*vec3(13.0,8.0,13.0))+.55*(stem_noise(on*37.0)-.5)+.30*(arm.g-.6);
+            float spot=smoothstep(.60,.92,crust+.50*(crowd-.62));
+            vec3 pale=mix(vec3(1.00,1.03,.93),vec3(.74,.86,.66),smoothstep(.38,.60,stem_noise(on*2.7+5.0)));
+            vec3 lich=pale*mix(dot(ALBEDO,EYE)*1.12,.20,.30);
             ALBEDO=mix(ALBEDO,lich,spot*lichen*(1.-under)*smoothstep(.05,.5,high-flood_level)*(1.-smoothstep(22.,34.,reach)));
         }
     }
