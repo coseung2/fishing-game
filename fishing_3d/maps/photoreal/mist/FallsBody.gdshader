@@ -20,7 +20,7 @@ void fragment(){
 	float gates=smoothstep(.23,.78,.54*cell.g+.46*fine.r);
 	float side=abs(COLOR.r*2.-1.);
 	// It tears into threads soon after the lip and is broken white by the foot.
-	float lower=smoothstep(.10,.70,d);
+	float lower=smoothstep(.05,.52,d);
 	float struck=smoothstep(.86,.985,d);
 	float air=clamp(lower*(.59+.41*cell.g)+COLOR.g*.25*smoothstep(.20,.33,d),0.,1.);
 	float micro=.44*cell.g+.33*fine.r+.23*fine.b;
@@ -37,7 +37,7 @@ void fragment(){
 	float reflection=(.025+.33*fresnel)*filament*(.18+.82*gates);
 	float thinning=smoothstep(.49,.93,side)*smoothstep(.10,.27,d);
 	float torn=smoothstep(.19,.51,.63*cell.g+.37*fine.r+.08*filament);
-	float coverage=mix(.045+reflection+.42*threads,.29+.50*foam,air)*mix(1.,torn,thinning);
+	float coverage=mix(.06+reflection+.52*threads,.36+.50*foam,air)*mix(1.,torn,thinning);
 	float edge_thread=filament*gates*smoothstep(.62,.95,side);
 	coverage+=.13*edge_thread*(.30+.70*smoothstep(.025,.14,d));
 	vec3 neutral=vec3(.235,.241,.243);

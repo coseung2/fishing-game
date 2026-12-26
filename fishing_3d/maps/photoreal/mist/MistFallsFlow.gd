@@ -116,6 +116,12 @@ static func _bed(world:Node3D,walls:Array,x:float,z:float,head:float)->float:
 		if not cut.is_empty():floor_y=maxf(floor_y,cut.position.y)
 	return floor_y
 
+## Half the water's width at the lip, and what the fall gains by the foot (m).
+## Set from the angler's rock: any narrower and a seven-metre fall reads as a
+## leak in the wall from there.
+const LIP_HALF:=.70
+const SPREAD:=.72
+
 static func _route(g:Dictionary,xc:float,fz:float,head:float,walls:Array,world:Node3D)->Dictionary:
 	var throat:=_mouth(g,xc,head)
 	var shelf_z:=fz+2.55
@@ -143,13 +149,13 @@ static func _route(g:Dictionary,xc:float,fz:float,head:float,walls:Array,world:N
 		var at:=Vector3(x,height_y,z)
 		if j>0:clock+=pts[-1].distance_to(at)/lerpf(.95,1.8,v)
 		pts.append(at)
-		var rx:=lerpf(2.70,.455,smoothstep(.015,.72,v))
+		var rx:=lerpf(2.70,LIP_HALF,smoothstep(.015,.72,v))
 		var rz:=.029+.004*sin(PI*v)
 		radii.append(Vector2(rx,rz))
 		depth.append(0.);travel.append(clock);kick.append(0.)
 	var begin:=pts.size()
 	var last_z:=lip_z
-	var velocity:=.60
+	var velocity:=1.35
 	var impulse:=0.
 	var old_time:=0.
 	var clip_heights:=PackedFloat32Array()
@@ -158,9 +164,9 @@ static func _route(g:Dictionary,xc:float,fz:float,head:float,walls:Array,world:N
 		var h:float=lerpf(lip_y,-.08,q)
 		var drop:=lip_y-h
 		var t:float=(sqrt(1.05*1.05+19.62*drop)-1.05)/9.81
-		var radius:float=.455-.078*smoothstep(0.,.24,q)+.444*smoothstep(.25,1.,q)
+		var radius:float=LIP_HALF-.09*smoothstep(0.,.24,q)+SPREAD*smoothstep(.22,1.,q)
 		radius*=1.+.025*sin(q*17.6)*sin(PI*q)+.016*sin(q*35.)*sin(PI*q)
-		var thick:float=.030+.088*smoothstep(.055,.79,q)
+		var thick:float=.030+.190*smoothstep(.055,.85,q)
 		var at_x:=throat+.13*q+.09*sin(q*4.6)*q
 		var frontier:=_span(g,at_x,h,radius+.04,fz-1.25)
 		var next_front:=_span(g,at_x,h-.095,radius+.04,fz-1.25)
@@ -173,7 +179,7 @@ static func _route(g:Dictionary,xc:float,fz:float,head:float,walls:Array,world:N
 		var at_z:=maxf(proposed,safe)
 		if j>0:
 			impulse=maxf(impulse*.86,clampf(force*4.5,0.,1.))
-			velocity=lerpf(velocity,.44+impulse*.54,.08)
+			velocity=lerpf(velocity,.95+impulse*.75,.08)
 		var at:=Vector3(at_x,h,at_z)
 		if j==0:clock+=pts[-1].distance_to(at)/1.8
 		pts.append(at)
@@ -207,7 +213,7 @@ static func _main_mesh(r:Dictionary,walls:Array,world:Node3D,fz:float,head:float
 	var lips:=PackedFloat32Array()
 	for i in SIDES+1:
 		var u:=cos(TAU*float(i%SIDES)/SIDES)
-		var cut:=_exact(walls,r.throat+u*.455,r.lip_y-.075,fz,r.lip_z)
+		var cut:=_exact(walls,r.throat+u*LIP_HALF,r.lip_y-.075,fz,r.lip_z)
 		lips.append(clampf(cut-.065,r.lip_z-.155,r.lip_z+.115))
 	for j in pts.size():
 		var tangent:Vector3=(pts[mini(j+1,pts.size()-1)]-pts[maxi(0,j-1)]).normalized()
@@ -423,7 +429,7 @@ static func _boil()->ArrayMesh:
 		var share:=float(j)/RINGS
 		for i in ROUND+1:
 			var a:=TAU*(i%ROUND)/ROUND
-			var p:=Vector3(cos(a)*share*1.25,.030,sin(a)*share*.95)
+			var p:=Vector3(cos(a)*share*2.0,.030,sin(a)*share*1.45)
 			h.put(p,Vector3.UP,Vector2(p.x,p.z),Vector2(share,0.))
 			if i>0 and j>0:
 				var k:=j*(ROUND+1)+i
@@ -499,7 +505,7 @@ static func add(world:Node3D,g:Dictionary,xc:float,fz:float,head:float,face:Mesh
 	foot.y=0.
 	var pool:=_node(group,"MistCascade_Plunge",_boil(),_material(IMPACT))
 	pool.position=foot
-	var mist:=preload("res://maps/photoreal/MistVolumes.gd").add(group,foot+Vector3.UP*.60,Vector3(3.,1.20,3.),{"density":.019,"scale":1.18,"drift":Vector3(.097,.045,.031),"pool":.58,"edge":.54,"ragged":.49,"tint":Color(.85,.88,.88),"glow":0.},true)
+	var mist:=preload("res://maps/photoreal/MistVolumes.gd").add(group,foot+Vector3.UP*.95,Vector3(4.6,1.90,3.8),{"density":.050,"scale":1.18,"drift":Vector3(.097,.045,.031),"pool":.58,"edge":.54,"ragged":.49,"tint":Color(.85,.88,.88),"glow":0.},true)
 	mist.name="MistCascade_SprayHaze"
 	var strike:Vector3=intercept.get("point",foot)
 	_spray(group,foot,strike,not flake.is_empty())

@@ -908,6 +908,7 @@ func _run_water(m:ShaderMaterial)->void:
 	m.set_shader_parameter('run_map',ImageTexture.create_from_image(map))
 	m.set_shader_parameter('run_width',float(ROW))
 	m.set_shader_parameter('running',1.0)
+	m.set_shader_parameter('white_hour',1.0)
 	m.set_shader_parameter('break_map',ImageTexture.create_from_image(_breaks(map,HALF)))
 
 ## White water: a cushion before each stone that breaks the stream, a line off

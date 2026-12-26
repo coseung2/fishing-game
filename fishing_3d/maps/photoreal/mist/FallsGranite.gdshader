@@ -94,7 +94,7 @@ void fragment() {
 	float main_x = spill_origin.x + .13*travel_fraction + .09*sin(travel_fraction*4.6)*travel_fraction;
 	float side_x = spill_origin.x + mix(-.31, -.78, smoothstep(.01,.31,travel_fraction)) - .18*sin(travel_fraction*5.5);
 	// Outer extent measured from actual fall/film edges, not their centre.
-	float main_r=.455-.078*smoothstep(0.,.24,travel_fraction)+.444*smoothstep(.25,1.,travel_fraction);
+	float main_r=.70-.09*smoothstep(0.,.24,travel_fraction)+.72*smoothstep(.22,1.,travel_fraction); // MistFallsFlow.LIP_HALF, SPREAD
 	float film_r=.064;
 	float edge_distance=min(abs(wp.x-main_x)-main_r,abs(wp.x-side_x)-film_r);
 	float reach=.45+.31*clamp(.61*blot+.39*run,0.,1.);
