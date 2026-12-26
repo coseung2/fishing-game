@@ -163,8 +163,8 @@ func terrain():
 		ground(200,1.0,preload('res://nature/forest_floorDiffuse.webp'),preload('res://nature/forest_floornor_gl.webp'))
 
 ## The rock the stream comes over and the water on it: a bedded face across the
-## valley's head, sheets that leave the lip in tongues, and the white water and
-## spray where they land.
+## valley's head, and one stream that fills its notch, leaves the lip and lands in
+## froth and spray (MistFallsFlow).
 func _cascade()->void:
 	var x:=cx(FALL_Z)
 	# One narrow fall down the rock, not the whole stream's width.
@@ -486,13 +486,6 @@ func riverbed():
 		var size=_build_randf_range(1.2,3.2)
 		_bank_rocks.append(Vector3(x,size,z))
 		scenery(['rock_moss_set_01','rock_moss_set_02','boulder_01','rock_07','rock_09'][i%5],Vector3(x,height(x,z)-.15,z),size,_build_randf()*TAU)
-
-## Broken water lying on the stream (RiffleFoam): middle, metres across and along.
-func _foam(at:Vector3,size:Vector2,cover:float,speed:float,opacity:float)->void:
-	var plane:=PlaneMesh.new()
-	plane.size=size
-	var o:MeshInstance3D=draw_mesh(self,plane,at,shaded('res://maps/photoreal/RiffleFoam.gdshader',{'cover':cover,'speed':speed,'opacity':opacity}))
-	o.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 
 func _riffle(z:float):
 	# Photoreal tier riffle: three narrow braided ribbons that follow the

@@ -28,6 +28,8 @@ uniform float water_y = 0.0;
 // Mist-only adaptation of BankFace, preserving the map's exact granite scans.
 // x: notch centre, y: measured spill crest, z: cliff front at this crest.
 uniform vec3 spill_origin = vec3(0.0);
+uniform float spill_half = 0.70; // MistFallsFlow.LIP_HALF and SPREAD
+uniform float spill_spread = 0.72;
 varying vec3 wp;
 varying vec3 wn;
 float h(vec2 p) { vec3 q = fract(p.xyx * 0.1031); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); }
@@ -66,7 +68,8 @@ void fragment() {
 	float blot = n(vec2(wp.x + wp.z, wp.y) * 1.3) * 0.6 + n(vec2(wp.x - wp.z, wp.y * 1.4) * 4.1) * 0.4;
 	float g = smoothstep(0.30, 0.75, nn.y * 0.75 + blot * 0.62 - 0.55 + grown * 0.6);
 	g *= smoothstep(water_y + 0.05, water_y + 0.7, wp.y + blot * 0.4);
-	// Just the reported right-hand face, not all granite. Geometric projection
+	// Just the reported right-hand face, not all granite: heights and offsets
+	// fitted to this one cliff, to be measured again if its stones move. Geometric projection
 	// weights suppress elongated top-down moss on upright faces with rounded
 	// lighting normals. Body scan, silhouette, other moss and mesh stay intact.
 	float moss_patch=smoothstep(.82,1.09,wp.x-spill_origin.x)*(1.-smoothstep(1.86,2.17,wp.x-spill_origin.x))
@@ -94,7 +97,7 @@ void fragment() {
 	float main_x = spill_origin.x + .13*travel_fraction + .09*sin(travel_fraction*4.6)*travel_fraction;
 	float side_x = spill_origin.x + mix(-.31, -.78, smoothstep(.01,.31,travel_fraction)) - .18*sin(travel_fraction*5.5);
 	// Outer extent measured from actual fall/film edges, not their centre.
-	float main_r=.70-.09*smoothstep(0.,.24,travel_fraction)+.72*smoothstep(.22,1.,travel_fraction); // MistFallsFlow.LIP_HALF, SPREAD
+	float main_r=spill_half-.09*smoothstep(0.,.24,travel_fraction)+spill_spread*smoothstep(.22,1.,travel_fraction);
 	float film_r=.064;
 	float edge_distance=min(abs(wp.x-main_x)-main_r,abs(wp.x-side_x)-film_r);
 	float reach=.45+.31*clamp(.61*blot+.39*run,0.,1.);

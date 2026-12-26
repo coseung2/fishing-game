@@ -190,7 +190,7 @@ static func _route(g:Dictionary,xc:float,fz:float,head:float,walls:Array,world:N
 		if j==0:clock+=pts[-1].distance_to(at)/1.8
 		pts.append(at)
 		radii.append(Vector2(radius,thick))
-		depth.append(drop/head)
+		depth.append(drop/maxf(lip_y+.08,.1)) # 0 at the lip, 1 where the water ends
 		travel.append(clock+t)
 		kick.append(impulse)
 		clip_heights.append(force)
@@ -200,7 +200,7 @@ static func _route(g:Dictionary,xc:float,fz:float,head:float,walls:Array,world:N
 	# ornamental split. No lateral jet when the face has no such shelf.
 	var tap:=-1
 	var score:=.018
-	for j in range(ceili(STEPS*1.02/lip_y),int(STEPS*.81)):
+	for j in range(ceili(STEPS*1.02/maxf(lip_y,1.02)),int(STEPS*.81)):
 		var f:float=clip_heights[j]
 		if f>score:score=f;tap=begin+j
 	return {"points":pts,"radii":radii,"depth":depth,"time":travel,"kick":kick,"tap":tap,
@@ -492,6 +492,8 @@ static func _wet(face:MeshInstance3D,plates:MeshInstance3D,throat:float,lip_y:fl
 		var arg:Variant=old.get_shader_parameter(key)
 		if arg!=null:m.set_shader_parameter(key,arg)
 	m.set_shader_parameter("spill_origin",Vector3(throat,lip_y,front_z))
+	m.set_shader_parameter("spill_half",LIP_HALF)
+	m.set_shader_parameter("spill_spread",SPREAD)
 	face.material_override=m
 	plates.material_override=m
 
