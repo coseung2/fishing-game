@@ -5,6 +5,8 @@ render_mode cull_disabled, depth_draw_never, shadows_disabled, diffuse_burley;
 // lit like everything round it. Laid flat on the river; runs along UV.y, and
 // its grain is in metres, so a wide patch is not a stretched one.
 global uniform float rain_wet;
+// 1 on a clear day; dims and warms with dusk/night like the water surface.
+global uniform vec3 day_light;
 uniform float speed = 1.1;
 // How much of the patch is white, 0 to 1.
 uniform float cover = 0.45;
@@ -45,8 +47,15 @@ void fragment() {
 	float edge = smoothstep(0.0, 0.32, UV.x) * smoothstep(1.0, 0.68, UV.x) * smoothstep(0.0, 0.25, UV.y) * smoothstep(1.0, 0.55, UV.y);
 	// Torn along its edge, not faded out evenly.
 	w *= smoothstep(0.12, 0.55, edge + (n(p * 1.9) - 0.5) * 0.5);
-	ALBEDO = vec3(0.70, 0.73, 0.71);
-	ROUGHNESS = 0.75;
-	SPECULAR = 0.25;
-	ALPHA = clamp(w * opacity, 0.0, 0.9);
+	// Downstream (UV.y -> 1) the lace breaks into scattered flecks instead of
+	// stopping at a border.
+	float tail = smoothstep(0.45, 1.0, UV.y);
+	float scatter = n(p * vec2(2.6, 1.5) + vec2(7.0, floor(TIME * 0.22) * 3.1));
+	scatter = scatter * 0.72 + n(p * vec2(6.5, 4.1) + 3.0) * 0.28;
+	w *= mix(1.0, smoothstep(0.34, 0.92, scatter), tail);
+	// Foam in shade is grey, not painted white, and follows the hour's light.
+	ALBEDO = vec3(0.70, 0.73, 0.71) * day_light * 0.60;
+	ROUGHNESS = 0.9;
+	SPECULAR = 0.06;
+	ALPHA = clamp(w * opacity * 0.9, 0.0, 0.85);
 }

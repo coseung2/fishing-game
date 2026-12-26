@@ -13,6 +13,7 @@ const Gyeonji := preload("res://scripts/fishing/Gyeonji.gd")
 const TackleSounds := preload("res://scripts/audio/TackleSounds.gd")
 const AnglerHands := preload("res://assets/AnglerHands.gd")
 const Tackle := preload("res://Tackle.gd")
+const Individual := preload("res://scripts/data/Individual.gd")
 
 ## 대와 채비의 LOD를 바꾸는 거리(m). 씬의 기본 5 m와 같고, 두 쪽이 함께 바뀐다.
 const LOD_M := 5.0
@@ -447,8 +448,8 @@ func hide_spin_gear(hide: bool) -> void:
 			var node := gear.get_node_or_null(n) as Node3D
 			if node != null: node.visible = false
 		if gear.get("_hook_rig") != null and gear._hook_rig is Node3D: (gear._hook_rig as Node3D).visible = false
-		if gear.hands != null:
-			gear.hands.grip_right(HANDLE_RADIUS)
+		if gear.hands != null and gear.hands.has_method("pose_gyeonji"):
+			gear.hands.pose_gyeonji()
 	else:
 		var handle := gear.rod.get_node_or_null("Handle") as Node3D
 		if handle != null: handle.visible = true
@@ -466,8 +467,8 @@ func hide_spin_gear(hide: bool) -> void:
 			var node := gear.get_node_or_null(n) as Node3D
 			if node != null: node.visible = false
 		if gear.get("_hook_rig") != null and gear._hook_rig is Node3D: (gear._hook_rig as Node3D).visible = false
-		if gear.hands != null:
-			gear.hands.grip_right(gear.hands.GRIP_RADIUS)
+		if gear.hands != null and gear.hands.has_method("pose_spinning"):
+			gear.hands.pose_spinning()
 			gear.hands.pose(0.0, 0.0, 1.0, 0.0)
 
 
@@ -535,7 +536,10 @@ func _update_pose(dt: float) -> void:
 		var limit := 106.0
 		var load := clampf(float(session.fight_state.get("tension", 0.0)) / limit, 0.0, 1.35)
 		raise_to = 0.62 + (0.30 if _lift else 0.0)
-		bend_to = 0.12 + load * 0.98 + 0.025 * sin(_now * (24.0 if _wind else 9.0))
+		# 휨은 고기 무게(80 g 기준)와 순간 장력을 따른다: 13 cm·25 g은 끝만
+		# 잔떨림, 20 cm 참갈겨니는 이전의 60% 안팎.
+		var strength := _fish_bend_strength()
+		bend_to = 0.03 + load * 0.56 * strength + (0.008 + 0.018 * strength) * sin(_now * (24.0 if _wind else 9.0))
 	var smooth := 1.0 - exp(-dt * (28.0 if session.phase in ["bite", "fight"] else 12.0)) if dt > 0.0 else 1.0
 	_raise = lerpf(_raise, raise_to, smooth)
 	_bend = lerpf(_bend, bend_to, smooth)
@@ -543,6 +547,31 @@ func _update_pose(dt: float) -> void:
 		rod.rotation.x = -PI * 0.5 + _raise * RAISE_SWING
 		rod.set_bend(clampf(_bend, 0.0, 1.15), BEND_DIR)
 		rod.set_spool_angle(_spool_angle)
+
+
+func _fish_bend_strength() -> float:
+	if session == null or session.fish.is_empty():
+		return 0.5
+	var row := int(session.fish.get("row", 0))
+	var cm := float(session.fish.get("cm", 15.0))
+	var seed_i := int(session.fish.get("seed", 0))
+	var grams := float(Individual.weight_grams(row, cm, seed_i))
+	if grams <= 0.0:
+		grams = maxf(10.0, cm * cm * cm * 0.009)
+	return clampf(pow(grams / 80.0, 0.7), 0.25, 1.2)
+
+
+func _place_tackle(along: Vector3, leader_pos: Vector3) -> void:
+	# 채비 로컬 +Y(leader_in 쪽) = -along. hook은 leader_pos + along*0.83.
+	_leader_pos = leader_pos
+	_flow_dir = Vector2(along.x, along.z).normalized() if Vector2(along.x, along.z).length() > 0.001 else _flow_dir
+	var y_axis := (-along).normalized()
+	var x_axis := Vector3.UP.cross(y_axis)
+	if x_axis.length() < 0.001:
+		x_axis = Vector3.RIGHT
+	x_axis = x_axis.normalized()
+	var z_axis := x_axis.cross(y_axis).normalized()
+	tackle.global_transform = Transform3D(Basis(x_axis, y_axis, z_axis), _leader_pos)
 
 
 func _update_rig(dt: float) -> void:
@@ -556,7 +585,6 @@ func _update_rig(dt: float) -> void:
 		surface = clampf((FISH_SHOW_M - distance) / (FISH_SHOW_M - FISH_TOP_M), 0.0, 1.0)
 	var at := _point_on_flow(distance)
 	var p: Vector2 = at.pos
-	var wd := maxf(float(at.depth), 0.18)
 	var flow: Vector2 = world.current_at(p.x, p.y) if world.has_method("current_at") else _flow_dir
 	if flow.length() < 0.02: flow = _flow_dir
 	else: flow = flow.normalized()
@@ -584,22 +612,35 @@ func _update_rig(dt: float) -> void:
 	if surface > 0.0:
 		leader_depth = lerpf(leader_depth, 0.04, surface)
 		hook_depth = lerpf(hook_depth, 0.065 + 0.025 * sin(_now * 11.0), surface)
-	var drop := minf(hook_depth - leader_depth, 0.70)
-	var rig_len := 0.83
-	var horiz := sqrt(maxf(rig_len * rig_len - drop * drop, 0.01))
 	var down := Vector3(0.0, -1.0, 0.0)
+	var rig_len := 0.83
+	if session.phase == "fight":
+		# 고기 입(hook)을 먼저 정하고, 대 끝에서 그 입까지의 한 직선 위에
+		# leader_in(+0.83 m)·tube_out(+0.75 m)·hook(0 m)을 거꾸로 놓는다.
+		var mouth := Vector3(p.x, -hook_depth, p.y)
+		var bed_mouth := float(world.height(mouth.x, mouth.z)) + 0.025
+		mouth.y = maxf(mouth.y, bed_mouth)
+		var tip := (rod.get_node("tip") as Node3D).global_position
+		var to_mouth := mouth - tip
+		var span := to_mouth.length()
+		var min_span := rig_len + 0.03
+		if span < min_span:
+			# 대 끝 0.83 m 안으로 오기 전에 거둔다: 이번 프레임은 그 선에서 멈춘다.
+			var safe := to_mouth / maxf(span, 0.001)
+			mouth = tip + safe * min_span
+			to_mouth = safe
+			span = min_span
+		var along := to_mouth / span
+		_place_tackle(along, mouth - along * rig_len)
+		_hook_pos = mouth
+		return
+	# 흘리는 동안: leader_in에서 물살·아래 방향으로 tube_out(8 cm)·hook(83 cm).
+	var drop := minf(hook_depth - leader_depth, 0.70)
+	var horiz := sqrt(maxf(rig_len * rig_len - drop * drop, 0.01))
 	var along := (Vector3(flow.x, 0.0, flow.y) * horiz + down * drop) / rig_len
-	_flow_dir = flow
-	_leader_pos = Vector3(p.x, -leader_depth, p.y)
-	var y_axis := (-along).normalized()
-	var x_axis := Vector3.UP.cross(y_axis)
-	if x_axis.length() < 0.001:
-		x_axis = Vector3.RIGHT
-	x_axis = x_axis.normalized()
-	var z_axis := x_axis.cross(y_axis).normalized()
-	tackle.global_transform = Transform3D(Basis(x_axis, y_axis, z_axis), _leader_pos)
+	_place_tackle(along, Vector3(p.x, -leader_depth, p.y))
 	var hook := tackle.get_node("hook") as Node3D
-	_hook_pos = hook.global_position if hook != null else _leader_pos + along
+	_hook_pos = hook.global_position if hook != null else _leader_pos + along * rig_len
 	# 물 밖이나 바닥 아래로는 두지 않는다.
 	var bed_hook := float(world.height(_hook_pos.x, _hook_pos.z))
 	var min_y := bed_hook + 0.025

@@ -586,7 +586,8 @@ func _fight_data() -> Dictionary:
 
 
 func _swims() -> float:
-	return clampf(0.55 + fight_cm * 0.018, 0.6, 1.9)
+	# 작은 고기도 줄을 감아 끌어오는 속도 상한에 걸리지 않게(10 cm도 5~8 s).
+	return clampf(0.85 + fight_cm * 0.025, 1.05, 2.0)
 
 
 ## 기존 FightModel 식을 그대로 한 걸음 쓴다. rod_up: 대를 세움(세우면 장력이
@@ -601,7 +602,10 @@ func fight_step(dt: float, rod_up: bool, wind: bool) -> String:
 	var input := {"time": fight_time, "reeling": wind, "rod_aim": clampf(float(fight_state.get("fish_side", 0.0)), -1.0, 1.0),
 		"rod_pitch": 1.0 if rod_up else -1.0, "wind_scale": 1.0}
 	fight_state = _model.update_fight_state(fight_state, input, _fight_data(), dt)
-	var gone := (float(fight_state.get("distance", was)) - was) * fight_per_unit * PACE
+	# 작은 고기는 빨리, 큰 고기는 천천히 거둔다: 10 cm ~6 s, 20 cm ~14 s
+	# (줄 6.5 m에서 정책 감기/놓기 기준). 기존 FightModel·표는 그대로 둔다.
+	var pace_scale := clampf(10.2 - 0.36 * fight_cm, 2.5, 8.0)
+	var gone := (float(fight_state.get("distance", was)) - was) * fight_per_unit * PACE * pace_scale
 	gone = clampf(gone, -WINDS * dt, _swims() * dt)
 	fight_state["distance"] = maxf(0.0, was + gone / maxf(fight_per_unit, 0.001))
 	if str(fight_state.get("result", "")) == "" and float(fight_state.get("distance", 0.0)) * fight_per_unit <= LAND_M + EPS:

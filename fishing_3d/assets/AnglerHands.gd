@@ -4,6 +4,12 @@ extends Node3D
 ## the crank by its knob.
 const Hand := preload('res://assets/AnglerHand.gd')
 const GRIP_RADIUS := .0172
+## 견지대 손잡이(지름 15 mm): 손잡이가 손바닥을 가로질러 새끼손가락 쪽으로 빠지고,
+## 검지는 앞으로 뻗어 얹으며, 중지·약지·새끼손가락이 감는다. 손 좌표 기준.
+const GYEONJI_AXIS := Vector3(0.0, 0.62, -0.78)
+const GYEONJI_CENTRE := Vector3(-0.014, -0.020, -0.050)
+## 손가락을 살짝 더 조여 실제 반지름 7.5 mm 바깥에 손끝이 닿게 하는 닫힘 반경.
+const GYEONJI_CLOSE := 0.0058
 ## Where the grip lies in the right hand, and where on the rod that is.
 const HELD := Vector3(-.0315, .030, -.070)
 const GRIP_AT := -.214
@@ -35,8 +41,9 @@ func setup(rod: Node3D, reel) -> void:
 	var frame := Basis(Vector3.RIGHT, Vector3(0, cos(slant), -sin(slant)), Vector3(0, sin(slant), cos(slant)))
 	frame = Basis(Vector3.BACK, deg_to_rad(24.0)) * frame
 	right.transform = Transform3D(frame, Vector3(0, 0, GRIP_AT) - frame * HELD)
+	_right_spin = right.transform
 	_grip_along = frame.inverse() * Vector3.FORWARD
-	grip_right(GRIP_RADIUS)
+	pose_spinning()
 	left = Hand.new()
 	left.name = 'WindingHand'
 	rod.add_child(left)
@@ -59,9 +66,33 @@ func knob() -> Vector3:
 ## joints close until they touch it, so a 15 mm gyeonji grip is held, not just
 ## rested against by fingers shaped for the spinning rod's cork.
 var _grip_along := Vector3.FORWARD
+var _right_spin := Transform3D.IDENTITY
 func grip_right(radius: float) -> void:
 	right.grip(HELD, _grip_along, radius, Hand.FINGERS, {'Index': .10, 'Middle': .07, 'Ring': -.10, 'Little': -.10})
 	right.oppose(HELD, _grip_along, radius, .10)
+
+## Spinning rod's cork grip (reel stem between middle and ring fingers).
+func pose_spinning() -> void:
+	right.transform = _right_spin
+	right.open()
+	grip_right(GRIP_RADIUS)
+
+## Gyeonji rod's 15 mm handle: across the palm toward the little finger, middle,
+## ring and little fingers closed round it, the index extending forward on top.
+func pose_gyeonji() -> void:
+	var axis := GYEONJI_AXIS.normalized()
+	var spin_b := _right_spin.basis.orthonormalized()
+	# Roll the hand about its own X so the parent rod axis (-Z) runs along the
+	# palm-crossing GYEONJI_AXIS while the palm keeps its camera-facing turn.
+	var signed := atan2(_grip_along.cross(axis).dot(Vector3.RIGHT), _grip_along.dot(axis))
+	var b := spin_b * Basis(Vector3.RIGHT, -signed)
+	right.transform = Transform3D(b, Vector3(0, 0, GRIP_AT) - b * GYEONJI_CENTRE)
+	right.open()
+	right.grip(GYEONJI_CENTRE, axis, GYEONJI_CLOSE, ["Middle", "Ring", "Little"], {"Middle": .07, "Ring": -.10, "Little": -.10})
+	right.oppose(GYEONJI_CENTRE, axis, GYEONJI_CLOSE, .10)
+	right.bend("Index_Proximal", .15, .10)
+	right.bend("Index_Intermediate", .12)
+	right.bend("Index_Distal", .08)
 
 ## The left hand leaves the crank and closes round something in the world: a
 ## net's grip or a fish. `axis` runs through the fist, out at the thumb.

@@ -359,6 +359,12 @@ func fights() -> void:
 		check(str(held[0]) == "line_break" and float(held[1]) > 2.0 and float(held[1]) < 10.0, "%s breaks the line when held up: %.1f s" % [id, float(held[1])])
 		var low := _fight_fish(id, 18.0, "free", 302, false, false)
 		check(float(low[2]) > 1.0, "%s takes line when the rod is laid down: +%.2f m" % [id, float(low[2])])
+	var small := _fight_fish("dolgogi", 10.0, "ease", 402)
+	check(str(small[0]) == "caught" and float(small[1]) >= 5.0 and float(small[1]) <= 8.0,
+		"a 10 cm fish comes in in 5-8 s: %.1f s" % float(small[1]))
+	var big := _fight_fish("nipponocypris_koreanus", 20.0, "ease", 403)
+	check(str(big[0]) == "caught" and float(big[1]) >= 12.0 and float(big[1]) <= 16.0,
+		"a 20 cm fish comes in in 12-16 s: %.1f s" % float(big[1]))
 	var taken := _fight_fish("dolgogi", 18.0, "ease", 401)
 	check(float(taken[3]) < 1.0, "a landed fish wears the spot's freshness")
 	var idle_fight := _session("idle")
@@ -645,9 +651,22 @@ func scene_flow() -> void:
 		"the old cork handle, reel seat and butt cap are hidden")
 	check(right_hand.is_visible_in_tree() and g.gear.hands.has_method("grip_right"),
 		"the right hand stays and closes round the 15 mm gyeonji grip")
-	var palm_grip: Vector3 = g.gear.hands.right.global_transform * AnglerHands.HELD
+	var palm_grip: Vector3 = g.gear.hands.right.global_transform * AnglerHands.GYEONJI_CENTRE
 	var rod_grip: Vector3 = g.gv.rod.global_transform * Vector3.ZERO
 	check(palm_grip.distance_to(rod_grip) < 0.003, "the gyeonji grip sits in the palm of the hand that held the old rod (%.3f m)" % palm_grip.distance_to(rod_grip))
+	# 견지대 손잡이 축과 세 손가락 끝마디의 거리(반지름 0.75 cm + 1.2 cm 안).
+	var hand_sk: Skeleton3D = g.gear.hands.right.skeleton
+	var handle_origin: Vector3 = g.gv.rod.global_position
+	var handle_axis: Vector3 = g.gv.rod.global_basis.y.normalized()
+	var finger_out := ""
+	for fname in ["Middle", "Ring", "Little"]:
+		var bone_i := hand_sk.find_bone("%s_Distal_R" % fname)
+		var tip_world: Vector3 = hand_sk.to_global(hand_sk.get_bone_global_pose(bone_i).origin)
+		var rel := tip_world - handle_origin
+		var axis_dist := (rel - handle_axis * rel.dot(handle_axis)).length()
+		if axis_dist > GyeonjiView.HANDLE_RADIUS + 0.012:
+			finger_out += "%s=%.3f " % [fname, axis_dist]
+	check(finger_out == "", "middle, ring and little finger ends close round the handle axis (<= 0.0195 m): %s" % finger_out)
 	check(not g.bail_control.visible, "the spinning-reel icon is gone while the gyeonji rod is held")
 	check(g.gv.rod.get_parent() == g.gear.rod and g.gv.rod.position.distance_to(Vector3(0, 0, AnglerHands.GRIP_AT)) < 0.001,
 		"the gyeonji rod is mounted at the rod's grip")
@@ -703,15 +722,23 @@ func scene_flow() -> void:
 	var beat_hold: float = clampf(Gyeonji.water_period(float(site.speed)) * 1.08, 0.6, 2.8)
 	var beat_frames := int(beat_hold / DT)
 	var guard := 0
+	var drift_bad := 0
+	var drift_frames := 0
 	while g.gv.session.phase == "sweep" and guard < 12:
 		_mouse_left(g, true)
 		check(g.gv._held, "mouse down starts the upstream pull (%d)" % guard)
-		for i in beat_frames: await physics_frame
+		for i in beat_frames:
+			await physics_frame
+			if _drift_order_bad(g): drift_bad += 1
+			drift_frames += 1
 		_mouse_left(g, false)
 		check(not g.gv._held, "mouse up lowers the rod and pays out (%d)" % guard)
 		await physics_frame
+		if _drift_order_bad(g): drift_bad += 1
+		drift_frames += 1
 		guard += 1
 		if g.gv.session.phase == "bite": break
+	check(drift_bad == 0 and drift_frames > 30, "while drifting, the tube never sits upstream of the line and the hook stays downstream of the tube (%d bad of %d)" % [drift_bad, drift_frames])
 	check(guard >= 1 and guard <= 10, "a bite arrives within ten beats: %d" % guard)
 	check(g.gv.session.phase == "bite" and not g.gv.session.fish.is_empty(), "the bite takes the rod tip")
 	var hooked: Dictionary = g.gv.session.fish.duplicate()
@@ -724,6 +751,9 @@ func scene_flow() -> void:
 	var saw_fish_near := false
 	var fish_moved := false
 	var first_fish_pos := Vector3.INF
+	var min_angle := 180.0
+	var min_tip_mouth := 99.0
+	var fight_bad_order := 0
 	while g.gv.session.phase == "fight" and frames < 4000:
 		var tension := float(g.gv.session.fight_state.get("tension", 0.0))
 		var wind := tension < 78.0
@@ -732,6 +762,19 @@ func scene_flow() -> void:
 		g.gv.set_lift(tension < 50.0)
 		await physics_frame
 		frames += 1
+		# 대 끝 - leader_in - hook 각과 거리, leader_in->tube_out->hook 순서.
+		var tip_w: Vector3 = (g.gv.rod.get_node("tip") as Node3D).global_position
+		var leader_w: Vector3 = (g.gv.tackle.get_node("leader_in") as Node3D).global_position
+		var tube_w: Vector3 = (g.gv.tackle.get_node("tube_out") as Node3D).global_position
+		var hook_w: Vector3 = (g.gv.tackle.get_node("hook") as Node3D).global_position
+		var va := (tip_w - leader_w).normalized()
+		var vb := (hook_w - leader_w).normalized()
+		var angle := rad_to_deg(acos(clampf(va.dot(vb), -1.0, 1.0)))
+		min_angle = minf(min_angle, angle)
+		min_tip_mouth = minf(min_tip_mouth, tip_w.distance_to(hook_w))
+		var along_fight := (hook_w - leader_w).normalized()
+		if (tube_w - leader_w).dot(along_fight) < 0.075 or (hook_w - tube_w).dot(along_fight) < 0.74:
+			fight_bad_order += 1
 		var live_m: float = float(g.gv.session.fight_state.get("distance", 0.0)) * float(g.gv.session.fight_per_unit)
 		if live_m > GyeonjiView.FISH_SHOW_M + 0.15 and g.gv.held_fish_visible(): fish_far_hidden = false
 		if live_m <= GyeonjiView.FISH_SHOW_M and g.gv.session.phase == "fight":
@@ -739,6 +782,8 @@ func scene_flow() -> void:
 				saw_fish_near = true
 				if first_fish_pos == Vector3.INF: first_fish_pos = g.gv._fish_model.global_position
 				elif g.gv._fish_model.global_position.distance_to(first_fish_pos) > 0.02: fish_moved = true
+	check(min_angle > 170.0, "while fighting the line is straight: tip-leader_in-hook stays above 170 degrees (min %.1f)" % min_angle)
+	check(min_tip_mouth > 0.83 and fight_bad_order == 0, "leader_in, tube_out and hook lie in order on that line and the fish lands before it comes nearer than 0.83 m to the tip (min %.2f m, %d bad)" % [min_tip_mouth, fight_bad_order])
 	check(fish_far_hidden, "the hooked fish stays out of sight beyond 3 m")
 	check(saw_fish_near and fish_moved, "inside 3 m the hooked fish is shown at the hook and moves with the fight")
 	check(frames > 60 and frames < 4000, "the real fight takes seconds to tens of seconds (%d frames)" % frames)
@@ -752,6 +797,20 @@ func scene_flow() -> void:
 	await process_frame
 	_remove_tree(folder)
 	check(not DirAccess.dir_exists_absolute(folder), "the scene trial folder is removed")
+
+
+## 흘리는 동안: 관(tube_out)이 원줄(leader_in)보다 상류·내 쪽으로 오지 않고,
+## 목줄(hook)이 관보다 하류에 있는가. 물살 방향으로 투영해 확인한다.
+func _drift_order_bad(g) -> bool:
+	if g.gv.session == null or g.gv.session.phase == "fight": return false
+	var leader_w: Vector3 = (g.gv.tackle.get_node("leader_in") as Node3D).global_position
+	var tube_w: Vector3 = (g.gv.tackle.get_node("tube_out") as Node3D).global_position
+	var hook_w: Vector3 = (g.gv.tackle.get_node("hook") as Node3D).global_position
+	var flow: Vector2 = g.w.current_at(leader_w.x, leader_w.z)
+	if flow.length() < 0.02: return false
+	var way := flow.normalized()
+	return (Vector2(tube_w.x - leader_w.x, tube_w.z - leader_w.z)).dot(way) < -0.001 \
+		or (Vector2(hook_w.x - tube_w.x, hook_w.z - tube_w.z)).dot(way) < 0.70
 
 
 # --- 옛 세이브 보존 ------------------------------------------------------------------
