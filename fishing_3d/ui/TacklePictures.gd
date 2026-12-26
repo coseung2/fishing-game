@@ -18,6 +18,7 @@ static func key_of(id: StringName, state: Dictionary) -> String:
 		&"bait": return "bait:%s" % ("lure" if state.rig == "lure" else state.bait)
 		&"alarm": return "alarm:%s" % state.alarm
 		&"line": return "line:%s" % state.strong
+		&"leader": return "leader:wire" if state.get("wire", false) else "leader"
 		# On the shop's shelf each size has its own picture, filled by its size.
 		&"hook": return "hook:%d" % state.hook if state.has("fill") else "hook"
 	return String(id)
