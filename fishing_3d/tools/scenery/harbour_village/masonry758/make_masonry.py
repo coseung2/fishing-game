@@ -25,26 +25,28 @@ def acc(d,b,i):
     return np.ndarray((a['count'],n),dtype=dt,buffer=b,offset=v.get('byteOffset',0)+a.get('byteOffset',0),strides=(v.get('byteStride',np.dtype(dt).itemsize*n),np.dtype(dt).itemsize))
 class Surf:
     def __init__(self):
-        self.v=[];self.n=[];self.c=[];self.uv=[];self.ix=[];self.vertices={}
-    def vi(self,p,n,c,t):
-        k=tuple(np.asarray([*p,*n,*c,*t],dtype=F32).view('u4'))
+        self.v=[];self.n=[];self.c=[];self.uv=[];self.ix=[];self.vertices={};self.alpha=1.0
+    def vi(self,p,n,c,t,a=1.0):
+        c4=tuple([*[float(x) for x in c[:3]],float(a)])
+        k=tuple(np.asarray([*p,*n,*c4,*t],dtype=F32).view('u4'))
         if k in self.vertices:return self.vertices[k]
-        i=len(self.v);self.vertices[k]=i;self.v.append(p);self.n.append(n);self.c.append(c);self.uv.append(t);return i
-    def face(self,pts,col,want,cols=None,custom=None):
+        i=len(self.v);self.vertices[k]=i;self.v.append(p);self.n.append(n);self.c.append(c4);self.uv.append(t);return i
+    def face(self,pts,col,want,cols=None,custom=None,alpha=None):
         # Triangles are explicitly CCW in glTF, cull-safe after the Godot import winding flip.
         pts=list(map(V,pts));want=V(want);cs=[V(col)]*len(pts) if cols is None else list(map(V,cols))
+        a=self.alpha if alpha is None else alpha
         for i in range(1,len(pts)-1):
             ix=[0,i,i+1];s=[pts[k] for k in ix];d=np.cross(s[1]-s[0],s[2]-s[0]);le=np.linalg.norm(d)
             if le<1e-9:continue
             n=d/le
             if np.dot(n,want)<0:n=-n;ix[1:]=reversed(ix[1:])
             axes=([0,2] if abs(n[1])>.60 else ([2,1] if abs(n[0])>abs(n[2]) else [0,1]))
-            for j in ix:self.ix.append(self.vi(pts[j],norm(custom[j]) if custom is not None else n,np.clip(cs[j],.007,.8),pts[j][axes]))
+            for j in ix:self.ix.append(self.vi(pts[j],norm(custom[j]) if custom is not None else n,np.clip(cs[j],.007,.8),pts[j][axes],a))
     def imported(self,p,n,c,t,ix):
         remap={};count=0
         for tri in ix:
             for j in tri:
-                if j not in remap:remap[j]=self.vi(p[j],n[j],c[j][:3],t[j])
+                if j not in remap:remap[j]=self.vi(p[j],n[j],c[j][:3],t[j],1.0)
                 self.ix.append(remap[j])
             count+=1
         return count
@@ -59,7 +61,7 @@ def writeglb(p,surfs):
     for name,s in surfs.items():
         if not s.ix:continue
         mid=len(d['materials']);d['materials'].append({'name':name,'pbrMetallicRoughness':{'baseColorFactor':[1,1,1,1],'metallicFactor':.08 if name=='joinery' else .015,'roughnessFactor':.79},'doubleSided':False})
-        a=dict(POSITION=array(np.array(s.v,dtype=F32),'VEC3',5126,34962,True),NORMAL=array(np.array(s.n,dtype=F32),'VEC3',5126,34962),TEXCOORD_0=array(np.array(s.uv,dtype=F32),'VEC2',5126,34962),COLOR_0=array(np.array(s.c,dtype=F32),'VEC3',5126,34962))
+        a=dict(POSITION=array(np.array(s.v,dtype=F32),'VEC3',5126,34962,True),NORMAL=array(np.array(s.n,dtype=F32),'VEC3',5126,34962),TEXCOORD_0=array(np.array(s.uv,dtype=F32),'VEC2',5126,34962),COLOR_0=array(np.array(s.c,dtype=F32),'VEC4',5126,34962))
         assert len(s.v)<65536
         d['meshes'][0]['primitives'].append({'attributes':a,'indices':array(np.array(s.ix,dtype='<u2'),'SCALAR',5123,34963),'material':mid,'mode':4})
     while len(buf)%4:buf.append(0)
@@ -85,12 +87,21 @@ def inset(p,dist):
         t=norm(b-a);n=V((t[1],-t[0]));out=clip(out,n,np.dot(n,a)-dist)
         if len(out)<3:return []
     return clean(out)
-def chamfer(poly,r,g):
-    ans=[]
+def chamfer(poly,r,g,broken=False):
+    # r59b: each corner side is worn back by its own amount, so the bevel is
+    # not a uniform diagonal. Near LOD adds an inward fracture point on some
+    # shoulders; the scan normal roughens what remains.
+    ans=[];c=centerpoly(poly) if broken else None
     for i,a in enumerate(poly):
         u,v=poly[i-1]-a,poly[(i+1)%len(poly)]-a
-        q=g.uniform(.55,1.4)*r
-        ans.extend([a+norm(u)*min(q*g.uniform(.7,1.2),np.linalg.norm(u)*.21),a+norm(v)*min(q*g.uniform(.7,1.2),np.linalg.norm(v)*.21)])
+        lu,lv=np.linalg.norm(u),np.linalg.norm(v)
+        pu=a+norm(u)*min(g.uniform(.18,2.35)*r,lu*.32)
+        pv=a+norm(v)*min(g.uniform(.18,2.35)*r,lv*.32)
+        ans.extend([pu,pv])
+        if broken and g.random()<.46:
+            m=(pu+pv)*.5
+            pull=(c-m)/max(np.linalg.norm(c-m),1e-6)
+            ans.append(m+pull*g.uniform(.012,.052)*min(1.0,r/.045))
     return clean(ans)
 def centerpoly(poly):
     q=np.array(poly);z=np.roll(q,-1,axis=0);f=q[:,0]*z[:,1]-z[:,0]*q[:,1]
@@ -121,12 +132,12 @@ def polycap(s,ring,col,want):
     for i in range(len(ring)):s.face([ring[i],ring[(i+1)%len(ring)],center],col,want)
 IDS=['shore_rubble','split_ledges','mended_course','bonded_corner','stacked_bond']
 PALETTES={
- # r59: real harbour fieldstone is not one grey: warm tuff, sand-grey, a few
- # blue-slate and darker weathered stones sit side by side in each panel.
- 'shore_rubble':['8d8b80','858782','a39a88','8b8276','7d8283','b0a696','898c88','9b8e7d','778084','a59c8b'],
- 'split_ledges':['8f9090','878987','9b9990','9a8c79','89857e','a79e8e','818281','788287','a19581','8d8576'],
- 'mended_course':['93918a','88877b','aba08c','8d9088','898b87','b2a999','827e74','97928b','7e8588','a69a82'],
- 'bonded_corner':['96958b','918a80','a99e8b','8b8b80','9a968b','888882','b0a798','94918a','7d8486','9e917d']}
+ # r59b: one harbour granite/andesite family, not coloured stones: neutral
+ # grey to pale yellow-grey, brightness within about ±12% around the mean.
+ 'shore_rubble':['9a978f','90908a','9f9c93','95938c','8c8b86','a19d94','92918b','888781','9d9a91','8f8e89'],
+ 'split_ledges':['98968f','8e8d88','9d9a92','93928c','8a8984','9f9c93','91908a','878680','9b9890','8d8c87'],
+ 'mended_course':['9b9891','91908a','a09d95','96948d','8d8c87','a19e96','93928c','898883','9e9b92','908f89'],
+ 'bonded_corner':['999790','8f8e89','9e9b93','94938d','8b8a85','a09d94','92918b','888782','9c9991','8e8d88']}
 def noise2(x,y,seed=0):
     # Continuous, seeded value noise, stable at LOD boundaries.
     a=math.floor(x);b=math.floor(y);x=x-a;y=y-b;x=x*x*(3-2*x);y=y*y*(3-2*y)
@@ -248,8 +259,9 @@ def add_mortar_ooze(s,cells,kind,hc,rad,lod):
             if t1-t0<.28:continue
             ns={'near':5,'mid':3}[lod]
             nrm=V((-e[1],e[0]))/le
-            colg=g.uniform(.86,1.06);basecol=linear(['a29b8e','9a9385','8f897c','aaa294','918b7d'][g.randrange(5)])*colg
+            colg=g.uniform(.94,1.04);basecol=linear(['9a968c','a09c92','928f87','9d998f','969289'][g.randrange(5)])*colg
             lo=[];hi=[]
+            s.alpha=0.0
             for j in range(ns):
                 u=t0+(t1-t0)*j/(ns-1);q=a+e*u
                 bulge=.55+.55*sin(u*7.1+g.random()*6.28)+.30*noise2(q[0]*8,q[1]*8,71)
@@ -259,7 +271,7 @@ def add_mortar_ooze(s,cells,kind,hc,rad,lod):
             for j in range(ns-1):
                 s.face([lo[j],lo[j+1],hi[j+1],hi[j]],basecol*(.90+.10*noise2(j*.4,3.1,17)),(0,0,1))
 def module(kind,lod,options=None):
-    s=Surf();P=PALETTES.get(kind,PALETTES['split_ledges']);cells=seeds_cells(kind);withhole=[]
+    s=Surf();s.alpha=0.0;P=PALETTES.get(kind,PALETTES['split_ledges']);cells=seeds_cells(kind);withhole=[]
     for i,p in enumerate(cells):
         c,r=mini_center(p)
         if r>.095:withhole.append((np.linalg.norm(c-V({'shore_rubble':(.68,.46),'split_ledges':(-.62,.50),'mended_course':(.69,.48),'bonded_corner':(-.25,.48),'stacked_bond':(-1.1,.44)}[kind])),i,c,r))
@@ -288,9 +300,10 @@ def module(kind,lod,options=None):
     depthstats=[];rock_records=[];all_stones=0
     for i,p in enumerate(cells):
         g=rng(922,kind,i);c,_=mini_center(p)
+        s.alpha=.04+.92*((i*.61803398875+.17)%1.0)
         raw=inset_var(p,g)
         if len(raw)<3:continue
-        cnt=chamfer(raw,g.uniform(.020,.070),g)
+        cnt=chamfer(raw,g.uniform(.020,.070),g,broken=(lod=='near'))
         if lod=='near':cnt=chip_ring(cnt,g,.052)
         elif lod=='mid':cnt=chip_ring(cnt,g,.034)
         inner=inset(cnt,g.uniform(.013,.023));inner=inner if len(inner)>=3 else list(cnt)
@@ -367,6 +380,7 @@ def module(kind,lod,options=None):
         depthstats.append(f(c)-bedz(*c))
         rock_records.append(dict(x=float(c[0]),y=float(c[1]),depth=round(float(depthstats[-1]),5),wrap=bool(wrap),weeps=i==drain_i))
         all_stones+=1
+    s.alpha=0.0
     add_mortar_ooze(s,cells,kind,hc,rad,lod)
     # Fine pinning stones interrupt selected wide joints. Each is a clipped,
     # tapered piece bedded into the core; never a face-on quad or through-gap.
@@ -377,6 +391,7 @@ def module(kind,lod,options=None):
                 if abs(q[0])<1.87 and .08<q[1]<1.13 and np.linalg.norm(q-hc)>.25 and not any(np.linalg.norm(q-v)<.10 for v in candidates):candidates.append(q)
     gp=rng(291,kind);gp.shuffle(candidates)
     for qi,q in enumerate(candidates[:8 if lod=='near' else (3 if lod=='mid' else 0)]):
+        s.alpha=.80+.18*gp.random()
         stonecol=linear('8e8b7e')*gp.uniform(.78,1.08);wide=gp.uniform(.030,.092);hi=gp.uniform(.014,.043)
         shape=list(map(V,[(wide,0),(wide*.52,hi),(-wide*.64,.79*hi),(-wide,-.26*hi),(-wide*.33,-hi),(.61*wide,-.70*hi)]))
         tilt=gp.uniform(-.92,.84);rot=np.array([[cos(tilt),-sin(tilt)],[sin(tilt),cos(tilt)]])
@@ -391,7 +406,7 @@ def module(kind,lod,options=None):
     widths=np.array([g.uniform(.52,1.17) for i in range(ng)]);xx=[-2]+list(-2+4*np.cumsum(widths)/sum(widths));xx[-1]=2
     topcol=linear('98978c')
     for i,(a,b) in enumerate(zip(xx,xx[1:])):
-        cg=rng(512,kind,i);left=a+(.007 if i else 0);right=b-(.007 if i<ng-1 else 0);front=.35
+        cg=rng(512,kind,i);s.alpha=.04+.92*((i*.61803398875+.37)%1.0);left=a+(.007 if i else 0);right=b-(.007 if i<ng-1 else 0);front=.35
         # XY footprint here uses (X,+Z); clipped corner magnitudes vary independently.
         fp=chamfer(list(map(V,[(left,-.35),(right,-.35),(right,front),(left,front)])),.023,cg)
         if lod=='near':
@@ -492,7 +507,7 @@ def stairs(source,lod):
             stone.face([(xa,h-.049,z0-.046),(xb,h-.049,z0-.046),(xb,h-.049,z1+.001),(xa,h-.049,z1+.001)],stroke,(0,1,0))
             stone.face([(xa,max(0,h-H-.01),z0-.048),(xb,max(0,h-H-.01),z0-.048),(xb,h-.048,z0-.048),(xa,h-.048,z0-.048)],stroke*.91,(0,0,1))
         for part,(L,R) in enumerate(spans):
-            cg=rng('flag',i,part);co=linear(['a09e93','9b9d94','a3a195','9d998e','a5a399','92968e'][cg.randrange(6)])
+            cg=rng('flag',i,part);stone.alpha=1.0;co=linear(['98958d','908e88','9c9990','94918a','8a8984','97958d'][cg.randrange(6)])
             # Irregular sampling includes heel and chip for all three LODs.
             nx={'near':9,'mid':5,'far':2}[lod];xs=list(np.linspace(L,R,nx))
             for t in [middle,chip]:

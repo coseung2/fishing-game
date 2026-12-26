@@ -14,6 +14,7 @@ const ROOT := "res://assets/photoreal/harbour_village/"
 const WINDOW_ROOT := "res://assets/photoreal/harbour_village_windows/"
 const FINISH_SHADER := "res://maps/photoreal/harbour/HarbourVillageFinish.gdshader"
 const MASONRY_SHADER := "res://maps/photoreal/harbour/HarbourMasonryFinish.gdshader"
+const STAIR_SHADER := "res://maps/photoreal/harbour/HarbourStairFinish.gdshader"
 ## Drain outlet centre in each retaining module's local XY (from the masonry
 ## kit metrics): the shader runs damp/moss below the real bore.
 const MASONRY_DRAIN := {
@@ -1212,17 +1213,29 @@ func window758_ready(far: bool = false) -> bool:
 	return true
 
 
+func _scan_textures(mat:ShaderMaterial, prefix: String, scan: String) -> void:
+	var root := "res://assets/photoreal/"
+	for part: String in ["diff", "nor", "arm"]:
+		mat.set_shader_parameter(prefix + "_" + part, load(root + scan + "_" + part + ".webp"))
+
+
 func _material(key: String) -> Material:
 	if _material_cache.has(key):
 		return _material_cache[key]
 	var material: Material
 	if key.begins_with("masonry"):
 		var stone := ShaderMaterial.new()
-		stone.shader = load(MASONRY_SHADER)
 		if key == "masonry_stairs":
-			stone.set_shader_parameter("mas_stairs", 1.0)
+			stone.shader = load(STAIR_SHADER)
+			_scan_textures(stone, "flr", "concrete_floor_02")
+			_scan_textures(stone, "wall6", "concrete_wall_006")
+			_scan_textures(stone, "wall7", "concrete_wall_007")
 		else:
-			stone.set_shader_parameter("mas_wall", 1.0)
+			stone.shader = load(MASONRY_SHADER)
+			_scan_textures(stone, "rock0", "seaside_rock")
+			_scan_textures(stone, "rock1", "dark_rock")
+			_scan_textures(stone, "rock2", "stone_0")
+			_scan_textures(stone, "rock3", "boulder_1")
 			var kind := key.trim_prefix("masonry_")
 			stone.set_shader_parameter("mas_drain", MASONRY_DRAIN.get(kind, Vector2(0.551401, 0.469200)))
 		_material_cache[key] = stone
