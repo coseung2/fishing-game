@@ -49,6 +49,41 @@ func path(t: float) -> Vector3:
 	return Vector3(p.x, 0, p.y)
 
 
+## Every ucuuba stands with all its plank roots in the ground, off the path, and
+## its solid stems run up inside its bark.
+func planks(trees) -> void:
+	var stood := 0
+	var loose := 0
+	var close := 0
+	var set_out: Array = map.get_meta(&'ucuuba', [[], []])
+	for i in set_out[0].size():
+		var t: Transform3D = set_out[0][i]
+		stood += 1
+		if t.origin.z > 0.0 and trees.off_trail(map, t.origin.x, t.origin.z) < 2.4: close += 1
+		for root: Vector3 in trees.UCUUBA_ROOTS[int(set_out[1][i])]:
+			var tip := t * Vector3(root.x, -.25, root.z)
+			if tip.y > map.drawn_height(tip.x, tip.z) + .01: loose += 1
+	print('ucuuba stood=%d loose=%d' % [stood, loose])
+	check(stood > 60, 'the wood has its ucuuba: %d' % stood)
+	check(loose == 0, '%d plank roots end in the air' % loose)
+	check(close == 0, '%d ucuuba crowd the path' % close)
+	for form in 3:
+		var mesh: ArrayMesh = trees._meshes('ucuuba', trees.SPECIES.ucuuba.forms[form])[0]
+		for stem: Array in trees.UCUUBA_STEMS[form]:
+			var seen := 0
+			var off := 0.0
+			for s in mesh.get_surface_count():
+				if not String(mesh.surface_get_material(s).resource_name).begins_with('Bark'): continue
+				for v in mesh.surface_get_arrays(s)[Mesh.ARRAY_VERTEX]:
+					if v.y < 1.7 or v.y > 2.7: continue
+					var f: float = (v.y - .3) / 1.9
+					var far := Vector2(v.x - lerpf(stem[0].x, stem[0].z, f), v.z - lerpf(stem[0].y, stem[0].w, f)).length()
+					if far > .55: continue
+					seen += 1
+					off = maxf(off, absf(far - stem[1]))
+			check(seen > 6 and off < .14, 'ucuuba %d: bark %.2f m from the solid (%d points)' % [form, off, seen])
+
+
 ## Nobody walks through a tree: straight at the ten stems nearest the path's
 ## middle, he stops at the bark.
 func stems() -> void:
@@ -78,7 +113,8 @@ func stems() -> void:
 				var off := Vector2(xs[xs.size() / 2] - lerpf(lean.x, lean.z, f), zs[zs.size() / 2] - lerpf(lean.y, lean.w, f)).length()
 				check(off < .10, '%s %d: the solid is %.2f m off the stem at %.1f m' % [id, form, off, y])
 	var middle := path(.5)
-	var near := body.get_children()
+	planks(trees)
+	var near := body.get_children().filter(func(n): return n.shape is CylinderShape3D)
 	near.sort_custom(func(a, b): return Vector2(a.position.x - middle.x, a.position.z - middle.z).length() < Vector2(b.position.x - middle.x, b.position.z - middle.z).length())
 	var back: Vector3 = man.position
 	for i in 10:
