@@ -382,7 +382,9 @@ func forest():
 	if scanned: _trunk_nodes=IgapoTrees.single(self,'arapari',drowned_trunks)
 	else: crowns(drowned,Vector3(.6,.76,.44),[0,2],'5a4535')
 	palms()
-	if scanned: IgapoTrees.shrubs(self)
+	if scanned:
+		IgapoTrees.shrubs(self)
+		IgapoTrees.floor_plants(self)
 	kapok(Vector3(-24,0,44))
 	if scanned: AmazonGround.root_contacts(self,_trunks)
 	# Light reaching down through the canopy behind the house. Photoreal

@@ -12,6 +12,9 @@ const SPECIES := {
 	'arapari': {'forms': ['spread', 'fork', 'lean'], 'high': 11.0, 'tint': ['eef2dc', 'd3e0b4'], 'gain': .82, 'through': .75, 'waxy': .10, 'wood': .55},
 	'jacareuba': {'forms': ['column', 'fork', 'edge'], 'high': 21.0, 'tint': ['f0f4ec', 'd7e4d3'], 'gain': .94, 'through': .70, 'waxy': .24, 'wood': .75},
 	'camu': {'forms': ['flood_vase', 'channel_lean', 'low_stool'], 'high': 3.0, 'tint': ['f1f0dc', 'dce9ca'], 'gain': 1.0, 'through': .84, 'waxy': .30, 'wood': .78},
+	# 'high' under three metres would have BayouTree.gdshader shape its stems as
+	# cypress knees; 'end' and 'shade' are where so low a plant stops being drawn.
+	'aruma': {'forms': ['thicket', 'splay', 'rise'], 'high': 3.0, 'end': 74.0, 'shade': 26.0, 'plain_stems': true, 'tint': ['eef0e2', 'cfe0c2'], 'gain': .76, 'through': .60, 'waxy': .19, 'wood': .91},
 	'jauari': {'forms': ['waterline', 'lean', 'young'], 'high': 8.5, 'tint': ['edf2df', 'cdddb0'], 'gain': .90, 'through': .85, 'waxy': .22, 'wood': .70},
 }
 ## Metres to the top of each jacareuba, and of bare stem on each jauari.
@@ -25,6 +28,14 @@ static var _books := {}
 
 static func ready(id: String) -> bool:
 	return SPECIES.has(id) and ResourceLoader.exists(DIR + '%s/%s_%s.glb' % [id, id, SPECIES[id].forms[0]])
+
+
+## Where one level of a species comes and goes.
+static func _band(id: String, level: int) -> Vector4:
+	if level == 4: return Vector4(-1, 1, SPECIES[id].get('shade', 72.0), 2)
+	var band := LEVELS[level]
+	if level == 3 and SPECIES[id].has('end'): band = Vector4(band.x, band.y, SPECIES[id].end, 5)
+	return band
 
 
 ## [l0, l1, l2, l3, shade] of one form.
@@ -46,7 +57,8 @@ static func _wood(world, id: String, level: int) -> ShaderMaterial:
 	m.set_shader_parameter('modeled_bole', true)
 	m.set_shader_parameter('model_height', SPECIES[id].high)
 	m.set_shader_parameter('unbleached', SPECIES[id].wood)
-	m.set_shader_parameter('ranges', LEVELS[level])
+	m.set_shader_parameter('washed_colour', not SPECIES[id].has('plain_stems'))
+	m.set_shader_parameter('ranges', _band(id, level))
 	return world.windy(m)
 
 
@@ -60,7 +72,7 @@ static func _leaf(world, id: String, level: int) -> ShaderMaterial:
 	m.set_shader_parameter('relief_map', load(DIR + '%s/%s_%s_nt.webp' % [id, id, page]))
 	m.set_shader_parameter('keep', PackedFloat32Array(_books[id][page].keep))
 	m.set_shader_parameter('model_height', spec.high)
-	m.set_shader_parameter('ranges', LEVELS[level])
+	m.set_shader_parameter('ranges', _band(id, level))
 	m.set_shader_parameter('tint_a', Color(spec.tint[0]))
 	m.set_shader_parameter('tint_b', Color(spec.tint[1]))
 	for k in ['gain', 'through', 'waxy']: m.set_shader_parameter(k, spec[k])
@@ -128,8 +140,7 @@ static func single(world, id: String, poses: Array) -> Array:
 		tree.transform = t
 		world.add_child(tree)
 		var form: Array = kit[(i * 7 + i / 3) % kit.size()]
-		for level in 4: _lay(tree, 'l%d' % level, form[level], Vector3.ZERO, [Transform3D.IDENTITY], LEVELS[level], false)
-		_lay(tree, 'shade', form[4], Vector3.ZERO, [Transform3D.IDENTITY], Vector4(-1, 1, 72, 2), true)
+		for level in 5: _lay(tree, 'l%d' % level, form[level], Vector3.ZERO, [Transform3D.IDENTITY], _band(id, level), level == 4)
 		out.append(tree)
 	return out
 
@@ -218,6 +229,32 @@ static func shrubs(world) -> void:
 	grove(world, 'camu', poses, forms)
 
 
+## Aruma on the floor of the wood, in drifts with bare leaf litter between them:
+## thickest on the damp ground behind the sand, thinning up the slope.
+static func floor_plants(world) -> void:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 90612
+	var drift := FastNoiseLite.new()
+	drift.seed = 77
+	drift.frequency = .085
+	var poses := []
+	for i in 26000:
+		var x := rng.randf_range(-112.0, 112.0)
+		var near := rng.randf() < .72
+		var d := 5.2 + 30.0 * pow(rng.randf(), 1.5)
+		var size := rng.randf_range(.65, 1.2)
+		var yaw := rng.randf() * TAU
+		var tip := Vector2(rng.randf_range(-.08, .08), rng.randf_range(-.08, .08))
+		var chance := rng.randf()
+		if poses.size() >= 5200: continue
+		var z: float = world.zb(x) + d if near else world.zf(x) - d
+		if absf(z) > 112.0 or drift.get_noise_2d(x, z) < lerpf(-.02, .34, chance) + d * .004: continue
+		if near and (absf(x) < 1.7 and z < world.HOUSE_Z or Vector2(x, z - world.HOUSE_Z).length() < 7.0): continue
+		var turn := Basis(Vector3.RIGHT, tip.x) * Basis(Vector3.BACK, tip.y) * Basis(Vector3.UP, yaw)
+		poses.append(Transform3D(turn.scaled(Vector3(size, size, size)), Vector3(x, world.drawn_height(x, z) - .02, z)))
+	grove(world, 'aruma', poses)
+
+
 ## A wood of them, in tiles: smaller ones where the near meshes are drawn.
 ## forms names each tree's form; without it they are dealt out by place.
 static func grove(world, id: String, poses: Array, forms := []) -> void:
@@ -233,4 +270,4 @@ static func grove(world, id: String, poses: Array, forms := []) -> void:
 		for c: Vector3i in bins:
 			var mid := Vector3.ZERO
 			for t: Transform3D in bins[c]: mid += t.origin
-			_lay(world, '%s_%d_%d_%d_l%d' % [id, c.x, c.y, c.z, level], kit[c.y][level], mid / bins[c].size(), bins[c], LEVELS[level] if level < 4 else Vector4(-1, 1, 72, 2), level == 4)
+			_lay(world, '%s_%d_%d_%d_l%d' % [id, c.x, c.y, c.z, level], kit[c.y][level], mid / bins[c].size(), bins[c], _band(id, level), level == 4)

@@ -23,6 +23,8 @@ uniform vec4 ranges=vec4(-1.,1.,-1.,1.);
 uniform float tone=1.0;
 // At least this much of the scan's own colour; 0 weathers it grey as the boles.
 uniform float unbleached=0.0;
+// The vertex colour is a wash over the bark. Off where it carries wind instead.
+uniform bool washed_colour=true;
 varying flat vec2 per_root;
 varying vec3 world_p;
 varying float root_height;
@@ -34,6 +36,7 @@ float bnoise(vec2 p){ vec2 i=floor(p),f=fract(p); f=f*f*(3.-2.*f); return mix(mi
 void vertex() {
     vec3 root=MODEL_MATRIX[3].xyz;
     root_height=root.y;
+    if (!washed_colour) COLOR.rgb=vec3(.9);
     tree_at=root.xz;
     float scale_y=length(MODEL_MATRIX[1].xyz);
     float d=distance(root,MAIN_CAM_INV_VIEW_MATRIX[3].xyz);
