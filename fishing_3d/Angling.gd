@@ -13,6 +13,7 @@ signal hauled(thing)
 const SanbitCatchProfile=preload('res://scripts/data/SanbitCatchProfile.gd')
 const SizeClass=preload('res://scripts/data/SizeClass.gd')
 var model=preload('res://scripts/fishing/FightModel.gd').new()
+var cover=preload('res://scripts/fishing/CoverRun.gd').new()
 var catalog=JSON.parse_string(FileAccess.get_file_as_string('res://catalog.json'))
 var state={}
 var phase='idle'
@@ -267,9 +268,11 @@ var felt:=StringName()
 var _cast_rig:=Rigs.DEFAULT
 ## The hook on this rod (Hooks); free and never saved, like the rig.
 const Hooks:=preload('res://scripts/fishing/Hooks.gd')
+const Teeth:=preload('res://scripts/fishing/Teeth.gd')
 var hook_size:=Hooks.DEFAULT
 var _hooks_of:=0
 var _tastes_of:=-1
+var _wire_of:=-1
 ## How much of what lives where this cast landed takes this hook, 0 to 1.
 var suits_hook:=1.0
 ## The smaller ones that came to the branched rig (Rigs.STRING) with the fish
@@ -305,6 +308,17 @@ func _taste_condition(bait_name:String,here:bool)->Dictionary:
 func _tells_baits()->bool:
 	return not schools.stations.is_empty() or _spot_place in Baits.TOLD_AT
 
+## The wire condition is only on maps whose teeth rule is enabled and while a
+## wire leader is fitted; no other map's odds change. The trait table is
+## merged once for the catalog, like the hook and taste tables.
+func _wire_condition()->Dictionary:
+	if not Teeth.enabled_place(_spot_place) or not wire_fitted() or not catalog is Array:
+		return {}
+	if _wire_of!=catalog.size():
+		_wire_of=catalog.size()
+		_bite_traits=Spots.merge_traits(_bite_traits,Teeth.bite_traits(catalog))
+	return {'wire':'on'}
+
 ## The baits to be had at this place, by their place in `baits`.
 func bait_count()->int:
 	return Baits.EVERYWHERE if schools.stations.is_empty() and baits!=Baits.SEA else baits.size()
@@ -327,6 +341,16 @@ func has_bait(id:String)->bool:
 
 func has_hook(size:int)->bool:
 	return purse==null or purse.has_hook(size)
+
+func has_wire()->bool:
+	return purse!=null and purse.has_wire()
+
+func wire_fitted()->bool:
+	return purse!=null and purse.wire_fitted()
+
+func set_wire(on:bool)->bool:
+	if phase!='idle' or purse==null or not purse.has_wire(): return false
+	return purse.set_wire(on)
 
 ## The bait B and N have chosen. One that this water or the purse does not
 ## have is a worm.
@@ -367,6 +391,7 @@ func odds_now(bait_name:String)->Array:
 	_cast_rig=was
 	var conditions:=bite_conditions.duplicate()
 	conditions.merge(_taste_condition(bite,_tells_baits()))
+	conditions.merge(_wire_condition(),true)
 	return _thin(BiteModel.odds(catalog,species_weights,bite,conditions,_bite_traits))
 
 ## Few bites are left of the kinds that are not about today (Schools).
@@ -382,7 +407,9 @@ func _species_pool(bait_name: String, rig_id: String='') -> Array:
 	return BiteModel.pool(_species_odds(bait_name,rig_id,true))
 
 ## The weight of every catalog row for this cast; hooked leaves the hook out.
-func _species_odds(bait_name: String, rig_id: String, hooked: bool) -> Array:
+## with_wire=false asks what the odds would be without the wire condition, for
+## the wait stretch (sum before / sum after).
+func _species_odds(bait_name: String, rig_id: String, hooked: bool, with_wire: bool = true) -> Array:
 	if rig_id.is_empty():
 		rig_id=rig
 	var conditions:=bite_conditions.duplicate()
@@ -399,6 +426,8 @@ func _species_odds(bait_name: String, rig_id: String, hooked: bool) -> Array:
 	if hooked:
 		conditions.merge(_hook_condition(rig_id),true)
 		conditions.merge(_taste_condition(bait_name,rig_id!='lure' and _tells_baits()),true)
+	if with_wire:
+		conditions.merge(_wire_condition(),true)
 	return _thin(Chum.weigh(BiteModel.odds(catalog,species_weights,bait_name,conditions,_bite_traits),catalog,chum_read,conditions))
 
 ## How well hook and bait suit the fish about, 0 to 1: their odds against the
@@ -638,8 +667,15 @@ func tell_requests(done_before:PackedStringArray) -> void:
 		notice.emit(finished)
 		request_done.emit()
 
+func _clear_fray_marks() -> void:
+	if state is Dictionary:
+		state.erase('broken_part')
+		state.erase('fray_from')
+
+
 func cancel(msg=''):
 	save_wear()
+	cover.active=false
 	phase='idle'
 	# The last live fish is gone, so the bait before it is on again for good: one
 	# kept later waits in the bucket for N.
@@ -665,6 +701,7 @@ func cancel(msg=''):
 	robbed=false
 	_settling=Vector3.ZERO
 	if msg!='': notice.emit(msg)
+	_clear_fray_marks()
 func pull(pressed:bool,player,world):
 	if phase=='wait' and spin!=null: spin.pull(pressed)
 	# A lure is struck with the rod as well. A float is not: the right button only
@@ -790,6 +827,7 @@ func click(pressed,player,world):
 		latched.emit()
 	held=pressed and (phase=='idle' or not bail_open)
 	if pressed and phase=='idle':
+		_clear_fray_marks()
 		phase='charge'
 		timer=0
 		power=0
@@ -1225,16 +1263,27 @@ const EMPTY_WATER:=1.6
 ## Among the smelt nothing is waited for long (s).
 const SHOAL_WAIT:=Vector2(1.5,5.0)
 func _wait_for_bite() -> float:
-	if spot_conditions.has('shoal'): return randf_range(SHOAL_WAIT.x,SHOAL_WAIT.y)
-	if learning(): return randf_range(6.0,10.0)
+	if spot_conditions.has('shoal'):
+		return randf_range(SHOAL_WAIT.x,SHOAL_WAIT.y)*_wire_wait_scale()
+	if learning():
+		return randf_range(6.0,10.0)*_wire_wait_scale()
 	# Only station water is waited on longer when its schools are empty.
 	var quiet:=EMPTY_WATER if Schools.stations_at(_spot_place) and not spot_conditions.has('school') else 1.0
 	if _spot_place in Groundbait.PLACES:
 		if _cast_rig=='bottom':
 			var hour := str(bite_conditions.get('time','day'))
-			return randf_range(20.0,48.0)*(1.0-.6*gathered)*float(BOTTOM_WAIT_TIME.get(hour,1.0))*quiet
-		return randf_range(11.0,34.0)*(1.0-.35*gathered)*quiet
-	return randf_range(11.0,34.0)*quiet*Chum.wait_share(chum_read)
+			return randf_range(20.0,48.0)*(1.0-.6*gathered)*float(BOTTOM_WAIT_TIME.get(hour,1.0))*quiet*_wire_wait_scale()
+		return randf_range(11.0,34.0)*(1.0-.35*gathered)*quiet*_wire_wait_scale()
+	return randf_range(11.0,34.0)*quiet*Chum.wait_share(chum_read)*_wire_wait_scale()
+
+
+## The wire's wait stretch: the sum of the place's odds before the wire's
+## cut divided by the sum after it. 1 off the enabled maps or without wire.
+func _wire_wait_scale() -> float:
+	if _wire_condition().is_empty(): return 1.0
+	var before:=_species_odds(_cast_bait,_cast_rig,false,false)
+	var after:=_species_odds(_cast_bait,_cast_rig,false,true)
+	return Teeth.wait_factor(before,after)
 
 ## Places where landing a cast the place's way draws the fish's size twice.
 const SIZE_REWARD_PLACES := ['sanbit_reservoir','solgae_bend']
@@ -1372,14 +1421,30 @@ func tick(dt,player,tip=null,world=null):
 			var yield_line=bail_open or (not held and not lift and tech.move=='run')
 			var was_before: float=state.distance
 			var reel=tech.resolve_pull(dt,state,held and not bail_open,beginner,steer,lift,yield_line,line_delta)
+			# In the drowned trees the auto tension assist holds at 78 and the
+			# strain does not build; the window's grace and slack are counted
+			# below, after the fish and the reel have spoken this tick.
+			if cover.freezes_strain(beginner):
+				tech.strain=0.0
+				state.tension=cover.assist(float(state.tension),true)
 			_fray(dt)
 			var pitch=clampf(player.eye.rotation.x+tech.lift*.85,-1,1)
 			state=model.update_fight_state(state,{'time':timer,'reeling':reel,'wind_scale':wind_scale,'rod_aim':aim,'rod_pitch':pitch},_fight_data(),dt)
+			if cover.active and beginner:
+				tech.strain=0.0
+				state.tension=cover.assist(float(state.tension),true)
+			if cover.tick(dt,float(state.tension)):
+				state.result='leader_break'
+				state.broken_part='leader'
+				cancel()
+				return
 			_pace(dt,was_before)
 			# Spool progress is along the fixed cast, never a drag from the player.
 			_sway=move_toward(_sway,float(state.fish_side)*.7+tech.offset,_swims()*.6*dt)
 			_sunk=move_toward(_sunk,tech.dive,.55*dt)
 			bob=start.lerp(target,clampf(state.distance/initial,0.0,1.25))+right*_sway
+			if cover.active:
+				bob+=cover.lean()
 			bob.y=.02-.17*_sunk
 			hook=bob
 			if state.result=='' and state.distance*_per_unit()<=_bank_m: state.result='caught'

@@ -22,7 +22,8 @@ const CELLS := [
 	[&"bait", "미끼", []],
 	[&"alarm", "입질 알림", []],
 ]
-const CHOICES := [&"hook", &"rig", &"bait", &"alarm"]
+const CHOICES := [&"hook", &"rig", &"bait", &"alarm", &"leader"]
+const WIRE := "wire"
 ## The cell each quick key opens.
 const CELL_OF := {&"hook": 4, &"rig": 5, &"bait": 6, &"alarm": 7}
 ## How much of its picture a hook fills, so that a bigger one looks bigger.
@@ -236,7 +237,10 @@ func spec(id: StringName) -> String:
 		&"rod": return "%d번 낚싯대" % (maxi(game.camp.hand, 0) + 1)
 		&"reel": return "소형 스피닝 릴"
 		&"line": return "강화 원줄" if _strong() else "기본 원줄"
-		&"leader": return "루어 직결" if f.rig == "lure" else "%d호 바늘 목줄" % _hook()
+		&"leader":
+			if f.wire_fitted(): return "와이어 목줄"
+			if f.rig == "lure": return "루어 직결"
+			return "%d호 바늘 목줄" % _hook()
 		&"hook": return "루어 바늘" if f.rig == "lure" else "%d호 가지바늘" % _hook() if _strings() else "%d호 바늘" % f.hook_size
 		&"rig": return str(Rigs.info(f.rig).title)
 		&"bait": return "루어" if f.rig == "lure" else Baits.WORDS[f.chosen_bait()]
@@ -283,7 +287,9 @@ func _hint(id: StringName) -> String:
 		&"rod": return "큰 물고기를 억지로 세우면 대와 가이드가 상해요"
 		&"reel": return "줄이 빨리 풀릴수록 드래그 패드가 닳아요"
 		&"line": return "감고 풀 때마다 조금씩 쓸려요"
-		&"leader": return "바늘 크기에 맞춰 굵기가 정해져요. 버거운 물고기를 만나면 상해요"
+		&"leader":
+			if f.wire_fitted(): return "이빨에 강하고, 다른 고기는 덜 물어요"
+			return "바늘 크기에 맞춰 굵기가 정해져요. 버거운 물고기를 만나면 상해요"
 		&"hook": return "" if f.rig == "lure" else Hooks.HINTS[_hook()]
 		&"rig": return Rigs.STRING.here if _strings() else str(Rigs.info(f.rig).hint)
 		&"bait":
@@ -300,9 +306,21 @@ static func _percent(left: float) -> String:
 ## What the picked cell can hold, one entry per card.
 func _options(kind: StringName) -> Array:
 	var f = game.f
-	var base := {"rig": f.rig, "hook": f.hook_size, "alarm": f.alarm, "worn": snappedf(f.equipment.rows[maxi(game.camp.hand, 0)][2], .05), "bait": f.chosen_bait(), "strong": _strong()}
+	var base := {"rig": f.rig, "hook": f.hook_size, "alarm": f.alarm, "worn": snappedf(f.equipment.rows[maxi(game.camp.hand, 0)][2], .05), "bait": f.chosen_bait(), "strong": _strong(), "wire": f.wire_fitted()}
 	var out := []
 	match kind:
+		&"leader":
+			var owned_wire: bool = f.has_wire()
+			var fitted: bool = f.wire_fitted()
+			var plain: Dictionary = base.duplicate()
+			plain["wire"] = false
+			out.append({"id": "leader", "title": "루어 직결" if f.rig == "lure" else "일반 목줄", "about": "바늘에 맞춘 목줄", "extra": "이빨에 약해요",
+				"state": plain, "owned": true, "selectable": _ashore(), "chosen": not fitted})
+			var wire_state: Dictionary = base.duplicate()
+			wire_state["wire"] = true
+			out.append({"id": WIRE, "title": "와이어 목줄", "about": "이빨에 끊기지 않아요" if owned_wire else BUY_WHERE,
+				"extra": "다른 고기는 덜 물어요" if owned_wire else "관리소 300점", "state": wire_state,
+				"owned": owned_wire, "selectable": owned_wire and _ashore(), "chosen": fitted})
 		&"hook":
 			for size: int in Hooks.ORDER:
 				var owned: bool = f.has_hook(size)
@@ -424,6 +442,8 @@ func choose_index(i: int) -> bool:
 				f.bait = at
 		&"alarm":
 			f.alarm = str(entry.id)
+		&"leader":
+			if not f.set_wire(str(entry.id) == WIRE): return false
 		_: return false
 	cursor = i
 	_say("")
