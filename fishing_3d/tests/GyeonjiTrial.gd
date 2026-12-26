@@ -911,6 +911,7 @@ func _drift_order_bad(g) -> bool:
 
 ## 신선도 회복·자리별 기억(틱과 새 세션).
 func freshness_rules() -> void:
+	Gyeonji.clear_site_memory()
 	var g := _session("fresh:recover", 0.47, "day", "clear", 1.0)
 	g.freshness = 0.2
 	g.tick(60.0)
