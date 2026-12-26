@@ -58,6 +58,13 @@ var _save_told := false
 var _kinds: Array[Dictionary] = []
 var _wall_mat: ShaderMaterial = null
 var _tide_y := 0.0
+## Tide level: every ground-bound node of the weir (stones, shadows, shells,
+## contact decals, collision, perched bird) moves down with the flat; the fish
+## and the trapped inner water surface stay at the water plane.
+var _tide_rise := 0.0
+var _tide_nodes: Array = []
+var _inner_water: MeshInstance3D = null
+var _inner_lag := 0.0
 var _wall_turn := Basis.IDENTITY
 var _ring_gap_half := 0.11
 const WALL_SECTORS := 6
@@ -141,10 +148,84 @@ func setup(world) -> void:
 	_apply_stones()
 	_build_fish_nodes()
 	_update_bird()
+	_build_inner_water()
+	_bind_tide_nodes()
 
 
 func _ground(x: float, z: float) -> float:
 	return Shape.height(x, z)
+
+
+## The flat's ground lowering for this tide: move every drawing, collider
+## and sound of the wall down by the same amount, keeping fish and pool at
+## the water plane.
+func set_tide_rise(r: float) -> void:
+	if is_equal_approx(r, _tide_rise): return
+	var dy: float = _tide_rise - r
+	for n in _tide_nodes:
+		if is_instance_valid(n): (n as Node3D).position.y += dy
+	_tide_rise = r
+	if _wall_mat != null: _wall_mat.set_shader_parameter("tide_y", _tide_y - r)
+
+
+func _bind_tide_nodes() -> void:
+	_tide_nodes.clear()
+	var seen := {}
+	var add := func(n: Variant) -> void:
+		if n is Node3D and is_instance_valid(n) and not seen.has(n):
+			seen[n] = true
+			_tide_nodes.append(n)
+	for sec: Dictionary in _sectors:
+		for n in sec.get("near", []): add.call(n)
+		for n in sec.get("far", []): add.call(n)
+	for n in _shadow_nodes: add.call(n)
+	for n in _shell_nodes: add.call(n)
+	for slot in _spill_shade_nodes: add.call(_spill_shade_nodes[slot])
+	add.call(_wall_body)
+	add.call(_bird_node)
+
+
+## The water trapped inside the wall: a flat disk cut to the inner face and
+## drawn at the outside water plane plus the lag (0 at high water and after
+## the ebb leakage, up to 10 cm above the falling water outside).
+func _build_inner_water() -> void:
+	var seg := 96
+	var radius: float = Weir.R_IN + 0.06
+	var verts := PackedVector3Array([Vector3.ZERO])
+	var norms := PackedVector3Array([Vector3.UP])
+	var idx := PackedInt32Array()
+	for i in seg:
+		var a := TAU * float(i) / float(seg)
+		verts.append(Vector3(cos(a) * radius, 0.0, sin(a) * radius))
+		norms.append(Vector3.UP)
+	for i in seg:
+		var n := 1 + (i + 1) % seg
+		var c := 1 + i
+		idx.append_array([0, n, c])
+	var arr := []
+	arr.resize(Mesh.ARRAY_MAX)
+	arr[Mesh.ARRAY_VERTEX] = verts
+	arr[Mesh.ARRAY_NORMAL] = norms
+	arr[Mesh.ARRAY_INDEX] = idx
+	var mesh := ArrayMesh.new()
+	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arr)
+	_inner_water = MeshInstance3D.new()
+	_inner_water.name = "Weir_inner_water"
+	_inner_water.mesh = mesh
+	_inner_water.layers = 2
+	_inner_water.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	_inner_water.position = Vector3(Weir.SITE.x, 0.0, Weir.SITE.y)
+	_inner_water.visible = false
+	add_child(_inner_water)
+
+
+func set_inner_lag(lag: float) -> void:
+	_inner_lag = maxf(0.0, lag)
+	if _inner_water == null: return
+	if _world != null and _world.get("water") != null and _inner_water.material_override == null:
+		_inner_water.material_override = (_world.get("water") as MeshInstance3D).material_override
+	_inner_water.position.y = _inner_lag
+	_inner_water.visible = _inner_lag > 0.0005
 
 
 ## The Doksal pack: L0 is the drawn stone, L1 the distance mesh, L2 (big
@@ -986,7 +1067,7 @@ func _handle_events(events: Array) -> void:
 				var slot := int(ev.get("slot", -1))
 				_repair_anim.erase(slot)
 				var c := Weir.column_center(slot, Weir.R_OUT + 0.30)
-				_play_roll(Vector3(c.x, _ground(c.x, c.y) + 0.45, c.y))
+				_play_roll(Vector3(c.x, _ground(c.x, c.y) - _tide_rise + 0.45, c.y))
 				var out := Weir.fallen_outer(slot)
 				_world_touch(Vector2(out.x, out.y), .35)
 			"escape":
@@ -1115,7 +1196,7 @@ func _update_repair(dt: float) -> void:
 			_repair_anim.erase(slot)
 			if bool(anim.get("play", true)):
 				var c := Weir.column_center(slot, Weir.R_OUT + 0.25)
-				_play_thud(Vector3(c.x, _ground(c.x, c.y) + 0.55, c.y))
+				_play_thud(Vector3(c.x, _ground(c.x, c.y) - _tide_rise + 0.55, c.y))
 			_apply_stones()
 
 
@@ -1273,7 +1354,7 @@ func _update_leak() -> void:
 	for slot in slots:
 		mid += Weir.column_center(slot, Weir.R_OUT + 0.20)
 	mid /= maxf(1.0, float(slots.size()))
-	_leak_player.position = Vector3(mid.x, _ground(mid.x, mid.y) + 0.45, mid.y)
+	_leak_player.position = Vector3(mid.x, _ground(mid.x, mid.y) - _tide_rise + 0.45, mid.y)
 	_leak_player.volume_db = -19.0 + 2.0 * float(mini(gaps, 4) - 1)
 	_leak_player.pitch_scale = .94 + .04 * float(mini(gaps, 4))
 	if not _leak_player.playing: _leak_player.play()

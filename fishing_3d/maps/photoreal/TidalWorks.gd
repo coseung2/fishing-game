@@ -611,6 +611,7 @@ static func _boats(w) -> void:
 	var grey := coat(w, 'concrete_wall_007', Color('9aa39f'), {'scale': 1.2, 'painted': .85, 'rough': .75, 'shine': .25, 'relief': .4, 'silt': .35, 'silt_top': 1.3})
 	var rubber := coat(w, '', Color('2b2b2a'), {'painted': 1.0, 'rough': .8, 'shine': .2, 'silt': .4, 'silt_top': 1.2})
 	var big := _boat(w, _aground(x, z, .6, 7.4, .20), Vector3(0, .6, .11), 7.4, 2.25, 1.02, white, grey, rubber, .042)
+	big.set_meta('tide_stays', true)
 	_wheelhouse(w, big, white)
 	NetMotor.outboard(w, big, Vector3(0, 1.02, 3.80), 1.071, 3.7)
 	_gear(w, big)
@@ -630,10 +631,12 @@ static func _boats(w) -> void:
 		g.visibility_range_begin_margin = 0.0
 		g.visibility_range_end_margin = 0.0
 	w.add_child(wooden)
+	wooden.set_meta('tide_stays', true)
 	var fx := Shape.berth(2).x
 	var fz := Shape.berth(2).y
 	var blue: ShaderMaterial = gel.call(Color('5f8793'), Color('d8d4c6'), .46)
 	var skiff := _boat(w, _aground(fx, fz, 2.9, 5.2, .13), Vector3(-.03, 2.9, -.10), 5.2, 1.65, .66, blue, grey, rubber, .032)
+	skiff.set_meta('tide_stays', true)
 	NetMotor.outboard(w, skiff, Vector3(0, .68, 2.68), .693, 2.6)
 	# Anchor warps run out from the bows and slack on the mud.
 	var lines := Mesher.surface()

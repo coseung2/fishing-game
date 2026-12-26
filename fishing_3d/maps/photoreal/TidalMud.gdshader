@@ -60,6 +60,10 @@ uniform sampler2D ground_map : hint_default_black, filter_linear, repeat_disable
 uniform sampler2D flat_n_map : hint_default_black, filter_linear_mipmap, repeat_disable;
 // 0 the terrain, 0.75 the patch under the eye, 1 to 4 the meshes round the eye, 5 the flats far out.
 instance uniform float part = 0.0;
+// How far the tide has lowered the whole flat (metres): the drawn meshes
+// move down with the ground, so heights relative to the water plane (y=0)
+// are the shaped height less this.
+uniform float tide_rise = 0.0;
 // How far the hour has gone from evening to broad day (0 dusk .. 1 day): by
 // day the open sky is bright, so wet faces keep their sky reflection only as
 // the view rakes across them (TidalFlat._tell).
@@ -325,8 +329,9 @@ void vertex() {
 				}
 			}
 		}
-		VERTEX.y = y - MODEL_MATRIX[3].y;
-		wp.y = y;
+		float wy = y - tide_rise;
+		VERTEX.y = wy - MODEL_MATRIX[3].y;
+		wp.y = wy;
 		NORMAL = form;
 	}
 	marsh = tidal_marsh(wp.xz, edge_d);
@@ -365,7 +370,7 @@ void fragment() {
 	float px = max(length(fwidth(p)), 0.0004);
 	float eye_distance = distance(wp, CAMERA_POSITION_WORLD);
 
-	float y0 = lay(p);
+	float y0 = lay(p) - tide_rise;
 	// The weir pool's shallow wet fringe: mud just above the waterline stays
 	// dark and damp over a hand's breadth, so the water does not end on a
 	// crisp rim but fades into wet mud.

@@ -61,13 +61,14 @@ static func shore_at(x:float,z:float)->float: return Shape.shore(x,z)
 func shore(x,z): return Shape.shore(x,z)
 func height(x,z):
 	var h:float=Shape.height(x,z)
-	return Weir.pool_ground(h,x,z) if place_weir else h
+	return (Weir.pool_ground(h,x,z) if place_weir else h) - _tide_rise
 ## The angler's [E] at the stone weir: a fallen stone put back, or a fish scooped.
 func place_e(player):
 	return _weir!=null and _weir.use_e(player)
 ## Lake hands the tidal flat its save path and clock on arrival.
 func bind_weir(save_path:String,clock,day:=-1)->void:
 	if _weir!=null: _weir.bind(save_path,clock,day)
+	_tide_bind_clock(clock,day)
 
 ## Only the plain look reads this: the photoreal mud colours itself.
 func ground_color(x,z)->Color:
@@ -78,7 +79,7 @@ func ground_color(x,z)->Color:
 	return Color(wet,smoothstep(22.0,26.0,z))
 
 func spawn()->Dictionary:
-	return {'position':Vector3(0,APRON_TOP+.04,19.2),'yaw':0.0,'pitch':-.14}
+	return {'position':Vector3(0,APRON_TOP+.04-_tide_rise,19.2),'yaw':0.0,'pitch':-.14}
 func reset_point()->Dictionary:
 	return spawn()
 func cast_blocked(target:Vector3)->bool:
@@ -92,7 +93,7 @@ func ambience()->Dictionary:
 ## The terrain mesh's own heights, row by row, once it is laid.
 var _level:=PackedFloat32Array()
 func drawn_height(x:float,z:float)->float:
-	if _level.is_empty(): return super.drawn_height(x,z)
+	if _level.is_empty(): return super.drawn_height(x,z) - _tide_rise
 	var row:=roundi(_ground_half*2.0/_ground_step)+1
 	var fx:=clampf((x+_ground_half)/_ground_step,0.0,row-1.001)
 	var fz:=clampf((z+_ground_half)/_ground_step,0.0,row-1.001)
@@ -101,8 +102,8 @@ func drawn_height(x:float,z:float)->float:
 	var w:=fz-floorf(fz)
 	var a:=_level[i]
 	var d:=_level[i+row+1]
-	if u>=w: return a+u*(_level[i+1]-a)+w*(d-_level[i+1])
-	return a+w*(_level[i+row]-a)+u*(d-_level[i+row])
+	if u>=w: return a+u*(_level[i+1]-a)+w*(d-_level[i+1]) - _tide_rise
+	return a+w*(_level[i+row]-a)+u*(d-_level[i+row]) - _tide_rise
 
 func build():
 	Props.bind_place(self)
@@ -147,6 +148,8 @@ func build():
 		Plants.own_tufts(self,get_children().slice(had))
 		preload('res://maps/photoreal/TidalMud.gd').settle(_mud)
 	Props.release()
+	wade=.48
+	_tide_bind()
 
 ## The ground, on its own so the kit sheet (tools/scenery/place_kit_preview.gd)
 ## can lay it as the game does.
@@ -378,6 +381,7 @@ func heard(period:String,weather_id:String)->PackedStringArray:
 
 func _process(dt):
 	super._process(dt)
+	_tide_tick(dt)
 	if _sky==null: return
 	for k in _hour: _hour[k]=move_toward(lerpf(_hour[k],_goal[k],1.0-exp(-minf(dt,.1)/5.0)),_goal[k],dt*.004)
 	var state:=[_hour.noon,_hour.dark,skies.now.sky,skies.now.deck,sun.rotation.y]
@@ -469,3 +473,117 @@ func life():
 		living.setup(self)
 	flock(Vector3(-20,26,-70),46,6,1.0,Color('dcdad4'),Color('2a2a2c'),4.2)
 	fish_rises(scan_rise_spots(70,3.0,-1.2),7.0,.4,Color('6d6a5e'))
+
+# --- Tide level -----------------------------------------------------------------
+# The water plane stays at y=0 for every fishing calculation; instead the flat
+# (terrain, collision, weir, boardwalk, grass, crabs, holes) is lowered by the
+# tide's rise. Floating and water things (water, boats, gulls, fish) stay.
+const Tides:=preload('res://scripts/fishing/Tides.gd')
+const TIDE_PLACE:='tidal_flat'
+const TIDE_STEP:=.001        # at most one millimetre of ground per frame
+var _tide_clock=null
+var _tide_day:=-1
+var _tide_last_min:=-1.0
+var _tide_preview:=NAN
+var _tide_active:=false
+var _tide_snap:=false
+var _tide_rise:=0.0
+var _tide_inner_lag:=0.0
+var _tide_target:=0.0
+var _tide_follow:Array=[]
+
+func _tide_bind_clock(clock,day:=-1)->void:
+	_tide_clock=clock
+	_tide_day=day if day>=0 else floori(Time.get_unix_time_from_datetime_dict(Time.get_date_dict_from_system())/86400.0)
+	_tide_last_min=fposmod(float(clock.minute),1440.0) if clock!=null else -1.0
+	_tide_preview=NAN
+	_tide_active=true
+	_tide_snap=true
+	_tide_tick(0.0)
+
+func _tide_abs_minute()->float:
+	if _tide_clock==null:
+		return _tide_preview if is_finite(_tide_preview) else 0.0
+	var m:=fposmod(float(_tide_clock.minute),1440.0)
+	if _tide_last_min>=0.0 and m+600.0<_tide_last_min: _tide_day+=1
+	_tide_last_min=m
+	return float(_tide_day)*1440.0+m
+
+## Shows the flat at an exact absolute game minute with no clock (photographs).
+func preview_tide_minute(abs_minute:float)->void:
+	if not is_finite(abs_minute): return
+	_tide_preview=abs_minute
+	_tide_active=true
+	_tide_snap=true
+	_tide_tick(0.0)
+
+## Jumps the ground to the clock's present tide (trials and photographs).
+func settle_tide()->void:
+	_tide_snap=true
+	_tide_tick(0.0)
+
+func tide_rise_now()->float: return _tide_rise
+func inner_water_lag()->float: return _tide_inner_lag
+## Water levels relative to the ground's base (metres): outside the wall and
+## inside it (higher by the trapped lag on the ebb).
+func water_level_away()->float: return _tide_rise
+func water_level_inside()->float: return _tide_rise + _tide_inner_lag
+
+func _tide_gaps()->int:
+	if _weir!=null and _weir.get("_state")!=null: return int((_weir._state as Weir).gap_count())
+	return 0
+
+func _tide_tick(dt:float=0.0)->void:
+	if not _tide_active: return
+	var minute:=_tide_abs_minute()
+	var target:=Tides.level_at(TIDE_PLACE,minute)
+	var lag_target:=Tides.weir_lag_at(TIDE_PLACE,minute,_tide_gaps())
+	if _tide_snap:
+		_tide_snap=false
+		_tide_rise=target
+		_tide_inner_lag=lag_target
+	else:
+		_tide_rise=move_toward(_tide_rise,target,TIDE_STEP)
+		_tide_inner_lag=move_toward(_tide_inner_lag,lag_target,TIDE_STEP)
+	_tide_target=target
+	_tide_apply()
+
+func _tide_apply()->void:
+	for pair: Array in _tide_follow:
+		var n: Variant=pair[0]
+		if is_instance_valid(n): (n as Node3D).position.y=float(pair[1])-_tide_rise
+	if _weir!=null and _weir.has_method('set_tide_rise'):
+		_weir.set_tide_rise(_tide_rise)
+		_weir.set_inner_lag(_tide_inner_lag)
+	if _mud!=null: _mud.set_shader_parameter('tide_rise',_tide_rise)
+
+func _tide_bind()->void:
+	_tide_follow.clear()
+	var keep:={}
+	if water!=null: keep[water]=true
+	if reflection!=null: keep[reflection]=true
+	for fl: Dictionary in _flocks: keep[fl.get('node')]=true
+	for o in _rings: keep[o]=true
+	if _jumper!=null: keep[_jumper]=true
+	# Water effects, far-shore lamps and the lamp on the floating boat stay at
+	# the water plane.
+	if _live!=null: keep[_live]=true
+	if blocks!=null: keep[blocks]=true
+	if _splash_fx!=null: keep[_splash_fx]=true
+	if _night_lights!=null: keep[_night_lights]=true
+	if _boat_lamp!=null: keep[_boat_lamp]=true
+	for c in get_children():
+		if c==_weir or keep.has(c): continue
+		if not (c is Node3D): continue
+		# TidalMud follows the tide in its vertex shader (world height lowered
+		# by tide_rise), so its node stays put. The far-sea and dike meshes share
+		# that shader and are lowered there; the land mesh (part 0) moves by its
+		# node, carrying its collision child.
+		if String(c.name) == 'TidalMud': continue
+		if c is WorldEnvironment or c is DirectionalLight3D or c is Camera3D or c is SubViewport or c is CanvasLayer or c is Control: continue
+		if c.has_meta('tide_stays'): continue
+		if c is MeshInstance3D:
+			var mm:Variant=(c as MeshInstance3D).material_override
+			if mm is ShaderMaterial and (mm as ShaderMaterial).shader!=null and (mm as ShaderMaterial).shader.resource_path.ends_with('TidalFar.gdshader'): continue
+			if mm==_mud and c!=_land: continue
+		_tide_follow.append([c,(c as Node3D).position.y])
