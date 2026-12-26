@@ -219,7 +219,6 @@ func _evening(env:Environment)->void:
 	m.set_shader_parameter('shallow_mirror',1.0)
 	m.set_shader_parameter('shallow_fade',.36)
 	m.set_shader_parameter('refraction',.012)
-	m.set_shader_parameter('live_cap',1.0)
 	_hills()
 	_tell()
 

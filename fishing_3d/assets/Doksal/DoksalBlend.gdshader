@@ -31,7 +31,7 @@ void fragment(){
     ALBEDO=mix(texture(dry_color,UV).rgb,texture(wet_color,UV).rgb,w);
     // Loose chips resting on the crest keep the wall's own damp darkness; the
     // sun still catches their dry upper faces through the lighting.
-    ALBEDO*=mix(1.0,0.42,cap_stone);
+    ALBEDO*=mix(1.0,0.70,cap_stone);
     AO=p.r; ROUGHNESS=max(0.70,p.g); METALLIC=0.0; SPECULAR=0.05;
     EMISSION=vec3(0.0022,0.0034,0.0056)*night_wet*(0.80+0.25*AO);
     vec3 a=texture(dry_normal,UV).rgb*2.0-1.0;

@@ -116,9 +116,6 @@ uniform vec3 glint = vec3(0.0);
 // few centimetres thick, and break it with fine ripples into glitter.
 uniform float glint_thin = 0.0;
 uniform float glint_sparkle = 0.0;
-// Opt-in (0 default): ring crests on the live water may catch the sky but
-// not shine past it or tint neon-blue (the tidal flat's fish wakes).
-uniform float live_cap = 0.0;
 // Opt-in (0 default): break the sun's glint over fine ripple crests instead
 // of one smooth sheet, and cap its peak (the tidal flat by day; night 0).
 uniform float glint_break = 0.0;
@@ -611,16 +608,6 @@ void fragment() {
 		// The mirror's picture has been through the film curve once already,
 		// which deepened its colours; water gives them back a little paler.
 		refl = mix(vec3(dot(refl, vec3(0.2126, 0.7152, 0.0722))), refl, 0.80);
-		// A live ripple's crest may catch the sky, but it must not shine past
-		// the sky above or turn a neon blue brighter than it.
-		if (live > 0.0 && live_cap > 0.0) {
-			vec2 sky_uv = clamp(vec2(0.25, 0.08 + (uv_m.y - 0.5) * 0.05), vec2(0.002), vec2(0.998));
-			vec3 sky_ref = lin(texture(surface, sky_uv).rgb);
-			sky_ref = max(sky_ref, lin(texture(surface, clamp(sky_uv + vec2(0.25, 0.0), vec2(0.002), vec2(0.998))).rgb));
-			sky_ref = max(sky_ref, lin(texture(surface, clamp(sky_uv + vec2(0.50, 0.0), vec2(0.002), vec2(0.998))).rgb));
-			refl = min(refl, sky_ref * 1.04);
-			refl = mix(refl, vec3(dot(refl, vec3(0.2126, 0.7152, 0.0722))), clamp(live, 0.0, 1.0) * 0.24);
-		}
 	}
 	float near_water = 1.0 - smoothstep(6.0, 24.0, eye_distance);
 	refl *= mix(reflect_far, reflect_near, near_water);
