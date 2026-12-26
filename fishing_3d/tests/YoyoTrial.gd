@@ -137,10 +137,9 @@ func _free_lake(g) -> void:
 	await process_frame
 
 
-func _set_minutes(g, minute_abs: float) -> void:
-	g._midnights = int(floor(minute_abs / GameClock.MINUTES_PER_DAY))
-	g.clock.set_minute(fposmod(minute_abs, GameClock.MINUTES_PER_DAY))
-	g._sync_bite_conditions()
+## 릴 장부의 시계를 그때까지 돌린다(그만큼 낚시한 셈).
+func _set_minutes(g, at: float) -> void:
+	g.yoyo_log.run(at - g.yoyo_log.clock)
 
 
 func _place(g, at: Vector3) -> void:
@@ -168,13 +167,13 @@ func _travel_to_bayou(g) -> bool:
 
 ## 주어진 시각(게임 분)에 걸었을 때 줄이 끊기지 않는 자리 하나.
 func _pick_site(g, want_snap: bool, taken: Array = []) -> int:
-	var now: float = g.game_minutes()
+	var now: float = g.yoyo_log.clock
 	for i in sites.size():
 		if i in taken:
 			continue
 		var good := true
 		for delta in [0.0, 0.1, 0.2, 0.3, 0.4]:
-			var roll := Yoyo.roll(str(sites[i].key), str(sites[i].spot), snappedf(now + delta, 0.1), catalog, weights)
+			var roll := Yoyo.roll(str(sites[i].key), str(sites[i].spot), snappedf(now + delta, 0.1), g.clock.minute, catalog, weights)
 			if roll.is_empty() or bool(roll.snap) != want_snap:
 				good = false
 				break
@@ -247,17 +246,17 @@ func rules() -> void:
 		and share.call("day", "edge", bass) < 0.2, "largemouth bass is only a rare guest in the existing table: night %.2f, day %.2f" % [share.call("night", "edge", bass), share.call("day", "edge", bass)])
 
 	# 물고기 하나는 자리와 걸은 시각으로 정해진다: 같은 값이면 늘 같다.
-	var a := Yoyo.roll("-1:1", "edge", 1000.0, catalog, weights)
-	var b := Yoyo.roll("-1:1", "edge", 1000.0, catalog, weights)
+	var a := Yoyo.roll("-1:1", "edge", 1000.0, 1000.0, catalog, weights)
+	var b := Yoyo.roll("-1:1", "edge", 1000.0, 1000.0, catalog, weights)
 	check(not a.is_empty() and str(a) == str(b), "same spot and time roll the same fish")
 	var differ := 0
 	for k in 6:
-		var other := Yoyo.roll("%d:1" % (k + 1), "edge", 1000.0, catalog, weights)
+		var other := Yoyo.roll("%d:1" % (k + 1), "edge", 1000.0, 1000.0, catalog, weights)
 		if not other.is_empty() and str(other) != str(a):
 			differ += 1
 	check(differ >= 4, "another tree rolls another fish: %d of 6 differ" % differ)
 	check(a.keys().has("row") and a.keys().has("species") and a.keys().has("cm") and a.keys().has("seed")
-		and a.keys().has("hung_at") and a.keys().has("bite_at") and a.keys().has("snap") and a.keys().has("spot"), "an entry carries all it needs: %s" % str(a.keys()))
+		and a.keys().has("hung_at") and a.keys().has("bite_at") and a.keys().has("snap") and a.keys().has("period") and a.keys().has("spot"), "an entry carries all it needs: %s" % str(a.keys()))
 	var wait := float(a.bite_at) - float(a.hung_at)
 	check(wait >= Yoyo.BITES_IN.x - .05 and wait <= Yoyo.BITES_IN.y + .05, "the bite comes 20-75 game minutes after setting: %.1f" % wait)
 	var row := int(a.row)
@@ -274,7 +273,10 @@ func rules() -> void:
 	check(Yoyo.outcome(plain, float(a.hung_at)) == "wait" and Yoyo.outcome(plain, float(a.bite_at) - .1) == "wait", "before the bite it waits")
 	check(Yoyo.outcome(plain, float(a.bite_at)) == "on" and Yoyo.outcome(plain, float(a.bite_at) + 89.9) == "on", "on the bite and until 90 minutes later it is on")
 	check(Yoyo.outcome(plain, float(a.bite_at) + 90.0) == "late", "at 90 minutes after the bite it is late")
-	check(Yoyo.outcome(snap_entry, float(a.bite_at) + 1.0) == "snap" and Yoyo.outcome(snap_entry, float(a.bite_at) + 90.0) == "late", "a big gar snaps inside the window and is gone after it")
+	check(Yoyo.outcome(snap_entry, float(a.bite_at) + 1.0) == "snap" and Yoyo.outcome(snap_entry, float(a.bite_at) + 90.0) == "snap"
+		and Yoyo.outcome(snap_entry, float(a.hung_at) + Yoyo.BAIT_LIFE) == "snap", "a line a big gar broke is still broken however late the angler comes")
+	check(Yoyo.pulling(snap_entry, float(a.bite_at) + 1.0) and not Yoyo.pulling(snap_entry, float(a.bite_at) + 90.0)
+		and Yoyo.pulling(plain, float(a.bite_at) + 1.0) and not Yoyo.pulling(plain, float(a.bite_at) - .1), "the fish itself pulls for 90 minutes and no longer")
 	check(Yoyo.outcome(plain, float(a.hung_at) + Yoyo.BAIT_LIFE - 0.1) == "late"
 		and Yoyo.outcome(plain, float(a.hung_at) + Yoyo.BAIT_LIFE) == "eaten", "after 24 game hours the bait is gone")
 	var hung := {}
@@ -343,6 +345,7 @@ func storage() -> void:
 	check(not log.locked and log.count() == 0 and log.tags.is_empty() and not FileAccess.file_exists(path), "a new log is empty and writes nothing")
 	check(Yoyo.is_tag_number(log.tag_number) and log.tag_number == Yoyo.tag_number(path), "the log carries a six-digit fake tag number: %s" % log.tag_number)
 	var now := 1000.0
+	log.run(now)
 	var e1 := log.hang("a:1", "edge", now, catalog, weights)
 	check(not e1.is_empty() and log.count() == 1 and FileAccess.file_exists(path), "hanging writes the log")
 	check(str(YoyoLog._read(path).get("number", "")) == log.tag_number, "the tag number is kept in the log file")
@@ -355,10 +358,11 @@ func storage() -> void:
 	check(not e2.is_empty() and log.count() == 2 and FileAccess.file_exists(path + ".bak"), "the earlier log is kept as .bak")
 	check(not YoyoLog._read(path + ".bak").is_empty() and YoyoLog._read(path + ".bak").hung.size() == 1, "the backup holds the earlier state")
 	# 이르게 확인: 미끼는 돌아오고 이름표는 그대로.
-	var early := log.check("a:1", float(e1.bite_at) - 10.0)
+	var early := log.check("a:1")
 	check(not early.is_empty() and early.outcome == "wait" and log.count() == 1 and not log.has("a:1") and log.tag("a:1").is_empty(), "an early check takes the reel with no tag")
 	# 물린 뒤 확인: 이름표에 쌓이고 릴은 빠진다.
-	var done := log.check("b:2", float(e2.bite_at) + 1.0)
+	log.run(float(e2.bite_at) + 1.0 - log.clock)
+	var done := log.check("b:2")
 	check(not done.is_empty() and done.outcome in ["on", "snap"] and log.count() == 0 and not log.has("b:2"), "checking a bitten reel clears it")
 	if done.get("outcome") == "on":
 		check(float(log.tag("b:2").get(str(e2.species), 0.0)) >= float(e2.cm), "a landed fish is written on the tree's tag")
@@ -375,8 +379,11 @@ func storage() -> void:
 	# 24시간(게임)이 지난 미끼는 없어지고 확인하면 빈 바늘만 걷힌다.
 	var eat := YoyoLog.new(dir.path_join("eat.yoyo-v1.json"))
 	var eaten_roll := eat.hang("e:1", "shallows", 4000.0, catalog, weights)
-	check(not eaten_roll.is_empty() and Yoyo.outcome(eaten_roll, 4000.0 + Yoyo.BAIT_LIFE - 0.1) == "late", "just before 24 hours it is only late")
-	var eaten_done := eat.check("e:1", 4000.0 + Yoyo.BAIT_LIFE)
+	eaten_roll.snap = false
+	eat.hung["e:1"].snap = false
+	check(not eaten_roll.is_empty() and Yoyo.outcome(eaten_roll, Yoyo.BAIT_LIFE - 0.1) == "late", "just before 24 hours it is only late")
+	eat.run(Yoyo.BAIT_LIFE)
+	var eaten_done := eat.check("e:1")
 	check(not eaten_done.is_empty() and str(eaten_done.outcome) == "eaten" and eat.count() == 0
 		and eat.tag("e:1").is_empty() and not bool(eaten_done.get("tag_changed", true)), "at 24 hours the bait is gone and checking writes no tag")
 	# 깨진 원본은 .bak에서 되살린다.
@@ -389,21 +396,28 @@ func storage() -> void:
 	_write_file(path, bad)
 	_write_file(path + ".bak", bad)
 	var hurt := YoyoLog.new(path)
-	check(hurt.locked and hurt.count() == 0 and hurt.hang("z:9", "edge", 3000.0, catalog, weights).is_empty() and hurt.check("b:2", 3000.0).is_empty(), "both hurt locks the log and refuses changes")
+	check(hurt.locked and hurt.count() == 0 and hurt.hang("z:9", "edge", 3000.0, catalog, weights).is_empty() and hurt.check("b:2").is_empty(), "both hurt locks the log and refuses changes")
 	check(FileAccess.get_file_as_string(path) == bad and FileAccess.get_file_as_string(path + ".bak") == bad, "and leaves both files alone")
 	# 없는 원본에 좋은 .bak은 되살아난다.
 	var missing := dir.path_join("missing.yoyo-v1.json")
-	_write_file(missing + ".bak", JSON.stringify({"version": 1, "hung": {}, "tags": {"a:1": {"bluegill": 17.2}}}, "", true, true))
+	_write_file(missing + ".bak", JSON.stringify({"version": 1, "clock": 0.0, "hung": {}, "tags": {"a:1": {"bluegill": 17.2}}}, "", true, true))
 	var revived := YoyoLog.new(missing)
 	check(not revived.locked and FileAccess.file_exists(missing) and is_equal_approx(float(revived.tag("a:1").get("bluegill", 0.0)), 17.2), "a missing log is restored from its backup")
 	# 잘못된 내용(음수 길이, 다른 판)은 깨진 파일이다.
-	_write_file(missing, JSON.stringify({"version": 1, "hung": {}, "tags": {"a:1": {"bluegill": -1.0}}}, "", true, true))
-	_write_file(missing + ".bak", JSON.stringify({"version": 1, "hung": {}, "tags": {}}, "", true, true))
+	_write_file(missing, JSON.stringify({"version": 1, "clock": 0.0, "hung": {}, "tags": {"a:1": {"bluegill": -1.0}}}, "", true, true))
+	_write_file(missing + ".bak", JSON.stringify({"version": 1, "clock": 0.0, "hung": {}, "tags": {}}, "", true, true))
 	var repaired := YoyoLog.new(missing)
 	check(not repaired.locked and repaired.tag("a:1").is_empty() and FileAccess.get_file_as_string(missing) == FileAccess.get_file_as_string(missing + ".bak"), "a bad record falls back to the backup")
 	_write_file(missing, '{"version":2,"hung":{},"tags":{}}')
 	_write_file(missing + ".bak", '{"version":2,"hung":{},"tags":{}}')
 	check(YoyoLog.new(missing).locked, "another version is not read and locks")
+	# 밖에서 바뀐 파일은 덮지 않고 다시 읽는다. 한 번 더 하면 된다.
+	var shared := dir.path_join("shared.yoyo-v1.json")
+	var mine := YoyoLog.new(shared)
+	check(not mine.hang("a:1", "edge", 600.0, catalog, weights).is_empty(), "the first reel is written")
+	check(not YoyoLog.new(shared).hang("b:2", "edge", 600.0, catalog, weights).is_empty(), "another copy writes the file")
+	check(mine.hang("c:3", "edge", 600.0, catalog, weights).is_empty() and mine.reread and mine.has("b:2"), "a file changed outside is read again, not written over")
+	check(not mine.hang("c:3", "edge", 600.0, catalog, weights).is_empty() and not mine.reread and YoyoLog.new(shared).count() == 3, "and the second try is written")
 
 
 # --- 지도에서 찾은 자리와 Walker --------------------------------------------------
@@ -814,7 +828,7 @@ func scene_flow() -> void:
 	check((g.yoyo._views[ia].twine as Node3D).global_position.distance_to(site_a.anchor) < 0.02,
 		"as does the empty twine loop")
 	check(str(g.yoyo.last_sound.get("kind")) == str(YoyoSounds.SET), "the hook and spring click as it goes on")
-	check(entry_a.get("spot") == site_a.spot and int(entry_a.hung_at) >= 1070, "the entry keeps the place and the game minute: %s" % str(entry_a))
+	check(entry_a.get("spot") == site_a.spot and is_equal_approx(float(entry_a.hung_at), snappedf(float(entry_a.hung_at), .1)) and absf(float(entry_a.hung_at) - g.yoyo_log.clock) < 1.0, "the entry keeps the place and the minute it was hung: %s" % str(entry_a))
 	var va: Dictionary = g.yoyo._views[ia]
 	var line_a: MeshInstance3D = va.line
 	var hook_a: Node3D = va.hook
@@ -939,8 +953,8 @@ func scene_flow() -> void:
 	check(is_equal_approx(float(tag_a.get(str(entry_a.species), 0.0)), float(entry_a.cm)), "the tree's tag holds the fish and its length: %s" % str(tag_a))
 	var label: Label3D = g.yoyo._views[ia].label
 	check(label.text.contains(str(catalog[int(entry_a.row)].name)) and label.text.contains("%.1fcm" % float(entry_a.cm))
-		and label.text.contains(str(g.yoyo_log.tag_number)) and label.text.contains("\n"),
-		"the wooden tag reads the number and, on a second line, the fish: %s" % str(label.text).replace("\n", " / "))
+		and label.text.contains(str(g.yoyo_log.tag_number)),
+		"the wooden tag reads the number and the fish: %s" % str(label.text).replace("\n", " / "))
 	check(_layout_fits({"text": label.text, "pixel_size": label.pixel_size}),
 		"after writing a fish the number, species and length still fit inside 100x43 mm")
 	check(not (g.yoyo._views[ia].reel as Node3D).visible and (g.yoyo._views[ia].twine as Node3D).visible, "the empty twine loop is back on the branch")
@@ -956,7 +970,7 @@ func scene_flow() -> void:
 	var landed_entry: Dictionary = g.f._landed_entry
 	check(str(landed_entry.get("rig", "")) == "yoyo" and str(landed_entry.get("place", "")) == "cypress_bayou" and str(landed_entry.get("bait", "")) == Baits.LIVE,
 		"the catch log entry says yoyo reel, cypress lake, live bait: %s" % str(landed_entry))
-	check(str(landed_entry.get("spot", "")) == str(site_a.spot) and str(landed_entry.get("time", "")) == GameClock.period_at(bite), "and the spot and hour it was taken at")
+	check(str(landed_entry.get("spot", "")) == str(site_a.spot) and str(landed_entry.get("time", "")) == str(entry_a.period), "and the spot and hour it was taken at")
 	check(preload("res://scripts/records/CatchLogView.gd").word("rig", "yoyo") == "요요 릴", "the log page names the yoyo reel")
 	g.decide("bag")
 	for i in 200:
@@ -1101,8 +1115,60 @@ func scene_flow() -> void:
 			check((g.yoyo._views[ie].twine as Node3D).visible and not (g.yoyo._views[ie].reel as Node3D).visible, "the empty twine loop is back")
 	await _free_lake(g)
 
+	# 껐다 켜기와 때 바꾸기.
+	await clock_case()
+
 	# 줄 끊김: 미리 적어 둔 큰 앨리게이터가아.
 	await snap_case()
+
+
+## 게임 시각은 켤 때마다 정해진 때로 돌아가고, 때를 고르면 앞뒤로 뛴다. 걸어 둔
+## 릴의 기다림은 어느 쪽에도 흔들리지 않는다.
+func clock_case() -> void:
+	var g = await _new_lake("clock")
+	check(_travel_to_bayou(g), "travel to the bayou for the clock check")
+	await steps(3)
+	var i := _pick_site(g, false)
+	check(i >= 0, "a tree for the clock check")
+	if i < 0:
+		await _free_lake(g)
+		return
+	var key_i := str(g.yoyo.sites[i].key)
+	g.f.purse.bait[Baits.LIVE] = 2
+	_place(g, g.yoyo.sites[i].stand)
+	await steps(6)
+	await _press_e(g)
+	await steps(2)
+	var one: Dictionary = g.yoyo_log.entry(key_i)
+	check(not one.is_empty() and str(one.period) in [GameClock.DUSK, GameClock.NIGHT], "a reel hung at dusk is bitten at dusk or night: %s" % str(one.get("period")))
+	if one.is_empty():
+		await _free_lake(g)
+		return
+	# 저녁에서 밤, 새벽, 낮으로: 시각은 앞으로도 뒤로도 뛴다.
+	var ran: float = g.yoyo_log.clock
+	for step in [1, 1, 1, -1, -1]:
+		check(g.choose_outing(step), "another part of the day is chosen at rest")
+	check(is_equal_approx(g.yoyo_log.clock, ran) and Yoyo.outcome(one, g.yoyo_log.clock) == "wait", "choosing the part of the day moves no hung reel on or back")
+	# 플레이한 시간만 간다.
+	var before: float = g.yoyo_log.clock
+	g._tick_conditions(10.0)
+	check(is_equal_approx(g.yoyo_log.clock - before, 10.0 * GameClock.RATE), "ten seconds of play are two game minutes for the reel: %.3f" % (g.yoyo_log.clock - before))
+	g._tick_conditions(40.0)
+	check(is_equal_approx(float(YoyoLog._read(g.yoyo_log.path).get("clock", -1.0)), g.yoyo_log.clock), "the reel's clock is written as it runs, in case the game stops")
+	# 끄고 다시 켠다: 기본 시각(09:00)에서 시작해도 남은 만큼만 더 기다린다.
+	g._tick_conditions(5.0)
+	var left: float = float(one.bite_at) - g.yoyo_log.clock
+	await _free_lake(g)
+	g = await _new_lake("clock")
+	g.clock.set_minute(GameClock.START)
+	check(g.yoyo_log.has(key_i) and absf(float(g.yoyo_log.entry(key_i).bite_at) - g.yoyo_log.clock - left) < .1, "after a restart the same wait is left: %.2f and %.2f game minutes" % [float(g.yoyo_log.entry(key_i).get("bite_at", INF)) - g.yoyo_log.clock, left])
+	check(_travel_to_bayou(g), "back to the bayou after the restart")
+	await steps(3)
+	check(not g.yoyo._struck.has(key_i), "the reel still waits")
+	_set_minutes(g, float(one.bite_at) + .2)
+	await steps(4)
+	check(g.yoyo._struck.has(key_i), "and is bitten when the rest has passed")
+	await _free_lake(g)
 
 
 func snap_case() -> void:
@@ -1114,9 +1180,9 @@ func snap_case() -> void:
 	var site: Dictionary = sites[ia]
 	var gar_row := _row_of("alligator_gar")
 	check(gar_row >= 0, "the bayou has its alligator gar")
-	var seeded := {"version": 1, "hung": {
+	var seeded := {"version": 1, "clock": 1070.0, "hung": {
 		str(site.key): {"row": gar_row, "species": "alligator_gar", "cm": 100.0, "seed": 11,
-			"hung_at": 1070.0, "bite_at": 1090.0, "snap": true, "spot": str(site.spot)}},
+			"hung_at": 1070.0, "bite_at": 1090.0, "period": "dusk", "snap": true, "spot": str(site.spot)}},
 		"tags": {}}
 	_write_file(log_path, JSON.stringify(seeded, "", true, true))
 	var g = await _new_lake("snap")

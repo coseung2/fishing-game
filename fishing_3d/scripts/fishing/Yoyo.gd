@@ -7,8 +7,10 @@ extends RefCounted
 ## 없다. 큰 가아는 줄을 끊는다. 물린 뒤 LATE_AFTER 게임 분이 지나면 물고기는
 ## 빠지고 빈 바늘만 남는다.
 ##
-## 시간은 모두 게임 분(자정부터 하루 1440분을 넘어 이어 센 값)이다. 호출하는
-## 쪽(Lake)이 시계에서 그 값을 넘긴다.
+## 시간은 모두 장부(YoyoLog.clock)가 센 게임 분이다. 낚시하는 동안에만 가고
+## 껐다 켜도 이어진다. 게임 안의 시각(GameClock)은 켤 때마다, 때를 고를 때마다
+## 앞뒤로 뛰므로 기다린 시간을 재는 데 쓰지 않고, 물릴 때가 하루 중 언제인지
+## 정하는 데만 쓴다.
 
 const Baits := preload("res://scripts/fishing/Baits.gd")
 const BiteModel := preload("res://scripts/fishing/BiteModel.gd")
@@ -86,13 +88,15 @@ static func wait_minutes(spot_key: String, hung_at: float) -> float:
 
 
 ## 이 자리와 걸은 시각에 물릴 물고기 하나를 정한다.
-## {row, species, cm, seed, hung_at, bite_at, snap, spot} 또는 {}.
-static func roll(spot_key: String, spot_label: String, hung_at: float, catalog: Array, weights: Array) -> Dictionary:
+## minute는 거는 순간의 하루 중 시각(자정부터의 게임 분)이다.
+## {row, species, cm, seed, hung_at, bite_at, period, snap, spot} 또는 {}.
+static func roll(spot_key: String, spot_label: String, hung_at: float, minute: float, catalog: Array, weights: Array) -> Dictionary:
 	if catalog.is_empty() or not is_finite(hung_at) or hung_at < 0.0:
 		return {}
 	var debut := snappedf(hung_at, 0.1)
-	var bite_at := snappedf(debut + wait_minutes(spot_key, debut), 0.1)
-	var period := GameClock.period_at(bite_at)
+	var wait := wait_minutes(spot_key, debut)
+	var bite_at := snappedf(debut + wait, 0.1)
+	var period := GameClock.period_at(minute + wait)
 	var odds := bite_odds(catalog, weights, spot_label, period)
 	var total := 0.0
 	for weight: Variant in odds:
@@ -120,7 +124,7 @@ static func roll(spot_key: String, spot_label: String, hung_at: float, catalog: 
 	if species.is_empty():
 		return {}
 	return {"row": row, "species": species, "cm": cm, "seed": rng.randi_range(1, 2147483646),
-		"hung_at": debut, "bite_at": bite_at, "snap": is_big_gar(species, cm), "spot": spot_label}
+		"hung_at": debut, "bite_at": bite_at, "period": period, "snap": is_big_gar(species, cm), "spot": spot_label}
 
 
 ## 줄을 끊을 만큼 큰 가아인가.
@@ -131,19 +135,23 @@ static func is_big_gar(species_id: String, cm: float) -> bool:
 
 ## 걸어 둔 릴이 지금 어떤 상태인가: "wait"(아직 안 물림), "on"(물려 있음),
 ## "late"(빠짐), "snap"(큰 가아가 줄을 끊음), "eaten"(24시간이 지나 미끼가
-## 없어짐). 미끼가 없는 쪽이 먼저다.
+## 없어짐). 한번 끊긴 줄은 늦게 와도 끊긴 채다.
 static func outcome(entry: Dictionary, now: float) -> String:
 	if entry.is_empty() or not is_finite(now):
 		return "wait"
-	var hung_at := float(entry.get("hung_at", INF))
-	if is_finite(hung_at) and now >= hung_at + BAIT_LIFE:
-		return "eaten"
 	var bite := float(entry.get("bite_at", INF))
 	if not is_finite(bite) or now < bite:
 		return "wait"
-	if now >= bite + LATE_AFTER:
-		return "late"
-	return "snap" if bool(entry.get("snap", false)) else "on"
+	if bool(entry.get("snap", false)):
+		return "snap"
+	if now >= float(entry.get("hung_at", INF)) + BAIT_LIFE:
+		return "eaten"
+	return "late" if now >= bite + LATE_AFTER else "on"
+
+
+## 지금 물고기가 줄을 당기고 있는가. 큰 가아도 LATE_AFTER가 지나면 가고 없다.
+static func pulling(entry: Dictionary, now: float) -> bool:
+	return outcome(entry, now) in ["on", "snap"] and now < float(entry.get("bite_at", INF)) + LATE_AFTER
 
 
 ## 하나 더 걸 수 있는가.

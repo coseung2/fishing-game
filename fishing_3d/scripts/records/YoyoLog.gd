@@ -6,18 +6,28 @@ extends RefCounted
 ## 원본이 깨졌으면 .bak에서 되살리고, 둘 다 읽지 못하면 잠근다: 파일은 그대로
 ## 두고 아무것도 새로 적지 않는다.
 
+const GameClock := preload("res://scripts/fishing/GameClock.gd")
 const Yoyo := preload("res://scripts/fishing/Yoyo.gd")
+
+## 릴이 걸려 있는 동안 이만큼(게임 분, 실제 30초)마다 시계를 파일에 적는다.
+const KEEP_EVERY := 6.0
 
 var path := ""
 ## 파일을 읽지 못해 잠겼다.
 var locked := false
 ## 이 플레이어의 이름표에 함께 쓰는 6자리 가짜 번호(이름·개인정보 아님).
 var tag_number := ""
-## 자리 키 -> {row, species, cm, seed, hung_at, bite_at, snap, spot}
+## 이 장부가 센 게임 분. 낚시하는 동안에만 가고, 파일에 남아 껐다 켜도 이어진다.
+## 걸은 때와 물릴 때는 모두 이 시계로 적는다.
+var clock := 0.0
+## 마지막으로 적지 못한 까닭이 밖에서 파일이 바뀐 것이었다(지금은 다시 읽은 뒤).
+var reread := false
+## 자리 키 -> {row, species, cm, seed, hung_at, bite_at, period, snap, spot}
 var hung := {}
 ## 자리 키 -> {species_id: 가장 큰 cm}
 var tags := {}
 var _digest := ""
+var _kept := 0.0
 var _backup_hurt := false
 
 
@@ -54,13 +64,29 @@ func best(spot_key: String, catalog: Array) -> Dictionary:
 	return Yoyo.best(one if one is Dictionary else {}, catalog)
 
 
-## 빈 자리에 릴을 건다. 규칙에 맞지 않거나 적지 못하면 {}.
-func hang(spot_key: String, spot_label: String, now: float, catalog: Array, weights: Array) -> Dictionary:
+## 낚시한 게임 분만큼 시계를 돌린다.
+func run(minutes: float) -> void:
+	if not is_finite(minutes) or minutes <= 0.0:
+		return
+	clock += minutes
+	if clock - _kept >= KEEP_EVERY:
+		keep()
+
+
+## 걸린 릴이 있으면 지금까지의 시계를 적어 둔다.
+func keep() -> void:
+	if not hung.is_empty() and clock > _kept:
+		_kept = clock
+		_write(hung, tags)
+
+
+## 빈 자리에 릴을 건다. minute는 하루 중 시각이다. 규칙에 맞지 않거나 적지 못하면 {}.
+func hang(spot_key: String, spot_label: String, minute: float, catalog: Array, weights: Array) -> Dictionary:
 	if locked or spot_key.is_empty() or hung.has(spot_key) or not Yoyo.may_hang(hung):
 		return {}
-	if not is_finite(now) or now < 0.0:
+	if not is_finite(minute):
 		return {}
-	var made := Yoyo.roll(spot_key, spot_label, now, catalog, weights)
+	var made := Yoyo.roll(spot_key, spot_label, clock, minute, catalog, weights)
 	if made.is_empty():
 		return {}
 	var next := hung.duplicate(true)
@@ -73,11 +99,11 @@ func hang(spot_key: String, spot_label: String, now: float, catalog: Array, weig
 
 ## 걸어 둔 릴을 확인한다. 결과 {"outcome", "entry", "tag_changed"} 또는 {}.
 ## 물린 릴이면 이름표의 기록도 이때 함께 적는다.
-func check(spot_key: String, now: float) -> Dictionary:
-	if locked or not is_finite(now) or not hung.has(spot_key):
+func check(spot_key: String) -> Dictionary:
+	if locked or not hung.has(spot_key):
 		return {}
 	var one: Dictionary = hung[spot_key]
-	var outcome := Yoyo.outcome(one, now)
+	var outcome := Yoyo.outcome(one, clock)
 	var next_hung := hung.duplicate(true)
 	next_hung.erase(spot_key)
 	var next_tags := tags.duplicate(true)
@@ -95,6 +121,8 @@ func _load() -> void:
 	hung = {}
 	tags = {}
 	_digest = ""
+	clock = 0.0
+	_kept = 0.0
 	locked = false
 	_backup_hurt = false
 	tag_number = Yoyo.tag_number(path)
@@ -114,6 +142,8 @@ func _load() -> void:
 		_backup_hurt = not _restore()
 	hung = main.hung.duplicate(true)
 	tags = main.tags.duplicate(true)
+	clock = float(main.clock)
+	_kept = clock
 	if main.has("number") and Yoyo.is_tag_number(str(main.number)):
 		tag_number = str(main.number)
 	_digest = _digest_of(path)
@@ -145,14 +175,16 @@ static func _digest_of(at: String) -> String:
 ## .tmp에 적고 되읽어 확인한 뒤 .bak을 남기고 바꿔 넣는다. 그 사이 밖에서
 ## 파일이 바뀌었으면 다시 읽고 물러난다.
 func _write(next_hung: Dictionary, next_tags: Dictionary) -> bool:
+	reread = false
 	if path.is_empty():
 		return true
 	if locked:
 		return false
 	if _digest_of(path) != _digest:
 		_load()
+		reread = true
 		return false
-	var text := JSON.stringify({"version": 1, "number": tag_number, "hung": next_hung, "tags": next_tags}, "", true, true)
+	var text := JSON.stringify({"version": 1, "number": tag_number, "clock": clock, "hung": next_hung, "tags": next_tags}, "", true, true)
 	var tmp := path + ".tmp"
 	var file := FileAccess.open(tmp, FileAccess.WRITE)
 	if file == null:
@@ -167,6 +199,7 @@ func _write(next_hung: Dictionary, next_tags: Dictionary) -> bool:
 	if DirAccess.rename_absolute(tmp, path) != OK:
 		return false
 	_digest = text.sha256_text()
+	_kept = clock
 	_backup_hurt = false
 	return true
 
@@ -192,7 +225,7 @@ static func _read(at: String) -> Dictionary:
 	if json.parse(FileAccess.get_file_as_string(at)) != OK or not json.data is Dictionary:
 		return {}
 	var d: Dictionary = json.data
-	if d.get("version") != 1 or not d.get("hung") is Dictionary or not d.get("tags") is Dictionary:
+	if d.get("version") != 1 or not d.get("hung") is Dictionary or not d.get("tags") is Dictionary or not _moment(d.get("clock")):
 		return {}
 	if d.has("number") and not (d.number is String and Yoyo.is_tag_number(str(d.number))):
 		return {}
@@ -207,6 +240,8 @@ static func _read(at: String) -> Dictionary:
 		if not _whole(one.get("row"), 65535) or not _positive(one.get("cm")):
 			return {}
 		if not _whole(one.get("seed"), 2147483647) or not _moment(one.get("hung_at")) or not _moment(one.get("bite_at")):
+			return {}
+		if not one.get("period") in GameClock.PERIODS:
 			return {}
 		if typeof(one.get("snap")) != TYPE_BOOL or not one.get("spot") is String:
 			return {}

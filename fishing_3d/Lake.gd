@@ -745,6 +745,7 @@ func _tick_conditions(dt: float) -> void:
 		_turn_home()
 		if f.Schools.enabled(map_id): f.schools.turn(_day_out())
 	weather.advance(passed)
+	if yoyo_log!=null: yoyo_log.run(passed)
 	_sync_bite_conditions()
 	_tend_boils()
 ## The boils go by the clock, and the birds and the water show them.
@@ -1810,7 +1811,7 @@ func _input(e):
 			KEY_E:
 				if _near_travel_sign(): _open_travel_picker()
 				elif _helm_toggle(): pass
-				elif yoyo!=null and f.phase=='idle' and yoyo.interact(p.global_position,game_minutes()): pass
+				elif yoyo!=null and f.phase=='idle' and yoyo.interact(p.global_position): pass
 				elif market_page.offered(): menu('market')
 	if e is InputEventMouseButton:
 		if screen!='play':
@@ -1886,6 +1887,7 @@ func _notification(what):
 		set_audio(true)
 
 func _exit_tree():
+	if yoyo_log!=null: yoyo_log.keep()
 	if is_instance_valid(f):
 		f.save_wear()
 		f.equipment.flush()
@@ -1991,7 +1993,7 @@ func _physics_process(dt):
 	gear.update_gear(f, dt)
 	camp.show_hands(dt)
 	camp.tick(dt)
-	if yoyo!=null: yoyo.tick(dt,game_minutes())
+	if yoyo!=null: yoyo.tick(dt)
 	landing.follow(dt)
 	haul.follow(dt)
 	if w.blocks!=null: w.blocks.near(p.position)
@@ -2304,10 +2306,6 @@ func _sign_prompt_tapped(e: InputEvent) -> bool:
 	var box:Rect2=sign_prompt.get_global_rect()
 	var wide:float=minf(box.size.x,sign_prompt.get_minimum_size().x+24.0)
 	return Rect2(box.get_center()-Vector2(wide*.5,box.size.y*.5),Vector2(wide,box.size.y)).has_point(e.position)
-
-## 게임 시계의 지금(게임 분). 자정을 넘은 횟수까지 더해 하루를 넘어 이어진다.
-func game_minutes() -> float:
-	return float(_midnights) * GameClock.MINUTES_PER_DAY + clock.minute
 
 ## 낙우송 호수이고 요요 모델이 다 있을 때만 화면 쪽 노드를 붙인다.
 func _attach_yoyo() -> void:

@@ -1505,10 +1505,8 @@ func _build_view(site: Dictionary, i: int, forms: Array) -> void:
 	reel.visible = hung_now
 	if hung_now:
 		var one: Dictionary = log.entry(key)
-		var now: float = float(game.game_minutes()) if game != null and game.has_method("game_minutes") else 0.0
-		var state := Yoyo.outcome(one, now)
 		# 이미 물려 있던 릴은 소리 없이 휘어진 채로 보인다(맵을 떠났다 돌아온 경우).
-		if state in ["on", "snap"]:
+		if Yoyo.pulling(one, log.clock):
 			_struck[key] = true
 			_struck_time[key] = 4.0
 	_refresh_tag(i)
@@ -1553,7 +1551,7 @@ func _near(at: Vector3) -> int:
 
 
 ## E를 받았을 때. 이 자리에서 무언가 했으면 true.
-func interact(at: Vector3, now: float) -> bool:
+func interact(at: Vector3) -> bool:
 	if game == null or log == null or not is_inside_tree():
 		return false
 	if game.screen != "play" or game.f.phase != "idle":
@@ -1565,13 +1563,13 @@ func interact(at: Vector3, now: float) -> bool:
 		game.notify("요요 장부를 읽지 못해 원래대로 두었어요")
 		return true
 	if log.has(str(sites[i].key)):
-		_check_site(i, now)
+		_check_site(i)
 	else:
-		_hang_site(i, now)
+		_hang_site(i)
 	return true
 
 
-func _hang_site(i: int, now: float) -> void:
+func _hang_site(i: int) -> void:
 	var site: Dictionary = sites[i]
 	var f = game.f
 	var purse = f.purse
@@ -1584,9 +1582,9 @@ func _hang_site(i: int, now: float) -> void:
 	if purse == null and not f.has_bait(Baits.LIVE):
 		game.notify("산 미끼가 없어요. 작은 물고기를 가방에 보관하면 미끼통에 담겨요")
 		return
-	var made: Dictionary = log.hang(str(site.key), str(site.spot), now, f.catalog, f.species_weights)
+	var made: Dictionary = log.hang(str(site.key), str(site.spot), game.clock.minute, f.catalog, f.species_weights)
 	if made.is_empty():
-		game.notify("요요 릴을 걸지 못했어요. 저장 공간을 확인해 주세요")
+		game.notify("요요 장부가 바뀌어 다시 읽었어요. 한 번 더 걸어 주세요" if log.reread else "요요 릴을 걸지 못했어요. 저장 공간을 확인해 주세요")
 		return
 	if purse != null:
 		purse.use(Baits.LIVE)
@@ -1599,11 +1597,11 @@ func _hang_site(i: int, now: float) -> void:
 	_play(i, YoyoSounds.SET, -9.0)
 
 
-func _check_site(i: int, now: float) -> void:
+func _check_site(i: int) -> void:
 	var site: Dictionary = sites[i]
-	var result: Dictionary = log.check(str(site.key), now)
+	var result: Dictionary = log.check(str(site.key))
 	if result.is_empty():
-		game.notify("요요 릴을 확인하지 못했어요. 저장 공간을 확인해 주세요")
+		game.notify("요요 장부가 바뀌어 다시 읽었어요. 한 번 더 확인해 주세요" if log.reread else "요요 릴을 확인하지 못했어요. 저장 공간을 확인해 주세요")
 		return
 	var entry: Dictionary = result.entry
 	var outcome := str(result.outcome)
@@ -1650,7 +1648,7 @@ func _land(i: int, entry: Dictionary) -> void:
 				break
 	if row < 0:
 		return
-	var period := GameClock.period_at(float(entry.get("bite_at", 0.0)))
+	var period := str(entry.period)
 	var spot := str(entry.get("spot", sites[i].spot))
 	var made := {"species": species, "name": str((catalog[row] as Dictionary).get("name", species)),
 		"cm": float(entry.get("cm", 0.0)), "rig": Yoyo.RIG, "bait": Yoyo.BAIT, "place": Yoyo.PLACE, "time": period}
@@ -1688,7 +1686,7 @@ func _splash(site: Dictionary, force: float) -> void:
 
 ## 매 물리 프레임: 물린 릴이면 용수철 소리·가지 휨·물결을 한 번 내고, 줄·바늘·
 ## 물고기를 맞추며, 이름표 글자의 보임과 가지 LOD를 거리로 정한다.
-func tick(dt: float, now: float) -> void:
+func tick(dt: float) -> void:
 	if game == null or log == null or sites.is_empty():
 		return
 	var player_pos: Vector3 = game.p.global_position if is_instance_valid(game.p) else Vector3.ZERO
@@ -1704,20 +1702,20 @@ func tick(dt: float, now: float) -> void:
 		_set_lod(view, dist <= LOD_DISTANCE)
 		if log.has(key):
 			var one: Dictionary = log.entry(key)
-			var state := Yoyo.outcome(one, now)
-			if state in ["on", "snap"]:
+			var pulling := Yoyo.pulling(one, log.clock)
+			if pulling:
 				if not _struck.has(key):
 					_strike(i, site, one)
 				_struck_time[key] = float(_struck_time.get(key, 0.0)) + dt
 				var t := float(_struck_time[key])
 				_animate_struck(view, site, t)
-				_update_gear(i, site, view, one, state, t)
+				_update_gear(i, site, view, one, pulling, t)
 			else:
 				if _struck.has(key):
 					_struck.erase(key)
 					_struck_time.erase(key)
 				_rest_view(view)
-				_update_gear(i, site, view, one, state, 0.0)
+				_update_gear(i, site, view, one, pulling, 0.0)
 		else:
 			if _struck.has(key):
 				_struck.erase(key)
@@ -1892,7 +1890,7 @@ func _ensure_fish(i: int, site: Dictionary, view: Dictionary, entry: Dictionary)
 
 
 ## 줄(body/line_exit → hook/leader_in)과 바늘, 물린 물고기를 지금 상태에 맞춘다.
-func _update_gear(i: int, site: Dictionary, view: Dictionary, entry: Dictionary, state: String, t: float) -> void:
+func _update_gear(i: int, site: Dictionary, view: Dictionary, entry: Dictionary, pulling: bool, t: float) -> void:
 	var line := view.get("line") as MeshInstance3D
 	var hook := view.get("hook") as Node3D
 	var hook_tip := view.get("hook_tip") as Node3D
@@ -1902,7 +1900,7 @@ func _update_gear(i: int, site: Dictionary, view: Dictionary, entry: Dictionary,
 		if line != null:
 			line.visible = false
 		return
-	if state in ["on", "snap"]:
+	if pulling:
 		_ensure_fish(i, site, view, entry)
 		var water: Vector3 = site.water
 		var swell := _swell_at(water.x, water.z)
