@@ -547,7 +547,7 @@ func _riffle_ribbon(z:float,off:float,wscale:float,half:float,salt:float):
 				st.set_uv(v[1])
 				st.add_vertex(v[0])
 	st.generate_normals()
-	var o=draw_mesh(self,st.commit(),Vector3.ZERO,shaded('res://maps/photoreal/RiffleFoam.gdshader',{'cover':.40,'speed':1.0,'opacity':.75,'tone':.55}))
+	var o=draw_mesh(self,st.commit(),Vector3.ZERO,shaded('res://maps/photoreal/RiffleFoam.gdshader',{'cover':.33,'speed':1.0,'opacity':.50,'tone':.44}))
 	o.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	o.extra_cull_margin=.5
 
