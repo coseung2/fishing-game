@@ -10,7 +10,12 @@ const SHADE := preload('res://maps/photoreal/SprayShade.gdshader')
 const LEVELS: Array[Vector4] = [Vector4(-1, 1, 14, 1.4), Vector4(14, 1.4, 29, 2.5), Vector4(29, 2.5, 58, 4), Vector4(58, 4, -1, 1)]
 const SPECIES := {
 	'arapari': {'forms': ['spread', 'fork', 'lean'], 'high': 11.0, 'tint': ['eef2dc', 'd3e0b4'], 'gain': .82, 'through': .75, 'waxy': .10, 'wood': .55},
+	'jacareuba': {'forms': ['column', 'fork', 'edge'], 'high': 21.0, 'tint': ['f0f4ec', 'd7e4d3'], 'gain': .94, 'through': .70, 'waxy': .24, 'wood': .75},
+	'jauari': {'forms': ['waterline', 'lean', 'young'], 'high': 8.5, 'tint': ['edf2df', 'cdddb0'], 'gain': .90, 'through': .85, 'waxy': .22, 'wood': .70},
 }
+## Metres to the top of each jacareuba, and of bare stem on each jauari.
+const JACAREUBA_TOP: Array[float] = [21.551, 23.090, 19.187]
+const JAUARI_BOLE: Array[float] = [7.05, 8.15, 4.35]
 const OFF := GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 const ONLY := GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY
 static var _raw := {}
@@ -129,27 +134,63 @@ static func single(world, id: String, poses: Array) -> Array:
 
 
 ## The high wood on the bank: ordinary and emergent trees as forest() placed them
-## (a unit crown scaled to its height), on boles no thicker than such a tree has.
+## (a unit crown scaled to its height). Jacareuba, drawn as its own height asks;
+## at the edge of the wood the form with low boughs, and arapari among them.
 static func bank(world, ordinary: Array, tall: Array) -> void:
 	var poses := []
+	var forms := []
+	var low := []
 	for t: Transform3D in ordinary + tall:
+		var p := t.origin
 		var high := t.basis.y.length()
+		var luck := fposmod(sin(p.x * 12.99 + p.z * 78.23) * 43758.5, 1.0)
 		var turn := t.basis.orthonormalized()
-		var girth := lerpf(.62, .86, fposmod(t.origin.x * 1.7 + t.origin.z * 2.3, 1.0)) * high / 11.0
-		poses.append(Transform3D(turn.scaled_local(Vector3(girth * 1.12, high / 11.0, girth * 1.12)), t.origin))
-	print_verbose('IGAPO bank ', poses.size())
-	grove(world, 'arapari', poses)
+		var edge: bool = world.shore(p.x, p.z) < 11.0
+		if edge and luck < .3 and high < 20.0:
+			var k := lerpf(.72, 1.05, luck / .3)
+			low.append(Transform3D(turn.scaled(Vector3(k, k, k)), p))
+			continue
+		var form := 2 if edge and luck < .8 else (0 if luck * 7.0 - floorf(luck * 7.0) < .55 else 1)
+		# Eleven to nineteen metres as they were set out; this tree stands a little higher.
+		var k: float = (high * 1.12 + 1.5 if high < 20.0 else high) / JACAREUBA_TOP[form]
+		poses.append(Transform3D(turn.scaled(Vector3(k, k, k)), p + Vector3(0, .3, 0)))
+		forms.append(form)
+	grove(world, 'jacareuba', poses, forms)
+	grove(world, 'arapari', low)
+
+
+## Where palms() stood a stem (from its middle) and hung its fronds: one whole
+## palm to each root, never drawn out past what such a palm grows to.
+static func palms(world, stems: Array, fronds: Array) -> void:
+	var poses := []
+	var forms := []
+	var at := 0
+	for t: Transform3D in stems:
+		var crown: Vector3 = fronds[at].origin
+		var spin: float = fronds[at].basis.get_euler().y
+		while at < fronds.size() and fronds[at].origin.is_equal_approx(crown): at += 1
+		var foot := 2.0 * t.origin - crown
+		var high := foot.distance_to(crown)
+		var form := 2 if high < 8.6 else (0 if fposmod(foot.x * 3.1 + foot.z * 1.7, 1.0) < .55 else 1)
+		var k := clampf(high / JAUARI_BOLE[form], .85, 1.2)
+		# Not the stem's own basis: that was stretched along the world's height
+		# after it was leaned, and would lay the palm nearly flat.
+		var turn := Basis(Quaternion(Vector3.UP, (crown - foot).normalized())) * Basis(Vector3.UP, spin)
+		poses.append(Transform3D(turn.scaled(Vector3(k, k, k)), foot + Vector3(0, .12, 0)))
+		forms.append(form)
+	grove(world, 'jauari', poses, forms)
 
 
 ## A wood of them, in tiles: smaller ones where the near meshes are drawn.
-static func grove(world, id: String, poses: Array) -> void:
+## forms names each tree's form; without it they are dealt out by place.
+static func grove(world, id: String, poses: Array, forms := []) -> void:
 	var kit := _dressed(world, id)
 	for level in 5:
 		var tile: float = [9.0, 11.0, 16.0, 24.0, 16.0][level]
 		var bins := {}
 		for i in poses.size():
 			var p: Vector3 = poses[i].origin
-			var c := Vector3i(floori(p.x / tile), int(fposmod(p.x * 3.7 + p.z * 5.3, kit.size())), floori(p.z / tile))
+			var c := Vector3i(floori(p.x / tile), int(fposmod(p.x * 3.7 + p.z * 5.3, kit.size())) if forms.is_empty() else int(forms[i]), floori(p.z / tile))
 			if not bins.has(c): bins[c] = []
 			bins[c].append(poses[i])
 		for c: Vector3i in bins:

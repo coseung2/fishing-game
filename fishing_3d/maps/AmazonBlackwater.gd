@@ -432,7 +432,7 @@ func palms():
 				var b=Basis(Vector3.UP,spin+f*TAU/n+_build_randf_range(-.15,.15))*Basis(Vector3.RIGHT,deg_to_rad(_build_randf_range(78,122)))
 				fronds.append(Transform3D(b.scaled(Vector3.ONE*size),crown))
 		placed+=1
-	if scanned: AmazonTrees.palms(self,trunks,fronds)
+	if scanned: IgapoTrees.palms(self,trunks,fronds)
 	else:
 		batch(trunk,trunks,paint('6f6252',.9))
 		batch(frond,fronds,frond_m)
