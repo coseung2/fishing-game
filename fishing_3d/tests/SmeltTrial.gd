@@ -435,9 +435,20 @@ func hours() -> void:
 		shortest = minf(shortest, waited)
 		longest = maxf(longest, waited)
 	check(shortest >= 11.0 and longest <= 34.0 and longest > 20.0, "away from a shoal the wait is %.1f~%.1f s" % [shortest, longest])
-	var over := hour(true, Rigs.STRING.rig, "worm")
-	var away := hour(false, Rigs.STRING.rig, "worm")
-	var plain := hour(true, "float", "worm")
+	# Where the shoals go is drawn from the day, and the game's day is the real
+	# date: on some a round of them takes twice the walking. Four days of our own.
+	var today: int = f.schools.day
+	var over := {}
+	var away := {}
+	var plain := {}
+	for day: int in [101, 202, 303, 404]:
+		f.schools.turn(day * 64)
+		seed(day)
+		var one := [hour(true, Rigs.STRING.rig, "worm"), hour(false, Rigs.STRING.rig, "worm"), hour(true, "float", "worm")]
+		print("SMELT day %d: %s" % [day, one])
+		for i in 3:
+			for key: String in one[i]: [over, away, plain][i][key] = [over, away, plain][i].get(key, 0) + one[i][key] / 4.0
+	f.schools.turn(today)
 	print("SMELT an hour with the branched rig over the shoals: %s" % over)
 	print("SMELT an hour with the same away from them: %s" % away)
 	print("SMELT an hour over the shoals with the plain float and a worm: %s" % plain)

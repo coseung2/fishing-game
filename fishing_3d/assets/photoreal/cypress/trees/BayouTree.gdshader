@@ -38,6 +38,9 @@ uniform float lichen=0.0;
 // darker or lighter than the next.
 uniform float day_fill=1.0;
 uniform float motley=0.0;
+// Metres a grown modelled bole runs out over the soil in uneven toes:
+// without them a straight stem stands there like a post. 0: as it was modelled.
+uniform float toes=0.0;
 varying flat vec2 per_root;
 varying vec3 world_p;
 varying float root_height;
@@ -69,6 +72,17 @@ void vertex() {
         vec2 sway=wind_sway(root,model_height*scale_y,TIME,9.2)*min(model_height*scale_y*.075,1.45)*u*u;
         // Same field on limbs, moss roots and tips; no detached clumps.
         VERTEX+=inverse(mat3(MODEL_MATRIX))*vec3(sway.x,-dot(sway,sway)*.12,sway.y);
+        if (toes>0. && VERTEX.y<1.6) {
+            float round_=atan(VERTEX.z,VERTEX.x), own=per_root.x*6.283, at_5=5.*round_+own, at_3=3.*round_-own*1.7;
+            float ridge=clamp(.42+.36*cos(at_5)+.26*cos(at_3),0.,1.);
+            // A thick bole's reach far, a sapling's hardly.
+            float fall=toes*clamp(length(VERTEX.xz)*2.7,.2,1.2)*exp(-3.6*max(VERTEX.y,0.));
+            float out_by=fall*(.16+.84*ridge*ridge);
+            float turn_by=fall*1.68*ridge*(-1.8*sin(at_5)-.78*sin(at_3));
+            vec2 away=normalize(NORMAL.xz+vec2(1e-4));
+            NORMAL=normalize(NORMAL+vec3(0.,3.6*out_by,0.)-vec3(-away.y,0.,away.x)*turn_by/max(length(VERTEX.xz),.12));
+            VERTEX.xz+=away*out_by;
+        }
         // Asymmetric buttress walls and deep flutes low on the wet bole. The
         // old regular cone is pulled in between uneven radiating fins, so the
         // foot reads as a broken stand of walls rather than a turned cone.
@@ -167,7 +181,9 @@ void fragment() {
     texel*=(light-over*.72)/max(light,.001);
     float bleached=dot(texel,vec3(.2126,.7152,.0722));
     // Weathered grey on some, still red where the bark has stripped on others.
-    vec3 bark=mix(vec3(bleached)*vec3(1.08,1.02,.93),texel,max(mix(.26,.66,per_root.x*per_root.x),unbleached))*mix(1.02,1.25,per_root.y); bark*=mix(1.,mix(.78,1.28,fract(per_root.x*7.31+per_root.y*3.17)),motley);    // A broken dark water mark climbs 20-40 cm up every wet stem and piling,
+    vec3 bark=mix(vec3(bleached)*vec3(1.08,1.02,.93),texel,max(mix(.26,.66,per_root.x*per_root.x),unbleached))*mix(1.02,1.25,per_root.y);
+    bark*=mix(1.,mix(.78,1.28,fract(per_root.x*7.31+per_root.y*3.17)),motley);
+    // A broken dark water mark climbs 20-40 cm up every wet stem and piling,
     // with a thin moss collar just above it.
     // Water mark 30-60 cm above the lake, its upper boundary broken across
     // 10-35 cm by fbm and speckle instead of a knife line.
@@ -182,6 +198,10 @@ void fragment() {
     wash*=trunk*stem_dry;
     float moss_band=trunk*smoothstep(lip+.02,lip+.10,world_p.y)*(1.-smoothstep(lip+.16,lip+.34,world_p.y))*stem_dry*(.35+.65*smoothstep(.32,.76,arm.g));
     // The stain follows the world water level, not a fixed height up each trunk.
+    // Where the whole foot was under water for months the mark at today's level,
+    // and the mud's rim below, are only a shade darker than the stain above.
+    float stained=flood_level>-50. ? .45 : 1.;
+    wash*=stained;
     ALBEDO=bark*COLOR.rgb*tone*mix(vec3(.94, .95, .92),vec3(.26,.32,.22),wash)*(1.-wet*.17);
     ALBEDO=mix(ALBEDO,bark*COLOR.rgb*tone*vec3(.46,.53,.35),moss_band*.68);
     if (flood_level>-50.0) {
@@ -195,7 +215,8 @@ void fragment() {
         float under=1.-smoothstep(-.34,.26,high-flood_level-ragged);
         // Each year's last standing water left its own fainter line below.
         float lower=.5+.5*sin((high+ragged)*9.2+per_root.x*2.0);
-        ALBEDO*=mix(vec3(1.),vec3(.52,.46,.39)*mix(.93,1.06,lower),under*.78); ALBEDO=max(ALBEDO,texel*vec3(.17,.15,.125));
+        ALBEDO*=mix(vec3(1.),vec3(.60,.54,.47)*mix(.93,1.06,lower),under*.78);
+        ALBEDO=mix(ALBEDO,max(ALBEDO,texel*vec3(.17,.15,.125)),under);
         // Crusts no bigger than a hand, grey-green, following the bark, off the wet.
         float reach=distance(world_p,CAMERA_POSITION_WORLD);
         if (lichen>0.0 && reach<34.0) {
@@ -210,6 +231,7 @@ void fragment() {
     }
     // Knees and buttress feet sink into mud with a dark contact rim.
     float contact=trunk>0.5 ? (1.-smoothstep(0.0,.65,local_y)) : (1.-smoothstep(-.12,.26,local_y));
+    contact*=stained;
     ALBEDO=mix(ALBEDO,ALBEDO*vec3(.55,.50,.42),contact*.62);
     // Grooves stay readable in deep shade without lifting the sunlit bark.
     AO=mix(1.,arm.r,.40)*mix(1.,.56,contact);AO_LIGHT_AFFECT=mix(.15,.62,contact);ROUGHNESS=clamp(mix(.61,.96,arm.g)-wash*.22-wet*.13,.44,.97);

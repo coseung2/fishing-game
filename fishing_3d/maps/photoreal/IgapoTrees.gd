@@ -9,8 +9,8 @@ const SHADE := preload('res://maps/photoreal/CrownShade.gdshader')
 ## Start metres, blend half-width, end metres, blend half-width of l0..l3.
 const LEVELS: Array[Vector4] = [Vector4(-1, 1, 14, 1.4), Vector4(14, 1.4, 29, 2.5), Vector4(29, 2.5, 58, 4), Vector4(58, 4, -1, 1)]
 const SPECIES := {
-	'arapari': {'forms': ['spread', 'fork', 'lean'], 'high': 11.0, 'tint': ['eef2dc', 'd3e0b4'], 'gain': .82, 'through': .75, 'waxy': .10, 'wood': .55, 'tone': .95},
-	'jacareuba': {'forms': ['column', 'fork', 'edge', 'slender', 'leaner'], 'high': 21.0, 'tint': ['f0f4ec', 'd7e4d3'], 'gain': .94, 'through': .70, 'waxy': .24, 'wood': .75},
+	'arapari': {'forms': ['spread', 'fork', 'lean'], 'high': 11.0, 'tint': ['eef2dc', 'd3e0b4'], 'gain': .82, 'through': .75, 'waxy': .10, 'wood': .55, 'tone': .95, 'toes': .16},
+	'jacareuba': {'forms': ['column', 'fork', 'edge', 'slender', 'leaner'], 'high': 21.0, 'tint': ['f0f4ec', 'd7e4d3'], 'gain': .94, 'through': .70, 'waxy': .24, 'wood': .75, 'toes': .38},
 	'ucuuba': {'forms': ['mature', 'twin', 'bend'], 'high': 18.3, 'tint': ['edf2de', 'd6dfc3'], 'gain': .93, 'through': .68, 'waxy': .17, 'wood': .85},
 	'camu': {'forms': ['flood_vase', 'channel_lean', 'low_stool'], 'high': 3.0, 'tint': ['f1f0dc', 'dce9ca'], 'gain': 1.0, 'through': .84, 'waxy': .30, 'wood': .78},
 	# 'high' under three metres would have BayouTree.gdshader shape its stems as
@@ -31,18 +31,24 @@ const BOLES := {'jacareuba': [.24, .29, .26, .09, .20], 'arapari': [.45, .45, .4
 ## Where the middle of that stem is (x, z) at .3 m and at 2.2 m above its foot,
 ## measured on the models (the leaning one bends: the line runs through its bow).
 const LEANS := {
-	'jacareuba': [Vector4(0, -.02, 0, -.04), Vector4(0, -.02, -.02, -.01), Vector4(0, -.02, -.01, 0), Vector4(.03, 0, .33, .10), Vector4(.19, .22, .61, .38)],
-	'arapari': [Vector4.ZERO, Vector4.ZERO, Vector4.ZERO],
+	'jacareuba': [Vector4(0, -.02, 0, -.04), Vector4(0, -.02, -.02, -.01), Vector4(0, -.02, -.01, 0), Vector4(.03, 0, .33, .10), Vector4(.08, .02, .62, .21)],
+	'arapari': [Vector4(.02, -.01, -.02, .13), Vector4(.02, -.01, .07, .10), Vector4(.02, -.01, .22, .03)],
 	'jauari': [Vector4(.03, -.02, .08, .05), Vector4(.02, .02, .20, -.01), Vector4(0, 0, -.06, .12)],
 }
+## And where it has bent to by 4 m and by 6 m (its thickest limb, where it forks).
+const BENDS := {
+	'jacareuba': [Vector4(.01, -.05, .04, -.07), Vector4(-.05, -.01, -.08, -.02), Vector4(-.03, .02, -.06, .01), Vector4(.43, .10, .35, -.03), Vector4(.98, .40, 1.21, .60)],
+	'arapari': [Vector4(-.16, .25, -.45, .27), Vector4(-.05, .26, -.38, .34), Vector4(.60, -.13, .97, -.50)],
+	'jauari': [Vector4(.13, .09, .26, .07), Vector4(.39, -.07, .71, -.22), Vector4(-.20, .14, -.24, .14)],
+}
 ## The ucuuba stands on plank roots: metres to the top of each form, its stems
-## (as LEANS, and the bark's distance), and where every root's end meets the
+## (as LEANS, the bark's distance, as BENDS), and where every root's end meets the
 ## ground, with how high up the stem it leaves (y).
 const UCUUBA_TOP: Array[float] = [20.99, 19.30, 16.50]
 const UCUUBA_STEMS := [
-	[[Vector4(.04, -.03, .16, -.08), .31]],
-	[[Vector4(.17, .07, .75, .24), .22], [Vector4(-.18, -.01, -.37, .03), .24]],
-	[[Vector4(-.03, .07, .52, .11), .21]],
+	[[Vector4(.04, -.03, .16, -.08), .31, Vector4(.24, -.12, .29, -.14)]],
+	[[Vector4(.17, .07, .75, .24), .22, Vector4(1.0, .30, 1.25, .37)], [Vector4(-.18, -.01, -.37, .03), .24, Vector4(-.48, .03, -.60, .01)]],
+	[[Vector4(-.03, .07, .52, .11), .21, Vector4(1.09, .08, 1.63, -.12)]],
 ]
 ## The jara palm's stems, in the same terms.
 const JARA_STEMS := [
@@ -102,6 +108,7 @@ static func _wood(world, id: String, level: int) -> ShaderMaterial:
 	m.set_shader_parameter('tone', tone)
 	m.set_shader_parameter('day_fill', .35)
 	m.set_shader_parameter('motley', 1.0)
+	m.set_shader_parameter('toes', SPECIES[id].get('toes', 0.0))
 	# By night the stems stood out paler than the sky through the wood.
 	m.set_shader_parameter('night_fill', .22 / tone)
 	m.set_shader_parameter('night_bark', SPECIES[id].get('night', .40) / tone)
@@ -235,9 +242,14 @@ static func bank(world, ordinary: Array, tall: Array) -> void:
 	var poses := []
 	var forms := []
 	var low := []
+	var low_forms := []
 	var broad_forms := []
 	var broad := _broad(world, ordinary + tall, broad_forms)
-	for t: Transform3D in ordinary + tall:
+	var stems := []
+	for i in broad.size():
+		for one: Array in UCUUBA_STEMS[broad_forms[i]]: stems.append([_line(broad[i], one[0], one[2]), one[1] * broad[i].basis.get_scale().x])
+	# The tall first: where one was set on the very foot of another it stays.
+	for t: Transform3D in tall + ordinary:
 		var p := t.origin
 		var high := t.basis.y.length()
 		var luck := fposmod(sin(p.x * 12.99 + p.z * 78.23) * 43758.5, 1.0)
@@ -251,7 +263,11 @@ static func bank(world, ordinary: Array, tall: Array) -> void:
 		var edge: bool = world.shore(p.x, p.z) < 11.0
 		if edge and luck < .3 and high < 20.0:
 			var k := lerpf(.72, 1.05, luck / .3)
-			low.append(Transform3D(turn.scaled(Vector3(k, k, k)), p))
+			var drowned := Transform3D(turn.scaled(Vector3(k, k, k)), p)
+			var kind := int(fposmod(p.x * 3.7 + p.z * 5.3, 3.0))
+			if not _clear(drowned, 'arapari', kind, stems): continue
+			low.append(drowned)
+			low_forms.append(kind)
 			continue
 		var form := 2 if edge and luck < .8 else (0 if luck * 7.0 - floorf(luck * 7.0) < .55 else 1)
 		if high < 20.0 and (open or other < .34): form = 3
@@ -266,17 +282,20 @@ static func bank(world, ordinary: Array, tall: Array) -> void:
 		var tip := (fposmod(other * 17.3, 1.0) - .5) * (.10 if form < 3 else .20)
 		var way := fposmod(luck * 53.9, 1.0) * TAU
 		turn = Basis(Vector3(cos(way), 0, sin(way)), tip) * turn
-		poses.append(Transform3D(turn.scaled_local(Vector3(girth, k, girth)), p + Vector3(0, .3 if form < 3 else .1, 0)))
+		var pose := Transform3D(turn.scaled_local(Vector3(girth, k, girth)), p + Vector3(0, .32 if form < 3 else .30, 0))
+		if not _clear(pose, 'jacareuba', form, stems): continue
+		poses.append(pose)
 		forms.append(form)
 	var feet := PackedVector3Array()
 	for t: Transform3D in poses + low + broad: feet.append(t.origin)
 	world.set_meta(&'igapo_feet', feet)
+	world.set_meta(&'igapo_stems', stems)
 	grove(world, 'jacareuba', poses, forms)
-	grove(world, 'arapari', low)
+	grove(world, 'arapari', low, low_forms)
 	grove(world, 'ucuuba', broad, broad_forms)
 	planks(world, broad, broad_forms)
 	boles(world, 'jacareuba', poses, forms)
-	boles(world, 'arapari', low, [])
+	boles(world, 'arapari', low, low_forms)
 
 
 ## The ucuuba among the places forest() set out: one every six metres or so
@@ -293,18 +312,51 @@ static func _broad(world, places: Array, forms: Array) -> Array:
 		var kind := 0 if luck < .35 else (1 if luck < .58 else 2)
 		var k := clampf((high * 1.12 + 1.5 if high < 20.0 else high) / UCUUBA_TOP[kind], .74, 1.32)
 		if kind == 2: k = minf(k, 1.12)
-		if off_trail(world, p.x, p.z) < 1.0 + 2.1 * k: continue
+		if off_trail(world, p.x, p.z) < 1.0 + 2.2 * k: continue
 		var free := true
 		for o: Transform3D in out:
 			if Vector2(o.origin.x - p.x, o.origin.z - p.z).length() < 6.2: free = false
 		if not free: continue
 		var set_in := _footing(world, kind, p, k, luck * TAU * 9.0)
 		if is_nan(set_in.x): continue
-		out.append(Transform3D(Basis(Vector3.UP, set_in.x).scaled(Vector3.ONE * k), Vector3(p.x, world.drawn_height(p.x, p.z) - .02 - set_in.y, p.z)))
+		out.append(Transform3D(Basis(Vector3.UP, set_in.x).scaled(Vector3.ONE * k), Vector3(p.x, world.drawn_height(p.x, p.z) - .05 - set_in.y, p.z)))
 		forms.append(kind)
 	# For the trials: a headless renderer gives no pose back.
 	world.set_meta(&'ucuuba', [out, forms])
 	return out
+
+
+## Whether this stem goes through none of those standing (its own line is added
+## to them if so). Set out by their feet alone, one in sixteen stood inside
+## another, and the leaning came out of the side of their neighbours.
+static func _clear(t: Transform3D, id: String, form: int, stems: Array) -> bool:
+	var bark: float = BOLES[id][form] * t.basis.get_scale().x
+	var line := _line(t, LEANS[id][form], BENDS[id][form])
+	for o: Array in stems:
+		if through(line, bark, o[0], o[1]): return false
+	stems.append([line, bark])
+	return true
+
+
+## The middle of a stem from its foot to six metres up.
+static func _line(t: Transform3D, lean: Vector4, bend: Vector4) -> PackedVector3Array:
+	var line := PackedVector3Array()
+	for y: float in [0.0, 1.0, 2.2]:
+		var on := (y - .3) / 1.9
+		line.append(t * Vector3(lerpf(lean.x, lean.z, on), y, lerpf(lean.y, lean.w, on)))
+	line.append(t * Vector3(bend.x, 4.0, bend.y))
+	line.append(t * Vector3(bend.z, 6.0, bend.w))
+	return line
+
+
+static func through(a: PackedVector3Array, bark_a: float, b: PackedVector3Array, bark_b: float) -> bool:
+	if absf(a[0].x - b[0].x) > 9.0 or absf(a[0].z - b[0].z) > 9.0: return false
+	for i in a.size() - 1:
+		for j in b.size() - 1:
+			var near := Geometry3D.get_closest_points_between_segments(a[i], a[i + 1], b[j], b[j + 1])
+			# The foot spreads: half as wide again as the stem at the chest.
+			if near[0].distance_to(near[1]) < (bark_a + bark_b) * (1.5 if i == 0 and j == 0 else 1.1) + .05: return true
+	return false
 
 
 ## Whether this foot is between a ucuuba's plank roots.
@@ -315,7 +367,8 @@ static func _among(at: Vector3, broad: Array) -> bool:
 
 
 ## The turn at which the plank roots of this form follow the ground best, and how
-## far the tree is let into it so that the upper edge of none ends in the air.
+## far the tree is let into it so that the upper edge of none ends in the air
+## (that edge ends five centimetres over the foot's own level: _broad()).
 ## NAN where the ground falls too steeply for any.
 static func _footing(world, form: int, at: Vector3, k: float, first: float) -> Vector2:
 	var mid: float = world.drawn_height(at.x, at.z)
@@ -345,6 +398,22 @@ static func _body(world) -> StaticBody3D:
 	return body
 
 
+## How high a plank root's solid stands (model metres) a share of the way out:
+## its upper edge hollows on its way down, and this keeps under it.
+static func plank_top(high: float, share: float) -> float:
+	var top := 0.0
+	for run: Array in plank_runs(high):
+		if share >= run[0].x and share <= run[1].x: top = maxf(top, lerpf(run[0].y, run[1].y, (share - run[0].x) / (run[1].x - run[0].x)))
+	return top
+
+
+## Two wedges to a root, one steep and one low; each end is its share of the way
+## out, height and half width.
+static func plank_runs(high: float) -> Array:
+	var knee := minf(.44, high * .62)
+	return [[Vector3(0, high * .72, .13), Vector3(.55, knee * .95, .09)], [Vector3(.50, knee, .10), Vector3(.94, .06, .05)]]
+
+
 ## The ucuuba's stems and each of its plank roots, solid.
 static func planks(world, poses: Array, forms: Array) -> void:
 	var body := _body(world)
@@ -355,15 +424,12 @@ static func planks(world, poses: Array, forms: Array) -> void:
 		for root: Vector3 in UCUUBA_ROOTS[int(forms[i])]:
 			var out := Vector3(root.x, 0, root.z)
 			var side := out.cross(Vector3.UP).normalized()
-			# The root's upper edge hollows on its way down: two wedges, one steep
-			# and one low, keep under it. [share of the way out, height, half width]
-			var knee := minf(.44, root.y * .62)
-			for run: Array in [[0.0, root.y * .72, .13, .55, knee * .95, .09], [.50, knee, .10, .94, .06, .05]]:
+			for run: Array in plank_runs(root.y):
 				var fin := PackedVector3Array()
 				for s: float in [-1.0, 1.0]:
-					for e: int in [0, 3]:
-						fin.append(t * (out * run[e] + side * s * run[e + 2] + Vector3(0, run[e + 1], 0)))
-						fin.append(t * (out * run[e] + side * s * run[e + 2] + Vector3(0, -.25, 0)))
+					for end: Vector3 in run:
+						fin.append(t * (out * end.x + side * s * end.z + Vector3(0, end.y, 0)))
+						fin.append(t * (out * end.x + side * s * end.z + Vector3(0, -.25, 0)))
 				var wedge := ConvexPolygonShape3D.new()
 				wedge.points = fin
 				var piece := CollisionShape3D.new()
@@ -390,6 +456,7 @@ static func _stem(body: StaticBody3D, t: Transform3D, at: Vector4, bark: float) 
 	stem.height = 3.4
 	var piece := CollisionShape3D.new()
 	piece.shape = stem
+	piece.set_meta(&'tree', t.origin) # the two stems of one tree share it
 	var low := t * Vector3(at.x, .3, at.y)
 	var high := t * Vector3(at.z, 2.2, at.w)
 	var up := (high - low).normalized()
@@ -403,6 +470,7 @@ static func palms(world, stems: Array, fronds: Array) -> void:
 	var poses := []
 	var forms := []
 	var at := 0
+	var others: Array = world.get_meta(&'igapo_stems', []).duplicate()
 	for t: Transform3D in stems:
 		var crown: Vector3 = fronds[at].origin
 		var spin: float = fronds[at].basis.get_euler().y
@@ -416,8 +484,11 @@ static func palms(world, stems: Array, fronds: Array) -> void:
 		# Not the stem's own basis: that was stretched along the world's height
 		# after it was leaned, and would lay the palm nearly flat.
 		var turn := Basis(Quaternion(Vector3.UP, (crown - foot).normalized())) * Basis(Vector3.UP, spin)
-		poses.append(Transform3D(turn.scaled(Vector3(k, k, k)), foot + Vector3(0, .12, 0)))
+		var pose := Transform3D(turn.scaled(Vector3(k, k, k)), foot + Vector3(0, .12, 0))
+		if not _clear(pose, 'jauari', form, others): continue
+		poses.append(pose)
 		forms.append(form)
+	world.set_meta(&'wood_stems', others)
 	grove(world, 'jauari', poses, forms)
 	boles(world, 'jauari', poses, forms)
 
@@ -515,6 +586,7 @@ static func jara(world, bushes: Array) -> void:
 	company.seed = 83
 	company.frequency = .048
 	var feet: PackedVector3Array = world.get_meta(&'igapo_feet', PackedVector3Array())
+	var standing: Array = world.get_meta(&'wood_stems', world.get_meta(&'igapo_stems', []))
 	var poses := []
 	var forms := []
 	for i in 9000:
@@ -548,8 +620,16 @@ static func jara(world, bushes: Array) -> void:
 				break
 		if crowded or _among(at, world.get_meta(&'ucuuba', [[], []])[0]): continue
 		var turn := Basis(Vector3.RIGHT, tip.x) * Basis(Vector3.BACK, tip.y) * Basis(Vector3.UP, yaw)
-		poses.append(Transform3D(turn.scaled(Vector3.ONE * k), at - Vector3(0, .01, 0)))
-		forms.append(0 if luck < .42 else (1 if luck < .78 else 2))
+		var pose := Transform3D(turn.scaled(Vector3.ONE * k), at - Vector3(0, .01, 0))
+		var form := 0 if luck < .42 else (1 if luck < .78 else 2)
+		# A tree that stands clear of it may still lean over its foot.
+		for stem: Array in JARA_STEMS[form]:
+			var line := _line(pose, stem[0], Vector4.ZERO).slice(0, 3)
+			for o: Array in standing:
+				if through(line, stem[1] * k, o[0], o[1]): crowded = true
+		if crowded: continue
+		poses.append(pose)
+		forms.append(form)
 	grove(world, 'jara', poses, forms)
 	var body := _body(world)
 	for i in poses.size():
@@ -562,7 +642,7 @@ const FLOOR := 'res://assets/photoreal/amazon_blackwater/floor/'
 
 
 ## Rotten logs, and heaps of leaves blown together against the stems, wherever
-## the angler can walk in the wood. They keep the material they were made with.
+## the angler can walk in the wood. The logs keep the material they were made with.
 static func deadfall(world) -> void:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 90614
@@ -609,6 +689,22 @@ static func deadfall(world) -> void:
 		var up := Vector3(world.drawn_height(x - e, z) - world.drawn_height(x + e, z), 2.0 * e, world.drawn_height(x, z - e) - world.drawn_height(x, z + e)).normalized()
 		var turn := Basis(Quaternion(Vector3.UP, up)) * Basis(Vector3.UP, yaw)
 		heaps[form].append(Transform3D(turn.scaled(Vector3(size, size * .9, size)), at - up * .012))
+	# What falls is blown up against the stems and stays there: no bole of a wood
+	# comes out of a swept floor.
+	for foot: Vector3 in world.get_meta(&'igapo_feet', PackedVector3Array()):
+		if foot.z < 0.0 or Vector2(foot.x, foot.z).length() > float(world.walk_radius) + 4.0 or world.shore(foot.x, foot.z) < 9.0: continue
+		var a := rng.randf() * TAU
+		for k in rng.randi_range(3, 6):
+			a += rng.randf_range(.8, 1.6)
+			var off := rng.randf_range(.38, .60)
+			var x := foot.x + cos(a) * off
+			var z := foot.z + sin(a) * off
+			var size := rng.randf_range(.36, .58)
+			var up := Vector3(world.drawn_height(x - .45, z) - world.drawn_height(x + .45, z), .9, world.drawn_height(x, z - .45) - world.drawn_height(x, z + .45)).normalized()
+			# Leant on the bark: higher toward the stem.
+			up = (up + Vector3(cos(a), 0, sin(a)) * .22).normalized()
+			var turn := Basis(Quaternion(Vector3.UP, up)) * Basis(Vector3.UP, rng.randf() * TAU)
+			heaps[rng.randi_range(0, 1)].append(Transform3D(turn.scaled(Vector3(size, size * 1.3, size)), Vector3(x, world.drawn_height(x, z) + .015, z)))
 	_strew(world, 'deadfall', 0, logs, 12.0, 60.0)
 	for form in 2: _strew(world, 'litter', form, heaps[form], 6.5, 19.0)
 
@@ -624,6 +720,12 @@ static func _strew(world, kind: String, form: int, poses: Array, near: float, fa
 		bins[c].append(t)
 	for level in 2:
 		var mesh: Mesh = (scene.find_child('%d_l%d' % [form, level], true, false) as MeshInstance3D).mesh
+		if kind == 'litter':
+			# Scanned dry and in the open: damp and of the wood's own floor here.
+			mesh = mesh.duplicate(false)
+			var damp := mesh.surface_get_material(0).duplicate() as BaseMaterial3D
+			damp.albedo_color = Color(.36, .31, .19).linear_to_srgb()
+			mesh.surface_set_material(0, damp)
 		for c: Vector2i in bins:
 			var mm := MultiMesh.new()
 			mm.transform_format = MultiMesh.TRANSFORM_3D
