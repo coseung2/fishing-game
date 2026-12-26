@@ -58,6 +58,8 @@ func run() -> void:
 	models_and_blocks()
 	model_interface()
 	await map_and_walker()
+	freshness_rules()
+	await controls_flow()
 	await legacy_save()
 	await scene_flow()
 	print("GYEONJI_TRIAL: %d checks, %d failures" % [checks, failures])
@@ -907,6 +909,339 @@ func _drift_order_bad(g) -> bool:
 	var way := flow.normalized()
 	return (Vector2(tube_w.x - leader_w.x, tube_w.z - leader_w.z)).dot(way) < -0.001 \
 		or (Vector2(hook_w.x - tube_w.x, hook_w.z - tube_w.z)).dot(way) < 0.70
+
+
+## 신선도 회복·자리별 기억(틱과 새 세션).
+func freshness_rules() -> void:
+	var g := _session("fresh:recover", 0.47, "day", "clear", 1.0)
+	g.freshness = 0.2
+	g.tick(60.0)
+	check(is_equal_approx(g.freshness, 0.45), "tick restores freshness with game time: %.3f" % g.freshness)
+	g.tick(240.0)
+	check(is_equal_approx(g.freshness, 1.0), "four quiet minutes restore a spot to fresh: %.3f" % g.freshness)
+	var a := _session("fresh:memoryA", 0.47, "day", "clear", 1.0)
+	a.freshness = 0.3
+	a.tick(0.0)
+	var b := _session("fresh:memoryB", 0.47, "day", "clear", 1.0)
+	b.freshness = 0.6
+	b.tick(0.0)
+	var a2 := _session("fresh:memoryA", 0.47, "day", "clear", 1.0)
+	check(is_equal_approx(a2.freshness, 0.3), "a new visit to a site remembers that site's freshness (%.3f)" % a2.freshness)
+	var b2 := _session("fresh:memoryB", 0.47, "day", "clear", 1.0)
+	check(is_equal_approx(b2.freshness, 0.6), "another site keeps its own freshness (%.3f)" % b2.freshness)
+	# 자리를 떠나 있는 동안에도 게임 시간(dt)으로 회복한다(실제 시계 없음).
+	a2.freshness = 0.2
+	a2.tick(0.0)
+	Gyeonji.recover_sites(60.0, "")
+	var a3 := _session("fresh:memoryA", 0.47, "day", "clear", 1.0)
+	check(is_equal_approx(a3.freshness, 0.45), "an unheld site recovers with game time while away (%.3f)" % a3.freshness)
+	# 오래 소식이 없으면 입질 확률이 0.35배까지 서서히 준다.
+	var base := Gyeonji.bite_chance(1.0, 0.0, "day", "clear")
+	var q300 := Gyeonji.bite_chance(1.0, 0.0, "day", "clear", 300.0)
+	var q450 := Gyeonji.bite_chance(1.0, 0.0, "day", "clear", 450.0)
+	var q600 := Gyeonji.bite_chance(1.0, 0.0, "day", "clear", 600.0)
+	check(is_equal_approx(base, q300), "up to five quiet minutes the bite chance is unchanged")
+	check(q450 < q300 and q450 > q600, "after five quiet minutes the bite chance falls gradually")
+	check(absf(q600 - base * 0.35) < 0.00001, "long quiet falls to 0.35x of the fresh chance (%.4f)" % (q600 / base))
+	check(not Gyeonji.should_move(299.0) and Gyeonji.should_move(300.0), "should_move stays the five-minute threshold")
+
+
+func _tap_key(g, code: Key) -> void:
+	var e := InputEventKey.new()
+	e.keycode = code
+	e.physical_keycode = code
+	e.pressed = true
+	g._input(e)
+
+
+func _hdist(a: Vector3, b: Vector3) -> float:
+	return Vector2(a.x - b.x, a.z - b.z).length()
+
+
+func _stand_at(g, site: Dictionary) -> void:
+	g.p.clear_walk_recovery()
+	g.p.position = Vector3(site.stand.x, g.w.drawn_height(site.stand.x, site.stand.z) + 0.06, site.stand.z)
+	g.p.velocity = Vector3.ZERO
+	for i in 16:
+		await physics_frame
+		g.p.step(DT, false)
+
+
+func _activate_gyeonji(g) -> void:
+	if g.camp.hand < 0:
+		g.press_slot(0)
+		await physics_frame
+		await physics_frame
+	check(g.camp.hand == 0, "rod 1 is in the hand")
+	if g.f.rig != Gyeonji.RIG:
+		g.f.set_rig(Gyeonji.RIG)
+	for i in 8: await physics_frame
+	check(g.gv != null and g.gv.active(), "the gyeonji rod is up")
+
+
+func _walk_target(m: Node3D, site: Dictionary) -> Vector2:
+	var base := Vector2(float(site.stand.x), float(site.stand.z))
+	for r: float in [5.0, 4.6, 4.3, 4.1]:
+		for i in 32:
+			var ang: float = TAU * float(i) / 32.0
+			var pt: Vector2 = base + Vector2(cos(ang), sin(ang)) * r
+			if Vector2(pt.x, pt.y).length() > float(m.walk_radius) - 1.6: continue
+			var ok := true
+			for k in 20:
+				var q := base.lerp(pt, float(k + 1) / 20.0)
+				if float(m.height(q.x, q.y)) < -0.56 or m.site_blocked(q.x, q.y):
+					ok = false
+					break
+			if ok: return pt
+	for i in 32:
+		var ang2: float = TAU * float(i) / 32.0
+		var pt2: Vector2 = base + Vector2(cos(ang2), sin(ang2)) * 4.4
+		if float(m.height(pt2.x, pt2.y)) >= -0.56: return pt2
+	return base + Vector2(4.4, 0.0)
+
+
+## 숫자키 내려놓기, Q 거두기, 실제 Walker 걷기, U 채비 바꾸기, 맵 이탈.
+func controls_flow() -> void:
+	var folder := "user://gyeonji-controls-" + Crypto.new().generate_random_bytes(6).hex_encode()
+	DirAccess.make_dir_recursive_absolute(folder)
+	var g = LAKE.instantiate()
+	g.save_path = folder.path_join("journal.json")
+	g.aquarium_save_path = folder.path_join("tank.json")
+	g._shop_profile_dir = folder
+	root.add_child(g)
+	await process_frame
+	await process_frame
+	g.menu("play")
+	g.pointer.mode = "locked"
+	var m: Node3D = _scanned_map()
+	g._ahead = m
+	g._ahead_id = "mist_valley"
+	g._ahead_work = null
+	check(g.travel("mist_valley"), "controls: the lake travels to mist_valley")
+	await process_frame
+	await physics_frame
+	var site: Dictionary = g.gv.sites[0]
+	await _stand_at(g, site)
+	var before_vis := {}
+	for node: Node in g.gear.rod.find_children("*", "GeometryInstance3D", true, false):
+		if g.gv._hangs_under(node, g.gear.hands.right): continue
+		before_vis[node.get_path()] = (node as GeometryInstance3D).is_visible_in_tree()
+
+	# --- 1. 숫자키 1·2·3 내려놓기와 다시 집기 ---
+	# 미끼 키(B)로 구더기를 갈면 깻묵 한 줌이 들어간다. 새 화면 없이 그 자리에서.
+	await _activate_gyeonji(g)
+	var bsess = g.gv.session
+	check(is_equal_approx(bsess.ground.gathered(bsess.ground_at), 0.0), "no groundbait before re-baiting")
+	_tap_key(g, KEY_B)
+	await process_frame
+	check(g.gv.active() and g.screen == "play", "the bait key re-baits without opening a new screen")
+	check(bsess.ground.gathered(bsess.ground_at) > 0.15 and bsess.ground.gathered(bsess.ground_at) < 0.3,
+		"re-baiting grinds maggot and throws one handful of groundbait (%.2f)" % bsess.ground.gathered(bsess.ground_at))
+
+	var keys := [KEY_1, KEY_2, KEY_3]
+	for target in 3:
+		if g.camp.hand != 0:
+			g.press_slot(0)
+			for i in 6: await physics_frame
+		await _activate_gyeonji(g)
+		g.gv.session.line_m = 6.5
+		g.gv._held = true
+		_tap_key(g, keys[target])
+		for i in 6: await physics_frame
+		check(not g.gv.active(), "number key %d puts the gyeonji rod down" % (target + 1))
+		check(g.f.rig != Gyeonji.RIG and g.f.rig == "float", "after number key %d the rig is back to the previous float (%s)" % [target + 1, g.f.rig])
+		check(g.gv.session == null, "after number key %d the gyeonji drift is ended" % (target + 1))
+		if target == 0:
+			check(g.camp.hand == -1, "pressing the held rod's own number lays it down")
+		else:
+			check(g.camp.hand == target, "number key %d takes that rod (%d)" % [target + 1, g.camp.hand])
+			check(g.gear.rod.visible, "the newly taken rod is shown, not the gyeonji rod")
+		var kept_bad := false
+		for cast in g.camp.casts:
+			if cast != null and str(cast.kept.get("rig", "")) == Gyeonji.RIG: kept_bad = true
+		check(not kept_bad, "no laid or stowed rod keeps rig gyeonji after number key %d" % (target + 1))
+		if target == 0:
+			g.press_slot(0)
+			for i in 10: await physics_frame
+			check(g.camp.hand == 0 and g.f.rig == "float", "rod 1 can be taken back with the float rig")
+			g.f.set_rig(Gyeonji.RIG)
+			for i in 8: await physics_frame
+			check(g.gv.active(), "the gyeonji rod can be taken again at the site")
+
+	# --- 2. Q: sweep / snag / bite / fight ---
+	for phase in ["sweep", "snag", "bite", "fight"]:
+		if g.camp.hand != 0:
+			g.press_slot(0)
+			for i in 8: await physics_frame
+		if g.f.rig != Gyeonji.RIG: g.f.set_rig(Gyeonji.RIG)
+		for i in 10: await physics_frame
+		if not g.gv.active():
+			check(false, "Q %s: gyeonji did not turn on before the key" % phase)
+			continue
+		var sess = g.gv.session
+		sess.line_m = 6.5
+		if phase == "snag":
+			sess.phase = "snag"
+			sess.last_event = {"kind": "snag"}
+		elif phase == "bite" or phase == "fight":
+			sess.phase = "bite"
+			sess.bite_t = 0.0
+			sess.fish = Gyeonji.roll_fish(sess.site_key_now(), sess.visit, 0, "right", catalog)
+			if sess.fish.is_empty(): sess.fish = Gyeonji.roll_fish(sess.site_key_now(), sess.visit + 1, 1, "fast", catalog)
+			if phase == "fight":
+				sess._start_fight(sess.fish)
+		check(g.gv.line_out() == (phase in ["bite", "fight"]), "line_out locks the feet only in bite and fight, not %s" % phase)
+		g.gv._held = true
+		g.gv._wind = true
+		g.gv._lift = true
+		var fresh_before := float(sess.freshness)
+		_tap_key(g, KEY_Q)
+		for i in 6: await physics_frame
+		check(not g.gv.active(), "Q in %s ends the gyeonji rod" % phase)
+		check(g.gv.session == null, "Q in %s clears the active session" % phase)
+		check(g.f.rig == "float", "Q in %s restores the previous float rig (%s)" % [phase, g.f.rig])
+		check(not g.gv._held and not g.gv._wind and not g.gv._lift, "Q in %s lets go of pull, reel and lift" % phase)
+		check(not g.gv.held_fish_visible(), "Q in %s leaves no fight fish on screen" % phase)
+		if phase in ["bite", "fight"]:
+			check(int(sess.fish.get("row", -1)) >= 0 and not sess.fish.is_empty() or phase == "fight", "the %s had a fish before Q" % phase)
+			check(is_equal_approx(fresh_before - float(sess.freshness), Gyeonji.MISS_WEAR), "Q in %s wears the spot like a miss (%.3f -> %.3f)" % [phase, fresh_before, float(sess.freshness)])
+		check(not g._landed_once and g.pending.is_empty(), "Q in %s takes no fish and shows no catch card" % phase)
+
+	# --- 3. 실제 Walker: sweep 걷기, 0.35 m 새 흘림, 4 m 밖 찌 채비로 복귀 ---
+	for i in 12: await physics_frame
+	await _stand_at(g, site)
+	await _activate_gyeonji(g)
+	var walk_sess = g.gv.session
+	walk_sess.line_m = 6.5
+	var visit0: int = int(walk_sess.visit)
+	var target := _walk_target(m, site)
+	var start_pos: Vector3 = g.p.position
+	var dir := target - Vector2(start_pos.x, start_pos.z)
+	_press_w(true)
+	var moved_restart := false
+	var walked_far := false
+	for i in 480:
+		var d := target - Vector2(g.p.position.x, g.p.position.z)
+		g.p.rotation.y = atan2(-d.x, -d.y)
+		await physics_frame
+		if g.gv.active() and g.gv.session != null:
+			if int(g.gv.session.visit) == visit0 + 1 and is_equal_approx(float(g.gv.session.line_m), Gyeonji.START_LINE):
+				moved_restart = true
+			walked_far = walked_far or _hdist(g.p.position, start_pos) > 1.0
+		else:
+			break
+	_press_w(false)
+	check(moved_restart, "walking more than 0.35 m in sweep pays the line in and starts a fresh 4 m drift")
+	check(walked_far, "the real Walker actually walks during sweep")
+	check(not g.gv.active() and g.f.rig == "float", "walking beyond 4 m from the site restores the float rig")
+	check(g.gv.session == null, "walking beyond 4 m ends the gyeonji drift")
+
+	# --- 4. bite 와 fight 에서는 Walker 가 묶인다 ---
+	for phase in ["bite", "fight"]:
+		for i in 4: await physics_frame
+		await _stand_at(g, site)
+		if g.camp.hand != 0:
+			g.press_slot(0)
+			for i in 6: await physics_frame
+		if g.f.rig != Gyeonji.RIG: g.f.set_rig(Gyeonji.RIG)
+		for i in 8: await physics_frame
+		check(g.gv.active(), "locked %s: gyeonji is up" % phase)
+		if not g.gv.active(): continue
+		var s2 = g.gv.session
+		s2.phase = "bite"
+		s2.bite_t = 0.0 if phase == "bite" else -10.0
+		s2.fish = Gyeonji.roll_fish(s2.site_key_now(), s2.visit, 0, "right", catalog)
+		if s2.fish.is_empty(): s2.fish = Gyeonji.roll_fish(s2.site_key_now(), s2.visit + 1, 1, "fast", catalog)
+		if phase == "fight": s2._start_fight(s2.fish)
+		check(g.gv.line_out(), "%s keeps the line out and the feet planted" % phase)
+		var p0: Vector3 = g.p.position
+		var dir2 := target - Vector2(p0.x, p0.z)
+		g.p.rotation.y = atan2(-dir2.x, -dir2.y)
+		_press_w(true)
+		for i in 24: await physics_frame
+		_press_w(false)
+		check(_hdist(g.p.position, p0) < 1.3, "in %s the angler cannot walk away from the stance (%.2f m)" % [phase, _hdist(g.p.position, p0)])
+		check(g.gv.active() and g.f.rig == Gyeonji.RIG, "in %s the gyeonji rod stays in the hand" % phase)
+		# Q 로 정리해 다음 단계 준비.
+		_tap_key(g, KEY_Q)
+		for i in 6: await physics_frame
+
+	# --- 5. U 로 채비를 바꿨다가 돌아오면 새 흘림 ---
+	for i in 4: await physics_frame
+	await _stand_at(g, site)
+	if g.camp.hand != 0:
+		g.press_slot(0)
+		for i in 6: await physics_frame
+	if g.f.rig != Gyeonji.RIG: g.f.set_rig(Gyeonji.RIG)
+	for i in 10: await physics_frame
+	check(g.gv.active(), "U switch: gyeonji is up")
+	if g.gv.active():
+		var old = g.gv.session
+		old.line_m = 6.5
+		old.phase = "bite"
+		old.bite_t = 0.1
+		old.fish = Gyeonji.roll_fish(old.site_key_now(), old.visit, 0, "right", catalog)
+		old.freshness = 0.5
+		old.tick(0.0)
+		check(g.open_gear(&"rig"), "U opens the gear screen")
+		await process_frame
+		check(g.screen == "gear" and not g.gv.active(), "gear screen hides the held gyeonji rod")
+		var opts: Array = g.tackle_bench.options()
+		var float_at := -1
+		for i in opts.size():
+			var o: Dictionary = opts[i]
+			if str(o.get("id", "")) == "float" and bool(o.get("selectable", false)): float_at = i
+		check(float_at >= 0 and g.tackle_bench.choose_index(float_at), "gear screen changes to the float rig")
+		await process_frame
+		check(g.f.rig == "float", "changing rig leaves gyeonji behind (%s)" % g.f.rig)
+		check(g.gv.session == null, "changing rig from gear reels the gyeonji drift up")
+		check(absf(float(old.freshness) - (0.5 - Gyeonji.MISS_WEAR)) < 0.01, "reeling up a bite from the gear screen wears the spot like a miss (%.3f)" % float(old.freshness))
+		g.menu("play")
+		await process_frame
+		await physics_frame
+		check(g.screen == "play" and not g.gv.active() and g.f.rig == "float", "back on the water the float rig stays")
+		# 다시 견지대를 고른다(장비 화면에서).
+		check(g.open_gear(&"rig"), "gear screen opens again at the site")
+		await process_frame
+		var opts2: Array = g.tackle_bench.options()
+		var gy_at := -1
+		for i in opts2.size():
+			var o2: Dictionary = opts2[i]
+			if str(o2.get("id", "")) == Gyeonji.RIG and bool(o2.get("selectable", false)): gy_at = i
+		check(gy_at >= 0 and g.tackle_bench.choose_index(gy_at), "gear screen picks the gyeonji rig again")
+		await process_frame
+		g.menu("play")
+		await process_frame
+		for i in 10: await physics_frame
+		check(g.gv.active() and g.gv.session != null, "gyeonji is active again after the gear round trip")
+		if g.gv.session != null:
+			var fresh = g.gv.session
+			check(is_equal_approx(float(fresh.line_m), Gyeonji.START_LINE) and int(fresh.visit) == 0 and fresh.phase == "sweep" and fresh.fish.is_empty(),
+				"picking gyeonji again starts a fresh 4 m drift, not the old bite (line %.2f, visit %d, phase %s)" % [float(fresh.line_m), int(fresh.visit), fresh.phase])
+			check(absf(float(fresh.freshness) - float(old.freshness)) < 0.03, "the site freshness carries across sessions (%.3f vs %.3f)" % [float(fresh.freshness), float(old.freshness)])
+
+	# --- 6. 맵을 떠나면 옛 낚싯대가 모두 다시 보이고 견지 노드가 남지 않는다 ---
+	check(g.gv != null and g.gv.active(), "map leave: gyeonji is active before leaving")
+	check(g.travel("sanbit_reservoir"), "travel leaves mist_valley while holding gyeonji")
+	for i in 4: await physics_frame
+	check(g.map_id == "sanbit_reservoir" and g.f.rig != Gyeonji.RIG, "arriving elsewhere restores the previous rig (%s)" % g.f.rig)
+	check(g.gv == null, "the old gyeonji view is dropped on map leave")
+	var old_seen := false
+	for node: Node in g.gear.rod.find_children("*", "GeometryInstance3D", true, false):
+		var path := node.get_path()
+		if before_vis.has(path) and (node as GeometryInstance3D).is_visible_in_tree() != bool(before_vis[path]):
+			old_seen = true
+	check(not old_seen, "the hidden spinning rod meshes are all shown again after leaving the map")
+	var leftovers := 0
+	for node: Node in g.find_children("*", "Node3D", true, false):
+		var nm := str(node.name)
+		if nm.begins_with("Gyeonji") or nm in ["GyeonjiView", "GyeonjiRod", "GyeonjiTackle", "GyeonjiLine"]: leftovers += 1
+	check(leftovers == 0, "no gyeonji node remains after leaving the map (%d)" % leftovers)
+	g.queue_free()
+	await process_frame
+	await process_frame
+	_remove_tree(folder)
+	check(not DirAccess.dir_exists_absolute(folder), "controls trial folder is removed")
 
 
 # --- 옛 세이브 보존 ------------------------------------------------------------------

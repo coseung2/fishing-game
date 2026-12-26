@@ -212,6 +212,10 @@ func _rigs_here() -> Array:
 
 
 func _fit_rig(id: String) -> bool:
+	# 견지대에서 다른 채비로 바꾸면 먼저 줄을 거두고 이전 채비로 정리한다.
+	var view = game.get("gv")
+	if id != "gyeonji" and view != null and view.session != null:
+		view.reel_up()
 	if not game.f.set_rig(id): return false
 	if id != "lure" and game.message.text == game.f.SHOP_BAIT_ON_LURE: game.expire = 0.0
 	return true

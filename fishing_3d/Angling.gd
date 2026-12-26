@@ -179,6 +179,8 @@ const Rigs=preload('res://scripts/fishing/Rigs.gd')
 const Baits:=preload('res://scripts/fishing/Baits.gd')
 ## The rig on the line. Z cycles it while idle; it is free and never saved.
 var rig:=Rigs.DEFAULT
+## 채비를 견지대로 바꾸기 전에 쓰던 채비. 견지를 거둘 때 이 채비로 돌아간다.
+var _rig_before_gyeonji:=Rigs.DEFAULT
 ## What tells of a bite once this rod lies on its stand (BiteAlarm). X changes
 ## it on the rod in the hand; free and never saved, like the rig.
 var alarm:='bell'
@@ -487,8 +489,16 @@ func set_rig(id: String) -> bool:
 	if id=="gyeonji" and not (rig_allowed.is_valid() and rig_allowed.call(id)):
 		return false
 	if id!=rig and _guide_rig(id,str(Rigs.info(id).bait))!=id: notice.emit(SHOP_BAIT_ON_LURE)
+	if id=="gyeonji" and rig!="gyeonji": _rig_before_gyeonji=rig
 	rig=id
 	return true
+
+## 견지대를 거둔 뒤 돌아갈 채비(견지대로 바꾸기 전의 채비).
+func restore_rig_before_gyeonji() -> void:
+	if rig!="gyeonji": return
+	var back:=_rig_before_gyeonji
+	if back=="gyeonji" or not Rigs.valid(back): back=Rigs.DEFAULT
+	rig=back
 const SHOP_BAIT_ON_LURE:='상점 미끼라 이번에는 루어 대신 기본 찌로 낚아요'
 
 ## The rig the next cast will most likely be fished on, as _bite_bait picks it.

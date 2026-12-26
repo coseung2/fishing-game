@@ -1108,7 +1108,6 @@ func _reset_hand():
 	p.stop_actions()
 	chrome.reset_contacts()
 	f.release_actions()
-	if gv!=null: gv.cancel()
 	if f.phase=='charge': f.cancel()
 
 func _gyeonji_blocks() -> bool:
@@ -1801,10 +1800,17 @@ func _input(e):
 				if not (e.ctrl_pressed or e.alt_pressed or e.meta_pressed): press_slot(e.physical_keycode-KEY_1)
 			KEY_B,KEY_N:
 				if not (e.ctrl_pressed or e.alt_pressed or e.meta_pressed):
-					open_gear(&"bait")
+					# 견지대를 쥐고 있으면 미끼는 구더기 하나뿐이라, 미끼 키가 곧
+					# 구더기를 갈아 깻묵 한 줌을 던지는 동작이 된다. 새 화면은 없다.
+					if gv!=null and gv.active():
+						gv.rebait()
+					else:
+						open_gear(&"bait")
 			KEY_Q:
 				_reset_hand()
-				if camp.hand<0: camp.gather()
+				if gv!=null and gv.active():
+					gv.reel_up()
+				elif camp.hand<0: camp.gather()
 				elif f.phase in ['wait','bite'] and f.spin==null: f.reel_up()
 				elif f.phase!='retrieve': f.cancel()
 			KEY_I: menu('bag')
@@ -1956,6 +1962,9 @@ func _physics_process(dt):
 	chum_drift.tick(dt)
 	f.tick(dt,p,gear.tip.global_position,w)
 	if gv!=null: gv.step_tick(dt)
+	# 지금 붙잡고 있지 않은 자리들의 신선도도 게임 시간으로 회복한다.
+	var gy_key: String = gv.session.site_key_now() if gv!=null and gv.active() and gv.session!=null else ""
+	Gyeonji.recover_sites(dt, gy_key)
 	var gy_hidden: bool = gv!=null and gv.active()
 	if gy_hidden!=_gy_bail_hidden:
 		_gy_bail_hidden=gy_hidden
@@ -2091,6 +2100,9 @@ func _tend_schools(dt: float) -> void:
 func press_slot(slot:int) -> void:
 	if screen!='play' or pointer.mode not in ['drag','locked']: return
 	if slot<camp.SLOTS:
+		# 견지대를 들고 있으면 먼저 온전히 거두고 이전 채비로 돌린 뒤 평소처럼 내려놓는다.
+		if gv!=null and gv.active():
+			gv.reel_up()
 		_reset_hand()
 		camp.press(slot)
 	elif slot==camp.SLOTS: camp.sit()
@@ -2403,6 +2415,8 @@ func _attach_gyeonji() -> void:
 
 func _drop_gyeonji() -> void:
 	if gv==null: return
+	# 맵을 떠날 때도 먼저 견지를 거둬 이전 채비·손·옛 낚싯대를 되돌린다.
+	gv.reel_up()
 	gv.dispose()
 	gv.queue_free()
 	gv=null

@@ -84,6 +84,33 @@ const GATHER_BOOST := 0.5
 ## 입질 뒤 챌 수 있는 시간(s).
 const STRIKE_S := 0.75
 
+# --- 자리별로 기억하는 신선도(이번 실행 동안만) -----------------------------------
+## 같은 실행 안에서 자리를 떠나 있는 동안에도 게임 시간으로 회복하고,
+## 다시 그 자리에 서면 그 신선도로 시작한다. 세이브에는 쓰지 않는다.
+static var _site_mem: Dictionary = {}
+
+static func _mem_key(site_key: String) -> String:
+	return PLACE + "|" + site_key
+
+static func clear_site_memory() -> void:
+	_site_mem.clear()
+
+static func remember_site(site_key: String, fresh: float) -> void:
+	_site_mem[_mem_key(site_key)] = clampf(fresh, 0.0, 1.0)
+
+static func site_freshness(site_key: String, fallback := 1.0) -> float:
+	var key := _mem_key(site_key)
+	if not _site_mem.has(key):
+		_site_mem[key] = clampf(fallback, 0.0, 1.0)
+	return float(_site_mem[key])
+
+## 지금 붙잡고 있지 않은 자리들도 게임 시간(dt)만큼 회복한다.
+static func recover_sites(dt: float, active_key := "") -> void:
+	var skip := _mem_key(active_key) if not active_key.is_empty() else ""
+	for key: String in _site_mem.keys():
+		if key == skip: continue
+		_site_mem[key] = fresh_recover(float(_site_mem[key]), dt)
+
 # --- 때와 날씨 -------------------------------------------------------------------
 ## 해가 오른 낮과 오후가 가장 낫고, 찬 새벽은 뜸하다(제안 숫자).
 const ACTIVITY_TIME := {"dawn": 0.60, "day": 1.25, "dusk": 1.00, "night": 0.45}
@@ -121,6 +148,10 @@ const MISS_WEAR := 0.08
 const SNAG_WEAR := 0.06
 ## 한 자리에서 이만큼(초) 소식이 없으면 옮긴다(5분).
 const QUIET_MOVE_S := 300.0
+## 소식이 더 없을수록 입질 확률이 이 값까지 서서히 준다.
+const QUIET_FACTOR := 0.35
+## 300초를 넘은 뒤 이만큼(초)에 걸쳐 0.35배까지 줄어든다.
+const QUIET_FADE_S := 300.0
 
 # --- 힘겨루기 --------------------------------------------------------------------
 ## 물고기를 끌어올리는 거리(m)와 기존 Angling._pace 상수.
@@ -367,15 +398,22 @@ static func bite_cap(key: String, visit: int) -> float:
 	return snappedf(rng.randf_range(span.x, span.y), 0.1)
 
 
+## 소식이 없는 시간이 길수록 1에서 0.35배까지 서서히 줄어드는 입질 배수.
+## 5분이 지나면 줄기 시작해 다음 5분 동안 0.35배가 된다.
+static func quiet_factor(quiet_s: float) -> float:
+	var over := clampf((quiet_s - QUIET_MOVE_S) / QUIET_FADE_S, 0.0, 1.0)
+	return lerpf(1.0, QUIET_FACTOR, over)
+
+
 ## 때와 날씨의 입질 활발함.
 static func activity(period: String, weather: String) -> float:
 	return float(ACTIVITY_TIME.get(period, 1.0)) * float(ACTIVITY_WEATHER.get(weather, 1.0))
 
 
 ## 박자 하나가 물릴 기회. fresh 0..1, gather는 기존 Groundbait의 세기 0..1.
-static func bite_chance(fresh: float, gather: float, period: String, weather: String) -> float:
+static func bite_chance(fresh: float, gather: float, period: String, weather: String, quiet := 0.0) -> float:
 	var f := FRESH_FLOOR + (1.0 - FRESH_FLOOR) * clampf(fresh, 0.0, 1.0)
-	return BITE_CHANCE * activity(period, weather) * f * (1.0 + GATHER_BOOST * clampf(gather, 0.0, 1.0))
+	return BITE_CHANCE * activity(period, weather) * f * (1.0 + GATHER_BOOST * clampf(gather, 0.0, 1.0)) * quiet_factor(quiet)
 
 
 ## 이 박자에 물릴 물고기 하나를 정한다. 같은 값이면 늘 같다.
@@ -457,7 +495,7 @@ func setup(at_site: Dictionary, cat: Array, at_period := "day", at_weather := "c
 	catalog = cat
 	period = at_period
 	weather = at_weather
-	freshness = clampf(fresh, 0.0, 1.0)
+	freshness = site_freshness(site_key_now(), fresh)
 	ground_at = site.get("stand", Vector3.ZERO) as Vector3
 	ground.clear()
 	visit = 0
@@ -472,6 +510,7 @@ func _new_drift() -> void:
 	line_m = START_LINE
 	beat_index = 0
 	bite_t = 0.0
+	quiet_s = 0.0
 	fish = {}
 	last_event = {}
 	phase = "sweep"
@@ -483,6 +522,12 @@ func rebait(throw_groundbait := true) -> void:
 	if throw_groundbait:
 		ground.feed(ground_at, 1.0)
 	freshness = fresh_recover(freshness, 0.0)
+	remember()
+
+
+## 지금 자리의 신선도를 이번 실행의 자리 기억에 남긴다.
+func remember() -> void:
+	remember_site(site_key_now(), freshness)
 
 
 ## 한 박자(누른 뒤 뗀 시간, 초)를 처리한다. 결과: kind = tempo 또는 "bite"/"snag".
@@ -496,6 +541,7 @@ func beat(beat_period: float) -> Dictionary:
 		freshness = fresh_wear(freshness, SNAG_WEAR)
 		phase = "snag"
 		last_event = {"kind": "snag", "tempo": style, "line_m": line_m, "gain": 0.0, "beat_period": beat_period}
+		remember()
 		return last_event
 	var gain := payout(site_key_now(), beat_index)
 	beat_index += 1
@@ -511,7 +557,7 @@ func beat(beat_period: float) -> Dictionary:
 		if line_m >= cap_now - EPS:
 			early = true
 		else:
-			var chance := bite_chance(freshness, ground.gathered(ground_at), period, weather)
+			var chance := bite_chance(freshness, ground.gathered(ground_at), period, weather, quiet_s)
 			var rng := RandomNumberGenerator.new()
 			rng.seed = hash([site_key_now(), visit, beat_index, "gyeonji-bite-roll"])
 			early = rng.randf() < chance
@@ -523,6 +569,7 @@ func beat(beat_period: float) -> Dictionary:
 			event["line_m"] = line_m
 			event["fish"] = fish
 	last_event = event
+	remember()
 	return event
 
 
@@ -531,6 +578,7 @@ func _bite(style: String) -> void:
 	bite_t = 0.0
 	quiet_s = 0.0
 	fish = roll_fish(site_key_now(), visit, beat_index, style, catalog)
+	remember()
 
 
 ## 걸린 자리를 풀고 처음부터 다시 흘린다.
@@ -547,18 +595,22 @@ func new_drift() -> void:
 		return
 	visit += 1
 	_new_drift()
+	remember()
 
 
 func tick(dt: float) -> void:
-	ground.tick(dt)
+	var step := maxf(0.0, dt)
+	freshness = fresh_recover(freshness, step)
+	ground.tick(step)
 	if phase == "sweep":
-		quiet_s += maxf(0.0, dt)
+		quiet_s += step
 	elif phase == "bite":
-		bite_t += maxf(0.0, dt)
+		bite_t += step
 		if bite_t > STRIKE_S + EPS:
 			freshness = fresh_wear(freshness, MISS_WEAR)
 			visit += 1
 			_new_drift()
+	remember()
 
 
 ## 알맞은 때 챈다. 걸리면 물고기를 돌려주고 "fight"로 바뀐다.
@@ -587,6 +639,7 @@ func land_early() -> void:
 	fight_state["result"] = "caught"
 	freshness = fresh_wear(freshness, TAKEN_WEAR)
 	phase = "done"
+	remember()
 
 
 func _fight_data() -> Dictionary:
@@ -622,4 +675,5 @@ func fight_step(dt: float, rod_up: bool, wind: bool) -> String:
 		phase = "done"
 	elif str(fight_state.get("result", "")) != "":
 		phase = "done"
+	remember()
 	return str(fight_state.get("result", ""))

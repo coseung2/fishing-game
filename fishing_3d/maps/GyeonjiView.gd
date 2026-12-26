@@ -197,6 +197,9 @@ func wants_on() -> bool:
 		return false
 	if lake.f.rig != Gyeonji.RIG or sites.is_empty():
 		return false
+	# 손에 낚싯대가 있을 때만 든다(1·2·3으로 내려놓은 뒤에는 켜지지 않는다).
+	if lake.camp != null and lake.camp.hand < 0:
+		return false
 	if not Gyeonji.can_equip(str(lake.map_id), world, player.position):
 		return false
 	return true
@@ -212,9 +215,9 @@ func set_on_screen(playing: bool) -> void:
 		_turn_off()
 
 
-## 줄이 물속에 있어 자리를 뜨지 못하는 동안.
+## 발이 묶이는 동안: 입질과 힘겨루기에서만. 스침질·걸림에서는 자유롭게 걷는다.
 func line_out() -> bool:
-	return _on and session != null and session.phase in ["sweep", "bite", "snag", "fight"]
+	return _on and session != null and session.phase in ["bite", "fight"]
 
 
 ## 버티는 동안 바늘에 물린 고기 모델이 보이는가(시험·확인용).
@@ -288,20 +291,53 @@ func _on_beat(ev: Dictionary) -> void:
 		lake.play_tackle(TackleSounds.TAP)
 
 
-func cancel() -> void:
+## Q·숫자키·채비 전환·맵 이탈에서 견지를 온전히 거둔다. 어느 단계든 줄을
+## 감고 활성 상태를 끝내며, 입질은 놓침·힘겨루기는 줄 끊김과 놓아주기(신선도는
+## 놓침과 같게)로 친다. 쥐던 채비와 손은 이전 채비로 돌아간다.
+func reel_up() -> void:
 	_held = false
 	_wind = false
 	_lift = false
-	if session != null and _on:
-		if session.phase == "fight":
-			session.new_drift()
-		elif session.phase in ["bite"]:
-			session.new_drift()
-		_resolved = false
+	_resolved = false
+	var sess = session
+	if sess != null:
+		var phase_now := str(sess.phase)
+		if phase_now in ["bite", "fight"]:
+			sess.freshness = Gyeonji.fresh_wear(float(sess.freshness), Gyeonji.MISS_WEAR)
+			if phase_now == "fight":
+				sess.fight_state["result"] = "line_break"
+			sess.phase = "done"
+			sess.remember()
+	session = null
+	_face_on = false
+	_free_fish()
+	if lake != null and lake.f != null and lake.f.rig == Gyeonji.RIG:
+		lake.f.restore_rig_before_gyeonji()
+	_turn_off()
+
+
+## 견지대를 쥔 채 기존 미끼 키로 구더기를 갈면 깻묵 한 줌을 던진다.
+func rebait() -> void:
+	if session != null:
+		session.rebait(true)
 
 
 func step_tick(dt: float) -> void:
 	_now += maxf(0.0, dt)
+	if lake == null or lake.f == null:
+		return
+	# 자리에서 4 m 넘게 나가거나 손에서 대가 사라지면 이전 채비로 돌아간다.
+	if session != null and (lake.camp == null or lake.camp.hand >= 0):
+		var outside := false
+		if not site.is_empty():
+			var st: Vector3 = site.stand
+			outside = Vector2(player.position.x - st.x, player.position.z - st.z).length() > Gyeonji.STAND_REACH + Gyeonji.EPS
+		if outside:
+			reel_up()
+			return
+	elif session != null and lake.camp != null and lake.camp.hand < 0:
+		reel_up()
+		return
 	var want := wants_on()
 	if want and not _on:
 		_turn_on()
@@ -309,6 +345,13 @@ func step_tick(dt: float) -> void:
 		_turn_off()
 	if not _on or session == null:
 		return
+	# 스침질·걸림 중 0.35 m 넘게 옮기면 흘리던 줄을 감고 새로 4 m부터 흘린다.
+	if session.phase in ["sweep", "snag"]:
+		var moved := Vector2(player.position.x - _stance.x, player.position.z - _stance.z).length()
+		if moved > 0.35 + Gyeonji.EPS:
+			session.new_drift()
+			_stance = player.position
+			_held = false
 	session.period = str(lake.clock.period())
 	session.weather = str(lake.weather.current)
 	if session.phase == "done":
