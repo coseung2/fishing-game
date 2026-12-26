@@ -542,12 +542,10 @@ static func understory(world,skin=null) -> void:
 			if col!=null: lm.set_shader_parameter("colour",col)
 			if rel!=null: lm.set_shader_parameter("relief",rel)
 			skin.dress(lm)
-			# Keep the original LeafShade next_pass so fallen leaves shade the
-			# floor scan; WeatherLook's to_sun/sunlit uniforms belong to it.
-			if lm.next_pass is ShaderMaterial:
-				var ls:ShaderMaterial=lm.next_pass
-				skin.dress(ls)
-				world.leaf_shade=ls
+			# No LeafShade pass: it throws the shade of leaves standing as the scan
+			# has them, inches up, and of the third this shader leaves out. These
+			# lie flat, and black leaf shapes lay about with nothing over them.
+			lm.next_pass=null
 	load("res://maps/photoreal/CypressDebris.gd").lay(world,skin)
 	var before:int = world.get_child_count()
 	cover.spread(world,"fern",by.fern,14.,100.)
