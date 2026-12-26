@@ -146,12 +146,6 @@ const SWEEP_WEAR := 0.004
 const TAKEN_WEAR := 0.35
 const MISS_WEAR := 0.08
 const SNAG_WEAR := 0.06
-## 한 자리에서 이만큼(초) 소식이 없으면 옮긴다(5분).
-const QUIET_MOVE_S := 300.0
-## 소식이 더 없을수록 입질 확률이 이 값까지 서서히 준다.
-const QUIET_FACTOR := 0.35
-## 300초를 넘은 뒤 이만큼(초)에 걸쳐 0.35배까지 줄어든다.
-const QUIET_FADE_S := 300.0
 
 # --- 힘겨루기 --------------------------------------------------------------------
 ## 물고기를 끌어올리는 거리(m)와 기존 Angling._pace 상수.
@@ -398,22 +392,15 @@ static func bite_cap(key: String, visit: int) -> float:
 	return snappedf(rng.randf_range(span.x, span.y), 0.1)
 
 
-## 소식이 없는 시간이 길수록 1에서 0.35배까지 서서히 줄어드는 입질 배수.
-## 5분이 지나면 줄기 시작해 다음 5분 동안 0.35배가 된다.
-static func quiet_factor(quiet_s: float) -> float:
-	var over := clampf((quiet_s - QUIET_MOVE_S) / QUIET_FADE_S, 0.0, 1.0)
-	return lerpf(1.0, QUIET_FACTOR, over)
-
-
 ## 때와 날씨의 입질 활발함.
 static func activity(period: String, weather: String) -> float:
 	return float(ACTIVITY_TIME.get(period, 1.0)) * float(ACTIVITY_WEATHER.get(weather, 1.0))
 
 
 ## 박자 하나가 물릴 기회. fresh 0..1, gather는 기존 Groundbait의 세기 0..1.
-static func bite_chance(fresh: float, gather: float, period: String, weather: String, quiet := 0.0) -> float:
+static func bite_chance(fresh: float, gather: float, period: String, weather: String) -> float:
 	var f := FRESH_FLOOR + (1.0 - FRESH_FLOOR) * clampf(fresh, 0.0, 1.0)
-	return BITE_CHANCE * activity(period, weather) * f * (1.0 + GATHER_BOOST * clampf(gather, 0.0, 1.0)) * quiet_factor(quiet)
+	return BITE_CHANCE * activity(period, weather) * f * (1.0 + GATHER_BOOST * clampf(gather, 0.0, 1.0))
 
 
 ## 이 박자에 물릴 물고기 하나를 정한다. 같은 값이면 늘 같다.
@@ -459,11 +446,6 @@ static func fresh_wear(fresh: float, amount: float) -> float:
 	return clampf(fresh - maxf(0.0, amount), 0.0, 1.0)
 
 
-## 한 자리에서 이만큼 소식이 없으면 옮긴다.
-static func should_move(quiet_s: float) -> bool:
-	return quiet_s >= QUIET_MOVE_S - EPS
-
-
 # --- 스침질 한 자리의 상태 ---------------------------------------------------------
 var site: Dictionary = {}
 var catalog: Array = []
@@ -478,7 +460,6 @@ var visit := 0
 var bite_cap_m := 0.0
 ## "sweep" / "bite" / "fight" / "snag" / "done"
 var phase := "sweep"
-var quiet_s := 0.0
 var bite_t := 0.0
 var fish: Dictionary = {}
 var last_event: Dictionary = {}
@@ -510,7 +491,6 @@ func _new_drift() -> void:
 	line_m = START_LINE
 	beat_index = 0
 	bite_t = 0.0
-	quiet_s = 0.0
 	fish = {}
 	last_event = {}
 	phase = "sweep"
@@ -557,7 +537,7 @@ func beat(beat_period: float) -> Dictionary:
 		if line_m >= cap_now - EPS:
 			early = true
 		else:
-			var chance := bite_chance(freshness, ground.gathered(ground_at), period, weather, quiet_s)
+			var chance := bite_chance(freshness, ground.gathered(ground_at), period, weather)
 			var rng := RandomNumberGenerator.new()
 			rng.seed = hash([site_key_now(), visit, beat_index, "gyeonji-bite-roll"])
 			early = rng.randf() < chance
@@ -576,7 +556,6 @@ func beat(beat_period: float) -> Dictionary:
 func _bite(style: String) -> void:
 	phase = "bite"
 	bite_t = 0.0
-	quiet_s = 0.0
 	fish = roll_fish(site_key_now(), visit, beat_index, style, catalog)
 	remember()
 
@@ -602,9 +581,7 @@ func tick(dt: float) -> void:
 	var step := maxf(0.0, dt)
 	freshness = fresh_recover(freshness, step)
 	ground.tick(step)
-	if phase == "sweep":
-		quiet_s += step
-	elif phase == "bite":
+	if phase == "bite":
 		bite_t += step
 		if bite_t > STRIKE_S + EPS:
 			freshness = fresh_wear(freshness, MISS_WEAR)

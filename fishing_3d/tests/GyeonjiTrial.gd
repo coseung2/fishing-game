@@ -112,7 +112,6 @@ func rules() -> void:
 		"sites stand in 0.25-0.55 m with 0.40-0.55 m/s flow")
 	check(Gyeonji.BITE_MAIN.x == 5.0 and Gyeonji.BITE_MAIN.y == 8.0 and Gyeonji.BITE_MAIN_SHARE == 0.85 and Gyeonji.STRIKE_S == 0.75,
 		"bites mostly 5-8 m, 0.75 s to strike")
-	check(Gyeonji.QUIET_MOVE_S == 300.0, "five minutes without news is time to move")
 	check(Gyeonji.water_period(0.5) == 1.6 and absf(Gyeonji.water_period(0.4) - 2.0) < 0.001 and absf(Gyeonji.water_period(0.55) - 1.4545) < 0.002,
 		"water beats are 1.45-2.0 s at site flows")
 	# 박자: 물살의 박자보다 짧으면 빠름, 조금 길면 알맞음, 너무 길면 걸림.
@@ -135,7 +134,6 @@ func rules() -> void:
 	check(is_equal_approx(Gyeonji.fresh_recover(0.0, 240.0), 1.0) and is_equal_approx(Gyeonji.fresh_recover(0.5, 120.0), 1.0)
 		and is_equal_approx(Gyeonji.fresh_wear(0.5, 0.35), 0.15) and Gyeonji.fresh_wear(0.02, 0.5) == 0.0,
 		"site freshness recovers in four minutes and wears down no further than empty")
-	check(not Gyeonji.should_move(299.0) and Gyeonji.should_move(300.0), "quiet at a spot reaches five minutes")
 	# 다른 맵과 함수 없는 지도.
 	var other := OtherPlace.new()
 	check(Gyeonji.site_rule(other).is_empty() and not Gyeonji.can_equip("solgae_bend", other, Vector3.ZERO),
@@ -935,15 +933,6 @@ func freshness_rules() -> void:
 	Gyeonji.recover_sites(60.0, "")
 	var a3 := _session("fresh:memoryA", 0.47, "day", "clear", 1.0)
 	check(is_equal_approx(a3.freshness, 0.45), "an unheld site recovers with game time while away (%.3f)" % a3.freshness)
-	# 오래 소식이 없으면 입질 확률이 0.35배까지 서서히 준다.
-	var base := Gyeonji.bite_chance(1.0, 0.0, "day", "clear")
-	var q300 := Gyeonji.bite_chance(1.0, 0.0, "day", "clear", 300.0)
-	var q450 := Gyeonji.bite_chance(1.0, 0.0, "day", "clear", 450.0)
-	var q600 := Gyeonji.bite_chance(1.0, 0.0, "day", "clear", 600.0)
-	check(is_equal_approx(base, q300), "up to five quiet minutes the bite chance is unchanged")
-	check(q450 < q300 and q450 > q600, "after five quiet minutes the bite chance falls gradually")
-	check(absf(q600 - base * 0.35) < 0.00001, "long quiet falls to 0.35x of the fresh chance (%.4f)" % (q600 / base))
-	check(not Gyeonji.should_move(299.0) and Gyeonji.should_move(300.0), "should_move stays the five-minute threshold")
 
 
 func _tap_key(g, code: Key) -> void:
@@ -1032,11 +1021,20 @@ func controls_flow() -> void:
 	await _activate_gyeonji(g)
 	var bsess = g.gv.session
 	check(is_equal_approx(bsess.ground.gathered(bsess.ground_at), 0.0), "no groundbait before re-baiting")
+	bsess.line_m = 7.0
 	_tap_key(g, KEY_B)
+	check(is_equal_approx(bsess.line_m, Gyeonji.START_LINE), "changing the bait winds the line in: the drift starts over at %.1f m" % bsess.line_m)
+	check(g.splash.playing, "the handful is heard falling in the water")
 	await process_frame
 	check(g.gv.active() and g.screen == "play", "the bait key re-baits without opening a new screen")
 	check(bsess.ground.gathered(bsess.ground_at) > 0.15 and bsess.ground.gathered(bsess.ground_at) < 0.3,
 		"re-baiting grinds maggot and throws one handful of groundbait (%.2f)" % bsess.ground.gathered(bsess.ground_at))
+	var fed: float = bsess.ground.gathered(bsess.ground_at)
+	bsess.phase = "bite"
+	bsess.bite_t = 0.0
+	_tap_key(g, KEY_B)
+	check(bsess.phase == "bite" and bsess.ground.gathered(bsess.ground_at) <= fed + 0.0001, "nothing is thrown while a fish has the bait")
+	bsess.phase = "sweep"
 
 	var keys := [KEY_1, KEY_2, KEY_3]
 	for target in 3:

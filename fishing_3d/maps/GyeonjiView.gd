@@ -316,10 +316,24 @@ func reel_up() -> void:
 	_turn_off()
 
 
-## 견지대를 쥔 채 기존 미끼 키로 구더기를 갈면 깻묵 한 줌을 던진다.
+## 견지대를 쥔 채 기존 미끼 키로 구더기를 갈면 깻묵 한 줌을 던진다. 미끼를
+## 갈려면 줄을 거둬야 하니 4 m부터 다시 흘린다. 입질과 힘겨루기에서는 못 한다.
 func rebait() -> void:
-	if session != null:
-		session.rebait(true)
+	if not _on or session == null or not (session.phase in ["sweep", "snag"]):
+		return
+	session.new_drift()
+	session.rebait(true)
+	_held = false
+	# 발 앞 하류 쪽 물에 흩어져 떨어진다.
+	var at: Vector3 = player.position
+	var way: Vector2 = (world.current_at(at.x, at.z) as Vector2).normalized()
+	for spot: Vector2 in [Vector2(1.5, 0.0), Vector2(1.8, 0.22), Vector2(1.65, -0.25)]:
+		var p := Vector2(at.x, at.z) + way * spot.x + way.orthogonal() * spot.y
+		world.splash_burst(Vector3(p.x, world.swell_at(p.x, p.y), p.y), 0.08, 0.12)
+	lake.splash.position = Vector3(at.x + way.x * 1.6, 0.0, at.z + way.y * 1.6)
+	lake.splash.volume_db = -15.0
+	lake.splash.pitch_scale = 1.3
+	lake.splash.play()
 
 
 func step_tick(dt: float) -> void:
