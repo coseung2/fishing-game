@@ -215,6 +215,9 @@ func _photoreal_air(env:Environment,o:Dictionary):
 
 var _under_roof:ReflectionProbe
 var _trunks:PackedVector3Array=PackedVector3Array()
+## Each trunk's original wet-stand pose (same transform for both renderers),
+## so rules can find the real rendered bark without reading a MultiMesh.
+var _tree_poses:Array=[]
 
 func build():
 	# Photoreal tier: the pier, boathouse and bait shop already take their
@@ -341,13 +344,15 @@ func cypresses():
 		var y=minf(height(p.x,p.z),.3)
 		var trunk_scale=_build_randf_range(.9,1.2)
 		var rot=_build_randf()*TAU
+		var pose:=Transform3D(Basis(Vector3.UP,rot).scaled(Vector3(1.08,1,1.08)*13.0*s),Vector3(p.x,y-.4,p.z))
 		if scanned:
-			full.append(Transform3D(Basis(Vector3.UP,rot).scaled(Vector3(1.08,1,1.08)*13.0*s),Vector3(p.x,y-.4,p.z)))
+			full.append(pose)
 		else:
 			var o=draw_mesh(self,shapes[count%3],Vector3(p.x,y,p.z),null)
 			o.scale=Vector3(s,s*trunk_scale,s)
 			o.rotation.y=rot
 		_trunks.append(Vector3(p.x,.85*s,p.z))
+		_tree_poses.append(pose)
 		var top=y+12*s
 		# Flat, feathery crowns in tiers, as old cypress grow.
 		for tier in 3:
