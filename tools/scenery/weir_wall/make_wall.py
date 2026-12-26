@@ -4,7 +4,8 @@ No physics is run at game runtime.
 
 Run:
   blender.exe -b --factory-startup --python tools/scenery/weir_wall/make_wall.py -- \
-      [--pack <Doksal folder>] [--out <weir_wall.json>] [--ground <weir_ground.bin>]
+      [--pack <Doksal folder>] [--out <weir_wall.json>] [--ground <weir_ground.bin>] \
+      [--dist <weir_dist.bin>]
 
 The pack folder is read whole: manifest.json gives the forms (big stones and
 fillers, their dimensions, bottom and convex hull), geo/<form>_L0.glb gives
@@ -13,8 +14,14 @@ The wall is a ring on the real local tide-flat ground (weir_ground.bin, from
 TidalShape.height in ring-local coordinates). Big stones go down first in
 courses, broad face down and long axis radial, with fillers chinking the base;
 each course is then dropped onto the last. The 74 collapse slots of
-scripts/fishing/Weir.gd each get 3-5 upper stones that scatter on the outer
-foot. Poses carry world heights, so TidalWeir adds no ground again.
+scripts/fishing/Weir.gd each get 3-5 upper stones that lie on the convex-hull
+face holding their centre of mass and settle 3.4-5.4 cm into the outer foot,
+deeper for larger stones. Poses carry world heights, so TidalWeir adds no
+ground again. write_dist_map also bakes weir_dist.bin: the world-aligned 2.5 cm
+distance from the ground to every standing wall stone's foot (0 at a stone, 255
+at 8 cm), which the mud shader reads for contact shadow. Fallen stones move in
+and out of the wall at runtime, so TidalWeir draws their contact shadow as
+per-slot ground decals instead of baking them here.
 """
 import bpy
 import bmesh
@@ -25,6 +32,7 @@ import random
 import struct
 import sys
 import time
+import numpy as np
 from mathutils import Vector, Matrix
 from mathutils.bvhtree import BVHTree
 
@@ -34,6 +42,19 @@ PROJECT = os.path.join(REPO, 'fishing_3d')
 DEFAULT_PACK = os.path.join(PROJECT, 'assets', 'Doksal')
 DEFAULT_GROUND = os.path.join(HERE, 'weir_ground.bin')
 DEFAULT_OUT = os.path.join(PROJECT, 'maps', 'photoreal', 'weir_wall.json')
+DEFAULT_DIST = os.path.join(PROJECT, 'maps', 'photoreal', 'weir_dist.bin')
+
+# World frame of the weir (Weir.gd SITE / SPAWN) and the baked foot-distance
+# map read by TidalMud.gd, TidalMud.gdshader and TidalMud.drawn_vertex:
+# 841 x 841 cells of 2.5 cm over 21 m, white at 8 cm away from any stone,
+# black under/at a stone's foot.
+SITE = (13.0, -10.0)
+SPAWN = (0.0, 19.2)
+DIST_SPAN = 21.0
+DIST_N = 841
+DIST_STEP = DIST_SPAN / DIST_N
+DIST_AT = (SITE[0] - DIST_SPAN * 0.5, SITE[1] - DIST_SPAN * 0.5)
+DIST_RANGE = 0.08
 
 SEED = 20261226
 COLUMNS = 76
@@ -56,15 +77,16 @@ EXPOSE_R = 7.85      # centre radius: outer stones must lie flat
 
 
 def args():
-    pack, out, ground = DEFAULT_PACK, DEFAULT_OUT, DEFAULT_GROUND
+    pack, out, ground, dist = DEFAULT_PACK, DEFAULT_OUT, DEFAULT_GROUND, DEFAULT_DIST
     a = sys.argv[sys.argv.index('--') + 1:] if '--' in sys.argv else []
     i = 0
     while i < len(a):
         if a[i] == '--pack': pack = a[i + 1]; i += 2
         elif a[i] == '--out': out = a[i + 1]; i += 2
         elif a[i] == '--ground': ground = a[i + 1]; i += 2
+        elif a[i] == '--dist': dist = a[i + 1]; i += 2
         else: i += 1
-    return pack, out, ground
+    return pack, out, ground, dist
 
 
 # --- Coordinates ------------------------------------------------------------------
@@ -160,8 +182,17 @@ def load_pack(folder):
         mx = Vector((max(p.x for p in vis_b), max(p.y for p in vis_b), max(p.z for p in vis_b)))
         hmn = Vector((min(p.x for p in hull_b), min(p.y for p in hull_b), min(p.z for p in hull_b)))
         hmx = Vector((max(p.x for p in hull_b), max(p.y for p in hull_b), max(p.z for p in hull_b)))
+        seen = set()
+        vis_u = []
+        for p in vis_b:
+            key = (round(p.x, 5), round(p.y, 5), round(p.z, 5))
+            if key in seen:
+                continue
+            seen.add(key)
+            vis_u.append(p)
         forms.append({'name': name, 'large': large, 'hull_b': hull_b,
-                      'vis_b': vis_b, 'vis_tri': vis_tri, 'min': mn, 'max': mx,
+                      'vis_b': vis_b, 'vis_u': vis_u, 'vis_np': np.array([(p.x, p.y, p.z) for p in vis_u], dtype=np.float32),
+                      'vis_tri': vis_tri, 'min': mn, 'max': mx,
                       'hmin': hmn, 'hmax': hmx,
                       'long': mx.x - mn.x, 'wide': mx.y - mn.y, 'deep': mx.z - mn.z,
                       'manifest': f})
@@ -191,6 +222,145 @@ def proxy_mesh(form, idx):
     bm.free()
     me.update()
     return me
+
+
+def _hull2d_pts(pts):
+    p = sorted(set((round(q[0], 7), round(q[1], 7)) for q in pts))
+    if len(p) <= 2:
+        return p
+
+    def cross(o, a, b):
+        return (a[0] - o[0]) * (b[1] - o[1]) - (a[1] - o[1]) * (b[0] - o[0])
+
+    lo = []
+    for q in p:
+        while len(lo) >= 2 and cross(lo[-2], lo[-1], q) <= 1e-9:
+            lo.pop()
+        lo.append(q)
+    hi = []
+    for q in reversed(p):
+        while len(hi) >= 2 and cross(hi[-2], hi[-1], q) <= 1e-9:
+            hi.pop()
+        hi.append(q)
+    return lo[:-1] + hi[:-1]
+
+
+def _poly_area(poly):
+    a = 0.0
+    for i in range(len(poly)):
+        x0, y0 = poly[i]
+        x1, y1 = poly[(i + 1) % len(poly)]
+        a += x0 * y1 - x1 * y0
+    return abs(a) * 0.5
+
+
+def _poly_margin(poly, q):
+    """Signed distance inside a CCW convex polygon (negative outside)."""
+    best = 1e9
+    for i in range(len(poly)):
+        ax, ay = poly[i]
+        bx, by = poly[(i + 1) % len(poly)]
+        ex, ey = bx - ax, by - ay
+        el = math.hypot(ex, ey)
+        if el < 1e-12:
+            continue
+        d = (ex * (q[1] - ay) - ey * (q[0] - ax)) / el
+        if d < best:
+            best = d
+    return best
+
+
+def _stable_face(form):
+    """The convex-hull face whose interior holds the centre of mass, chosen to
+    be the most balanced one (largest margin from the centre to its edges).
+    Returns the rotation that puts that face on the ground (outward normal to
+    -Z). Cached on the form."""
+    if 'stable' in form:
+        return form['stable']
+    hull = form['hull_b']
+    bm = bmesh.new()
+    vs = [bm.verts.new(p) for p in hull]
+    res = bmesh.ops.convex_hull(bm, input=vs)
+    interior = res.get('geom_interior', [])
+    if interior:
+        bmesh.ops.delete(bm, geom=interior, context='VERTS')
+    bmesh.ops.recalc_face_normals(bm, faces=list(bm.faces))
+    bm.verts.ensure_lookup_table()
+    bm.faces.ensure_lookup_table()
+    tris = []
+    for f in bm.faces:
+        fv = [v.co.copy() for v in f.verts]
+        for i in range(1, len(fv) - 1):
+            tris.append((fv[0], fv[i], fv[i + 1]))
+    bm.free()
+    # Volume centroid of the convex hull (origin at the mesh pivot).
+    vol6 = 0.0
+    csum = Vector((0.0, 0.0, 0.0))
+    for a, b, c in tris:
+        v6 = a.dot(b.cross(c))
+        vol6 += v6
+        csum += (a + b + c) * (v6 / 4.0)
+    if abs(vol6) > 1e-10:
+        com = csum / vol6
+    else:
+        com = sum((p for p in hull), Vector((0.0, 0.0, 0.0))) / max(1, len(hull))
+    # Group coplanar triangles into faces, outward normals checked against COM.
+    groups = []
+    for a, b, c in tris:
+        n = (b - a).cross(c - a)
+        ln = n.length
+        if ln < 1e-10:
+            continue
+        n /= ln
+        if n.dot(com - a) > 0.0:
+            n = -n
+        d = n.dot(a)
+        for g in groups:
+            if g['n'].dot(n) > 0.9995 and abs(g['d'] - d) < 0.001:
+                g['pts'] += [a, b, c]
+                break
+        else:
+            groups.append({'n': n, 'd': d, 'pts': [a, b, c]})
+    dims = [(form['long'], Vector((1.0, 0.0, 0.0))),
+            (form['wide'], Vector((0.0, 1.0, 0.0))),
+            (form['deep'], Vector((0.0, 0.0, 1.0)))]
+    long_axis = max(dims, key=lambda d: d[0])[1]
+    cands = []
+    for g in groups:
+        n = g['n']
+        d = g['d']
+        u = n.cross(Vector((0.0, 0.0, 1.0)))
+        if u.length < 0.1:
+            u = n.cross(Vector((1.0, 0.0, 0.0)))
+        u.normalize()
+        v = n.cross(u)
+        pts2 = [(u.dot(p), v.dot(p)) for p in g['pts']]
+        poly = _hull2d_pts(pts2)
+        if len(poly) < 3:
+            continue
+        area = _poly_area(poly)
+        if area < 1e-5:
+            continue
+        cp = com - n * (n.dot(com) - d)
+        margin = _poly_margin(poly, (u.dot(cp), v.dot(cp)))
+        if margin <= 0.0:
+            continue
+        tilt = math.degrees(math.asin(max(-1.0, min(1.0, abs(n.dot(long_axis))))))
+        cands.append({'n': n, 'area': area, 'margin': margin, 'tilt': tilt})
+    if not cands:
+        # Degenerate hull fallback: lay the supplied broad face flat.
+        best = {'n': Vector((0.0, 0.0, -1.0)), 'area': 0.0, 'margin': 0.0, 'tilt': 0.0}
+    else:
+        flat = [c for c in cands if c['tilt'] <= 15.0]
+        pool = flat if flat else cands
+        best = max(pool, key=lambda c: (c['margin'], c['area']))
+    n = best['n']
+    q = n.rotation_difference(Vector((0.0, 0.0, -1.0)))
+    form['stable'] = {'n': n.copy(), 'rot': q.to_matrix(), 'area': best['area'],
+                      'margin': best['margin'], 'tilt': best['tilt']}
+    print('STABLE %-22s face area %.4f margin %.4f tilt %4.1f n (%.2f %.2f %.2f)' % (
+        form['name'], best['area'], best['margin'], best['tilt'], n.x, n.y, n.z), flush=True)
+    return form['stable']
 
 
 def profile_radii(z):
@@ -763,13 +933,17 @@ def export_stones(rocks, forms, ground, drops):
 
 
 def build_collapses(rocks, stones, forms, ground, rng):
-    """Each of the 74 slots gets 3-5 upper stones and where they spill outside."""
+    """Each of the 74 slots gets 3-5 upper stones and where they spill outside.
+    Every fallen stone lies on the convex-hull face that holds its centre of
+    mass, and its foot is set 3.4-5.4 cm under the local drawn ground, deeper
+    for larger stones (the same mud sink the standing wall gets)."""
     cen = []
     for i, st in enumerate(stones):
         ox, oy, oz = st[10], st[11], st[12]
         cen.append((math.atan2(-oz, ox), oy, math.hypot(ox, oz), i))
     collapses = {}
     used = {}
+    bmin = 1e9; bmax = -1e9
     for slot in range(1, COLUMNS - 1):
         # Weir.column_angle(slot) = entrance + (slot+0.5)*tau/columns.
         # Tool ring angle maps to world angle entrance - a, so use the negative.
@@ -806,12 +980,18 @@ def build_collapses(rocks, stones, forms, ground, rng):
             ang = a_slot + spread * 0.075 + rng.uniform(-0.018, 0.018)
             rad = R_OUT + 0.36 + (k % 3) * 0.20 + rng.uniform(-0.04, 0.10)
             x = rad * math.cos(ang); y = rad * math.sin(ang)
-            # Flat spill: long axis within ~14 degrees of horizontal.
-            rot = (Matrix.Rotation(ang + rng.uniform(-0.4, 0.4), 4, 'Z') @
-                   Matrix.Rotation(rng.uniform(-0.24, 0.24), 4, 'X') @
-                   Matrix.Rotation(rng.uniform(-0.24, 0.24), 4, 'Y')).to_3x3()
-            low = min((rot @ p).z for p in f['vis_b'])
-            origin = Vector((x, y, ground.at(x, y) + 0.012 - low))
+            stable = _stable_face(f)
+            # Lie the chosen hull face on the ground, turned randomly about Z.
+            yaw = rng.uniform(0.0, math.tau)
+            rot = Matrix.Rotation(yaw, 3, 'Z') @ stable['rot']
+            lp = min(f['vis_b'], key=lambda p: (rot @ p).z)
+            rp = rot @ lp
+            size = max(f['long'], f['wide'], f['deep'])
+            t = max(0.0, min(1.0, (size - 0.08) / (0.45 - 0.08)))
+            bury = 0.034 + 0.020 * t
+            gl = ground.at(x + rp.x, y + rp.y)
+            origin = Vector((x, y, gl - bury - rp.z))
+            bmin = min(bmin, bury); bmax = max(bmax, bury)
             cols = g_basis(rot)
             flat = []
             for c in cols:
@@ -821,11 +1001,86 @@ def build_collapses(rocks, stones, forms, ground, rng):
             entries.append([si] + flat)
             used[si] = used.get(si, 0) + 1
         collapses[str(slot)] = entries
+    print('COLLAPSE burial %.3f..%.3f m under base ground' % (bmin, bmax), flush=True)
     return collapses, used
 
 
+def write_dist_map(path, stones, forms):
+    """Bake how close the ground is to the standing wall stones' feet:
+    841 x 841 cells (2.5 cm) world-aligned over 21 m round Weir.SITE, one byte
+    per cell, 0 under/at a stone footprint, 255 at 8 cm or more away. Reads the
+    horizontal distance to each stone's projected convex silhouette, so a
+    stone's own vertices measure 0 and a contact shadow ends at 8 cm. Spilled
+    stones are left out: their poses are shown per slot at runtime and get
+    per-slot contact-shadow decals so no shadow lies on empty mud."""
+    ent = math.atan2(SPAWN[1] - SITE[1], SPAWN[0] - SITE[0])
+    th = -ent
+    ct, st = math.cos(th), math.sin(th)
+    n = DIST_N
+    span = DIST_SPAN
+    step = DIST_STEP
+    ax0 = SITE[0] - span * 0.5
+    az0 = SITE[1] - span * 0.5
+    dist = np.full((n, n), DIST_RANGE, dtype=np.float32)
+    xmin_all = 1e9; xmax_all = -1e9; zmin_all = 1e9; zmax_all = -1e9
+    placements = []
+    for stn in stones:
+        placements.append((int(stn[0]), stn[1:10], stn[10:13]))
+    for kind, b9, o3 in placements:
+        f = forms[kind]
+        c0 = b9[0:3]; c1 = b9[3:6]; c2 = b9[6:9]
+        ox, oy, oz = o3
+        vis = f['vis_np']  # (M, 3) Blender local vertices (unique)
+        rx = c0[0] * vis[:, 0] - c2[0] * vis[:, 1] + c1[0] * vis[:, 2] + ox
+        rz = c0[2] * vis[:, 0] - c2[2] * vis[:, 1] + c1[2] * vis[:, 2] + oz
+        wx = SITE[0] + ct * rx + st * rz
+        wz = SITE[1] - st * rx + ct * rz
+        xmin_all = min(xmin_all, float(wx.min())); xmax_all = max(xmax_all, float(wx.max()))
+        zmin_all = min(zmin_all, float(wz.min())); zmax_all = max(zmax_all, float(wz.max()))
+        poly = _hull2d_pts(list(zip(wx.tolist(), wz.tolist())))
+        if len(poly) < 3:
+            continue
+        pa = np.array(poly, dtype=np.float32)
+        pxg = pa[:, 0]; pzg = pa[:, 1]
+        bx = np.roll(pxg, -1); bz = np.roll(pzg, -1)
+        ex = bx - pxg; ez = bz - pzg
+        l2 = np.maximum(ex * ex + ez * ez, 1e-12)
+        lo_x = float(pxg.min()) - DIST_RANGE; hi_x = float(pxg.max()) + DIST_RANGE
+        lo_z = float(pzg.min()) - DIST_RANGE; hi_z = float(pzg.max()) + DIST_RANGE
+        ix0 = max(0, int(math.floor((lo_x - ax0) / step - 0.5)))
+        ix1 = min(n - 1, int(math.ceil((hi_x - ax0) / step - 0.5)))
+        iz0 = max(0, int(math.floor((lo_z - az0) / step - 0.5)))
+        iz1 = min(n - 1, int(math.ceil((hi_z - az0) / step - 0.5)))
+        if ix1 < ix0 or iz1 < iz0:
+            continue
+        xs = ax0 + (np.arange(ix0, ix1 + 1, dtype=np.float32) + 0.5) * step
+        zs = az0 + (np.arange(iz0, iz1 + 1, dtype=np.float32) + 0.5) * step
+        gx, gz = np.meshgrid(xs, zs)
+        qx = gx.ravel()[:, None]
+        qz = gz.ravel()[:, None]
+        relx = qx - pxg[None, :]
+        relz = qz - pzg[None, :]
+        cross = ex[None, :] * relz - ez[None, :] * relx
+        inside = np.all(cross >= -1e-7, axis=1) | np.all(cross <= 1e-7, axis=1)
+        t = np.clip((relx * ex[None, :] + relz * ez[None, :]) / l2[None, :], 0.0, 1.0)
+        dx = relx - ex[None, :] * t
+        dz = relz - ez[None, :] * t
+        d = np.sqrt(np.min(dx * dx + dz * dz, axis=1))
+        d = np.where(inside, 0.0, d).astype(np.float32).reshape(iz1 - iz0 + 1, ix1 - ix0 + 1)
+        sub = dist[iz0:iz1 + 1, ix0:ix1 + 1]
+        np.minimum(sub, d, out=sub)
+    arr = np.rint(np.clip(dist / DIST_RANGE, 0.0, 1.0) * 255.0).astype(np.uint8)
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    with open(path, 'wb') as fp:
+        fp.write(arr.tobytes())
+    boundary = (xmin_all < ax0 or xmax_all > ax0 + span or zmin_all < az0 or zmax_all > az0 + span)
+    print('DIST %d placements, %d bytes, stones x %.2f..%.2f z %.2f..%.2f, map x %.2f..%.2f z %.2f..%.2f%s' % (
+        len(placements), arr.size, xmin_all, xmax_all, zmin_all, zmax_all,
+        ax0, ax0 + span, az0, az0 + span, ' CLIPPED!' if boundary else ''), flush=True)
+
+
 def main():
-    pack, out_path, ground_path = args()
+    pack, out_path, ground_path, dist_path = args()
     clean_scene()
     sc = bpy.context.scene
     forms = load_pack(pack)
@@ -954,6 +1209,7 @@ def main():
     with open(out_path, 'w', encoding='utf-8') as f:
         json.dump(data, f, separators=(',', ':'))
     print('WROTE %s (%d bytes)' % (out_path, os.path.getsize(out_path)), flush=True)
+    write_dist_map(dist_path, stones, forms)
 
 
 if __name__ == '__main__':

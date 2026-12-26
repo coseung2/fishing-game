@@ -14,6 +14,16 @@ const SNAP := .8
 const WEIR_W := 26.0
 const WEIR_CELLS := 434
 const WEIR_PART := 0.6
+## Baked foot-distance map of the standing wall stones (make_wall.py's
+## write_dist_map): 841 x 841 bytes, 2.5 cm cells over 21 m round Weir.SITE,
+## 0 under/at a stone foot and 255 at 8 cm away. Fallen stones move in and out
+## of the wall, so TidalWeir draws their contact shade as per-slot decals.
+## Keep these numbers in step with make_wall.py and TidalMud.gdshader.
+const WEIR_DIST := 'res://maps/photoreal/weir_dist.bin'
+const DIST_AT := Vector2(2.5, -20.5)
+const DIST_SPAN := 21.0
+const DIST_N := 841
+const DIST_RANGE := 0.08
 const Shape := preload('res://maps/photoreal/TidalShape.gd')
 
 var _mud: ShaderMaterial
@@ -36,6 +46,10 @@ static func dress(land: MeshInstance3D) -> ShaderMaterial:
 	if Shape.flat_n != null:
 		Shape.flat_n.generate_mipmaps()
 		m.set_shader_parameter('flat_n_map', ImageTexture.create_from_image(Shape.flat_n))
+	_ensure_dist()
+	if not _weir_dist.is_empty():
+		var dimg := Image.create_from_data(DIST_N, DIST_N, false, Image.FORMAT_R8, _weir_dist)
+		m.set_shader_parameter('weir_dist', ImageTexture.create_from_image(dimg))
 	land.material_override = m
 	land.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	return m
@@ -176,6 +190,37 @@ func _process(_dt: float) -> void:
 ## pool carve, plus the broad lumps and baked rills that the nearest rings
 ## carry (both packed flat at the weir footing, Shape.weir_packed).
 static var _vertex_cache := {}
+static var _weir_dist := PackedByteArray()
+static var _dist_ready := false
+
+
+static func _ensure_dist() -> void:
+	if _dist_ready: return
+	_dist_ready = true
+	if not FileAccess.file_exists(WEIR_DIST): return
+	var b := FileAccess.get_file_as_bytes(WEIR_DIST)
+	if b.size() == DIST_N * DIST_N: _weir_dist = b
+
+
+## Bilinear sample of the baked stone-foot distance, in metres (0 at a foot,
+## DIST_RANGE or more away), matching the shader's linear texture read.
+static func weir_dist_at(x: float, z: float) -> float:
+	_ensure_dist()
+	if _weir_dist.is_empty(): return DIST_RANGE
+	var fu := (x - DIST_AT.x) / DIST_SPAN * float(DIST_N) - 0.5
+	var fv := (z - DIST_AT.y) / DIST_SPAN * float(DIST_N) - 0.5
+	var x0 := floori(fu)
+	var z0 := floori(fv)
+	var tx := fu - float(x0)
+	var tz := fv - float(z0)
+	var ix0 := clampi(x0, 0, DIST_N - 1)
+	var ix1 := clampi(x0 + 1, 0, DIST_N - 1)
+	var iz0 := clampi(z0, 0, DIST_N - 1)
+	var iz1 := clampi(z0 + 1, 0, DIST_N - 1)
+	var a := float(_weir_dist[iz0 * DIST_N + ix0]) * (1.0 - tx) + float(_weir_dist[iz0 * DIST_N + ix1]) * tx
+	var b := float(_weir_dist[iz1 * DIST_N + ix0]) * (1.0 - tx) + float(_weir_dist[iz1 * DIST_N + ix1]) * tx
+	return (a * (1.0 - tz) + b * tz) / 255.0 * DIST_RANGE
+
 
 static func drawn_vertex(part: float, wx: float, wz: float, ground_fn: Callable) -> float:
 	var key := Vector3i(roundi(wx * 4096.0), roundi(wz * 4096.0), roundi(part * 4.0))

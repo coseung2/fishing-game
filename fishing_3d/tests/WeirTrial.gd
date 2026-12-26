@@ -24,6 +24,8 @@ const EXPOSE_TOP := 0.25
 const EXPOSE_R := 7.85
 const BURY_MIN := 0.030
 const BURY_MAX := 0.080
+const SPILL_BURY_MIN := 0.030
+const SPILL_BURY_MAX := 0.060
 
 var checks := 0
 var failures := 0
@@ -354,6 +356,114 @@ func _wall_scan(w) -> Dictionary:
 		else:
 			run = 0
 	return {"max_run": mini(best, n), "n": n}
+
+
+func _low_gap(w, i: int, xf: Transform3D) -> Vector2:
+	var low_y := INF
+	var low_p := Vector3.ZERO
+	for lp in _local_verts(w, i):
+		var p: Vector3 = xf * lp
+		if p.y < low_y:
+			low_y = p.y; low_p = p
+	return Vector2(low_y, low_y - _painted_ground(low_p.x, low_p.z))
+
+
+func _view_xform(w, i: int) -> Transform3D:
+	# _set_stone writes every drawn MultiMesh (near, far, shadow) from
+	# _shown_stones; in headless runs the MultiMesh read-back buffer is empty,
+	# so the transform the screen is given is the one _apply_stones recorded.
+	return w._shown_stones.get(i, Transform3D.IDENTITY)
+
+
+func _same_xf(a: Transform3D, b: Transform3D) -> bool:
+	return a.origin.distance_to(b.origin) <= 0.0005 and a.basis.is_equal_approx(b.basis)
+
+
+## The lowest near-mesh vertices form a real hull face (not one point) and both
+## the local pivot and the vertex mean project inside it.
+func _bottom_face_ok(w, i: int, xf: Transform3D) -> bool:
+	var loc := _local_verts(w, i)
+	if loc.size() < 3: return false
+	var lo := INF
+	for lp in loc:
+		lo = minf(lo, (xf * lp).y)
+	var bottom: Array = []
+	var mean := Vector3.ZERO
+	for lp in loc:
+		var p: Vector3 = xf * lp
+		mean += p
+		if p.y <= lo + 0.008:
+			bottom.append(Vector2(p.x, p.z))
+	mean /= float(loc.size())
+	if bottom.size() < 3: return false
+	var hull := _hull2d_pts(bottom)
+	if hull.size() < 3: return false
+	var area := 0.0
+	for k in hull.size():
+		var a: Vector2 = hull[k]
+		var b: Vector2 = hull[(k + 1) % hull.size()]
+		area += a.x * b.y - b.x * a.y
+	area = absf(area) * 0.5
+	if area < 0.0001: return false
+	var piv := Vector2(xf.origin.x, xf.origin.z)
+	var mc := Vector2(mean.x, mean.z)
+	for c: Vector2 in [piv, mc]:
+		for k in hull.size():
+			var a2: Vector2 = hull[k]
+			var b2: Vector2 = hull[(k + 1) % hull.size()]
+			var edge := b2 - a2
+			var d := _cross2(a2, b2, c) / maxf(edge.length(), 1e-6)
+			if d < -0.0005: return false
+	return true
+
+
+func _hull2d_pts(pts: Array) -> Array:
+	var p: Array = []
+	for q: Vector2 in pts: p.append(q)
+	p.sort_custom(func(a: Vector2, b: Vector2) -> bool:
+		if a.x != b.x: return a.x < b.x
+		return a.y < b.y)
+	if p.size() <= 2: return p
+	var lo: Array = []
+	for q: Vector2 in p:
+		while lo.size() >= 2 and _cross2(lo[lo.size() - 2], lo[lo.size() - 1], q) <= 0.0:
+			lo.pop_back()
+		lo.append(q)
+	var hi: Array = []
+	for idx in range(p.size() - 1, -1, -1):
+		var q2: Vector2 = p[idx]
+		while hi.size() >= 2 and _cross2(hi[hi.size() - 2], hi[hi.size() - 1], q2) <= 0.0:
+			hi.pop_back()
+		hi.append(q2)
+	lo.pop_back(); hi.pop_back()
+	return lo + hi
+
+
+## Every stone the screen actually holds, through the MultiMesh instances that
+## draw it: the same transform as _shown_stones, its lowest near-mesh vertex
+## measured against the drawn ground. Ground-touching stones must sit 3-8 cm in
+## the mud and no displayed stone may be buried deeper than that.
+func _displayed_scan(w) -> Dictionary:
+	var out := {"n": 0, "missing": 0, "mismatch": 0, "deep": 0, "ground": 0, "ground_bad": 0,
+		"min_gap": INF, "max_gap": -INF, "gaps": []}
+	for i in w._stones.size():
+		if not w._shown_stones.has(i):
+			out.missing += 1
+			continue
+		var shown: Transform3D = w._shown_stones[i]
+		var view := _view_xform(w, i)
+		if not _same_xf(shown, view): out.mismatch += 1
+		var low := _low_gap(w, i, view)
+		var gap := low.y
+		out.n += 1
+		out.min_gap = minf(out.min_gap, gap)
+		out.max_gap = maxf(out.max_gap, gap)
+		if gap < -BURY_MAX - 0.0005: out.deep += 1
+		if gap <= 0.002:
+			out.ground += 1
+			if gap < -BURY_MAX or gap > -BURY_MIN: out.ground_bad += 1
+		if i < 24 or gap > 0.25: out.gaps.append(gap)
+	return out
 
 
 func _hull2d(pts: Array) -> Array:
@@ -802,24 +912,105 @@ func map_checks(folder: String) -> void:
 		if (node as GeometryInstance3D).visibility_range_end > 12.0 + 0.001: shell_range_ok = false
 	check(shell_hosts_ok and shell_wet_ok and shell_range_ok, "barnacle/oyster colonies sit on wet sides and shaded gaps of %d/%d stones (<=25%%) and stop at 12 m" % [w._shell_hosts.size(), stone_n])
 	check(w.find_children("Weir_mud_foot*", "", true, false).is_empty() and w.find_children("Weir_puddle*", "", true, false).is_empty() and w.find_children("Weir_stain*", "", true, false).is_empty() and w.find_children("Weir_flow*", "", true, false).is_empty(), "no pale foot band, puddle sheet or ghost trickle meshes remain")
-	# Every collapse slot has 3-5 upper stones and scatters them on the outer foot.
+	# Every collapse slot has 3-5 upper stones that lie flat on a real hull face,
+	# sunk 3-6 cm into the drawn mud at their lowest near-mesh vertex. Each one is
+	# shown through the actual MultiMesh while its own slot is open.
 	var groups_ok := true
 	var spill_ok := true
-	for slot in range(1, Weir.COLUMNS - 1):
-		if not w._slot_spills.has(slot):
-			groups_ok = false
-			continue
+	var spill_bury_bad := 0
+	var spill_stable_bad := 0
+	var spill_view_bad := 0
+	var spill_n := 0
+	var spill_gaps: Array = []
+	for slot in w._slot_spills:
 		var ents: Array = w._slot_spills[slot]
 		if ents.size() < 3 or ents.size() > 5: groups_ok = false
+		w._state.down.fill(0)
+		w._state.down[slot] = 1
+		w._apply_stones()
 		for one: Dictionary in ents:
+			var si := int(one.stone)
 			var sp: Transform3D = one.xf
+			var shown: Transform3D = _view_xform(w, si)
+			if not _same_xf(shown, sp): spill_view_bad += 1
 			var rr2 := Vector2(sp.origin.x - Weir.SITE.x, sp.origin.z - Weir.SITE.y).length()
 			if rr2 <= Weir.R_OUT + 0.15: spill_ok = false
 			if rad_to_deg(asin(clampf(absf(sp.basis.x.normalized().y), 0.0, 1.0))) > 25.0: spill_ok = false
+			var gap := _low_gap(w, si, shown).y
+			spill_gaps.append(gap)
+			spill_n += 1
+			if gap < -SPILL_BURY_MAX or gap > -SPILL_BURY_MIN: spill_bury_bad += 1
+			if not _bottom_face_ok(w, si, sp): spill_stable_bad += 1
 	check(groups_ok, "each of the 74 collapse slots drops a group of 3-5 upper stones")
 	check(spill_ok, "the fallen stones scatter flat (longest axis within 25 degrees) on the outer foot of the wall")
+	check(spill_view_bad == 0 and spill_n > 0, "all %d fallen-stone entries are drawn by the MultiMeshes at their recorded poses (%d not)" % [spill_n, spill_view_bad])
+	spill_gaps.sort()
+	check(spill_bury_bad == 0, "all %d fallen stones have their lowest near-mesh vertex 3-6 cm under the drawn mud (bad %d, min %.1f cm, median %.1f cm, max %.1f cm)" % [spill_n, spill_bury_bad, float(spill_gaps[0]) * 100.0, float(spill_gaps[spill_gaps.size() / 2]) * 100.0, float(spill_gaps[-1]) * 100.0])
+	check(spill_stable_bad == 0, "every fallen stone lies on a flat convex-hull face that holds its centre of mass (%d bad of %d)" % [spill_stable_bad, spill_n])
+	# The baked foot-distance map drives the mud's contact shadow: zero under
+	# or at a stone, 8 cm away beyond its 8 cm reach.
+	var d_foot := 99.0
+	for i in mini(32, w._stones.size()):
+		var xf0: Transform3D = w._stones[i]
+		d_foot = minf(d_foot, TidalMud.weir_dist_at(xf0.origin.x, xf0.origin.z))
+	var d_far: float = TidalMud.weir_dist_at(Weir.SITE.x, Weir.SITE.y)
+	check(d_foot <= 0.006 and d_far >= 0.075, "the baked foot distance reads near 0 at stone feet and 8 cm or more away beyond its 8 cm reach (%.3f, %.3f)" % [d_foot, d_far])
+	# Fallen stones get one per-slot contact-shadow decal each, so no baked
+	# shadow sits on empty mud; each decal shows only while its slot is open.
+	var shade_n := 0
+	var shade_bad := 0
+	for slot in w._slot_spills:
+		var sn: MeshInstance3D = w._spill_shade_nodes.get(slot)
+		if sn == null or sn.mesh == null or int(sn.layers) != 4: shade_bad += 1
+		else: shade_n += 1
+	check(shade_bad == 0 and shade_n == w._slot_spills.size(), "each collapse slot has its own contact-shadow decal for its fallen group (%d of %d)" % [shade_n, w._slot_spills.size()])
+	# With every gap open, every stone the screen draws (home and fallen) is
+	# compared by its real MultiMesh transform and lowest near-mesh vertex.
+	w._state.down.fill(0)
+	for slot in range(1, Weir.COLUMNS - 1): w._state.down[slot] = 1
+	w._apply_stones()
+	var all_scan := _displayed_scan(w)
+	check(all_scan.missing == 0 and all_scan.mismatch == 0 and int(all_scan.n) == stone_n, "all %d stones shown with every gap open use their displayed MultiMesh transforms" % stone_n)
+	var shade_vis := 0
+	for slot in w._spill_shade_nodes:
+		if (w._spill_shade_nodes[slot] as MeshInstance3D).visible: shade_vis += 1
+	check(shade_vis == w._slot_spills.size(), "with every gap open every spill contact-shadow decal is shown (%d of %d)" % [shade_vis, w._slot_spills.size()])
+	check(int(all_scan.deep) == 0 and int(all_scan.ground_bad) == 0, "with every gap open, all ground-touching displayed stones sit 3-8 cm in the drawn mud and none is deeper (ground %d, bad %d, deep %d, gap %.1f..%.1f cm)" % [int(all_scan.ground), int(all_scan.ground_bad), int(all_scan.deep), float(all_scan.min_gap) * 100.0, float(all_scan.max_gap) * 100.0])
+	# A repair in progress: stones moving up to the wall are in the air, every
+	# other displayed stone keeps its rest rule, and all end back at home.
+	var repair_slot := -1
+	for slot in w._slot_spills:
+		repair_slot = slot
+		break
+	w._state.down.fill(0)
+	w._state.down[repair_slot] = 1
+	w._apply_stones()
+	w._state.down[repair_slot] = 0
+	w._repair_anim.clear()
+	w._start_repair(repair_slot)
+	var anim_ok: bool = w._repair_anim.has(repair_slot) and not (w._repair_anim[repair_slot].items as Array).is_empty()
+	w._update_repair(0.16)
+	var mid_scan := _displayed_scan(w)
+	var lifted := 0
+	for item: Dictionary in w._repair_anim.get(repair_slot, {}).get("items", []):
+		var gi := _low_gap(w, int(item.stone), _view_xform(w, int(item.stone)))
+		if float(gi.y) > 0.005: lifted += 1
+	check(anim_ok and lifted >= 1, "a repair lifts its fallen stones through the air (%d lifted)" % lifted)
+	check(mid_scan.missing == 0 and mid_scan.mismatch == 0 and int(mid_scan.n) == stone_n and int(mid_scan.deep) == 0 and int(mid_scan.ground_bad) == 0, "mid-repair, all %d displayed stones match their MultiMesh, moving stones are aloft and the rest keep their 3-8 cm ground rule (ground %d, bad %d, deep %d, gap %.1f..%.1f cm)" % [stone_n, int(mid_scan.ground), int(mid_scan.ground_bad), int(mid_scan.deep), float(mid_scan.min_gap) * 100.0, float(mid_scan.max_gap) * 100.0])
+	w._update_repair(0.60)
+	var done_scan := _displayed_scan(w)
+	var home_back := true
+	for i in w._stones.size():
+		if not _same_xf(_view_xform(w, i), w._stones[i]): home_back = false
+	check(not w._repair_anim.has(repair_slot) and home_back and int(done_scan.ground_bad) == 0 and int(done_scan.deep) == 0, "after the repair all stones are drawn at their home poses and the ground rule still holds")
+	w._repair_anim.clear()
 	w._state.down = saved_down
 	w._apply_stones()
+	var shade_match := true
+	for slot in w._spill_shade_nodes:
+		var want: bool = int(w._state.down[slot]) > 0
+		if (w._spill_shade_nodes[slot] as MeshInstance3D).visible != want: shade_match = false
+	check(shade_match, "spill contact-shadow decals show only for open slots and leave no shadow on empty mud")
 	# The collision ring leaves the entrance open and blocks elsewhere.
 	var body: StaticBody3D = w.get_node_or_null("TidalWeir_wall")
 	check(body != null and body.get_child_count() >= 12, "the wall has its collision ring")

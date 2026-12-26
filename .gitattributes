@@ -43,5 +43,6 @@ fishing_3d/assets/photoreal/harbour_shop_facade_887/*.glb filter=lfs diff=lfs me
 fishing_3d/assets/Doksal/geo/*.glb filter=lfs diff=lfs merge=lfs -text
 fishing_3d/assets/tidal_shells/*.glb filter=lfs diff=lfs merge=lfs -text
 tools/scenery/weir_wall/weir_ground.bin filter=lfs diff=lfs merge=lfs -text
+fishing_3d/maps/photoreal/weir_dist.bin filter=lfs diff=lfs merge=lfs -text
 fishing_3d/assets/photoreal/solbaram_harbour/**/*.glb filter=lfs diff=lfs merge=lfs -text
 fishing_3d/assets/photoreal/solbaram_laundry/*.glb filter=lfs diff=lfs merge=lfs -text

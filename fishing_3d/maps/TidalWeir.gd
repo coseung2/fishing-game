@@ -78,6 +78,14 @@ var _shell_nodes: Array = []
 ## Per collapse slot: [{stone, xf}] where the group of 3-5 stones lies outside.
 var _slot_spills := {}
 var _repair_anim := {}
+## Contact-shadow overlays under the currently open spill slots. The standing
+## wall's foot shadow is baked into the mud's distance map; a spilled group
+## moves in and out of the wall, so its soft 8 cm shade follows its own slot.
+var _spill_shade_nodes := {}
+var _spill_shade_mat: ShaderMaterial = null
+var _spill_shade_pts := {}
+const SPILL_SHADE_RINGS := [[0.0, 0.66], [0.035, 0.32], [0.060, 0.12], [0.080, 0.0]]
+const SPILL_SHADE_LIFT := 0.004
 var _wall_body: StaticBody3D = null
 var _perch_top := 0.8
 var _perch_low := 0.55
@@ -123,6 +131,7 @@ func setup(world) -> void:
 	_wall_turn = Basis(Vector3.UP, -Weir.entrance_angle())
 	_load_wall()
 	_build_wall()
+	_build_spill_shadows()
 	_build_shells()
 	_build_bird()
 	_build_sounds()
@@ -311,6 +320,141 @@ func _build_wall() -> void:
 		_sectors.append({"center": center, "near": near_nodes, "far": far_nodes})
 	_build_collision()
 	_find_perch()
+
+
+func _spill_hull_points(w: Array) -> PackedVector2Array:
+	var out: Array = []
+	for q: Vector2 in w: out.append(q)
+	out.sort_custom(func(a: Vector2, b: Vector2) -> bool:
+		if a.x != b.x: return a.x < b.x
+		return a.y < b.y)
+	var uniq: Array = []
+	for q: Vector2 in out:
+		if uniq.is_empty() or uniq[-1].distance_to(q) > 1e-6: uniq.append(q)
+	if uniq.size() <= 2:
+		var r := PackedVector2Array()
+		for q: Vector2 in uniq: r.append(q)
+		return r
+	var lo: Array = []
+	for q: Vector2 in uniq:
+		while lo.size() >= 2 and _spill_cross(lo[-2], lo[-1], q) <= 0.0: lo.pop_back()
+		lo.append(q)
+	var hi: Array = []
+	for idx in range(uniq.size() - 1, -1, -1):
+		var q2: Vector2 = uniq[idx]
+		while hi.size() >= 2 and _spill_cross(hi[-2], hi[-1], q2) <= 0.0: hi.pop_back()
+		hi.append(q2)
+	lo.pop_back(); hi.pop_back()
+	var hull := PackedVector2Array()
+	for q3: Vector2 in lo: hull.append(q3)
+	for q4: Vector2 in hi: hull.append(q4)
+	return hull
+
+
+func _spill_cross(a: Vector2, b: Vector2, c: Vector2) -> float:
+	return (b.x - a.x) * (c.y - a.y) - (b.y - a.y) * (c.x - a.x)
+
+
+## Unique local vertices of a stone kind, to project its real footprint.
+func _spill_local_pts(k: int) -> PackedVector3Array:
+	if _spill_shade_pts.has(k): return _spill_shade_pts[k]
+	var mesh: Mesh = _kinds[k].mesh
+	var arr: Array = mesh.surface_get_arrays(0)
+	var soup: PackedVector3Array = arr[Mesh.ARRAY_VERTEX]
+	var seen := {}
+	var out := PackedVector3Array()
+	for p in soup:
+		var key := Vector3i(roundi(p.x * 1000.0), roundi(p.y * 1000.0), roundi(p.z * 1000.0))
+		if seen.has(key): continue
+		seen[key] = true
+		out.append(p)
+	_spill_shade_pts[k] = out
+	return out
+
+
+## One soft dark ground decal per collapse slot: each fallen stone's projected
+## convex footprint with a shade fading to exactly 0 at 8 cm outward. Shown only
+## while that slot is fallen, so no ghost shadow lies on empty mud.
+func _build_spill_shadows() -> void:
+	_spill_shade_nodes.clear()
+	_spill_shade_pts.clear()
+	if _slot_spills.is_empty() or _kinds.is_empty(): return
+	var sh := Shader.new()
+	sh.code = "shader_type spatial;\nrender_mode unshaded, blend_mix, depth_draw_never, cull_disabled, shadows_disabled;\nvoid fragment() { ALBEDO = COLOR.rgb; ALPHA = COLOR.a; }\n"
+	_spill_shade_mat = ShaderMaterial.new()
+	_spill_shade_mat.shader = sh
+	for slot in _slot_spills:
+		var verts := PackedVector3Array()
+		var cols := PackedColorArray()
+		var idx := PackedInt32Array()
+		for one: Dictionary in _slot_spills[slot]:
+			var xf: Transform3D = one.xf
+			var loc := _spill_local_pts(int(one.kind))
+			var proj: Array = []
+			for p in loc:
+				var w: Vector3 = xf * p
+				proj.append(Vector2(w.x, w.z))
+			if proj.size() < 3: continue
+			var hull := _spill_hull_points(proj)
+			if hull.size() < 3: continue
+			var area2 := 0.0
+			for i in hull.size():
+				var p0: Vector2 = hull[i]; var p1: Vector2 = hull[(i + 1) % hull.size()]
+				area2 += p0.x * p1.y - p1.x * p0.y
+			if area2 < 0.0: hull.reverse()
+			var base := verts.size()
+			var centroid := Vector2.ZERO
+			for p: Vector2 in hull: centroid += p
+			centroid /= float(hull.size())
+			var gy: float = Weir.pool_ground(_ground(centroid.x, centroid.y), centroid.x, centroid.y) + SPILL_SHADE_LIFT
+			verts.append(Vector3(centroid.x, gy, centroid.y))
+			cols.append(Color(0.012, 0.014, 0.018, SPILL_SHADE_RINGS[0][1]))
+			var rings: Array = []
+			for ring_def: Array in SPILL_SHADE_RINGS:
+				var off: float = ring_def[0]
+				var ring_base := verts.size()
+				for i in hull.size():
+					var a: Vector2 = hull[i]
+					var prev: Vector2 = hull[posmod(i - 1, hull.size())]
+					var next: Vector2 = hull[(i + 1) % hull.size()]
+					var e0: Vector2 = (a - prev).normalized()
+					var e1: Vector2 = (next - a).normalized()
+					var n0 := Vector2(e0.y, -e0.x)
+					var n1 := Vector2(e1.y, -e1.x)
+					var nrm := n0 + n1
+					if nrm.length() < 1e-5: nrm = n0
+					else: nrm = nrm.normalized()
+					var q: Vector2 = a + nrm * off
+					var qy: float = Weir.pool_ground(_ground(q.x, q.y), q.x, q.y) + SPILL_SHADE_LIFT
+					verts.append(Vector3(q.x, qy, q.y))
+					cols.append(Color(0.012, 0.014, 0.018, float(ring_def[1])))
+				rings.append(ring_base)
+			var r0: int = rings[0]
+			for i in hull.size():
+				var j := (i + 1) % hull.size()
+				idx.append_array([base, r0 + i, r0 + j])
+			for ri in range(1, rings.size()):
+				var ra: int = rings[ri - 1]; var rb: int = rings[ri]
+				for i in hull.size():
+					var j2 := (i + 1) % hull.size()
+					idx.append_array([ra + i, rb + i, rb + j2, ra + i, rb + j2, ra + j2])
+		if verts.is_empty(): continue
+		var arrays := []
+		arrays.resize(Mesh.ARRAY_MAX)
+		arrays[Mesh.ARRAY_VERTEX] = verts
+		arrays[Mesh.ARRAY_COLOR] = cols
+		arrays[Mesh.ARRAY_INDEX] = idx
+		var mesh := ArrayMesh.new()
+		mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
+		var node := MeshInstance3D.new()
+		node.name = "Weir_spill_shade_%d" % int(slot)
+		node.mesh = mesh
+		node.material_override = _spill_shade_mat
+		node.layers = 4
+		node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		node.visible = false
+		add_child(node)
+		_spill_shade_nodes[int(slot)] = node
 
 
 func _stone_box_world(xf: Transform3D, box: AABB) -> AABB:
@@ -912,6 +1056,10 @@ func _apply_stones() -> void:
 	for i in _stones.size():
 		if animating.has(i): continue
 		_set_stone(i, _resolve_stone(i))
+	for slot in _spill_shade_nodes:
+		var node: MeshInstance3D = _spill_shade_nodes[slot]
+		if node != null:
+			node.visible = int(_state.down[slot]) > 0 and not _repair_anim.has(slot)
 
 
 func _start_repair(slot: int) -> void:
