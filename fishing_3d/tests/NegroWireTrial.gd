@@ -46,7 +46,7 @@ func _write(path: String, data: Dictionary) -> void:
 	f.close()
 
 
-func _strike(id: String, cm: float, wire: bool, rig := "float", place := "amazon_blackwater") -> Dictionary:
+func _strike(id: String, cm: float, wire: bool, rig := "float", place := "amazon_blackwater", wear := 0.0) -> Dictionary:
 	var f = lake.f
 	f.cancel()
 	f.tug = null
@@ -62,6 +62,10 @@ func _strike(id: String, cm: float, wire: bool, rig := "float", place := "amazon
 	f.wear_slot = -1
 	f.bail_open = false
 	f.equipment.rows[0].fill(0.0)
+	if wear > 0.0:
+		var row: PackedFloat64Array = f.equipment.rows[0]
+		row[2] = wear
+		f.equipment.rows[0] = row
 	f.purse.set_wire(wire)
 	f.struck.emit(30.0)
 	return f.state
@@ -414,6 +418,40 @@ func _run() -> void:
 	lake.gear.update_gear(f, 1.0 / 60.0)
 	var growing: Dictionary = lake.gear._leader_state(f)
 	_check(float(growing.damage) > .50 and is_equal_approx(float(growing.damage), .70) and not growing.broken, "tooth wear grows on past the saved 50 percent in the fight")
+	f.phase = "idle"
+	f.cancel()
+	for row: PackedFloat64Array in f.equipment.rows: row.fill(0.0)
+	# ⑥ A real tooth-fish strike on a 50% worn leader starts at 50% and grows
+	# to .95, instead of jumping to .95 on the hook-set.
+	lake.camp.hand = 0
+	var tooth_seed: Dictionary = _strike("red_piranha", 20.0, false, "float", "amazon_blackwater", 0.50)
+	_check(is_equal_approx(float(tooth_seed.get(Teeth.START_FIELD, -1.0)), 111.0 - .50 * 85.0)
+		and is_equal_approx(float(tooth_seed.get(Teeth.WORN_FIELD, -1.0)), .50),
+		"a real tooth-fish strike records the 50 percent leader it started on")
+	f.state["tension"] = 70.0
+	f.state["fish_side"] = 0.0
+	f.state["distance"] = 20.0
+	f.rig = "float"
+	f.start = lake.p.eye.global_position + Vector3(0, -.2, -2.0)
+	f.target = f.start
+	f.bob = lake.p.eye.global_position + Vector3(.15, -1.0, -1.5)
+	f.cover.reset()
+	f.wear_slot = -1
+	lake.gear.update_gear(f, 1.0 / 60.0)
+	var tooth_hook: Dictionary = lake.gear._leader_state(f)
+	_check(is_equal_approx(float(tooth_hook.damage), .50) and not tooth_hook.broken and lake.gear._hook_rig.visible,
+		"a tooth fish hooked on a 50 percent worn leader starts at 50 percent, not .95")
+	var start_leader: float = float(f.state[Teeth.START_FIELD])
+	f.state["leader"] = start_leader * .90
+	lake.gear.update_gear(f, 1.0 / 60.0)
+	var tooth_mid: Dictionary = lake.gear._leader_state(f)
+	_check(float(tooth_mid.damage) > .50 and float(tooth_mid.damage) < .95 and not tooth_mid.broken,
+		"tooth wear grows on from the saved 50 percent without jumping")
+	f.state["leader"] = start_leader * .75
+	lake.gear.update_gear(f, 1.0 / 60.0)
+	var tooth_end: Dictionary = lake.gear._leader_state(f)
+	_check(is_equal_approx(float(tooth_end.damage), .95) and not tooth_end.broken,
+		"tooth wear reaches .95 before the leader parts")
 	f.phase = "idle"
 	f.cancel()
 	for row: PackedFloat64Array in f.equipment.rows: row.fill(0.0)

@@ -20,6 +20,11 @@ const ChannelLetters:=preload('res://maps/photoreal/harbour/HarbourChannelLetter
 const CoopEmblem:=preload('res://maps/photoreal/harbour/HarbourCoopEmblem.gd')
 const Timber:=preload('res://maps/photoreal/Timber.gd')
 const Mesher:=preload('res://assets/AquariumMeshes.gd')
+const MarketStall:=preload('res://maps/photoreal/MarketStall.gd')
+## The auction hall's board and scale under the open piloti floor: in the west
+## bay between the front pillars (9.0 and 13.2), on the 1.30m quay apron and
+## clear of the 41.6m street lamp, cart, washstand and rear piloti equipment.
+var market_board:=Transform3D(Basis(Vector3.UP,PI),Vector3(11.0,2.72,ROOT_Z+6.8))
 
 func _init():
 	super()
@@ -801,7 +806,8 @@ func _lamp(at:Vector3,colour:Color,full:float,reach:float,bulb:=0.0,falloff:=1.2
 func _night_lights()->void:
 	if not scanned: return
 	for x:float in [3.0,15.0,30.0]: _lights.append(_lamp(Vector3(x,1.2+4.62,ROOT_Z+7.6),Color('ffb765'),5.5,19.0,.11))
-	for x:float in [11.0,17.4,23.8]: _lights.append(_lamp(Vector3(x,4.35,ROOT_Z+7.2),Color('ffb765'),9.0,11.0))
+	# The hall tubes pool under themselves and fall away before the walls.
+	for x:float in [11.0,17.4,23.8]: _lights.append(_lamp(Vector3(x,4.35,ROOT_Z+7.2),Color('ffb765'),4.5,6.5,0.0,1.5))
 	for at:Vector3 in [Vector3(10.6,3.0,ROOT_Z-2.05),Vector3(21.4,2.6,ROOT_Z-5.35)]: _lights.append(_lamp(at,Color('ffd9a0'),1.6,8.0,.05))
 	for at:Vector3 in [Vector3(2.0,4.4,46.6),Vector3(38.5,4.2,46.4)]: _lights.append(_lamp(at,Color('ffcf96'),2.4,11.0,.07))
 	# Low lamps let into the parapet, to walk home by.
@@ -925,6 +931,7 @@ func quay():
 		draw_mesh(self,bollard,Vector3(x,1.2,ROOT_Z+.9),null)
 	for i in (0 if scanned else 9):
 		scenery(['plastic_crate_01','wooden_crate_01','old_tyre','metal_jerrycan'][i%4],Vector3(5+i*3.7,1.2,ROOT_Z+2.4+_build_randf()*1.5),_build_randf_range(.5,.9),_build_randf()*TAU,90)
+	add_child(MarketStall.new(self,market_board))
 	if scanned:
 		_hall()
 		for x in [3.0,15.0,30.0]: scenery('street_lamp_01',Vector3(x,1.2,ROOT_Z+7.6),5.2,PI,140)
