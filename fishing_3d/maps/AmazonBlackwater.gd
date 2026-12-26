@@ -228,9 +228,9 @@ func build():
 	weather({
 		'horizon':Vector3(.86,.89,.87),'zenith':Vector3(.27,.48,.78),
 		'cloud_light':Vector3(1,1,.98),'cloud_dark':Vector3(.66,.7,.76),'cover':Vector2(.46,.74),
-		'ambient':Color('c9d3c2'),'ambient_energy':.8,
+		'ambient':Color('c9d3c2'),'ambient_energy':.62 if scanned else .8,
 		'fog':.0042,'fog_sky':.35,'fog_color':Color('c1cabd'),'sun_scatter':.12,
-		'sun_angle':AmazonRidges.day_angle() if scanned else Vector3(-46,148,0),'sun_color':Color('fff0d6'),'sun_energy':1.25,
+		'sun_angle':AmazonRidges.day_angle() if scanned else Vector3(-46,148,0),'sun_color':Color('fff0d6'),'sun_energy':1.95 if scanned else 1.25,
 		'deep':Vector3(.022,.011,.005),'shallow':Vector3(.09,.05,.02),
 		'reflect_far':Vector3(.97,.96,.92),'reflect_near':Vector3(.8,.78,.72),
 		'murk':.2,'clarity':.28,'flow':Vector2(-.05,0),'water_size':560.0,
