@@ -1,0 +1,256 @@
+extends "res://ui/Page.gd"
+## The auction hall's page at Solbaram harbour (E before its board): the three
+## fish that are scarce today, a line each, with what of today's catch can go
+## on the desk's scale and what that adds, and those that came in plenty. The
+## board and the book are FishMarket's; this shows them and asks. It speaks of
+## points and of weighing, never of selling (FishMarket says why). The page
+## also minds the key shown before the board.
+
+const FishMarket := preload("res://scripts/shop/FishMarket.gd")
+const BookHints := preload("res://scripts/records/BookHints.gd")
+const MarketBell := preload("res://scripts/audio/MarketBell.gd")
+## The columns after the fish itself: title, width.
+const COLUMNS := [["오늘 시세", 104], ["받는 수", 104], ["크기", 128], ["오늘 잡은 것", 132], ["더 받는 점수", 104]]
+const PICTURE := 236
+## How near the board, before it and facing it, the key is offered.
+const REACH := 2.6
+const BESIDE := 1.7
+const FACING := .72
+
+var game
+var portraits
+var market: FishMarket
+## The day the page was opened on: a page left open past midnight weighs nothing
+## by yesterday's board.
+var day := 0
+var _rows: Array = []
+var _list := VBoxContainer.new()
+var _said: Label
+var _sum: Label
+var _plenty: Label
+var _weigh: Button
+## The day the breakwater's odds were last taken for.
+var _odds_day := FishMarket.today()
+var _key: Control
+var _bell := AudioStreamPlayer.new()
+
+
+func setup(owner_game, pictures, hall: FishMarket) -> void:
+	game = owner_game
+	portraits = pictures
+	market = hall
+	portraits.ready_for.connect(_portrait_ready)
+	name = &"MarketPage"
+	frame("위판장")
+	_key = game.chrome.keycap("E", 17)
+	_key.name = &"MarketKey"
+	_key.hide()
+	game.ui.add_child(_key)
+	_key.set_anchors_and_offsets_preset(PRESET_CENTER)
+	_key.anchor_top = .76
+	_key.anchor_bottom = .76
+	_bell.volume_db = -10
+	add_child(_bell)
+	var column := VBoxContainer.new()
+	column.add_theme_constant_override(&"separation", 14)
+	body.add_child(column)
+	column.add_child(_heads())
+	_list.add_theme_constant_override(&"separation", 14)
+	_list.size_flags_vertical = SIZE_EXPAND_FILL
+	column.add_child(_list)
+	_plenty = say("", 14, Kit.CREAM_SOFT)
+	_plenty.name = &"Plenty"
+	column.add_child(_plenty)
+	column.add_child(_foot())
+
+
+func open() -> void:
+	day = FishMarket.today()
+	tell("")
+	show()
+
+
+func close() -> void:
+	if visible and portraits != null: portraits.drop_pending()
+	hide()
+
+
+## True when E here opens the page: on foot before the board, facing it, with
+## the rod at rest.
+func offered() -> bool:
+	if market == null or game.f.purse == null or game.screen != "play" or game.f.phase != "idle" or game.f.held: return false
+	var board: Variant = game.w.get("market_board")
+	if not board is Transform3D or not game.p.is_on_floor(): return false
+	var at: Vector3 = (board as Transform3D).affine_inverse() * game.p.global_position
+	if at.z < .2 or at.z > REACH or absf(at.x) > BESIDE or absf(at.y) > 2.6: return false
+	var to: Vector3 = board.origin - game.p.eye.global_position
+	var ahead: Vector3 = -game.p.eye.global_basis.z
+	return Vector2(ahead.x, ahead.z).normalized().dot(Vector2(to.x, to.z).normalized()) >= FACING
+
+
+## Keys; the pointer goes to the buttons. True when used up.
+func handle_input(event: InputEvent) -> bool:
+	if not event is InputEventKey or not event.pressed or event.echo or event.is_canceled() \
+			or event.ctrl_pressed or event.alt_pressed or event.meta_pressed:
+		return false
+	match event.physical_keycode if event.physical_keycode != KEY_NONE else event.keycode:
+		KEY_ENTER, KEY_KP_ENTER: weigh()
+		KEY_ESCAPE, KEY_E: closed.emit()
+		_: return false
+	return true
+
+
+func weigh() -> void:
+	if FishMarket.today() != day:
+		day = FishMarket.today()
+		tell("날이 바뀌어 시세판을 새로 썼어요")
+		return
+	if _ready_count() == 0: return
+	var done: Dictionary = market.weigh(day, game._kept_fish(), game.f.catalog, game.f.purse)
+	if done.why != "":
+		tell(done.why, true)
+		return
+	_bell.stream = _bell.stream if _bell.stream != null else MarketBell.clip()
+	if game.audible: _bell.play()
+	tell("%d마리를 달았어요  오늘 시세로 +%d점" % [done.count, done.points])
+
+
+func tell(words: String, warn := false) -> void:
+	if words == "" and market.locked:
+		words = FishMarket.UNREAD
+		warn = true
+	_said.text = words if words != "" else "오늘 잡아 가방에 보관한 물고기만 달아요"
+	_said.add_theme_color_override(&"font_color", Kit.INK_WARM if warn else Kit.CREAM_SOFT if words == "" else Kit.CREAM)
+	refresh()
+
+
+func refresh() -> void:
+	note.text = "가진 점수 %d점" % game.f.purse.points
+	_rows = market.lines(day, game._kept_fish(), game.f.catalog, game.f.purse)
+	for old in _list.get_children():
+		_list.remove_child(old)
+		old.queue_free()
+	var sum := 0
+	for row: Dictionary in _rows:
+		_list.add_child(_line(row))
+		sum += row.points
+	_sum.text = "+%d점" % sum if sum > 0 else "0점"
+	_sum.add_theme_color_override(&"font_color", Kit.GOLD if sum > 0 else Kit.CREAM_SOFT)
+	_weigh.disabled = _ready_count() == 0
+	var names := PackedStringArray(FishMarket.board(day, game.f.catalog).plenty.map(func(row: int) -> String: return str(game.f.catalog[row].name)))
+	_plenty.text = "오늘 많이 들어온 물고기: %s. 앞바다에서도 잘 물어요" % ", ".join(names)
+
+
+## The page as lines, one per fish, as a screen reader hears its rows.
+func page_text() -> String:
+	return "\n".join(PackedStringArray(_list.get_children().map(func(one: Control) -> String: return one.accessibility_name)))
+
+
+func _process(_dt: float) -> void:
+	if _key == null: return
+	_key.visible = offered()
+	if _key.visible and _odds_day != FishMarket.today():
+		_odds_day = FishMarket.today()
+		game.f.species_weights = game._species_weights_here()
+
+
+func _ready_count() -> int:
+	return _rows.reduce(func(sum: int, row: Dictionary) -> int: return sum + row.ready.size(), 0)
+
+
+## Where the fish bites, for one that has to be brought from somewhere.
+func _from(row: Dictionary) -> String:
+	if row.here: return "이 앞바다에서 물어요"
+	return "\n".join(BookHints.places_for(game.f.catalog, row.row, game.catchable_species_weights).slice(0, 2))
+
+
+# --- Building -------------------------------------------------------------------
+
+func _cell(words: String, wide: float, size := 17, color := Kit.CREAM) -> Label:
+	var one := say(words, size, color)
+	one.custom_minimum_size.x = wide
+	one.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	return one
+
+
+func _heads() -> Control:
+	var pad := MarginContainer.new()
+	for side: StringName in [&"margin_left", &"margin_right"]: pad.add_theme_constant_override(side, 18)
+	var line := HBoxContainer.new()
+	line.add_theme_constant_override(&"separation", 18)
+	pad.add_child(line)
+	var first := _cell("오늘 귀한 물고기", 0, 14, Kit.CREAM_SOFT)
+	first.size_flags_horizontal = SIZE_EXPAND_FILL
+	line.add_child(first)
+	for one: Array in COLUMNS: line.add_child(_cell(one[0], one[1], 14, Kit.CREAM_SOFT))
+	return pad
+
+
+func _line(row: Dictionary) -> Control:
+	var species: Dictionary = game.f.catalog[row.row]
+	var pane := PanelContainer.new()
+	pane.size_flags_vertical = SIZE_EXPAND_FILL
+	pane.add_theme_stylebox_override(&"panel", Kit.roomy("hide", Vector2(18, 10)))
+	var line := HBoxContainer.new()
+	line.add_theme_constant_override(&"separation", 18)
+	pane.add_child(line)
+	var rec := {"id": row.row, "cm": float(species.nominal_cm), "appearance_seed": 0}
+	var key := "book:%d:%.1f:0" % [row.row, rec.cm]
+	var frame_of := Control.new()
+	frame_of.custom_minimum_size = Vector2(PICTURE, 0)
+	line.add_child(frame_of)
+	var pool := Kit.glow()
+	frame_of.add_child(pool)
+	pool.set_anchors_and_offsets_preset(PRESET_FULL_RECT)
+	var picture := TextureRect.new()
+	picture.name = &"Picture"
+	picture.set_meta(&"key", key)
+	picture.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	picture.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	picture.texture_filter = TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
+	picture.mouse_filter = MOUSE_FILTER_IGNORE
+	picture.texture = portraits.picture(key)
+	portraits.want(key, rec)
+	frame_of.add_child(picture)
+	picture.set_anchors_and_offsets_preset(PRESET_FULL_RECT)
+	var words := VBoxContainer.new()
+	words.size_flags_horizontal = SIZE_EXPAND_FILL
+	words.alignment = BoxContainer.ALIGNMENT_CENTER
+	words.add_theme_constant_override(&"separation", 2)
+	line.add_child(words)
+	words.add_child(say(str(species.name), 26, Kit.CREAM, true))
+	# A place to a line: a label that wraps holds the whole page too tall.
+	words.add_child(say(_from(row), 14, Kit.CREAM_SOFT))
+	var full: bool = row.done >= row.most
+	var cells := ["%s배" % String.num(row.times, 1).trim_suffix(".0"), "%d마리" % row.most if row.done == 0 else "%d / %d마리" % [row.done, row.most],
+		"%dcm 이상" % row.min_cm if row.min_cm > 0 else "%dcm 넘는 것" % row.over if row.over > 0 else "가리지 않아요",
+		"다 달았어요" if full else "%d마리" % row.ready.size() if not row.ready.is_empty() else "작아서 못 달아요" if row.small > 0 else "없어요", "+%d점" % row.points if row.points > 0 else ""]
+	for i in COLUMNS.size():
+		line.add_child(_cell(cells[i], COLUMNS[i][1], 17, Kit.CREAM_SOFT if i == 3 and row.ready.is_empty() else Kit.CREAM))
+	pane.accessibility_name = "%s     %s" % [species.name, "     ".join(PackedStringArray(cells))]
+	return pane
+
+
+func _foot() -> Control:
+	var line := HBoxContainer.new()
+	line.add_theme_constant_override(&"separation", 18)
+	_said = say("", 17)
+	_said.name = &"Said"
+	_said.size_flags_horizontal = SIZE_EXPAND_FILL
+	_said.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	line.add_child(_said)
+	line.add_child(say("합계", 14, Kit.CREAM_SOFT))
+	_sum = say("", 26, Kit.GOLD, true)
+	_sum.name = &"Sum"
+	line.add_child(_sum)
+	_weigh = button("[ Enter ]  저울에 달기", weigh, Vector2(22, 9), "leather")
+	_weigh.name = &"Weigh"
+	_weigh.add_theme_font_size_override(&"font_size", 17)
+	line.add_child(_weigh)
+	return line
+
+
+func _portrait_ready(key: String) -> void:
+	if not visible: return
+	for picture: TextureRect in _list.find_children("Picture", "TextureRect", true, false):
+		if picture.get_meta(&"key", "") == key: picture.texture = portraits.picture(key)

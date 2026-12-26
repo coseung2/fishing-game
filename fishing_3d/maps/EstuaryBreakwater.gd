@@ -20,6 +20,11 @@ const ChannelLetters:=preload('res://maps/photoreal/harbour/HarbourChannelLetter
 const CoopEmblem:=preload('res://maps/photoreal/harbour/HarbourCoopEmblem.gd')
 const Timber:=preload('res://maps/photoreal/Timber.gd')
 const Mesher:=preload('res://assets/AquariumMeshes.gd')
+const MarketStall:=preload('res://maps/photoreal/MarketStall.gd')
+## The auction hall's board and scale under the open piloti floor: in the west
+## bay between the front pillars (9.0 and 13.2), on the 1.30m quay apron and
+## clear of the 41.6m street lamp, cart, washstand and rear piloti equipment.
+var market_board:=Transform3D(Basis(Vector3.UP,PI),Vector3(11.0,2.72,ROOT_Z+6.8))
 
 func _init():
 	super()
@@ -925,6 +930,7 @@ func quay():
 		draw_mesh(self,bollard,Vector3(x,1.2,ROOT_Z+.9),null)
 	for i in (0 if scanned else 9):
 		scenery(['plastic_crate_01','wooden_crate_01','old_tyre','metal_jerrycan'][i%4],Vector3(5+i*3.7,1.2,ROOT_Z+2.4+_build_randf()*1.5),_build_randf_range(.5,.9),_build_randf()*TAU,90)
+	add_child(MarketStall.new(self,market_board))
 	if scanned:
 		_hall()
 		for x in [3.0,15.0,30.0]: scenery('street_lamp_01',Vector3(x,1.2,ROOT_Z+7.6),5.2,PI,140)
