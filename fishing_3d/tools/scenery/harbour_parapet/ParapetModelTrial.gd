@@ -235,8 +235,11 @@ func _run()->void:
 		ck(near!=null and far!=null,"expected actual near/far nodes")
 		if near==null or far==null:continue
 		ck(near.transform==base and far.transform==base,"exact levelled visual block bottom transform")
-		ck(near.visibility_range_begin==0. and near.visibility_range_end==Model.NEAR_DISTANCE and far.visibility_range_begin==Model.NEAR_DISTANCE and far.visibility_range_end==0.,"nonoverlapping normal runtime distance LOD")
-		ck(near.visibility_range_begin_margin==0. and near.visibility_range_end_margin==0. and far.visibility_range_begin_margin==0. and far.visibility_range_end_margin==0.,"zero fade margins")
+		var fade_boundary:=Model.NEAR_DISTANCE+Model.LOD_CLEAR
+		ck(near.visibility_range_begin==0. and near.visibility_range_end==fade_boundary and far.visibility_range_begin==fade_boundary and far.visibility_range_end==0.,"overlapping normal runtime distance LOD")
+		ck(near.visibility_range_begin_margin==0. and near.visibility_range_end_margin==Model.LOD_FADE and far.visibility_range_begin_margin==Model.LOD_FADE and far.visibility_range_end_margin==0.,"zero fade margins")
+		ck(near.visibility_range_fade_mode==GeometryInstance3D.VISIBILITY_RANGE_FADE_SELF and far.visibility_range_fade_mode==GeometryInstance3D.VISIBILITY_RANGE_FADE_SELF,"LOD fade mode")
+		ck(fade_boundary-Model.LOD_FADE>=19.0,"fade stipple inside 19 m")
 		ck(near.mesh.get_surface_count()<=3 and far.mesh.get_surface_count()<=3,"three rendered surfaces max")
 		for node:MeshInstance3D in [near,far]:
 			var tris:=floori(float(node.mesh.get_faces().size())/3.)

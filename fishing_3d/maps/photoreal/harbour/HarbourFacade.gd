@@ -137,10 +137,11 @@ static func mass_band(tools:Dictionary,turn:Transform3D,long:float,deep:float,lo
 	box(tools.arch_band,turn,Vector3(0,low+.25,deep+.11),Vector3(long+.28,.065,.32))
 	box(tools.arch_band,turn,Vector3(0,low-.10,deep+.072),Vector3(long+.14,.045,.17))
 
-static func doorfront(tools:Dictionary,turn:Transform3D,x:float,sill:float,head:float,wide:float,deep:float,style:int)->void:
+static func doorfront(tools:Dictionary,turn:Transform3D,x:float,sill:float,head:float,wide:float,deep:float,style:int,opaque_entry:bool=true)->void:
 	var h:=head-sill
 	var mid:=(head+sill)*.5
 	if style%2==0:
+		if not opaque_entry:return
 		# Recessed shutter on the actual opening, separate guide channels.
 		var ct:=maxi(3,int(h/.096))
 		for i in ct:
@@ -154,7 +155,9 @@ static func doorfront(tools:Dictionary,turn:Transform3D,x:float,sill:float,head:
 		for dx:float in [-1.,1.]:
 			var xx:=x+dx*wide*.25
 			box(tools.arch_glass,turn,Vector3(xx,mid+.13,deep-.141),Vector3(wide*.47,h-.44,.012),Basis.IDENTITY,Color('7b8d8b').srgb_to_linear())
-			box(tools.shutter,turn,Vector3(xx,sill+.14,deep-.125),Vector3(wide*.47,.27,.038))
+			if opaque_entry:
+				box(tools.shutter,turn,Vector3(xx,sill+.14,deep-.125),Vector3(wide*.47,.27,.038))
+		if not opaque_entry:return
 		for xx:float in [x-wide*.5,x,x+wide*.5]:
 			box(tools.frame,turn,Vector3(xx,mid,deep-.09),Vector3(.036,h,.09))
 	# Overhead awning, twin braces anchored above the occupied ground path.

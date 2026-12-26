@@ -79,6 +79,7 @@ static func water_finish(node:MeshInstance3D)->void:
 	m.set_shader_parameter('lake',1.14)
 	m.set_shader_parameter('silt',.14)
 	m.set_shader_parameter('caustics',0.)
+	m.set_shader_parameter('night_mirror',.92)
 
 ## Called after the map's scanned branch selects this path INSTEAD OF
 ## super.reflect_lake. Resizing after super would reallocate twice per frame.

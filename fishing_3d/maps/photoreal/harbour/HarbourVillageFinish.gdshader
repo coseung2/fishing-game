@@ -66,21 +66,23 @@ void fragment() {
 		if(near > 0.001) {
 			float lx = UV.x;
 			float ly = UV.y;
-			float spray = val(vec3(wp.x*86., wp.y*104., wp.z*86.) + 3.7);
+			float spray = val(vec3(wp.x*137., wp.y*161., wp.z*137.) + 3.7);
 			float mist = val(vec3(wp.x*17., wp.y*23., wp.z*17.) + 8.1);
-			// Cement spray coat: fine aggregate over coarser trowelled clouds.
-			albedo *= mix(1.0, (.74 + .42*spray)*(.86 + .26*mist), near*upright);
+			float grain = val(vec3(wp.x*41., wp.y*67., wp.z*41.) + 6.3);
+			// Cement spray coat: fine aggregate over coarser trowelled clouds,
+			// without the 1 cm lattice that read as mosaic blocks up close.
+			albedo *= mix(1.0, (.86 + .22*spray)*(.91 + .16*mist)*(.94 + .12*grain), near*upright);
 			// Soft trowel mottling and rain wash instead of outline-like contours.
 			float mottle = val(vec3(wp.x*3.7, wp.y*2.1, wp.z*3.7) + 11.);
-			albedo *= mix(1.0, .84 + .30*mottle, near*upright*.40);
-			float wash = smoothstep(.55,.82, val(vec3(lx*2.3, ly*.50, 27.)));
-			albedo = mix(albedo, albedo*.80, wash*near*.28*upright);
+			albedo *= mix(1.0, .86 + .28*mottle, near*upright*.40);
+			float wash = smoothstep(.58,.86, val(vec3(lx*2.3, ly*.50, 27.)));
+			albedo = mix(albedo, albedo*.84, wash*near*.24*upright);
 			// Short, broken hairline cracks high on the wall; no long loops.
-			float c1 = abs(val(vec3(lx*5.2, ly*4.4, 3.1)) - .5);
-			float c2 = abs(val(vec3(lx*11.0 + 7., ly*9.5, 9.3)) - .5);
-			float gate = smoothstep(.62,.78, val(vec3(lx*3.1, ly*2.7, 17.3)));
-			float crack = max(1.0 - smoothstep(.002,.011,c1), .55*(1.0 - smoothstep(.002,.009,c2)))*gate;
-			albedo = mix(albedo, albedo*.38, crack*near*.62*upright);
+			float c1 = abs(val(vec3(lx*13.0, ly*11.0, 3.1)) - .5);
+			float c2 = abs(val(vec3(lx*25.0 + 7., ly*21.0, 9.3)) - .5);
+			float gate = smoothstep(.72,.86, val(vec3(lx*5.1, ly*3.9, 17.3)));
+			float crack = max(1.0 - smoothstep(.004,.014,c1), .55*(1.0 - smoothstep(.004,.012,c2)))*gate;
+			albedo = mix(albedo, albedo*.48, crack*near*.46*upright);
 			// Damp mineral trail below the three typical sill bands.
 			float sill = 0.0;
 			for(int k=0;k<3;k++) {

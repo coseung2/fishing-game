@@ -5,26 +5,39 @@ extends RefCounted
 const DIR := 'res://assets/photoreal/amazon_blackwater/trees/'
 const WOOD := preload('res://assets/photoreal/cypress/trees/BayouTree.gdshader')
 const LEAF := preload('res://maps/photoreal/CypressSprayLeaf.gdshader')
-const SHADE := preload('res://maps/photoreal/SprayShade.gdshader')
+const SHADE := preload('res://maps/photoreal/CrownShade.gdshader')
 ## Start metres, blend half-width, end metres, blend half-width of l0..l3.
 const LEVELS: Array[Vector4] = [Vector4(-1, 1, 14, 1.4), Vector4(14, 1.4, 29, 2.5), Vector4(29, 2.5, 58, 4), Vector4(58, 4, -1, 1)]
 const SPECIES := {
 	'arapari': {'forms': ['spread', 'fork', 'lean'], 'high': 11.0, 'tint': ['eef2dc', 'd3e0b4'], 'gain': .82, 'through': .75, 'waxy': .10, 'wood': .55},
-	'jacareuba': {'forms': ['column', 'fork', 'edge'], 'high': 21.0, 'tint': ['f0f4ec', 'd7e4d3'], 'gain': .94, 'through': .70, 'waxy': .24, 'wood': .75},
+	'jacareuba': {'forms': ['column', 'fork', 'edge', 'slender', 'leaner'], 'high': 21.0, 'tint': ['f0f4ec', 'd7e4d3'], 'gain': .94, 'through': .70, 'waxy': .24, 'wood': .75},
 	'camu': {'forms': ['flood_vase', 'channel_lean', 'low_stool'], 'high': 3.0, 'tint': ['f1f0dc', 'dce9ca'], 'gain': 1.0, 'through': .84, 'waxy': .30, 'wood': .78},
 	# 'high' under three metres would have BayouTree.gdshader shape its stems as
 	# cypress knees; 'end' and 'shade' are where so low a plant stops being drawn.
 	'aruma': {'forms': ['thicket', 'splay', 'rise'], 'high': 3.0, 'end': 135.0, 'shade': 26.0, 'plain_stems': true, 'tint': ['eef0e2', 'cfe0c2'], 'gain': .76, 'through': .60, 'waxy': .19, 'wood': .91},
 	'kapok': {'forms': ['giant'], 'high': 40.72, 'tint': ['eaf1dd', 'd8e7b9'], 'gain': .91, 'through': .82, 'waxy': .19, 'wood': .92},
+	'eugenia': {'forms': ['skirt', 'sweep'], 'high': 3.4, 'tint': ['eef4e4', 'cadba9'], 'gain': .92, 'through': .76, 'waxy': .24, 'wood': .68},
 	'jauari': {'forms': ['waterline', 'lean', 'young'], 'high': 8.5, 'tint': ['edf2df', 'cdddb0'], 'gain': .90, 'through': .85, 'waxy': .22, 'wood': .70},
 }
-## Metres to the top of each jacareuba, and of bare stem on each jauari.
-const JACAREUBA_TOP: Array[float] = [21.551, 23.090, 19.187]
+## Metres to the top of each jacareuba's wood (its last leaves stand up to .9
+## higher), and of bare stem on each jauari. 'high' above is what the wind and
+## the root flare measure by, not the tallest leaf.
+const JACAREUBA_TOP: Array[float] = [21.551, 23.090, 19.187, 10.893, 18.134]
 const JAUARI_BOLE: Array[float] = [7.05, 8.15, 4.35]
+## Metres from the middle of a stem to its bark at the height of a chest.
+const BOLES := {'jacareuba': [.24, .29, .26, .09, .20], 'arapari': [.45, .45, .42], 'jauari': [.14, .15, .12]}
+## Where the middle of that stem is (x, z) at .3 m and at 2.2 m above its foot,
+## measured on the models (the leaning one bends: the line runs through its bow).
+const LEANS := {
+	'jacareuba': [Vector4(0, -.02, 0, -.04), Vector4(0, -.02, -.02, -.01), Vector4(0, -.02, -.01, 0), Vector4(.03, 0, .33, .10), Vector4(.19, .22, .61, .38)],
+	'arapari': [Vector4.ZERO, Vector4.ZERO, Vector4.ZERO],
+	'jauari': [Vector4(.03, -.02, .08, .05), Vector4(.02, .02, .20, -.01), Vector4(0, 0, -.06, .12)],
+}
 const OFF := GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 const ONLY := GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY
 static var _raw := {}
 static var _books := {}
+static var _gaps: FastNoiseLite
 
 
 static func ready(id: String) -> bool:
@@ -61,6 +74,7 @@ static func _wood(world, id: String, level: int) -> ShaderMaterial:
 	m.set_shader_parameter('tone', SPECIES[id].get('tone', 1.0))
 	# By night the stems stood out paler than the sky through the wood.
 	m.set_shader_parameter('night_fill', .22)
+	m.set_shader_parameter('night_bark', SPECIES[id].get('night', .40))
 	m.set_shader_parameter('washed_colour', not SPECIES[id].has('plain_stems'))
 	m.set_shader_parameter('ranges', _band(id, level))
 	return world.windy(m)
@@ -153,9 +167,37 @@ static func single(world, id: String, poses: Array) -> Array:
 	return out
 
 
+## The angler's own path from the foot of the gangway's steps to the great
+## kapok, bent a little: how far (x, z) is from it.
+static func off_trail(world, x: float, z: float) -> float:
+	var from := trail(world, 0.0)
+	var along := trail(world, 1.0) - from
+	var t := clampf((Vector2(x, z) - from).dot(along) / along.length_squared(), 0.0, 1.0)
+	return Vector2(x, z).distance_to(trail(world, t))
+
+
+## Where a great tree came down some years ago and the light still reaches the
+## floor: few stems, and what is young and low instead.
+static func gap(world, x: float, z: float) -> bool:
+	if world.shore(x, z) < 9.0 or z < 0.0: return false
+	if _gaps == null:
+		_gaps = FastNoiseLite.new()
+		_gaps.seed = 73
+		_gaps.frequency = .055
+	return _gaps.get_noise_2d(x, z) > .20
+
+
+## Where the path is, from the steps (0) to the kapok (1).
+static func trail(world, t: float) -> Vector2:
+	var from := Vector2(-3.6, world.HOUSE_Z - 5.6)
+	var along := Vector2(world.KAPOK.x + 6.4, world.KAPOK.z - 3.0) - from
+	return from + along * t + along.orthogonal().normalized() * sin(t * PI) * 1.8
+
+
 ## The high wood on the bank: ordinary and emergent trees as forest() placed them
-## (a unit crown scaled to its height). Jacareuba, drawn as its own height asks;
-## at the edge of the wood the form with low boughs, and arapari among them.
+## (a unit crown scaled to its height). Jacareuba, drawn as its own height asks:
+## some young and slender, some leaning under vines, and at the edge of the wood
+## the form with low boughs, with arapari among them.
 static func bank(world, ordinary: Array, tall: Array) -> void:
 	var poses := []
 	var forms := []
@@ -164,7 +206,11 @@ static func bank(world, ordinary: Array, tall: Array) -> void:
 		var p := t.origin
 		var high := t.basis.y.length()
 		var luck := fposmod(sin(p.x * 12.99 + p.z * 78.23) * 43758.5, 1.0)
+		var other := fposmod(sin(p.x * 39.35 + p.z * 11.14) * 24634.6, 1.0)
 		if Vector2(p.x - world.KAPOK.x, p.z - world.KAPOK.z).length() < 7.4: continue
+		if off_trail(world, p.x, p.z) < 1.5: continue
+		var open := gap(world, p.x, p.z)
+		if open and other < .72: continue
 		var turn := t.basis.orthonormalized()
 		var edge: bool = world.shore(p.x, p.z) < 11.0
 		if edge and luck < .3 and high < 20.0:
@@ -172,12 +218,50 @@ static func bank(world, ordinary: Array, tall: Array) -> void:
 			low.append(Transform3D(turn.scaled(Vector3(k, k, k)), p))
 			continue
 		var form := 2 if edge and luck < .8 else (0 if luck * 7.0 - floorf(luck * 7.0) < .55 else 1)
-		# Eleven to nineteen metres as they were set out; this tree stands a little higher.
+		if high < 20.0 and (open or other < .34): form = 3
+		elif high < 20.0 and other < .52: form = 4
+		# Eleven to nineteen metres as they were set out; this tree stands a
+		# little higher. The young and the leaning keep to their own size.
 		var k: float = (high * 1.12 + 1.5 if high < 20.0 else high) / JACAREUBA_TOP[form]
-		poses.append(Transform3D(turn.scaled(Vector3(k, k, k)), p + Vector3(0, .3, 0)))
+		if form == 3: k = lerpf(.62, 1.16, (high - 11.0) / 8.0)
+		elif form == 4: k = lerpf(.80, 1.10, (high - 11.0) / 8.0)
+		# No two boles of a wood are of one girth, and few stand plumb.
+		var girth := k * (lerpf(.72, 1.42, pow(fposmod(luck * 31.7, 1.0), 1.6)) if form < 3 else lerpf(.8, 1.25, fposmod(luck * 31.7, 1.0)))
+		var tip := (fposmod(other * 17.3, 1.0) - .5) * (.10 if form < 3 else .20)
+		var way := fposmod(luck * 53.9, 1.0) * TAU
+		turn = Basis(Vector3(cos(way), 0, sin(way)), tip) * turn
+		poses.append(Transform3D(turn.scaled_local(Vector3(girth, k, girth)), p + Vector3(0, .3 if form < 3 else .1, 0)))
 		forms.append(form)
 	grove(world, 'jacareuba', poses, forms)
 	grove(world, 'arapari', low)
+	boles(world, 'jacareuba', poses, forms)
+	boles(world, 'arapari', low, [])
+
+
+## Solid stems wherever the angler can walk: nobody passes through a tree.
+static func boles(world, id: String, poses: Array, forms: Array) -> void:
+	var body: StaticBody3D = world.get_node_or_null('IgapoBoles')
+	if body == null:
+		body = StaticBody3D.new()
+		body.name = 'IgapoBoles'
+		world.add_child(body)
+	for i in poses.size():
+		var t: Transform3D = poses[i]
+		if t.origin.z < 0.0 or Vector2(t.origin.x, t.origin.z).length() > float(world.walk_radius) + 1.0: continue
+		var k := t.basis.get_scale()
+		var form := int(forms[i]) if not forms.is_empty() else 0
+		var stem := CylinderShape3D.new()
+		stem.radius = float(BOLES[id][form]) * k.x
+		stem.height = 3.4
+		var piece := CollisionShape3D.new()
+		piece.shape = stem
+		# Along the stem itself, through where it stands at the shin and overhead.
+		var at: Vector4 = LEANS[id][form]
+		var low := t * Vector3(at.x, .3, at.y)
+		var high := t * Vector3(at.z, 2.2, at.w)
+		var up := (high - low).normalized()
+		piece.transform = Transform3D(Basis(Quaternion(Vector3.UP, up)), low + up * ((1.2 * k.y - .3 * k.y)))
+		body.add_child(piece)
 
 
 ## Where palms() stood a stem (from its middle) and hung its fronds: one whole
@@ -192,6 +276,7 @@ static func palms(world, stems: Array, fronds: Array) -> void:
 		while at < fronds.size() and fronds[at].origin.is_equal_approx(crown): at += 1
 		var foot := 2.0 * t.origin - crown
 		if Vector2(foot.x - world.KAPOK.x, foot.z - world.KAPOK.z).length() < 6.6: continue
+		if off_trail(world, foot.x, foot.z) < 1.2: continue
 		var high := foot.distance_to(crown)
 		var form := 2 if high < 8.6 else (0 if fposmod(foot.x * 3.1 + foot.z * 1.7, 1.0) < .55 else 1)
 		var k := clampf(high / JAUARI_BOLE[form], .85, 1.2)
@@ -201,6 +286,7 @@ static func palms(world, stems: Array, fronds: Array) -> void:
 		poses.append(Transform3D(turn.scaled(Vector3(k, k, k)), foot + Vector3(0, .12, 0)))
 		forms.append(form)
 	grove(world, 'jauari', poses, forms)
+	boles(world, 'jauari', poses, forms)
 
 
 ## Camu-camu along both banks: thickets standing in the shallows and at the foot
@@ -227,7 +313,7 @@ static func shrubs(world) -> void:
 		var z: float = world.zb(x) + d if near else world.zf(x) - d
 		if thick.get_noise_2d(x, 60.0 if near else -60.0) + (.0 if wet else .08) < lerpf(-.10 if near else -.40, .26 if near else .12, chance): continue
 		if near and absf(x) < 15.0: continue
-		if Vector2(x + 46.0, z - 4.0).length() < 17.0 or Vector2(x, z - world.HOUSE_Z).length() < 9.0: continue
+		if Vector2(x + 46.0, z - 4.0).length() < 17.0 or Vector2(x, z - world.HOUSE_Z).length() < 9.0 or off_trail(world, x, z) < 1.6: continue
 		var crowded := false
 		for t: Vector3 in world._trunks:
 			if Vector2(x - t.x, z - t.z).length() < t.y + .9: crowded = true
@@ -237,6 +323,136 @@ static func shrubs(world) -> void:
 		poses.append(Transform3D(Basis(Vector3.UP, yaw).scaled(Vector3(size, size, size)), Vector3(x, world.drawn_height(x, z) - .04, z)))
 		forms.append(form)
 	grove(world, 'camu', poses, forms)
+	thicket(world)
+
+
+## Eugenia closing the front of the wood: an unbroken double row over the river,
+## where the eye looks in under the crowns; broken thickets on the near bank.
+static func thicket(world) -> void:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 90613
+	var thick := FastNoiseLite.new()
+	thick.seed = 59
+	thick.frequency = .05
+	var poses := []
+	var forms := []
+	for side: float in [-1.0, 1.0]:
+		for row in 2:
+			var x := -113.0 + row * 1.5
+			while x < 113.0:
+				x += rng.randf_range(2.0, 3.3) if side < 0.0 else rng.randf_range(2.6, 4.4)
+				var d := (5.4 if row == 0 else 8.0) + rng.randf_range(-.9, .9)
+				var size := rng.randf_range(.72, 1.12)
+				var yaw := rng.randf() * TAU
+				var form := rng.randi_range(0, 1)
+				var z: float = world.zb(x) + d if side > 0.0 else world.zf(x) - d
+				if side > 0.0:
+					if thick.get_noise_2d(x, 0.0) < .04 or absf(x) < 12.0: continue
+					if Vector2(x, z - world.HOUSE_Z).length() < 11.0 or off_trail(world, x, z) < 2.6: continue
+				poses.append(Transform3D(Basis(Vector3.UP, yaw).scaled(Vector3(size, size, size)), Vector3(x, world.drawn_height(x, z) - .06, z)))
+				forms.append(form)
+	# Inside the wood: scattered in the shade, thick where a tree fell.
+	for i in 2600:
+		var x := rng.randf_range(-78.0, 78.0)
+		var z: float = world.zb(x) + rng.randf_range(11.0, 56.0)
+		var size := rng.randf_range(.38, .92)
+		var yaw := rng.randf() * TAU
+		var form := rng.randi_range(0, 1)
+		var chance := rng.randf()
+		if chance > (.62 if gap(world, x, z) else .10): continue
+		if Vector2(x, z - world.HOUSE_Z).length() < 9.0 or off_trail(world, x, z) < 1.9: continue
+		if Vector2(x - world.KAPOK.x, z - world.KAPOK.z).length() < 7.0: continue
+		var crowded := false
+		for p: Transform3D in poses:
+			if Vector2(x - p.origin.x, z - p.origin.z).length() < 1.7: crowded = true
+		if crowded: continue
+		poses.append(Transform3D(Basis(Vector3.UP, yaw).scaled(Vector3(size, size, size)), Vector3(x, world.drawn_height(x, z) - .06, z)))
+		forms.append(form)
+	grove(world, 'eugenia', poses, forms)
+
+
+const FLOOR := 'res://assets/photoreal/amazon_blackwater/floor/'
+
+
+## Rotten logs, and heaps of leaves blown together against the stems, wherever
+## the angler can walk in the wood. They keep the material they were made with.
+static func deadfall(world) -> void:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 90614
+	var logs := []
+	var heaps := [[], []]
+	var body := StaticBody3D.new()
+	body.name = 'IgapoLogs'
+	body.set_meta(&'footstep_surface', &'wood')
+	world.add_child(body)
+	for i in 5200:
+		var x := rng.randf_range(-78.0, 78.0)
+		var d := rng.randf_range(7.0, 46.0)
+		var yaw := rng.randf() * TAU
+		var size := rng.randf_range(.8, 1.25)
+		var form := rng.randi_range(0, 1)
+		var z: float = world.zb(x) + d
+		if Vector2(x, z).length() > float(world.walk_radius) + 4.0 or Vector2(x, z - world.HOUSE_Z).length() < 9.0: continue
+		if Vector2(x - world.KAPOK.x, z - world.KAPOK.z).length() < 7.6: continue
+		var at := Vector3(x, world.drawn_height(x, z), z)
+		if i % 40 == 0:
+			if logs.size() >= 34 or off_trail(world, x, z) < 4.0: continue
+			# Lying along the ground from end to end, sunk where it is hollow.
+			var way := Vector3(cos(yaw), 0, sin(yaw))
+			var a := at + way * 2.0
+			var b := at - way * 2.0
+			a.y = world.drawn_height(a.x, a.z)
+			b.y = world.drawn_height(b.x, b.z)
+			var along := (a - b).normalized()
+			var side := along.cross(Vector3.UP).normalized()
+			var middle := (a + b) * .5
+			middle.y = minf(middle.y, at.y) - .05
+			var lie := Transform3D(Basis(along, side.cross(along).normalized(), side).orthonormalized().scaled_local(Vector3.ONE * lerpf(.85, 1.15, size - .5)), middle)
+			logs.append(lie)
+			var stem := CapsuleShape3D.new()
+			stem.radius = .21
+			stem.height = 5.0
+			var piece := CollisionShape3D.new()
+			piece.shape = stem
+			piece.transform = Transform3D(lie.basis.orthonormalized() * Basis(Vector3.BACK, PI * .5), lie * Vector3(0, .2, 0))
+			body.add_child(piece)
+			continue
+		if heaps[form].size() >= 1500: continue
+		var e := .45
+		var up := Vector3(world.drawn_height(x - e, z) - world.drawn_height(x + e, z), 2.0 * e, world.drawn_height(x, z - e) - world.drawn_height(x, z + e)).normalized()
+		var turn := Basis(Quaternion(Vector3.UP, up)) * Basis(Vector3.UP, yaw)
+		heaps[form].append(Transform3D(turn.scaled(Vector3(size, size * .9, size)), at - up * .012))
+	_strew(world, 'deadfall', 0, logs, 12.0, 60.0)
+	for form in 2: _strew(world, 'litter', form, heaps[form], 6.5, 19.0)
+
+
+static func _strew(world, kind: String, form: int, poses: Array, near: float, far: float) -> void:
+	if poses.is_empty() or not ResourceLoader.exists(FLOOR + '%s/%s.glb' % [kind, kind]): return
+	var scene: Node = (load(FLOOR + '%s/%s.glb' % [kind, kind]) as PackedScene).instantiate()
+	var tile := 7.0 if kind == 'litter' else 24.0
+	var bins := {}
+	for t: Transform3D in poses:
+		var c := Vector2i(floori(t.origin.x / tile), floori(t.origin.z / tile))
+		if not bins.has(c): bins[c] = []
+		bins[c].append(t)
+	for level in 2:
+		var mesh: Mesh = (scene.find_child('%d_l%d' % [form, level], true, false) as MeshInstance3D).mesh
+		for c: Vector2i in bins:
+			var mm := MultiMesh.new()
+			mm.transform_format = MultiMesh.TRANSFORM_3D
+			mm.mesh = mesh
+			mm.instance_count = bins[c].size()
+			for i in bins[c].size(): mm.set_instance_transform(i, bins[c][i])
+			var n := MultiMeshInstance3D.new()
+			n.name = 'IgapoFloor_%s%d_%d_%d_l%d' % [kind, form, c.x, c.y, level]
+			n.multimesh = mm
+			n.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON if kind == 'deadfall' and level == 0 else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			if level == 0: n.visibility_range_end = near
+			else:
+				n.visibility_range_begin = near
+				n.visibility_range_end = far
+			world.add_child(n)
+	scene.free()
 
 
 ## Aruma on the floor of the wood, in drifts with bare leaf litter between them:
@@ -252,18 +468,19 @@ static func floor_plants(world) -> void:
 		var x := rng.randf_range(-112.0, 112.0)
 		var near := rng.randf() < .55
 		# Over the river only the foot of the slope is seen, between the stems.
-		var d := 5.2 + (30.0 if near else 17.0) * pow(rng.randf(), 1.5)
+		var d := 5.2 + (46.0 if near else 17.0) * pow(rng.randf(), 1.25)
 		var size := rng.randf_range(.65, 1.2)
 		var yaw := rng.randf() * TAU
 		var tip := Vector2(rng.randf_range(-.08, .08), rng.randf_range(-.08, .08))
 		var chance := rng.randf()
-		if poses.size() >= 6800: continue
+		if poses.size() >= 8600: continue
 		var z: float = world.zb(x) + d if near else world.zf(x) - d
-		if absf(z) > 112.0 or drift.get_noise_2d(x, z) < lerpf(-.02 if near else -.30, .34 if near else .16, chance) + d * .004: continue
-		if near and (absf(x) < 1.7 and z < world.HOUSE_Z or Vector2(x, z - world.HOUSE_Z).length() < 7.0): continue
+		if absf(z) > 112.0 or drift.get_noise_2d(x, z) < lerpf(-.06 if near else -.30, .30 if near else .16, chance) + d * .002: continue
+		if near and (absf(x) < 1.7 and z < world.HOUSE_Z or Vector2(x, z - world.HOUSE_Z).length() < 7.0 or off_trail(world, x, z) < .8): continue
 		var turn := Basis(Vector3.RIGHT, tip.x) * Basis(Vector3.BACK, tip.y) * Basis(Vector3.UP, yaw)
 		poses.append(Transform3D(turn.scaled(Vector3(size, size, size)), Vector3(x, world.drawn_height(x, z) - .02, z)))
 	grove(world, 'aruma', poses)
+	deadfall(world)
 
 
 ## The great kapok: one whole tree standing on the ground at its middle, and

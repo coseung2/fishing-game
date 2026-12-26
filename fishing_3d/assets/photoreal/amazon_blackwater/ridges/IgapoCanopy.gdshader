@@ -3,6 +3,7 @@ render_mode cull_back;
 // The silhouette, forks, the opening in a fan and the descending underside
 // are geometry. Scans only give the surface its grain, veins and highlights.
 global uniform float rain_wet;
+global uniform vec3 day_light;
 uniform sampler2D leaves : source_color, filter_linear_mipmap, repeat_enable;
 uniform sampler2D veins : hint_normal, filter_linear_mipmap, repeat_enable;
 uniform sampler2D bark : source_color, filter_linear_mipmap, repeat_enable;
@@ -27,10 +28,13 @@ void fragment(){
 		NORMAL_MAP=texture(veins,UV).rgb; NORMAL_MAP_DEPTH=.22;
 		ROUGHNESS=clamp(.93-.16*lit-.18*rain_wet+.055*(1.-y),.53,.96);
 		SPECULAR=.08+.06*rain_wet;
+		// By night the far wood is one colourless mass, not a row of green parasols.
+		float moonlit=1.-smoothstep(.25,.75,dot(day_light,vec3(.333)));
+		ALBEDO=mix(ALBEDO,mix(vec3(dot(ALBEDO,vec3(.3,.59,.11))),ALBEDO,.26)*vec3(.34,.43,.56),moonlit*.88);
 		AO=mix(.68,1.,lit); BACKLIGHT=ALBEDO*vec3(.35,.49,.25);
 	}else{
 		vec3 wood=texture(bark,UV).rgb;
-		ALBEDO=wood*vec3(.79,.75,.64)*mix(.86,1.12,tree)*mix(1.,.7,rain_wet);
+		ALBEDO=wood*vec3(.79,.75,.64)*mix(.86,1.12,tree)*mix(1.,.7,rain_wet)*mix(.5,1.,smoothstep(.14,.52,dot(day_light,vec3(.333))));
 		NORMAL_MAP=texture(fissures,UV).rgb; NORMAL_MAP_DEPTH=.28;
 		ROUGHNESS=mix(.9,.72,rain_wet);SPECULAR=.08;AO=mix(.75,1.,lit);
 	}

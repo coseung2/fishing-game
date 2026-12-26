@@ -219,6 +219,9 @@ uniform float rain = 0.0;
 uniform float daylight = 1.0;
 uniform float night_spec = 1.0;
 uniform float night_reflect = 1.0;
+// By night, how much of the sky a calm black river gives back even straight
+// down, where Fresnel leaves next to nothing (0 off).
+uniform float night_mirror = 0.0;
 vec3 lake_gradient(vec2 x, float px) {
 	vec2 along = normalize(WIND);
 	mat2 turn = mat2(vec2(along.x, -along.y), vec2(along.y, along.x));
@@ -638,7 +641,7 @@ void fragment() {
 		}
 		thrown *= mix(reflect_far, reflect_near, near_water) / weight;
 		color = mix(under, under * (1.0 - share / weight) + thrown, edge);
-	} else color = mix(under, refl, fresnel * edge);
+	} else color = mix(under, refl, max(fresnel, night_mirror * night_glint2) * edge);
 
 	// Foam laps where the water thins to nothing, breaking up with noise,
 	// and a darker wet line just inside it, lit by the scene's light. With
