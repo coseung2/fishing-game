@@ -1,0 +1,1252 @@
+{
+  "acai_frond": {
+    "sha256": "eaed719c748e1415a0034bcd080d776958de5422df7c364678e68ea1b5ff89cf",
+    "levels": [
+      {
+        "name": "l0",
+        "surfaces": [
+          {
+            "triangles": 308,
+            "welded_vertices": 156,
+            "degenerate": 0,
+            "incidence_not_2": 0,
+            "opposite_edge_error": 0,
+            "opposing_smoothed_faces": 0,
+            "closed_components": 1,
+            "nonpositive_components": 0,
+            "min_signed_m3": 0.006050577
+          },
+          {
+            "triangles": 3904,
+            "welded_vertices": 2196,
+            "degenerate": 0,
+            "incidence_not_2": 0,
+            "opposite_edge_error": 0,
+            "opposing_smoothed_faces": 0,
+            "real_individual_organs": 122,
+            "nonpositive_across_scale_checks": 0,
+            "crossing_across_scale_checks": 0,
+            "min_signed_m3": 2.037717e-06,
+            "max_encoded_anchor_error_m": 3.023e-05,
+            "length_ratio_to_same_L0": 1.000003,
+            "width_ratio_to_same_L0": 1.000198,
+            "max_length_m": 0.83397,
+            "original_placements_extrema": [
+              [
+                0.700346,
+                0.700346,
+                0.700346
+              ],
+              [
+                1.14958,
+                1.14958,
+                1.14958
+              ]
+            ]
+          }
+        ]
+      },
+      {
+        "name": "l1",
+        "surfaces": [
+          {
+            "triangles": 130,
+            "welded_vertices": 67,
+            "degenerate": 0,
+            "incidence_not_2": 0,
+            "opposite_edge_error": 0,
+            "opposing_smoothed_faces": 0,
+            "closed_components": 1,
+            "nonpositive_components": 0,
+            "min_signed_m3": 0.005491228
+          },
+          {
+            "triangles": 1968,
+            "welded_vertices": 1148,
+            "degenerate": 0,
+            "incidence_not_2": 0,
+            "opposite_edge_error": 0,
+            "opposing_smoothed_faces": 0,
+            "real_individual_organs": 82,
+            "nonpositive_across_scale_checks": 0,
+            "crossing_across_scale_checks": 0,
+            "min_signed_m3": 1.897786e-06,
+            "max_encoded_anchor_error_m": 3.012e-05,
+            "length_ratio_to_same_L0": 1.000003,
+            "width_ratio_to_same_L0": 0.946243,
+            "max_length_m": 0.82847,
+            "original_placements_extrema": [
+              [
+                0.700346,
+                0.700346,
+                0.700346
+              ],
+              [
+                1.14958,
+                1.14958,
+                1.14958
+              ]
+            ]
+          }
+        ]
+      },
+      {
+        "name": "l2",
+        "surfaces": [
+          {
+            "triangles": 64,
+            "welded_vertices": 34,
+            "degenerate": 0,
+            "incidence_not_2": 0,
+            "opposite_edge_error": 0,
+            "opposing_smoothed_faces": 0,
+            "closed_components": 1,
+            "nonpositive_components": 0,
+            "min_signed_m3": 0.004390672
+          },
+          {
+            "triangles": 336,
+            "welded_vertices": 252,
+            "degenerate": 0,
+            "incidence_not_2": 0,
+            "opposite_edge_error": 0,
+            "opposing_smoothed_faces": 0,
+            "real_individual_organs": 42,
+            "nonpositive_across_scale_checks": 0,
+            "crossing_across_scale_checks": 0,
+            "min_signed_m3": 1.174922e-06,
+            "max_encoded_anchor_error_m": 2.8e-05,
+            "length_ratio_to_same_L0": 1.000003,
+            "width_ratio_to_same_L0": 1.019565,
+            "max_length_m": 0.81846,
+            "original_placements_extrema": [
+              [
+                0.700346,
+                0.700346,
+                0.700346
+              ],
+              [
+                1.14958,
+                1.14958,
+                1.14958
+              ]
+            ]
+          }
+        ]
+      },
+      {
+        "name": "l3",
+        "surfaces": [
+          {
+            "triangles": 30,
+            "welded_vertices": 17,
+            "degenerate": 0,
+            "incidence_not_2": 0,
+            "opposite_edge_error": 0,
+            "opposing_smoothed_faces": 0,
+            "closed_components": 1,
+            "nonpositive_components": 0,
+            "min_signed_m3": 0.002802442
+          },
+          {
+            "triangles": 88,
+            "welded_vertices": 88,
+            "degenerate": 0,
+            "incidence_not_2": 0,
+            "opposite_edge_error": 0,
+            "opposing_smoothed_faces": 0,
+            "real_individual_organs": 22,
+            "nonpositive_across_scale_checks": 0,
+            "crossing_across_scale_checks": 0,
+            "min_signed_m3": 3.000553e-07,
+            "max_encoded_anchor_error_m": 2.571e-05,
+            "length_ratio_to_same_L0": 1.000003,
+            "width_ratio_to_same_L0": 1.000227,
+            "max_length_m": 0.80686,
+            "original_placements_extrema": [
+              [
+                0.700346,
+                0.700346,
+                0.700346
+              ],
+              [
+                1.14958,
+                1.14958,
+                1.14958
+              ]
+            ]
+          }
+        ]
+      }
+    ]
+  },
+  "acai_stem": {
+    "sha256": "7b89117d87e092579d1485d61413608e4e2fa6058d1564f63a62cedd36910772",
+    "levels": [
+      {
+        "name": "l0",
+        "surfaces": [
+          {
+            "triangles": 432,
+            "welded_vertices": 218,
+            "degenerate": 0,
+            "incidence_not_2": 0,
+            "opposite_edge_error": 0,
+            "opposing_smoothed_faces": 0,
+            "closed_components": 1,
+            "nonpositive_components": 0,
+            "min_signed_m3": 0.4721966
+          }
+        ]
+      },
+      {
+        "name": "l1",
+        "surfaces": [
+          {
+            "triangles": 288,
+            "welded_vertices": 146,
+            "degenerate": 0,
+            "incidence_not_2": 0,
+            "opposite_edge_error": 0,
+            "opposing_smoothed_faces": 0,
+            "closed_components": 1,
+            "nonpositive_components": 0,
+            "min_signed_m3": 0.4600196
+          }
+        ]
+      },
+      {
+        "name": "l2",
+        "surfaces": [
+          {
+            "triangles": 128,
+            "welded_vertices": 66,
+            "degenerate": 0,
+            "incidence_not_2": 0,
+            "opposite_edge_error": 0,
+            "opposing_smoothed_faces": 0,
+            "closed_components": 1,
+            "nonpositive_components": 0,
+            "min_signed_m3": 0.42795
+          }
+        ]
+      },
+      {
+        "name": "l3",
+        "surfaces": [
+          {
+            "triangles": 72,
+            "welded_vertices": 38,
+            "degenerate": 0,
+            "incidence_not_2": 0,
+            "opposite_edge_error": 0,
+            "opposing_smoothed_faces": 0,
+            "closed_components": 1,
+            "nonpositive_components": 0,
+            "min_signed_m3": 0.3887452
+          }
+        ]
+      }
+    ]
+  },
+  "igapo_compound": {
+    "sha256": "76f06a3adb43d6539a4f38e224777fb21e11a23f2840591a5a46c4789f2ac381",
+    "levels": [
+      {
+        "name": "l0",
+        "surfaces": [
+          {
+            "triangles": 5364,
+            "welded_vertices": 3211,
+            "degenerate": 0,
+            "incidence_not_2": 0,
+            "opposite_edge_error": 0,
+            "opposing_smoothed_faces": 0,
+            "closed_components": 265,
+            "nonpositive_components": 0,
+            "min_signed_m3": 5.222494e-07
+          },
+          {
+            "triangles": 111040,
+            "welded_vertices": 60725,
+            "degenerate": 0,
+            "incidence_not_2": 0,
+            "opposite_edge_error": 0,
+            "opposing_smoothed_faces": 0,
+            "real_individual_organs": 3470,
+            "nonpositive_across_scale_checks": 0,
+            "crossing_across_scale_checks": 0,
+            "min_signed_m3": 2.158389e-08,
+            "max_encoded_anchor_error_m": 3.048e-05,
+            "length_ratio_to_same_L0": 1.000817,
+            "width_ratio_to_same_L0": 1.005964,
+            "max_length_m": 0.03106,
+            "original_placements_extrema": [
+              [
+                0.807604,
+                0.621234,
+                0.807604
+              ],
+              [
+                2.121812,
+                1.632163,
+                2.121812
+              ]
+            ]
+          }
+        ]
+      },
+      {
+        "name": "l1",
+        "surfaces": [
+          {
+            "triangles": 4512,
+            "welded_vertices": 2785,
+            "degenerate": 0,
+            "incidence_not_2": 0,
+            "opposite_edge_error": 0,
+            "opposing_smoothed_faces": 0,
+            "closed_components": 265,
+            "nonpositive_components": 0,
+            "min_signed_m3": 5.222494e-07
+          },
+          {
+            "triangles": 55296,
+            "welded_vertices": 31104,
+            "degenerate": 0,
+            "incidence_not_2": 0,
+            "opposite_edge_error": 0,
+            "opposing_smoothed_faces": 0,
+            "real_individual_organs": 2304,
+            "nonpositive_across_scale_checks": 0,
+            "crossing_across_scale_checks": 0,
+            "min_signed_m3": 2.161715e-08,
+            "max_encoded_anchor_error_m": 3.045e-05,
+            "length_ratio_to_same_L0": 1.000817,
+            "width_ratio_to_same_L0": 0.952268,
+            "max_length_m": 0.03106,
+            "original_placements_extrema": [
+              [
+                0.807604,
+                0.621234,
+                0.807604
+              ],
+              [
+                2.121812,
+                1.632163,
+                2.121812
+              ]
+            ]
+          }
+        ]
+      },
+      {
+        "name": "l2",
+        "surfaces": [
+          {
+            "triangles": 3996,
+            "welded_vertices": 2527,
+            "degenerate": 0,
+            "incidence_not_2": 0,
+            "opposite_edge_error": 0,
+            "opposing_smoothed_faces": 0,
+            "closed_components": 265,
+            "nonpositive_components": 0,
+            "min_signed_m3": 5.222494e-07
+          },
+          {
+            "triangles": 11520,
+            "welded_vertices": 7920,
+            "degenerate": 0,
+            "incidence_not_2": 0,
+            "opposite_edge_error": 0,
+            "opposing_smoothed_faces": 0,
+            "real_individual_organs": 1440,
+            "nonpositive_across_scale_checks": 0,
+            "crossing_across_scale_checks": 0,
+            "min_signed_m3": 1.349707e-08,
+            "max_encoded_anchor_error_m": 3.029e-05,
+            "length_ratio_to_same_L0": 1.000817,
+            "width_ratio_to_same_L0": 1.024871,
+            "max_length_m": 0.03106,
+            "original_placements_extrema": [
+              [
+                0.807604,
+                0.621234,
+                0.807604
+              ],
+              [
+                2.121812,
+                1.632163,
+                2.121812
+              ]
+            ]
+          }
+        ]
+      },
+      {
+        "name": "l3",
+        "surfaces": [
+          {
+            "triangles": 552,
+            "welded_vertices": 403,
+            "degenerate": 0,
+            "incidence_not_2": 0,
+            "opposite_edge_error": 0,
+            "opposing_smoothed_faces": 0,
+            "closed_components": 64,
+            "nonpositive_components": 0,
+            "min_signed_m3": 5.265806e-07
+          },
+          {
+            "triangles": 216,
+            "welded_vertices": 216,
+            "degenerate": 0,
+            "incidence_not_2": 0,
+            "opposite_edge_error": 0,
+            "opposing_smoothed_faces": 0,
+            "real_individual_organs": 54,
+            "nonpositive_across_scale_checks": 0,
+            "crossing_across_scale_checks": 0,
+            "min_signed_m3": 3.541004e-09,
+            "max_encoded_anchor_error_m": 2.979e-05,
+            "length_ratio_to_same_L0": 1.000817,
+            "width_ratio_to_same_L0": 1.004244,
+            "max_length_m": 0.03099,
+            "original_placements_extrema": [
+              [
+                0.807604,
+                0.621234,
+                0.807604
+              ],
+              [
+                2.121812,
+                1.632163,
+                2.121812
+              ]
+            ]
+          }
+        ]
+      }
+    ]
+  },
+  "igapo_single": {
+    "sha256": "0c02d8ab9622000f9b5187a34bd92f296cb48e01c6704d0d0e6be0270d57b2ef",
+    "levels": [
+      {
+        "name": "l0",
+        "surfaces": [
+          {
+            "triangles": 9082,
+            "welded_vertices": 5218,
+            "degenerate": 0,
+            "incidence_not_2": 0,
+            "opposite_edge_error": 0,
+            "opposing_smoothed_faces": 0,
+            "closed_components": 339,
+            "nonpositive_components": 0,
+            "min_signed_m3": 0.0001866069
+          },
+          {
+            "triangles": 33280,
+            "welded_vertices": 18720,
+            "degenerate": 0,
+            "incidence_not_2": 0,
+            "opposite_edge_error": 0,
+            "opposing_smoothed_faces": 0,
+            "real_individual_organs": 1040,
+            "nonpositive_across_scale_checks": 0,
+            "crossing_across_scale_checks": 0,
+            "min_signed_m3": 4.030501e-06,
+            "max_encoded_anchor_error_m": 3.045e-05,
+            "length_ratio_to_same_L0": 1.000177,
+            "width_ratio_to_same_L0": 1.000954,
+            "max_length_m": 0.19238,
+            "original_placements_extrema": [
+              [
+                0.807604,
+                0.621234,
+                0.807604
+              ],
+              [
+                2.121812,
+                1.632163,
+                2.121812
+              ]
+            ]
+          }
+        ]
+      },
+      {
+        "name": "l1",
+        "surfaces": [
+          {
+            "triangles": 5742,
+            "welded_vertices": 3418,
+            "degenerate": 0,
+            "incidence_not_2": 0,
+            "opposite_edge_error": 0,
+            "opposing_smoothed_faces": 0,
+            "closed_components": 274,
+            "nonpositive_components": 0,
+            "min_signed_m3": 0.000118872
+          },
+          {
+            "triangles": 18720,
+            "welded_vertices": 10920,
+            "degenerate": 0,
+            "incidence_not_2": 0,
+            "opposite_edge_error": 0,
+            "opposing_smoothed_faces": 0,
+            "real_individual_organs": 780,
+            "nonpositive_across_scale_checks": 0,
+            "crossing_across_scale_checks": 0,
+            "min_signed_m3": 3.752902e-06,
+            "max_encoded_anchor_error_m": 3.042e-05,
+            "length_ratio_to_same_L0": 1.000177,
+            "width_ratio_to_same_L0": 0.946829,
+            "max_length_m": 0.19228,
+            "original_placements_extrema": [
+              [
+                0.807604,
+                0.621234,
+                0.807604
+              ],
+              [
+                2.121812,
+                1.632163,
+                2.121812
+              ]
+            ]
+          }
+        ]
+      },
+      {
+        "name": "l2",
+        "surfaces": [
+          {
+            "triangles": 2268,
+            "welded_vertices": 1375,
+            "degenerate": 0,
+            "incidence_not_2": 0,
+            "opposite_edge_error": 0,
+            "opposing_smoothed_faces": 0,
+            "closed_components": 121,
+            "nonpositive_components": 0,
+            "min_signed_m3": 0.000118872
+          },
+          {
+            "triangles": 1728,
+            "welded_vertices": 1296,
+            "degenerate": 0,
+            "incidence_not_2": 0,
+            "opposite_edge_error": 0,
+            "opposing_smoothed_faces": 0,
+            "real_individual_organs": 216,
+            "nonpositive_across_scale_checks": 0,
+            "crossing_across_scale_checks": 0,
+            "min_signed_m3": 2.629649e-06,
+            "max_encoded_anchor_error_m": 2.977e-05,
+            "length_ratio_to_same_L0": 1.000141,
+            "width_ratio_to_same_L0": 1.020315,
+            "max_length_m": 0.19196,
+            "original_placements_extrema": [
+              [
+                0.807604,
+                0.621234,
+                0.807604
+              ],
+              [
+                2.121812,
+                1.632163,
+                2.121812
+              ]
+            ]
+          }
+        ]
+      },
+      {
+        "name": "l3",
+        "surfaces": [
+          {
+            "triangles": 516,
+            "welded_vertices": 439,
+            "degenerate": 0,
+            "incidence_not_2": 0,
+            "opposite_edge_error": 0,
+            "opposing_smoothed_faces": 0,
+            "closed_components": 91,
+            "nonpositive_components": 0,
+            "min_signed_m3": 0.0002228499
+          },
+          {
+            "triangles": 648,
+            "welded_vertices": 648,
+            "degenerate": 0,
+            "incidence_not_2": 0,
+            "opposite_edge_error": 0,
+            "opposing_smoothed_faces": 0,
+            "real_individual_organs": 162,
+            "nonpositive_across_scale_checks": 0,
+            "crossing_across_scale_checks": 0,
+            "min_signed_m3": 6.324074e-07,
+            "max_encoded_anchor_error_m": 2.942e-05,
+            "length_ratio_to_same_L0": 1.000141,
+            "width_ratio_to_same_L0": 1.005651,
+            "max_length_m": 0.19196,
+            "original_placements_extrema": [
+              [
+                0.807604,
+                0.621234,
+                0.807604
+              ],
+              [
+                2.121812,
+                1.632163,
+                2.121812
+              ]
+            ]
+          }
+        ]
+      }
+    ]
+  },
+  "igapo_stem": {
+    "sha256": "2085f09a05f65fcb93ad8576b8308ca447990bf34de3dae1d0f93a31db9a2bb7",
+    "levels": [
+      {
+        "name": "l0",
+        "surfaces": [
+          {
+            "triangles": 324,
+            "welded_vertices": 164,
+            "degenerate": 0,
+            "incidence_not_2": 0,
+            "opposite_edge_error": 0,
+            "opposing_smoothed_faces": 0,
+            "closed_components": 1,
+            "nonpositive_components": 0,
+            "min_signed_m3": 7.698826
+          }
+        ]
+      },
+      {
+        "name": "l1",
+        "surfaces": [
+          {
+            "triangles": 216,
+            "welded_vertices": 110,
+            "degenerate": 0,
+            "incidence_not_2": 0,
+            "opposite_edge_error": 0,
+            "opposing_smoothed_faces": 0,
+            "closed_components": 1,
+            "nonpositive_components": 0,
+            "min_signed_m3": 7.498833
+          }
+        ]
+      },
+      {
+        "name": "l2",
+        "surfaces": [
+          {
+            "triangles": 96,
+            "welded_vertices": 50,
+            "degenerate": 0,
+            "incidence_not_2": 0,
+            "opposite_edge_error": 0,
+            "opposing_smoothed_faces": 0,
+            "closed_components": 1,
+            "nonpositive_components": 0,
+            "min_signed_m3": 6.965609
+          }
+        ]
+      },
+      {
+        "name": "l3",
+        "surfaces": [
+          {
+            "triangles": 60,
+            "welded_vertices": 32,
+            "degenerate": 0,
+            "incidence_not_2": 0,
+            "opposite_edge_error": 0,
+            "opposing_smoothed_faces": 0,
+            "closed_components": 1,
+            "nonpositive_components": 0,
+            "min_signed_m3": 6.514091
+          }
+        ]
+      }
+    ]
+  },
+  "kapok_crown": {
+    "sha256": "71d3c10697217fd9d829e8e77cc067a8bc2ffc4a9422a42ad3bfe98ba94fcb49",
+    "levels": [
+      {
+        "name": "l0",
+        "surfaces": [
+          {
+            "triangles": 7678,
+            "welded_vertices": 4646,
+            "degenerate": 0,
+            "incidence_not_2": 0,
+            "opposite_edge_error": 0,
+            "opposing_smoothed_faces": 0,
+            "closed_components": 404,
+            "nonpositive_components": 0,
+            "min_signed_m3": 1.105746e-06
+          },
+          {
+            "triangles": 52416,
+            "welded_vertices": 28080,
+            "degenerate": 0,
+            "incidence_not_2": 0,
+            "opposite_edge_error": 0,
+            "opposing_smoothed_faces": 0,
+            "real_individual_organs": 1638,
+            "nonpositive_across_scale_checks": 0,
+            "crossing_across_scale_checks": 0,
+            "min_signed_m3": 3.509052e-06,
+            "max_encoded_anchor_error_m": 3.046e-05,
+            "length_ratio_to_same_L0": 1.000249,
+            "width_ratio_to_same_L0": 1.001584,
+            "max_length_m": 0.17202,
+            "original_placements_extrema": [
+              [
+                1.84223,
+                0.975298,
+                1.84223
+              ],
+              [
+                2.666667,
+                1.333333,
+                2.666667
+              ]
+            ]
+          }
+        ]
+      },
+      {
+        "name": "l1",
+        "surfaces": [
+          {
+            "triangles": 6522,
+            "welded_vertices": 4068,
+            "degenerate": 0,
+            "incidence_not_2": 0,
+            "opposite_edge_error": 0,
+            "opposing_smoothed_faces": 0,
+            "closed_components": 404,
+            "nonpositive_components": 0,
+            "min_signed_m3": 1.105746e-06
+          },
+          {
+            "triangles": 28080,
+            "welded_vertices": 15444,
+            "degenerate": 0,
+            "incidence_not_2": 0,
+            "opposite_edge_error": 0,
+            "opposing_smoothed_faces": 0,
+            "real_individual_organs": 1170,
+            "nonpositive_across_scale_checks": 0,
+            "crossing_across_scale_checks": 0,
+            "min_signed_m3": 3.265207e-06,
+            "max_encoded_anchor_error_m": 3.043e-05,
+            "length_ratio_to_same_L0": 1.000249,
+            "width_ratio_to_same_L0": 0.947384,
+            "max_length_m": 0.17202,
+            "original_placements_extrema": [
+              [
+                1.84223,
+                0.975298,
+                1.84223
+              ],
+              [
+                2.666667,
+                1.333333,
+                2.666667
+              ]
+            ]
+          }
+        ]
+      },
+      {
+        "name": "l2",
+        "surfaces": [
+          {
+            "triangles": 3996,
+            "welded_vertices": 2527,
+            "degenerate": 0,
+            "incidence_not_2": 0,
+            "opposite_edge_error": 0,
+            "opposing_smoothed_faces": 0,
+            "closed_components": 265,
+            "nonpositive_components": 0,
+            "min_signed_m3": 1.11075e-06
+          },
+          {
+            "triangles": 3456,
+            "welded_vertices": 2304,
+            "degenerate": 0,
+            "incidence_not_2": 0,
+            "opposite_edge_error": 0,
+            "opposing_smoothed_faces": 0,
+            "real_individual_organs": 432,
+            "nonpositive_across_scale_checks": 0,
+            "crossing_across_scale_checks": 0,
+            "min_signed_m3": 2.022286e-06,
+            "max_encoded_anchor_error_m": 3.02e-05,
+            "length_ratio_to_same_L0": 1.000237,
+            "width_ratio_to_same_L0": 1.020887,
+            "max_length_m": 0.17202,
+            "original_placements_extrema": [
+              [
+                1.84223,
+                0.975298,
+                1.84223
+              ],
+              [
+                2.666667,
+                1.333333,
+                2.666667
+              ]
+            ]
+          }
+        ]
+      },
+      {
+        "name": "l3",
+        "surfaces": [
+          {
+            "triangles": 552,
+            "welded_vertices": 403,
+            "degenerate": 0,
+            "incidence_not_2": 0,
+            "opposite_edge_error": 0,
+            "opposing_smoothed_faces": 0,
+            "closed_components": 64,
+            "nonpositive_components": 0,
+            "min_signed_m3": 1.128355e-06
+          },
+          {
+            "triangles": 216,
+            "welded_vertices": 180,
+            "degenerate": 0,
+            "incidence_not_2": 0,
+            "opposite_edge_error": 0,
+            "opposing_smoothed_faces": 0,
+            "real_individual_organs": 54,
+            "nonpositive_across_scale_checks": 0,
+            "crossing_across_scale_checks": 0,
+            "min_signed_m3": 5.620972e-07,
+            "max_encoded_anchor_error_m": 2.774e-05,
+            "length_ratio_to_same_L0": 1.00023,
+            "width_ratio_to_same_L0": 1.002259,
+            "max_length_m": 0.16977,
+            "original_placements_extrema": [
+              [
+                1.84223,
+                0.975298,
+                1.84223
+              ],
+              [
+                2.666667,
+                1.333333,
+                2.666667
+              ]
+            ]
+          }
+        ]
+      }
+    ]
+  },
+  "kapok_stem": {
+    "sha256": "7987c57b9b5bf6a6be1fc577c711399c09542f7b861f961afc7c034fb7294543",
+    "levels": [
+      {
+        "name": "l0",
+        "surfaces": [
+          {
+            "triangles": 768,
+            "welded_vertices": 386,
+            "degenerate": 0,
+            "incidence_not_2": 0,
+            "opposite_edge_error": 0,
+            "opposing_smoothed_faces": 0,
+            "closed_components": 1,
+            "nonpositive_components": 0,
+            "min_signed_m3": 138.1544
+          }
+        ]
+      },
+      {
+        "name": "l1",
+        "surfaces": [
+          {
+            "triangles": 528,
+            "welded_vertices": 266,
+            "degenerate": 0,
+            "incidence_not_2": 0,
+            "opposite_edge_error": 0,
+            "opposing_smoothed_faces": 0,
+            "closed_components": 1,
+            "nonpositive_components": 0,
+            "min_signed_m3": 137.1404
+          }
+        ]
+      },
+      {
+        "name": "l2",
+        "surfaces": [
+          {
+            "triangles": 224,
+            "welded_vertices": 114,
+            "degenerate": 0,
+            "incidence_not_2": 0,
+            "opposite_edge_error": 0,
+            "opposing_smoothed_faces": 0,
+            "closed_components": 1,
+            "nonpositive_components": 0,
+            "min_signed_m3": 136.7939
+          }
+        ]
+      },
+      {
+        "name": "l3",
+        "surfaces": [
+          {
+            "triangles": 108,
+            "welded_vertices": 56,
+            "degenerate": 0,
+            "incidence_not_2": 0,
+            "opposite_edge_error": 0,
+            "opposing_smoothed_faces": 0,
+            "closed_components": 1,
+            "nonpositive_components": 0,
+            "min_signed_m3": 131.2704
+          }
+        ]
+      }
+    ]
+  },
+  "mata_crown": {
+    "sha256": "ed8e8ea6bdced28a7fb07dfb3b563683ed3e1f1e854036c6ad2f9f40f8644fe6",
+    "levels": [
+      {
+        "name": "l0",
+        "surfaces": [
+          {
+            "triangles": 10470,
+            "welded_vertices": 6016,
+            "degenerate": 0,
+            "incidence_not_2": 0,
+            "opposite_edge_error": 0,
+            "opposing_smoothed_faces": 0,
+            "closed_components": 391,
+            "nonpositive_components": 0,
+            "min_signed_m3": 0.0002648407
+          },
+          {
+            "triangles": 38400,
+            "welded_vertices": 21600,
+            "degenerate": 0,
+            "incidence_not_2": 0,
+            "opposite_edge_error": 0,
+            "opposing_smoothed_faces": 0,
+            "real_individual_organs": 1200,
+            "nonpositive_across_scale_checks": 0,
+            "crossing_across_scale_checks": 0,
+            "min_signed_m3": 1.317842e-05,
+            "max_encoded_anchor_error_m": 3.047e-05,
+            "length_ratio_to_same_L0": 1.000198,
+            "width_ratio_to_same_L0": 1.000877,
+            "max_length_m": 0.20364,
+            "original_placements_extrema": [
+              [
+                0.916699,
+                0.733359,
+                0.916699
+              ],
+              [
+                2.7992,
+                1.999429,
+                2.7992
+              ]
+            ]
+          }
+        ]
+      },
+      {
+        "name": "l1",
+        "surfaces": [
+          {
+            "triangles": 6618,
+            "welded_vertices": 3940,
+            "degenerate": 0,
+            "incidence_not_2": 0,
+            "opposite_edge_error": 0,
+            "opposing_smoothed_faces": 0,
+            "closed_components": 316,
+            "nonpositive_components": 0,
+            "min_signed_m3": 0.0001674105
+          },
+          {
+            "triangles": 21600,
+            "welded_vertices": 12600,
+            "degenerate": 0,
+            "incidence_not_2": 0,
+            "opposite_edge_error": 0,
+            "opposing_smoothed_faces": 0,
+            "real_individual_organs": 900,
+            "nonpositive_across_scale_checks": 0,
+            "crossing_across_scale_checks": 0,
+            "min_signed_m3": 1.230407e-05,
+            "max_encoded_anchor_error_m": 3.051e-05,
+            "length_ratio_to_same_L0": 1.000188,
+            "width_ratio_to_same_L0": 0.947087,
+            "max_length_m": 0.20364,
+            "original_placements_extrema": [
+              [
+                0.916699,
+                0.733359,
+                0.916699
+              ],
+              [
+                2.7992,
+                1.999429,
+                2.7992
+              ]
+            ]
+          }
+        ]
+      },
+      {
+        "name": "l2",
+        "surfaces": [
+          {
+            "triangles": 2268,
+            "welded_vertices": 1375,
+            "degenerate": 0,
+            "incidence_not_2": 0,
+            "opposite_edge_error": 0,
+            "opposing_smoothed_faces": 0,
+            "closed_components": 121,
+            "nonpositive_components": 0,
+            "min_signed_m3": 0.0001674105
+          },
+          {
+            "triangles": 1728,
+            "welded_vertices": 1296,
+            "degenerate": 0,
+            "incidence_not_2": 0,
+            "opposite_edge_error": 0,
+            "opposing_smoothed_faces": 0,
+            "real_individual_organs": 216,
+            "nonpositive_across_scale_checks": 0,
+            "crossing_across_scale_checks": 0,
+            "min_signed_m3": 7.919375e-06,
+            "max_encoded_anchor_error_m": 3.039e-05,
+            "length_ratio_to_same_L0": 1.000178,
+            "width_ratio_to_same_L0": 1.020133,
+            "max_length_m": 0.20356,
+            "original_placements_extrema": [
+              [
+                0.916699,
+                0.733359,
+                0.916699
+              ],
+              [
+                2.7992,
+                1.999429,
+                2.7992
+              ]
+            ]
+          }
+        ]
+      },
+      {
+        "name": "l3",
+        "surfaces": [
+          {
+            "triangles": 516,
+            "welded_vertices": 439,
+            "degenerate": 0,
+            "incidence_not_2": 0,
+            "opposite_edge_error": 0,
+            "opposing_smoothed_faces": 0,
+            "closed_components": 91,
+            "nonpositive_components": 0,
+            "min_signed_m3": 0.0003062021
+          },
+          {
+            "triangles": 648,
+            "welded_vertices": 648,
+            "degenerate": 0,
+            "incidence_not_2": 0,
+            "opposite_edge_error": 0,
+            "opposing_smoothed_faces": 0,
+            "real_individual_organs": 162,
+            "nonpositive_across_scale_checks": 0,
+            "crossing_across_scale_checks": 0,
+            "min_signed_m3": 1.783748e-06,
+            "max_encoded_anchor_error_m": 2.984e-05,
+            "length_ratio_to_same_L0": 1.000178,
+            "width_ratio_to_same_L0": 1.006116,
+            "max_length_m": 0.203,
+            "original_placements_extrema": [
+              [
+                0.916699,
+                0.733359,
+                0.916699
+              ],
+              [
+                2.7992,
+                1.999429,
+                2.7992
+              ]
+            ]
+          }
+        ]
+      }
+    ]
+  },
+  "mata_stem": {
+    "sha256": "6e02708a6c909c66056a9479f808ae7d5b9d2bf89cc925e2a9a5d19ea35ed1f6",
+    "levels": [
+      {
+        "name": "l0",
+        "surfaces": [
+          {
+            "triangles": 360,
+            "welded_vertices": 182,
+            "degenerate": 0,
+            "incidence_not_2": 0,
+            "opposite_edge_error": 0,
+            "opposing_smoothed_faces": 0,
+            "closed_components": 1,
+            "nonpositive_components": 0,
+            "min_signed_m3": 4.026681
+          }
+        ]
+      },
+      {
+        "name": "l1",
+        "surfaces": [
+          {
+            "triangles": 240,
+            "welded_vertices": 122,
+            "degenerate": 0,
+            "incidence_not_2": 0,
+            "opposite_edge_error": 0,
+            "opposing_smoothed_faces": 0,
+            "closed_components": 1,
+            "nonpositive_components": 0,
+            "min_signed_m3": 3.922641
+          }
+        ]
+      },
+      {
+        "name": "l2",
+        "surfaces": [
+          {
+            "triangles": 112,
+            "welded_vertices": 58,
+            "degenerate": 0,
+            "incidence_not_2": 0,
+            "opposite_edge_error": 0,
+            "opposing_smoothed_faces": 0,
+            "closed_components": 1,
+            "nonpositive_components": 0,
+            "min_signed_m3": 3.739845
+          }
+        ]
+      },
+      {
+        "name": "l3",
+        "surfaces": [
+          {
+            "triangles": 72,
+            "welded_vertices": 38,
+            "degenerate": 0,
+            "incidence_not_2": 0,
+            "opposite_edge_error": 0,
+            "opposing_smoothed_faces": 0,
+            "closed_components": 1,
+            "nonpositive_components": 0,
+            "min_signed_m3": 3.508844
+          }
+        ]
+      }
+    ]
+  },
+  "support": {
+    "sha256": "564e7afacf59bc36eb2700c7db17a855da6e99777e46a044d7b676e102066282",
+    "levels": [
+      {
+        "name": "l0",
+        "surfaces": [
+          {
+            "triangles": 80,
+            "welded_vertices": 42,
+            "degenerate": 0,
+            "incidence_not_2": 0,
+            "opposite_edge_error": 0,
+            "opposing_smoothed_faces": 0,
+            "closed_components": 1,
+            "nonpositive_components": 0,
+            "min_signed_m3": 0.07546003
+          }
+        ]
+      },
+      {
+        "name": "l1",
+        "surfaces": [
+          {
+            "triangles": 56,
+            "welded_vertices": 30,
+            "degenerate": 0,
+            "incidence_not_2": 0,
+            "opposite_edge_error": 0,
+            "opposing_smoothed_faces": 0,
+            "closed_components": 1,
+            "nonpositive_components": 0,
+            "min_signed_m3": 0.07024043
+          }
+        ]
+      },
+      {
+        "name": "l2",
+        "surfaces": [
+          {
+            "triangles": 40,
+            "welded_vertices": 22,
+            "degenerate": 0,
+            "incidence_not_2": 0,
+            "opposite_edge_error": 0,
+            "opposing_smoothed_faces": 0,
+            "closed_components": 1,
+            "nonpositive_components": 0,
+            "min_signed_m3": 0.06337075
+          }
+        ]
+      },
+      {
+        "name": "l3",
+        "surfaces": [
+          {
+            "triangles": 32,
+            "welded_vertices": 18,
+            "degenerate": 0,
+            "incidence_not_2": 0,
+            "opposite_edge_error": 0,
+            "opposing_smoothed_faces": 0,
+            "closed_components": 1,
+            "nonpositive_components": 0,
+            "min_signed_m3": 0.05138599
+          }
+        ]
+      }
+    ]
+  }
+}

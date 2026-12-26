@@ -1,0 +1,9 @@
+# Independent source OBJ audit; counts are not GPU submission costs.
+landing: 36562 triangles, 449 outward closed components; zero open/nonmanifold/backward; min volume 4.20483276e-07 m³; 10 material slots; SHA-256 f7934c0966ba441b201eaee11c3308a10a66b5dbbe85e88cc211ce4ddb7bdc4d
+palafita: 51472 triangles, 679 outward closed components; zero open/nonmanifold/backward; min volume 5.52966367e-07 m³; 12 material slots; SHA-256 967f959172299a32056a717b2b77799ed9b5d358b0542511dc258d86f778ddf9
+ramp_tread: 892 triangles, 14 outward closed components; zero open/nonmanifold/backward; min volume 5.53258683e-07 m³; 3 material slots; SHA-256 a41c474fae96b584af6a0f43ab9e3bad113f2cd65825f1259596c7bf0aaec956
+piling: 144 triangles, 1 outward closed components; zero open/nonmanifold/backward; min volume 0.0509013876 m³; 1 material slots; SHA-256 797f6453b830a532e1725ea601da9be0d400ec1203cd676aeb4d4847f5c31218
+canoa: 4944 triangles, 22 outward closed components; zero open/nonmanifold/backward; min volume 1.68276852e-05 m³; 5 material slots; SHA-256 cd7ff94762e4758cb8c5038c6df665589195842fe7c07c100e1767a0ee2eae69
+recreio: 47880 triangles, 594 outward closed components; zero open/nonmanifold/backward; min volume 5.52697508e-07 m³; 10 material slots; SHA-256 090fbcc8b48ba62d9414585c416362d5610cac8c2251021ad874925d47791d93
+rope_link: 140 triangles, 1 outward closed components; zero open/nonmanifold/backward; min volume 0.000317783403 m³; 1 material slots; SHA-256 9056ecd04b579a6ec6ff63101dee12a726129be62018ead21bff31bbf37123d8
+TOTAL 7 meshes; 142034 unique triangles; 1760 positive closed parts.
