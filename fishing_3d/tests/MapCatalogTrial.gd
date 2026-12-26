@@ -1,5 +1,5 @@
 extends SceneTree
-## CI: Map catalog: 384 checks, 0 failures
+## CI: Map catalog: 375 checks, 0 failures
 ## CI: Fuji eligibility: 4 checks, 0 failures
 ## Source-checkout regression, after importing the project:
 ## godot --headless --audio-driver Dummy --path fishing_3d --script res://tests/MapCatalogTrial.gd
@@ -12,6 +12,19 @@ extends SceneTree
 const MapCatalog := preload('res://maps/MapCatalog.gd')
 const ShopCatalog := preload('res://scripts/shop/ShopCatalog.gd')
 const Land := preload('res://tests/Land.gd')
+## The rows that bite at a place. Fixed expectations, written here rather than
+## read from MapCatalog, so a wrong table cannot vouch for itself. Asked on the
+## one visit to each, so that no place is built twice for it.
+static var pools := {
+	'amazon_blackwater': range(34, 46),
+	'cypress_bayou': [1, 8, 12] + range(46, 58),
+	'estuary_breakwater': [3, 4] + range(58, 74),
+	'mist_valley': [6] + range(74, 88) + [133, 134, 139, 140],
+	'solgae_bend': [1, 2, 5, 13, 14, 15, 20, 26, 29, 31, 80] + range(88, 100) + [132, 135, 136, 137, 138],
+	'tidal_flat': [3, 63, 65] + range(100, 116),
+	'open_sea': [64, 67, 68] + range(116, 132),
+	'jeju_rocks': [58, 63, 73] + range(141, 160),
+}
 var checks := 0
 var failures := 0
 const FUJI_PLACE := 'fuji_lake'
@@ -65,26 +78,7 @@ func exercise(path: String) -> void:
 	check(a.w.get_script().resource_path == 'res://Reservoir.gd', 'reservoir script home')
 	check(a.p.position.distance_to(home.position) < .01, 'reservoir spawn unchanged')
 	check(a.f.species_weights.size() == 34 and a.f.species_weights.all(func(w): return int(w) == 1), 'reservoir keeps equal odds over its 34 rows')
-	# Fixed expectations, written here rather than read from MapCatalog, so a
-	# wrong table cannot vouch for itself.
 	check(_rows(a.f._species_pool(ShopCatalog.WORM)) == range(34), 'reservoir draws exactly rows 0-33')
-	check(a.travel('amazon_blackwater'), 'travel to the Negro')
-	check(_rows(a.f._species_pool(ShopCatalog.WORM)) == range(34, 46), 'Negro draws exactly rows 34-45')
-	check(a.travel('cypress_bayou'), 'travel to the bayou')
-	check(_rows(a.f._species_pool(ShopCatalog.WORM)) == [1, 8, 12] + range(46, 58), 'bayou draws exactly carp, bluegill, largemouth and rows 46-57')
-	check(a.travel('estuary_breakwater'), 'travel to the breakwater')
-	check(_rows(a.f._species_pool(ShopCatalog.WORM)) == [3, 4] + range(58, 74), 'breakwater draws exactly sea bass, trout and rows 58-73')
-	check(a.travel('mist_valley'), 'travel to the valley')
-	check(_rows(a.f._species_pool(ShopCatalog.WORM)) == [6] + range(74, 88) + [133, 134, 139, 140], 'valley draws exactly shiri, rows 74-87 and its four protected fish')
-	check(a.travel('solgae_bend'), 'travel to the bend')
-	check(_rows(a.f._species_pool(ShopCatalog.WORM)) == [1, 2, 5, 13, 14, 15, 20, 26, 29, 31, 80] + range(88, 100) + [132, 135, 136, 137, 138], 'bend draws exactly its ten reservoir rows, the aucha perch, rows 88-99 and its five protected fish')
-	check(a.travel('tidal_flat'), 'travel to the tidal creek')
-	check(_rows(a.f._species_pool(ShopCatalog.WORM)) == [3, 63, 65] + range(100, 116), 'creek draws exactly sea bass, sea bream, halfbeak and rows 100-115')
-	check(a.travel('open_sea'), 'travel to the boat')
-	check(_rows(a.f._species_pool(ShopCatalog.WORM)) == [64, 67, 68] + range(116, 132), 'boat draws exactly mackerel, jack mackerel, rockfish and rows 116-131')
-	check(a.travel('jeju_rocks'), 'travel to the Jeju rocks')
-	check(_rows(a.f._species_pool(ShopCatalog.WORM)) == [58, 63, 73] + range(141, 160), 'Jeju rocks draw exactly opaleye, sea bream, wrasse and rows 141-159')
-	check(a.travel(MapCatalog.DEFAULT), 'travel home again')
 	check(not a.travel('no_such_place'), 'unknown place refused')
 	# Building the reservoir again must not replay the same bites.
 	var draws := []
@@ -147,6 +141,7 @@ func visit(a, place: Dictionary) -> void:
 	var id: String = place.id
 	check(a.travel(id), 'travel to ' + id)
 	check(a.map_id == id and a.w.place_id == id, 'arrived at ' + id)
+	if pools.has(id): check(_rows(a.f._species_pool(ShopCatalog.WORM)) == pools[id], 'only the rows of its own bite at ' + id)
 	check(a.w.audible == true, 'place sound follows the game at ' + id)
 	for key in ['birds_stream', 'wind_stream', 'shore_stream']:
 		var stream_path: String = a.w.ambience().get(key, '')
@@ -261,7 +256,11 @@ func visit(a, place: Dictionary) -> void:
 			elif f.state.tension > 84.0:
 				f.click(false, a.p, a.w)
 				easing = 30
-		a._physics_process(1.0 / 60.0)
+		# The whole game for the first seconds of it; then the fight alone, which
+		# is the same everywhere: a minute of all of it at every place ran out
+		# the gate's three minutes.
+		if j < 240: a._physics_process(1.0 / 60.0)
+		else: f.tick(1.0 / 60.0, a.p)
 	var ended := '%s, species %d, %s' % [f.phase, species, f.state]
 	if f.phase == 'land': Land.finish(f, a.p, a.w)
 	a.landing._process(2.1)
