@@ -190,7 +190,9 @@ var tackle_bench=preload('res://ui/TackleBench.gd').new()
 var bag_page=preload('res://ui/BagPage.gd').new()
 ## The auction hall at Solbaram harbour: its book of the day and its page.
 const FishMarket=preload('res://scripts/shop/FishMarket.gd')
+const MarketStamps=preload('res://scripts/shop/MarketStamps.gd')
 var market: FishMarket
+var market_stamps: MarketStamps
 var market_page=preload('res://ui/MarketPage.gd').new()
 ## Where the book was opened from, and the aquarium fish it was opened on.
 var _book_from := 'play'
@@ -350,6 +352,8 @@ func _ready():
 	if _uses_ordinary_bait():
 		f.purse=Purse.new(Purse.path_for(save_path))
 		market=FishMarket.new(FishMarket.path_for(save_path),f.purse)
+		market_stamps=MarketStamps.new(MarketStamps.path_for(save_path))
+		market.attach_stamps(market_stamps)
 		if f.purse.notice!='': _later_notices.append(f.purse.notice)
 		f.catch_log.purse=f.purse
 		f.purse.begin(_kept_fish())
@@ -381,14 +385,14 @@ func _ready():
 	aquarium.about=func(): return {'period':clock.period(),'log':f.catch_log}
 	aquarium.book_requested.connect(_open_book_from_tank)
 	ui.add_child(fish_book)
-	fish_book.setup(self,fish_portraits)
+	fish_book.setup(self,fish_portraits,market_stamps)
 	fish_book.closed.connect(_leave_book)
 	fish_book.tank_requested.connect(_visit_tank)
 	ui.add_child(bag_page)
 	bag_page.setup(self,fish_portraits)
 	bag_page.closed.connect(func(): start_from_title(true))
 	ui.add_child(market_page)
-	market_page.setup(self,fish_portraits,market)
+	market_page.setup(self,fish_portraits,market,market_stamps)
 	market_page.closed.connect(func(): start_from_title(true))
 	ui.add_child(tackle_bench)
 	tackle_bench.setup(self)
@@ -542,7 +546,7 @@ func _kept_fish() -> Dictionary:
 func _ready_to_keep() -> void:
 	if f.purse==null: return
 	f.purse.ready_for_catch()
-	if market!=null: market.mind_day(FishMarket.today(),f.purse)
+	if market!=null: market.mind_day(FishMarket.today(),f.purse,_kept_fish())
 
 ## Fish kept while the purse could not be written.
 func _pay_what_is_owed() -> void:

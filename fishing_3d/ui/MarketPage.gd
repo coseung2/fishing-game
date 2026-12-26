@@ -9,6 +9,8 @@ extends "res://ui/Page.gd"
 const FishMarket := preload("res://scripts/shop/FishMarket.gd")
 const BookHints := preload("res://scripts/records/BookHints.gd")
 const MarketBell := preload("res://scripts/audio/MarketBell.gd")
+const TackleSounds := preload("res://scripts/audio/TackleSounds.gd")
+const FishStamp := preload("res://ui/FishStamp.gd")
 const MarketStall := preload("res://maps/photoreal/MarketStall.gd")
 ## The columns after the fish itself: title, width.
 const COLUMNS := [["오늘 시세", 104], ["받는 수", 104], ["크기", 128], ["오늘 잡은 것", 132], ["더 받는 점수", 104]]
@@ -21,10 +23,12 @@ const FACING := .72
 var game
 var portraits
 var market: FishMarket
+var stamps
 ## The day the page was opened on: a page left open past midnight weighs nothing
 ## by yesterday's board.
 var day := 0
 var _rows: Array = []
+var _row_stamps := {}
 var _list := VBoxContainer.new()
 var _said: Label
 var _sum: Label
@@ -36,12 +40,14 @@ var _odds_day := FishMarket.today()
 var _warm_day := -1
 var _key: Control
 var _bell := AudioStreamPlayer.new()
+var _stamp_sound := AudioStreamPlayer.new()
 
 
-func setup(owner_game, pictures, hall: FishMarket) -> void:
+func setup(owner_game, pictures, hall: FishMarket, earned_stamps = null) -> void:
 	game = owner_game
 	portraits = pictures
 	market = hall
+	stamps = earned_stamps
 	portraits.ready_for.connect(_portrait_ready)
 	name = &"MarketPage"
 	frame("위판장")
@@ -52,6 +58,8 @@ func setup(owner_game, pictures, hall: FishMarket) -> void:
 	_key.set_anchors_and_offsets_preset(PRESET_TOP_LEFT)
 	_bell.volume_db = -10
 	add_child(_bell)
+	_stamp_sound.volume_db = -7
+	add_child(_stamp_sound)
 	var column := VBoxContainer.new()
 	column.add_theme_constant_override(&"separation", 14)
 	body.add_child(column)
@@ -113,13 +121,26 @@ func weigh() -> void:
 		tell("날이 바뀌어 시세판을 새로 썼어요")
 		return
 	if _ready_count() == 0: return
-	var done: Dictionary = market.weigh(day, game._kept_fish(), game.f.catalog, game.f.purse)
+	var before := {}
+	if stamps != null:
+		for row: Dictionary in _rows: before[str(row.species)] = stamps.stamp(str(row.species)).duplicate()
+	var done: Dictionary = market.weigh(day, game._kept_fish(), game.f.catalog, game.f.purse, stamps)
 	if done.why != "":
 		tell(done.why, true)
 		return
 	_bell.stream = _bell.stream if _bell.stream != null else MarketBell.clip()
 	if game.audible: _bell.play()
+	var stamped_now := []
+	for species: String in before:
+		if not _same_stamp(before[species], stamps.stamp(species)): stamped_now.append(species)
 	tell("%d마리를 달았어요  오늘 시세로 +%d점" % [done.count, done.points])
+	if not stamped_now.is_empty():
+		if game.audible:
+			if _stamp_sound.stream == null: _stamp_sound.stream = TackleSounds.clip(TackleSounds.TAP)
+			_stamp_sound.play()
+		for species: String in stamped_now:
+			var mark = _row_stamps.get(species)
+			if mark != null: mark.reveal(0.3)
 
 
 func tell(words: String, warn := false) -> void:
@@ -134,6 +155,7 @@ func tell(words: String, warn := false) -> void:
 func refresh() -> void:
 	note.text = "가진 점수 %d점" % game.f.purse.points
 	_rows = market.lines(day, game._kept_fish(), game.f.catalog, game.f.purse)
+	_row_stamps.clear()
 	for old in _list.get_children():
 		_list.remove_child(old)
 		old.queue_free()
@@ -168,6 +190,7 @@ func _process(_dt: float) -> void:
 ## page's pictures then come from the ready set when it opens.
 func _warm() -> void:
 	if market == null or portraits == null or game == null: return
+	if game.map_id != FishMarket.PLACE: return
 	var f = game.get("f")
 	if f == null or not (f.get("catalog") is Array): return
 	var today := FishMarket.today()
@@ -252,8 +275,20 @@ func _line(row: Dictionary) -> Control:
 	picture.mouse_filter = MOUSE_FILTER_IGNORE
 	frame_of.add_child(picture)
 	picture.set_anchors_and_offsets_preset(PRESET_FULL_RECT)
+	picture.offset_top = FishStamp.top_band(false)
 	_show_picture(picture, key)
 	portraits.want(key, rec)
+	var stamp := FishStamp.new(false)
+	stamp.name = &"Stamp"
+	stamp.set_meta(&"species", str(row.species))
+	frame_of.add_child(stamp)
+	stamp.set_anchors_and_offsets_preset(PRESET_TOP_LEFT)
+	stamp.offset_left = FishStamp.PAD
+	stamp.offset_right = FishStamp.PAD + FishStamp.SMALL.x
+	stamp.offset_top = FishStamp.PAD
+	stamp.offset_bottom = FishStamp.PAD + FishStamp.SMALL.y
+	stamp.set_stamp(stamps.stamp(str(row.species)) if stamps != null else {})
+	_row_stamps[str(row.species)] = stamp
 	var words := VBoxContainer.new()
 	words.size_flags_horizontal = SIZE_EXPAND_FILL
 	words.alignment = BoxContainer.ALIGNMENT_CENTER
@@ -289,6 +324,11 @@ func _foot() -> Control:
 	_weigh.add_theme_font_size_override(&"font_size", 17)
 	line.add_child(_weigh)
 	return line
+
+
+static func _same_stamp(a: Dictionary, b: Dictionary) -> bool:
+	if a.is_empty() or b.is_empty(): return a.is_empty() and b.is_empty()
+	return int(a.get("day", -1)) == int(b.get("day", -2)) and is_equal_approx(float(a.get("cm", 0.0)), float(b.get("cm", 0.0)))
 
 
 ## An unready portrait stays an empty slot: the glow behind it waits for it too.

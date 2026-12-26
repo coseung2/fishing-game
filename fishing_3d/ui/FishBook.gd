@@ -7,6 +7,8 @@ signal tank_requested(row: int)
 
 const Sheet := preload("res://ui/FishSheet.gd")
 const Portraits := preload("res://ui/FishPortraits.gd")
+const FishStamp := preload("res://ui/FishStamp.gd")
+const MarketStamps := preload("res://scripts/shop/MarketStamps.gd")
 const BookHints := preload("res://scripts/records/BookHints.gd")
 const SizeClass := preload("res://scripts/data/SizeClass.gd")
 const Profile := preload("res://scripts/data/SanbitCatchProfile.gd")
@@ -27,6 +29,7 @@ const ROW_HEIGHT := 38
 ## The game (Lake): catalog, catches, place, hour and weather.
 var game
 var portraits: Portraits
+var stamps
 var page := 0
 var picked := 0
 var filter := &"all"
@@ -37,6 +40,8 @@ var _counts := {}
 var _trophies := 0
 var _in_tank := {}
 var _progress: Label
+var _stamps_mark: Label
+var _stamp
 var _filters := {}
 var _grid := GridContainer.new()
 var _empty := Label.new()
@@ -64,9 +69,10 @@ func _init() -> void:
 	hide()
 
 
-func setup(owner_game, pictures: Portraits) -> void:
+func setup(owner_game, pictures: Portraits, earned_stamps = null) -> void:
 	game = owner_game
 	portraits = pictures
+	stamps = earned_stamps
 	portraits.ready_for.connect(_portrait_ready)
 	_build()
 
@@ -162,6 +168,9 @@ func _read() -> void:
 		if id < game.f.catalog.size():
 			met += 1
 	_progress.text = "%d종 중 %d종 발견     트로피 %d마리" % [game.f.catalog.size(), met, _trophies]
+	if _stamps_mark != null:
+		var stamped: int = stamps.count(game.f.catalog) if stamps != null else 0
+		_stamps_mark.text = "위판장 %d/%d" % [stamped, MarketStamps.known_in(game.f.catalog).size()]
 
 
 func _sift() -> void:
@@ -354,6 +363,7 @@ func _fill_page(row: int) -> void:
 	_frame(_picture, met)
 	_picture.texture = portraits.picture(_key_of(row))
 	var cm := float(_best[row].cm) if met else 0.0
+	_stamp.set_stamp(stamps.stamp(id) if stamps != null else {})
 	_sheet.clear_rows()
 	_record = _sheet.add_row("기록", "내 기록  %.1f cm     %d마리" % [cm, int(_counts[row])] if met else "아직 만나지 못했어요")
 	_scale.show_length(row, cm)
@@ -413,6 +423,7 @@ func _now_line(row: int, id: String) -> String:
 func _place(place: Dictionary, wide: float) -> Control:
 	var here: bool = place.id == game.map_id
 	var box := VBoxContainer.new()
+	box.custom_minimum_size.x = wide
 	box.add_theme_constant_override(&"separation", 1)
 	box.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	var view := TextureRect.new()
@@ -423,10 +434,30 @@ func _place(place: Dictionary, wide: float) -> Control:
 	view.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	box.add_child(view)
 	var title := _ink(Label.new(), 14, Kit.CREAM if here else Kit.CREAM_SOFT)
-	title.text = str(place.title)
-	title.clip_text = true
+	title.text = _place_title(str(place.title), wide)
+	# A long place name takes the cell's width and wraps at its words; it never
+	# runs into the next place or stops halfway through a name.
+	title.autowrap_mode = TextServer.AUTOWRAP_WORD
+	title.custom_minimum_size.x = wide
+	title.size_flags_horizontal = Control.SIZE_FILL
 	box.add_child(title)
 	return box
+
+
+## Keeps place words together when a cell is narrow, splitting at a space.
+static func _place_title(text: String, wide: float) -> String:
+	if wide <= 0.0 or Kit.FONT.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, 14).x <= wide: return text
+	var lines := PackedStringArray()
+	var line := ""
+	for word: String in text.split(" ", false):
+		var next_line := word if line.is_empty() else line + " " + word
+		if not line.is_empty() and Kit.FONT.get_string_size(next_line, HORIZONTAL_ALIGNMENT_LEFT, -1, 14).x > wide:
+			lines.append(line)
+			line = word
+		else:
+			line = next_line
+	if not line.is_empty(): lines.append(line)
+	return "\n".join(lines)
 
 
 ## A heading and four cells, each [word, icon, liked].
@@ -499,6 +530,9 @@ func _build() -> void:
 	_left.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_left.add_theme_constant_override(&"separation", 8)
 	spread.add_child(_left)
+	_stamps_mark = _text("", 14, Kit.CREAM_SOFT)
+	_stamps_mark.name = &"Stamps"
+	_left.add_child(_stamps_mark)
 	var sieve := GridContainer.new()
 	sieve.columns = COLUMNS
 	sieve.add_theme_constant_override(&"h_separation", 8)
@@ -556,6 +590,21 @@ func _build() -> void:
 	_name = _sheet.title
 	_number = _sheet.note
 	_picture = _sheet.picture
+	var space := Control.new()
+	space.name = &"StampSpace"
+	space.custom_minimum_size = Vector2(0, FishStamp.top_band(true))
+	space.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var box: Node = _picture.get_parent()
+	box.add_child(space)
+	box.move_child(space, _picture.get_index())
+	_stamp = FishStamp.new(true)
+	_stamp.name = &"Stamp"
+	_picture.add_child(_stamp)
+	_stamp.set_anchors_and_offsets_preset(Control.PRESET_TOP_LEFT)
+	_stamp.offset_left = FishStamp.PAD
+	_stamp.offset_right = FishStamp.PAD + FishStamp.BIG.x
+	_stamp.offset_top = FishStamp.PAD - FishStamp.top_band(true)
+	_stamp.offset_bottom = FishStamp.PAD - FishStamp.top_band(true) + FishStamp.BIG.y
 	_scale = _sheet.size_scale
 	_table = _sheet.rows
 	_visit = _sheet.add_action("수족관에서 보기", func() -> void: tank_requested.emit(picked))

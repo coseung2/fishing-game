@@ -396,15 +396,6 @@ func forest():
 		o.rotation=Vector3(0,.6,.42)
 
 func palms():
-	var frond_m=windy(shaded('res://maps/Frond.gdshader',{'base':Color('2e5a1c'),'tip':Color('7a9a36'),'leaflets':30.0}))
-	var frond=QuadMesh.new()
-	frond.size=Vector2(1.6,4.2)
-	frond.center_offset=Vector3(0,-2.1,0)
-	var trunk=CylinderMesh.new()
-	trunk.top_radius=.12
-	trunk.bottom_radius=.17
-	trunk.height=1.0
-	trunk.radial_segments=8
 	var trunks=[]
 	var fronds=[]
 	var placed=0
@@ -437,6 +428,15 @@ func palms():
 		placed+=1
 	if scanned: IgapoTrees.palms(self,trunks,fronds)
 	else:
+		var frond_m=windy(shaded('res://maps/Frond.gdshader',{'base':Color('2e5a1c'),'tip':Color('7a9a36'),'leaflets':30.0}))
+		var frond=QuadMesh.new()
+		frond.size=Vector2(1.6,4.2)
+		frond.center_offset=Vector3(0,-2.1,0)
+		var trunk=CylinderMesh.new()
+		trunk.top_radius=.12
+		trunk.bottom_radius=.17
+		trunk.height=1.0
+		trunk.radial_segments=8
 		batch(trunk,trunks,paint('6f6252',.9))
 		batch(frond,fronds,frond_m)
 

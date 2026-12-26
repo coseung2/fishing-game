@@ -23,6 +23,9 @@ uniform vec4 ranges=vec4(-1.,1.,-1.,1.);
 uniform float tone=1.0;
 // How much of the night's fill reaches the bark: little under a closed wood.
 uniform float night_fill=1.0;
+// How light the bark is by night against its day: the sky does not find its way
+// down into a closed wood, and pale stems stood there like bones.
+uniform float night_bark=1.0;
 // At least this much of the scan's own colour; 0 weathers it grey as the boles.
 uniform float unbleached=0.0;
 // The vertex colour is a wash over the bark. Off where it carries wind instead.
@@ -180,4 +183,5 @@ void fragment() {
     // under the canopy without lifting the sky, fog or sunlit wood.
     float nightfill=1.0-smoothstep(.14,.52,dot(day_light,vec3(.333)));
     EMISSION=bark*COLOR.rgb*tone*(vec3(.105,.112,.105)*day_light+vec3(.055,.068,.075)*nightfill*night_fill)*(1.-wash*.55);
+    ALBEDO*=mix(1.0,night_bark,nightfill);
 }
