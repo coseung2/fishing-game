@@ -9,11 +9,11 @@ const DIKE_TOP := 3.2
 const WEIR_AT := Vector2(13.0, -10.0)
 const WEIR_PACK_IN := 10.2
 const WEIR_PACK_OUT := 12.0
-## The narrow pad that carries spilled stones: their lowest vertices reach
-## r=9.42 m from the site, so the pad is full to there and drops away in 1 cm;
-## the natural creek bed and its waterline are untouched outside it.
+## The spill pad is full to the farthest spilled-stone contact (r=9.42 m)
+## and then eases into the natural bed over 2.6 m, so no packed shelf ends
+## in a cut edge; on land the shore fade does the same above the bank.
 const WEIR_SPILL_IN := 9.425
-const WEIR_SPILL_OUT := 9.435
+const WEIR_SPILL_OUT := 12.0
 ## Bake generators (runnels, rills, pools, flat normal) read the untouched bed.
 static var _plain := false
 

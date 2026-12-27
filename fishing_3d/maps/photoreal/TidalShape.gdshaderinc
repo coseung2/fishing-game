@@ -23,7 +23,7 @@ const vec2 WEIR_AT = vec2(13.0, -10.0);
 const float WEIR_PACK_IN = 10.2;
 const float WEIR_PACK_OUT = 12.0;
 const float WEIR_SPILL_IN = 9.425;
-const float WEIR_SPILL_OUT = 9.435;
+const float WEIR_SPILL_OUT = 12.0;
 
 // 1 at the packed footing, 0 beyond the fade.
 float weir_packed(vec2 p) {
