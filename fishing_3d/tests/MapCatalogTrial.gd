@@ -137,6 +137,9 @@ func exercise(path: String) -> void:
 	a.queue_free()
 	await process_frame
 
+func _jeju_kick_seed() -> int:
+	return 0
+
 func visit(a, place: Dictionary) -> void:
 	var id: String = place.id
 	check(a.travel(id), 'travel to ' + id)
@@ -247,6 +250,11 @@ func visit(a, place: Dictionary) -> void:
 	# coastal platforms a heavy fish must actually be brought into the net.
 	var high_deck := id in ['estuary_breakwater', 'jeju_rocks']
 	f.hooked_cm = 58 if high_deck else 12
+	var jeju_kick_seed: int = _jeju_kick_seed() if id == 'jeju_rocks' else 0
+	if jeju_kick_seed > 0:
+		# Individual.randomize() is separate from the catalog's map seed.
+		# Replay a recorded individual only in the focused regression.
+		f.appearance_seed = jeju_kick_seed
 	# Follow the gauge; after the first lesson a rare fish adds pressure and
 	# forcing the reel can break the weakest tackle part.
 	var easing := 0
@@ -266,8 +274,11 @@ func visit(a, place: Dictionary) -> void:
 		else: f.tick(1.0 / 60.0, a.p, a.gear.tip.global_position, a.w)
 	var ended := '%s, species %d, %s' % [f.phase, species, f.state]
 	var landed := false
-	if f.phase == 'land' and (not high_deck or f.needs_net()):
-		landed = Land.finish(f, a.p, a.w)
+	if f.phase == 'land':
+		if high_deck:
+			landed = await Land.finish_high_quay(a, 1.55 if id == 'jeju_rocks' else 0.0, jeju_kick_seed > 0)
+		else:
+			landed = Land.finish(f, a.p, a.w)
 	a.landing._process(2.1)
 	check(landed and a.screen == 'result', id + ' fish landed (' + ended + ')')
 	check(not a.travel(MapCatalog.DEFAULT if id != MapCatalog.DEFAULT else 'mist_valley'), id + ' travel refused while deciding')

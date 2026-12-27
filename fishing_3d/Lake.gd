@@ -1997,7 +1997,7 @@ func _physics_process(dt):
 		# A fish at the edge may still be several steps away. Creep along
 		# supported ground with the rod out; never jump or walk off a pier.
 		if f.phase=='land' and not gy_locked and not _helm_up: stance=p.global_position
-		p.step(dt,f.phase=='idle' and not _helm_up and not gy_locked,stance)
+		p.step(dt,f.phase=='idle' and not _helm_up and not gy_locked,stance, f.phase=='land' and not gy_locked and not _helm_up)
 	var last=f.phase
 	f.ground.tick(dt)
 	chum_drift.tick(dt)
