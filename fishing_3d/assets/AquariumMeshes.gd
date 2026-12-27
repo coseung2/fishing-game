@@ -228,6 +228,87 @@ static func pebble(tool: SurfaceTool, at: Vector3, size: Vector3, seed_value: fl
 				_vert(tool, p, normal, Vector2(p.x + p.z * 0.6, p.y + p.z * 0.4) * 1.6, tint)
 
 
+## Build one indexed gravel surface. The incoming rows retain the original
+## per-stone inputs; vertices are appended in the original first-use order.
+static func gravel(stones: Array) -> ArrayMesh:
+	const RINGS := 7
+	const SIDES := 10
+	var vertices := PackedVector3Array()
+	var normals := PackedVector3Array()
+	var uvs := PackedVector2Array()
+	var colors := PackedColorArray()
+	var indices := PackedInt32Array()
+	var seen := {}
+	# Both the triangle stream and the order each grid corner first appears
+	# are invariant across gravel stones, regardless of size/seed.
+	var stream := PackedInt32Array()
+	var order := PackedInt32Array()
+	var known := PackedByteArray()
+	known.resize((RINGS + 1) * SIDES)
+	for r: int in RINGS:
+		for s: int in SIDES:
+			var t := (s + 1) % SIDES
+			var a := r * SIDES + s
+			var b := r * SIDES + t
+			var c := (r + 1) * SIDES + t
+			var d := (r + 1) * SIDES + s
+			for corner: int in [a, b, c, a, c, d]:
+				stream.append(corner)
+				if not known[corner]:
+					known[corner] = 1
+					order.append(corner)
+	for stone: Array in stones:
+		var at: Vector3 = stone[0]
+		var size: Vector3 = stone[1]
+		var seed_value: float = stone[2]
+		var tint: Color = stone[3]
+		var size_sq := size * size
+		var points := PackedVector3Array()
+		for r: int in RINGS + 1:
+			var lat := PI * r / RINGS - PI * 0.5
+			var latitude_cos := cos(lat)
+			var latitude_sin := sin(lat)
+			for s: int in SIDES:
+				var lon := TAU * s / SIDES
+				var dir := Vector3(latitude_cos * cos(lon), latitude_sin, latitude_cos * sin(lon))
+				var bump := 0.95 if r == 0 or r == RINGS else 0.82 + 0.3 * salt(seed_value + r * 13.1 + s * 3.7)
+				points.append(at + dir * size * bump)
+		var emitted := PackedInt32Array()
+		emitted.resize(points.size())
+		for corner: int in order:
+			var p := points[corner]
+			var n := ((p - at) / size_sq).normalized()
+			var uv := Vector2(p.x + p.z * 0.6, p.y + p.z * 0.4) * 1.6
+			var index := -1
+			var bucket: Array = seen.get(p, [])
+			for other: int in bucket:
+				if normals[other] == n and uvs[other] == uv and colors[other] == tint:
+					index = other
+					break
+			if index < 0:
+				index = vertices.size()
+				vertices.append(p)
+				normals.append(n)
+				uvs.append(uv)
+				colors.append(tint)
+				bucket.append(index)
+				seen[p] = bucket
+			emitted[corner] = index
+		for corner: int in stream:
+			indices.append(emitted[corner])
+	var arrays := []
+	arrays.resize(Mesh.ARRAY_MAX)
+	arrays[Mesh.ARRAY_VERTEX] = vertices
+	arrays[Mesh.ARRAY_NORMAL] = normals
+	arrays[Mesh.ARRAY_TEX_UV] = uvs
+	arrays[Mesh.ARRAY_COLOR] = colors
+	arrays[Mesh.ARRAY_INDEX] = indices
+	var tool := SurfaceTool.new()
+	tool.create_from_arrays(arrays, Mesh.PRIMITIVE_TRIANGLES)
+	tool.generate_tangents()
+	return tool.commit()
+
+
 ## Long ribbon leaves rising from the bed. Vertex colour: red = height along
 ## the blade (for sway), green = the blade's own shade.
 static func ribbons(tool: SurfaceTool, at: Vector2, count: int, height: float, width: float,

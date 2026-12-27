@@ -251,7 +251,7 @@ func _aquascape(kit: Dictionary, id: int) -> void:
 	_scan_prop("rock_07", Vector3(rock_side * 1.70, 0, -0.86), 2.55, 0.7 + id)
 	_scan_prop("rock_07", Vector3(rock_side * 1.30, 0, -0.98), 1.70, 2.9 + id)
 	_scan_prop("boulder_01", Vector3(tall_side * 1.55, 0, -0.90), 0.28, 1.3 * id)
-	var gravel := Meshes.surface()
+	var stones := []
 	for i: int in 34:
 		var s := id * 41.0 + i * 3.17
 		var side := rock_side if i % 3 else tall_side
@@ -259,9 +259,9 @@ func _aquascape(kit: Dictionary, id: int) -> void:
 		var z := -0.95 + 2.05 * pow(Meshes.salt(s + 1.0), 1.4)
 		var r := 0.022 + 0.055 * pow(Meshes.salt(s + 2.0), 2.0)
 		var tone := 0.45 + 0.55 * Meshes.salt(s + 3.0)
-		Meshes.pebble(gravel, Vector3(x, Meshes.bed_height(x, z) + r * 0.2, z), Vector3(r, r * 0.62, r * 0.85),
-			s, Color(tone, tone * 0.95, tone * 0.86))
-	_part(Meshes.finish(gravel), kit.gravel, true)
+		stones.append([Vector3(x, Meshes.bed_height(x, z) + r * 0.2, z), Vector3(r, r * 0.62, r * 0.85),
+			s, Color(tone, tone * 0.95, tone * 0.86)])
+	_part(Meshes.gravel(stones), kit.gravel, true)
 
 	var bubbles := MultiMeshInstance3D.new()
 	bubbles.multimesh = Meshes.bubbles(22, id * 2.3)
