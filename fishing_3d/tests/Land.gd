@@ -130,10 +130,11 @@ static func _reel_button(game, down: bool) -> void:
 ## neither slides nor takes the same route as the player on the Jeju rim.
 ## Here walking/steering is ordinary input, and the net is Space. Never
 ## write feet, reach, fish, tension or terrain while following the route.
-static func finish_high_quay(game, sidestep := 0.0) -> bool:
+static func finish_high_quay(game, sidestep := 0.0, replay_kick := false) -> bool:
 	var f = game.f
 	if f.phase != 'land' or not f.needs_net() or not is_equal_approx(f.hooked_cm, 58.0):
 		return false
+	print('COASTAL_SEED ', game.map_id, ' appearance=', f.appearance_seed)
 	var player = game.p
 	var start: Vector3 = player.global_position
 	var right: Vector3 = player.global_basis.x
@@ -148,6 +149,12 @@ static func finish_high_quay(game, sidestep := 0.0) -> bool:
 	var alongside := sidestep <= 0.0
 	var detour := 0
 	var in_net := false
+	var kicked_net := false
+	var off_floor_recovery := 0
+	var retreat_from := Vector3.INF
+	var retreat_returned := false
+	var recovered_input := false
+	var retreat_dist := 0.0
 	var geometry := Vector2.INF
 	var supported := false
 	var max_step := 0.0
@@ -159,12 +166,15 @@ static func finish_high_quay(game, sidestep := 0.0) -> bool:
 		var foot: Vector3 = player.global_position
 		var ready: bool = f._within_hand(true)
 		var want: Array[Key] = []
+		var check_retreat := replay_kick and kicked_net and not retreat_returned
 		# The live fish can choose another water edge while the player
 		# approaches. One inland detour to the next exposed ledge is a
 		# real fallback, not a teleport or a grant of additional reach.
-		if sidestep > 0.0 and tick >= 480 and detour == 0 and not in_net and not ready and f.net_in < 0.0:
+		if sidestep > 0.0 and not check_retreat and tick >= 480 and detour == 0 and not in_net and not ready and f.net_in < 0.0:
 			print('COASTAL_STALL ', game.map_id, ' feet=', foot, ' bank=', f.bank_at,
-				' gap=', f.gap, ' near=', f.in_reach, ' within=', ready)
+				' gap=', f.gap, ' near=', f.in_reach, ' within=', ready,
+				' floor=', player.is_on_floor(), ' support=', player._supported_at(foot),
+				' velocity=', player.velocity, ' blocked_keys=', player.wait_for_keys, ' kicked_net=', kicked_net)
 			detour = 1
 		if not in_net and not ready and f.net_in < 0.0:
 			if sidestep > 0.0:
@@ -190,15 +200,28 @@ static func finish_high_quay(game, sidestep := 0.0) -> bool:
 					want.append(KEY_D if local.x > 0.0 else KEY_A)
 				if absf(local.z) > .32:
 					want.append(KEY_S if local.z > 0.0 else KEY_W)
+		if check_retreat:
+			# After an actual kick, step back by 30 cm, then toward the
+			# shelf again. No scripted feet or floor flags.
+			var inland := (retreat_from - foot).dot(ahead)
+			retreat_dist = maxf(retreat_dist, inland)
+			retreat_returned = retreat_dist >= .30 and inland <= .065
+			want.clear()
+			if not retreat_returned:
+				want.append(KEY_W if retreat_dist >= .30 else KEY_S)
 		for key in keys:
 			if (key in held) != (key in want):
 				_walking_key(key, key in want)
 		held = want
-		var want_wind: bool = detour not in [1, 2] and f.in_reach and not ready and f.net_in < 0.0 and f.netted < 0.0
+		var want_wind: bool = not check_retreat and detour not in [1, 2] and f.in_reach and not ready and f.net_in < 0.0 and f.netted < 0.0
 		if want_wind != winding:
 			_reel_button(game, want_wind)
 			winding = want_wind
-		if ready and not f.kicking and f.net_in < 0.0 and f.netted < 0.0:
+		# In the targeted replay, dip the net near the end of a rest to
+		# reproduce a kick instead of gambling on the fish's private RNG.
+		# Read the current rest only; all state transitions are still live.
+		var net_timing: bool = not replay_kick or (kicked_net and retreat_returned) or (not kicked_net and f._mood <= .18)
+		if net_timing and ready and not f.kicking and f.net_in < 0.0 and f.netted < 0.0:
 			var fish: Vector3 = f.bank_at + f.bank_away * f.gap
 			var planar := Vector2(fish.x - foot.x, fish.z - foot.z).length()
 			var direct := Vector2(planar, foot.y + .85 - fish.y).length()
@@ -208,9 +231,26 @@ static func finish_high_quay(game, sidestep := 0.0) -> bool:
 			if f.net_in >= 0.0:
 				geometry = Vector2(planar, direct)
 				supported = ground
+		var net_started: bool = f.net_in >= 0.0
+		var floor_before: bool = player.is_on_floor()
+		var retreat: bool = KEY_S in held and Input.is_physical_key_pressed(KEY_S)
+		var support_before: bool = retreat and player._supported_at(foot)
 		game._physics_process(DT)
+		if net_started and f.net_in < 0.0 and f.netted < 0.0 and f.kicking:
+			if not kicked_net:
+				retreat_from = player.global_position
+			kicked_net = true
+			print('COASTAL_NET_KICK ', game.map_id, ' tick=', tick, ' feet=', foot,
+				' floor=', floor_before, ' support=', player._supported_at(foot), ' gap=', f.gap)
 		var after: Vector3 = player.global_position
 		var horizontal := Vector2(after.x - foot.x, after.z - foot.z).length()
+		if kicked_net and retreat and not floor_before and support_before:
+			if off_floor_recovery == 0 or (not recovered_input and horizontal > .002):
+				print('COASTAL_RETREAT ', game.map_id, ' tick=', tick, ' from=', foot,
+					' to=', after, ' horizontal=', horizontal, ' floor_after=', player.is_on_floor(),
+					' velocity=', player.velocity, ' S=', retreat)
+			off_floor_recovery += 1
+			recovered_input = recovered_input or horizontal > .002
 		max_step = maxf(max_step, horizontal)
 		walk_distance += horizontal
 		in_net = in_net or f.netted >= 0.0
@@ -224,5 +264,8 @@ static func finish_high_quay(game, sidestep := 0.0) -> bool:
 	print('COASTAL_WALKER ', game.map_id, ' net=', in_net, ' supported=', supported,
 		' feet=', player.global_position, ' walk=', walk_distance, ' max_step=', max_step,
 		' planar=', geometry.x, ' direct=', geometry.y, ' landed=', landed, ' detour=', detour,
-		' bank=', f.bank_at, ' gap=', f.gap, ' near=', f.in_reach)
-	return landed and in_net and supported and legal_net and max_step < .10 and (sidestep <= 0.0 or walk_distance >= sidestep)
+		' bank=', f.bank_at, ' gap=', f.gap, ' near=', f.in_reach,
+		' kicked_net=', kicked_net, ' retreat_off_floor=', off_floor_recovery,
+		' recovered_input=', recovered_input, ' retreat_m=', retreat_dist, ' returned=', retreat_returned)
+	var recovery_ok := not replay_kick or (kicked_net and recovered_input and retreat_returned)
+	return recovery_ok and landed and in_net and supported and legal_net and max_step < .10 and (sidestep <= 0.0 or walk_distance >= sidestep)
