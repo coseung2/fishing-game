@@ -979,7 +979,9 @@ func start_from_title(capture_click:=false) -> void:
 	menu('play',capture_click)
 
 func _builds_ahead() -> bool:
-	return preload('res://maps/Fidelity.gd').photoreal()
+	# Godot 4.6.2 does not resolve imported resources from a worker-thread map
+	# build (GLBs, shaders, sounds): build on the main thread once a place is chosen.
+	return false
 
 ## Each frame: starts on the chosen place, and moves there once it is built.
 func _tend_travel() -> void:
