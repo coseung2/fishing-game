@@ -155,11 +155,15 @@ static func finish_high_quay(game, sidestep := 0.0, replay_kick := false) -> boo
 	var retreat_returned := false
 	var recovered_input := false
 	var retreat_dist := 0.0
+	var physically_supported_walk := 0.0
+	var lost_floor := false
 	var geometry := Vector2.INF
 	var supported := false
 	var max_step := 0.0
 	var walk_distance := 0.0
-	for tick in range(1020):
+	# A safe detour and a natural kick can take longer than 17 seconds
+	# on Jeju's high rim. Keep this within the generic 60-second cap.
+	for tick in range(2400 if sidestep > 0.0 else 1020):
 		if game.screen != 'play' or f.phase != 'land':
 			break
 		await game.get_tree().physics_frame
@@ -225,7 +229,7 @@ static func finish_high_quay(game, sidestep := 0.0, replay_kick := false) -> boo
 			var fish: Vector3 = f.bank_at + f.bank_away * f.gap
 			var planar := Vector2(fish.x - foot.x, fish.z - foot.z).length()
 			var direct := Vector2(planar, foot.y + .85 - fish.y).length()
-			var ground: bool = player._supported_at(foot)
+			var ground: bool = player._supported_at(foot, true)
 			_walking_key(KEY_SPACE, true)
 			_walking_key(KEY_SPACE, false)
 			if f.net_in >= 0.0:
@@ -234,7 +238,7 @@ static func finish_high_quay(game, sidestep := 0.0, replay_kick := false) -> boo
 		var net_started: bool = f.net_in >= 0.0
 		var floor_before: bool = player.is_on_floor()
 		var retreat: bool = KEY_S in held and Input.is_physical_key_pressed(KEY_S)
-		var support_before: bool = retreat and player._supported_at(foot)
+		var support_before: bool = retreat and player._supported_at(foot, true)
 		game._physics_process(DT)
 		if net_started and f.net_in < 0.0 and f.netted < 0.0 and f.kicking:
 			if not kicked_net:
@@ -251,6 +255,9 @@ static func finish_high_quay(game, sidestep := 0.0, replay_kick := false) -> boo
 					' velocity=', player.velocity, ' S=', retreat)
 			off_floor_recovery += 1
 			recovered_input = recovered_input or horizontal > .002
+		lost_floor = lost_floor or (floor_before and not player.is_on_floor())
+		if floor_before and player.is_on_floor() and player._supported_at(after, true):
+			physically_supported_walk += horizontal
 		max_step = maxf(max_step, horizontal)
 		walk_distance += horizontal
 		in_net = in_net or f.netted >= 0.0
@@ -267,5 +274,6 @@ static func finish_high_quay(game, sidestep := 0.0, replay_kick := false) -> boo
 		' bank=', f.bank_at, ' gap=', f.gap, ' near=', f.in_reach,
 		' kicked_net=', kicked_net, ' retreat_off_floor=', off_floor_recovery,
 		' recovered_input=', recovered_input, ' retreat_m=', retreat_dist, ' returned=', retreat_returned)
-	var recovery_ok := not replay_kick or (kicked_net and recovered_input and retreat_returned)
+	print('COASTAL_SUPPORT ',game.map_id,' floor_loss=',lost_floor,' grounded_walk=',physically_supported_walk)
+	var recovery_ok := not replay_kick or (kicked_net and retreat_returned and not lost_floor and physically_supported_walk >= .30)
 	return recovery_ok and landed and in_net and supported and legal_net and max_step < .10 and (sidestep <= 0.0 or walk_distance >= sidestep)
