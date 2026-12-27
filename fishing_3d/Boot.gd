@@ -38,6 +38,11 @@ func _ready() -> void:
 	graphics.new(graphics.path_for(SAVE)).apply_display()
 	_show_cover()
 	await _frames(2)
+	# Parse the scene script and its imported preloads on the main thread under
+	# the cover. The worker-thread GDScript parser cannot resolve them itself.
+	if load("res://Lake.gd") == null:
+		_begin.call_deferred(load(GAME).instantiate())
+		return
 	ResourceLoader.load_threaded_request(GAME)
 	var read := []
 	while ResourceLoader.load_threaded_get_status(GAME, read) == ResourceLoader.THREAD_LOAD_IN_PROGRESS:
@@ -48,12 +53,7 @@ func _ready() -> void:
 	var game: Node = (ResourceLoader.load_threaded_get(GAME) as PackedScene).instantiate()
 	await _frames(1)
 	# Its own stream of chance: the shared one is not this thread's alone.
-	game.w.enable_private_construction_rng()
-	var work := Thread.new()
-	work.start(game.w.make)
-	while work.is_alive():
-		await get_tree().process_frame
-	work.wait_to_finish()
+	game.w.make()
 	_building = -1.0
 	_stage("물고기를 풀어놓는 중", BUILT)
 	await _frames(1)
