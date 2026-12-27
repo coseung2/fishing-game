@@ -38,10 +38,16 @@ func _ready() -> void:
 	graphics.new(graphics.path_for(SAVE)).apply_display()
 	_show_cover()
 	await _frames(2)
-	# Parse the scene script and its imported preloads on the main thread under
-	# the cover. The worker-thread GDScript parser cannot resolve them itself.
-	if load("res://Lake.gd") == null:
-		_begin.call_deferred(load(GAME).instantiate())
+	# Parse the scene scripts and their imported preloads on the main thread
+	# under the cover. The worker-thread GDScript parser cannot resolve them.
+	if load("res://Lake.gd") == null or load("res://scripts/fishing/CatchPressure.gd") == null:
+		var fallback := load(GAME) as PackedScene
+		if fallback == null:
+			_stage("물가를 불러오지 못했어요", 0.0)
+			return
+		_layer.queue_free()
+		set_process(false)
+		_begin.call_deferred(fallback.instantiate())
 		return
 	ResourceLoader.load_threaded_request(GAME)
 	var read := []
@@ -52,7 +58,8 @@ func _ready() -> void:
 	_building = 0.0
 	var game: Node = (ResourceLoader.load_threaded_get(GAME) as PackedScene).instantiate()
 	await _frames(1)
-	# Its own stream of chance: the shared one is not this thread's alone.
+	# Its own stream of chance, so the shared global RNG keeps its own state.
+	game.w.enable_private_construction_rng()
 	game.w.make()
 	_building = -1.0
 	_stage("물고기를 풀어놓는 중", BUILT)
