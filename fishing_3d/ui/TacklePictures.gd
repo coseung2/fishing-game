@@ -2,6 +2,7 @@ extends Node
 ## Small pictures of single pieces of tackle for the list: each drawn once
 ## from its own model (TackleItems) and kept.
 signal ready_for(key: String)
+signal _resumed
 
 const Items := preload("res://assets/TackleItems.gd")
 const SIZE := Vector2i(176, 176)
@@ -10,6 +11,8 @@ var _made := {}
 var _queue: Array = []
 var _view: SubViewport
 var _eye: Camera3D
+var _enabled := true
+var _visibility_epoch := 0
 
 
 static func key_of(id: StringName, state: Dictionary) -> String:
@@ -28,9 +31,20 @@ func picture(key: String) -> Texture2D:
 	return _made.get(key)
 
 
+## The ordinary shop can leave the goods page mid-shot. Retain finished pictures
+## and the staged job; neither render its studio nor read back a hidden frame.
+func set_capture_enabled(enabled: bool) -> void:
+	if enabled == _enabled: return
+	_enabled = enabled
+	_visibility_epoch += 1
+	if _view != null:
+		_view.render_target_update_mode = SubViewport.UPDATE_ALWAYS if enabled and not _queue.is_empty() else SubViewport.UPDATE_DISABLED
+	if enabled: _resumed.emit()
+
+
 func want(id: StringName, state: Dictionary, fish: Callable) -> void:
 	var key := key_of(id, state)
-	if _made.has(key) or DisplayServer.get_name() == "headless" or _queue.any(func(job: Array) -> bool: return job[0] == key): return
+	if not _enabled or _made.has(key) or DisplayServer.get_name() == "headless" or _queue.any(func(job: Array) -> bool: return job[0] == key): return
 	_queue.append([key, id, state.duplicate(), fish])
 	if _queue.size() == 1: _work()
 
@@ -50,9 +64,12 @@ func _work() -> void:
 		_eye.projection = Camera3D.PROJECTION_ORTHOGONAL
 		_eye.current = true
 		# The mirrored sky takes a few frames to be ready.
-		for i in 10: await get_tree().process_frame
-	_view.render_target_update_mode = SubViewport.UPDATE_ALWAYS
+		for i in 10:
+			while not _enabled: await _resumed
+			await get_tree().process_frame
 	while not _queue.is_empty():
+		while not _enabled: await _resumed
+		_view.render_target_update_mode = SubViewport.UPDATE_ALWAYS
 		var job: Array = _queue[0]
 		if job[1] == &"rig": job[2]["bold"] = 2.2
 		var item := Items.build(job[1], job[2], job[3])
@@ -60,8 +77,12 @@ func _work() -> void:
 		# A thing as thin as a rod or a hook would be a hair at this size.
 		if job[1] == &"rod": item.get_child(0).scale = Vector3(3.0, 3.0, 1)
 		Items.frame(_eye, item, job[1], float(SIZE.x) / SIZE.y, Vector2(.94, .90) * float(job[2].get("fill", 1.0)))
-		for i in 2: await get_tree().process_frame
-		await RenderingServer.frame_post_draw
+		while true:
+			while not _enabled: await _resumed
+			var epoch := _visibility_epoch
+			for i in 2: await get_tree().process_frame
+			await RenderingServer.frame_post_draw
+			if _enabled and epoch == _visibility_epoch: break
 		if not is_inside_tree(): return
 		var shot := _view.get_texture().get_image()
 		shot.resize(SIZE.x, SIZE.y, Image.INTERPOLATE_LANCZOS)
