@@ -84,6 +84,9 @@ uniform float alt_sheen=-1.;
 // A sea beach: its shoreline z = strand.x + strand.y*sin(x*strand.z), as far
 // east as strand.w. All nought: no beach, and nothing here is drawn.
 uniform vec4 strand=vec4(0.);
+// Opt in only on shallow sand shores: use the ground elevation for the lower
+// wash zone, preserving the artist's upper-berm tracks and dune coordinates.
+uniform float strand_grade=0.;
 varying vec3 wp;
 varying vec3 wn;
 vec4 ground_scan(sampler2D scan,float scale,vec3 w){
@@ -227,7 +230,12 @@ void fragment(){
 	ALBEDO+=blackest*(1.-smoothstep(0.,.13,dot(ALBEDO,vec3(.2126,.7152,.0722))));
 	if(strand.x!=0.&&wp.x<strand.w){
 		float d=wp.z-strand.x-strand.y*sin(wp.x*strand.z);
-		float bare=(1.-w)*smoothstep(-.6,.2,d)*(1.-smoothstep(strand.w-4.,strand.w,wp.x));
+		float on_sand=smoothstep(-.6,.2,d);
+		if(strand_grade>0.){
+			d=mix(wp.y/strand_grade,d,smoothstep(.5,1.0,wp.y));
+			on_sand=smoothstep(-2.2,-.3,d);
+		}
+		float bare=(1.-w)*on_sand*(1.-smoothstep(strand.w-4.,strand.w,wp.x));
 		if(bare>.01){
 			float near_eye=1.-smoothstep(7.,24.,-VERTEX.z);
 			float e=.016+.05*(1.-near_eye);
@@ -245,7 +253,8 @@ void fragment(){
 			// lap's reach drawn by a thread of grit.
 			float cusp=.75*sin(wp.x*.33)+.9*(strand_fbm(vec2(wp.x*.55,2.))-.5);
 			float damp_=1.-smoothstep(1.9,4.3,d-cusp+.7*(strand_fbm(wp.xz*vec2(.9,2.2))-.5));
-			ALBEDO*=mix(vec3(1.),vec3(.50,.49,.48),damp_*bare);
+			vec3 soaked=strand_grade>0.?vec3(.83,.82,.80):vec3(.50,.49,.48);
+			ALBEDO*=mix(vec3(1.),soaked,damp_*bare);
 			ROUGHNESS=mix(ROUGHNESS,.55,damp_*bare*.8);
 			NORMAL_MAP.xy=mix(NORMAL_MAP.xy,vec2(.5),damp_*bare*.55);
 			for(int k=0;k<4;k++){
