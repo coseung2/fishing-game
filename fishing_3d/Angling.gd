@@ -1795,27 +1795,47 @@ const SNAP_S:=3.0
 const WITHIN:=.35
 var bank_at:=Vector3.ZERO
 var _bank_m:=BANK_M
+const BANK_SCAN_M:=9.0
 ## The nearest water along the cast a fish can lie in: farther out where the
 ## angler stands back from the edge.
 func _bank_from(world,player=null)->float:
 	var way:Vector3=((target-start)*Vector3(1,0,1)).normalized()
-	# A fish hooked close in still has most of its way to come.
 	var found:=_water_along(start,start.y,way,world,player)
-	return found if found>0.0 else BANK_M
+	if found>0.0: return found
+	if _spot_place!='sanbit_reservoir': return BANK_M
+	# A legal cast can clear a whole pier. Only when the nearby scan missed,
+	# find open water on the accepted cast, no farther than the splash.
+	var cast_m:=Vector2(target.x-start.x,target.z-start.z).length()
+	if cast_m<BANK_SCAN_M: return BANK_M
+	var space=player.get_world_3d().direct_space_state if player is Node3D and player.is_inside_tree() else null
+	var far:=BANK_SCAN_M
+	var first:=-1.0
+	var last_open:=-1.0
+	while true:
+		var at:Vector3=start+way*far
+		if not world.cast_blocked(at) and _bank_water_at(at,start.y,world,space):
+			if first<0.0: first=far
+			last_open=far
+			# Leave space for the fish's head and turn, not just its centre.
+			if far-first>=.60: break
+		elif first>=0.0: break
+		if far>=cast_m: break
+		far=minf(far+.15,cast_m)
+	return last_open if last_open>0.0 else BANK_M
+
+func _bank_water_at(at:Vector3,eye:float,world,space)->bool:
+	if world.height(at.x,at.z)>-.08: return false
+	if space==null: return true
+	return space.intersect_ray(PhysicsRayQueryParameters3D.create(Vector3(at.x,eye+.4,at.z),Vector3(at.x,-.02,at.z))).is_empty()
 
 ## How far out from `from` along `way` open water in view begins, or -1 when
 ## none does within reach. `eye` is the eye's height over the water.
-func _water_along(from:Vector3,eye:float,way:Vector3,world,player,maximum:=9.0)->float:
+func _water_along(from:Vector3,eye:float,way:Vector3,world,player,maximum:=BANK_SCAN_M)->float:
 	if world==null: return BANK_M
 	var space=player.get_world_3d().direct_space_state if player is Node3D and player.is_inside_tree() else null
-	var nearest:=BANK_M
-	var far:=nearest
-	# A high viewpoint must not push the fish away. Check actual deck/stone obstruction.
+	var far:=BANK_M
 	while far<maximum:
-		var at:Vector3=from+way*far
-		var over:={}
-		if space!=null: over=space.intersect_ray(PhysicsRayQueryParameters3D.create(Vector3(at.x,eye+.4,at.z),Vector3(at.x,-.02,at.z)))
-		if over.is_empty() and world.height(at.x,at.z)<=-.08: return far
+		if _bank_water_at(from+way*far,eye,world,space): return far
 		far+=.15
 	return -1.0
 var bank_away:=Vector3.FORWARD
@@ -1877,7 +1897,13 @@ func _to_bank(player,world=null)->void:
 	var feet:Vector3=player.global_position if player is Node3D and player.is_inside_tree() else start
 	bank_away=((hook-feet)*Vector3(1,0,1)).normalized()
 	if bank_away.length()<.5: bank_away=((target-start)*Vector3(1,0,1)).normalized()
-	if not _moor(feet,world,player):
+	if _bank_m>=BANK_SCAN_M and world!=null:
+		# The fish waits beyond this long pier; the angler walks to it.
+		# Use the measured cast line, not a new ray from moving feet.
+		bank_at=start+((target-start)*Vector3(1,0,1)).normalized()*_bank_m
+		bank_at.y=0.0
+		_moored_from=feet
+	elif not _moor(feet,world,player):
 		# No water by the feet here to bring it to: it stays on the line.
 		state.result=''
 		return
@@ -1944,7 +1970,11 @@ func _at_bank(dt:float,player,world)->void:
 	# The angler steps along the edge and the fish is led after; where there is
 	# no water before the feet it cannot be lifted or netted.
 	var feet:Vector3=player.global_position if player is Node3D and player.is_inside_tree() else _moored_from
-	if feet.distance_to(_moored_from)>.12 and raised<=.05 and net_in<0.0:
+	if _bank_m>=BANK_SCAN_M:
+		# Keep the verified outboard anchor. Leading it through the planks
+		# toward approaching feet would give the net a dry shortcut.
+		_moored_from=feet
+	elif feet.distance_to(_moored_from)>.12 and raised<=.05 and net_in<0.0:
 		var was:=bank_at
 		var toward:Vector3=((bank_at-feet)*Vector3(1,0,1)).normalized()
 		if toward!=Vector3.ZERO: bank_away=toward
@@ -1964,6 +1994,10 @@ func _at_bank(dt:float,player,world)->void:
 		kicking=not kicking
 		_mood=_bank_dice.randf_range(.7,1.3) if kicking else _bank_dice.randf_range(2.2,4.4)
 	# A kick takes it out a little; left alone it stays there.
+	if _bank_m>=BANK_SCAN_M and gap<=.001:
+		# Once wound to the outboard edge, a kick goes back out along the
+		# open cast, never towards the approaching feet through the deck.
+		bank_away=((target-start)*Vector3(1,0,1)).normalized()
 	if kicking and raised<=.05: gap=maxf(gap,minf(gap+_swims()*.8*dt,2.4))
 	elif winding: gap=maxf(0.0,gap-.85*wind_scale*dt)
 	if net_in>=0.0:
