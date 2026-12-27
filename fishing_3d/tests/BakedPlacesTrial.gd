@@ -34,7 +34,7 @@ func _initialize() -> void:
 	# What has not been baked is worked out, and a second one is another part.
 	var bake := Baked.new()
 	bake.parts = {"thing_0": 7}
-	check(bake.keep("thing", func() -> int: return 1) == 7, "a baked part is read")
+	check(bake.keep("thing", func() -> int: return 1) == 7 and bake.parts.has("thing_0") and bake.parts.thing_0 == null, "a baked part is read once and its payload is released")
 	check(bake.keep("thing", func() -> int: return 1) == 1, "the next of its name is worked out")
 	print("BAKED_PLACES_TRIAL: %d checks, %d failures" % [checks, failures])
 	quit(1 if failures else 0)

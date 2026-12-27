@@ -9,7 +9,7 @@ extends Node3D
 ##   - fine spray that drifts and thins, loose handfuls of droplets as large
 ##     as the splash is hard (SplashSpray.gdshader);
 ##   - a foam patch on the surface that spreads as a ring and breaks up.
-## MapBase.splash_burst() builds one per place and calls burst(). On places
+## MapBase.splash_burst() uses one pool; Lake hands it to the next place. On places
 ## with a sea swell the drops start on the moving surface (MapBase.swell_at,
 ## close to the water) and the foam rides it exactly (SplashFoam.gdshader
 ## and WaterReal.gdshader share Swell.gdshaderinc).
@@ -77,6 +77,33 @@ func _init() -> void:
 		_flights.append(9.0)
 
 
+## Between places the common pool is off-tree. Keep its GPU objects, not its
+## world-space particles: even a stopped one-shot can have live drops, so hide
+## each emitter until its next restart clears the previous simulation.
+func reset_for_place() -> void:
+	assert(not is_inside_tree() and get_parent() == null)
+	_next = 0
+	_dice.seed = 90417
+	transform = Transform3D.IDENTITY
+	for i in POOL:
+		_drops[i].visible = false
+		_drops[i].emitting = false
+		_mists[i].visible = false
+		_mists[i].emitting = false
+		_sheets[i].visible = false
+		_foams[i].visible = false
+		_flights[i] = 9.0
+		_ages[i] = FOAM_LIFE
+	# Normal bursts replace their slot's parameters. The hidden arrival warmup
+	# alone displays the last sheet/patch without a burst; restore its defaults.
+	var patch := _foams[POOL - 1]
+	patch.scale = Vector3.ONE
+	for key in [&"age", &"swell", &"swell_time", &"sea_offset"]:
+		patch.material_override.set_shader_parameter(key, null)
+	for key in [&"age", &"base", &"up", &"out_", &"feed", &"seed", &"lean"]:
+		_sheets[POOL - 1].material_override.set_shader_parameter(key, null)
+
+
 ## Throw up water at `at`: on the surface, or above it for water shaken off a
 ## fish in the air (then no foam). force 1 is a fish landing back; share
 ## (0..1) thins the droplets for small splashes like the float. foam false
@@ -98,6 +125,7 @@ func burst(at: Vector3, force := 1.0, share := 1.0, foam := true) -> void:
 	haze.scale_max = .11 + .26 * force
 	mist.amount_ratio = clampf(share, .1, 1.0)
 	mist.restart()
+	mist.visible = true
 	if not on_water:
 		return
 	var patch := _foams[i]
@@ -151,6 +179,7 @@ func _throw(i: int, at: Vector3, force: float, share: float, on_water: bool) -> 
 	for key: String in numbers: mat.set_shader_parameter(key, numbers[key])
 	drops.amount_ratio = clampf(share, .14, 1.0)
 	drops.restart()
+	drops.visible = true
 	var sheet := _sheets[i]
 	sheet.visible = on_water and f >= LEAST_SHEET
 	_flights[i] = 0.0 if sheet.visible else 9.0

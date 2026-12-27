@@ -87,10 +87,11 @@ static func index_of(id: String) -> int:
 	return -1
 
 ## Builds the place's scene graph. Call add_child to run its _ready.
-static func create(id: String) -> Node3D:
+static func create(id: String, resolved:Script=null) -> Node3D:
 	var place := find(id)
 	if place.is_empty(): place = find(DEFAULT)
-	var world = load(place.script).new()
+	var script:Script=resolved if resolved!=null else load(place.script) as Script
+	var world=script.new()
 	world.enable_private_construction_rng()
 	world.name = 'Place_' + place.id
 	world.place_id = place.id

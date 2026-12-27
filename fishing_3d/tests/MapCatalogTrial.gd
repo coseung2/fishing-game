@@ -107,6 +107,7 @@ func exercise(path: String) -> void:
 	a.choose_place(-1)
 	check(a._travel_to == ids[ids.size() - 1], 'picker wraps around backwards')
 	a.start_from_title()
+	while a._departure!=null: await process_frame
 	check(a.map_id == ids[ids.size() - 1] and a.screen == 'play', 'and Enter goes to the one they stopped on')
 	check(not a.picker.visible, 'the cards do not stay over the water')
 	a._open_travel_picker()
@@ -131,6 +132,7 @@ func exercise(path: String) -> void:
 	enter.physical_keycode = KEY_ENTER
 	enter.pressed = true
 	a._input(enter)
+	while a._departure!=null: await process_frame
 	check(a.map_id == MapCatalog.DEFAULT and a.screen == 'play', 'Enter travels at once and resumes fishing')
 	a.set_audio(false)
 	for i in 30: await process_frame

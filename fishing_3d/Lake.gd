@@ -22,6 +22,24 @@ var _ahead_work:Thread
 ## Start fishing as soon as it is ready: the player has already asked to.
 var _start_when_ready:=false
 var _start_click:=false
+const Departure=preload('res://maps/MapDeparture.gd')
+const PlaceBake=preload('res://maps/Baked.gd')
+var _departure:RefCounted
+## The one common fishing splash pool, detached only between maps. Separate
+## place-specific effects (e.g. the OpenSea boil) keep their original owner.
+var _trip_splash:Node3D
+## Only the immutable program survives travel. Ring materials, instances and
+## clocks stay with each place. Dropping the last Shader stalled RTX retirement.
+var _water_ring_shader:Shader
+var _trip_script:Script
+var _trip_to:=''
+var _trip_click:=false
+var _trip_mode:=Node.PROCESS_MODE_INHERIT
+var _trip_focus:=true
+var _trip_background:=false
+var _trip_async:=false
+var _bake_thread:Thread
+var _trip_timings:={}
 ## Where the shop or the aquarium was entered from, to go back to.
 var _visit_from:='play'
 ## F1 opened the key list over the water; closing it goes straight back.
@@ -837,6 +855,7 @@ func _angling_notice(text: String) -> void:
 	else:
 		notify(text)
 func menu(next, capture_click=false):
+	if _departure!=null: return # A deferred close cannot resume a partly freed place.
 	var was_visit: bool = screen in ['tank','shop']
 	var is_visit: bool = next in ['tank','shop']
 	var weather_tank_boundary: bool = (screen=='tank')!=(next=='tank')
@@ -968,6 +987,7 @@ func refresh_picker() -> void:
 
 ## Leaves the title or pause screen for the water, at the chosen place.
 func start_from_title(capture_click:=false) -> void:
+	if _departure!=null: return
 	if _travel_to!='':
 		if _builds_ahead() and _travel_to!=map_id:
 			_start_when_ready=true
@@ -975,7 +995,11 @@ func start_from_title(capture_click:=false) -> void:
 			_travel_at=0
 			status.text='%s로 가는 중' % MapCatalog.find(_travel_to).title
 			return
-		travel(_travel_to)
+		_trip_async=true
+		_trip_click=capture_click
+		var accepted:=travel(_travel_to)
+		_trip_async=false
+		if not accepted or _departure!=null: return
 	menu('play',capture_click)
 
 func _builds_ahead() -> bool:
@@ -1717,6 +1741,7 @@ func _try_sanbit_weather(key: InputEventKey) -> bool:
 	return true
 
 func _input(e):
+	if _departure!=null: return
 	if screen=='tank':
 		_route_aquarium_input(e)
 		return
@@ -1930,6 +1955,14 @@ func _input(e):
 		_turn_view(delta)
 
 func _notification(what):
+	if _departure!=null:
+		if what in [NOTIFICATION_APPLICATION_FOCUS_OUT,NOTIFICATION_WM_WINDOW_FOCUS_OUT]:
+			_trip_focus=false
+			_trip_background=true
+			return
+		if what in [NOTIFICATION_APPLICATION_FOCUS_IN,NOTIFICATION_WM_WINDOW_FOCUS_IN]:
+			_trip_background=false
+			return
 	if what in [NOTIFICATION_APPLICATION_FOCUS_OUT,NOTIFICATION_WM_WINDOW_FOCUS_OUT]:
 		if screen=='play': menu('pause')
 		elif screen in ['tank','shop']:
@@ -1941,6 +1974,18 @@ func _notification(what):
 		set_audio(true)
 
 func _exit_tree():
+	_water_ring_shader=null
+	if _trip_splash!=null:
+		_trip_splash.free() # Closed between detaching and installing a place.
+		_trip_splash=null
+	if _departure!=null:
+		if get_tree().process_frame.is_connected(_advance_trip):
+			get_tree().process_frame.disconnect(_advance_trip)
+		_departure.drain()
+		_departure=null
+		if _bake_thread!=null:
+			_bake_thread.wait_to_finish()
+			_bake_thread=null
 	if yoyo_log!=null: yoyo_log.keep()
 	if is_instance_valid(f):
 		f.save_wear()
@@ -2518,11 +2563,31 @@ func choose_place(step: int) -> void:
 ## Replaces the world with another place. Refused while a fish is being
 ## landed or decided, so a catch is never carried between places.
 func travel(id: String) -> bool:
-	if MapCatalog.find(id).is_empty() or not pending.is_empty() or screen in ['lift','release','result','haul']:
+	if _departure!=null or MapCatalog.find(id).is_empty() or not pending.is_empty() or screen in ['lift','release','result','haul']:
 		_travel_to=''
 		return false
 	_travel_to=''
 	if id==map_id: return true
+	# Resolve and validate the destination BEFORE mutating a cast, save or world.
+	var requested_us:=Time.get_ticks_usec()
+	var script:Script=load(MapCatalog.find(id).script) as Script
+	if script==null or not script.can_instantiate(): return false
+	_trip_timings={'from':map_id,'to':id,'start_us':requested_us,'resolve_us':Time.get_ticks_usec()-requested_us}
+	var split:=_trip_async
+	if split:
+		_trip_to=id
+		_trip_script=script
+		_trip_focus=true
+		_trip_background=false
+		_trip_mode=process_mode
+		_departure=Departure.new()
+		# No old physics, UI callbacks or world ticks during partial teardown.
+		if w.scanned and not PlaceBake.recording:
+			# Only compressed bytes and plain Variants: never load an imported
+			# resource, construct a map, or touch a renderer here (#317).
+			_bake_thread=Thread.new()
+			if _bake_thread.start(PlaceBake.read_current.bind(id,script.resource_path))!=OK:
+				_bake_thread=null
 	if map_id==WormDig.PLACE and worm_session!=null: worm_session.clear_basket()
 	_helm_up=false
 	p.eye_height=p.EYE_HEIGHT
@@ -2539,23 +2604,88 @@ func travel(id: String) -> bool:
 	if retired_sanbit!=null:
 		retired_sanbit.retire_sanbit_weather()
 	var old=w
+	if _water_ring_shader==null:
+		# Borrow only if a place actually used rings; never load them for travel.
+		_water_ring_shader=ResourceLoader.get_cached_ref(preload('res://maps/LakeLife.gd').RING_SHADER_PATH) as Shader
 	_drop_gyeonji()
-	remove_child(old)
+	var stamp:=Time.get_ticks_usec()
+	remove_child(old) # Includes LiveWater's render-thread teardown dispatch.
+	_trip_timings.detach_us=Time.get_ticks_usec()-stamp
+	_trip_timings.shadows=shadows
+	if old._splash_fx!=null:
+		stamp=Time.get_ticks_usec()
+		_trip_splash=old._splash_fx
+		old._splash_fx=null
+		_trip_splash.get_parent().remove_child(_trip_splash)
+		_trip_splash.reset_for_place()
+		_trip_timings.splash_park_us=Time.get_ticks_usec()-stamp
+	if split:
+		process_mode=Node.PROCESS_MODE_DISABLED
+		_departure.begin(old)
+		get_tree().process_frame.connect(_advance_trip)
+		return true
+	stamp=Time.get_ticks_usec()
 	old.free()
+	_trip_timings.release_us=Time.get_ticks_usec()-stamp
+	_install_place(id,script,null)
+	return true
+
+func _advance_trip()->void:
+	if _departure==null or not is_inside_tree() or is_queued_for_deletion(): return
+	if not _trip_timings.has('release_us'):
+		if not _departure.step(): return
+		_trip_timings.release_us=_departure.work_us
+		_trip_timings.release_peak_us=_departure.peak_us
+		_trip_timings.release_slices=_departure.slices
+	var prepared:Variant=null
+	if _bake_thread!=null:
+		if _bake_thread.is_alive(): return
+		prepared=_bake_thread.wait_to_finish()
+		_bake_thread=null
+	get_tree().process_frame.disconnect(_advance_trip)
+	process_mode=_trip_mode
+	_install_place(_trip_to,_trip_script,prepared)
+	_trip_script=null
+	_trip_to=''
+	_departure=null
+	if _trip_focus: menu('play',_trip_click)
+	else:
+		menu('pause')
+		if _trip_background and audible:
+			set_audio(false)
+			_hushed=true
+	_trip_timings.entry_us=Time.get_ticks_usec()-int(_trip_timings.start_us)
+
+func _install_place(id:String,script:Script,prepared:Variant)->void:
+	var stamp:=Time.get_ticks_usec()
 	# The factory installs a private construction stream before _ready.
-	w=_ahead if _ahead!=null and _ahead_id==id and _ahead_work==null else MapCatalog.create(id)
+	w=_ahead if _ahead!=null and _ahead_id==id and _ahead_work==null else MapCatalog.create(id,script)
 	_ahead=null if w==_ahead else _ahead
 	map_id=id
-	add_child(w)
+	if prepared is Dictionary:
+		PlaceBake.install(id,prepared,add_child.bind(w))
+	else: add_child(w)
+	_trip_timings.create_add_us=Time.get_ticks_usec()-stamp
 	move_child(w,0)
-	w.sun.shadow_enabled=shadows
+	w.sun.shadow_enabled=bool(_trip_timings.shadows)
 	gear.world=w
+	stamp=Time.get_ticks_usec()
 	graphics.apply(get_viewport(), w)
 	_arrive()
+	_trip_timings.apply_arrive_us=Time.get_ticks_usec()-stamp
+	# Restore the common FX at its original warmup point, after the new map
+	# has built/collected its static children, before the first visible frame.
+	if _trip_splash!=null:
+		var attach_us:=Time.get_ticks_usec()
+		w._splash_fx=_trip_splash
+		w.add_child(_trip_splash) # Same parent as MapBase.warm_splash/burst.
+		_trip_splash=null
+		_trip_timings.splash_attach_us=Time.get_ticks_usec()-attach_us
+	stamp=Time.get_ticks_usec()
 	warmup.arrive()
+	_trip_timings.warmup_us=Time.get_ticks_usec()-stamp
 	chum_drift.arrive()
-	if screen in ['intro','pause']: menu(screen)
-	return true
+	if _departure==null and screen in ['intro','pause']: menu(screen)
 
 # --- New-species history (v2) ---------------------------------------------------
 
