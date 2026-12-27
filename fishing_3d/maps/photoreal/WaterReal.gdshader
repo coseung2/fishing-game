@@ -53,6 +53,9 @@ uniform sampler2D run_map : filter_linear, repeat_disable;
 uniform float run_width = 209.0;
 // Where stones break the stream, over the same square: 1 white, 0 whole.
 uniform sampler2D break_map : hint_default_black, filter_linear, repeat_disable;
+// How far the stream's white water takes the hour's own colour (day_light): 0
+// leaves it white at every hour.
+uniform float white_hour = 0.0;
 uniform float swell = 0.0;
 // 0 tea-dark, 1 the default: how far light gets through near the surface.
 uniform float murk = 1.0;
@@ -743,7 +746,8 @@ void fragment() {
 		bubbles = mix(bubbles, 0.6, smoothstep(0.004, 0.02, px));
 		// Lit by the open sky over the stream, not by the wood in the mirror.
 		float lit = max(scene_light, 0.62 * clamp(sunlight, 0.0, 1.0));
-		color = mix(color, vec3(0.80, 0.84, 0.84) * lit, clamp(broken * mix(0.36, 1.0, bubbles), 0.0, 0.85));
+		vec3 hour = mix(vec3(1.0), day_light / max(max(day_light.r, max(day_light.g, day_light.b)), 0.05), white_hour);
+		color = mix(color, vec3(0.80, 0.84, 0.84) * hour * lit, clamp(broken * mix(0.36, 1.0, bubbles), 0.0, 0.85));
 		foam = max(foam, broken);
 	}
 	if (glint.r > 0.0) {
