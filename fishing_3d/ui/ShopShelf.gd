@@ -32,6 +32,8 @@ func _init() -> void:
 	name = &"ShopShelf"
 	size_flags_vertical = SIZE_EXPAND_FILL
 	add_theme_constant_override(&"separation", 10)
+	_pictures.set_capture_enabled(false)
+	visibility_changed.connect(_sync_pictures)
 	add_child(_pictures)
 	_pictures.ready_for.connect(func(key: String) -> void:
 		for id: Variant in _rows:
@@ -42,10 +44,25 @@ func _init() -> void:
 func open(of: Purse, hook := 0) -> void:
 	purse = of
 	_worn = hook
-	for size: int in SIZES: _pictures.want(&"hook", _state(size), Callable())
-	_pictures.want(&"leader", _leader_state(), Callable())
+	_sync_pictures()
 	if purse.locked: say("지갑 파일을 읽지 못해 지금은 살 수 없어요. 원본은 그대로 두었어요", true)
 	else: say("")
+
+
+# set_purse runs before the shop appears, and its first tab is the desk.
+# Coalesce intermediate visibility changes (e.g. reopening from Goods to Today).
+func _sync_pictures() -> void:
+	if not is_visible_in_tree() or purse == null:
+		_pictures.set_capture_enabled(false)
+		return
+	_show_pictures.call_deferred()
+
+
+func _show_pictures() -> void:
+	if not is_visible_in_tree() or purse == null: return
+	_pictures.set_capture_enabled(true)
+	for size: int in SIZES: _pictures.want(&"hook", _state(size), Callable())
+	_pictures.want(&"leader", _leader_state(), Callable())
 
 
 func say(words: String, warn := false) -> void:
