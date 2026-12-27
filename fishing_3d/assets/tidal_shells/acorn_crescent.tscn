@@ -1,0 +1,13 @@
+[gd_scene load_steps=3 format=3]
+
+[ext_resource type="PackedScene" path="acorn_crescent.glb" id="1"]
+[ext_resource type="Material" path="weir_shell_shared.tres" id="2"]
+
+[node name="acorn_crescent" type="Node3D"]
+
+[node name="Form" parent="." instance=ExtResource("1")]
+
+[node name="acorn_crescent" parent="Form" index="0"]
+material_override = ExtResource("2")
+
+[editable path="Form"]

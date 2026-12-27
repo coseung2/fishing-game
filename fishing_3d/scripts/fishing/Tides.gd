@@ -104,6 +104,44 @@ static func word(stage: String) -> String:
 
 
 ## species_id -> {"tide": table, "run": table}, for Angling's bite traits.
+## How far the tide lifts the ground at a place that models the water level
+## (metres). Only the tidal flat; every other place keeps its written ground.
+const LEVEL_RANGE := {"tidal_flat": 0.45}
+## How far water trapped inside the weir can stand above the water outside
+## (metres); it then leaks through open gaps over 20-40 game minutes.
+const WEIR_LAG := 0.10
+
+static func level_at(place_id: String, minute: float) -> float:
+	## 0 at low water and through low slack, 0.45 m through high slack, a
+	## smooth cosine rise over the flood and fall over the ebb.
+	if not LEVEL_RANGE.has(place_id) or not is_finite(minute): return 0.0
+	var amp := float(LEVEL_RANGE[place_id])
+	var s := fposmod(minute - float(PLACES[place_id]), CYCLE)
+	if s < 60.0 or s >= 720.0: return 0.0
+	if s < 360.0: return amp * (1.0 - cos(PI * (s - 60.0) / 300.0)) * 0.5
+	if s < 420.0: return amp
+	return amp * (1.0 + cos(PI * (s - 420.0) / 300.0)) * 0.5
+
+
+static func weir_lag_at(place_id: String, minute: float, gaps: int) -> float:
+	## Height of the trapped surface inside the weir above the water outside.
+	## None at flood or high water; on the ebb it stands up to WEIR_LAG above
+	## the falling water outside, and from low water it leaks through open
+	## gaps: 40 min for one, 30 for two, 20 for three or more. With no gap it
+	## stays up through low water and is washed level again in the next flood.
+	if place_id != "tidal_flat" or not is_finite(minute): return 0.0
+	var s := fposmod(minute - float(PLACES[place_id]), CYCLE)
+	if s < 60.0:
+		if gaps <= 0: return WEIR_LAG
+		var mins := 40.0 if gaps == 1 else (30.0 if gaps == 2 else 20.0)
+		return WEIR_LAG * clampf(1.0 - s / mins, 0.0, 1.0)
+	if s < 360.0:
+		if gaps > 0: return 0.0
+		return WEIR_LAG * (1.0 - smoothstep(60.0, 120.0, s))
+	if s < 420.0: return 0.0
+	return minf(WEIR_LAG, maxf(0.0, float(LEVEL_RANGE["tidal_flat"]) - level_at(place_id, minute)))
+
+
 static func bite_traits() -> Dictionary:
 	var out := {}
 	for group in GROUPS:

@@ -14,14 +14,18 @@ uniform float night = 0.0;
 varying vec3 own;
 varying float rnd;
 varying vec3 vcol;
+varying vec3 world_at;
 
 void vertex() {
 	own = tint;
 	vcol = COLOR.rgb;
 	rnd = INSTANCE_CUSTOM.x;
+	world_at = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
 }
 
 void fragment() {
+	// Drowned burrows, pellets and shells do not show in the water's mirror.
+	if (CAMERA_POSITION_WORLD.y < 0.0 && world_at.y < 0.0) discard;
 	float g = fract(sin(rnd * 91.7 + 3.1) * 43758.5);
 	// Mesh colours carry rim/dark burrow mouths, pellets and shell bands.
 	vec3 c = vcol * gain * (0.86 + 0.28 * g);

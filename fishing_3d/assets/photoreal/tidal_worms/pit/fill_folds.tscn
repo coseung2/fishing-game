@@ -1,0 +1,13 @@
+[gd_scene load_steps=5 format=3]
+
+[ext_resource type="Script" path="./apply.gd" id="1"]
+[ext_resource type="ShaderMaterial" path="./fill_folds.tres" id="2"]
+[ext_resource type="PackedScene" path="./fill_folds.glb" id="3"]
+[ext_resource type="PackedScene" path="./fill_folds_lod1.glb" id="4"]
+
+[node name="fill_folds" type="Node3D"]
+script = ExtResource("1")
+finish = ExtResource("2")
+
+[node name="Imported" parent="." instance=ExtResource("3")]
+[node name="Lod1" parent="." instance=ExtResource("4")]

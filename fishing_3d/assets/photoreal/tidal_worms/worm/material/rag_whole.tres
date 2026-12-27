@@ -1,0 +1,11 @@
+[gd_resource type="ShaderMaterial" load_steps=5 format=3]
+[ext_resource type="Shader" path="rag_wiggle.gdshader" id="1"]
+[ext_resource type="Texture2D" path="../textures/rag_albedo.png" id="2"]
+[ext_resource type="Texture2D" path="../textures/rag_normal_gl.png" id="3"]
+[ext_resource type="Texture2D" path="../textures/rag_orm.png" id="4"]
+[resource]
+shader = ExtResource("1")
+shader_parameter/cuticle = ExtResource("2")
+shader_parameter/relief = ExtResource("3")
+shader_parameter/orm_map = ExtResource("4")
+shader_parameter/body_length_m = 0.1577134

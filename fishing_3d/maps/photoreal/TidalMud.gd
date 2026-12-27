@@ -8,9 +8,26 @@ const CLOSE := [4.0, 256]
 ## [width in metres, cells across] from the finest out.
 const RINGS := [[9.6, 288], [25.6, 512], [64.0, 384], [140.8, 288]]
 const SNAP := .8
+## A fine patch of the packed footing round the stone weir, fixed in the world:
+## every view draws the same 6 cm triangles there, so burial does not change
+## with the camera's mesh rings. Other rings discard where it draws.
+const WEIR_W := 26.0
+const WEIR_CELLS := 434
+const WEIR_PART := 0.6
+## Baked foot-distance map of the standing wall stones (make_wall.py's
+## write_dist_map): 841 x 841 bytes, 2.5 cm cells over 21 m round Weir.SITE,
+## 0 under/at a stone foot and 255 at 8 cm away. Fallen stones move in and out
+## of the wall, so TidalWeir draws their contact shade as per-slot decals.
+## Keep these numbers in step with make_wall.py and TidalMud.gdshader.
+const WEIR_DIST := 'res://maps/photoreal/weir_dist.bin'
+const DIST_AT := Vector2(2.5, -20.5)
+const DIST_SPAN := 21.0
+const DIST_N := 841
+const DIST_RANGE := 0.08
 const Shape := preload('res://maps/photoreal/TidalShape.gd')
 
 var _mud: ShaderMaterial
+var _weir_patch: MeshInstance3D
 
 
 static func dress(land: MeshInstance3D) -> ShaderMaterial:
@@ -29,6 +46,10 @@ static func dress(land: MeshInstance3D) -> ShaderMaterial:
 	if Shape.flat_n != null:
 		Shape.flat_n.generate_mipmaps()
 		m.set_shader_parameter('flat_n_map', ImageTexture.create_from_image(Shape.flat_n))
+	_ensure_dist()
+	if not _weir_dist.is_empty():
+		var dimg := Image.create_from_data(DIST_N, DIST_N, false, Image.FORMAT_R8, _weir_dist)
+		m.set_shader_parameter('weir_dist', ImageTexture.create_from_image(dimg))
 	land.material_override = m
 	land.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	return m
@@ -48,11 +69,18 @@ func setup(place: Node3D, mud: ShaderMaterial) -> void:
 		plane.subdivide_width = ring[1] - 1
 		plane.subdivide_depth = ring[1] - 1
 		_part(plane, .75 if i < 0 else i + 1.0, load('res://maps/photoreal/ScanTrees.gd').EYE_LAYER, AABB(Vector3(-wide * .5, -5, -wide * .5), Vector3(wide, 10, wide)), self)
+	var wp := PlaneMesh.new()
+	wp.size = Vector2.ONE * WEIR_W
+	wp.subdivide_width = WEIR_CELLS - 1
+	wp.subdivide_depth = WEIR_CELLS - 1
+	_weir_patch = _part(wp, WEIR_PART, load('res://maps/photoreal/ScanTrees.gd').EYE_LAYER, AABB(Vector3(-WEIR_W * .5, -5, -WEIR_W * .5), Vector3(WEIR_W, 10, WEIR_W)), self)
+	_weir_patch.name = 'TidalMud_weir_patch'
+	_weir_patch.position = Vector3(Shape.WEIR_AT.x, 0, Shape.WEIR_AT.y)
 	_part(_beyond(), 5.0, 1, AABB(Vector3(-2600, -5, -2600), Vector3(5200, 10, 5200)), place)
 	_part(_dike_on(), 6.0, 1, AABB(Vector3(-1000, -5, 15), Vector3(2000, 12, 40)), place)
 
 
-func _part(mesh: Mesh, part: float, layers: int, box: AABB, under: Node) -> void:
+func _part(mesh: Mesh, part: float, layers: int, box: AABB, under: Node) -> MeshInstance3D:
 	var o := MeshInstance3D.new()
 	o.mesh = mesh
 	o.material_override = _mud
@@ -61,6 +89,7 @@ func _part(mesh: Mesh, part: float, layers: int, box: AABB, under: Node) -> void
 	o.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	o.custom_aabb = box
 	under.add_child(o)
+	return o
 
 
 ## The dike where it runs on past the terrain, its cells square to it.
@@ -152,4 +181,106 @@ func _process(_dt: float) -> void:
 	if cam == null: return
 	var at := cam.global_position
 	position = Vector3(snappedf(at.x, SNAP), 0, snappedf(at.z, SNAP))
+	if _weir_patch != null: _weir_patch.position = Vector3(Shape.WEIR_AT.x - position.x, 0, Shape.WEIR_AT.y - position.z)
 	_mud.set_shader_parameter('eye_at', Vector2(position.x, position.z))
+
+
+# --- What the ground mesh actually draws -------------------------------------------------
+## The same values as TidalMud.gdshader's vertex step: the flat's shape and
+## pool carve, plus the broad lumps and baked rills that the nearest rings
+## carry (both packed flat at the weir footing, Shape.weir_packed).
+static var _vertex_cache := {}
+static var _weir_dist := PackedByteArray()
+static var _dist_ready := false
+
+
+static func _ensure_dist() -> void:
+	if _dist_ready: return
+	_dist_ready = true
+	if not FileAccess.file_exists(WEIR_DIST): return
+	var b := FileAccess.get_file_as_bytes(WEIR_DIST)
+	if b.size() == DIST_N * DIST_N: _weir_dist = b
+
+
+## Bilinear sample of the baked stone-foot distance, in metres (0 at a foot,
+## DIST_RANGE or more away), matching the shader's linear texture read.
+static func weir_dist_at(x: float, z: float) -> float:
+	_ensure_dist()
+	if _weir_dist.is_empty(): return DIST_RANGE
+	var fu := (x - DIST_AT.x) / DIST_SPAN * float(DIST_N) - 0.5
+	var fv := (z - DIST_AT.y) / DIST_SPAN * float(DIST_N) - 0.5
+	var x0 := floori(fu)
+	var z0 := floori(fv)
+	var tx := fu - float(x0)
+	var tz := fv - float(z0)
+	var ix0 := clampi(x0, 0, DIST_N - 1)
+	var ix1 := clampi(x0 + 1, 0, DIST_N - 1)
+	var iz0 := clampi(z0, 0, DIST_N - 1)
+	var iz1 := clampi(z0 + 1, 0, DIST_N - 1)
+	var a := float(_weir_dist[iz0 * DIST_N + ix0]) * (1.0 - tx) + float(_weir_dist[iz0 * DIST_N + ix1]) * tx
+	var b := float(_weir_dist[iz1 * DIST_N + ix0]) * (1.0 - tx) + float(_weir_dist[iz1 * DIST_N + ix1]) * tx
+	return (a * (1.0 - tz) + b * tz) / 255.0 * DIST_RANGE
+
+
+static func drawn_vertex(part: float, wx: float, wz: float, ground_fn: Callable) -> float:
+	var key := Vector3i(roundi(wx * 4096.0), roundi(wz * 4096.0), roundi(part * 4.0))
+	if _vertex_cache.has(key): return float(_vertex_cache[key])
+	var y: float = ground_fn.call(wx, wz)
+	if part > 0.5:
+		var pack: float = Shape.weir_packing(wx, wz)
+		if part < 2.5:
+			y += Shape.lumps(wx, wz) * (1.0 - pack)
+		if part < 1.5 and pack < 0.999:
+			y -= Shape.rill_drawn(wx, wz) * (1.0 - pack)
+	_vertex_cache[key] = y
+	return y
+
+
+## The ring mesh the camera's eye position actually shows at (x, z):
+## [part, half width, cells].
+static func active_ring(eye: Vector2, x: float, z: float) -> Array:
+	var ex := snappedf(eye.x, SNAP)
+	var ez := snappedf(eye.y, SNAP)
+	var away := maxf(absf(x - ex), absf(z - ez))
+	if away < CLOSE[0] * .5 - .14: return [.75, CLOSE[0] * .5, CLOSE[1]]
+	for i in RINGS.size():
+		if away < RINGS[i][0] * .5 - .14 or i == RINGS.size() - 1:
+			return [i + 1.0, RINGS[i][0] * .5, RINGS[i][1]]
+	return [4.0, RINGS[3][0] * .5, RINGS[3][1]]
+
+
+## Height of the drawn mud at (x, z) for an eye at `eye` (world x, z): the
+## active ring's real cell triangle, with each corner at its vertex-shader
+## height. This is what a rendered stone actually rests against.
+static func drawn_at(eye: Vector2, x: float, z: float, ground_fn: Callable) -> float:
+	var ex := snappedf(eye.x, SNAP)
+	var ez := snappedf(eye.y, SNAP)
+	var ring: Array
+	var over_patch := Shape.weir_packed(x, z) > 0.002 and absf(x - Shape.WEIR_AT.x) <= WEIR_W * .5 - .06 and absf(z - Shape.WEIR_AT.y) <= WEIR_W * .5 - .06
+	if over_patch:
+		ring = [WEIR_PART, WEIR_W * .5, WEIR_CELLS]
+		ex = Shape.WEIR_AT.x
+		ez = Shape.WEIR_AT.y
+	else:
+		ring = active_ring(eye, x, z)
+	var part: float = ring[0]
+	var half: float = ring[1]
+	var cells: int = ring[2]
+	var step := half * 2.0 / float(cells - 1)
+	var u := (ex + half - x) / step
+	var w := (ez + half - z) / step
+	var i := clampi(int(floorf(u)), 0, cells - 2)
+	var j := clampi(int(floorf(w)), 0, cells - 2)
+	var fu := clampf(u - float(i), 0.0, 1.0)
+	var fw := clampf(w - float(j), 0.0, 1.0)
+	var x0 := ex + half - float(i) * step
+	var x1 := x0 - step
+	var z0 := ez + half - float(j) * step
+	var z1 := z0 - step
+	var h00 := drawn_vertex(part, x0, z0, ground_fn)
+	var h10 := drawn_vertex(part, x1, z0, ground_fn)
+	var h01 := drawn_vertex(part, x0, z1, ground_fn)
+	var h11 := drawn_vertex(part, x1, z1, ground_fn)
+	if fu + fw <= 1.0:
+		return h00 + fu * (h10 - h00) + fw * (h01 - h00)
+	return h11 + (1.0 - fu) * (h01 - h11) + (1.0 - fw) * (h10 - h11)

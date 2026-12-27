@@ -144,6 +144,7 @@ static func _sluice(w) -> void:
 		_put(w, iron, _steel(w, Color('3a3836'), .5))
 	else: Sluice.build(w)
 	_rails(w)
+	_weir_steps(w)
 	_apron_things(w)
 	_sluice_gear(w)
 
@@ -153,13 +154,16 @@ static func _rails(w) -> void:
 	for side: float in [-1.0, 1.0]:
 		var x := side * 3.46
 		var z0 := FRONT + .32
-		_pipe(pipes, [Vector3(x, APRON_TOP + .10, z0), Vector3(x, APRON_TOP + 1.12, z0), Vector3(x, APRON_TOP + 1.12, 24.62), Vector3(x, APRON_TOP + .10, 24.62)], .024, 12, .14)
-		Mesher.rod(pipes, PackedVector3Array([Vector3(x, APRON_TOP + .62, z0), Vector3(x, APRON_TOP + .62, 24.62)]), .017, 10)
+		# The east rail stops short of the pier: the way down to the stone weir.
+		var z1 := 24.62 if side < 0.0 else 23.30
+		_pipe(pipes, [Vector3(x, APRON_TOP + .10, z0), Vector3(x, APRON_TOP + 1.12, z0), Vector3(x, APRON_TOP + 1.12, z1), Vector3(x, APRON_TOP + .10, z1)], .024, 12, .14)
+		Mesher.rod(pipes, PackedVector3Array([Vector3(x, APRON_TOP + .62, z0), Vector3(x, APRON_TOP + .62, z1)]), .017, 10)
 		for i in 6:
-			var z := lerpf(z0, 24.62, (i + (0.0 if i == 0 else 0.0)) / 5.0)
+			var z := lerpf(z0, z1, (i + (0.0 if i == 0 else 0.0)) / 5.0)
 			if i > 0 and i < 5: Mesher.rod(pipes, PackedVector3Array([Vector3(x, APRON_TOP + .10, z), Vector3(x, APRON_TOP + 1.12, z)]), .021, 10)
 			Mesher.lathe(pipes, Vector3(x, APRON_TOP + .125, z), PackedVector2Array([Vector2(.075, 0), Vector2(.075, .010), Vector2(.036, .014), Vector2(.030, .05), Vector2(.022, .055)]), 14)
-		w.solid(Vector3(x, APRON_TOP + .55, (FRONT + 24.5) * .5), Vector3(.1, 1.1, 24.5 - FRONT))
+		var solid_end := 24.50 if side < 0.0 else z1 - .12
+		w.solid(Vector3(x, APRON_TOP + .55, (FRONT + solid_end) * .5), Vector3(.1, 1.1, solid_end - FRONT))
 	# The rail round the hoist's deck, and rungs up the pier to it.
 	for z: float in [24.66, 26.54]:
 		_pipe(pipes, [Vector3(-3.5, APRON_TOP + 2.9, z), Vector3(-3.5, APRON_TOP + 3.95, z), Vector3(3.5, APRON_TOP + 3.95, z), Vector3(3.5, APRON_TOP + 2.9, z)], .021, 10, .10)
@@ -172,6 +176,27 @@ static func _rails(w) -> void:
 	for x: float in [-3.02, -2.58]: _pipe(ladder, [Vector3(x, APRON_TOP, FRONT + .42), Vector3(x, APRON_TOP + .52, FRONT + .32), Vector3(x, APRON_TOP + .50, FRONT - .10), Vector3(x, -1.6, FRONT - .10)], .020, 10, .10)
 	for i in 8: Mesher.rod(ladder, PackedVector3Array([Vector3(-3.02, APRON_TOP + .10 - i * .30, FRONT - .10), Vector3(-2.58, APRON_TOP + .10 - i * .30, FRONT - .10)]), .013, 8)
 	_put(w, ladder, coat(w, 'rusty_metal_02', Color('a8a49a'), {'scale': 1.6, 'painted': .9, 'rust': .5, 'rough': .6, 'shine': .4, 'weed_top': .30}))
+
+
+## A short plank gangway off the apron's east side down to the dike foot,
+## through the gap in that rail: the way on foot to the stone weir.
+static func _weir_steps(w) -> void:
+	var top := Vector3(3.38, APRON_TOP, 24.05)
+	var foot := Vector3(4.95, Shape.height(4.95, 24.05), 24.05)
+	var run := foot - top
+	var along := Basis.looking_at(run.normalized(), Vector3.UP)
+	var mid := (top + foot) * .5
+	var thickness := .12
+	w.solid_at(Transform3D(along, mid - along.y * (thickness * .5)), Vector3(1.24, thickness, run.length() + .10))
+	if not w.scanned: return
+	var wood := Mesher.surface()
+	for i in 5:
+		var u := (float(i) + .5) / 5.0
+		var at := top.lerp(foot, u) - along.y * .022
+		Timber.piece(wood, Transform3D(along, at), Vector3(1.18, .045, run.length() / 5.0 * .86), .012)
+	for side: float in [-.55, .55]:
+		Timber.piece(wood, Transform3D(along, mid - along.y * .105 + along.x * side), Vector3(.085, .15, run.length() + .04), .018)
+	_put(w, wood, _wood(w, 'weathered_brown_planks', Color('6f5c48'), {'scale': .9, 'painted': .5}))
 
 
 ## What has been added to the sluice over the years, on no plan: a switch
@@ -586,6 +611,7 @@ static func _boats(w) -> void:
 	var grey := coat(w, 'concrete_wall_007', Color('9aa39f'), {'scale': 1.2, 'painted': .85, 'rough': .75, 'shine': .25, 'relief': .4, 'silt': .35, 'silt_top': 1.3})
 	var rubber := coat(w, '', Color('2b2b2a'), {'painted': 1.0, 'rough': .8, 'shine': .2, 'silt': .4, 'silt_top': 1.2})
 	var big := _boat(w, _aground(x, z, .6, 7.4, .20), Vector3(0, .6, .11), 7.4, 2.25, 1.02, white, grey, rubber, .042)
+	big.set_meta('tide_stays', true)
 	_wheelhouse(w, big, white)
 	NetMotor.outboard(w, big, Vector3(0, 1.02, 3.80), 1.071, 3.7)
 	_gear(w, big)
@@ -605,10 +631,12 @@ static func _boats(w) -> void:
 		g.visibility_range_begin_margin = 0.0
 		g.visibility_range_end_margin = 0.0
 	w.add_child(wooden)
+	wooden.set_meta('tide_stays', true)
 	var fx := Shape.berth(2).x
 	var fz := Shape.berth(2).y
 	var blue: ShaderMaterial = gel.call(Color('5f8793'), Color('d8d4c6'), .46)
 	var skiff := _boat(w, _aground(fx, fz, 2.9, 5.2, .13), Vector3(-.03, 2.9, -.10), 5.2, 1.65, .66, blue, grey, rubber, .032)
+	skiff.set_meta('tide_stays', true)
 	NetMotor.outboard(w, skiff, Vector3(0, .68, 2.68), .693, 2.6)
 	# Anchor warps run out from the bows and slack on the mud.
 	var lines := Mesher.surface()
