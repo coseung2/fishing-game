@@ -1,4 +1,5 @@
 extends SceneTree
+## CI: (?m)^AQ_GRAVEL_PASS cases=10$
 ## Preserve the complete indexed surface, including coincident poles,
 ## tangents, color/UV/normal, format and AABB. The original emitter is the oracle.
 const M := preload("res://assets/AquariumMeshes.gd")

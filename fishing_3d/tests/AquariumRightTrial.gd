@@ -1,5 +1,7 @@
 extends SceneTree
 ## Actual guarded input path: never use the player's data directory.
+## Headless local-only trial: set SANBIT_AQUARIUM_PROFILE to a fresh isolated
+## aq-right-profile-* data root matching the OS data directory. Not selected by CI.
 const Catch := preload("res://scripts/save/CatchJournal.gd")
 const Extended := preload("res://scripts/save/ExtendedCollectionStore.gd")
 const Decor := preload("res://scripts/aquarium/AquariumDecorJournal.gd")
