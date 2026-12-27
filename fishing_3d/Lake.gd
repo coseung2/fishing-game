@@ -28,6 +28,9 @@ var _departure:RefCounted
 ## The one common fishing splash pool, detached only between maps. Separate
 ## place-specific effects (e.g. the OpenSea boil) keep their original owner.
 var _trip_splash:Node3D
+## Only the immutable program survives travel. Ring materials, instances and
+## clocks stay with each place. Dropping the last Shader stalled RTX retirement.
+var _water_ring_shader:Shader
 var _trip_script:Script
 var _trip_to:=''
 var _trip_click:=false
@@ -1971,6 +1974,7 @@ func _notification(what):
 		set_audio(true)
 
 func _exit_tree():
+	_water_ring_shader=null
 	if _trip_splash!=null:
 		_trip_splash.free() # Closed between detaching and installing a place.
 		_trip_splash=null
@@ -2600,6 +2604,9 @@ func travel(id: String) -> bool:
 	if retired_sanbit!=null:
 		retired_sanbit.retire_sanbit_weather()
 	var old=w
+	if _water_ring_shader==null:
+		# Borrow only if a place actually used rings; never load them for travel.
+		_water_ring_shader=ResourceLoader.get_cached_ref(preload('res://maps/LakeLife.gd').RING_SHADER_PATH) as Shader
 	_drop_gyeonji()
 	var stamp:=Time.get_ticks_usec()
 	remove_child(old) # Includes LiveWater's render-thread teardown dispatch.

@@ -7,6 +7,20 @@ var transitions := 0
 var pool_id := 0
 var child_ids: Array[int] = []
 var first_drops: Array = []
+var ring_program: WeakRef
+var old_ring_objects: Array[WeakRef] = []
+
+func exercise_rings(life)->void:
+	# The dummy tier normally skips visual life. Construct just its real ring
+	# geometry; do not pin anything in this harness (including across await).
+	if life._ring_mat==null: life._set_rings()
+	if ring_program==null: ring_program=weakref(life._ring_mat.shader)
+	check(life._ring_mat.shader==ring_program.get_ref(),'same water-ring program at reservoir re-entry')
+	check(life._ring_mm.mesh.material==life._ring_mat and life._ring_mm.instance_count==28,'place owns its 28-ring mesh and material')
+	life._ring(life._seen, 1.0, .7, 1.5)
+	life._fade_rings()
+	check(life._rings.has(life._clock+1.5) and is_equal_approx(life._ring_mat.get_shader_parameter('now'), fposmod(life._clock,64.0)),'local ring birth and clock')
+	old_ring_objects=[weakref(life),weakref(life._ring_mat),weakref(life._ring_mm),weakref(life._ring_mm.mesh)]
 # Exercise the real common pool even on CI's dummy renderer; only the call
 # is opted into the scanned path. Never change the map build or travel tier.
 func fire_at(world, at:Vector3, foam:bool)->void:
@@ -65,6 +79,7 @@ func run()->void:
 		var ids:Array=lake.MapCatalog.ids()
 		lake.choose_place(ids.find(id)-ids.find(lake.map_id))
 		exercise_pool(lake.w)
+		if lake.map_id=='sanbit_reservoir': exercise_rings(lake.w.life)
 		var old_world:WeakRef=weakref(lake.w)
 		var old_id:int=lake.w.get_instance_id()
 		if transitions==0:
@@ -98,6 +113,8 @@ func run()->void:
 		print('TRAVEL_PHASE: ',lake._trip_timings)
 		check(lake.map_id==id and lake.screen=='play','playable at '+id)
 		check(not is_instance_id_valid(old_id) and old_world.get_ref()==null,'old graph fully destroyed')
+		check(ring_program.get_ref()!=null and ring_program.get_ref()==lake._water_ring_shader,'only program stays across travel')
+		check(old_ring_objects.all(func(r:WeakRef): return r.get_ref()==null),'old life, ring material, instances and mesh are released')
 		check(lake._trip_splash==null and lake.w._splash_fx.get_parent()==lake.w and lake.w._splash_fx.get_instance_id()==pool_id,'new map owns same pool')
 		check(lake.gear.world==lake.w and lake.w.is_inside_tree() and lake.w.blocks!=null,'fresh world, tackle and cast solids')
 		check(lake.p.position.distance_to(lake.w.spawn().position)<.11,'spawn')
@@ -120,6 +137,7 @@ func run()->void:
 	check(lake._departure!=null,'quit while a trip is in progress')
 	lake.free()
 	check(not is_instance_id_valid(retiring),'exit drains detached map')
+	check(ring_program.get_ref()==null,'closing Lake releases its shader reference')
 	check(not is_instance_id_valid(pool_id) and child_ids.all(func(id:int): return not is_instance_id_valid(id)),'exit frees parked pool and its children')
 	await process_frame
 	var dir:=DirAccess.open(folder)

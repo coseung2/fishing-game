@@ -10,6 +10,7 @@ extends Node3D
 ## follow the game's hour and weather (hear), like Soundscape's beds.
 ## Nothing here touches the fishing: no bite, no save, no shared random state.
 
+const RING_SHADER_PATH := 'res://maps/photoreal/WaterRings.gdshader'
 const DIR := 'res://assets/photoreal/life/'
 const AUDIO := 'res://maps/audio/'
 ## Decibels of each looping bed by part of the day.
@@ -427,7 +428,7 @@ func _set_rings() -> void:
 	var card := PlaneMesh.new()
 	card.size = Vector2(2, 2)
 	_ring_mat = ShaderMaterial.new()
-	_ring_mat.shader = load('res://maps/photoreal/WaterRings.gdshader')
+	_ring_mat.shader = load(RING_SHADER_PATH)
 	card.material = _ring_mat
 	var node := _many(card, 28, 60.0)
 	_ring_mm = node.multimesh
