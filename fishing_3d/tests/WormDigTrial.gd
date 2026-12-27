@@ -975,15 +975,23 @@ func map_and_views() -> void:
 	var clod_dist := p0.distance_to(p1)
 	var edge_or_lean: bool = overlap_frac >= 0.12 or clod_dist <= (cr0 + cr1) * 0.95
 	check(edge_or_lean, "one clod hooks over the pit rim or leans on its neighbour (rim overlap %.0f%%, gap %.2f m)" % [overlap_frac * 100.0, clod_dist])
-	# Composition: the pit is turned 25-50 degrees off the direct approach; the
+	# Composition: at yaw 0 the open face looks toward the land-side approach
+	# (+Z, from the shore at z > LAND_Z onto the flat); the site-key hash turns
+	# it 25-46 degrees without consulting any camera or capture direction. The
 	# first clod sits at one side rim, the second 15-30 cm away at another angle.
 	var pit_basis: Basis = (c0.pit_xf as Transform3D).basis
 	var face_vec := Vector2(pit_basis.z.x, pit_basis.z.z).normalized()
-	var old_face := Vector2(sin(atan2(0.22, 1.0)), cos(atan2(0.22, 1.0)))
-	var pit_turn := absf(rad_to_deg(face_vec.angle_to(old_face)))
-	check(pit_turn >= 25.0 and pit_turn <= 50.0,
-		"the pit is turned %.1f deg off the approach (25-50), breaking the face-like symmetry" % pit_turn)
+	var land_face := Vector2(0.0, 1.0)
+	var pit_turn := absf(rad_to_deg(face_vec.angle_to(land_face)))
 	var face_az := atan2(face_vec.y, face_vec.x)
+	var keyed_yaw := TidalWorms._pit_yaw(str(c0.get("key", "")))
+	var keyed_dir := Vector2(sin(keyed_yaw), cos(keyed_yaw))
+	var yaw_turns := {}
+	for i in 8:
+		yaw_turns[snappedf(TidalWorms._pit_yaw("worm-link-%d" % i), 0.0001)] = true
+	check(pit_turn >= 24.9 and pit_turn <= 46.1 and face_vec.angle_to(keyed_dir) > -0.01 \
+			and face_vec.angle_to(keyed_dir) < 0.01 and yaw_turns.size() >= 3,
+		"the pit open face looks landward and is turned %.1f deg (25-46) by its site key, not a camera vector" % pit_turn)
 	var a0 := atan2(p0.y - c0.pos.y, p0.x - c0.pos.x)
 	var a1 := atan2(p1.y - c0.pos.y, p1.x - c0.pos.x)
 	var side_off := minf(absf(angle_difference(a0, face_az + PI * 0.5)), absf(angle_difference(a0, face_az - PI * 0.5)))
@@ -1244,6 +1252,87 @@ func _hoe_tip_dy(g) -> float:
 	return p.y - (TidalWorms.visual_ground(p.x, p.z) + root_y)
 
 
+## Skinned world positions of a mesh section selected by rest-pose local z.
+## Used by the left wrist/sleeve connection check below (glove wrist ring and
+## the sleeve's cuff mouth), so it measures the actual rendered surfaces.
+func _skinned_world_section(mi: MeshInstance3D, skel: Skeleton3D, z_lo: float, z_hi: float) -> PackedVector3Array:
+	var out := PackedVector3Array()
+	if mi == null or mi.mesh == null or skel == null:
+		return out
+	var arr: Array = mi.mesh.surface_get_arrays(0)
+	var vs: PackedVector3Array = arr[Mesh.ARRAY_VERTEX]
+	var bones: PackedInt32Array = arr[Mesh.ARRAY_BONES]
+	var weights: PackedFloat32Array = arr[Mesh.ARRAY_WEIGHTS]
+	var binds := {}
+	if mi.skin != null:
+		for bi in mi.skin.get_bind_count():
+			var bone_idx := mi.skin.get_bind_bone(bi)
+			if bone_idx < 0:
+				var nm := mi.skin.get_bind_name(bi)
+				if not str(nm).is_empty():
+					bone_idx = skel.find_bone(str(nm))
+			if bone_idx >= 0:
+				binds[bone_idx] = mi.skin.get_bind_pose(bi)
+	var skel_xf := skel.global_transform
+	for i in vs.size():
+		var v := vs[i]
+		if v.z < z_lo or v.z > z_hi:
+			continue
+		var p := Vector3.ZERO
+		for k in 4:
+			var w := float(weights[i * 4 + k])
+			if w <= 0.0:
+				continue
+			var b := int(bones[i * 4 + k])
+			var pose := skel.get_bone_global_pose(b)
+			if binds.has(b):
+				pose = pose * (binds[b] as Transform3D)
+			p += w * (pose * v)
+		out.append(skel_xf * p)
+	return out
+
+
+## Measure the glove wrist ring against the sleeve cuff mouth on the posed hand
+## and their clearance over the drawn mud.
+func _wrist_link(g) -> Dictionary:
+	var hand = g.worms.get("_left_hand")
+	var root_y: float = (g.worms.get("_ground_root") as Node3D).global_position.y
+	if hand == null or not is_instance_valid(hand):
+		return {"ok": false, "note": "no left hand"}
+	var glove: MeshInstance3D = null
+	for c: Node in (hand as Node).find_children("*", "MeshInstance3D", true, false):
+		var mi := c as MeshInstance3D
+		if mi != null and mi.name.to_lower().contains("glove"):
+			glove = mi
+			break
+	var sleeve: MeshInstance3D = hand.get("sleeve") as MeshInstance3D
+	var skel: Skeleton3D = hand.get("skeleton") as Skeleton3D
+	var arm: Skeleton3D = hand.get("_arm") as Skeleton3D
+	var gw := _skinned_world_section(glove, skel, -0.002, 0.032)
+	var sc := _skinned_world_section(sleeve, arm, -0.012, 0.018)
+	if gw.is_empty() or sc.is_empty():
+		return {"ok": false, "note": "missing wrist/cuff points (%d/%d)" % [gw.size(), sc.size()]}
+	var gc := Vector3.ZERO
+	for p: Vector3 in gw:
+		gc += p
+	gc /= float(gw.size())
+	var scc := Vector3.ZERO
+	for p: Vector3 in sc:
+		scc += p
+	scc /= float(sc.size())
+	var min_gap := INF
+	var clear := INF
+	for p: Vector3 in gw:
+		clear = minf(clear, p.y - (root_y + TidalWorms.visual_ground(p.x, p.z)))
+	for p: Vector3 in sc:
+		clear = minf(clear, p.y - (root_y + TidalWorms.visual_ground(p.x, p.z)))
+	for a: Vector3 in gw:
+		for b: Vector3 in sc:
+			min_gap = minf(min_gap, a.distance_to(b))
+	return {"ok": true, "gap": gc.distance_to(scc), "min_gap": min_gap, "clear": clear,
+		"glove": gw.size(), "cuff": sc.size(), "glove_c": gc, "cuff_c": scc}
+
+
 func lake_case() -> void:
 	var g = await _new_lake("worms")
 	check(_travel_prepared(g, map, WormDig.PLACE), "travels to the tidal flat")
@@ -1437,6 +1526,7 @@ func lake_case() -> void:
 	var whole_before: int = g.worm_session.whole
 	var pulled := 0
 	var pull_seen := false
+	var wrist_samples: Array = []
 	var pull_ok := true
 	var pull_note := ""
 	var whole_len := float(TidalWorms._worm_metrics(TidalWorms.WORM_WHOLE).get("length", 0.1577))
@@ -1536,6 +1626,31 @@ func lake_case() -> void:
 					if rm == null or float(rm.get_shader_parameter("pull_rig")) > 0.01:
 						pull_ok = false
 						pull_note = "rest worm shares pull rig"
+		if pull_seen and wrist_samples.size() < 3:
+			wrist_samples.append(_wrist_link(g))
+	var wrist_ok := wrist_samples.size() == 3
+	var wrist_note := ""
+	var wrist_gap := 0.0
+	var wrist_min := 0.0
+	var wrist_clear := INF
+	for smp: Dictionary in wrist_samples:
+		if not bool(smp.get("ok", false)):
+			wrist_ok = false
+			wrist_note = str(smp.get("note", "bad wrist sample"))
+			continue
+		wrist_gap = maxf(wrist_gap, float(smp.get("gap", 1.0)))
+		wrist_min = maxf(wrist_min, float(smp.get("min_gap", 1.0)))
+		wrist_clear = minf(wrist_clear, float(smp.get("clear", -1.0)))
+	if wrist_samples.size() != 3:
+		wrist_ok = false
+		wrist_note = "only %d wrist frames sampled" % wrist_samples.size()
+	elif wrist_gap > 0.020 or wrist_min > 0.005 or wrist_clear < 0.08:
+		wrist_ok = false
+		wrist_note = "centers %.1f mm, surfaces %.1f mm, clearance %.1f mm" % [
+			wrist_gap * 1000.0, wrist_min * 1000.0, wrist_clear * 1000.0]
+	check(wrist_ok,
+		"over three steady pull frames the glove wrist ring stays joined to the sleeve cuff mouth above the mud (centers %.1f mm, surfaces %.1f mm, clearance %.1f mm)%s" % [
+			wrist_gap * 1000.0, wrist_min * 1000.0, wrist_clear * 1000.0, "" if wrist_ok else ": " + wrist_note])
 	check(g.worm_session.whole == whole_before + 1 and g.worm_session.torn == 0,
 		"moving the mouse down gently pulls one whole worm into the basket (%d frames)" % pulled)
 	check(pull_seen and pull_ok,

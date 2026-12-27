@@ -485,12 +485,23 @@ static func _trace_list(map: Node3D, cx: float, cz: float, radius: float, count:
 	return out
 
 
-## Pit's open face is turned 32 degrees off the direct approach (25-50 range),
-## breaking the face-like symmetry and the straight central ridge.
-const PIT_TURN_DEG := 32.0
+## The shore and spawn are on the land side (+Z), and worm colonies lie at
+## z <= LAND_Z, so a player walking onto the flat approaches from +Z toward -Z.
+## At yaw 0 the pit's gentle open face looks back toward that land-side
+## approach (+Z) and the steep cut face away. Turn it 25-46 degrees, with the
+## side chosen by a hash of the site key, so the cut ridge and sides do not
+## read as a symmetrical face. The yaw depends only on the site, never on a
+## capture or camera direction; the clods use the same face yaw.
+const PIT_TURN_MIN_DEG := 25.0
+const PIT_TURN_MAX_DEG := 46.0
 
-static func _pit_yaw() -> float:
-	return atan2(0.22, 1.0) + deg_to_rad(PIT_TURN_DEG)
+static func _pit_yaw(key: String) -> float:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = int(WormDig.stable_hash("pit-turn|" + key)) & 0x7fffffff
+	var turn := rng.randf_range(PIT_TURN_MIN_DEG, PIT_TURN_MAX_DEG)
+	if rng.randf() < 0.5:
+		turn = -turn
+	return deg_to_rad(turn)
 
 ## 맵 전체의 지렁이 무리와 헛자리(게·짱뚱어 구멍). 같은 맵이면 늘 같다.
 ## 원소: {key, kind, pos(Vector2), xf, radius, traces[...]} / {key, kind, pos, xf, variant, mark}
@@ -552,11 +563,11 @@ static func find_sites(map: Node3D) -> Array:
 		var traces := _trace_list(map, x, z, radius, count, rng)
 		if traces.size() < count:
 			continue
-		# R2 pit: turn its open face 32 degrees off the direct approach so the cut
-		# ridge and both sides no longer read as a symmetrical face.
-		var pit_yaw := _pit_yaw()
-		var pit_fit := _colony_fit(map, x, z, PIT_RADIUS, PIT_SPAN, pit_yaw, GROUND_MATCH)
+		# R2 pit: open face back toward the land-side approach (+Z), turned a
+		# key-hashed 25-46 degrees so the cut ridge and sides read as asymmetric.
 		var key := _site_key("worm", x, z)
+		var pit_yaw := _pit_yaw(key)
+		var pit_fit := _colony_fit(map, x, z, PIT_RADIUS, PIT_SPAN, pit_yaw, GROUND_MATCH)
 		var clod_list := _clod_xfs(map, x, z, key)
 		var one := {"key": key, "kind": "worm", "pos": Vector2(x, z), "xf": fit.xf,
 			"pit_xf": pit_fit.xf if bool(pit_fit.get("ok", false)) else fit.xf,
@@ -888,7 +899,7 @@ static func _clod_xfs(map: Node3D, x: float, z: float, key: String) -> Array:
 	var rim := float(pit.get("rim", 0.18))
 	# One clod sits at the side rim, the second a hand-span (15-30 cm) away at a
 	# clearly different angle; neither caps the centre of the hole.
-	var face := PI * 0.5 - _pit_yaw()
+	var face := PI * 0.5 - _pit_yaw(key)
 	var side_sign := 1.0 if (h % 2) == 0 else -1.0
 	var side_base := face + side_sign * (PI * 0.5 + 0.18)
 	var prev_r := 0.0
@@ -2072,22 +2083,39 @@ func _pose_left_pinch(pinch_local: Vector3, radius: float, active: bool, axis :=
 			_left_hand.bend(finger + "_Intermediate", 0.68)
 			_left_hand.bend(finger + "_Distal", 0.42)
 	var shoulder: Vector3 = AnglerHands.SHOULDER_LEFT
-	# Map the solved tip-to-tip separation onto world up, and the perpendicular
-	# hand axis onto the worm's own tangent: index and thumb then close on
-	# either side of the worm, not beside or above it.
+	# The tip separation stays perpendicular to the worm axis; sweep the roll
+	# round the worm so the wrist sits up-left and toward the eye, clear of the
+	# mud, while both pad tips stay slightly raised. `axis` is in the hand's
+	# parent (camera rig) space, the same space as pinch_local.
 	var sep := (LEFT_PINCH_THUMB_TIP - LEFT_PINCH_INDEX_TIP).normalized()
 	var w_up := (Vector3.UP - sep * sep.y).normalized()
 	var w_side := sep.cross(w_up).normalized()
 	var local_b := Basis(sep, w_up, w_side)
-	var along := axis.normalized() if axis.length() > 0.01 else Vector3.UP
-	var side := Vector3.UP
-	side -= along * side.dot(along)
-	if side.length() < 0.01:
-		side = Vector3.RIGHT - along * along.x
-	side = side.normalized()
-	var world_b := Basis(side, along, side.cross(along)).orthonormalized()
-	var rot := world_b * local_b.transposed()
-	_left_hand.transform = Transform3D(rot, pinch_local - rot * LEFT_PINCH_MID)
+	var along := axis.normalized() if axis.length() > 0.01 else Vector3.FORWARD
+	var desired := Vector3(-0.42, 0.72, 0.28).normalized()
+	var best_rot := Basis.IDENTITY
+	var best_score := -1e9
+	for flip: float in [1.0, -1.0]:
+		var axial := along * flip
+		var ref := Vector3.RIGHT - axial * axial.x
+		if ref.length() < 0.01:
+			ref = Vector3.UP - axial * axial.y
+		ref = ref.normalized()
+		var roll_ref := axial.cross(ref).normalized()
+		for step in 96:
+			var ang := TAU * float(step) / 96.0
+			var dir := ref * cos(ang) + roll_ref * sin(ang)
+			var world_b := Basis(dir, axial, dir.cross(axial)).orthonormalized()
+			var rot := world_b * local_b.transposed()
+			var wrist_off := -(rot * LEFT_PINCH_MID)
+			var tip_i := rot * (LEFT_PINCH_INDEX_TIP - LEFT_PINCH_MID)
+			var tip_t := rot * (LEFT_PINCH_THUMB_TIP - LEFT_PINCH_MID)
+			var score := wrist_off.dot(desired) - maxf(0.0, 0.035 - wrist_off.y) * 3.0
+			score -= maxf(0.0, 0.006 - minf(tip_i.y, tip_t.y)) * 2.0
+			if score > best_score:
+				best_score = score
+				best_rot = rot
+	_left_hand.transform = Transform3D(best_rot, pinch_local - best_rot * LEFT_PINCH_MID)
 	_left_hand.reach_from(shoulder, Vector3(-0.75, -1.0, 0.1))
 	_left_hand.visible = true
 
@@ -2246,7 +2274,13 @@ func _pose_pulling(view: Dictionary, key: String, list: Array, phase_now: float,
 		_pull_collar.visible = true
 		_pull_collar.transform = Transform3D(collar_basis, collar_pos)
 		_pull_collar.set_meta("worm_site", key)
-	_pose_left_pinch(pinch_local, radius, true, along)
+	# The hand lives in the eye/rig's local space; convert the world pull
+	# direction before orienting the fingers round the worm.
+	var along_local := along
+	var hand_parent := _left_hand.get_parent() as Node3D if _left_hand != null else null
+	if hand_parent != null:
+		along_local = (hand_parent.global_transform.basis.inverse() * along).normalized()
+	_pose_left_pinch(pinch_local, radius, true, along_local)
 	if _pull_shadow != null:
 		var mid_w := exit_w.lerp(tail_w, 0.52)
 		var mid_r := Vector2(mid_w.x - (view.site as Dictionary).pos.x, mid_w.z - (view.site as Dictionary).pos.y).length()
