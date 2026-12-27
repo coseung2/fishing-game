@@ -4,6 +4,48 @@ extends SceneTree
 ## Print both first visit and immediate revisit; wall times are renderer-specific.
 var failures := 0
 var transitions := 0
+var pool_id := 0
+var child_ids: Array[int] = []
+var first_drops: Array = []
+# Exercise the real common pool even on CI's dummy renderer; only the call
+# is opted into the scanned path. Never change the map build or travel tier.
+func fire_at(world, at:Vector3, foam:bool)->void:
+	var scanned:bool=world.scanned
+	world.scanned=true
+	check(world.splash_burst(at,.65,.7,foam),'map burst accepted')
+	world.scanned=scanned
+
+func exercise_pool(world)->void:
+	if not world.scanned:
+		# Match Forward+ arrival, including its offscreen sheet/foam slot.
+		world.scanned=true
+		world.warm_splash(Vector3(0,-14,0))
+		world.scanned=false
+	var at:=Vector3(.5,0,1.5)
+	var slot:int=world._splash_fx._next if world._splash_fx!=null else 0
+	fire_at(world,at,true)
+	var fx=world._splash_fx
+	if pool_id==0:
+		pool_id=fx.get_instance_id()
+		for child in fx.get_children(): child_ids.append(child.get_instance_id())
+	var current:Array[int]=[]
+	for child in fx.get_children(): current.append(child.get_instance_id())
+	check(current==child_ids and current.size()==32 and fx.get_instance_id()==pool_id,'same pool and all 32 original render nodes')
+	check(fx._map()==world and fx._sheets[slot].visible and fx._foams[slot].visible and fx._ages[slot]==0.0,'on-water phase uses current place')
+	check(fx._drops[slot].visible and fx._mists[slot].visible,'freshly restarted emitters visible')
+	var givens:Array=fx._drops[slot].process_material.get_shader_parameter('given')
+	if first_drops.is_empty(): first_drops=givens.duplicate()
+	check(givens.size()==fx.BIG and givens==first_drops,'first playable burst restores map seed')
+	var patch:ShaderMaterial=fx._foams[slot].material_override
+	check(patch.get_shader_parameter('swell')==fx._swell() and patch.get_shader_parameter('sea_offset')==fx._sea_offset(),'foam reads current water and offset')
+	var air:int=fx._next
+	fire_at(world,at+Vector3.UP*2.0,false)
+	check(not fx._sheets[air].visible and fx._drops[air].process_material.get_shader_parameter('loose')==1.0,'airborne drops do not make a sheet')
+	# Soil every slot including the special warmup sheet and foam.
+	for i in 8: fire_at(world,at+Vector3.RIGHT*i,true)
+	fx._process(fx.FOAM_LIFE+1.0)
+	check(fx._sheets.all(func(n): return not n.visible) and fx._foams.all(func(n): return not n.visible),'rest hides all surfaces')
+	fire_at(world,at,true) # Leave with a burst mid-flight.
 func _initialize() -> void:
 	run.call_deferred()
 func check(ok:bool, note:String)->void:
@@ -22,6 +64,8 @@ func run()->void:
 		lake.chrome.open_travel()
 		var ids:Array=lake.MapCatalog.ids()
 		lake.choose_place(ids.find(id)-ids.find(lake.map_id))
+		exercise_pool(lake.w)
+		var old_world:WeakRef=weakref(lake.w)
 		var old_id:int=lake.w.get_instance_id()
 		if transitions==0:
 			check(not lake.travel('absent-id') and lake.w.get_instance_id()==old_id and lake.w.is_inside_tree(),'bad destination keeps old world')
@@ -33,6 +77,9 @@ func run()->void:
 		enter.pressed=true
 		lake._input(enter)
 		if lake._departure!=null:
+			var parked=lake._trip_splash
+			check(parked!=null and parked.get_instance_id()==pool_id and parked.get_parent()==null and not parked.is_inside_tree(),'sole pool parked off-tree')
+			check(parked.get_children().all(func(n): return not n.visible) and parked._next==0 and parked._map()==null,'no old-map rendering, timers or parent')
 			check(not lake.travel('mist_valley'),'second commit rejected while draining')
 			lake.menu('play')
 			check(lake.screen=='pause','deferred UI close cannot enter a retiring map')
@@ -50,7 +97,8 @@ func run()->void:
 		print('TRAVEL_ENTRY: renderer=', RenderingServer.get_current_rendering_method(),' display=',DisplayServer.get_name(),' target=',id,' elapsed_us=',elapsed,' longest_us=',longest,' frame_yields=',frames, ' video_bytes=',RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_VIDEO_MEM_USED))
 		print('TRAVEL_PHASE: ',lake._trip_timings)
 		check(lake.map_id==id and lake.screen=='play','playable at '+id)
-		check(not is_instance_id_valid(old_id),'old graph fully destroyed')
+		check(not is_instance_id_valid(old_id) and old_world.get_ref()==null,'old graph fully destroyed')
+		check(lake._trip_splash==null and lake.w._splash_fx.get_parent()==lake.w and lake.w._splash_fx.get_instance_id()==pool_id,'new map owns same pool')
 		check(lake.gear.world==lake.w and lake.w.is_inside_tree() and lake.w.blocks!=null,'fresh world, tackle and cast solids')
 		check(lake.p.position.distance_to(lake.w.spawn().position)<.11,'spawn')
 		transitions+=1
@@ -72,6 +120,7 @@ func run()->void:
 	check(lake._departure!=null,'quit while a trip is in progress')
 	lake.free()
 	check(not is_instance_id_valid(retiring),'exit drains detached map')
+	check(not is_instance_id_valid(pool_id) and child_ids.all(func(id:int): return not is_instance_id_valid(id)),'exit frees parked pool and its children')
 	await process_frame
 	var dir:=DirAccess.open(folder)
 	if dir!=null:

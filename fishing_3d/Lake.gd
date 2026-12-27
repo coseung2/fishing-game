@@ -25,6 +25,9 @@ var _start_click:=false
 const Departure=preload('res://maps/MapDeparture.gd')
 const PlaceBake=preload('res://maps/Baked.gd')
 var _departure:RefCounted
+## The one common fishing splash pool, detached only between maps. Separate
+## place-specific effects (e.g. the OpenSea boil) keep their original owner.
+var _trip_splash:Node3D
 var _trip_script:Script
 var _trip_to:=''
 var _trip_click:=false
@@ -1968,6 +1971,9 @@ func _notification(what):
 		set_audio(true)
 
 func _exit_tree():
+	if _trip_splash!=null:
+		_trip_splash.free() # Closed between detaching and installing a place.
+		_trip_splash=null
 	if _departure!=null:
 		if get_tree().process_frame.is_connected(_advance_trip):
 			get_tree().process_frame.disconnect(_advance_trip)
@@ -2599,6 +2605,13 @@ func travel(id: String) -> bool:
 	remove_child(old) # Includes LiveWater's render-thread teardown dispatch.
 	_trip_timings.detach_us=Time.get_ticks_usec()-stamp
 	_trip_timings.shadows=shadows
+	if old._splash_fx!=null:
+		stamp=Time.get_ticks_usec()
+		_trip_splash=old._splash_fx
+		old._splash_fx=null
+		_trip_splash.get_parent().remove_child(_trip_splash)
+		_trip_splash.reset_for_place()
+		_trip_timings.splash_park_us=Time.get_ticks_usec()-stamp
 	if split:
 		process_mode=Node.PROCESS_MODE_DISABLED
 		_departure.begin(old)
@@ -2653,6 +2666,14 @@ func _install_place(id:String,script:Script,prepared:Variant)->void:
 	graphics.apply(get_viewport(), w)
 	_arrive()
 	_trip_timings.apply_arrive_us=Time.get_ticks_usec()-stamp
+	# Restore the common FX at its original warmup point, after the new map
+	# has built/collected its static children, before the first visible frame.
+	if _trip_splash!=null:
+		var attach_us:=Time.get_ticks_usec()
+		w._splash_fx=_trip_splash
+		w.add_child(_trip_splash) # Same parent as MapBase.warm_splash/burst.
+		_trip_splash=null
+		_trip_timings.splash_attach_us=Time.get_ticks_usec()-attach_us
 	stamp=Time.get_ticks_usec()
 	warmup.arrive()
 	_trip_timings.warmup_us=Time.get_ticks_usec()-stamp
