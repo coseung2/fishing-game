@@ -107,3 +107,101 @@ static func finish(f, player = null, world = null, dt := DT, max_s := 60.0, use_
 	f.pulling = false
 	if f.phase=='land': print("BANK_TIMEOUT ", f._spot_place, " foot=",player.global_position if player is Node3D else null," goal=",f.bank_at," fish=",f.hook," near=",f.in_reach," gap=",f.gap," hand=",f._within_hand())
 	return f.phase == 'idle' and str(f.state.get('result', '')) == ''
+
+
+static func _walking_key(code: Key, down: bool) -> void:
+	var event := InputEventKey.new()
+	event.physical_keycode = code
+	event.keycode = code
+	event.pressed = down
+	Input.parse_input_event(event)
+	Input.flush_buffered_events()
+
+
+static func _reel_button(game, down: bool) -> void:
+	var event := InputEventMouseButton.new()
+	event.button_index = MOUSE_BUTTON_LEFT
+	event.pressed = down
+	game._input(event)
+
+
+## Only the high quay regressions need to replay the real player route. The
+## generic helper above places the capsule after a small support ray; it
+## neither slides nor takes the same route as the player on the Jeju rim.
+## Here walking/steering is ordinary input, and the net is Space. Never
+## write feet, reach, fish, tension or terrain while following the route.
+static func finish_high_quay(game, sidestep := 0.0) -> bool:
+	var f = game.f
+	if f.phase != 'land' or not f.needs_net() or not is_equal_approx(f.hooked_cm, 58.0):
+		return false
+	var player = game.p
+	var start: Vector3 = player.global_position
+	var right: Vector3 = player.global_basis.x
+	var keys: Array[Key] = [KEY_W, KEY_A, KEY_S, KEY_D]
+	var held: Array[Key] = []
+	var was_automatic: bool = game.is_physics_processing()
+	game.set_physics_process(false) # exactly one game tick per awaited physics frame
+	_reel_button(game, true)
+	_reel_button(game, false) # an ordinary release before the approach
+	var winding := false
+	var alongside := sidestep <= 0.0
+	var in_net := false
+	var geometry := Vector2.INF
+	var supported := false
+	var max_step := 0.0
+	var walk_distance := 0.0
+	for tick in range(900):
+		if game.screen != 'play' or f.phase != 'land':
+			break
+		await game.get_tree().physics_frame
+		var foot: Vector3 = player.global_position
+		var want: Array[Key] = []
+		if not in_net and not f.in_reach:
+			if sidestep > 0.0:
+				# Jeju: stay on the high shelf while stepping right, then
+				# approach the water. A direct chase can choose the low rim.
+				alongside = alongside or (foot - start).dot(right) >= sidestep
+				want = [KEY_W if alongside else KEY_D]
+			else:
+				var direction: Vector3 = (f.bank_at - foot) * Vector3(1, 0, 1)
+				var local: Vector3 = player.global_basis.inverse() * direction.normalized()
+				if absf(local.x) > .32:
+					want.append(KEY_D if local.x > 0.0 else KEY_A)
+				if absf(local.z) > .32:
+					want.append(KEY_S if local.z > 0.0 else KEY_W)
+		for key in keys:
+			if (key in held) != (key in want):
+				_walking_key(key, key in want)
+		held = want
+		var ready: bool = f._within_hand(true)
+		var want_wind: bool = f.in_reach and not ready and f.net_in < 0.0 and f.netted < 0.0
+		if want_wind != winding:
+			_reel_button(game, want_wind)
+			winding = want_wind
+		if ready and not f.kicking and f.net_in < 0.0 and f.netted < 0.0:
+			var fish: Vector3 = f.bank_at + f.bank_away * f.gap
+			var planar := Vector2(fish.x - foot.x, fish.z - foot.z).length()
+			var direct := Vector2(planar, foot.y + .85 - fish.y).length()
+			var ground: bool = player._supported_at(foot)
+			_walking_key(KEY_SPACE, true)
+			_walking_key(KEY_SPACE, false)
+			if f.net_in >= 0.0:
+				geometry = Vector2(planar, direct)
+				supported = ground
+		game._physics_process(DT)
+		var after: Vector3 = player.global_position
+		var horizontal := Vector2(after.x - foot.x, after.z - foot.z).length()
+		max_step = maxf(max_step, horizontal)
+		walk_distance += horizontal
+		in_net = in_net or f.netted >= 0.0
+	for key in held:
+		_walking_key(key, false)
+	if winding:
+		_reel_button(game, false)
+	game.set_physics_process(was_automatic)
+	var legal_net: bool = geometry.x <= f.NET_REACH + .00001 and geometry.y <= f.POLE_M + .00001
+	var landed: bool = game.screen in ['lift', 'result'] and f.phase == 'idle'
+	print('COASTAL_WALKER ', game.map_id, ' net=', in_net, ' supported=', supported,
+		' feet=', player.global_position, ' walk=', walk_distance, ' max_step=', max_step,
+		' planar=', geometry.x, ' direct=', geometry.y, ' landed=', landed)
+	return landed and in_net and supported and legal_net and max_step < .10 and (sidestep <= 0.0 or walk_distance >= sidestep)

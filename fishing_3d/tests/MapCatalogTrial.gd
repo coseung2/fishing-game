@@ -266,8 +266,11 @@ func visit(a, place: Dictionary) -> void:
 		else: f.tick(1.0 / 60.0, a.p, a.gear.tip.global_position, a.w)
 	var ended := '%s, species %d, %s' % [f.phase, species, f.state]
 	var landed := false
-	if f.phase == 'land' and (not high_deck or f.needs_net()):
-		landed = Land.finish(f, a.p, a.w)
+	if f.phase == 'land':
+		if high_deck:
+			landed = await Land.finish_high_quay(a, 1.55 if id == 'jeju_rocks' else 0.0)
+		else:
+			landed = Land.finish(f, a.p, a.w)
 	a.landing._process(2.1)
 	check(landed and a.screen == 'result', id + ' fish landed (' + ended + ')')
 	check(not a.travel(MapCatalog.DEFAULT if id != MapCatalog.DEFAULT else 'mist_valley'), id + ' travel refused while deciding')
