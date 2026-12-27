@@ -469,7 +469,8 @@ func restore(data: Dictionary, weights: Array, catalog: Array, minute: float) ->
 	tide = saved_tide
 	if cur >= saved_tide:
 		if cur == saved_tide:
-			_begin_tide()
+			# The saved wall is the wall: its repaired gaps must not fall again.
+			_begin_tide(false)
 			if int(saved_pool.get("tide", cur)) == cur:
 				var caught: Variant = saved_pool.get("caught", [])
 				var lost: Variant = saved_pool.get("lost", [])
@@ -491,10 +492,10 @@ func restore(data: Dictionary, weights: Array, catalog: Array, minute: float) ->
 		if trapped_at(minute) and not trapped_done:
 			_trap()
 	else:
-		# The clock stands earlier than the save: keep the wall, streak and
-		# record, start the tide under way afresh.
+		# The clock stands earlier than the save: keep the saved wall, streak
+		# and record, start the tide under way afresh without dropping stones.
 		tide = cur
-		_begin_tide()
+		_begin_tide(false)
 		events.clear()
 		if trapped_at(minute) and not trapped_done: _trap()
 	events.clear()
@@ -544,7 +545,7 @@ func tick(minute: float, weights: Array = [], catalog: Array = []) -> Array[Dict
 			_begin_tide()
 	elif t < tide:
 		tide = t
-		_begin_tide()
+		_begin_tide(false)
 	if trapped_at(minute) and not trapped_done:
 		_trap()
 	return events
@@ -555,7 +556,7 @@ func _close_tide() -> void:
 	else: streak = 0
 
 
-func _begin_tide() -> void:
+func _begin_tide(with_falls: bool = true) -> void:
 	trapped_done = false
 	var drawn := draw(tide, streak, _weights, _catalog)
 	fish = []
@@ -580,10 +581,11 @@ func _begin_tide() -> void:
 		one["fz"] = POOL.y + sin(ang) * rad
 		fish.append(one)
 	events.append({"kind": "enter", "tide": tide})
-	for slot: int in falls(tide):
-		if down[slot] == 0:
-			down[slot] = 1
-			events.append({"kind": "fall", "slot": slot})
+	if with_falls:
+		for slot: int in falls(tide):
+			if down[slot] == 0:
+				down[slot] = 1
+				events.append({"kind": "fall", "slot": slot})
 
 
 ## The end of the ebb: every gap still open takes one fish, in the tide's own

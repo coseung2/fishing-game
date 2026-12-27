@@ -9,6 +9,11 @@ const DIKE_TOP := 3.2
 const WEIR_AT := Vector2(13.0, -10.0)
 const WEIR_PACK_IN := 10.2
 const WEIR_PACK_OUT := 12.0
+## The narrow pad that carries spilled stones: their lowest vertices reach
+## r=9.42 m from the site, so the pad is full to there and drops away in 1 cm;
+## the natural creek bed and its waterline are untouched outside it.
+const WEIR_SPILL_IN := 9.425
+const WEIR_SPILL_OUT := 9.435
 ## Bake generators (runnels, rills, pools, flat normal) read the untouched bed.
 static var _plain := false
 
@@ -19,14 +24,15 @@ static func weir_packed(x: float, z: float) -> float:
 
 ## Packed mud footing under the weir: a broad, almost level plane fitting the
 ## flat round the stones (the shader's weir_bed).
-## Packed footing only above the creek's bank: its shelf must not raise the
-## creek bed into a flat shelf with a hard edge out on the water.
+## Packed footing on the land above the creek's bank; on the water side only
+## the narrow spill pad is packed, so the natural bank and its swash stay.
 static func weir_packing(x: float, z: float) -> float:
 	var d := shore(x, z)
 	if weir_packed(x, z) <= 0.0: return 0.0
-	var fade := smoothstep(-1.65, -1.0, d)
-	var wob := (n(x * 0.7 + 3.0, z * 0.7 + 5.0) - 0.5) * 0.45 * fade * (1.0 - smoothstep(-1.0, -0.88, d))
-	return weir_packed(x, z) * smoothstep(-1.65, -1.0, d + wob)
+	var fade := smoothstep(0.0, 0.28, d)
+	var wob := (n(x * 0.7 + 3.0, z * 0.7 + 5.0) - 0.5) * 0.45 * fade * (1.0 - smoothstep(0.28, 0.40, d))
+	var pad := 1.0 - smoothstep(WEIR_SPILL_IN, WEIR_SPILL_OUT, (Vector2(x, z) - WEIR_AT).length())
+	return weir_packed(x, z) * maxf(smoothstep(0.0, 0.28, d + wob), pad)
 
 
 static func weir_bed(x: float, z: float) -> float:

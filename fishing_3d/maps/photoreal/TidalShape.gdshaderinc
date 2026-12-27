@@ -22,6 +22,8 @@ const float WEIR_POOL_DEPTH = 0.29;
 const vec2 WEIR_AT = vec2(13.0, -10.0);
 const float WEIR_PACK_IN = 10.2;
 const float WEIR_PACK_OUT = 12.0;
+const float WEIR_SPILL_IN = 9.425;
+const float WEIR_SPILL_OUT = 9.435;
 
 // 1 at the packed footing, 0 beyond the fade.
 float weir_packed(vec2 p) {
@@ -140,12 +142,13 @@ float tidal_height_k(vec2 p, float soft, float ck) {
 	float d = tidal_shore(p);
 	// Packed weir footing: the short bumps and slumps are pressed out in both
 	// height fields, so every mesh ring draws the same smooth ground there.
-	// It ends at the creek's bank, never raising the creek bed into a shelf.
-	// Shelf footprint follows the bank and wobbles where it fades, so the
-	// creek-side edge never reads as a ruled circle; spills (r<=9.31) stay on it.
-	float pack_fade = smoothstep(-1.65, -1.0, d);
-	float pack_wob = (n(p * 0.7 + vec2(3.0, 5.0)) - 0.5) * 0.45 * pack_fade * (1.0 - smoothstep(-1.0, -0.88, d));
-	float wpk = weir_packed(p) * smoothstep(-1.65, -1.0, d + pack_wob);
+	// On land it starts at the creek bank (d=0) and wobbles where it rises;
+	// on the water side only the narrow pad under the spill ring (r<=9.42)
+	// is packed, so the natural bank and its waterline stay continuous.
+	float pack_fade = smoothstep(0.0, 0.28, d);
+	float pack_wob = (n(p * 0.7 + vec2(3.0, 5.0)) - 0.5) * 0.45 * pack_fade * (1.0 - smoothstep(0.28, 0.40, d));
+	float pack_pad = 1.0 - smoothstep(WEIR_SPILL_IN, WEIR_SPILL_OUT, length(p - WEIR_AT));
+	float wpk = weir_packed(p) * max(smoothstep(0.0, 0.28, d + pack_wob), pack_pad);
 	float wkeep = 1.0 - wpk;
 	if (d < 0.0) {
 		float brink = mix(0.2, 1.9, smoothstep(0.25, 0.75, n(p * 0.16 + vec2(13.0, 5.0)))) + (n(p * 0.6 + vec2(0.0, 80.0)) - 0.5) * 2.2 + (n(p * 1.9 + vec2(0.0, 33.0)) - 0.5) * 0.9;

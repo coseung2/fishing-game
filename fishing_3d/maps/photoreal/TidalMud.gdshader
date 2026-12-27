@@ -293,9 +293,10 @@ void vertex() {
 		float y = lay(wp.xz);
 		bare = y;
 		float wd = tidal_shore(wp.xz);
-		float wfade = smoothstep(-1.65, -1.0, wd);
-		float wwob = (n(wp.xz * 0.7 + vec2(3.0, 5.0)) - 0.5) * 0.45 * wfade * (1.0 - smoothstep(-1.0, -0.88, wd));
-		float weir_pack = weir_packed(wp.xz) * smoothstep(-1.65, -1.0, wd + wwob);
+		float wfade = smoothstep(0.0, 0.28, wd);
+		float wwob = (n(wp.xz * 0.7 + vec2(3.0, 5.0)) - 0.5) * 0.45 * wfade * (1.0 - smoothstep(0.28, 0.40, wd));
+		float wpad = 1.0 - smoothstep(WEIR_SPILL_IN, WEIR_SPILL_OUT, length(wp.xz - WEIR_AT));
+		float weir_pack = weir_packed(wp.xz) * max(smoothstep(0.0, 0.28, wd + wwob), wpad);
 		if (part < 4.5) {
 			float e = part < 1.5 ? 0.03 : (part < 2.5 ? 0.06 : 0.14);
 			form = normalize(vec3(y - lay(wp.xz + vec2(e, 0.0)), e, y - lay(wp.xz + vec2(0.0, e))));

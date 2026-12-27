@@ -78,6 +78,9 @@ func run() -> void:
 	await process_frame
 	await physics_frame
 	clock = GameClock.new()
+	# As Lake._arrive does: the sign is added after the place's build() has run
+	# _tide_bind(), then bind_weir gives the flat its clock.
+	map.build_travel_sign()
 	map.bind_weir(save, clock, int(DAY))
 	man = Walker.new()
 	root.add_child(man)
@@ -91,6 +94,41 @@ func run() -> void:
 	check(is_equal_approx(Tides.level_at("tidal_flat", DAY * 1440.0 + HIGH), 0.45), "high water gives rise 0.45 m")
 	check(is_equal_approx(Tides.level_at("tidal_flat", DAY * 1440.0 + FLOOD_MID), 0.225), "mid flood is half the range")
 	check(is_equal_approx(Tides.level_at("tidal_flat", DAY * 1440.0 + EBB_MID), 0.225), "mid ebb is half the range")
+	# The sign by the spawn is born after _tide_bind(); it must ride with the
+	# ground through low -> high -> low without a second lowering at rebind.
+	var sign_node := map.get_node_or_null("TravelSign") as Node3D
+	check(sign_node != null and map._tide_follow.size() > 0, "the arrival travel sign is registered with the tide")
+	_at(LOW)
+	var low_sig := sign_node.position.y if sign_node != null else NAN
+	var low_land: float = map._land.position.y
+	var low_floor: float = float(map.height(0, 8))
+	check(sign_node != null and absf(low_sig - float(map.spawn().position.y)) < 1e-4, "at low water the arrival sign stands on the ground")
+	_at(HIGH)
+	var high_sig := sign_node.position.y if sign_node != null else NAN
+	var high_land: float = map._land.position.y
+	check(absf((high_land - low_land) + 0.45) < 1e-4 and absf((high_sig - low_sig) + 0.45) < 1e-4,
+		"at high water the floor and arrival sign move down together by 0.45 m (floor %.3f, sign %.3f)" % [high_land - low_land, high_sig - low_sig])
+	check(absf(high_sig - float(map.spawn().position.y)) < 1e-4 and absf(float(map.height(0, 8)) - (low_floor - 0.45)) < 1e-4,
+		"the sign stays on the lowered ground and the floor follows the same rise")
+	_at(LOW)
+	check(absf(sign_node.position.y - low_sig) < 1e-4 and absf(map._land.position.y - low_land) < 1e-5 and absf(float(map.height(0, 8)) - low_floor) < 1e-4,
+		"the floor and sign return together at the next low water")
+	_at(HIGH)
+	var rebind_sig := sign_node.position.y
+	var rebind_land: float = map._land.position.y
+	map.bind_weir(save, clock, int(DAY))
+	check(absf(sign_node.position.y - rebind_sig) < 1e-4 and absf(map._land.position.y - rebind_land) < 1e-4 and absf(sign_node.position.y - float(map.spawn().position.y)) < 1e-4,
+		"binding the flat again at high water does not lower the floor or sign twice")
+	# A late direct child born after high water is already applied (spawn()
+	# subtracts the rise) must take its base back out of the current height.
+	sign_node.name = "OldTravelSign"
+	map.build_travel_sign()
+	var late_sign := map.get_node_or_null("TravelSign") as Node3D
+	check(late_sign != null and absf(late_sign.position.y - float(map.spawn().position.y)) < 1e-4,
+		"a travel sign built at high water starts on the already-lowered ground")
+	_at(LOW)
+	check(late_sign != null and absf(late_sign.position.y - low_sig) < 1e-4 and absf(map._land.position.y - low_land) < 1e-5,
+		"that late sign returns to the low-water base without being lowered twice")
 	_at(LOW)
 	var dh_low: float = float(map.drawn_height(0, 8))
 	check(is_zero_approx(map.tide_rise_now()) and absf(map._land.position.y) < 1e-5, "at low water the ground is not lowered")

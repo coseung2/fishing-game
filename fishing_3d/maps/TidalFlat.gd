@@ -630,6 +630,21 @@ func _tide_apply()->void:
 			_weir.set_wet_above(.06 + .08 * clampf(1.0 - _tide_rise / .45, 0.0, 1.0))
 	if _mud!=null: _mud.set_shader_parameter('tide_rise',_tide_rise)
 
+## The travel sign is built by Lake._arrive after build() has already run
+## _tide_bind(), so it is not in _tide_follow. Register the late direct child
+## here; its y already includes this tide's rise (spawn() subtracts it), so
+## keep the unlowered base and do not take the rise off twice.
+func build_travel_sign() -> void:
+	super.build_travel_sign()
+	var sign_node := get_node_or_null("TravelSign") as Node3D
+	if sign_node == null: return
+	for pair: Array in _tide_follow:
+		if pair[0] == sign_node: return
+	sign_node.position.y += _tide_rise
+	_tide_follow.append([sign_node, sign_node.position.y])
+	sign_node.position.y -= _tide_rise
+
+
 func _tide_bind()->void:
 	_tide_follow.clear()
 	var keep:={}

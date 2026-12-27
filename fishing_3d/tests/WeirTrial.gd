@@ -282,6 +282,35 @@ func pure_checks() -> void:
 	var st9 := Weir.new()
 	st9.restore(saved_whole, weights, catalog, tc + 1441.0)
 	check(st9.tide == clean + 2 and st9.streak == 2, "a missed tide with a whole wall keeps lifting the streak")
+	# Restoring keeps repaired stones at the same tide and when the clock stands
+	# before the save; only a new tide may drop its own deterministic stones.
+	var restore_tide := -1
+	for t in range(1, 120):
+		if not Weir.falls(t).is_empty() and not Weir.falls(t - 1).is_empty() and not Weir.falls(t + 1).is_empty():
+			restore_tide = t
+			break
+	check(restore_tide >= 0, "found a tide and its neighbours that each drop stones")
+	var restore_min := float(restore_tide) * 720.0 + Weir.FLOOD_START + 100.0
+	var repaired := Weir.new()
+	repaired.setup(weights, catalog, restore_min)
+	for slot in Weir.falls(restore_tide):
+		repaired.repair(slot)
+	check(repaired.tide == restore_tide and repaired.gap_count() == 0, "the saved wall has all its stones put back before the ebb")
+	var repaired_state := repaired.to_state()
+	var same_tide := Weir.new()
+	same_tide.restore(repaired_state, weights, catalog, restore_min)
+	check(same_tide.tide == restore_tide and same_tide.gap_count() == 0 and same_tide.down == repaired.down,
+		"restoring at the same tide keeps repaired stones standing instead of dropping them again")
+	var early_clock := Weir.new()
+	early_clock.restore(repaired_state, weights, catalog, restore_min - 720.0)
+	check(early_clock.tide == restore_tide - 1 and early_clock.gap_count() == 0 and early_clock.down == repaired.down,
+		"restoring with the clock before the save keeps the saved repaired wall without new falls")
+	var next_tide := Weir.new()
+	next_tide.restore(repaired_state, weights, catalog, restore_min + 720.0)
+	var next_ok := next_tide.tide == restore_tide + 1 and next_tide.gap_count() == Weir.falls(restore_tide + 1).size()
+	for slot in Weir.falls(restore_tide + 1):
+		if next_tide.down[slot] != 1: next_ok = false
+	check(next_ok, "a new tide reached after restoring still drops its own stones")
 
 
 func _unique(arr: Array) -> int:
