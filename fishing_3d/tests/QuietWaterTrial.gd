@@ -118,6 +118,7 @@ func bring_home() -> bool:
 	if not await until(func() -> bool: return f.phase != "fight", 60 * 240) or f.phase != "land": return false
 	f.held = true
 	if not await until(func() -> bool:
+		preload("res://tests/Land.gd").step_to_edge(f, lake.p, STEP)
 		f.pulling = f.gap <= f.WITHIN
 		if f.needs_net(): f.use_net()
 		return lake.screen != "play", 60 * 60): return false

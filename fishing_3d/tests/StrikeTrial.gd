@@ -136,6 +136,18 @@ func laid_checks() -> void:
 func bank_checks() -> void:
 	var stood: Vector3 = lake.p.position
 	to_bank('mid_latitude_catfish', 58.0, 5)
+	f.gap=3.0
+	f._mood=60
+	f.use_net()
+	check(f.net_in<0.0,'no net can reach a fish three metres outside the bank')
+	f.pull(true,lake.p,lake.w)
+	f.tick(DT,lake.p,null,lake.w)
+	check(is_zero_approx(f.raised),'no remote rod lift')
+	f.pull(false,lake.p,lake.w)
+	f.held=true
+	for i in 250: f.tick(DT,lake.p,null,lake.w)
+	check(f.gap<=f.WITHIN and f._within_hand(),'continued winding brings the fish into physical reach')
+	to_bank('mid_latitude_catfish', 58.0, 5)
 	check(f.phase == 'land' and lake.w.height(f.bank_at.x, f.bank_at.z) < 0.0, 'it lies in water')
 	f._mood = 60.0
 	f.kicking = false
@@ -173,8 +185,10 @@ func to_bank(id: String, cm: float, hook := 5) -> void:
 	f.spin = null
 	f.start = lake.p.eye.global_position
 	f.target = f.start - lake.p.basis.z * 10.0
-	f.hook = f.target
-	f.bob = f.target
+	# This fixture starts with the fish actually beside the angler, not ten
+	# metres away merely because its phase is changing to 'land'.
+	f.hook = f.start - lake.p.basis.z * f.BANK_M
+	f.bob = f.hook
 	f.appearance_seed = 12345
 	f.tech = Technique.new()
 	f.state = {'fish': f.catalog[f.index], 'distance': 10.0, 'tension': 24.0, 'stamina': 100.0, 'result': ''}
@@ -268,11 +282,45 @@ func run() -> void:
 
 	prep_wait()
 	notices.clear()
+	# Use the real lake's water point, so letting go can resume this same cast.
+	f.start = lake.p.eye.global_position
+	f.target = f.start - lake.p.basis.z * 15.0
+	f.target.y = 0.0
+	f.bob = f.target
+	f.timer = -20.0
+	f.bail_open = true
+	# The cast keeps paying out in flight, but remembers a tap to close
+	# the bail as the rig meets the water.
+	f.phase='flight'
+	f.timer=0.0
+	f.power=.5
 	left(true)
 	left(false)
-	check(f.phase == 'retrieve', 'a real left click in wait also winds in')
+	check(f.bail_open and f._latch_at_splash, 'tap in the air does not cut the trajectory short')
+	for i in 320:
+		if f.phase!='flight': break
+		f.tick(DT,lake.p,lake.gear.tip.global_position,lake.w)
+	check(f.phase=='wait' and not f.bail_open and not f.held,'quick flight tap closes exactly on splash without retrieving')
+	f.bail_open=true
+	f.timer=-20.0
+	var at: Vector3 = f.bob
+	left(true)
+	left(false)
+	check(not f.bail_open and f.phase == 'wait' and f.bob.is_equal_approx(at), 'tap after splash closes bail only')
+	left(true)
+	for i in 48:
+		lake._stationary_crank(DT)
+		f.tick(DT,lake.p,lake.gear.tip.global_position,lake.w)
+	var wound: Vector3=f.bob
+	left(false)
+	check(f.phase=='wait' and wound.distance_to(at)>.2 and wound.distance_to(at)<1.3, 'a partial crank moves centimetres, not a full retrieve')
+	for i in 100: f.tick(DT,lake.p,lake.gear.tip.global_position,lake.w)
+	check(f.phase=='wait' and Vector2(wound.x,wound.z).distance_to(Vector2(f.bob.x,f.bob.z))<.02, 'release stops winding and leaves bait in water')
+	left(true)
+	lake._stationary_crank(f.LATCH_S)
 	finish_retrieve()
-	check(f.phase == 'idle' and notices.is_empty(), 'no bait complaint after the empty click: %s' % str(notices))
+	left(false)
+	check(f.phase == 'idle' and notices.is_empty(), 'resume the crank to bring an unrobbed bait to hand')
 
 	# A bought bait comes back when the rig is brought in whole.
 	prep_wait()

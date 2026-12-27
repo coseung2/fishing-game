@@ -144,6 +144,18 @@ func resolve_pull(dt,state,held,assisted,steer,raise_rod,slip,line_delta=0.0):
 	var stroke=15.0*(lift-old_lift)+12.0*line_delta
 	state.tension=clampf(state.tension+stroke+(load-(0 if reel else 15))*dt,0,FightModel.TOP_TENSION)
 	if assisted and (held or correct or raise_rod):
-		var ceiling:=78.0+maxf(0.0,strain-.65)*(12.0+pressure*4.0)
-		state.tension=clampf(state.tension,24,ceiling)
+		# The assisted drag pays line out progressively instead of pinning
+		# every fish against an unconditional 78. Runs load it; slackening
+		# or winding a spent fish slowly lets it recover.
+		var limit:float=minf(float(state.get('whole',106.4)),106.4)
+		var action_pull:float=0.0 if recovery else (.26 if move=='run' else (.17 if move=='dive' else .10))
+		var give:float=limit*(.26+.12*force+action_pull*force+(.07 if reel else 0.0))
+		# Drag does not magically back off as the leader frays. Pulling an
+		# outmatched fish on that rig still carries its weight between runs.
+		if reel and state.get('scars',false): give+=minf(26.0,float(state.get('fray',0.0))*3.1)*(.55+.45*force)
+		give+=maxf(0.0,strain-.65)*(10.0+pressure*4.0)
+		var excess:=maxf(0.0,float(state.tension)-give)
+		var eased:=excess*(1.0-exp(-dt*2.6))
+		state.tension=maxf(0.0,state.tension-eased)
+		state.distance+=eased*.045
 	return reel

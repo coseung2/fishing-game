@@ -82,6 +82,7 @@ var _bail_compact:=false
 var _pointer_help_until := 0
 var _pointer_touch := false
 var _tap_to_strike=false
+var _still_crank:=0.0
 var _right_down:=false
 var screen='intro'
 var title
@@ -1828,7 +1829,7 @@ func _input(e):
 				if gv!=null and gv.active():
 					gv.reel_up()
 				elif camp.hand<0: camp.gather()
-				elif f.phase in ['wait','bite'] and f.spin==null: f.reel_up()
+				elif f.phase in ['wait','bite','retrieve'] and f.spin==null: f.reel_up()
 				elif f.phase!='retrieve': f.cancel()
 			KEY_I: menu('bag')
 			KEY_J: menu('book')
@@ -1885,7 +1886,8 @@ func _input(e):
 						_closed_tap=false
 					else:
 						# An unlocked look drag must not set the hook on its down event.
-						_tap_to_strike=pointer.uses_drag and f.spin==null and f.phase in ['wait','bite']
+						_still_crank=0.0
+						_tap_to_strike=pointer.uses_drag and f.spin==null and f.phase in ['flight','wait','bite']
 						# A closed-bail look drag is not a rejected cast. Wait for a tap.
 						_closed_tap=pointer.uses_drag and f.phase=='idle' and not f.bail_open
 						if f.phase=='idle': f.power_cast=e.shift_pressed
@@ -1900,7 +1902,7 @@ func _input(e):
 						FishingPointer.Release.FISH:
 							if camp.hand<0: pass
 							elif _closed_tap and f.phase=='idle' and not f.bail_open: notify(f.OPEN_BAIL_HINT)
-							if _tap_to_strike and f.phase in ['wait','bite']: f.click(true,p,w)
+							if _tap_to_strike and f.phase in ['flight','wait','bite']: f.click(true,p,w)
 							f.click(false,p,w)
 						FishingPointer.Release.DRAG:
 							f.held=false
@@ -1925,6 +1927,7 @@ func _input(e):
 			return
 		var delta=pointer.motion(e.device,e.position,e.relative)
 		if pointer.dragging:
+			if f.held and f.phase=='retrieve': f.click(false,p,w)
 			f.held=false
 			if f.phase=='charge': f.cancel()
 		_turn_view(delta)
@@ -1951,11 +1954,21 @@ func _exit_tree():
 	_drop_ahead()
 	pointer.stop()
 
+# In unlocked-look mode a stationary hold is a crank. A drag remains a look;
+# a tap still sets the hook when a fish bites.
+func _stationary_crank(dt:float)->void:
+	if not (_tap_to_strike and pointer.down and not pointer.dragging and f.phase=='wait'): return
+	_still_crank+=dt
+	if _still_crank>=f.LATCH_S:
+		_tap_to_strike=false
+		f.click(true,p,w)
+
 func _physics_process(dt):
 	if screen!='play' or not _poll_pointer(): return
+	_stationary_crank(dt)
 	if _aquarium_walk_guard and not _aquarium_movement_held():
 		_aquarium_walk_guard=false
-	if camp.seated() and f.phase not in ['charge','flight','fight','land'] and not p.wait_for_keys and _wants_to_walk(): camp.stand_up()
+	if camp.seated() and f.phase not in ['charge','flight','fight'] and not p.wait_for_keys and _wants_to_walk(): camp.stand_up()
 	# Bent over the hoe, the first walking key stands the angler up and leaves
 	# the work at once so the step is not delayed.
 	if worms!=null and p.get('work_eye')!=null and float(p.work_eye)>0.001 and _wants_to_walk():
@@ -1981,6 +1994,9 @@ func _physics_process(dt):
 		# Once the line is out, step within reach of where the cast was made.
 		var gy_locked: bool = gv!=null and gv.line_out()
 		var stance = null if _helm_up else (gv.stance_point() if gy_locked else (f.stance if f.phase in ['wait','bite','retrieve','fight','land'] else null))
+		# A fish at the edge may still be several steps away. Creep along
+		# supported ground with the rod out; never jump or walk off a pier.
+		if f.phase=='land' and not gy_locked and not _helm_up: stance=p.global_position
 		p.step(dt,f.phase=='idle' and not _helm_up and not gy_locked,stance)
 	var last=f.phase
 	f.ground.tick(dt)
