@@ -39,7 +39,12 @@ instance uniform float season : hint_range(0.0, 1.0) = 0.0;
 
 // Split, cover limit, layer (-1 near, +1 middle, 0 ordinary foliage).
 instance uniform vec3 cover_lod = vec3(0.0);
+// Tidal flat only: clumps whose top stands less than this height (metres)
+// above the water plane (y=0) are hidden; 0 leaves every other place as it was.
+uniform float tide_cut = 0.0;
 varying flat float coverage;
+varying vec3 world_at;
+varying float world_top;
 
 void vertex() {
 	float along = clamp(VERTEX.y / max(piece_height, 0.01), 0.0, 1.0);
@@ -59,9 +64,15 @@ void vertex() {
 	vec2 dir = normalize(wind_dir);
 	vec3 moved = vec3(push.x + dir.x * leaf * 0.5, leaf - dot(push, push) * 0.6, push.y + dir.y * leaf * 0.5);
 	VERTEX += inverse(mat3(MODEL_MATRIX)) * moved;
+	world_at = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
+	world_top = root.y + tall;
 }
 
 void fragment() {
+	if (tide_cut > 0.0) {
+		if (world_top < tide_cut) discard;
+		if (CAMERA_POSITION_WORLD.y < 0.0 && world_at.y < 0.0) discard;
+	}
 	if (coverage < 1.0) {
 		// Interleaved gradient noise, inverted for the second mesh.
 		float noise = fract(52.9829189 * fract(dot(floor(FRAGCOORD.xy), vec2(0.06711056, 0.00583715))));

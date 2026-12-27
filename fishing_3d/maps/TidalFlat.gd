@@ -14,6 +14,12 @@ extends 'res://maps/MapBase.gd'
 const Shape:=preload('res://maps/photoreal/TidalShape.gd')
 const Works:=preload('res://maps/photoreal/TidalWorks.gd')
 const Plants:=preload('res://maps/photoreal/TidalPlants.gd')
+const Weir:=preload('res://scripts/fishing/Weir.gd')
+## The stone weir is put in the creek's east bank by the terrain rule
+## (scripts/fishing/Weir.gd). Tests and A/B timing set this false before the
+## place is built to leave it out.
+var place_weir:=true
+var _weir=null
 
 ## The creek's head under the apron, and where the flats meet the open sea.
 const HEAD_Z:=20.0
@@ -53,7 +59,16 @@ static func creek(x:float,z:float)->float: return Shape.creek(x,z)
 static func shore_at(x:float,z:float)->float: return Shape.shore(x,z)
 
 func shore(x,z): return Shape.shore(x,z)
-func height(x,z): return Shape.height(x,z)
+func height(x,z):
+	var h:float=Shape.height(x,z)
+	return (Weir.pool_ground(h,x,z) if place_weir else h) - _tide_rise
+## The angler's [E] at the stone weir: a fallen stone put back, or a fish scooped.
+func place_e(player):
+	return _weir!=null and _weir.use_e(player)
+## Lake hands the tidal flat its save path and clock on arrival.
+func bind_weir(save_path:String,clock,day:=-1)->void:
+	if _weir!=null: _weir.bind(save_path,clock,day)
+	_tide_bind_clock(clock,day)
 
 ## Only the plain look reads this: the photoreal mud colours itself.
 func ground_color(x,z)->Color:
@@ -64,7 +79,7 @@ func ground_color(x,z)->Color:
 	return Color(wet,smoothstep(22.0,26.0,z))
 
 func spawn()->Dictionary:
-	return {'position':Vector3(0,APRON_TOP+.04,19.2),'yaw':0.0,'pitch':-.14}
+	return {'position':Vector3(0,APRON_TOP+.04-_tide_rise,19.2),'yaw':0.0,'pitch':-.14}
 func reset_point()->Dictionary:
 	return spawn()
 func cast_blocked(target:Vector3)->bool:
@@ -78,7 +93,7 @@ func ambience()->Dictionary:
 ## The terrain mesh's own heights, row by row, once it is laid.
 var _level:=PackedFloat32Array()
 func drawn_height(x:float,z:float)->float:
-	if _level.is_empty(): return super.drawn_height(x,z)
+	if _level.is_empty(): return super.drawn_height(x,z) - _tide_rise
 	var row:=roundi(_ground_half*2.0/_ground_step)+1
 	var fx:=clampf((x+_ground_half)/_ground_step,0.0,row-1.001)
 	var fz:=clampf((z+_ground_half)/_ground_step,0.0,row-1.001)
@@ -87,8 +102,8 @@ func drawn_height(x:float,z:float)->float:
 	var w:=fz-floorf(fz)
 	var a:=_level[i]
 	var d:=_level[i+row+1]
-	if u>=w: return a+u*(_level[i+1]-a)+w*(d-_level[i+1])
-	return a+w*(_level[i+row]-a)+u*(d-_level[i+row])
+	if u>=w: return a+u*(_level[i+1]-a)+w*(d-_level[i+1]) - _tide_rise
+	return a+w*(_level[i+row]-a)+u*(d-_level[i+row]) - _tide_rise
 
 func build():
 	Props.bind_place(self)
@@ -96,6 +111,11 @@ func build():
 	set_wind(Vector2(.7,.7),.45)
 	terrain()
 	Works.build(self)
+	if place_weir:
+		_weir=preload('res://maps/TidalWeir.gd').new()
+		_weir.name='TidalWeir'
+		add_child(_weir)
+		_weir.setup(self)
 	if scanned: Plants.build(self)
 	var env:Environment=weather({'sky_light':true,
 		'horizon':Vector3(1.0,.62,.34),'zenith':Vector3(.26,.34,.58),
@@ -122,12 +142,22 @@ func build():
 	# The kit's tufts are midsummer green; here the year is nearly out.
 	for i in range(had,get_child_count()):
 		if get_child(i) is GeometryInstance3D:
-			get_child(i).set_instance_shader_parameter('season',.9)
-			get_child(i).cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			var gi:=get_child(i) as GeometryInstance3D
+			gi.set_instance_shader_parameter('season',.9)
+			gi.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			var gm:Material=gi.material_override
+			if gm==null and gi is MultiMeshInstance3D and (gi as MultiMeshInstance3D).multimesh.mesh!=null:
+				gm=(gi as MultiMeshInstance3D).multimesh.mesh.surface_get_material(0)
+			if gm is ShaderMaterial and (gm as ShaderMaterial).shader!=null and (gm as ShaderMaterial).shader.resource_path.ends_with('NatureFoliage.gdshader'):
+				var fm:ShaderMaterial=(gm as ShaderMaterial).duplicate() as ShaderMaterial
+				fm.set_shader_parameter('tide_cut',.06)
+				gi.material_override=fm
 	if scanned:
 		Plants.own_tufts(self,get_children().slice(had))
 		preload('res://maps/photoreal/TidalMud.gd').settle(_mud)
 	Props.release()
+	wade=.48
+	_tide_bind()
 
 ## The ground, on its own so the kit sheet (tools/scenery/place_kit_preview.gd)
 ## can lay it as the game does.
@@ -141,12 +171,67 @@ func terrain():
 	var land:MeshInstance3D=ground(400 if scanned else 200,.6 if scanned else 1.2,preload('res://assets/materials/brown_mud_leaves_01_diff.webp'),preload('res://assets/materials/brown_mud_leaves_01_nor.webp'),.22,.45,
 		[preload('res://assets/materials/brown_mud_leaves_01_diff.webp'),preload('res://assets/materials/brown_mud_leaves_01_nor.webp'),.3,1.1])
 	for v:Vector3 in land.mesh.surface_get_arrays(0)[Mesh.ARRAY_VERTEX]: _level.append(v.y)
+	if place_weir: _weir_floor()
 	if not scanned: return
 	_mud=preload('res://maps/photoreal/TidalMud.gd').dress(land)
 	_swell_mats.append(_mud)
 	_shore_ground()
 	_clip_mirror()
 	preload('res://maps/photoreal/TidalMud.gd').new().setup(self,_mud)
+
+
+## The coarse ground mesh cannot follow the weir's narrow pool and crescent
+## underfoot; a fine collision-only sheet over the ring gives the walker the
+## same 5 mm floor as height().
+func _weir_floor()->void:
+	if _land==null: return
+	const STEP:=0.20
+	const HALF:=10.2
+	# Cut the coarse collision away inside this square first: an interpolated
+	# coarse triangle 6 cm above the fine pocket would win every downward ray.
+	for c in _land.get_children():
+		if c is StaticBody3D:
+			for ch in c.get_children():
+				if ch is CollisionShape3D:
+					var cs := (ch as CollisionShape3D).shape
+					if cs is ConcavePolygonShape3D:
+						var old := (cs as ConcavePolygonShape3D).get_faces()
+						var kept := PackedVector3Array()
+						for t in range(0, old.size(), 3):
+							var cen := (old[t] + old[t + 1] + old[t + 2]) / 3.0
+							if absf(cen.x - Shape.WEIR_AT.x) <= HALF - 0.2 and absf(cen.z - Shape.WEIR_AT.y) <= HALF - 0.2: continue
+							kept.append_array([old[t], old[t + 1], old[t + 2]])
+						(cs as ConcavePolygonShape3D).set_faces(kept)
+	var n:=int(HALF*2.0/STEP)
+	var verts:=PackedVector3Array()
+	var idx:=PackedInt32Array()
+	for j in n+1:
+		for i in n+1:
+			var x:=Shape.WEIR_AT.x-HALF+float(i)*STEP
+			var z:=Shape.WEIR_AT.y-HALF+float(j)*STEP
+			verts.append(Vector3(x,float(height(x,z)),z))
+	var row:=n+1
+	for j in n:
+		for i in n:
+			var a:=j*row+i
+			idx.append_array([a,a+row,a+1,a+1,a+row,a+row+1])
+	var arr:=[]
+	arr.resize(Mesh.ARRAY_MAX)
+	arr[Mesh.ARRAY_VERTEX]=verts
+	arr[Mesh.ARRAY_INDEX]=idx
+	var mesh:=ArrayMesh.new()
+	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES,arr)
+	var patch:=MeshInstance3D.new()
+	patch.name="TidalFlat_weir_floor"
+	patch.mesh=mesh
+	patch.visible=false
+	_land.add_child(patch)
+	patch.create_trimesh_collision()
+	for c in patch.get_children():
+		if c is StaticBody3D:
+			for ch in c.get_children():
+				if ch is CollisionShape3D and (ch as CollisionShape3D).shape is ConcavePolygonShape3D:
+					((ch as CollisionShape3D).shape as ConcavePolygonShape3D).backface_collision = true
 
 # --- The evening ---------------------------------------------------------------
 
@@ -187,6 +272,11 @@ func _evening(env:Environment)->void:
 	m.set_shader_parameter('rise_broken',1.0)
 	# The same sky lies on it over the shelf as over the channel.
 	m.set_shader_parameter('shallow_mirror',1.0)
+	m.set_shader_parameter('shallow_fade',.36)
+	# Steep stone faces cut the edge to a crisp line; only flat mud keeps the
+	# broad shallow fade. The meniscus gives a faint ripple line at the wall.
+	m.set_shader_parameter('edge_steep',1.0)
+	m.set_shader_parameter('meniscus',.65)
 	m.set_shader_parameter('refraction',.012)
 	_hills()
 	_tell()
@@ -321,11 +411,16 @@ func _tell()->void:
 	_mud.set_shader_parameter('day_k',_hour.noon)
 	_mud.set_shader_parameter('sky_horizon', Vector3(1.0,.62,.34).lerp(Vector3(.76,.84,.92),_hour.noon)*(1.0-_hour.dark)*float(now.sky) + Vector3(.10,.14,.22)*_hour.dark)
 	_mud.set_shader_parameter('sky_zenith', Vector3(.26,.34,.58).lerp(Vector3(.34,.50,.80),_hour.noon)*(1.0-_hour.dark)*float(now.sky) + Vector3(.035,.050,.085)*_hour.dark)
-	# Silt throws back the light it gets: at night that is little, and blue.
+	# Silt throws back the light it gets: at night that is little, and barely
+	# blue. The creek and the weir pool keep the same dim muddy water body,
+	# with the night sky only in their reflection.
 	var lit:Dictionary=look.air
 	for k in ['deep','shallow']:
 		var c:Vector3=_shader_value(lit[k])
-		water.material_override.set_shader_parameter(k,c.lerp(Vector3(.30,.38,.52)*c.y*2.25,_hour.dark))
+		# Night water keeps a dim navy sky below the moon, not a black hole;
+		# this follows the other places' night water rather than crushing it.
+		var night_c:=Vector3(.160,.165,.195)
+		water.material_override.set_shader_parameter(k,c.lerp(night_c,_hour.dark))
 	water.material_override.set_shader_parameter('shore_foam',0.0)
 	water.material_override.set_shader_parameter('glint_to',to)
 	water.material_override.set_shader_parameter('glint',(day_light+moon_light*(1.0-.75*_hour.dark))*2.2)
@@ -335,10 +430,11 @@ func _tell()->void:
 	water.material_override.set_shader_parameter('chop',lerpf(1.5,7.0,_hour.dark))
 	water.material_override.set_shader_parameter('glint_thin',_hour.dark)
 	water.material_override.set_shader_parameter('glint_sparkle',_hour.dark*.85)
-	# At night the creek still shows the clouded sky weakly outside the moonpath.
-	for k in ['reflect_far','reflect_near']:
-		var rc:Vector3=_shader_value(lit.get(k,Vector3(.86,.93,.94)))
-		water.material_override.set_shader_parameter(k,rc.lerp(Vector3(.09,.11,.15),_hour.dark))
+	# By day the sun's glint breaks over the ripple crests instead of one
+	# smooth sheet; at night the moon's own sparkle above takes over.
+	water.material_override.set_shader_parameter('glint_break',1.0-_hour.dark)
+	# WeatherLook already turns the mirror tint for the hour; the water keeps
+	# its night sky rather than being darkened to black here.
 	if _night_lights!=null: _night_lights.visible=_hour.dark>.05
 	if _boat_lamp!=null: _boat_lamp.light_energy=_hour.dark*3.2
 	if living!=null and living.has_method('set_night'): living.set_night(_hour.dark>.5)
@@ -355,6 +451,7 @@ func heard(period:String,weather_id:String)->PackedStringArray:
 
 func _process(dt):
 	super._process(dt)
+	_tide_tick(dt)
 	if _sky==null: return
 	for k in _hour: _hour[k]=move_toward(lerpf(_hour[k],_goal[k],1.0-exp(-minf(dt,.1)/5.0)),_goal[k],dt*.004)
 	var state:=[_hour.noon,_hour.dark,skies.now.sky,skies.now.deck,sun.rotation.y]
@@ -407,6 +504,13 @@ func kit_keep(piece:String,at:Vector2,scale:float)->bool:
 	var used:float=_kit_used.get(cell,0.0)
 	if used+area>KIT_STEP*KIT_BAND*(1.0-KIT_BARE): return false
 	_kit_used[cell]=used+area
+	# The weir's pool and the ring of mud under its stones and fallen spills
+	# are bare of tufts; a rejected cell keeps its share used either way, so
+	# the rest of the cover keeps its places. TidalPlants holds the same ring
+	# for its seepweed, reeds and swards.
+	if place_weir:
+		if Weir.in_pool(at.x,at.y,.35): return false
+		if Vector2(at.x-Weir.SITE.x,at.y-Weir.SITE.y).length() < Weir.R_OUT + 3.2: return false
 	return true
 ## Only on the stretch, clear of where the angler stands and of the apron.
 ## Tall stalks follow the ground itself: firm low mud beside the marsh, off
@@ -439,3 +543,135 @@ func life():
 		living.setup(self)
 	flock(Vector3(-20,26,-70),46,6,1.0,Color('dcdad4'),Color('2a2a2c'),4.2)
 	fish_rises(scan_rise_spots(70,3.0,-1.2),7.0,.4,Color('6d6a5e'))
+
+# --- Tide level -----------------------------------------------------------------
+# The water plane stays at y=0 for every fishing calculation; instead the flat
+# (terrain, collision, weir, boardwalk, grass, crabs, holes) is lowered by the
+# tide's rise. Floating and water things (water, boats, gulls, fish) stay.
+const Tides:=preload('res://scripts/fishing/Tides.gd')
+const TIDE_PLACE:='tidal_flat'
+const TIDE_STEP:=.001        # at most one millimetre of ground per frame
+var _tide_clock=null
+var _tide_day:=-1
+var _tide_last_min:=-1.0
+var _tide_preview:=NAN
+var _tide_active:=false
+var _tide_snap:=false
+var _tide_rise:=0.0
+var _tide_inner_lag:=0.0
+var _tide_target:=0.0
+var _tide_follow:Array=[]
+
+func _tide_bind_clock(clock,day:=-1)->void:
+	_tide_clock=clock
+	_tide_day=day if day>=0 else floori(Time.get_unix_time_from_datetime_dict(Time.get_date_dict_from_system())/86400.0)
+	_tide_last_min=fposmod(float(clock.minute),1440.0) if clock!=null else -1.0
+	_tide_preview=NAN
+	_tide_active=true
+	_tide_snap=true
+	_tide_tick(0.0)
+
+func _tide_abs_minute()->float:
+	if _tide_clock==null:
+		return _tide_preview if is_finite(_tide_preview) else 0.0
+	var m:=fposmod(float(_tide_clock.minute),1440.0)
+	if _tide_last_min>=0.0 and m+600.0<_tide_last_min: _tide_day+=1
+	_tide_last_min=m
+	return float(_tide_day)*1440.0+m
+
+## Shows the flat at an exact absolute game minute with no clock (photographs).
+func preview_tide_minute(abs_minute:float)->void:
+	if not is_finite(abs_minute): return
+	_tide_preview=abs_minute
+	_tide_active=true
+	_tide_snap=true
+	_tide_tick(0.0)
+
+## Jumps the ground to the clock's present tide (trials and photographs).
+func settle_tide()->void:
+	_tide_snap=true
+	_tide_tick(0.0)
+
+func tide_rise_now()->float: return _tide_rise
+func inner_water_lag()->float: return _tide_inner_lag
+## Water levels relative to the ground's base (metres): outside the wall and
+## inside it (higher by the trapped lag on the ebb).
+func water_level_away()->float: return _tide_rise
+func water_level_inside()->float: return _tide_rise + _tide_inner_lag
+
+func _tide_gaps()->int:
+	if _weir!=null and _weir.get("_state")!=null: return int((_weir._state as Weir).gap_count())
+	return 0
+
+func _tide_tick(dt:float=0.0)->void:
+	if not _tide_active: return
+	var minute:=_tide_abs_minute()
+	var target:=Tides.level_at(TIDE_PLACE,minute)
+	var lag_target:=Tides.weir_lag_at(TIDE_PLACE,minute,_tide_gaps())
+	if _tide_snap:
+		_tide_snap=false
+		_tide_rise=target
+		_tide_inner_lag=lag_target
+	else:
+		_tide_rise=move_toward(_tide_rise,target,TIDE_STEP)
+		_tide_inner_lag=move_toward(_tide_inner_lag,lag_target,TIDE_STEP)
+	_tide_target=target
+	_tide_apply()
+
+func _tide_apply()->void:
+	for pair: Array in _tide_follow:
+		var n: Variant=pair[0]
+		if is_instance_valid(n): (n as Node3D).position.y=float(pair[1])-_tide_rise
+	if _weir!=null and _weir.has_method('set_tide_rise'):
+		_weir.set_tide_rise(_tide_rise)
+		_weir.set_inner_lag(_tide_inner_lag)
+		if _weir.has_method('set_wet_above'):
+			# 6 cm at high, higher after the ebb dries it back down.
+			_weir.set_wet_above(.06 + .08 * clampf(1.0 - _tide_rise / .45, 0.0, 1.0))
+	if _mud!=null: _mud.set_shader_parameter('tide_rise',_tide_rise)
+
+## The travel sign is built by Lake._arrive after build() has already run
+## _tide_bind(), so it is not in _tide_follow. Register the late direct child
+## here; its y already includes this tide's rise (spawn() subtracts it), so
+## keep the unlowered base and do not take the rise off twice.
+func build_travel_sign() -> void:
+	super.build_travel_sign()
+	var sign_node := get_node_or_null("TravelSign") as Node3D
+	if sign_node == null: return
+	for pair: Array in _tide_follow:
+		if pair[0] == sign_node: return
+	sign_node.position.y += _tide_rise
+	_tide_follow.append([sign_node, sign_node.position.y])
+	sign_node.position.y -= _tide_rise
+
+
+func _tide_bind()->void:
+	_tide_follow.clear()
+	var keep:={}
+	if water!=null: keep[water]=true
+	if reflection!=null: keep[reflection]=true
+	for fl: Dictionary in _flocks: keep[fl.get('node')]=true
+	for o in _rings: keep[o]=true
+	if _jumper!=null: keep[_jumper]=true
+	# Water effects, far-shore lamps and the lamp on the floating boat stay at
+	# the water plane.
+	if _live!=null: keep[_live]=true
+	if blocks!=null: keep[blocks]=true
+	if _splash_fx!=null: keep[_splash_fx]=true
+	if _night_lights!=null: keep[_night_lights]=true
+	if _boat_lamp!=null: keep[_boat_lamp]=true
+	for c in get_children():
+		if c==_weir or keep.has(c): continue
+		if not (c is Node3D): continue
+		# TidalMud follows the tide in its vertex shader (world height lowered
+		# by tide_rise), so its node stays put. The far-sea and dike meshes share
+		# that shader and are lowered there; the land mesh (part 0) moves by its
+		# node, carrying its collision child.
+		if String(c.name) == 'TidalMud': continue
+		if c is WorldEnvironment or c is DirectionalLight3D or c is Camera3D or c is SubViewport or c is CanvasLayer or c is Control: continue
+		if c.has_meta('tide_stays'): continue
+		if c is MeshInstance3D:
+			var mm:Variant=(c as MeshInstance3D).material_override
+			if mm is ShaderMaterial and (mm as ShaderMaterial).shader!=null and (mm as ShaderMaterial).shader.resource_path.ends_with('TidalFar.gdshader'): continue
+			if mm==_mud and c!=_land: continue
+		_tide_follow.append([c,(c as Node3D).position.y])

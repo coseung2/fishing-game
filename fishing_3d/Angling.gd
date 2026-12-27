@@ -643,6 +643,21 @@ func _catch_entry(i:int,cm:float) -> Dictionary:
 			entry[key]=str(bite_conditions[key])
 	return entry
 
+## A fish scooped from a place's own trap (the stone weir): it takes the same
+## landing result as one brought in on the rod, with its own length and look.
+func catch_from_weir(row:int, cm:float, own_seed:int, place:='') -> bool:
+	if phase!='idle' or not (catalog is Array) or catalog.is_empty() or row<0 or row>=catalog.size(): return false
+	if not is_finite(cm) or cm<=0.0: return false
+	index=row
+	hooked_cm=cm
+	appearance_seed=own_seed
+	strung=[]
+	_landed_entry=_catch_entry(row,cm)
+	if not place.is_empty(): _landed_entry['place']=str(place)
+	_strung_entries=[]
+	landed.emit(row,cm)
+	return true
+
 ## A fish brought in with the gyeonji rod: it takes the same landing result as
 ## one brought in on the cast, with its own length and look. The angler did
 ## not cast, so the catch keeps the gyeonji rig and its bait.

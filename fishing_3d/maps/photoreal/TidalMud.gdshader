@@ -43,6 +43,14 @@ uniform vec4 reaches = vec4(0.0);
 uniform float close_reach = 0.0;
 // How much of the mud lies under plants, posts and hulls (TidalMud.stand()).
 uniform sampler2D stands : hint_default_black, filter_linear_mipmap, repeat_disable;
+// Baked horizontal distance to the standing wall stones' feet (make_wall.py
+// write_dist_map / TidalMud.WEIR_DIST): r=0 under or at a stone, 1 at 8 cm
+// away, world-aligned over 21 m round Weir.SITE. Fallen stones use the
+// per-slot shade decals in TidalWeir instead.
+uniform sampler2D weir_dist : hint_default_white, filter_linear, repeat_disable;
+const vec2 WEIR_DIST_AT = vec2(2.5, -20.5);
+const float WEIR_DIST_SPAN = 21.0;
+vec2 weir_dist_uv(vec2 p) { return (p - WEIR_DIST_AT) / WEIR_DIST_SPAN; }
 // Fine branching rills and footprints for the flats round the sluice (TidalShape.rills_made).
 uniform sampler2D rills_map : hint_default_black, filter_linear_mipmap, repeat_disable;
 // Continuous pool level field, metres, 10 cm cells (TidalShape pools_made).
@@ -52,6 +60,10 @@ uniform sampler2D ground_map : hint_default_black, filter_linear, repeat_disable
 uniform sampler2D flat_n_map : hint_default_black, filter_linear_mipmap, repeat_disable;
 // 0 the terrain, 0.75 the patch under the eye, 1 to 4 the meshes round the eye, 5 the flats far out.
 instance uniform float part = 0.0;
+// How far the tide has lowered the whole flat (metres): the drawn meshes
+// move down with the ground, so heights relative to the water plane (y=0)
+// are the shaped height less this.
+uniform float tide_rise = 0.0;
 // How far the hour has gone from evening to broad day (0 dusk .. 1 day): by
 // day the open sky is bright, so wet faces keep their sky reflection only as
 // the view rakes across them (TidalFlat._tell).
@@ -280,6 +292,11 @@ void vertex() {
 	if (part > 0.5) {
 		float y = lay(wp.xz);
 		bare = y;
+		float wd = tidal_shore(wp.xz);
+		float wfade = smoothstep(0.0, 0.28, wd);
+		float wwob = (n(wp.xz * 0.7 + vec2(3.0, 5.0)) - 0.5) * 0.45 * wfade * (1.0 - smoothstep(0.28, 0.40, wd));
+		float wpad = 1.0 - smoothstep(WEIR_SPILL_IN, WEIR_SPILL_OUT, length(wp.xz - WEIR_AT));
+		float weir_pack = weir_packed(wp.xz) * max(smoothstep(0.0, 0.28, wd + wwob), wpad);
 		if (part < 4.5) {
 			float e = part < 1.5 ? 0.03 : (part < 2.5 ? 0.06 : 0.14);
 			form = normalize(vec3(y - lay(wp.xz + vec2(e, 0.0)), e, y - lay(wp.xz + vec2(0.0, e))));
@@ -287,7 +304,7 @@ void vertex() {
 			// Cells are about 1.5 cm: only the broad lumps go into the
 			// ground mesh; ripples, rills, holes and grain are drawn per
 			// pixel, or the mesh itself would kink and its normals stipple.
-			if (part < 2.5) y += lumps(wp.xz, bare);
+			if (part < 2.5) y += lumps(wp.xz, bare) * (1.0 - weir_pack);
 			// Drained rills are cut into the nearest meshes as real hollows, at
 			// the same depth the baked rill map gives their colour and normal;
 			// beyond a few paces the normal and colour carry them.
@@ -296,10 +313,11 @@ void vertex() {
 				if (ruv.x > 0.004 && ruv.y > 0.004 && ruv.x < 0.996 && ruv.y < 0.996) {
 					float rd = textureLod(rills_map, ruv, 0.0).r * 0.20;
 					float redge = smoothstep(0.0, 0.05, min(min(ruv.x, ruv.y), min(1.0 - ruv.x, 1.0 - ruv.y)));
-					y -= min(rd * redge * 0.72, 0.10);
+					y -= min(rd * redge * 0.72, 0.10) * (1.0 - weir_pack);
 				}
 			}
-			float reach = part < 0.9 ? close_reach : part < 1.5 ? reaches.x : (part < 2.5 ? reaches.y : (part < 3.5 ? reaches.z : reaches.w));
+			bool weir_patch = part > 0.55 && part < 0.65;
+			float reach = weir_patch ? 1.0e5 : (part < 0.9 ? close_reach : part < 1.5 ? reaches.x : (part < 2.5 ? reaches.y : (part < 3.5 ? reaches.z : reaches.w)));
 			if (max(off.x, off.y) > reach - 0.02) y -= 0.06;
 			else {
 				// Standing water is flat: the mesh is filled up to it. Left to its bed,
@@ -307,7 +325,7 @@ void vertex() {
 				// came up through the deep ones in pale scraps.
 				vec2 at = (wp.xz - RILL_AT) / RILL_SPAN;
 				vec2 in_by = min(wp.xz - RILL_AT, RILL_AT + RILL_SPAN - wp.xz);
-				if (min(in_by.x, in_by.y) > 4.0) {
+				if (min(in_by.x, in_by.y) > 4.0 && !weir_patch) {
 					float stands_at = textureLod(pool_map, at, 0.0).r + pool_undulation(wp.xz);
 					// Fill only up to the pool level itself; a fixed floor would
 					// raise the whole shore into a lip above the creek sheet.
@@ -315,8 +333,9 @@ void vertex() {
 				}
 			}
 		}
-		VERTEX.y = y - MODEL_MATRIX[3].y;
-		wp.y = y;
+		float wy = y - tide_rise;
+		VERTEX.y = wy - MODEL_MATRIX[3].y;
+		wp.y = wy;
 		NORMAL = form;
 	}
 	marsh = tidal_marsh(wp.xz, edge_d);
@@ -325,7 +344,20 @@ void vertex() {
 void fragment() {
 	bool mirrored = CAMERA_POSITION_WORLD.y < mirror_level;
 	if (mirrored && wp.y < mirror_level) discard;
+	// The weir's fine footing patch replaces every moving ring round the site,
+	// in the mirror view too, so no two ground meshes fight for the same depth.
+	bool weir_patch = part > 0.55 && part < 0.65;
+	float weir_here = weir_packed(wp.xz);
+	if (weir_here > 0.002) { if (!weir_patch) discard; }
+	else if (weir_patch) discard;
 	vec2 p = wp.xz;
+	// Contact shadow at the weir stones' feet: only the fixed footing patch
+	// draws there; 1 at a stone, fading to exactly 0 at 8 cm away.
+	float weir_foot = 0.0;
+	if (part > 0.55 && part < 0.65) {
+		float wr = texture(weir_dist, weir_dist_uv(p)).r;
+		weir_foot = smoothstep(0.0, 1.0, 1.0 - wr);
+	}
 	vec2 off = abs(p - eye_at);
 	float away = max(off.x, off.y);
 	if (!mirrored) {
@@ -342,7 +374,18 @@ void fragment() {
 	float px = max(length(fwidth(p)), 0.0004);
 	float eye_distance = distance(wp, CAMERA_POSITION_WORLD);
 
-	float y0 = lay(p);
+	float y0 = lay(p) - tide_rise;
+	// The weir pool's shallow wet fringe: mud just above the waterline stays
+	// dark and damp over a hand's breadth, so the water does not end on a
+	// crisp rim but fades into wet mud.
+	float weir_pool_wet = 0.0;
+	float wpq = weir_pool_q(p);
+	if (wpq < WEIR_POOL_OUT + 1.7) {
+		float rim = 1.0 - smoothstep(WEIR_POOL_OUT - 0.35, WEIR_POOL_OUT + 1.7, wpq);
+		weir_pool_wet = rim * (1.0 - smoothstep(0.030, 0.22, y0));
+	}
+	vec2 weir_wc = weir_crescent(p);
+	if (weir_wc.x > 0.0) weir_pool_wet = max(weir_pool_wet, smoothstep(0.0, 0.20, weir_wc.x) * (1.0 - smoothstep(0.030, 0.28, y0)));
 	vec3 v = normalize(CAMERA_POSITION_WORLD - wp);
 	// Broad normal from the smooth base ground (no runnel cut): the cut's thin
 	// lips are finer than a pixel far off and stitched into dotted highlights.
@@ -540,6 +583,7 @@ void fragment() {
 	float damp = clamp(soaked + 0.26 * (patchy - 0.5) + mix(0.50 * wet_pool, 0.46 * wband, night_wet) + 0.24 * smoothstep(0.0, 0.012, rill_raw), 0.0, 1.0);
 	damp = max(damp, wet_base);
 	damp = mix(damp, damp * 0.52, dry_skin * (1.0 - rain_wet) * smoothstep(0.18, 0.65, y0));
+	damp = max(damp, 0.95 * weir_pool_wet);
 	vec3 mud = mix(dry_mud * 1.08, wet_mud * 0.96, clamp(0.05 + 0.95 * damp, 0.0, 1.0));
 	mud *= (0.88 + 0.26 * patchy) * mix(1.0, clamp(grit, 0.42, 1.75), 0.45 + 0.30 * crumb);
 	mud = mix(mud, diatoms * (0.75 + 0.4 * patchy), 0.14 * smoothstep(0.52, 0.72, n(p * 0.17 + 80.0)) * (1.0 - film));
@@ -585,6 +629,9 @@ void fragment() {
 
 	// Slick in the water and where it has just drained; matt and pale dry.
 	vec3 water_dark = vec3(0.012, 0.015, 0.020);
+	// The stones' feet lie in their own contact shadow: dark, matt mud that
+	// keeps little sky reflection. The baked distance ends it at 8 cm.
+	float weir_refl = 1.0 - 0.88 * weir_foot;
 	// Pool depth zones: -20..0 mm dark wet rim; 0..6 mm wet mud; 6..25 mm
 	// shallow water showing the mud; 40 mm and deeper a mirror.
 	vec3 base_mud = mud;
@@ -728,11 +775,19 @@ void fragment() {
 	float night_tex = clamp(night_l / 0.11, 0.55, 1.35);
 	vec3 night_alb = vec3(0.048, 0.056, 0.070) * mix(1.06, 0.88, clamp(damp, 0.0, 1.0));
 	mud = mix(mud, night_alb, night_wet * 0.86 * (1.0 - land));
+	// Contact shadow at the stones' feet, last so it overrides pool/rim sheen too.
+	mud *= 1.0 - 0.62 * weir_foot;
+	rough = mix(rough, max(rough, 0.82), weir_foot * 0.70);
+	shine *= 1.0 - 0.65 * weir_foot;
+	// Wet fringe round the weir pool: dark, damp mud with a low sheen.
+	mud *= 1.0 - 0.48 * weir_pool_wet;
+	rough = mix(rough, min(rough, 0.52), weir_pool_wet * 0.72);
+	shine = mix(shine, max(shine, 0.14), weir_pool_wet * 0.50);
 	ALBEDO = mud;
 	ROUGHNESS = rough;
 	SPECULAR = shine;
 	NORMAL = normalize((VIEW_MATRIX * vec4(world_n, 0.0)).xyz);
-	AO = (1.0 - 0.58 * hole) * (1.0 - 0.5 * under);
+	AO = (1.0 - 0.58 * hole) * (1.0 - 0.5 * under) * (1.0 - 0.55 * weir_foot);
 
 	// The low sun on wet mud, from the sun as it is painted: the lamp that
 	// casts the shadows stands higher than an evening sun does.
@@ -751,21 +806,21 @@ void fragment() {
 	float mirrored_k = smoothstep(0.03, 0.30, fres_world);
 	// Day sky light only; the night's shared ground light is added below instead
 	// of the dry-mud 3.2x boost that turned the open flat into a snowfield.
-	EMISSION = mud * sky_fill * (0.35 + 0.65 * steep) * (1.0 - 0.8 * hole) * mix(1.0 - 0.55 * wband * mirrored_k, 1.0 - 0.45 * wband * refl_k * mirrored_k, night_wet) * (1.0 + 2.2 * night_wet * (1.0 - nwet)) * (1.0 - 0.95 * nwet) * (1.0 - land) * (1.0 - night_wet);
+	EMISSION = mud * sky_fill * (0.35 + 0.65 * steep) * (1.0 - 0.8 * hole) * mix(1.0 - 0.55 * wband * mirrored_k, 1.0 - 0.45 * wband * refl_k * mirrored_k, night_wet) * (1.0 + 2.2 * night_wet * (1.0 - nwet)) * (1.0 - 0.95 * nwet) * (1.0 - land) * (1.0 - night_wet) * (1.0 - 0.35 * weir_foot);
 	float n_mid = mix(0.72, 1.22, night_tex) * (0.86 + 0.28 * patchy);
 	vec3 night_e = vec3(0.0029, 0.0035, 0.0045) * n_mid;
-	night_e *= (1.0 - 0.30 * wet_sheet) * (1.0 - 0.55 * wband) * (1.0 - 0.8 * hole) * (1.0 - 0.45 * under) * (1.0 - 0.35 * drowned);
+	night_e *= (1.0 - 0.30 * wet_sheet) * (1.0 - 0.55 * wband) * (1.0 - 0.8 * hole) * (1.0 - 0.45 * under) * (1.0 - 0.35 * drowned) * (1.0 - 0.65 * weir_foot);
 	EMISSION += night_e * night_wet * (1.0 - land);
 	// Weak moon/sky sheen on damp and shallow-wet mud; dry crowns stay dark.
-	EMISSION += mix(sky_refl, low_sky * 0.60, 0.40) * (0.12 + 0.72 * fres_world) * clamp(0.50 * wet_sheet + 0.46 * wband + 0.34 * wet_base + 0.14 * wfilm, 0.0, 0.90) * night_wet * mix(1.0, 1.2, night_wet) * (1.0 - 0.55 * wfilm) * (0.62 + 0.38 * clamp(grit, 0.45, 1.5)) * (1.0 - land) * (1.0 - drowned);
+	EMISSION += mix(sky_refl, low_sky * 0.60, 0.40) * (0.12 + 0.72 * fres_world) * clamp(0.50 * wet_sheet + 0.46 * wband + 0.34 * wet_base + 0.14 * wfilm, 0.0, 0.90) * night_wet * mix(1.0, 1.2, night_wet) * (1.0 - 0.55 * wfilm) * (0.62 + 0.38 * clamp(grit, 0.45, 1.5)) * (1.0 - land) * (1.0 - drowned) * weir_refl;
 	// Shallow pools show the bed looking down; the sky mirror strengthens as
 	// the view flattens toward grazing. At night even a looked-down pan keeps a
 	// faint floor of reflected sky, so the water reads in the dark.
 	float pool_graze = mix(0.85, 1.14, smoothstep(0.35, 0.90, 1.0 - look_flat));
-	EMISSION += sky_refl * max(fres_world, 0.045 * night_wet * smoothstep(0.012, 0.045, pdepth)) * refl_k * wband * pool_graze * mix(0.22, 1.0, smoothstep(mix(0.030, 0.018, night_wet), mix(0.075, 0.050, night_wet), pdepth)) * (0.78 + 0.22 * clamp(grit, 0.45, 1.5)) * mix(1.0, 1.2, night_wet) * (1.0 - land) * (1.0 - drowned);
-	EMISSION += water_sky * (0.018 + 0.11 * fres_film) * (0.55 + 0.45 * clamp(grit, 0.45, 1.6)) * wet_sheet * 0.55 * night_k * (1.0 - wband) * (1.0 - land) * (1.0 - drowned);
-	EMISSION += water_sky * fres_film * rill_water * 0.11 * (1.0 - wband) * (1.0 - land) * (1.0 - drowned);
-	vec3 glint = sun_glint * min(lobe * fresnel * seen, 6.0) * (0.26 + 0.74 * clamp(grit, 0.45, 1.5)) * (1.0 - land) * (1.0 - 0.8 * marsh) * (1.0 - drowned) * (1.0 - 0.7 * under) * (1.0 - wband * mix(0.45, 0.95, max(mirrored_k, wfilm))) * mix(1.0, night_k, 0.7);
+	EMISSION += sky_refl * max(fres_world, 0.045 * night_wet * smoothstep(0.012, 0.045, pdepth)) * refl_k * wband * pool_graze * mix(0.22, 1.0, smoothstep(mix(0.030, 0.018, night_wet), mix(0.075, 0.050, night_wet), pdepth)) * (0.78 + 0.22 * clamp(grit, 0.45, 1.5)) * mix(1.0, 1.2, night_wet) * (1.0 - land) * (1.0 - drowned) * weir_refl;
+	EMISSION += water_sky * (0.018 + 0.11 * fres_film) * (0.55 + 0.45 * clamp(grit, 0.45, 1.6)) * wet_sheet * 0.55 * night_k * (1.0 - wband) * (1.0 - land) * (1.0 - drowned) * weir_refl;
+	EMISSION += water_sky * fres_film * rill_water * 0.11 * (1.0 - wband) * (1.0 - land) * (1.0 - drowned) * weir_refl;
+	vec3 glint = sun_glint * min(lobe * fresnel * seen, 6.0) * (0.26 + 0.74 * clamp(grit, 0.45, 1.5)) * (1.0 - land) * (1.0 - 0.8 * marsh) * (1.0 - drowned) * (1.0 - 0.7 * under) * (1.0 - 0.8 * weir_foot) * (1.0 - wband * mix(0.45, 0.95, max(mirrored_k, wfilm))) * mix(1.0, night_k, 0.7);
 	// r39 keeps only the r37 day ceiling on the blown wet sand (no boost):
 	// the brightest glint crests are held to the r37 p99 (soft cap 1.4).
 	float gl = max(max(glint.r, glint.g), glint.b);

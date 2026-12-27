@@ -5,6 +5,43 @@ extends RefCounted
 const HEAD_Z := 20.0
 const SEA_Z := -150.0
 const DIKE_TOP := 3.2
+# Twin of TidalShape.gdshaderinc: the weir footing where the drawn ground is packed.
+const WEIR_AT := Vector2(13.0, -10.0)
+const WEIR_PACK_IN := 10.2
+const WEIR_PACK_OUT := 12.0
+## The spill pad is full to the farthest spilled-stone contact (r=9.42 m)
+## and then eases into the natural bed over 2.6 m, so no packed shelf ends
+## in a cut edge; on land the shore fade does the same above the bank.
+const WEIR_SPILL_IN := 9.425
+const WEIR_SPILL_OUT := 12.0
+## Bake generators (runnels, rills, pools, flat normal) read the untouched bed.
+static var _plain := false
+
+
+static func weir_packed(x: float, z: float) -> float:
+	return 1.0 - smoothstep(WEIR_PACK_IN, WEIR_PACK_OUT, (Vector2(x, z) - WEIR_AT).length())
+
+
+## Packed mud footing under the weir: a broad, almost level plane fitting the
+## flat round the stones (the shader's weir_bed).
+## Packed footing on the land above the creek's bank; on the water side only
+## the narrow spill pad is packed, so the natural bank and its swash stay.
+static func weir_packing(x: float, z: float) -> float:
+	var d := shore(x, z)
+	if weir_packed(x, z) <= 0.0: return 0.0
+	var fade := smoothstep(0.0, 0.28, d)
+	var wob := (n(x * 0.7 + 3.0, z * 0.7 + 5.0) - 0.5) * 0.45 * fade * (1.0 - smoothstep(0.28, 0.40, d))
+	var pad := 1.0 - smoothstep(WEIR_SPILL_IN, WEIR_SPILL_OUT, (Vector2(x, z) - WEIR_AT).length())
+	return weir_packed(x, z) * maxf(smoothstep(0.0, 0.28, d + wob), pad)
+
+
+static func weir_bed(x: float, z: float) -> float:
+	return 0.1728 + 0.00606 * (x - WEIR_AT.x) - 0.0029 * (z - WEIR_AT.y)
+
+
+## Broad mud lumps the close ground meshes carry (TidalMud.gdshader lumps).
+static func lumps(x: float, z: float) -> float:
+	return (n(x * .55 + 21.0, z * .55 + 3.0) - .5) * .032 + (n(x * 1.27 + 5.0, z * 1.27 + 62.0) - .5) * .024
 
 
 static func h(x: float, y: float) -> float:
@@ -55,7 +92,7 @@ static func berth(i: int) -> Vector2:
 ## mud comes down to the water in coves and spits, and from the creek's true
 ## edge (d 0, where a float can lie) to the mud there is a shelf under a hand
 ## of water, never deep enough to take one.
-static func bed(x: float, z: float) -> float:
+static func _bed_raw(x: float, z: float) -> float:
 	var d := shore(x, z)
 	if d < 0.0:
 		# The shelf runs on out under the water, farther here than there, before
@@ -81,7 +118,7 @@ static func bed(x: float, z: float) -> float:
 	var jag := (n(x * .61 + 13.0, z * .61 + 7.0) - .5) * .28 + (n(x * 1.45 + 3.0, z * 1.45 + 11.0) - .5) * .10
 	var dj := d + jag
 	var quiet := smoothstep(sw * .28, sw * 1.6, dj)
-	y += ((n(x * .55 + 40.0, z * .55 + 40.0) - .5) * .026 + (n(x * 1.9 + 40.0, z * 1.9 + 40.0) - .5) * .018 * smoothstep(-1.0, 1.0, s) * (1.0 - smoothstep(6.0, 12.0, dj))) * quiet
+	y += ((n(x * .55 + 40.0, z * .55 + 40.0) - .5) * .026 + (n(x * 1.9 + 40.0, z * 1.9 + 40.0) - .5) * .018 * smoothstep(-1.0, 1.0, s) * (1.0 - smoothstep(6.0, 12.0, dj)) ) * quiet
 	y += .035 * smoothstep(7.0, 45.0, d) + (n(x * .06, z * .06) - .5) * .034 * smoothstep(4.0, 12.0, d)
 	# Roughness of 5 to 15 cm breaks the smooth surface; the rills themselves
 	# are grown into the baked map on top of this.
@@ -104,6 +141,12 @@ static func bed(x: float, z: float) -> float:
 	return lerpf(-.112, maxf(y + lift, .085), smoothstep(0.0, sw, dj))
 
 
+static func bed(x: float, z: float) -> float:
+	var y := _bed_raw(x, z)
+	if _plain: return y
+	return lerpf(y, weir_bed(x, z), weir_packing(x, z))
+
+
 ## Where the bank has torn and slid a little: two low ledges with sharp lips
 ## that wander across it.
 static func scar(x: float, z: float, s: float) -> float:
@@ -113,28 +156,29 @@ static func scar(x: float, z: float, s: float) -> float:
 
 
 static func height(x: float, z: float) -> float:
-	var y := bed(x, z)
-	if y <= -.12: return y
-	# Cut runnels on the flat stay just above the tide, so the open water plane
-	# never shows through them as angular sheets; only their mouths by the
-	# creek reach down to the water.
-	var floor_y := lerpf(-.112, .092, smoothstep(.35, .9, shore(x, z)))
-	# Soft floor: a deep runnel rounds into its bed instead of flattening onto
-	# the tide floor and leaving a grey, walled ditch beside the creek.
-	var rem := y - floor_y
-	var c := cut(x, z)
-	var y2 := y - c
-	if rem > 1e-4 and c > rem:
-		y2 = floor_y + rem * rem / c
-	elif rem <= 1e-4:
-		y2 = maxf(y2, floor_y)
-	# The tide's edge: a low collapsed lip (1-2.2 cm, half the old height) with
-	# rounded shoulders, so the shore is a soft mud bank and not a black cliff.
-	var near0 := 1.0 - smoothstep(0.014, 0.105, absf(y2))
-	var lip_s := 0.010 + 0.012 * n(x * 1.9 + 23.0, z * 1.9 + 11.0)
-	y = y2 + (lip_s if y2 >= 0.0 else -lip_s) * near0
-	if z > 22.0: y = maxf(y, smoothstep(22.0, 30.0, z) * DIKE_TOP - smoothstep(38.0, 44.0, z) * (DIKE_TOP - 1.0))
-	return y
+	var y := _bed_raw(x, z)
+	if y > -.12:
+		# Cut runnels on the flat stay just above the tide, so the open water plane
+		# never shows through them as angular sheets; only their mouths by the
+		# creek reach down to the water.
+		var floor_y := lerpf(-.112, .092, smoothstep(.35, .9, shore(x, z)))
+		# Soft floor: a deep runnel rounds into its bed instead of flattening onto
+		# the tide floor and leaving a grey, walled ditch beside the creek.
+		var rem := y - floor_y
+		var c := cut(x, z) * (1.0 if _plain else (1.0 - weir_packing(x, z)))
+		var y2 := y - c
+		if rem > 1e-4 and c > rem:
+			y2 = floor_y + rem * rem / c
+		elif rem <= 1e-4:
+			y2 = maxf(y2, floor_y)
+		# The tide's edge: a low collapsed lip (1-2.2 cm, half the old height) with
+		# rounded shoulders, so the shore is a soft mud bank and not a black cliff.
+		var near0 := 1.0 - smoothstep(0.014, 0.105, absf(y2))
+		var lip_s := 0.010 + 0.012 * n(x * 1.9 + 23.0, z * 1.9 + 11.0)
+		y = y2 + (lip_s if y2 >= 0.0 else -lip_s) * near0
+		if z > 22.0: y = maxf(y, smoothstep(22.0, 30.0, z) * DIKE_TOP - smoothstep(38.0, 44.0, z) * (DIKE_TOP - 1.0))
+	if _plain: return y
+	return lerpf(y, weir_bed(x, z), weir_packing(x, z))
 
 
 # --- The runnels -------------------------------------------------------------------
@@ -204,6 +248,8 @@ static func lay(made: Array) -> void:
 static var _made := []
 
 static func work_out(pools: bool) -> Array:
+	var was_plain := _plain
+	_plain = true
 	if _made.size() > (1 if pools else 0): return _made
 	var raw := PackedFloat32Array()
 	raw.resize(RUNS_WIDE * RUNS_DOWN)
@@ -231,6 +277,7 @@ static func work_out(pools: bool) -> Array:
 		image.convert(Image.FORMAT_RGH)
 		made.append(image.get_data())
 	_made = made
+	_plain = was_plain
 	return made
 
 
@@ -494,6 +541,38 @@ static func _pools(cuts: PackedFloat32Array) -> PackedFloat32Array:
 	return out
 
 
+## Drawn rill hollow, metres 0..0.10, from the baked rills map, the twin of
+## TidalMud.gdshader rill_at at its nearest level (the weir footing packs it flat).
+const RILL_TEX := Vector2(2080.0, 1560.0)
+
+static func _rills_px(col: float, row: float) -> float:
+	if rills == null: return 0.0
+	var w := rills.get_width(); var h := rills.get_height()
+	var x := clampf(col, 0.0, float(w - 1)); var y := clampf(row, 0.0, float(h - 1))
+	var x0 := int(floorf(x)); var y0 := int(floorf(y))
+	var x1 := mini(x0 + 1, w - 1); var y1 := mini(y0 + 1, h - 1)
+	var tx := x - float(x0); var ty := y - float(y0)
+	var a := rills.get_pixel(x0, y0).r * (1.0 - tx) + rills.get_pixel(x1, y0).r * tx
+	var b := rills.get_pixel(x0, y1).r * (1.0 - tx) + rills.get_pixel(x1, y1).r * tx
+	return a * (1.0 - ty) + b * ty
+
+
+static func rill_drawn(x: float, z: float) -> float:
+	var uv := Vector2((x - RILL_AT.x) / RILL_SPAN.x, (z - RILL_AT.y) / RILL_SPAN.y)
+	if uv.x <= 0.004 or uv.y <= 0.004 or uv.x >= 0.996 or uv.y >= 0.996: return 0.0
+	var tc := uv * RILL_TEX - Vector2(0.5, 0.5)
+	var b := tc.floor(); var f := tc - b
+	var wx := Vector4(pow(1.0 - f.x, 3.0), 3.0 * f.x * f.x * f.x - 6.0 * f.x * f.x + 4.0, -3.0 * f.x * f.x * f.x + 3.0 * f.x * f.x + 3.0 * f.x + 1.0, f.x * f.x * f.x) / 6.0
+	var wy := Vector4(pow(1.0 - f.y, 3.0), 3.0 * f.y * f.y * f.y - 6.0 * f.y * f.y + 4.0, -3.0 * f.y * f.y * f.y + 3.0 * f.y * f.y + 3.0 * f.y + 1.0, f.y * f.y * f.y) / 6.0
+	var sx0 := wx.x + wx.y; var sx1 := wx.z + wx.w
+	var sy0 := wy.x + wy.y; var sy1 := wy.z + wy.w
+	var qx0 := b.x - 1.0 + wx.y / maxf(sx0, 1e-5); var qx1 := b.x + 1.0 + wx.w / maxf(sx1, 1e-5)
+	var qy0 := b.y - 1.0 + wy.y / maxf(sy0, 1e-5); var qy1 := b.y + 1.0 + wy.w / maxf(sy1, 1e-5)
+	var total := sx0 * sy0 * _rills_px(qx0, qy0) + sx0 * sy1 * _rills_px(qx0, qy1) + sx1 * sy0 * _rills_px(qx1, qy0) + sx1 * sy1 * _rills_px(qx1, qy1)
+	var edge := smoothstep(0.0, 0.05, minf(minf(uv.x, uv.y), minf(1.0 - uv.x, 1.0 - uv.y)))
+	return maxf(total, 0.0) * 0.20 * edge
+
+
 # --- Rills and pools from the flat's own drainage -------------------------------------
 # Each cell keeps a share of the rain: a priority flood fills every hollow and
 # gives every cell a way down to the creek or the sea; drainage area gathered
@@ -530,7 +609,7 @@ static func _soft_h(x: float, z: float) -> float:
 	var jag := (n(x * .61 + 13.0, z * .61 + 7.0) - .5) * .28 + (n(x * 1.45 + 3.0, z * 1.45 + 11.0) - .5) * .10
 	var dj := d + jag
 	var quiet := smoothstep(sw * .28, sw * 1.6, dj)
-	y += ((n(x * .55 + 40.0, z * .55 + 40.0) - .5) * .026 + (n(x * 1.9 + 40.0, z * 1.9 + 40.0) - .5) * .018 * smoothstep(-1.0, 1.0, s) * (1.0 - smoothstep(6.0, 12.0, dj))) * quiet
+	y += ((n(x * .55 + 40.0, z * .55 + 40.0) - .5) * .026 + (n(x * 1.9 + 40.0, z * 1.9 + 40.0) - .5) * .018 * smoothstep(-1.0, 1.0, s) * (1.0 - smoothstep(6.0, 12.0, dj)) ) * quiet
 	y += .035 * smoothstep(7.0, 45.0, d) + (n(x * .06, z * .06) - .5) * .034 * smoothstep(4.0, 12.0, d)
 	var lift := lerpf(.045, .085, n(x * .17 + 5.0, z * .17 + 71.0))
 	return lerpf(-.112, maxf(y + lift, .085), smoothstep(0.0, sw, dj))
@@ -545,6 +624,8 @@ static func _base_h(x: float, z: float) -> float:
 ## Smooth base-height gradient for the broad shading normal (no runnel cut):
 ## R x slope / 4 + .5, G z slope / 4 + .5. Baked once, read with one tap.
 static func flat_n_made() -> Array:
+	var was_plain := _plain
+	_plain = true
 	const FW := 416
 	const FH := 312
 	const CELL := .25
@@ -564,6 +645,7 @@ static func flat_n_made() -> Array:
 			buf[idx * 3] = int(clampf(gx / 4.0 + .5, 0.0, 1.0) * 255.0)
 			buf[idx * 3 + 1] = int(clampf(gz / 4.0 + .5, 0.0, 1.0) * 255.0)
 			buf[idx * 3 + 2] = 255
+	_plain = was_plain
 	return [buf, FW, FH]
 
 
@@ -655,6 +737,8 @@ static func _chaikin(pts: Array, vals: Array, times: int) -> Array:
 
 
 static func rills_made() -> Array:
+	var was_plain := _plain
+	_plain = true
 	const FW := int(RILL_SPAN.x / FLOW_CELL)
 	const FH := int(RILL_SPAN.y / FLOW_CELL)
 	var N := FW * FH
@@ -1173,6 +1257,7 @@ static func rills_made() -> Array:
 			gfield[j * pw + i] = base - rd * (0.20 / 255.0)
 	var ul := ch_cells * FLOW_CELL * 1.12
 	rill_stats = {'chains': chains.size(), 'trunks': chosen.size(), 'length': total_len, 'uniq': ul, 'dens': ul / (RILL_SPAN.x * RILL_SPAN.y), 'pools': pool_n, 'pool_area': pool_area, 'cands': P}
+	_plain = was_plain
 	return [buf, w, h, field.to_byte_array(), pw, ph, gfield.to_byte_array(), pw, ph, pool_levels]
 
 
