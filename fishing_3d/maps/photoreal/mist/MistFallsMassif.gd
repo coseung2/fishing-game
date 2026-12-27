@@ -9,9 +9,9 @@ const RIM_N := 6
 const CAP_N := 24
 const ALONG_N := 163
 const H_X := [-20.30,-18.20,-16.30,-14.45,-12.0,-9.35,-7.55,-5.5,-3.5,-2.45,-1.72,-1.32,-1.11,-.96,-.66,.0,.66,.97,1.14,1.31,1.64,2.12,3.22,4.6,6.28,8.45,10.56,12.52,15.4,17.35,19.12,20.30]
-const H_Y := [4.80,6.15,7.43,8.34,8.10,9.48,9.24,8.08,8.43,7.70,7.13,6.58,6.39,6.265,6.22,6.19,6.205,6.235,6.40,6.61,6.75,6.69,6.81,6.57,6.98,7.62,8.36,8.28,8.91,7.61,6.37,5.38]
+const H_Y := [4.80,6.15,7.43,8.34,8.10,9.48,9.24,8.08,8.43,7.70,7.13,6.58,6.39,6.265,6.22,6.19,6.205,6.235,6.40,6.51,6.59,6.60,6.81,6.57,6.98,7.62,8.36,8.28,8.91,7.61,6.37,5.38]
 const R_X := [-20.3,-17.5,-14.0,-12.72,-10.1,-7.0,-5.0,-3.2,-2.0,-1.2,0.0,1.0,1.8,3.25,5.15,7.32,9.8,12.3,15.2,17.9,20.3]
-const R_Z := [3.2,3.05,2.75,2.02,2.56,3.30,2.95,2.48,2.84,3.16,3.23,3.13,2.28,.91,.27,.37,.95,1.80,2.42,2.16,2.53]
+const R_Z := [3.2,3.05,2.75,2.02,2.56,3.30,2.95,2.48,2.84,3.16,3.23,3.13,2.16,.91,.27,.37,.95,1.80,2.42,2.16,2.53]
 # No second light grey boulder pile across the channel. Positions relative to
 # the notch, z increase towards the pool; full main axis dimensions in metres.
 const FEET := [
@@ -43,13 +43,21 @@ static func _planar_grain(a:float,b:float)->float:
 # x/y coordinates are metres, relative to the central fall and pool surface.
 # Each row gives joint centre x, y, signed dip/lean, along-span half-length,
 # physical aperture (m), recess, and opposing plate displacement (m).
+# Horizontal traces carry a sparse kink (2–4m between strike changes); their
+# aperture is 1–4cm outside short spalled pockets. The last fields are kink
+# position and signed tangent change. The cross joints end against these traces.
 const SHEET := [
-	[-13.35,3.77,.325,5.18,.098,.24,.34],[-6.52,6.20,-.296,4.02,.073,.28,.22],
-	[6.92,3.88,-.373,4.57,.091,.33,.43],[14.83,5.60,.415,3.65,.069,.20,.27]]
+	[-13.35,3.77,.285,4.7,.025,.055,.22,-.75,.144],[-6.52,6.20,-.245,3.7,.032,.051,.14,.32,-.18],
+	[7.50,3.88,-.295,4.10,.021,.070,.31,-.50,-.132],[14.83,5.60,.335,3.65,.029,.062,.19,.16,.16]]
+# x/y at centre, strike, half length, aperture, lip depth, block displacement,
+# kink offset & tangent change. Near the appropriate end each trace meets the
+# parent sheet but terminates (no rectangular U-loops or full '+' crossings).
 const CROSS := [
-	[-16.38,4.88,.080,3.19,.103,.33,.18],[-9.34,5.24,-.160,3.13,.068,.26,.31],
-	[-3.55,5.54,.117,2.70,.083,.28,.15],[5.42,4.91,-.124,3.02,.096,.36,.38],
-	[12.77,5.79,.191,2.93,.076,.20,.24]]
+	[-16.38,4.20,.095,1.42837,.024,.043,.17,-.32,-.13,0,-1],
+	[-9.90,4.00,-.150,1.24683,.031,.052,.29,.05,.15,0,1],
+	[-4.22,3.95,.110,1.17969,.018,.045,.095,-.32,.19,1,1],
+	[6.00,5.60,-.105,1.25708,.022,.068,.26,-.15,-.15,2,-1],
+	[12.77,3.50,.145,1.55509,.025,.046,.19,.07,.14,3,1]]
 # Scar on the right of the water and a few separate left shoulder spalls;
 # center, (full width, full height), normal retreat (m), facet strike.
 const SPALL := [
@@ -93,51 +101,97 @@ static func _facet(x:float,y:float)->float:
 	var dia:=lerpf(top_a,bot_b,u)
 	if y<dia:return lerpf(zc,zb,u)+(y-dia)*(zc-za)/maxf(.01,top_a-bot_a)
 	return lerpf(zc,zb,u)+(y-dia)*(zd-zb)/maxf(.01,top_b-bot_b)
+static func _fracture_line(j:Array,along:float)->float:
+	# Piecewise straight strike changes: no endless sinusoid and no full-width rail.
+	return float(j[2])*along+float(j[8])*(maxf(0.,along-float(j[7]))-maxf(0.,-float(j[7])))
+static func _aperture(j:Array,along:float)->float:
+	var half:float=j[3]
+	var t:=clampf(along/half,-1.,1.)
+	# A single widened flake locally occupies <=16% of total trace length.
+	var spall_center:=.38*sin(float(j[0])*.41+float(j[1]))
+	var local:=1.-smoothstep(.045,.15,absf(t-spall_center))
+	var taper:=1.-smoothstep(.73,1.,absf(t))
+	return maxf(.003,(float(j[4])+.092*local)*taper)
 static func _signed_profile(d:float,width:float,depth:float,step_offset:float)->float:
+	# One-sided break instead of an excavated, symmetric trench. Distinct
+	# edges at -0.5w and +0.5w hold the lip in the actual tessellation.
 	var hw:=width*.5
-	# Flat dark return is cut into geometry. Narrow edge chamfer and a biased
-	# upthrown lip: in section this is an open, stepped cleft, not a sine ripple.
-	var cut:=1.-smoothstep(hw*.45,hw,absf(d))
-	var rise:=smoothstep(-hw*.38,hw*.96,d)
-	return -depth*cut+step_offset*rise*(1.-smoothstep(.20,1.80,maxf(d,0.)))-.095*(1.-rise)*(1.-smoothstep(.10,.80,maxf(-d,0.)))
+	var t:=clampf((d+hw)/width,0.,1.)
+	var return_face:=lerpf(0.,step_offset,t)
+	# The sheltered underside is shallow and asymmetric, not a U-shaped cut.
+	return_face-=depth*maxf(0.,1.-absf(t-.20)/.20)
+	# Unequal broad faces (not raised rails); displaced plane rolls back over
+	# roughly two metres with a straight secondary attitude.
+	return return_face*(1.-clampf((d-hw)/1.7,0.,1.))
 static func _break_at(p:Vector2,j:Array,vertical:bool)->float:
-	var dx:=p.x-float(j[0]);var dy:=p.y-float(j[1]);var slope:float=j[2]
+	var dx:=p.x-float(j[0]);var dy:=p.y-float(j[1])
 	var along:=dy if vertical else dx
-	var d:=((dx-slope*dy) if vertical else (dy-slope*dx))/sqrt(1.+slope*slope)
-	var active:=1.-smoothstep(float(j[3])*.77,float(j[3]),absf(along))
-	var irregular:=.91+.085*sin(along*1.13+float(j[0]))+.046*sin(along*2.28)
-	return active*_signed_profile(d,float(j[4])*irregular,float(j[5])*irregular,float(j[6])*(.92+.085*sin(.80*along)))
+	var d:=((dx if vertical else dy)-_fracture_line(j,along))/sqrt(1.+float(j[2])*float(j[2]))
+	var active:=1.-smoothstep(float(j[3])*.78,float(j[3]),absf(along))
+	if vertical:
+		# Signed end is the parent sheet intersection. The opposing, free tip
+		# feathers; the joined tip terminates at the actual sheet trace.
+		var signed:=along*float(j[10])
+		if signed>0.:
+			active=1.-smoothstep(float(j[3])-.045,float(j[3])+.012,signed)
+	return active*_signed_profile(d,_aperture(j,along),float(j[5]),float(j[6]))
 static func _spall(q:Vector2,j:Array)->float:
 	var dx:=q.x-float(j[0]);var dy:=q.y-float(j[1]);var a:=dx+float(j[5])*dy;var b:=dy-.14*dx
 	var u:=a/(.5*float(j[2]));var v:=b/(.5*float(j[3]))
 	var edge:=maxf(absf(u),maxf(absf(.22*u+.99*v),absf(-.85*u+.49*v)))
 	var k:=1.-smoothstep(.82,1.04,edge)
 	# Shelly planar socket with a thin retained lip at its lower edge.
-	return -float(j[4])*k*(.84+.12*u+.08*v)+.034*(1.-smoothstep(.06,.25,absf(edge-.93)))*smoothstep(-.16,.78,-v)
+	return -float(j[4])*k*(.82+.15*u+.14*v)+.014*(1.-smoothstep(.10,.25,absf(edge-.93)))*smoothstep(-.16,.78,-v)
 static func _shelf_top(x:float)->float:
-	# 0.41 m difference across the 1.55 m exposed lip.
-	return 3.72+.43*(clampf((x+.72)/.91,0.,1.)-.5)
+	# East-to-west relief .88m across a .65m wide sloping shoulder.
+	return 4.65+.88*(clampf((x+.75)/.65,0.,1.)-.5)
 static func _shelf(x:float,y:float)->float:
 	# Worn left half catches the apron; the right half falls uninterrupted.
 	# Opposite (upper and lower) faces have different dips and return into one rock.
 	var reach:=smoothstep(-1.62,-1.15,x)*(1.-smoothstep(.03,.21,x))
 	var h:=_shelf_top(x);var d:=y-h
 	var lip:=clampf(1.+d/.86,0.,1.) if d<0. else clampf(1.-d/.22,0.,1.)
-	return 1.60*reach*lip
+	return .73*reach*lip
 static func _z(x:float,y:float)->float:
 	var q:=Vector2(x,y);var h:=_top(x);var u:=clampf(y/h,0.,1.)
 	# Smooth scouring is confined to the wet chute (+/-2 m) or first metre above the pool.
-	var dry:=smoothstep(1.30,2.03,absf(x))*smoothstep(.73,1.02,y)
+	# The abrupt .29m low-wall blend produced an unnatural straight
+	# underwater-looking undercut. Keep the live chute intact, but on the
+	# dry eastern wing blend through a broad sloping toe with irregular height.
+	var dry_y:=smoothstep(.73,1.02,y)
+	var toe_mix:=smoothstep(2.25,3.25,x)
+	var toe_height:=.15*sin(.91*x+.7)+.11*sin(1.73*x-.2)
+	dry_y=lerpf(dry_y,smoothstep(-.16+toe_height,1.64+toe_height,y),toe_mix)
+	var dry:=smoothstep(1.30,2.03,absf(x))*dry_y
 	var rz:=_curve(x,R_X,R_Z)+.059*_wave(x,y)
 	rz+=1.13*(1.-smoothstep(-1.00,1.08,y))-.29*_bell((y-.64)/.41)
 	rz-=.26*_bell(x/(1.1+.26*(1.-u)))*(1.-smoothstep(.81,.99,u))
+	# A modest east-side retreat opens the fishing-side sightline without
+	# altering the central approach notch.
+	rz-=.11*_bell((x-1.84)/.63)*smoothstep(1.1,2.6,y)*(1.-smoothstep(5.6,6.15,y))
 	var stone:=_facet(x,y)
 	# Local lips terminate at the next release plane. No field of noise covering broad surfaces.
 	for j:Array in SHEET:stone+=_break_at(q,j,false)
 	for j:Array in CROSS:stone+=_break_at(q,j,true)
 	var flake:=0.
 	for j:Array in SPALL:flake+=_spall(q,j)
-	return lerpf(rz,stone,dry)+_shelf(x,y)+flake*smoothstep(.91,1.25,absf(x))*smoothstep(.38,.83,y)
+	# Weathered lip just outside the flowing sheet: do not engrave a stack
+	# of tiny identical sockets into the same shoulder.
+	flake*=1.-.75*smoothstep(1.55,1.88,x)*(1.-smoothstep(2.55,3.12,x))
+	# Two or three shallow, dissimilar detachments per large plane; capture
+	# them at broad facet scale, not via an embossed grid of narrow borders.
+	var k:=clampi(C_X.bsearch(x)-1,0,C_X.size()-2)
+	var l:float=C_X[k];var r:float=C_X[k+1];var middle:float=C_Y[k]
+	for i in 3:
+		var sx:=lerpf(l,r,.23+.27*i)+.12*_hash(k,i)
+		var sy:=middle+(.66+.52*_hash(k+3,i))*float(1 if i%2==0 else -1)
+		var scar:=[sx,sy,.85+.26*_hash(k,i+4),.52+.16*_hash(k+5,i),.044+.021*_hash(k,i+9),.36*_hash(k+12,i)]
+		flake+=_spall(q,scar)
+	# Lean the broad left shoulder into the stream; the .73m shelf remains
+	# its own short projection off this continuous face, not a slab sticking
+	# out from a hollow. At the inlet/foot this support fades completely.
+	var shoulder:=.50*smoothstep(-1.70,-1.04,x)*(1.-smoothstep(-.05,.14,x))*smoothstep(1.70,3.72,y)*(1.-smoothstep(4.72,6.05,y))
+	return lerpf(rz,stone,dry)+shoulder+_shelf(x,y)+flake*smoothstep(.91,1.25,absf(x))*smoothstep(.38,.83,y)
 static func _radius(x:float)->float:
 	var wet:=1.-smoothstep(1.70,2.10,absf(x))
 	return lerpf(.037+.016*sin(.72*x+.23),.285+.063*sin(1.24*x),wet)
@@ -149,8 +203,8 @@ static func _stations()->PackedFloat32Array:
 			if absf(x-float(f[0]))<.18:keep=false
 		if keep:a.append(x)
 	for f:Array in CROSS:
-		var hw:=float(f[4])*.5*sqrt(1.+float(f[2])*float(f[2]))
-		for j:float in [-.17,-hw-.025,-hw,-hw*.36,0.,hw*.36,hw,hw+.025,.17]:a.append(float(f[0])+j)
+		# Reference offsets remapped to actual local physical aperture in _world_x.
+		for j:float in [-.17,-.070,-.028,0.,.028,.070,.17]:a.append(float(f[0])+j)
 	# Keep the notch and the edge of the half-shelf explicit on every model tier.
 	for x:float in [-1.59,-1.34,-1.18,-1.05,-.88,-.65,-.29,-.065,.06,.17,.63,.91,1.09,1.19,1.49]:
 		var nearest:=4.
@@ -161,35 +215,59 @@ static func _world_x(station:float,y:float)->float:
 	# Column strips track straight counter-joints instead of subsampling away 3–12 cm apertures.
 	var dx:=0.
 	for f:Array in CROSS:
-		var d:=absf(station-float(f[0]));var w:=1.-smoothstep(.18,1.72,d)
-		dx+=w*clampf(float(f[2])*(y-float(f[1])),-.68,.68)
+		var off:=station-float(f[0]);var d:=absf(off)
+		var along:=y-float(f[1])
+		var w:=1.-smoothstep(.17,2.10,d)
+		var active:=1.-smoothstep(float(f[3]),float(f[3])+.7,absf(along))
+		var actual:=.5*_aperture(f,along)*sqrt(1.+float(f[2])*float(f[2]))
+		var local_offset:=signf(off)*lerpf(0.,actual,d/.070) if d<=.070 else signf(off)*lerpf(actual,.17,clampf((d-.070)/.10,0.,1.))
+		var shift:=clampf(_fracture_line(f,along),-.64,.64)*active
+		dx+=w*shift+(local_offset-off)*(1. if d<=.17 else 0.)*active
 	return station+dx
 static func _track(x:float,upper:bool)->Vector2:
 	var h:=_top(x);var y:=h*(.68 if upper else .38);var w:=.09
 	for j:Array in (([SHEET[1],SHEET[3]]) if upper else ([SHEET[0],SHEET[2]])):
-		var d:=x-float(j[0]);var wt:=1.-smoothstep(float(j[3])*.76,float(j[3])+.95,absf(d))
-		y=lerpf(y,float(j[1])+float(j[2])*d,wt);w=lerpf(w,float(j[4])*sqrt(1.+float(j[2])*float(j[2])),wt)
-	if not upper:y=lerpf(y,_shelf_top(x),(1.-smoothstep(1.15,1.92,absf(x))))
+		var d:=x-float(j[0]);var wt:=1.-smoothstep(float(j[3]),float(j[3])+.95,absf(d))
+		y=lerpf(y,float(j[1])+_fracture_line(j,d),wt)
+		w=lerpf(w,_aperture(j,d)*sqrt(1.+float(j[2])*float(j[2])),wt)
+	if not upper:
+		# There is no shelf on the east. Distribute the inherited high sampling
+		# rows gradually over the dry shoulder; the old fast bend drove thin
+		# V triangles in front projection. Preserve every wet column verbatim.
+		var profile_x:=absf(x)
+		if x>1.55:profile_x=1.55+.36*(x-1.55)
+		y=lerpf(y,_shelf_top(x),1.-smoothstep(1.15,1.92,profile_x))
 	return Vector2(y,w)
 static func _row(y0:float,y1:float,j:int,a:int,b:int)->float:return lerpf(y0,y1,float(j-a)/float(b-a))
 static func _profile_y(x:float,j:int)->float:
 	var h:=_top(x);var a:=_track(x,false);var b:=_track(x,true)
-	a.x=clampf(a.x,.61,h-1.45);b.x=clampf(b.x,a.x+.74,h-.38)
-	var off:=[-.21,-.03-a.y*.5,-a.y*.5,-a.y*.18,0.,a.y*.18,a.y*.5,.03+a.y*.5,.21]
+	# Preserve the higher, diagonal shelf sampling even where the chute is
+	# only 6.2m tall. Above it the two dry-row tracks are redundant; avoid
+	# folding the final row back under the curved brim.
+	var min_gap:=lerpf(.54,.74,smoothstep(1.35,2.05,absf(x)))
+	var max_upper:=h-_radius(x)-.23
+	a.x=clampf(a.x,.61,minf(h-1.03,max_upper-min_gap));b.x=clampf(b.x,a.x+min_gap,max_upper)
+	var off:=[-.21,-.03-a.y*.5,-a.y*.5,-a.y*.30,0.,a.y*.18,a.y*.5,.03+a.y*.5,.21]
 	if j<=27:return _row(-1.64,a.x-.21,j,0,27)
 	if j<=35:return a.x+float(off[j-27])
 	if j<=53:return _row(a.x+.21,b.x-.21,j,35,53)
 	if j<=61:
-		off=[-.21,-.03-b.y*.5,-b.y*.5,-b.y*.18,0.,b.y*.18,b.y*.5,.03+b.y*.5,.21]
+		off=[-.21,-.03-b.y*.5,-b.y*.5,-b.y*.30,0.,b.y*.18,b.y*.5,.03+b.y*.5,.21]
 		return b.x+float(off[j-53])
 	return _row(b.x+.21,h-_radius(x),j,61,FRONT_N)
 static func _surf(station:float,j:int,xc:float,fz:float,world)->Vector3:
 	var x:=station
 	if j<=FRONT_N:
 		var y:=_profile_y(x,j)
-		for pass_i in 3:
+		for pass_i in 6:
 			x=_world_x(station,y);y=_profile_y(x,j)
-		return Vector3(xc+x,y,fz+_z(x,y)+.69*(1.-smoothstep(-1.55,.05,y)))
+		var front_z:=fz+_z(x,y)+.69*(1.-smoothstep(-1.55,.05,y))
+		# The connected skirt is seated on both analytic and rendered terrain;
+		# extend the bottom only, not the wetted flow profile.
+		var required:=_drawn_floor(world,xc+x,front_z)-.36
+		if y<-.15:
+			y-=maxf(0.,-1.64-required)*(1.-smoothstep(-1.64,-.15,y))
+		return Vector3(xc+x,y,front_z)
 	x=_world_x(station,_top(x));x=_world_x(station,_top(x))
 	var h:=_top(x);var rad:=_radius(x);var face:=_z(x,h-rad)
 	if j<=FRONT_N+RIM_N:
@@ -218,11 +296,11 @@ static func _make(p:PackedVector3Array,idx:PackedInt32Array,xc:float,stone_foot:
 		var pos:=p[i];var rel:=pos.x-xc
 		var ridges:=0.
 		for j:Array in CROSS:
-			var d:=absf(rel-float(j[0])-float(j[2])*(pos.y-float(j[1])))
-			ridges=maxf(ridges,(1.-smoothstep(.02,.18,d))*(1.-smoothstep(float(j[3])*.77,float(j[3]),absf(pos.y-float(j[1])))))
+			var d:=absf(rel-float(j[0])-_fracture_line(j,pos.y-float(j[1])))
+			ridges=maxf(ridges,(1.-smoothstep(.006,.055,d))*(1.-smoothstep(float(j[3])*.77,float(j[3]),absf(pos.y-float(j[1])))))
 		for j:Array in SHEET:
-			var d:=absf(pos.y-float(j[1])-float(j[2])*(rel-float(j[0])))
-			ridges=maxf(ridges,(1.-smoothstep(.025,.20,d))*(1.-smoothstep(float(j[3])*.77,float(j[3]),absf(rel-float(j[0])))))
+			var d:=absf(pos.y-float(j[1])-_fracture_line(j,rel-float(j[0])))
+			ridges=maxf(ridges,(1.-smoothstep(.006,.055,d))*(1.-smoothstep(float(j[3])*.77,float(j[3]),absf(rel-float(j[0])))))
 		var upper:=smoothstep(3.4,8.4,pos.y);var shelf:=smoothstep(.35,.86,n[i].y)
 		var normgrain:=.5+.5*_planar_grain(pos.x*.48+pos.z*.31,pos.y*.59-pos.z*.22)
 		var growth:=clampf((.12*shelf+.84*ridges+.65*upper*shelf)*(.65+.35*normgrain),0.,1.)
@@ -251,7 +329,7 @@ static func _mass(world,xc:float,fz:float)->ArrayMesh:
 	var rim:=p.size()
 	for i in stride:
 		var t:=p[(rows-1)*stride+i]
-		p.append(Vector3(t.x,-3.12,t.z))
+		p.append(Vector3(t.x,minf(-3.12,p[i].y-.30),t.z))
 		if i:
 			var e:=(rows-1)*stride+i-1;var d:=rim+i
 			_gridtri(ix,e,e+1,d-1,d,false)

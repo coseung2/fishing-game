@@ -1,15 +1,16 @@
 extends RefCounted
-## The broad centre path still supplies the native R2 diagnostics. Only the
-## actual untouched lanes of this new Mist massif lose its shared shelf kick.
+## The native centre path uses a conservative shared rock span. Actual lane
+## contact on the tilted shelf starts at a different physical height for each
+## lane; the clear part of the apron must not inherit its premature kick.
 ## No effect on upstream, plunge, material, UV layout, other maps or water API.
 const Flow:=preload("res://maps/photoreal/mist/MistFallsFlow.gd")
 const LANES:=Flow.SIDES/2+1
 const STRIDE:=Flow.SIDES+1
-const SAMPLES:=90
+const SAMPLES:=150
 const WIDTH_SAMPLES:=121
 const TRANSITION_M:=.22
-const CONTACT_LOW:=.32
-const CONTACT_HIGH:=.51
+const CONTACT_LOW:=.175
+const CONTACT_HIGH:=.61
 static func _free_z(r:Dictionary,y:float)->float:
 	var drop:float=maxf(r.lip_y-y,0.)
 	return r.lip_z+Flow.SHOOT*(sqrt(1.05*1.05+19.62*drop)-1.05)/9.81
@@ -25,11 +26,13 @@ static func _contacts(r:Dictionary,walls:Array,fz:float)->Dictionary:
 	var points:Array[Vector3]=[]
 	mask.resize(LANES);scores.resize(LANES);points.resize(WIDTH_SAMPLES)
 	var probe:=PackedFloat32Array();probe.resize(WIDTH_SAMPLES)
+	var first_q:=PackedFloat32Array();first_q.resize(WIDTH_SAMPLES);first_q.fill(-1.)
+	var lane_q:=PackedFloat32Array();lane_q.resize(LANES)
 	var drop:float=r.lip_y+.08
 	var best:=0.;var strike:=Vector3.ZERO
 	var best_i:=-1
-	# The sample band is tied to the lip-to-pool drop. 90 physical altitudes
-	# distinguish the slightly angled shelf from the conservative .25 m cells.
+	# Sample physical altitudes and retain the first real intersection along
+	# each lane. The 150 samples resolve the steep shelf and .25 m grid bias.
 	for i in WIDTH_SAMPLES:
 		var u:=lerpf(-.995,.995,float(i)/(WIDTH_SAMPLES-1))
 		var penetration:float=-INF
@@ -43,6 +46,7 @@ static func _contacts(r:Dictionary,walls:Array,fz:float)->Dictionary:
 			var z:=Flow._exact(walls,x,y,fz,-INF)
 			if not is_finite(z):continue
 			var amount:=z-(_free_z(r,y)-rad.y*sqrt(maxf(0.,1.-u*u)))
+			if amount>=0. and first_q[i]<0.:first_q[i]=q
 			if amount>penetration:
 				penetration=amount;points[i]=Vector3(x,y,z+.014)
 		probe[i]=penetration if is_finite(penetration) else -9.
@@ -60,10 +64,15 @@ static func _contacts(r:Dictionary,walls:Array,fz:float)->Dictionary:
 		var pos:=clampf((u+.995)/1.99*(WIDTH_SAMPLES-1),0.,WIDTH_SAMPLES-1)
 		var idx:=mini(floori(pos),WIDTH_SAMPLES-2)
 		scores[i]=lerpf(probe[idx],probe[idx+1],pos-idx)
+		# The start of the impact window follows the real discontinuity, not
+		# the highest lane. The neighbouring positive sample supplies timing
+		# at the wet/dry boundary; the lateral feather then limits its weight.
+		var lo:float=first_q[idx];var hi:float=first_q[idx+1]
+		lane_q[i]=lerpf(lo,hi,pos-idx) if lo>=0. and hi>=0. else maxf(lo,hi)
 		var d:=2.
 		for edge:float in transitions:d=minf(d,absf(u-edge)*sx.x)
 		mask[i]=smoothstep(-TRANSITION_M*.5,TRANSITION_M*.5,d if scores[i]>=0. else -d)
-	return {"weights":mask,"score":scores,"contact_points":points,"strike":strike,"strike_i":best_i,"strength":best,"physical_count":count,"transition_u":transitions,"transition_radius":sx.x}
+	return {"weights":mask,"score":scores,"first_contact_q":lane_q,"contact_points":points,"strike":strike,"strike_i":best_i,"strength":best,"physical_count":count,"transition_u":transitions,"transition_radius":sx.x}
 
 
 static func _ring_i(i:int)->int:
@@ -88,17 +97,36 @@ static func apply(main:MeshInstance3D,r:Dictionary,face:Mesh,feet:Mesh,fz:float,
 	var shifted:=0
 	var max_move:=0.
 	var max_clearance_fix:=0.
+	var first_hit_q:=.415
+	for hit_q:float in c.first_contact_q:
+		if hit_q>=0.:first_hit_q=minf(first_hit_q,hit_q)
+	var begin_fade:=minf(.235,maxf(.145,first_hit_q-.080))
+	var full_fade:=minf(.325,maxf(.205,first_hit_q+.025))
+	var foam_start:=minf(.235,maxf(.12,first_hit_q-.110))
+	var foam_full:=minf(.325,maxf(.175,first_hit_q-.035))
 	for j in range(int(r.begin)+1,r.points.size()):
 		var q:float=r.depth[j]
 		# Begin before the conservative route's early kick; release gradually
 		# toward the unchanged plunge without an abrupt lower seam.
-		var window:=smoothstep(.235,.325,q)*(1.-smoothstep(.72,.98,q))
-		if window<=0.:continue
+		var tail:=1.-smoothstep(.72,.98,q)
+		var window:=smoothstep(begin_fade,full_fade,q)*tail
+		var foam_window:=smoothstep(foam_start,foam_full,q)*tail
+		if window<=0. and foam_window<=0.:continue
 		for i in LANES:
-			var free:float=1.-c.weights[i]
-			if free<=.0001:continue
+			var contact:float=c.weights[i]
+			var hit_q:float=c.first_contact_q[i]
+			# Keep conservative geometry on the actually struck lanes, but delay
+			# their foam until local rock contact. Geometry of the free wing
+			# remains eased and conservative against exact triangle clearance.
+			var onset:=.22/maxf(r.lip_y+.08,.10)
+			var local_impact:=smoothstep(hit_q-onset,hit_q+onset*.45,q) if hit_q>=0. else 1.
+			var free:float=1.-contact
+			var foam_free:float=1.-contact*local_impact
 			var k:=j*STRIDE+i
 			var f:=j*STRIDE+(Flow.SIDES-i)
+			colors[k].g*=1.-foam_free*foam_window
+			if f!=k:colors[f].g*=1.-foam_free*foam_window
+			if free<=.0001 or window<=0.:continue
 			var mid:Vector3=(old[k]+old[f])*.5
 			# Preserve the native rib/lip residual. The free launch path is
 			# computed at the actual centre y of this paired lane.
@@ -112,14 +140,16 @@ static func apply(main:MeshInstance3D,r:Dictionary,face:Mesh,feet:Mesh,fz:float,
 			var actual:=maxf(proposed,minf(required,0.))
 			var prev_k:=(j-1)*STRIDE+i;var prev_f:=(j-1)*STRIDE+Flow.SIDES-i
 			var prev_mid:float=(p[prev_k].z+p[prev_f].z)*.5
-			actual=maxf(actual,minf(prev_mid+.0001-mid.z,0.))
+			var prev_old:float=(old[prev_k].z+old[prev_f].z)*.5
+			var dt:float=r.time[j]-r.time[j-1]
+			# Do not arrest the free stream while unwinding the shared kick.
+			# Respect any naturally slower native ring near the fitted lip.
+			var min_step:=minf(maxf(.0001,mid.z-prev_old),maxf(.0001,.90*Flow.SHOOT*dt))
+			actual=maxf(actual,minf(prev_mid+min_step-mid.z,0.))
 			offsets[j*LANES+i]=actual
 			max_clearance_fix=maxf(max_clearance_fix,actual-proposed)
 			for v:int in [k,f]:
 				p[v].z=old[v].z+actual
-				# No shared impact foam on an uncontacted laneway. Preserve
-				# lip/bed recovery outside the window (UV2 normalised drop).
-				colors[v].g=colors[v].g*(1.-free*window)
 			if absf(actual)>.00005:shifted+=1;max_move=maxf(max_move,absf(actual))
 	# If old ring ordering produces a subtle outward slope at the shelf we
 	# retain its orientation. Rebuild normals from final geometric face sums.
@@ -176,7 +206,7 @@ static func apply(main:MeshInstance3D,r:Dictionary,face:Mesh,feet:Mesh,fz:float,
 	a[Mesh.ARRAY_VERTEX]=p;a[Mesh.ARRAY_NORMAL]=normals;a[Mesh.ARRAY_COLOR]=colors
 	var out:=ArrayMesh.new();out.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES,a)
 	main.mesh=out
-	var diagnostics={"ok":true,"physical_lanes":c.physical_count,"total_physical_lanes":WIDTH_SAMPLES,"transition_m":TRANSITION_M,"transition_u":c.transition_u,"transition_radius":c.transition_radius,"score":c.score,"contact_points":c.contact_points,"strike":c.strike,"strike_i":c.strike_i,"strength":c.strength,"shifted_pairs":shifted,"max_move_m":max_move,"clearance_correction_m":max_clearance_fix,"degenerate":degenerate,"backfacing":bad_winding,"original_backfacing":old_bad,"modified_backfacing":new_bad_touched,"backface_rows":bad_rows,"offsets":offsets,"weights":c.weights}
+	var diagnostics={"ok":true,"physical_lanes":c.physical_count,"total_physical_lanes":WIDTH_SAMPLES,"transition_m":TRANSITION_M,"fade_q":[begin_fade,full_fade],"transition_u":c.transition_u,"transition_radius":c.transition_radius,"score":c.score,"first_contact_q":c.first_contact_q,"contact_points":c.contact_points,"strike":c.strike,"strike_i":c.strike_i,"strength":c.strength,"shifted_pairs":shifted,"max_move_m":max_move,"clearance_correction_m":max_clearance_fix,"degenerate":degenerate,"backfacing":bad_winding,"original_backfacing":old_bad,"modified_backfacing":new_bad_touched,"backface_rows":bad_rows,"offsets":offsets,"weights":c.weights}
 	# Correct the one pre-existing lateral jet/spray source to the genuine
 	# intersecting half. Not a new extra emitter; no airborne second jet.
 	if not result.is_empty():

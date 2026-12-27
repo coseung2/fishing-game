@@ -184,7 +184,7 @@ func _cascade()->void:
 	# Only the part actually struck picks up the shelf kick. UV/UV2 and R2 shaders are untouched.
 	preload("res://maps/photoreal/mist/MistFallsHalfShelf.gd").apply(wet.main,wet.main_route,face.mesh,legs.mesh,FALL_Z,wet,cliff.grid)
 	preload("res://maps/photoreal/mist/MistFallsCollision.gd").attach(self,face.mesh,legs.mesh,cliff.face_grid.x,cliff.face_grid.y,Massif.FRONT_N,Massif.RIM_N)
-	Massif.seat_pockets(self,x,FALL_Z,face)
+	preload("res://maps/photoreal/mist/MistFallsCover.gd").add(self,x,FALL_Z,face,wet)
 
 func falls():
 	if dress!=null:
