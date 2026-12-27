@@ -67,11 +67,33 @@ static func write(id: String, script_path: String, made: Dictionary) -> int:
 	return out.size()
 
 
+## One committed destination, only while its synchronous add_child runs. No
+## long-lived cache and no decoded payload retained for another Lake.
+static var _mount_id:=''
+static var _mount_parts:Dictionary={}
+
+static func install(id:String, parts_in:Dictionary, add:Callable)->void:
+	var prior_id:=_mount_id
+	var prior_parts:=_mount_parts
+	_mount_id=id
+	_mount_parts=parts_in
+	add.call()
+	_mount_id=prior_id
+	_mount_parts=prior_parts
+
+## Pure I/O + decompression + decoding; caller owns the returned dictionary.
+static func read_current(id:String, script_path:String)->Dictionary:
+	if FileAccess.file_exists(script_path) and keys().get(id,'')!=key_of(id,script_path): return {}
+	return read(id)
+
 static func for_place(id: String, script_path: String) -> RefCounted:
 	var bake: RefCounted = new()
 	if recording: return bake
-	if FileAccess.file_exists(script_path) and keys().get(id, '') != key_of(id, script_path): return bake
-	bake.parts = read(id)
+	if OS.get_thread_caller_id()==OS.get_main_thread_id() and id==_mount_id:
+		bake.parts=_mount_parts
+		_mount_id=''
+		_mount_parts={}
+	else: bake.parts=read_current(id,script_path)
 	return bake
 
 
@@ -80,7 +102,13 @@ func keep(part: String, make: Callable) -> Variant:
 	var nth: int = _counts.get(part, 0)
 	_counts[part] = nth + 1
 	var name := '%s_%d' % [part, nth]
-	if parts.has(name): return parts[name]
+	if parts.has(name):
+		var result:Variant=parts[name]
+		# A numbered part is requested exactly once. Keep the key inventory
+		# (BakePlaces verifies it) but don't retain a second whole terrain
+		# on the active map or destroy all its CPU arrays during departure.
+		if not recording: parts[name]=null
+		return result
 	var made: Variant = make.call()
 	if recording: parts[name] = made
 	return made
