@@ -137,6 +137,7 @@ static func finish_high_quay(game, sidestep := 0.0) -> bool:
 	var player = game.p
 	var start: Vector3 = player.global_position
 	var right: Vector3 = player.global_basis.x
+	var ahead: Vector3 = -player.global_basis.z
 	var keys: Array[Key] = [KEY_W, KEY_A, KEY_S, KEY_D]
 	var held: Array[Key] = []
 	var was_automatic: bool = game.is_physics_processing()
@@ -145,24 +146,44 @@ static func finish_high_quay(game, sidestep := 0.0) -> bool:
 	_reel_button(game, false) # an ordinary release before the approach
 	var winding := false
 	var alongside := sidestep <= 0.0
+	var detour := 0
 	var in_net := false
 	var geometry := Vector2.INF
 	var supported := false
 	var max_step := 0.0
 	var walk_distance := 0.0
-	for tick in range(900):
+	for tick in range(1020):
 		if game.screen != 'play' or f.phase != 'land':
 			break
 		await game.get_tree().physics_frame
 		var foot: Vector3 = player.global_position
+		var ready: bool = f._within_hand(true)
 		var want: Array[Key] = []
-		if not in_net and not f.in_reach:
+		# The live fish can choose another water edge while the player
+		# approaches. One inland detour to the next exposed ledge is a
+		# real fallback, not a teleport or a grant of additional reach.
+		if sidestep > 0.0 and tick >= 480 and detour == 0 and not in_net and not ready and f.net_in < 0.0:
+			print('COASTAL_STALL ', game.map_id, ' feet=', foot, ' bank=', f.bank_at,
+				' gap=', f.gap, ' near=', f.in_reach, ' within=', ready)
+			detour = 1
+		if not in_net and not ready and f.net_in < 0.0:
 			if sidestep > 0.0:
-				# Jeju: stay on the high shelf while stepping right, then
-				# approach the water. A direct chase can choose the low rim.
-				alongside = alongside or (foot - start).dot(right) >= sidestep
-				want = [KEY_W if alongside else KEY_D]
-			else:
+				var offset := foot - start
+				if detour == 1 and offset.dot(ahead) <= 1.0:
+					detour = 2
+				if detour == 2 and offset.dot(right) >= 3.2:
+					detour = 3
+				match detour:
+					1: want = [KEY_S]
+					2: want = [KEY_D]
+					3:
+						if not f.in_reach: want = [KEY_W]
+					_:
+						# Stay on the shelf while stepping right, then
+						# approach the water rather than chase the low rim.
+						alongside = alongside or offset.dot(right) >= sidestep
+						if not f.in_reach: want = [KEY_W if alongside else KEY_D]
+			elif not f.in_reach:
 				var direction: Vector3 = (f.bank_at - foot) * Vector3(1, 0, 1)
 				var local: Vector3 = player.global_basis.inverse() * direction.normalized()
 				if absf(local.x) > .32:
@@ -173,8 +194,7 @@ static func finish_high_quay(game, sidestep := 0.0) -> bool:
 			if (key in held) != (key in want):
 				_walking_key(key, key in want)
 		held = want
-		var ready: bool = f._within_hand(true)
-		var want_wind: bool = f.in_reach and not ready and f.net_in < 0.0 and f.netted < 0.0
+		var want_wind: bool = detour not in [1, 2] and f.in_reach and not ready and f.net_in < 0.0 and f.netted < 0.0
 		if want_wind != winding:
 			_reel_button(game, want_wind)
 			winding = want_wind
@@ -203,5 +223,6 @@ static func finish_high_quay(game, sidestep := 0.0) -> bool:
 	var landed: bool = game.screen in ['lift', 'result'] and f.phase == 'idle'
 	print('COASTAL_WALKER ', game.map_id, ' net=', in_net, ' supported=', supported,
 		' feet=', player.global_position, ' walk=', walk_distance, ' max_step=', max_step,
-		' planar=', geometry.x, ' direct=', geometry.y, ' landed=', landed)
+		' planar=', geometry.x, ' direct=', geometry.y, ' landed=', landed, ' detour=', detour,
+		' bank=', f.bank_at, ' gap=', f.gap, ' near=', f.in_reach)
 	return landed and in_net and supported and legal_net and max_step < .10 and (sidestep <= 0.0 or walk_distance >= sidestep)
