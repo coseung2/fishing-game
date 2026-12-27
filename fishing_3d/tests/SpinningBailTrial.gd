@@ -1,7 +1,7 @@
 extends SceneTree
-## CI: (?m)^Spinning bail: 41 checks, 3 casts, 0 failures, no writes$
+## CI: (?m)^Spinning bail: 75 checks, 7 casts, 0 failures, no writes$
 ## Headless input replay, not physical keyboard, touch-screen or render proof.
-## Use the same isolated Linux 4.6.1 CI copy as DirectFightTrial.
+## Use the same isolated Linux CI copy as DirectFightTrial; 4.6.1 and 4.6.2 only.
 const LAKE := preload("res://Lake.tscn")
 const LEFT := MOUSE_BUTTON_LEFT
 const RIGHT := MOUSE_BUTTON_RIGHT
@@ -211,19 +211,28 @@ func _fight() -> bool:
 	var f = lake.f
 	if not (await _cast()): return false
 	_mouse(LEFT, true)
+	await _ticks(10)
+	_check(f.phase == "bite" and not f.bail_open and not f.held,
+			"first LMB on an open-bail bite only latches throughout the hold")
+	_mouse(LEFT, false)
+	_mouse(LEFT, true)
 	await _ticks(4)
 	_check(f.phase == "fight" and not f.bail_open and f.held and f.tech.winding and f.tech.grip > 0
-			and not f.tech.brake, "left on an open-bail bite latches, strikes and reels")
+			and not f.tech.brake, "fresh press in the still-open bite window strikes and reels")
 	_mouse(LEFT, false)
 	_tap(KEY_V)
 	await _ticks(3)
 	_check(f.phase == "fight" and f.bail_open and not f.held and not f.tech.winding and f.tech.grip == 0,
 			"opening drops winding immediately")
 	_mouse(LEFT, true)
-	await _ticks(2)
+	await _ticks(14)
+	_check(not f.bail_open and not f.held and not f.tech.winding,
+			"first fight LMB closes only; a held press does not wind")
 	_tap(KEY_V)
-	await _ticks(2)
-	_check(not f.bail_open and not f.held and not f.tech.winding, "closing does not inherit left")
+	_check(f.bail_open and not f.held, "V reopens the just-latched fight without inheriting LMB")
+	_tap(KEY_V)
+	await _ticks(14)
+	_check(not f.bail_open and not f.held and not f.tech.winding, "explicit V reclose does not inherit left")
 	_mouse(LEFT, false)
 	_mouse(LEFT, true)
 	await _ticks(3)
@@ -239,7 +248,11 @@ func _fight() -> bool:
 	_mouse(RIGHT, false)
 	await _ticks(1)
 	_mouse(LEFT, true)
+	_check(not f.bail_open and f.phase == "bite" and not f.held, "first bite tap latches without strike")
+	_mouse(LEFT, false)
+	_mouse(LEFT, true)
 	await _ticks(4)
+	_check(f.phase == "fight" and f.held, "second bite press strikes")
 	_tap(KEY_V)
 	_mouse(LEFT, false)
 	await _ticks(1)
@@ -257,6 +270,65 @@ func _fight() -> bool:
 	_tap(KEY_Q)
 	_mouse(LEFT, false)
 	return lake.f.phase == "idle" and not lake.f.bail_open and not lake.f.held and not lake.f.pulling
+
+
+## Real input through Lake, with a fixed seed and untouched physical path.
+func _latch_cases() -> bool:
+	var f=lake.f
+	for mode in ["air_tap", "air_hold", "water_hold", "touch_hold"]:
+		_tap(KEY_R)
+		await _ticks(20)
+		if not f.bail_open: _tap(KEY_V)
+		_still_water()
+		seed(309)
+		_mouse(LEFT, true)
+		await _ticks(52)
+		_mouse(LEFT, false)
+		if f.phase != "flight": return false
+		casts += 1
+		var target: Vector3=f.target
+		_tap(KEY_V)
+		_check(f.bail_open and f.phase == "flight", mode + ": V leaves flight alone")
+		if mode in ["air_tap", "air_hold"]:
+			_mouse(LEFT, true)
+			_check(f.bail_open and f._latch_at_splash and f.phase == "flight", mode + ": airborne request")
+			if mode == "air_tap": _mouse(LEFT, false)
+		if not (await _until("wait", 150)): return false
+		_check(f.target.is_equal_approx(target) and lake.ring_at.is_equal_approx(target),
+				mode + ": unchanged splash")
+		if mode == "water_hold": _mouse(LEFT, true)
+		elif mode == "touch_hold": _pair(CENTER, true)
+		await _ticks(45)
+		_check(f.phase == "wait" and not f.bail_open and not f.held and not f.tech.winding
+				and Vector2(f.bob.x, f.bob.z).distance_to(Vector2(target.x, target.z)) < .02,
+				mode + ": first LMB holds only latch, no retrieve or motion for 45 ticks")
+		if mode != "air_tap":
+			# Explicit V and pad route edges while the physical gesture still
+			# belongs to the first contact. Neither can authorize a crank.
+			_tap(KEY_V)
+			_pad(true)
+			_pad(false)
+			await _ticks(20)
+			_check(f.phase == "wait" and not f.bail_open and not f.held and not f.tech.winding,
+					mode + ": mixed V/pad toggle does not inherit first contact")
+			if mode=="touch_hold": _pair(CENTER,false)
+			else: _mouse(LEFT,false)
+		var before: Vector3=f.bob
+		if mode=="touch_hold": _pair(CENTER,true)
+		else: _mouse(LEFT,true)
+		await _ticks(48)
+		_check(f.phase == "retrieve" and f.held and Vector2(before.x,before.z).distance_to(Vector2(f.bob.x,f.bob.z)) > .25,
+				mode + ": only a fresh press winds measurable distance")
+		if mode=="touch_hold": _pair(CENTER,false)
+		else: _mouse(LEFT,false)
+		var stopped:Vector3=f.bob
+		await _ticks(20)
+		_check(f.phase == "wait" and not f.held and Vector2(stopped.x,stopped.z).distance_to(Vector2(f.bob.x,f.bob.z)) < .02,
+				mode + ": release stops over water")
+		_tap(KEY_Q)
+		if not await _until("idle",250): return false
+		_check(not f.held and lake.pending.is_empty(), mode + ": explicit Q gathers without catch")
+	return true
 
 
 func _pair(at: Vector2, down: bool) -> void:
@@ -318,7 +390,7 @@ func _run() -> void:
 	var home := OS.get_environment("HOME")
 	var data := OS.get_environment("XDG_DATA_HOME")
 	if (DisplayServer.get_name() != "headless" or not OS.has_feature("linux")
-			or Engine.get_version_info().hex != 0x040601 or Engine.physics_ticks_per_second != 60
+			or Engine.get_version_info().hex not in [0x040601, 0x040602] or Engine.physics_ticks_per_second != 60
 			or not home.is_absolute_path() or data != home.path_join("data")
 			or not OS.get_user_data_dir().begins_with(data + "/")
 			or ProjectSettings.globalize_path("res://project.godot") != home.path_join("fishing_3d/project.godot")):
@@ -343,12 +415,16 @@ func _run() -> void:
 	var completed: bool = await _fight()
 	if completed:
 		completed = await _touch_loop()
-	_check(completed and mask == 0 and casts == 3 and lake.records.is_empty()
-			and lake.pending.is_empty() and not lake.pointer.down, "clean two-mouse plus one-touch completion")
+	# Explicit recovery after the last touch fight; keep original no-write checks.
+	_tap(KEY_Q)
+	if completed:
+		completed = await _latch_cases()
+	_check(completed and mask == 0 and casts == 7 and lake.records.is_empty()
+			and lake.pending.is_empty() and not lake.pointer.down, "clean three original casts and four latch-only cases")
 	lake.free()
 	var untouched := folder.get_files().is_empty() and folder.get_directories().is_empty()
 	folder = null
-	if DirAccess.remove_absolute(path) != OK or not untouched or checks != 41 or failures != 0:
+	if DirAccess.remove_absolute(path) != OK or not untouched or checks != 75 or failures != 0:
 		printerr("BAIL_FAIL coverage ", checks, " failures=", failures, " empty=", untouched)
 		quit(1)
 		return

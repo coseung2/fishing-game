@@ -621,7 +621,6 @@ func _fight_data() -> Dictionary:
 
 func release_actions():
 	_latch_at_splash=false
-	_crank_delay=0.0
 	wind_scale=1.0
 	_tug_wheel=0
 	held=false
@@ -788,7 +787,8 @@ func pull(pressed:bool,player,world):
 	# A lure is struck with the rod as well. A float is not: the right button only
 	# looks closer, and must not tell a bite from a still float.
 	if pressed and phase=='bite' and spin!=null:
-		click(true,player,world)
+		# Explicit right-rod strike is not the left crank's latch-only gesture.
+		click(true,player,world,true)
 		held=false
 	pulling=pressed and phase in ['fight','land']
 
@@ -891,14 +891,13 @@ func _string_up()->void:
 	appearance_seed=all[0].seed
 	strung=all.slice(1)
 
-func click(pressed,player,world):
+func click(pressed,player,world,rod_strike:=false):
 	if pressed and phase=='flight' and bail_open:
 		# Let the accepted cast pay out unchanged. A turn made in flight
 		# closes the bail at splash, even if already released.
 		_latch_at_splash=true
 		return
 	if not pressed:
-		_crank_delay=0.0
 		if phase=='retrieve' and _manual_wind and _can_settle and clung==null:
 			# The angler stopped cranking over water, not at the hand. Keep the
 			# same bait and fish's clock; no new cast, feed, fee or species roll.
@@ -922,16 +921,17 @@ func click(pressed,player,world):
 		held=false
 		notice.emit(OPEN_BAIL_HINT)
 		return
-	# Turning the crank throws a spinning reel's bail over, and nothing can be
-	# struck on a line that runs free: with the line out, a press shuts it.
+	# An open bail consumes the first left contact only to close. It must
+	# not wind or strike while that same contact stays down. The input
+	# owner accepts a new contact only after release. A deliberate right
+	# lure strike still uses the rod rather than the crank.
 	if pressed and phase in ['wait','bite','retrieve','fight','land'] and bail_open:
 		bail_open=false
 		latched.emit()
-		# With an unbitten float, a tap only throws the bail shut. Holding
-		# through the first crank starts winding; never strike this cast for it.
-		if phase=='wait' and spin==null:
-			held=true
-			_crank_delay=LATCH_S
+		if not rod_strike:
+			held=false
+			tech.winding=false
+			tech.grip=0.0
 			return
 	held=pressed and (phase=='idle' or not bail_open)
 	if pressed and phase=='idle':
@@ -1156,7 +1156,6 @@ const IN_S:=Vector2(.7,3.6)
 var in_from:=Vector3.ZERO
 var in_s:=1.0
 const LATCH_S:=.18
-var _crank_delay:=0.0
 var _latch_at_splash:=false
 var _manual_wind:=false
 var _can_settle:=false
@@ -1466,11 +1465,6 @@ func tick(dt,player,tip=null,world=null):
 		if not held or bail_open: return
 		timer+=dt*wind_scale
 	else: timer+=dt
-	if phase=='wait' and held and not bail_open and spin==null and _crank_delay>0.0:
-		_crank_delay=maxf(0.0,_crank_delay-dt)
-		if _crank_delay<=0.0:
-			reel_up(false,true)
-			return
 	# A bite waits until the rod is in the hand.
 	if phase=='bite' and hands_full>0.0: timer=0.0
 	match phase:
