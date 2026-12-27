@@ -1,0 +1,25 @@
+[gd_scene load_steps=3 format=3]
+[ext_resource type="PackedScene" path="HoeL0.glb" id="1_near"]
+[ext_resource type="PackedScene" path="HoeL1.glb" id="2_far"]
+
+[node name="TidalWormHoe" type="Node3D"]
+
+[node name="grip" type="Marker3D" parent="."]
+[node name="tine_tip" type="Marker3D" parent="."]
+position = Vector3(0, -0.1098, -0.1888)
+[node name="tine_left" type="Marker3D" parent="."]
+position = Vector3(-0.02525, -0.10925, -0.18995)
+[node name="tine_right" type="Marker3D" parent="."]
+position = Vector3(0.02525, -0.11035, -0.18765)
+
+[node name="Near" parent="." instance=ExtResource("1_near")]
+[node name="HeadAndHandle" parent="Near" index="0"]
+visibility_range_end = 3.2
+
+[node name="Far" parent="." instance=ExtResource("2_far")]
+[node name="HeadAndHandle" parent="Far" index="0"]
+visibility_range_begin = 3.2
+
+[editable path="Near"]
+[editable path="Far"]
+

@@ -102,6 +102,22 @@ func pose_gyeonji(roll := GYEONJI_ROLL) -> void:
 	right.bend("Index_Intermediate", .12)
 	right.bend("Index_Distal", .08)
 
+## Tidal flat hoe's 3 cm wooden handle: all four fingers and the thumb close
+## around the measured radius, not the 15 mm gyeonji grip.
+func pose_worm_hoe(radius: float, roll := GYEONJI_ROLL) -> void:
+	_holding_gyeonji = true
+	var axis := GYEONJI_AXIS.normalized()
+	var spin_b := _right_spin.basis.orthonormalized()
+	var signed := atan2(_grip_along.cross(axis).dot(Vector3.RIGHT), _grip_along.dot(axis))
+	var b := spin_b * Basis(Vector3.RIGHT, -signed)
+	if is_finite(roll):
+		b = b * Basis(axis, roll)
+	right.transform = Transform3D(b, Vector3(0, 0, GRIP_AT) - b * GYEONJI_CENTRE)
+	right.open()
+	var r := clampf(radius, .006, .022)
+	right.grip(GYEONJI_CENTRE, axis, r, Hand.FINGERS, {"Index": .04, "Middle": .02, "Ring": -.04, "Little": -.07})
+	right.oppose(GYEONJI_CENTRE, axis, r, .08)
+
 ## The left hand leaves the crank and closes round something in the world: a
 ## net's grip or a fish. `axis` runs through the fist, out at the thumb.
 const FIST := Vector3(.0315, .030, -.070)

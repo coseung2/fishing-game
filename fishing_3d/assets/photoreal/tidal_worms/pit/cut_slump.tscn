@@ -1,0 +1,18 @@
+[gd_scene load_steps=7 format=3]
+
+[ext_resource type="Script" path="./apply.gd" id="1"]
+[ext_resource type="ShaderMaterial" path="./cut_slump.tres" id="2"]
+[ext_resource type="PackedScene" path="./cut_slump.glb" id="3"]
+[ext_resource type="PackedScene" path="./cut_slump_lod1.glb" id="4"]
+[ext_resource type="ShaderMaterial" path="./cut_slump_water.tres" id="5"]
+[ext_resource type="PackedScene" path="./pool_proxy.glb" id="6"]
+
+[node name="cut_slump" type="Node3D"]
+script = ExtResource("1")
+finish = ExtResource("2")
+water_finish = ExtResource("5")
+
+[node name="Imported" parent="." instance=ExtResource("3")]
+[node name="Lod1" parent="." instance=ExtResource("4")]
+[node name="MuddyPool" parent="." instance=ExtResource("6")]
+visible = false
