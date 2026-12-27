@@ -45,9 +45,6 @@ const READY_OPEN_DAYS := 3
 const BEFORE_LOW := 120.0
 ## 간조는 이만큼 이어지고 들물이 시작된다.
 const LOW_SPAN := 60.0
-## 돌살(다른 작업의 바위살) 자리와 그 둘레에서 띄울 거리(m).
-const WEIR_AT := Vector2(13.0, -10.0)
-const WEIR_CLEAR := 10.2
 ## 지렁이 무리 수와 한 무리의 흔적 수, 반지름(cm → m).
 const COLONIES_MIN := 14
 const COLONIES_MAX := 20

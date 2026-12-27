@@ -124,11 +124,7 @@ const SOIL_MATS := [DIR + "pit/cut_scoop.tres", DIR + "pit/cut_slump.tres",
 const WORK_EYE := 0.80
 const WORK_EYE_TIME := 0.35
 const WALK_EYE := 1.59
-## 물때 높이 변화를 재는 기준점(갯벌). _sync_ground_height 표를 본다.
-const GROUND_REF := Vector2(0.0, 0.0)
 ## 실행 중 height()/그 높이를 만드는 Shape.height 호출 표:
-##   _sync_ground_height()               tick마다 1회  world.height(GROUND_REF) — 부모 높이 차
-##                                       (setup에서도 1회 초기 기준 높이를 잰다)
 ##   _site_dry()                         offers·key_spec·interact·tick 활성 자리
 ##                                       확인 때마다 자리당 1회 world.height(자리 xz)
 ##   find_sites / _fit_plane / _clod_xfs 맵 준비 때만   visual_ground·scanned_drawn_height
@@ -137,8 +133,7 @@ const GROUND_REF := Vector2(0.0, 0.0)
 ##                                                     _skipper_ground·_shadow_mesh의 visual_ground
 ##   tick / _refresh_site / _refresh_worms / _show_fragment / _make_clods 실행 중 호출 없음
 ##     (지렁이 자리·토막 자리·흙덩이 그림자 메시를 view에 캐시해 둔다)
-## 실행 중 매 프레임 도는 height 호출은 _sync_ground_height의 1회와, 가까운 자리의
-## 수면 높이 확인(_site_dry)뿐이다.
+## 실행 중의 height 호출은 가까운 자리나 활성 자리의 수면 높이 확인뿐이다.
 
 static var _sites_cache: Array = []
 static var _sites_map_id := 0
@@ -190,8 +185,6 @@ var sites: Array = []
 var _by_key: Dictionary = {}
 var _views: Dictionary = {}
 var _ground_root: Node3D
-var _base_ref_height := 0.0
-var _has_base_ref := false
 var _box: Node3D
 var _hand_rig: Node3D
 var _hand_hands: Node3D
@@ -336,8 +329,8 @@ static func ground_ok(map: Node3D, x: float, z: float) -> bool:
 		return false
 	if _in_hull(x, z, 1.5):
 		return false
-	# 돌살 둘레 10.2 m.
-	if Vector2(x, z).distance_to(WormDig.WEIR_AT) < WormDig.WEIR_CLEAR:
+	# 돌살의 지지 펄까지 피한다. 얼룩 끝도 지지 펄 밖에 둔다.
+	if Vector2(x, z).distance_to(Shape.WEIR_AT) < Shape.WEIR_SPILL_OUT + WormDig.CLUSTER_RADIUS.y:
 		return false
 	# Stake and net rows leave the rows' band free (away from the creek bank,
 	# where the rows begin).
@@ -974,15 +967,14 @@ static func _drag_field_xf(map: Node3D, x: float, z: float, key: String, clods: 
 # --- 흙 표식과 한 부모 -------------------------------------------------------------
 
 func _sync_ground_height() -> void:
-	if _ground_root == null or world == null or not world.has_method("height"):
+	if world == null or not world.has_method("tide_rise_now"):
 		return
-	var h := float(world.height(GROUND_REF.x, GROUND_REF.y))
-	if not is_finite(h):
-		return
-	if not _has_base_ref:
-		_base_ref_height = h
-		_has_base_ref = true
-	_ground_root.position.y = h - _base_ref_height
+	# Site transforms and the apron box are authored at the low-water datum.
+	# Reading a baseline at arrival would leave them floating at mid/high tide.
+	var rise := float(world.tide_rise_now())
+	_ground_root.position.y = -rise
+	if _box != null:
+		_box.position.y = BOX_AT.y - rise
 
 
 func _shader_mat(path: String, params: Dictionary) -> ShaderMaterial:
@@ -1424,6 +1416,8 @@ func setup(owner_game, owner_world, owner_session) -> void:
 	session = owner_session
 	name = "TidalWorms"
 	position = Vector3.ZERO
+	# This late child follows the tide through its ground root and apron box.
+	set_meta("tide_stays", true)
 	sites = find_sites(world)
 	colonies = []
 	decoys = []
@@ -1438,10 +1432,9 @@ func setup(owner_game, owner_world, owner_session) -> void:
 	_ground_root = Node3D.new()
 	_ground_root.name = "GroundRoot"
 	add_child(_ground_root)
-	_has_base_ref = false
-	_sync_ground_height()
 	_build_views()
 	_place_box()
+	_sync_ground_height()
 	_sync_soil_skin()
 	_shown_day = -1
 
@@ -2546,7 +2539,7 @@ func _near(at: Vector3) -> int:
 		var p: Vector2 = site.pos
 		var d := Vector2(at.x - p.x, at.z - p.y).length()
 		# Clay is underfoot: a little above or below the feet still counts.
-		if d <= best_d and absf(at.y - float((site.xf as Transform3D).origin.y)) < 1.8:
+		if d <= best_d and absf(at.y - ((site.xf as Transform3D).origin.y + _ground_root.position.y)) < 1.8:
 			best_d = d
 			best = i
 	return best

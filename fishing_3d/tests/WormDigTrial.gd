@@ -18,6 +18,8 @@ const LAKE := preload("res://Lake.tscn")
 const DT := 1.0 / 60.0
 const DIG_DAY := 300
 const DIG_MINUTE := 900.0
+const LOW_MINUTE := 1010.0
+const HIGH_MINUTE := 680.0
 const GROUND_TOL := 0.01
 const MOUSE_STEP := 6.0
 
@@ -517,7 +519,7 @@ func map_and_views() -> void:
 		var why := ""
 		if p.x * p.x + p.y * p.y > pow(map.walk_radius - TidalWorms.WALK_MARGIN + 0.01, 2.0): why = "walk"
 		elif p.y > TidalWorms.LAND_Z: why = "land"
-		elif p.distance_to(WormDig.WEIR_AT) < WormDig.WEIR_CLEAR - 0.001: why = "weir"
+		elif p.distance_to(Shape.WEIR_AT) < Shape.WEIR_SPILL_OUT + WormDig.CLUSTER_RADIUS.y - 0.001: why = "weir"
 		elif absf(p.x) < 9.2 and p.y > 13.0: why = "apron"
 		elif p.y > -36.0 and p.y < 20.0 and absf(p.x - (24.0 + p.y * 0.12)) <= 2.2: why = "walkway"
 		elif TidalWorms._in_hull(p.x, p.y, 1.5): why = "boat"
@@ -567,16 +569,7 @@ func map_and_views() -> void:
 		and (worms._box as Node).get_parent() == worms and not (worms._box as Node).is_ancestor_of(gro)
 		if gro != null else false,
 		"the bait box stays visible on the apron, outside the mud-height parent")
-	var follows_tide := false
-	if gro != null and worms.has_method("_sync_ground_height") and worms.get("_base_ref_height") != null:
-		var y0: float = (gro as Node3D).position.y
-		var base: float = float(worms.get("_base_ref_height"))
-		worms.set("_base_ref_height", base - 0.45)
-		worms.call("_sync_ground_height")
-		follows_tide = absf((gro as Node3D).position.y - (y0 + 0.45)) < 0.002
-		worms.set("_base_ref_height", base)
-		worms.call("_sync_ground_height")
-	check(follows_tide, "a 0.45 m ground-height change moves the single parent at runtime")
+
 	# The muddy marks that make colonies and decoys readable.
 	var patch_ok := true
 	var patch_note := ""
@@ -1335,6 +1328,7 @@ func _wrist_link(g) -> Dictionary:
 
 func lake_case() -> void:
 	var g = await _new_lake("worms")
+	g.clock.set_minute(HIGH_MINUTE)
 	check(_travel_prepared(g, map, WormDig.PLACE), "travels to the tidal flat")
 	map = null
 	await steps(3)
@@ -1358,9 +1352,25 @@ func lake_case() -> void:
 	var key := str(site.key)
 	var p: Vector2 = site.pos
 	var ground := TidalWorms.visual_ground(p.x, p.y)
+	var ground_root := g.worms._ground_root as Node3D
+	var box := g.worms._box as Node3D
+	var site_node := g.worms._views[key].node as Node3D
+	check(is_equal_approx(float(g.w.tide_rise_now()), 0.45)
+		and absf(ground_root.position.y + 0.45) < 0.002
+		and absf(box.position.y - TidalWorms.BOX_AT.y + 0.45) < 0.002,
+		"joining at high water lowers the traces and apron box before the first dig")
+	var site_high := site_node.global_position.y
+	var land_high: float = g.w.height(p.x, p.y)
+	check(land_high < 0.0 and not g.worms._site_dry(site), "the actual high tide submerges this colony")
+	g.clock.set_minute(LOW_MINUTE)
+	g.w.settle_tide()
 	_place(g, Vector3(p.x, ground, p.y))
 	await steps(5)
-	# Time window: 15:00 is within two hours before low to flood start (day).
+	check(absf(site_node.global_position.y - site_high - 0.45) < 0.002
+		and absf(float(g.w.height(p.x, p.y)) - land_high - 0.45) < 0.002
+		and box.position.is_equal_approx(TidalWorms.BOX_AT),
+		"at low water the actual ground, traces and box return together")
+	# The low slack is in the daytime digging window.
 	check(g.clock.minute >= 890.0 and g.clock.minute < 1070.0 and WormDig.can_dig(g.clock.minute),
 		"the fixed play clock is inside the digging window: %.1f" % g.clock.minute)
 	# Out of the window E does nothing.
@@ -1369,12 +1379,27 @@ func lake_case() -> void:
 	check(not g.worms.offers(g.p.global_position), "in the middle of the ebb the colony is not offered")
 	await _key(KEY_E)
 	check(g.worm_session.phase == "idle", "E outside the digging window does nothing")
-	g.clock.set_minute(DIG_MINUTE)
+	g.clock.set_minute(LOW_MINUTE)
+	g.w.settle_tide()
 	await steps(1)
 	check(g.worms.offers(g.p.global_position), "standing 1.2 m from a colony offers E")
+	await _key(KEY_E)
+	await _mouse(true)
+	check(g.worm_session.phase == "digging", "the hoe starts digging on the dry ground")
+	g.clock.set_minute(HIGH_MINUTE)
+	g.w.settle_tide()
+	await steps(2)
+	check(g.worm_session.phase == "idle" and g.worm_session.record(key).is_empty()
+		and not g.worms.wants_mouse() and g.worms.key_spec(g.p.global_position).is_empty(),
+		"flooding cancels a held hoe without digging or keeping the input")
+	await _mouse(false)
+	g.clock.set_minute(LOW_MINUTE)
+	g.w.settle_tide()
+	_place(g, Vector3(p.x, ground, p.y))
+	await steps(5)
 	check(g._helm_key_spec() == [[["E"]]], "only the existing short [E] keycap shows: %s" % str(g._helm_key_spec()))
 	# A submerged site (height() <= 2 cm above water level 0) is not offered,
-	# shows no E keycap and refuses E. The current still-water flat is all dry.
+	# shows no E keycap and refuses E, regardless of the dig window.
 	var real_world = g.worms.world
 	var stub := HeightStub.new()
 	g.worms.world = stub
