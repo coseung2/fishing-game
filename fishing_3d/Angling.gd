@@ -1779,7 +1779,7 @@ func _pace(dt:float,was:float)->void:
 const BANK_M:=.90
 ## A short physical reach, not a distance from a distant patch of water.
 const NET_REACH:=1.55
-const POLE_M:=2.25
+const POLE_M:=3.25 # A downward net from a 2 m quay; lateral reach stays 1.55 m.
 const NET_CM:=55.0
 ## Of what the leader holds, how much can be swung through the air: a fish that
 ## throws itself about pulls three times its weight.
@@ -1865,7 +1865,9 @@ func _moor(feet:Vector3,world,player)->bool:
 			if far<0.0 or side_m<far:
 				way=aside
 				far=side_m
-	if far<0.0: return false
+	if far<0.0:
+		_moored_from=feet # Wait for a real step before scanning this dry spot again.
+		return false
 	bank_at=feet+way*far
 	bank_at.y=0
 	_moored_from=feet
@@ -1907,20 +1909,27 @@ func _to_bank(player,world=null)->void:
 	tech.dive=0.0
 
 ## The net goes in under it. Too far out, there is nothing to put it under.
-func _bank_reachable(feet:Vector3)->bool:
-	var horizontal:=Vector2(bank_at.x-feet.x,bank_at.z-feet.z).length()
-	return horizontal<=NET_REACH and (not needs_net() or Vector2(horizontal,feet.y+.85-bank_at.y).length()<=POLE_M)
+# The rod is 2.16 m. It can lift a light fish up a low rock on the short
+# leader; the net cannot telescope sideways or through a high bank.
+const ROD_REACH:=2.16
+const SHORT_LEADER:=1.2
+func _reachable_at(feet:Vector3,at:Vector3,net:bool)->bool:
+	var planar:=Vector2(at.x-feet.x,at.z-feet.z).length()
+	var direct:=Vector2(planar,feet.y+.85-at.y).length()
+	return planar<=(NET_REACH if net else ROD_REACH) and direct<=(POLE_M if net else ROD_REACH+SHORT_LEADER)
 
-func _within_hand()->bool:
+func _bank_reachable(feet:Vector3)->bool:
+	return _reachable_at(feet,bank_at,needs_net())
+
+func _within_hand(net:=false)->bool:
 	var feet:=_moored_from
 	var host:=get_parent()
 	if host!=null and host.get('p') is Node3D: feet=host.p.global_position
 	var fish_at:=bank_at+bank_away*gap
-	var planar:=Vector2(fish_at.x-feet.x,fish_at.z-feet.z).length()
-	return in_reach and gap<=WITHIN and planar<=NET_REACH and (not needs_net() or Vector2(planar,feet.y+.85-fish_at.y).length()<=POLE_M)
+	return in_reach and gap<=WITHIN and _reachable_at(feet,fish_at,net or needs_net())
 
 func use_net()->void:
-	if phase=='land' and in_reach and net_in<0.0 and netted<0.0 and reached<0.0 and _within_hand() and raised<.05: net_in=0.0
+	if phase=='land' and in_reach and net_in<0.0 and netted<0.0 and reached<0.0 and _within_hand(true) and raised<.05: net_in=0.0
 
 func _at_bank(dt:float,player,world)->void:
 	var winding:bool=held and not bail_open
@@ -1939,14 +1948,17 @@ func _at_bank(dt:float,player,world)->void:
 		var was:=bank_at
 		var toward:Vector3=((bank_at-feet)*Vector3(1,0,1)).normalized()
 		if toward!=Vector3.ZERO: bank_away=toward
-		in_reach=_moor(feet,world,player)
-		if in_reach:
+		var found:=_moor(feet,world,player)
+		if found:
 			var led:=was.move_toward(bank_at,dt*2.2)
 			if world==null or world.height(led.x,led.z)<=-.05:
 				if led.distance_to(bank_at)>.02: _moored_from=Vector3.INF
 				bank_at=led
+			else: bank_at=was
 		else: bank_at=was
-		in_reach=in_reach and _bank_reachable(feet)
+	# A blocked search for *another* spot does not make the old fish
+	# unreachable when it is still beside the angler in open water.
+	in_reach=_bank_reachable(feet)
 	_mood-=dt
 	if _mood<=0.0 and raised<=.05:
 		kicking=not kicking

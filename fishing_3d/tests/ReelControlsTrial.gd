@@ -1,5 +1,6 @@
 extends SceneTree
 ## CI: REEL_CONTROLS_OK
+const Land := preload('res://tests/Land.gd')
 var fails:=0
 func _initialize(): run.call_deferred()
 func check(ok:bool,label:String):
@@ -70,5 +71,28 @@ func run():
 	key(KEY_BRACKETLEFT)
 	key(KEY_BRACKETLEFT,false)
 	check(f.wind_percent==140,'left bracket slows')
+	# Bank anchor is reachable, but the fish on the remaining line is not.
+	# The old replay stopped at 0.35 m and kept reaching at empty water.
+	f.phase='land'
+	f.hooked_cm=58.0
+	f.in_reach=true
+	f.bank_away=Vector3.RIGHT
+	var feet:Vector3=lake.p.global_position
+	f.bank_at=feet+Vector3.RIGHT*1.40
+	f.bank_at.y=0.0
+	f.gap=0.30
+	f.raised=0.0
+	f.net_in=-1.0
+	f.netted=-1.0
+	f.reached=-1.0
+	f.kicking=false
+	check(not f._within_hand(true) and Land._step(f,true)==&'wind','wind past gap threshold until fish is within net reach')
+	f.use_net()
+	check(f.net_in<0.0,'a 1.70 m fish cannot be netted from this bank')
+	f.gap=0.10
+	check(f._within_hand(true) and Land._step(f,true)==&'net','stop winding and net only at actual close range')
+	check(f._reachable_at(Vector3(0,2,0),Vector3(1.4,0,0),true),'pole reaches down from high quay')
+	check(not f._reachable_at(Vector3(0,2,0),Vector3(1.60,0,0),true),'longer pole adds no lateral reach')
+	check(not f._reachable_at(Vector3(0,3,0),Vector3(0.9,0,0),true),'pole cannot reach from arbitrary height')
 	if fails==0: print('REEL_CONTROLS_OK')
 	quit(0 if fails==0 else 1)
