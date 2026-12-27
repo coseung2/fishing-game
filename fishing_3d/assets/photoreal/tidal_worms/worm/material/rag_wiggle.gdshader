@@ -14,8 +14,11 @@ uniform float pull_rig = 0.0;
 uniform float pull_thin = 0.0;
 uniform float pull_taut = 0.0;
 uniform float pull_exposed = -1.0;
+uniform float pull_slack = 0.0;
 uniform vec3 pull_centerline[65];
 varying float pull_u;
+varying float pull_ang;
+varying float pull_enter;
 
 vec3 pull_line(float u) {
 	float f = clamp(u, 0.0, 1.0) * 64.0;
@@ -26,6 +29,8 @@ vec3 pull_line(float u) {
 void vertex(){
 	float r=clamp(COLOR.r,0.0,1.0);
 	pull_u = r;
+	pull_ang = 0.0;
+	pull_enter = 0.0;
 	float g=clamp(COLOR.g,0.0,1.0);
 	float ph=phase_radians+(preview_time?TIME*3.1:0.0);
 	float k=6.2831853*cycles_length;
@@ -39,11 +44,22 @@ void vertex(){
 		vec3 axis=normalize(c_tail-c_head+vec3(0.00001,0.0,0.0));
 		vec3 rel=VERTEX-c;
 		vec3 lat=rel-axis*dot(rel,axis);
+		// Angle around the body gives the ragged buried cut and the entry taper.
+		pull_ang=atan(lat.z,lat.y);
+		float cut_soft=smoothstep(pull_exposed-0.004,pull_exposed+0.085,r);
+		pull_enter=1.0-cut_soft;
+		float neck=1.0-0.38*pull_enter;
 		float prof=0.45+0.55*sin(3.14159265*r);
-		float thin_k=1.0-clamp(pull_thin,0.0,0.85)*prof;
+		float thin_k=(1.0-clamp(pull_thin,0.0,0.85)*prof)*neck;
 		vec3 nc=vec3(mix(c_head.x,c_tail.x,r),0.0,0.0);
 		nc.y+=lat.y*thin_k;
 		nc.z+=lat.z*thin_k;
+		// Steady pulls hang a loose S (about 6% lateral, 4-8% longer arc);
+		// only the taut/snap pull is ruler straight.
+		float span=max(1.0-pull_exposed,0.001);
+		float s01=clamp((r-pull_exposed)/span,0.0,1.0);
+		float s_env=smoothstep(0.0,0.12,s01)*smoothstep(0.0,0.12,1.0-s01);
+		nc.z+=pull_slack*sin(6.2831853*s01)*s_env;
 		float env_p=smoothstep(0.0,0.45,r);
 		nc.z+=amp*env_p*sin(k*r-ph);
 		nc.y+=min(0.00038,amp*0.10)*g*env_p*sin(k*r-ph+1.2);
@@ -62,9 +78,14 @@ void vertex(){
 	}
 }
 void fragment(){
- if(pull_exposed>0.0 && pull_u<pull_exposed) discard;
+ if(pull_exposed>0.0){
+  // The buried end meets the mud raggedly, not as a ruler-cut square.
+  float cut= pull_rig>0.001 ? pull_exposed+0.026*sin(pull_ang*3.0+1.7)+0.017*sin(pull_ang*5.0+0.4) : pull_exposed;
+  if(pull_u<max(0.0,cut)) discard;
+ }
  vec3 masks=texture(orm_map,UV).rgb;
- ALBEDO=texture(cuticle,UV).rgb; // COLOR is data; never tint albedo.
+ vec3 col=texture(cuticle,UV).rgb;
+ ALBEDO=col*mix(1.0,0.62,pull_enter); // wet soil-darkened buried root
  NORMAL_MAP=texture(relief,UV).rgb;NORMAL_MAP_DEPTH=0.65;
  ROUGHNESS=masks.g;AO=masks.r;METALLIC=0.0;SPECULAR=0.43;
 }

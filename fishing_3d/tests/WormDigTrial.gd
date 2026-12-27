@@ -457,14 +457,16 @@ func map_and_views() -> void:
 				shape_ok = false
 			if d.kind == "skipper" and TidalWorms.SKIPPER_MARKS.find(str(d.mark)) < 0:
 				shape_ok = false
-	check(shape_ok and trace_bad == 0, "every colony has 8-15 distinct traces inside a 30-50 cm radius")
-	# Tiny ragworm holes: 3-9 mm in a mix of three kinds, tilted and turned
-	# differently, all fully inside the stain.
+	check(shape_ok and trace_bad == 0, "every colony has 9-14 distinct cast rings inside a 30-50 cm radius")
+	# Ragworm cast rings: 14-28 mm across with a 4-8 mm dark centre hole, three
+	# shapes mixed, tilted and turned differently, all fully inside the stain.
 	var trace_detail_ok := true
 	var trace_detail_note := ""
 	var variants_seen := {}
 	var sizes_lo := 99.0
 	var sizes_hi := 0.0
+	var holes_lo := 99.0
+	var holes_hi := 0.0
 	var tilts_seen := {}
 	var rolls_seen := {}
 	for c: Dictionary in colonies:
@@ -473,18 +475,24 @@ func map_and_views() -> void:
 		var col_rolls := {}
 		for t: Dictionary in c.traces:
 			var sz := float(t.get("size", 0.0))
+			var hole := float(t.get("hole", 0.0))
 			var tl := float(t.get("tilt_deg", 0.0))
 			var rl := float(t.get("roll", 0.0))
 			sizes_lo = minf(sizes_lo, sz)
 			sizes_hi = maxf(sizes_hi, sz)
+			holes_lo = minf(holes_lo, hole)
+			holes_hi = maxf(holes_hi, hole)
 			variants_seen[int(t.variant) % TidalWorms.WORM_TRACES.size()] = true
 			tilts_seen[snappedf(tl, 0.5)] = true
 			rolls_seen[snappedf(rl, 0.1)] = true
 			col_tilts[snappedf(tl, 0.5)] = true
 			col_rolls[snappedf(rl, 0.1)] = true
-			if sz < 0.003 - 0.0001 or sz > 0.009 + 0.0001 or tl < 0.0 or tl > 20.0:
+			if sz < 0.014 - 0.0001 or sz > 0.028 + 0.0001 or tl < 0.0 or tl > 20.0:
 				trace_detail_ok = false
 				trace_detail_note = "size/tilt %s" % str(t)
+			if hole < 0.004 - 0.0001 or hole > 0.008 + 0.0001:
+				trace_detail_ok = false
+				trace_detail_note = "hole %s" % str(t)
 			var tp: Vector2 = t.pos
 			if tp.distance_to(c.pos) + sz * 0.55 > edge * 0.86 + 0.0005:
 				trace_detail_ok = false
@@ -495,9 +503,11 @@ func map_and_views() -> void:
 	if variants_seen.size() != TidalWorms.WORM_TRACES.size() or tilts_seen.size() < 4 or rolls_seen.size() < 6:
 		trace_detail_ok = false
 		trace_detail_note = "variants %d tilts %d rolls %d" % [variants_seen.size(), tilts_seen.size(), rolls_seen.size()]
-	check(trace_detail_ok and sizes_lo >= 0.003 - 0.0001 and sizes_hi <= 0.009 + 0.0001,
-		"traces mix 3 kinds, 3-9 mm wide (%.1f-%.1f mm), with varied tilt and turn and stay inside the stain%s" % [
-			sizes_lo * 1000.0, sizes_hi * 1000.0, "" if trace_detail_ok else ": " + trace_detail_note])
+	check(trace_detail_ok and sizes_lo >= 0.014 - 0.0001 and sizes_hi <= 0.028 + 0.0001 \
+			and holes_lo >= 0.004 - 0.0001 and holes_hi <= 0.008 + 0.0001,
+		"traces mix 3 kinds of 14-28 mm cast rings (%.0f-%.0f mm) with 4-8 mm dark holes (%.1f-%.1f mm), varied tilt/turn inside the stain%s" % [
+			sizes_lo * 1000.0, sizes_hi * 1000.0, holes_lo * 1000.0, holes_hi * 1000.0,
+			"" if trace_detail_ok else ": " + trace_detail_note])
 	check(min_colony_gap >= TidalWorms.COLONY_GAP - 0.01, "colonies sit at least %.1f m apart: %.2f m" % [TidalWorms.COLONY_GAP, min_colony_gap])
 	# Terrain rules.
 	var rule_ok := true
@@ -701,32 +711,48 @@ func map_and_views() -> void:
 				trace_kind_ok = false
 				trace_kind_note = "missing material/style"
 			else:
-				var ctr: Vector3 = mat.get_shader_parameter("center_color")
-				var rim: Vector3 = mat.get_shader_parameter("rim_color")
-				var rc: float = float(mat.get_shader_parameter("roughness_center"))
+				var ring_f := float(mat.get_shader_parameter("ring_factor"))
+				var ctr_f := float(mat.get_shader_parameter("center_factor"))
+				var hole_ratio := float(mat.get_shader_parameter("hole_ratio"))
+				var rc := float(mat.get_shader_parameter("roughness_center"))
+				var rr := float(mat.get_shader_parameter("roughness_rim"))
 				var arr: Array = mi.mesh.surface_get_arrays(0)
 				var vs: PackedVector3Array = arr[Mesh.ARRAY_VERTEX]
 				var max_y := -99.0
-				var center_y := 0.0
-				var best := 99.0
+				var min_ring_r := 99.0
+				var max_r := 0.0
 				for v: Vector3 in vs:
 					max_y = maxf(max_y, v.y)
-					var r2 := v.x * v.x + v.z * v.z
-					if r2 < best:
-						best = r2
-						center_y = v.y
-				if style == 0:
-					if center_y < max_y - 0.02 or _lum(ctr) < _lum(rim) * 0.75 or rc < 0.5:
-						trace_kind_ok = false
-						trace_kind_note = "mound style %d/%d" % [style, 0]
-				elif style == 1:
-					if center_y > max_y - 0.015 or _lum(ctr) > 0.012 or rc > 0.34 or _lum(rim) < _lum(ctr):
-						trace_kind_ok = false
-						trace_kind_note = "wet burrow style"
-				else:
-					if center_y > max_y - 0.015 or _lum(ctr) >= _lum(rim):
-						trace_kind_ok = false
-						trace_kind_note = "collar style"
+					var gr := sqrt(v.x * v.x + v.z * v.z)
+					max_r = maxf(max_r, gr)
+					if gr > 0.0005:
+						min_ring_r = minf(min_ring_r, gr)
+				var center_y := vs[0].y
+				# The centre disc lies low; the raised ring starts at hole_ratio *
+				# outer radius and reaches the unit outer radius.
+				if absf(hole_ratio - float(TidalWorms.TRACE_HOLE_RATIOS[style])) > 0.001 \
+						or absf(min_ring_r - hole_ratio * 0.5) > 0.001 \
+						or max_r < 0.45 or max_r > 0.60 \
+						or center_y >= max_y - 0.005 \
+						or ctr_f >= ring_f * 0.5 or rc >= rr:
+					trace_kind_ok = false
+					trace_kind_note = "hole/ring style %d (hole r %.3f, min r %.3f, cy %.3f max %.3f)" % [
+						style, hole_ratio, min_ring_r, center_y, max_y]
+				if style == 0 and max_y < 0.20:
+					trace_kind_ok = false
+					trace_kind_note = "low fecal ring style"
+				elif style == 1 and (max_y > 0.13 or rc > 0.30):
+					trace_kind_ok = false
+					trace_kind_note = "wet thin-rim style"
+				elif style == 2 and max_y < 0.17:
+					trace_kind_ok = false
+					trace_kind_note = "knotted collar style"
+				var sz_meta := float(mi.get_meta("trace_size_m", 0.0))
+				var hole_meta := float(mi.get_meta("trace_hole_m", 0.0))
+				if sz_meta < 0.014 - 0.0001 or sz_meta > 0.028 + 0.0001 \
+						or hole_meta < 0.004 - 0.0001 or hole_meta > 0.008 + 0.0001:
+					trace_kind_ok = false
+					trace_kind_note = "mesh size/hole meta %s/%s" % [str(sz_meta), str(hole_meta)]
 			for p: Vector3 in pts:
 				var dh := TidalWorms.scanned_drawn_height(p.x, p.z)
 				var vh := TidalWorms.visual_ground(p.x, p.z)
@@ -740,7 +766,7 @@ func map_and_views() -> void:
 			trace_kind_note = "colony styles %d" % col_styles.size()
 	check(trace_ok and trace_checked > 0 and worst_trace <= GROUND_TOL,
 		"all %d worm traces touch the drawn ground within 1 cm (worst %.2f mm)" % [trace_checked, worst_trace * 1000.0])
-	check(trace_kind_ok, "every colony mixes a low fecal mound, a dark wet concave hole and a third cast, all inside the stain%s" % ("" if trace_kind_ok else ": " + trace_kind_note))
+	check(trace_kind_ok, "every colony mixes 3 cast-ring shapes: a low lumpy fecal ring, a thin wet rim round a dark hole and a knotted collar (14-28 mm / 4-8 mm hole), all inside the stain%s" % ("" if trace_kind_ok else ": " + trace_kind_note))
 	var decoy_checked := 0
 	var worst_decoy := 0.0
 	for d: Dictionary in sites:
@@ -809,120 +835,100 @@ func map_and_views() -> void:
 				"the pit pool waits about 3 s then fades in through transparency")
 	var clods: Array = v0.clods
 	check(clods.size() == 2, "two clods of turned mud lie beside the pit (%d)" % clods.size())
-	# Clods: buried 3-4 cm, dark wet grey-black, wet-gloss roughness around 0.4, with
-	# a contact shadow under each; pit rim/walls and the fill use the same colour.
+	# Turned soil shares TidalMud's scanned mud skin (triplanar world albedo/normal,
+	# near-ground scale 1.86 = 0.62*3 plus a 3.2x detail mix), its palette colour
+	# times one scalar (0.56 inner cut / 0.85 outer skin), and the exact line-754
+	# sky-fill emission. No separate WormSkyFill lamp, pigment or oxidized colours.
 	var clod_mat := load("res://assets/photoreal/tidal_worms/clods/MudFinish.tres") as ShaderMaterial
-	var clod_wet = clod_mat.get_shader_parameter("wet_linear") if clod_mat != null else null
-	var clod_ox = clod_mat.get_shader_parameter("oxidized_linear") if clod_mat != null else null
-	var r_lo = clod_mat.get_shader_parameter("rough_min") if clod_mat != null else null
-	var r_hi = clod_mat.get_shader_parameter("rough_max") if clod_mat != null else null
-	var clod_rough_ok: bool = r_lo != null and r_hi != null \
-		and float(r_lo) >= 0.36 - 0.001 and float(r_hi) <= 0.44 + 0.001 \
-		and absf((float(r_lo) + float(r_hi)) * 0.5 - 0.40) <= 0.051
-	check(clod_rough_ok, "turned clods have wet roughness around 0.4 (clamped 0.36-0.44)")
-	var clod_color_ok: bool = clod_wet is Vector3 and clod_ox is Vector3
-	var clod_contrast_day := 0.0
-	var clod_contrast_dusk := 0.0
-	if clod_color_ok:
-		var wet: Vector3 = clod_wet
-		var ox: Vector3 = clod_ox
-		clod_contrast_day = _mud_contrast(wet, "day")
-		clod_contrast_dusk = _mud_contrast(wet, "dusk")
-		clod_color_ok = _lum(wet) < _lum(ox) and clod_contrast_day >= 2.0 and clod_contrast_dusk >= 2.0
-	check(clod_color_ok, "turned clod inner mud is darker wet grey-black (day %.2fx, dusk %.2fx)" % [clod_contrast_day, clod_contrast_dusk])
-	var same_mud_ok: bool = clod_color_ok
-	var same_mud_note := ""
-	var turned_ref := Vector3.ZERO
-	for path: String in ["res://assets/photoreal/tidal_worms/pit/cut_scoop.tres",
-			"res://assets/photoreal/tidal_worms/pit/cut_slump.tres",
-			"res://assets/photoreal/tidal_worms/pit/fill_crumb.tres"]:
-		var pm := load(path) as ShaderMaterial
-		var sub = pm.get_shader_parameter("substrate_linear") if pm != null else null
-		if not (sub is Vector3) or not (clod_wet is Vector3) or not (clod_ox is Vector3):
-			same_mud_ok = false
-			same_mud_note = "missing substrate colour on %s" % path.get_file()
-			continue
-		var sv: Vector3 = sub
-		if turned_ref == Vector3.ZERO:
-			turned_ref = sv
-		var clod_wet_v: Vector3 = clod_wet
-		var clod_ox_v: Vector3 = clod_ox
-		var brown := func(v: Vector3) -> float: return (v.x - v.z) / maxf(v.x + v.y + v.z, 0.0001)
-		if sv.distance_to(turned_ref) > 0.002 \
-				or _lum(sv) <= _lum(clod_wet_v) or _lum(sv) <= _lum(clod_ox_v) \
-				or brown.call(sv) >= brown.call(clod_ox_v) \
-				or _mud_contrast(sv, "day") < 1.5 or _mud_contrast(sv, "dusk") < 1.5:
-			same_mud_ok = false
-			same_mud_note = "%s colour %s" % [path.get_file(), str(sv)]
-	check(same_mud_ok, "pit rim, inner wall and filled mud share one grey-brown turned mud, a little lighter and less brown than clods%s" % ("" if same_mud_ok else ": " + same_mud_note))
-	# Fill light: only the soil props are on its mask and its colour follows the map sky/sun.
-	var fl = worms.get("_fill_light")
 	var mud_mat := map.get("_mud") as ShaderMaterial
-	var fill_ok: bool = fl != null and fl is DirectionalLight3D
-	if fill_ok:
-		worms.call("_sync_fill_light")
-		fill_ok = fl.light_cull_mask == TidalWorms.PROP_LIGHT_LAYER and not fl.shadow_enabled \
-			and fl.light_specular <= 0.001 and float(fl.light_energy) >= 2.0 and float(fl.light_energy) <= 30.0
-		if mud_mat != null:
-			var sf = mud_mat.get_shader_parameter("sky_fill")
-			var gl = mud_mat.get_shader_parameter("sun_glint")
-			var sf_v := Vector3.ZERO
-			if sf is Vector3:
-				sf_v = sf
-			elif sf is Color:
-				sf_v = Vector3((sf as Color).r, (sf as Color).g, (sf as Color).b)
-			var gl_v := Vector3.ZERO
-			if gl is Vector3:
-				gl_v = gl
-			elif gl is Color:
-				gl_v = Vector3((gl as Color).r, (gl as Color).g, (gl as Color).b)
-			var want_c: Vector3 = sf_v * TidalWorms.FILL_SKY_PART + gl_v * TidalWorms.FILL_SUN_PART
-			var lc: Color = fl.light_color
-			var lc_v := Vector3(lc.r, lc.g, lc.b)
-			var want_lum: float = _lum(sf_v) * TidalWorms.FILL_LIGHT_ENERGY
-			var got_lum: float = _lum(lc_v) * float(fl.light_energy)
-			if lc_v.distance_to(want_c) > 0.03 or absf(got_lum - want_lum) > 0.05 or want_lum <= 0.0:
-				fill_ok = false
-		var layer_ok := true
-		var prop_nodes: Array = []
-		if v0.pit != null:
-			prop_nodes.append(v0.pit)
-		prop_nodes.append_array(clods)
-		if v0.get("drag_field") != null:
-			prop_nodes.append(v0.drag_field)
-		for pn: Variant in prop_nodes:
-			var found := false
-			for n: Node in (pn as Node).find_children("*", "MeshInstance3D", true, false):
-				var mi := n as MeshInstance3D
-				if mi != null:
-					found = true
-					if (mi.layers & TidalWorms.PROP_LIGHT_LAYER) == 0:
-						layer_ok = false
-			if not found:
-				layer_ok = false
-		for vm: Node in (v0.node as Node).find_children("*", "MeshInstance3D", true, false):
-			if ((vm as MeshInstance3D).layers & TidalWorms.PROP_LIGHT_LAYER) != 0:
-				layer_ok = false
-		fill_ok = fill_ok and layer_ok
-	check(fill_ok, "soil-only fill light matches map sky_fill/sun_glint on an unused layer bit, no shadows or specular, ground unaffected")
+	var scan_a = clod_mat.get_shader_parameter("mud_albedo") if clod_mat != null else null
+	var scan_n = clod_mat.get_shader_parameter("mud_normal") if clod_mat != null else null
+	var soil_ok: bool = clod_mat != null and scan_a is Texture2D and scan_n is Texture2D \
+		and (scan_a as Texture2D).resource_path.ends_with("brown_mud_02_diff.webp") \
+		and (scan_n as Texture2D).resource_path.ends_with("brown_mud_02_nor.webp") \
+		and clod_mat.get_shader_parameter("mud_fields") is Texture2D \
+		and clod_mat.get_shader_parameter("wet_mud") is Color \
+		and clod_mat.get_shader_parameter("dry_mud") is Color \
+		and clod_mat.get_shader_parameter("sky_fill") != null
+	var soil_note := ""
+	var soil_paths := ["res://assets/photoreal/tidal_worms/clods/MudFinish.tres",
+		"res://assets/photoreal/tidal_worms/pit/cut_scoop.tres",
+		"res://assets/photoreal/tidal_worms/pit/cut_slump.tres",
+		"res://assets/photoreal/tidal_worms/pit/fill_crumb.tres",
+		"res://assets/photoreal/tidal_worms/pit/fill_folds.tres"]
+	for path: String in soil_paths:
+		var pm := load(path) as ShaderMaterial
+		if pm == null or pm.get_shader_parameter("mud_albedo") != scan_a \
+				or pm.get_shader_parameter("mud_normal") != scan_n \
+				or pm.get_shader_parameter("sky_fill") == null \
+				or pm.get_shader_parameter("wet_mud") == null \
+				or (mud_mat != null and mud_mat.get_shader_parameter("sky_fill") != null \
+					and pm.get_shader_parameter("sky_fill") != mud_mat.get_shader_parameter("sky_fill")):
+			soil_ok = false
+			soil_note = "scan sync missing on %s (a=%s/%s n=%s/%s sky=%s wet=%s mud_sky=%s)" % [path.get_file(),
+				str(pm != null and pm.get_shader_parameter("mud_albedo") == scan_a),
+				str(pm.get_shader_parameter("mud_albedo") if pm != null else null),
+				str(pm != null and pm.get_shader_parameter("mud_normal") == scan_n),
+				str(pm.get_shader_parameter("mud_normal") if pm != null else null),
+				str(pm.get_shader_parameter("sky_fill") if pm != null else null),
+				str(pm.get_shader_parameter("wet_mud") if pm != null else null),
+				str(mud_mat.get_shader_parameter("sky_fill") if mud_mat != null else null)]
+			continue
+		for old_param: String in ["pigment_rgb", "substrate_linear", "contrast", "wet_glint",
+				"wet_sky", "wet_linear", "oxidized_linear", "rough_min", "rough_max"]:
+			if pm.get_shader_parameter(old_param) != null:
+				soil_ok = false
+				soil_note = "%s still carries %s" % [path.get_file(), old_param]
+	check(soil_ok, "clods, pit and fill materials use the map's mud_albedo/mud_normal scan, sky_fill and palette with no old pigment/oxidized/substrate parameters%s" % ("" if soil_ok else ": " + soil_note))
 	var pit_code := FileAccess.get_file_as_string("res://assets/photoreal/tidal_worms/pit/tidal_cut.gdshader")
 	var clod_code := FileAccess.get_file_as_string("res://assets/photoreal/tidal_worms/clods/MudClod.gdshader")
+	var trace_code := FileAccess.get_file_as_string("res://assets/photoreal/tidal_worms/ground/WormTrace.gdshader")
+	var skin_code := FileAccess.get_file_as_string("res://assets/photoreal/tidal_worms/ground/TidalMudSkin.gdshaderinc")
 	var worms_code := FileAccess.get_file_as_string("res://maps/TidalWorms.gd")
-	var pit_mat := load("res://assets/photoreal/tidal_worms/pit/cut_scoop.tres") as ShaderMaterial
-	var fill_mat := load("res://assets/photoreal/tidal_worms/pit/fill_crumb.tres") as ShaderMaterial
-	var sub0 = pit_mat.get_shader_parameter("substrate_linear") if pit_mat != null else null
-	var sub1 = fill_mat.get_shader_parameter("substrate_linear") if fill_mat != null else null
-	var con0 = fill_mat.get_shader_parameter("contrast") if fill_mat != null else null
-	var shader_ok: bool = pit_code.find("EMISSION") < 0 and clod_code.find("EMISSION") < 0 \
-		and pit_code.find("wet_glint") >= 0 and pit_code.find("ROUGHNESS=clamp(0.40+(m.g-.50)*.16+(.60-wetness)*.04-.10*deep,.34,.44)") >= 0 \
-		and pit_code.find("ALBEDO*=vec3(1.0)+clamp(wet_sky,vec3(0.),vec3(.45))*.10;") >= 0 \
-		and worms_code.find("wet_sky") < 0 and clod_code.count("wet_sky") == 1 \
-		and sub0 is Vector3 and sub1 is Vector3 and (sub0 as Vector3).is_equal_approx(Vector3(0.027, 0.025, 0.023)) \
-		and (sub1 as Vector3).is_equal_approx(Vector3(0.027, 0.025, 0.023)) \
-		and con0 != null and absf(float(con0) - 0.05) < 0.001 \
+	var skin_ok: bool = skin_code.find("uniform sampler2D mud_albedo") >= 0 \
+		and skin_code.find("uniform sampler2D mud_normal") >= 0 \
+		and skin_code.find("scan_scale = 1.86") >= 0 \
+		and skin_code.find("scan_detail_scale = 3.2") >= 0 \
+		and skin_code.find("scan_detail_mix = 0.4") >= 0 \
+		and skin_code.find("texture(mud_albedo, wp.zy * s)") >= 0 \
+		and skin_code.find("texture(mud_albedo, wp.xz * s)") >= 0 \
+		and skin_code.find("texture(mud_albedo, wp.xy * s)") >= 0 \
+		and skin_code.find("texture(mud_normal, wp.zy * s)") >= 0 \
+		and skin_code.find("texture(mud_normal, wp.xz * s)") >= 0 \
+		and skin_code.find("texture(mud_normal, wp.xy * s)") >= 0 \
+		and skin_code.find("mix(dry_mud * 1.08, wet_mud * 0.96") >= 0 \
+		and skin_code.find("color * sky_fill * (0.35 + 0.65 * steep) * (1.0 + 2.2 * night_wet) * (1.0 - night_wet)") >= 0 \
+		and skin_code.find("ground_color * pow(clamp(visible_factor, 0.0, 1.0), 2.2)") >= 0
+	check(skin_ok, "shared soil skin samples TidalMud's mud_albedo/mud_normal triplanar at 1.86 + 3.2x/0.4 detail, palette colour and the exact line-754 sky-fill emission")
+	var pit_ok: bool = pit_code.find("local_hit=vec3(local_xz.x,y,local_xz.y)") >= 0 \
+		and pit_code.find("ALBEDO=skin_tint(gcol,fac);") >= 0 \
+		and pit_code.find("mix(0.56,0.85,surface)") >= 0 \
+		and pit_code.find("EMISSION=skin_sky_emission(ALBEDO,steep);") >= 0 \
+		and pit_code.find("float fac=mix(0.56,0.85,surface);") >= 0 \
+		and pit_code.find("to_edge=vec2(0.1985-abs(local_xz.x),0.2698-abs(local_xz.y))") >= 0 \
+		and pit_code.find("float rim_blend=1.0-smoothstep(0.0,0.10,min(to_edge.x,to_edge.y))") >= 0 \
 		and pit_code.find("instance uniform float fit_lift") >= 0 \
-		and clod_code.find("uniform vec3 wet_sky = vec3(0.0);") >= 0
-	check(shader_ok, "pit and clod shaders are light-driven (no emission, wet_sky tint/name only), tuned substrate/contrast and only fit_lift instance uniform")
+		and pit_code.find("pigment_rgb") < 0 and pit_code.find("substrate_linear") < 0 \
+		and pit_code.find("wet_glint") < 0 and pit_code.find("wet_sky") < 0 \
+		and pit_code.find("void light()") >= 0 \
+		and pit_code.find("vis=1.-0.78*horizon;") >= 0
+	var clod_ok: bool = clod_code.find("ALBEDO = skin_tint(gcol, fac);") >= 0 \
+		and clod_code.find("mix(0.56, 0.85, skin)") >= 0 \
+		and clod_code.find("EMISSION = skin_sky_emission(ALBEDO, steep);") >= 0 \
+		and clod_code.find("mix(0.70, 0.42, cut)") >= 0 \
+		and clod_code.find("wet_linear") < 0 and clod_code.find("oxidized_linear") < 0 \
+		and clod_code.find("wet_sky") < 0
+	check(pit_ok and clod_ok, "pit walls sample the scan at the ray-hit world point, darken the cavity with rim occlusion and blend the fill rim; clods keep matte skin / gloss cut and both run the shared emission (no pigment, oxidized or custom glint)")
+	check(trace_code.find("skin_ground_mud(trace_wp") >= 0 and trace_code.find("skin_sky_emission(ALBEDO, steep)") >= 0,
+		"worm cast rings also wear the shared scan skin and sky-fill emission")
+	var fill_ok: bool = worms.get("_fill_light") == null \
+		and worms_code.find("_fill_light") < 0 and worms_code.find("_sync_fill_light") < 0 \
+		and worms_code.find("PROP_LIGHT_LAYER") < 0 and worms_code.find("FILL_LIGHT_ENERGY") < 0 \
+		and worms_code.find("WormSkyFill") < 0
+	for child: Node in worms.get_children():
+		if child is DirectionalLight3D:
+			fill_ok = false
+	check(fill_ok, "the old WormSkyFill lamp and its layer bit are gone; soil emits the ground's own sky-fill formula")
 	var clod_ground_ok := clods.size() == 2
 	var cut_ok := clods.size() == 2
 	var clod_note := ""
@@ -969,6 +975,26 @@ func map_and_views() -> void:
 	var clod_dist := p0.distance_to(p1)
 	var edge_or_lean: bool = overlap_frac >= 0.12 or clod_dist <= (cr0 + cr1) * 0.95
 	check(edge_or_lean, "one clod hooks over the pit rim or leans on its neighbour (rim overlap %.0f%%, gap %.2f m)" % [overlap_frac * 100.0, clod_dist])
+	# Composition: the pit is turned 25-50 degrees off the direct approach; the
+	# first clod sits at one side rim, the second 15-30 cm away at another angle.
+	var pit_basis: Basis = (c0.pit_xf as Transform3D).basis
+	var face_vec := Vector2(pit_basis.z.x, pit_basis.z.z).normalized()
+	var old_face := Vector2(sin(atan2(0.22, 1.0)), cos(atan2(0.22, 1.0)))
+	var pit_turn := absf(rad_to_deg(face_vec.angle_to(old_face)))
+	check(pit_turn >= 25.0 and pit_turn <= 50.0,
+		"the pit is turned %.1f deg off the approach (25-50), breaking the face-like symmetry" % pit_turn)
+	var face_az := atan2(face_vec.y, face_vec.x)
+	var a0 := atan2(p0.y - c0.pos.y, p0.x - c0.pos.x)
+	var a1 := atan2(p1.y - c0.pos.y, p1.x - c0.pos.x)
+	var side_off := minf(absf(angle_difference(a0, face_az + PI * 0.5)), absf(angle_difference(a0, face_az - PI * 0.5)))
+	var rad0 := p0.distance_to(c0.pos)
+	var side_edge := absf(rad0 - (rim_r * 0.86 + cr0 * 0.55)) <= 0.11 and side_off <= deg_to_rad(38.0)
+	var spread_ok := clod_dist >= 0.15 - 0.005 and clod_dist <= 0.30 + 0.005 \
+		and absf(angle_difference(a0, a1)) >= deg_to_rad(45.0)
+	check(side_edge and spread_ok,
+		"first clod sits at a side rim edge (%.0f deg off face, r %.2f m) and the second lies %.2f m away at another angle (%.0f deg)%s" % [
+			rad_to_deg(side_off), rad0, clod_dist, rad_to_deg(absf(angle_difference(a0, a1))),
+			"" if side_edge and spread_ok else " -- composition check failed"])
 	var drag = v0.get("drag_field")
 	var drag_ok: bool = drag != null and is_instance_valid(drag) and (drag as Node3D).visible \
 		and (gro == null or (drag as Node).get_parent() == gro) \
@@ -1019,8 +1045,25 @@ func map_and_views() -> void:
 		_ground_check(v0.fill, "filled mound")
 	check(v0.fill != null and v0.fill.has_meta("worm_scene") and str(v0.fill.get_meta("worm_scene")).ends_with("fill_crumb.tscn"),
 		"the filled patch uses only fill_crumb, never the ribbed fill_folds")
-	check(v0.fill != null and v0.fill.has_meta("height_scale") and is_equal_approx(float(v0.fill.get_meta("height_scale")), 0.5),
-		"the filled mound is lowered to half height")
+	check(v0.fill != null and v0.fill.has_meta("height_scale") and is_equal_approx(float(v0.fill.get_meta("height_scale")), 1.15),
+		"the filled mound keeps its full raised heap height, not a flat disc")
+	var fill_raise := -INF
+	if v0.fill != null:
+		for fmi: Node in (v0.fill as Node).find_children("*", "MeshInstance3D", true, false):
+			var fm := fmi as MeshInstance3D
+			if fm == null or fm.mesh == null:
+				continue
+			var farr: Array = fm.mesh.surface_get_arrays(0)
+			var fvs: PackedVector3Array = farr[Mesh.ARRAY_VERTEX]
+			for fv: Vector3 in fvs:
+				var wp: Vector3 = fm.global_transform * fv
+				fill_raise = maxf(fill_raise, wp.y - TidalWorms.visual_ground(wp.x, wp.z))
+	check(fill_raise >= 0.030 and fill_raise <= 0.055,
+		"the filled mud heap stands 3-5.5 cm proud with hoe folds (max %.1f cm)" % (fill_raise * 100.0))
+	var pit_shader := FileAccess.get_file_as_string("res://assets/photoreal/tidal_worms/pit/tidal_cut.gdshader")
+	check(pit_shader.find("float rim_blend=1.0-smoothstep(0.0,0.10,min(to_edge.x,to_edge.y))") >= 0 \
+		and pit_shader.find("fac=mix(fac,1.0,rim_blend)") >= 0,
+		"the filled mound blends its outer 5-10 cm back into the surrounding ground colour")
 	check((v0.clods as Array).is_empty() and (v0.get("clod_shadows") as Array).is_empty() if v0.get("clod_shadows") is Array else (v0.clods as Array).is_empty(),
 		"filling removes the turned clods and their shadows from the pit")
 	check(not bool(v0.get("pool_on", true)) and v0.get("drag_field") == null,
@@ -1356,11 +1399,11 @@ func lake_case() -> void:
 			rest_note = "expose %.2f" % float(slot.expose)
 		var sw: Vector3 = slot.start_world
 		var tw: Vector3 = slot.tail_world
-		if Vector2(sw.x - p.x, sw.z - p.y).length() > rim_r + 0.001 \
-				or Vector2(tw.x - p.x, tw.z - p.y).length() > rim_r + 0.001 \
+		if Vector2(sw.x - p.x, sw.z - p.y).length() > rim_r * 0.93 \
+				or Vector2(tw.x - p.x, tw.z - p.y).length() > rim_r * 0.93 \
 				or absf(sw.y - ground) > 0.03 or absf(tw.y - ground) > 0.03:
 			rest_ok = false
-			rest_note = "rest outside rim or floating"
+			rest_note = "rest outside rim or floating (tail %.2f rim, rim %.2f)" % [Vector2(tw.x - p.x, tw.z - p.y).length(), rim_r]
 	var left_node = g.worms.get("_left_hand")
 	var pull_node = g.worms.get("_pull_node")
 	var pull_shadow = g.worms.get("_pull_shadow")
@@ -1381,9 +1424,10 @@ func lake_case() -> void:
 			var lnode_s = g.worms.get("_left_hand")
 			slow_ok = float(ps_s.get("exposed", 0.0)) > TidalWorms.PULL_START_EXPOSE + 0.015 \
 				and float(ps_s.get("stretch", 1.0)) <= 1.001 \
+				and float(ps_s.get("slack", 0.0)) > 0.001 \
 				and lnode_s != null and (lnode_s as Node3D).visible
 			if not slow_ok:
-				slow_note = "expose %.2f stretch %.2f" % [float(ps_s.get("exposed", 0.0)), float(ps_s.get("stretch", 1.0))]
+				slow_note = "expose %.2f stretch %.2f slack %.3f" % [float(ps_s.get("exposed", 0.0)), float(ps_s.get("stretch", 1.0)), float(ps_s.get("slack", 0.0))]
 			break
 	await _mouse(false)
 	await physics_frame
@@ -1418,11 +1462,26 @@ func lake_case() -> void:
 				var strch := float(ps.get("stretch", 1.0))
 				var anchor_w: Vector3 = ps.get("anchor", Vector3.ZERO)
 				var tail_w: Vector3 = ps.get("tail", Vector3.ZERO)
-				var pinch_w: Vector3 = (lnode as Node3D).global_transform * AnglerHands.FIST
 				var tail_eye: Vector3 = g.p.eye.global_transform * (ps.get("pinch_local", Vector3.ZERO) as Vector3)
-				if pinch_w.distance_to(tail_eye) > 0.004:
+				# Actual posed index and thumb pad tips must be on opposite sides of the
+				# worm at the tail, not centimetres away at the palm.
+				var idx_w: Vector3 = (lnode as Node3D).global_transform * (lnode.call("_tip", "Index") as Vector3)
+				var thumb_w: Vector3 = (lnode as Node3D).global_transform * (lnode.call("_tip", "Thumb") as Vector3)
+				var tip_mid: Vector3 = (idx_w + thumb_w) * 0.5
+				if tip_mid.distance_to(tail_eye) > 0.004:
 					pull_ok = false
-					pull_note = "left pinch %.3f m off tail" % pinch_w.distance_to(tail_eye)
+					pull_note = "left pinch tips %.3f m off tail" % tip_mid.distance_to(tail_eye)
+				var along_w := (tail_w - anchor_w).normalized()
+				var d_idx := idx_w - tail_w
+				d_idx -= along_w * d_idx.dot(along_w)
+				var d_thumb := thumb_w - tail_w
+				d_thumb -= along_w * d_thumb.dot(along_w)
+				var worm_r := float(TidalWorms._worm_metrics(TidalWorms.WORM_WHOLE).get("radius", 0.005))
+				if absf(d_idx.length() - worm_r) > 0.0045 or absf(d_thumb.length() - worm_r) > 0.0045 \
+						or idx_w.distance_to(thumb_w) > 0.016:
+					pull_ok = false
+					pull_note = "tips off worm (index %.1f mm, thumb %.1f mm from axis, gap %.1f mm)" % [
+						d_idx.length() * 1000.0, d_thumb.length() * 1000.0, idx_w.distance_to(thumb_w) * 1000.0]
 				if expo < TidalWorms.PULL_END_EXPOSE - 0.001 or expo > TidalWorms.PULL_START_EXPOSE + 0.001 \
 						or strch < 1.0 - 0.001 or strch > TidalWorms.PULL_MAX_STRETCH + 0.001:
 					pull_ok = false
@@ -1432,6 +1491,10 @@ func lake_case() -> void:
 				if absf(seg - want) > 0.006:
 					pull_ok = false
 					pull_note = "tail length %.3f vs %.3f" % [seg, want]
+				var sl := float(ps.get("slack", 0.0))
+				if sl < 0.04 * seg or sl > 0.08 * seg + 0.0005:
+					pull_ok = false
+					pull_note = "steady slack %.3f for %.3f m (want 4-8%%)" % [sl, seg]
 				if tail_w.y < float(view.ground_y) + 0.003:
 					pull_ok = false
 					pull_note = "tail below mud"
@@ -1440,6 +1503,13 @@ func lake_case() -> void:
 						or (pshadow as Node).get_parent() != g.worms.get("_ground_root"):
 					pull_ok = false
 					pull_note = "no pull contact shadow"
+				var collar = g.worms.get("_pull_collar")
+				if collar == null or not (collar as Node3D).visible \
+						or (collar as Node).get_parent() != g.worms.get("_ground_root") \
+						or str((collar as Node).get_meta("worm_role", "")) != "worm_collar" \
+						or (collar as Node3D).global_transform.origin.distance_to(anchor_w) > 0.035:
+					pull_ok = false
+					pull_note = "no small soil collar at the buried entry"
 				var rscale: Vector3 = (g.worms._hand_hands.right as Node3D).scale
 				if not (lnode as Node3D).scale.is_equal_approx(rscale) or (lnode as Node).get_parent() != g.worms._hand_rig:
 					pull_ok = false
@@ -1448,9 +1518,16 @@ func lake_case() -> void:
 				for child: Node in (pnode as Node).find_children("*", "MeshInstance3D", true, false):
 					pm = (child as MeshInstance3D).material_override as ShaderMaterial
 					break
-				if pm == null or float(pm.get_shader_parameter("pull_rig")) < 0.5:
+				if pm == null or float(pm.get_shader_parameter("pull_rig")) < 0.5 \
+						or absf(float(pm.get_shader_parameter("pull_slack")) - sl) > 0.0005:
 					pull_ok = false
-					pull_note = "pulled worm missing rig material"
+					pull_note = "pulled worm missing rig material/slack"
+				var rag_code := FileAccess.get_file_as_string("res://assets/photoreal/tidal_worms/worm/material/rag_wiggle.gdshader")
+				if rag_code.find("nc.z+=pull_slack*sin(6.2831853*s01)*s_env") < 0 \
+						or rag_code.find("pull_exposed+0.026*sin(pull_ang*3.0+1.7)") < 0 \
+						or rag_code.find("neck=1.0-0.38*pull_enter") < 0:
+					pull_ok = false
+					pull_note = "pull shader lacks loose S / ragged tapered buried root"
 				if (view.worms as Array).size() > 1:
 					var rm: ShaderMaterial = null
 					for child: Node in (view.worms[1] as Node).find_children("*", "MeshInstance3D", true, false):
@@ -1462,7 +1539,7 @@ func lake_case() -> void:
 	check(g.worm_session.whole == whole_before + 1 and g.worm_session.torn == 0,
 		"moving the mouse down gently pulls one whole worm into the basket (%d frames)" % pulled)
 	check(pull_seen and pull_ok,
-		"while pulling steadily the left thumb and finger pinch the worm tail, the body stays taut and stretched under 1.35x with a contact shadow%s" % ("" if pull_ok else ": " + pull_note))
+		"while pulling steadily the left index and thumb tips touch the worm tail across it, the body hangs a loose 4-8%% S, and a small soil collar sits at the buried entry%s" % ("" if pull_ok else ": " + pull_note))
 	check(g.worm_session.total() == 1 and g.worm_chip_note() == "캔 갯지렁이 1",
 		"the basket counts it and the chip note says 캔 갯지렁이 1")
 	var chip: Array = g.chrome._bait_now()
@@ -1621,11 +1698,12 @@ func lake_case() -> void:
 				if not bool(ps.get("active", false)) or str(ps.get("mode", "")) != "snap" \
 						or float(ps.get("stretch", 0.0)) > TidalWorms.PULL_MAX_STRETCH + 0.001 \
 						or float(ps.get("thin", 0.0)) < 0.3 or float(ps.get("taut", 0.0)) < 0.8 \
+						or float(ps.get("slack", 1.0)) > 0.0005 \
 						or pn == null or not (pn as Node3D).visible \
 						or ln == null or not (ln as Node3D).visible \
 						or v2.get("fragment") != null:
 					snap_ok = false
-					snap_note = "snap pose not taut/thin or fragment too early"
+					snap_note = "snap pose not straight/taut/thin or fragment too early"
 		await _mouse(false)
 		var frag_guard := 0
 		while frag_guard < 30 and g.worms._views[str(site2.key)].get("fragment") == null:
@@ -1641,7 +1719,7 @@ func lake_case() -> void:
 			and bool((frag as Node).get_meta("worm_held_in_hand", false)) \
 			and hand_rig != null and (frag as Node).get_parent() == hand_rig \
 			and g.worms.get("_left_hand") != null and (g.worms._left_hand as Node3D).visible
-		check(snap_seen and snap_ok, "a too-fast pull first goes taut and thin without snapping instantly%s" % ("" if snap_ok else ": " + snap_note))
+		check(snap_seen and snap_ok, "a too-fast pull goes straight, taut and thin without snapping instantly%s" % ("" if snap_ok else ": " + snap_note))
 		check(frag_ok, "after the snap the torn fragment sits in the left hand")
 		check(g.worm_session.torn == 1, "the snapped torn piece is counted once")
 	# Leaving the flat empties the basket; another map has no worm places.

@@ -20,11 +20,12 @@ func set_wiggle(phase_radians: float, amplitude_m: float) -> void:
 ## Pull rig: head buried in the wall, tail held by the hand. The shader rebuilds
 ## this body from the centerline sampled out of the mesh, stretches only along
 ## the body and thins it as tension rises.
-func set_pull(exposed_r: float, taut: float, thin: float, rig: float) -> void:
+func set_pull(exposed_r: float, taut: float, thin: float, rig: float, slack: float = 0.0) -> void:
  if specimen_material:
   specimen_material.set_shader_parameter("pull_exposed", exposed_r)
   specimen_material.set_shader_parameter("pull_taut", clampf(taut, 0.0, 1.0))
   specimen_material.set_shader_parameter("pull_thin", clampf(thin, 0.0, 0.9))
+  specimen_material.set_shader_parameter("pull_slack", clampf(slack, 0.0, 0.03))
   specimen_material.set_shader_parameter("pull_rig", 1.0 if rig > 0.0 else 0.0)
 ## Centerline (65 head->tail points in model metres) and rest length sampled from the mesh.
 func set_body_line(points: PackedVector3Array, length_m: float) -> void:

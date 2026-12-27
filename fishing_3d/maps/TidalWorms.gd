@@ -35,6 +35,8 @@ const CONTACT_SHADER := GROUND_DIR + "WormContactShadow.gdshader"
 const TRACE_SHADER := GROUND_DIR + "WormTrace.gdshader"
 const MARKS := DIR + "marks/"
 const WORM_TRACES := ["ragworm_cast_horse_shoe", "ragworm_cast_fan", "ragworm_cast_offset_grape"]
+## 분변토 고리 지름 14~28 mm 안에 들어가는 중심 검은 구멍의 지름 비율(구멍 4~8 mm).
+const TRACE_HOLE_RATIOS := [0.22, 0.33, 0.28]
 const CRAB_MARKS := ["fiddler_chimney_crescent", "fiddler_chimney_crenel", "fiddler_chimney_collapsed",
 	"marsh_crab_elliptic", "marsh_crab_swept", "marsh_crab_kidney"]
 const SKIPPER_MARKS := ["mudskipper_pair_splayed", "mudskipper_pair_staggered", "mudskipper_pair_opposed"]
@@ -108,11 +110,16 @@ const CRAB_FAN_SPAN_DEG := 112.0
 const CRAB_PELLETS := Vector2i(24, 32)
 const SKIPPER_MUD := Vector3(0.038, 0.038, 0.037)
 const SKIPPER_ROUGH := 0.30
-## 뒤집힌 흙덩이를 3~4 cm 묻고, 되메운 자리는 절반 높이로 낮춘다.
 ## 뒤집힌 흙덩이는 바닥이 넓고 수평인 모형을 땅 기울기에 맞춰 얕게만 묻는다.
 ## 깊이는 모형 메시의 바닥 꼭짓점에서 잰다.
 const CLOD_SINK := 0.0035
-const FILL_HEIGHT_SCALE := 0.5
+## Dots's R2 fill keeps its full 3.99 cm heap and hoe folds; the shader blends its
+## outer 9.5 cm back into the surrounding scan skin.
+const FILL_HEIGHT_SCALE := 1.15
+## Soil shaders sharing TidalMud's mud_albedo/mud_normal scan skin and sky-fill
+## emission (no dedicated fill lamp).
+const SOIL_MATS := [DIR + "pit/cut_scoop.tres", DIR + "pit/cut_slump.tres",
+	DIR + "pit/fill_crumb.tres", DIR + "pit/fill_folds.tres", DIR + "clods/MudFinish.tres"]
 ## 호미를 들면 0.35초 동안 눈높이를 0.80 m로 낮춘다.
 const WORK_EYE := 0.80
 const WORK_EYE_TIME := 0.35
@@ -138,19 +145,12 @@ static var _sites_map_id := 0
 static var _sites_ready := false
 static var _shape_ready := false
 static var _hgrid := PackedFloat32Array()
-## 파낸 흙·흙덩이에만 둘레 펄과 같은 하늘빛 채움을 주는 전용 빛. 맵 지면의
-## sky_fill·sun_glint 값을 그대로 읽어 만든다(흙 재질의 자발광은 쓰지 않는다).
-## 지면·다른 물체는 layers 1에 남고, 이 빛은 흙·구덩이의 전용 layers 비트만 비춘다.
-## (layer 3 비트(4)는 다른 맵의 그물·안개가 써서 layer 5 비트 16을 쓴다.)
-const PROP_LIGHT_LAYER := 16
-## Effective fill irradiance = luma(sky_fill) * this gain; the light colour carries
-## the warm mix (sky fill + sun glint) at that same luminance, so day/dusk targets hold
-## without tinting the mud violet at dusk.
-const FILL_LIGHT_ENERGY := 15.0
-const FILL_SKY_PART := 0.35
-const FILL_SUN_PART := 0.10
-var _fill_light: DirectionalLight3D
-var _fill_key := Vector3(-1.0, -1.0, -1.0)
+## Soil shaders read sky_fill / night_wet / mud_albedo / mud_normal straight from
+## TidalMud so their emission uses the same line-754 formula as the ground.
+var _soil_skin_key := ""
+## Strong refs to the shared soil materials: their scan/palette/emission values
+## must survive until the first pit/clod instance loads the same cached resource.
+var _soil_mats: Array = []
 static var _clod_verts_cache := {}
 static var _trace_mesh_cache := {}
 static var _trace_mats: Array = []
@@ -162,6 +162,24 @@ const PULL_REST_EXPOSE := 0.58
 const PULL_START_EXPOSE := 0.60
 const PULL_END_EXPOSE := 0.32
 const WORM_PINCH_CENTRE := AnglerHands.FIST
+## Left-hand pinch solved on AnglerHand's skeleton: index and thumb tips sit
+## 11 mm apart across a point, so a 10 mm worm lies between the two pads.
+## Hand-space point midway between the pad tips, in metres.
+const LEFT_PINCH_MID := Vector3(0.0491, 0.0153, -0.1166)
+const LEFT_PINCH_INDEX_TIP := Vector3(0.0483, 0.0134, -0.1114)
+const LEFT_PINCH_THUMB_TIP := Vector3(0.0499, 0.0171, -0.1218)
+const LEFT_PINCH_BENDS := [
+	["Index_Metacarpal", -0.1356, -0.1339],
+	["Index_Proximal", 0.4936, 0.0],
+	["Index_Intermediate", 0.6988, 0.0],
+	["Index_Distal", 0.4764, 0.0],
+	["Thumb_Metacarpal", -0.1038, -0.6574],
+	["Thumb_Proximal", 0.2566, 0.0],
+	["Thumb_Distal", 0.2852, 0.0],
+]
+## Loose S hang on a steady pull: lateral amplitude as a fraction of the
+## exposed length (about 7% more arc), zero for the fast/snap pull.
+const PULL_SLACK_PART := 0.06
 
 var game
 var world
@@ -430,7 +448,7 @@ static func _colony_fit(map: Node3D, x: float, z: float, radius: float, span_lim
 static func _trace_list(map: Node3D, cx: float, cz: float, radius: float, count: int, rng: RandomNumberGenerator) -> Array:
 	var out: Array = []
 	var base_r := clampf(radius, COLONY_RADIUS.x, COLONY_RADIUS.y)
-	# Every 3-9 mm hole stays well inside the dark stain, never just outside it.
+	# Each 14-28 mm cast ring with its 4-8 mm dark hole stays inside the stain.
 	var inside := maxf(0.055, base_r * 0.72)
 	for tries in 420:
 		if out.size() >= count:
@@ -448,18 +466,31 @@ static func _trace_list(map: Node3D, cx: float, cz: float, radius: float, count:
 		if too_close:
 			continue
 		var yaw := rng.randf() * TAU
-		var fit := fit_plane(map, x, z, 0.012, yaw, TRACE_SPAN, TRACE_SPAN)
+		var fit := fit_plane(map, x, z, 0.014, yaw, TRACE_SPAN, TRACE_SPAN)
 		if not bool(fit.get("ok", false)):
 			continue
-		var diameter := rng.randf_range(0.003, 0.009)
+		var style := out.size() % WORM_TRACES.size()
+		# Fecal/cast ring 14-28 mm across with a 4-8 mm dark centre hole;
+		# each style has its own hole/ring proportion, sizes and rims vary.
+		var ratio: float = TRACE_HOLE_RATIOS[style]
+		var diameter := rng.randf_range(0.014, 0.028)
+		diameter = clampf(diameter, maxf(0.014, 0.004 / ratio), minf(0.028, 0.008 / ratio))
 		var tilt := rng.randf_range(0.0, 18.0)
 		if rng.randf() < 0.18:
 			tilt = 0.0
 		var roll := rng.randf() * TAU
-		out.append({"pos": Vector2(x, z), "xf": fit.xf, "variant": out.size() % WORM_TRACES.size(),
-			"yaw": yaw, "size": diameter, "tilt_deg": tilt, "roll": roll})
+		out.append({"pos": Vector2(x, z), "xf": fit.xf, "variant": style,
+			"yaw": yaw, "size": diameter, "hole_ratio": ratio, "hole": diameter * ratio,
+			"tilt_deg": tilt, "roll": roll})
 	return out
 
+
+## Pit's open face is turned 32 degrees off the direct approach (25-50 range),
+## breaking the face-like symmetry and the straight central ridge.
+const PIT_TURN_DEG := 32.0
+
+static func _pit_yaw() -> float:
+	return atan2(0.22, 1.0) + deg_to_rad(PIT_TURN_DEG)
 
 ## 맵 전체의 지렁이 무리와 헛자리(게·짱뚱어 구멍). 같은 맵이면 늘 같다.
 ## 원소: {key, kind, pos(Vector2), xf, radius, traces[...]} / {key, kind, pos, xf, variant, mark}
@@ -521,9 +552,9 @@ static func find_sites(map: Node3D) -> Array:
 		var traces := _trace_list(map, x, z, radius, count, rng)
 		if traces.size() < count:
 			continue
-		# R2 pit has a steep cut face (-Z) and a gentle open face (+Z); keep the
-		# open face toward the land-side approach so the cavity reads as a hole.
-		var pit_yaw := atan2(0.22, 1.0)
+		# R2 pit: turn its open face 32 degrees off the direct approach so the cut
+		# ridge and both sides no longer read as a symmetrical face.
+		var pit_yaw := _pit_yaw()
 		var pit_fit := _colony_fit(map, x, z, PIT_RADIUS, PIT_SPAN, pit_yaw, GROUND_MATCH)
 		var key := _site_key("worm", x, z)
 		var clod_list := _clod_xfs(map, x, z, key)
@@ -853,21 +884,26 @@ static func _clod_bottom(verts: PackedVector3Array) -> Dictionary:
 static func _clod_xfs(map: Node3D, x: float, z: float, key: String) -> Array:
 	var out: Array = []
 	var h := WormDig.stable_hash("clod|" + key)
-	var base := fmod(float(h % 360), 360.0) * PI / 180.0
 	var pit := _pit_metrics()
 	var rim := float(pit.get("rim", 0.18))
+	# One clod sits at the side rim, the second a hand-span (15-30 cm) away at a
+	# clearly different angle; neither caps the centre of the hole.
+	var face := PI * 0.5 - _pit_yaw()
+	var side_sign := 1.0 if (h % 2) == 0 else -1.0
+	var side_base := face + side_sign * (PI * 0.5 + 0.18)
 	var prev_r := 0.0
+	var prev_a := side_base
 	for k in 2:
 		var scene_path: String = CLOD_SCENES[(h + k) % CLOD_SCENES.size()]
 		var foot := _clod_bottom(_clod_vertices(scene_path))
 		var cr := maxf(float(foot.max_x) - float(foot.min_x), float(foot.max_z) - float(foot.min_z)) * 0.5
+		var edge_r := rim * 0.86 + cr * 0.55
 		for attempt in 6:
-			var a := base + 0.92 * float(k) + 0.16 * float(attempt) * (1.0 if k == 0 else -1.0)
-			var rr := rim * 0.86 + cr * 0.55
+			var a := side_base + 0.10 * float(attempt) * side_sign
+			var rr := edge_r + 0.018 * float(attempt)
 			if k == 1:
-				rr = rim * 0.86 + cr * 0.55 + (prev_r + cr) * 0.42 + 0.025 * float(attempt)
-			else:
-				rr += 0.018 * float(attempt)
+				a = prev_a + side_sign * (0.96 + 0.055 * float(attempt))
+				rr = edge_r + 0.17 + 0.022 * float(attempt)
 			var px := x + cos(a) * rr
 			var pz := z + sin(a) * rr
 			if not ground_ok(map, px, pz):
@@ -889,8 +925,10 @@ static func _clod_xfs(map: Node3D, x: float, z: float, key: String) -> Array:
 				var sunk := Transform3D(basis, origin)
 				out.append({"xf": sunk, "ground_xf": ground_xf, "scene": scene_path,
 					"sink": CLOD_SINK, "scale_y": 1.0, "tilt_deg": 0.0,
-					"corners": foot.corners, "center": foot.center})
-				prev_r = cr
+					"corners": foot.corners, "center": foot.center,
+					"azimuth": a, "radial": rr})
+				prev_r = rr
+				prev_a = a
 				break
 	return out
 
@@ -1331,17 +1369,17 @@ static func _worm_slot(site: Dictionary, i: int) -> Dictionary:
 		var f := exposure * 64.0
 		var k := clampi(int(floor(f)), 0, 63)
 		start_local = line[k].lerp(line[k + 1], f - float(k))
-	# The visible tail starts at the inner rim wall and runs as a chord inside the
-	# rim; the buried front stays hidden by the shader. Keep every exposed point
-	# inside the rim circle.
+	# The visible tail starts well inside the rim and runs as a chord; the buried
+	# front stays hidden by the shader. Even the chord's farthest end stays under
+	# rim*0.90 so no resting tail reads as lying on the ground outside the hole.
 	var vis_len := maxf(length - float(start_local.x), 0.02)
 	var rim := float(pit.rim)
 	var ang := rng.randf() * TAU
 	var radial := Vector2(cos(ang), sin(ang))
 	var tangent := Vector2(-radial.y, radial.x)
-	var start_w2 := center + radial * rim * 0.68
+	var start_w2 := center + radial * rim * 0.44
 	var tail_w2 := start_w2 + tangent * vis_len
-	if tail_w2.distance_to(center) > rim * 0.96:
+	if tail_w2.distance_to(center) > rim * 0.90:
 		tangent = -tangent
 		tail_w2 = start_w2 + tangent * vis_len
 	var head2 := start_w2 - tangent * float(start_local.x)
@@ -1393,65 +1431,78 @@ func setup(owner_game, owner_world, owner_session) -> void:
 	_sync_ground_height()
 	_build_views()
 	_place_box()
-	_make_fill_light()
-	_sync_fill_light()
+	_sync_soil_skin()
 	_shown_day = -1
 
 
-func _make_fill_light() -> void:
-	if _fill_light != null:
-		return
-	_fill_light = DirectionalLight3D.new()
-	_fill_light.name = "WormSkyFill"
-	_fill_light.rotation_degrees = Vector3(-38.0, 20.0, 0.0)
-	_fill_light.shadow_enabled = false
-	_fill_light.light_specular = 0.0
-	_fill_light.light_cull_mask = PROP_LIGHT_LAYER
-	_fill_light.light_energy = FILL_LIGHT_ENERGY
-	add_child(_fill_light)
+static func _soil_vec3(v: Variant, fallback: Vector3) -> Vector3:
+	if v is Color:
+		var c := v as Color
+		return Vector3(c.r, c.g, c.b)
+	if v is Vector3:
+		return v as Vector3
+	return fallback
 
 
-func _sync_fill_light() -> void:
-	if _fill_light == null or world == null:
+## TidalMud owns the scan and the sky fill. Copy its exact mud_albedo/mud_normal,
+## palette and sky_fill/night_wet to every turned-soil material; each soil shader
+## runs TidalMud's line-754 emission itself, so there is no separate fill light.
+func _sync_soil_skin() -> void:
+	var mud = world.get("_mud") if world != null else null
+	var sm: ShaderMaterial = mud as ShaderMaterial if mud is ShaderMaterial else null
+	var fill := Vector3.ZERO
+	var night := 0.0
+	var albedo: Texture2D = null
+	var normal: Texture2D = null
+	var wv := Vector3(0.315, 0.305, 0.290)
+	var dv := Vector3(0.575, 0.555, 0.520)
+	var dvv := Vector3(0.400, 0.345, 0.245)
+	if sm != null:
+		fill = _soil_vec3(sm.get_shader_parameter("sky_fill"), Vector3.ZERO)
+		if sm.get_shader_parameter("night_wet") != null:
+			night = float(sm.get_shader_parameter("night_wet"))
+		albedo = sm.get_shader_parameter("mud_albedo") as Texture2D
+		normal = sm.get_shader_parameter("mud_normal") as Texture2D
+		wv = _soil_vec3(sm.get_shader_parameter("wet_mud"), wv)
+		dv = _soil_vec3(sm.get_shader_parameter("dry_mud"), dv)
+		dvv = _soil_vec3(sm.get_shader_parameter("diatoms"), dvv)
+	# Headless/plain builds have no scanned TidalMud material; use the same
+	# brown_mud_02 scan TidalMud.dress assigns so materials stay complete.
+	if albedo == null:
+		albedo = load("res://assets/photoreal/brown_mud_02_diff.webp") as Texture2D
+	if normal == null:
+		normal = load("res://assets/photoreal/brown_mud_02_nor.webp") as Texture2D
+	var key := "%s|%.4f|%s|%s" % [str(fill), night, str(sm != null), str(albedo)]
+	if key == _soil_skin_key:
 		return
-	var mud = world.get("_mud")
-	if not (mud is ShaderMaterial):
-		return
-	var fill = (mud as ShaderMaterial).get_shader_parameter("sky_fill")
-	var fill_v := Vector3.ZERO
-	if fill is Vector3:
-		fill_v = fill
-	elif fill is Color:
-		fill_v = Vector3((fill as Color).r, (fill as Color).g, (fill as Color).b)
-	else:
-		return
-	var glint = (mud as ShaderMaterial).get_shader_parameter("sun_glint")
-	var gl := Vector3.ZERO
-	if glint is Vector3:
-		gl = glint
-	elif glint is Color:
-		gl = Vector3((glint as Color).r, (glint as Color).g, (glint as Color).b)
-	var c: Vector3 = fill_v * FILL_SKY_PART + gl * FILL_SUN_PART
-	var c_lum := 0.2126 * c.x + 0.7152 * c.y + 0.0722 * c.z
-	if c_lum < 0.0005:
-		c = fill_v
-		c_lum = 0.2126 * c.x + 0.7152 * c.y + 0.0722 * c.z
-	if c_lum < 0.0005:
-		return
-	var sky_lum := 0.2126 * fill_v.x + 0.7152 * fill_v.y + 0.0722 * fill_v.z
-	var want_energy := sky_lum * FILL_LIGHT_ENERGY / c_lum
-	if c.is_equal_approx(_fill_key) and absf(want_energy - _fill_light.light_energy) < 0.01:
-		return
-	_fill_key = c
-	_fill_light.light_color = Color(c.x, c.y, c.z)
-	_fill_light.light_energy = want_energy
-
-
-func _mark_prop_layers(node: Node) -> void:
-	for m: Node in node.find_children("*", "MeshInstance3D", true, false):
-		var mi := m as MeshInstance3D
-		if mi != null:
-			mi.layers |= PROP_LIGHT_LAYER
+	_soil_skin_key = key
+	var wet := Color(wv.x, wv.y, wv.z)
+	var dry := Color(dv.x, dv.y, dv.z)
+	var dia := Color(dvv.x, dvv.y, dvv.z)
+	for path: String in SOIL_MATS:
+		if not ResourceLoader.exists(path):
+			continue
+		var mat := load(path) as ShaderMaterial
+		if mat == null:
+			continue
+		if _soil_mats.find(mat) < 0:
+			_soil_mats.append(mat)
+	for mat: ShaderMaterial in _soil_mats:
+		mat.set_shader_parameter("mud_albedo", albedo)
+		mat.set_shader_parameter("mud_normal", normal)
+		mat.set_shader_parameter("wet_mud", wet)
+		mat.set_shader_parameter("dry_mud", dry)
+		mat.set_shader_parameter("diatoms", dia)
+		mat.set_shader_parameter("sky_fill", fill)
+		mat.set_shader_parameter("night_wet", night)
+	for mat: ShaderMaterial in _trace_mats:
+		mat.set_shader_parameter("mud_albedo", albedo)
+		mat.set_shader_parameter("mud_normal", normal)
+		mat.set_shader_parameter("wet_mud", wet)
+		mat.set_shader_parameter("dry_mud", dry)
+		mat.set_shader_parameter("diatoms", dia)
+		mat.set_shader_parameter("sky_fill", fill)
+		mat.set_shader_parameter("night_wet", night)
 
 
 var _left_hand: Node3D
@@ -1459,6 +1510,9 @@ var _pull_snap_t := 0.0
 var _pull_snap_key := ""
 var _pull_node: Node3D
 var _pull_shadow: MeshInstance3D
+var _pull_collar: MeshInstance3D
+var _left_pinch_posed := false
+var _fragment_axis := Vector3.UP
 var _pull_metrics := {}
 var _pull_state := {"active": false, "key": "", "exposed": PULL_REST_EXPOSE,
 	"stretch": 1.0, "thin": 0.0, "taut": 0.0, "anchor": Vector3.ZERO,
@@ -1468,7 +1522,6 @@ var _pull_key_active := ""
 var _fragment_pinch_local := Vector3.ZERO
 var _fragment_view_key := ""
 var _pull_hand_radius := 0.004
-var _left_hand_posed_radius := -1.0
 
 func _mark_scene(name: String) -> Node3D:
 	var packed := load(MARKS + name + ".tscn") as PackedScene
@@ -1494,46 +1547,53 @@ func _add_mark(view: Dictionary, name: String, xf: Transform3D, role: String, ke
 	return node
 
 
-## 3-9 mm 지렁이 흔적 세 가지: 0 낮은 분변토 더미, 1 젖은 어두운 오목한 구멍,
-## 2 젖은 고리와 오목한 중심이 섞인 홈. 단위 지름 메시를 크기로 곱해 쓴다.
+## Ragworm cast rings: outer diameter 14-28 mm, a dark 4-8 mm hole at the centre.
+## Three shapes share one radial profile style: 0 low lumpy fecal mound ring,
+## 1 wet dark hole with a thin raised rim, 2 knotted collar ring. UV.x is the
+## radial fraction r / (outer radius) and the inner ring sits at hole_ratio.
 static func _trace_mesh(style: int) -> ArrayMesh:
 	if _trace_mesh_cache.has(style):
 		return _trace_mesh_cache[style]
-	var segs := 14
-	var profiles: Array = []
+	var segs := 18
+	var ratio: float = TRACE_HOLE_RATIOS[style % TRACE_HOLE_RATIOS.size()]
+	var prof: Array = []
+	var center_h := 0.03
 	match style:
 		0:
-			profiles = [[0.0, 0.26], [0.24, 0.245], [0.48, 0.19], [0.72, 0.11], [0.90, 0.045], [1.0, 0.0]]
+			prof = [[0.0, 0.05], [0.24, 0.17], [0.48, 0.23], [0.70, 0.18], [0.88, 0.08], [1.0, 0.0]]
+			center_h = 0.028
 		1:
-			profiles = [[0.0, 0.012], [0.20, 0.010], [0.42, 0.030], [0.64, 0.074], [0.84, 0.060], [1.0, 0.0]]
+			prof = [[0.0, 0.10], [0.24, 0.085], [0.50, 0.06], [0.74, 0.04], [0.90, 0.02], [1.0, 0.0]]
+			center_h = 0.004
 		_:
-			profiles = [[0.0, 0.022], [0.20, 0.014], [0.42, 0.050], [0.64, 0.102], [0.84, 0.062], [1.0, 0.0]]
-	var bumps := 5 if style == 0 else 0
+			prof = [[0.0, 0.06], [0.20, 0.15], [0.42, 0.20], [0.62, 0.13], [0.82, 0.07], [1.0, 0.0]]
+			center_h = 0.015
 	var verts := PackedVector3Array()
 	var uvs := PackedVector2Array()
 	var idx := PackedInt32Array()
-	for j in profiles.size():
-		var rp: float = profiles[j][0]
-		var hp: float = profiles[j][1]
-		if j == 0:
-			verts.append(Vector3(0.0, hp, 0.0))
-			uvs.append(Vector2(0.0, 0.0))
-		else:
-			for i in segs:
-				var a := TAU * float(i) / float(segs)
-				var lob := 1.0 + (0.10 * sin(3.0 * a + 0.7) + 0.06 * sin(5.0 * a + 2.1)) * rp
-				var rr := rp * 0.5 * lob
-				var hh := hp
-				if style == 0:
-					hh += 0.025 * maxf(0.0, sin(4.0 * a + 1.2)) * (1.0 - rp * 0.6)
-				verts.append(Vector3(cos(a) * rr, hh, sin(a) * rr))
-				uvs.append(Vector2(rp, 0.0))
+	verts.append(Vector3(0.0, center_h, 0.0))
+	uvs.append(Vector2(0.0, 0.0))
+	for j in prof.size():
+		var s: float = prof[j][0]
+		var hp: float = prof[j][1]
+		var rho := ratio + (1.0 - ratio) * s
+		for i in segs:
+			var a := TAU * float(i) / float(segs)
+			var lob := 1.0 + (0.12 * sin(3.0 * a + 0.7 + float(style)) + 0.07 * sin(5.0 * a + 2.1)) * s
+			var rr := rho * 0.5 * lob
+			var hh := hp
+			if style == 0:
+				hh += 0.025 * maxf(0.0, sin(4.0 * a + 1.2)) * s * (1.0 - s * 0.4)
+			elif style == 2:
+				hh += 0.030 * maxf(0.0, sin(3.0 * a + 0.4)) * s
+			verts.append(Vector3(cos(a) * rr, hh, sin(a) * rr))
+			uvs.append(Vector2(rho, 0.0))
 	for i in segs:
 		var nxt := (i + 1) % segs
 		idx.append(0)
 		idx.append(1 + i)
 		idx.append(1 + nxt)
-	for j in range(1, profiles.size() - 1):
+	for j in range(1, prof.size()):
 		var a0 := 1 + (j - 1) * segs
 		var a1 := 1 + j * segs
 		for i in segs:
@@ -1544,22 +1604,6 @@ static func _trace_mesh(style: int) -> ArrayMesh:
 			idx.append(a0 + i)
 			idx.append(a1 + nxt)
 			idx.append(a0 + nxt)
-	for b in bumps:
-		var ang := TAU * float(b) / float(bumps) + 0.4
-		var c := Vector3(cos(ang) * 0.18, 0.0, sin(ang) * 0.18)
-		var br := 0.095 + 0.03 * float(b % 2)
-		var base_i := verts.size()
-		verts.append(c + Vector3(0.0, 0.225, 0.0))
-		uvs.append(Vector2(0.35, 0.0))
-		for i in segs:
-			var a := TAU * float(i) / float(segs)
-			verts.append(c + Vector3(cos(a) * br, 0.16, sin(a) * br))
-			uvs.append(Vector2(0.62, 0.0))
-		for i in segs:
-			var nxt := (i + 1) % segs
-			idx.append(base_i)
-			idx.append(base_i + 1 + i)
-			idx.append(base_i + 1 + nxt)
 	var arrays := []
 	arrays.resize(Mesh.ARRAY_MAX)
 	arrays[Mesh.ARRAY_VERTEX] = verts
@@ -1578,22 +1622,26 @@ static func _trace_mesh(style: int) -> ArrayMesh:
 
 func _trace_material(style: int) -> ShaderMaterial:
 	if _trace_mats.is_empty():
+		# Ring is the same scan mud, darker damp fresh cast; centre is its wet
+		# black hole. `ring_factor`/`center_factor` are the only colour scalars.
 		var params: Array = [
-			{"center_color": Vector3(0.040, 0.029, 0.018), "rim_color": Vector3(0.026, 0.019, 0.012),
-				"roughness_center": 0.60, "roughness_rim": 0.66, "specular": 0.12, "grain": 0.30},
-			{"center_color": Vector3(0.005, 0.0045, 0.004), "rim_color": Vector3(0.030, 0.022, 0.015),
-				"roughness_center": 0.26, "roughness_rim": 0.40, "specular": 0.34, "grain": 0.18},
-			{"center_color": Vector3(0.010, 0.008, 0.006), "rim_color": Vector3(0.036, 0.027, 0.018),
-				"roughness_center": 0.42, "roughness_rim": 0.58, "specular": 0.20, "grain": 0.26},
+			{"ring_factor": 0.66, "center_factor": 0.14, "roughness_center": 0.42,
+				"roughness_rim": 0.86, "specular": 0.12},
+			{"ring_factor": 0.62, "center_factor": 0.045, "roughness_center": 0.24,
+				"roughness_rim": 0.42, "specular": 0.30},
+			{"ring_factor": 0.64, "center_factor": 0.07, "roughness_center": 0.34,
+				"roughness_rim": 0.68, "specular": 0.18},
 		]
-		for p: Dictionary in params:
+		for i in params.size():
+			var p: Dictionary = (params[i] as Dictionary).duplicate()
+			p["hole_ratio"] = TRACE_HOLE_RATIOS[i % TRACE_HOLE_RATIOS.size()]
 			_trace_mats.append(_shader_mat(TRACE_SHADER, p))
 	return _trace_mats[style % _trace_mats.size()]
 
 
 func _add_worm_trace(view: Dictionary, t: Dictionary, key: String) -> Node3D:
 	var style := int(t.get("variant", 0)) % WORM_TRACES.size()
-	var size := clampf(float(t.get("size", 0.005)), 0.003, 0.009)
+	var size := clampf(float(t.get("size", 0.02)), 0.014, 0.028)
 	var tilt := deg_to_rad(clampf(float(t.get("tilt_deg", 0.0)), 0.0, 20.0))
 	var roll := float(t.get("roll", 0.0))
 	var fit_xf: Transform3D = t.xf
@@ -1610,6 +1658,7 @@ func _add_worm_trace(view: Dictionary, t: Dictionary, key: String) -> Node3D:
 	mi.set_meta("worm_site", key)
 	mi.set_meta("trace_style", style)
 	mi.set_meta("trace_size_m", size)
+	mi.set_meta("trace_hole_m", size * float(TRACE_HOLE_RATIOS[style]))
 	mi.set_meta("trace_tilt_deg", rad_to_deg(tilt))
 	mi.set_meta("trace_roll", roll)
 	mi.visibility_range_end = 34.0
@@ -1658,7 +1707,7 @@ func _exit_tree() -> void:
 	_hand_hands = null
 	_left_hand = null
 	_hoe = null
-	_fill_light = null
+	_pull_collar = null
 	if _hand_real_hidden and game != null and game.has_method("show_rod"):
 		game.show_rod()
 	_hand_real_hidden = false
@@ -1690,7 +1739,6 @@ func _make_pit_node(view: Dictionary, scene_path: String, xf: Transform3D, role:
 	node.set_meta("worm_role", role)
 	node.set_meta("worm_site", key)
 	node.set_meta("worm_scene", scene_path)
-	_mark_prop_layers(node)
 	_ground_root.add_child(node)
 	return node
 
@@ -1769,7 +1817,7 @@ func _show_fragment(key: String) -> void:
 		view.fragment_ttl = 3.0
 		_fragment_view_key = key
 		_fragment_pinch_local = _pull_pinch_local if _pull_pinch_local != Vector3.ZERO else Vector3(0.02, -0.22, -0.72)
-		_pose_left_pinch(_fragment_pinch_local, _pull_hand_radius, true)
+		_pose_left_pinch(_fragment_pinch_local, _pull_hand_radius, true, _fragment_axis)
 		return
 	if not ResourceLoader.exists(WORM_FRAGMENT, "PackedScene"):
 		return
@@ -1788,6 +1836,7 @@ func _show_fragment(key: String) -> void:
 	_fragment_pinch_local = _pull_pinch_local if _pull_pinch_local.length() > 0.01 else Vector3(0.02, -0.22, -0.72)
 	_fragment_view_key = key
 	var dir := Vector3(0.18, -0.62, -0.35).normalized()
+	_fragment_axis = dir
 	var up_hint := Vector3(0.0, 1.0, 0.0)
 	var side := dir.cross(up_hint)
 	if side.length() < 0.01:
@@ -1802,7 +1851,7 @@ func _show_fragment(key: String) -> void:
 		_ground_root.add_child(node)
 	view.fragment = node
 	view.fragment_ttl = 3.0
-	_pose_left_pinch(_fragment_pinch_local, _pull_hand_radius, true)
+	_pose_left_pinch(_fragment_pinch_local, _pull_hand_radius, true, dir)
 
 
 func _set_pit_pool(view: Dictionary, on: bool) -> void:
@@ -1856,12 +1905,14 @@ func _refresh_site(key: String, day: int) -> void:
 	var pit_on: bool = WormDig.pit_visible(rec, day)
 	var fill_on: bool = WormDig.fill_visible(rec, day)
 	var disturbed := pit_on or fill_on
+	# The colony stain is only for the undisturbed trace patch. Once the pit or
+	# filled mound shows, the raw scan ground runs straight up to the rim, so the
+	# turned soil and surrounding flat are visibly the same ground.
+	if str(site.kind) == "worm" and view.get("ground") != null and is_instance_valid(view.get("ground")):
+		(view.get("ground") as Node3D).visible = not disturbed
 	for m: Variant in view.marks:
 		if m != null and is_instance_valid(m):
 			(m as Node3D).visible = not disturbed
-	# The wet mud coat stays under the pit/fill as the fresh soil halo so the
-	# turned rim and crumb heap blend into the surrounding flat instead of
-	# ending on a hard edge.
 	if not disturbed:
 		if view.pit != null or view.fill != null or not (view.clods as Array).is_empty() \
 				or not (view.clod_shadows as Array).is_empty():
@@ -1986,6 +2037,14 @@ func _ensure_pull_nodes() -> void:
 		_pull_shadow.set_meta("worm_role", "worm_contact_shadow")
 		_pull_shadow.visible = false
 		_ground_root.add_child(_pull_shadow)
+	if _pull_collar == null:
+		_pull_collar = MeshInstance3D.new()
+		_pull_collar.name = "PullingEntryCollar"
+		_pull_collar.mesh = _trace_mesh(2)
+		_pull_collar.material_override = _trace_material(2)
+		_pull_collar.set_meta("worm_role", "worm_collar")
+		_pull_collar.visible = false
+		_ground_root.add_child(_pull_collar)
 
 
 func _set_shadow(shadow: MeshInstance3D, pos: Vector3, size: Vector2, yaw: float) -> void:
@@ -1996,32 +2055,39 @@ func _set_shadow(shadow: MeshInstance3D, pos: Vector3, size: Vector2, yaw: float
 	shadow.transform = Transform3D(b, pos)
 
 
-func _pose_left_pinch(pinch_local: Vector3, radius: float, active: bool) -> void:
+func _pose_left_pinch(pinch_local: Vector3, radius: float, active: bool, axis := Vector3.UP) -> void:
 	if _left_hand == null:
 		return
 	if not active:
 		_left_hand.visible = false
 		return
 	_left_hand.visible = true
-	var key_r := snappedf(radius, 0.0005)
-	if absf(_left_hand_posed_radius - key_r) > 0.0003:
-		_left_hand_posed_radius = key_r
+	if not _left_pinch_posed:
+		_left_pinch_posed = true
 		_left_hand.open()
-		var r := clampf(key_r * 0.80, 0.0015, 0.007)
-		_left_hand.grip(WORM_PINCH_CENTRE, Vector3.UP, r, ["Index"], {"Index": 0.06})
-		_left_hand.oppose(WORM_PINCH_CENTRE, Vector3.UP, r, 0.10)
+		for row: Array in LEFT_PINCH_BENDS:
+			_left_hand.bend(str(row[0]), float(row[1]), float(row[2]))
 		for finger: String in ["Middle", "Ring", "Little"]:
 			_left_hand.bend(finger + "_Proximal", 0.72)
 			_left_hand.bend(finger + "_Intermediate", 0.68)
 			_left_hand.bend(finger + "_Distal", 0.42)
 	var shoulder: Vector3 = AnglerHands.SHOULDER_LEFT
-	var thumb := Vector3.UP
-	var ahead := (pinch_local - shoulder).normalized()
-	if absf(ahead.dot(thumb)) > 0.92:
-		ahead = (pinch_local - shoulder + Vector3(1.0, 0.0, 0.0)).normalized()
-	ahead = (ahead - thumb * ahead.dot(thumb)).normalized()
-	var turn := Basis(ahead.cross(thumb), thumb, -ahead).orthonormalized()
-	_left_hand.transform = Transform3D(turn, pinch_local - turn * WORM_PINCH_CENTRE)
+	# Map the solved tip-to-tip separation onto world up, and the perpendicular
+	# hand axis onto the worm's own tangent: index and thumb then close on
+	# either side of the worm, not beside or above it.
+	var sep := (LEFT_PINCH_THUMB_TIP - LEFT_PINCH_INDEX_TIP).normalized()
+	var w_up := (Vector3.UP - sep * sep.y).normalized()
+	var w_side := sep.cross(w_up).normalized()
+	var local_b := Basis(sep, w_up, w_side)
+	var along := axis.normalized() if axis.length() > 0.01 else Vector3.UP
+	var side := Vector3.UP
+	side -= along * side.dot(along)
+	if side.length() < 0.01:
+		side = Vector3.RIGHT - along * along.x
+	side = side.normalized()
+	var world_b := Basis(side, along, side.cross(along)).orthonormalized()
+	var rot := world_b * local_b.transposed()
+	_left_hand.transform = Transform3D(rot, pinch_local - rot * LEFT_PINCH_MID)
 	_left_hand.reach_from(shoulder, Vector3(-0.75, -1.0, 0.1))
 	_left_hand.visible = true
 
@@ -2152,8 +2218,11 @@ func _pose_pulling(view: Dictionary, key: String, list: Array, phase_now: float,
 	_pull_node.visible = true
 	_pull_node.set_meta("worm_site", key)
 	var taut_v := clampf(taut, 0.0, 1.0)
+	var slack := 0.0
+	if mode == "medium" or mode == "slow":
+		slack = clampf(PULL_SLACK_PART * dist, 0.0, 0.012)
 	if _pull_node.has_method("set_pull"):
-		_pull_node.call("set_pull", rcut, taut_v, thin, 1.0)
+		_pull_node.call("set_pull", rcut, taut_v, thin, 1.0, slack)
 	var amp := lerpf(0.0038, 0.0005, taut_v)
 	if snapping:
 		amp = 0.0002
@@ -2166,7 +2235,18 @@ func _pose_pulling(view: Dictionary, key: String, list: Array, phase_now: float,
 		pinch_local = Vector3(tail_w.x, tail_w.y, tail_w.z)
 	_pull_pinch_local = pinch_local
 	_pull_hand_radius = radius
-	_pose_left_pinch(pinch_local, radius, true)
+	# Small mud collar where the worm enters the rim; only the top 3-4 mm of the
+	# ring stands proud, with the dark hole round the buried body.
+	if _pull_collar != null:
+		var collar_d := clampf(radius * 4.8, 0.022, 0.030)
+		var collar_pos := exit_w - along * 0.004
+		collar_pos.y = exit_w.y - radius * 0.75
+		var collar_basis := Basis(Vector3.UP, atan2(along.x, along.z) + 0.55) \
+			* Basis.from_scale(Vector3(collar_d, collar_d * 0.65, collar_d))
+		_pull_collar.visible = true
+		_pull_collar.transform = Transform3D(collar_basis, collar_pos)
+		_pull_collar.set_meta("worm_site", key)
+	_pose_left_pinch(pinch_local, radius, true, along)
 	if _pull_shadow != null:
 		var mid_w := exit_w.lerp(tail_w, 0.52)
 		var mid_r := Vector2(mid_w.x - (view.site as Dictionary).pos.x, mid_w.z - (view.site as Dictionary).pos.y).length()
@@ -2178,9 +2258,9 @@ func _pose_pulling(view: Dictionary, key: String, list: Array, phase_now: float,
 			Vector2(sh_len, radius * 2.8), sh_yaw)
 		_pull_shadow.set_meta("worm_site", key)
 	_pull_state = {"active": true, "key": key, "mode": mode, "exposed": rcut,
-		"stretch": stretch, "thin": thin, "taut": taut_v, "anchor": exit_w,
+		"stretch": stretch, "thin": thin, "taut": taut_v, "slack": slack, "anchor": exit_w,
 		"tail": tail_w, "pinch_local": pinch_local, "speed": _speed,
-		"pull_node": _pull_node, "shadow": _pull_shadow, "left_hand": _left_hand}
+		"pull_node": _pull_node, "shadow": _pull_shadow, "collar": _pull_collar, "left_hand": _left_hand}
 
 
 func _end_pull_visual() -> void:
@@ -2190,6 +2270,8 @@ func _end_pull_visual() -> void:
 			_pull_node.call("set_pull", -1.0, 0.0, 0.0, 0.0)
 	if _pull_shadow != null:
 		_pull_shadow.visible = false
+	if _pull_collar != null:
+		_pull_collar.visible = false
 	if _left_hand != null and _fragment_view_key.is_empty():
 		_left_hand.visible = false
 	_hold_clear_pull_state()
@@ -2306,7 +2388,7 @@ func _refresh_worms(key: String) -> void:
 	if _fragment_view_key == key and view.get("fragment") != null and is_instance_valid(view.get("fragment")):
 		var _fr: Variant = view.get("fragment")
 		if not (pulling or snapping):
-			_pose_left_pinch(_fragment_pinch_local, _pull_hand_radius, true)
+			_pose_left_pinch(_fragment_pinch_local, _pull_hand_radius, true, _fragment_axis)
 
 
 # --- 입력과 시간 -------------------------------------------------------------------
@@ -2497,7 +2579,7 @@ func tick(dt: float) -> void:
 	if dt <= 0.0:
 		dt = elapsed
 	_sync_ground_height()
-	_sync_fill_light()
+	_sync_soil_skin()
 	# 의자에 앉으면 호미 작업을 접고 앉은 자세에 맡긴다.
 	if game.get("camp") != null and game.camp.has_method("seated") and game.camp.seated():
 		if session.phase != "idle":
@@ -2631,7 +2713,7 @@ func _make_rig() -> void:
 	_hand_rig.add_child(_left_hand)
 	_left_hand.setup("l")
 	_left_hand.visible = false
-	_left_hand_posed_radius = -1.0
+	_left_pinch_posed = false
 	_hand_rig.visible = false
 
 

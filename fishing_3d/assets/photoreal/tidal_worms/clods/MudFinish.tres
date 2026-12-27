@@ -1,14 +1,8 @@
-[gd_resource type="ShaderMaterial" load_steps=4 format=3]
+[gd_resource type="ShaderMaterial" load_steps=3 format=3]
 
 [ext_resource type="Shader" path="res://assets/photoreal/tidal_worms/clods/MudClod.gdshader" id="1"]
-[ext_resource type="Texture2D" path="res://assets/photoreal/tidal_worms/clods/MudNormal.png" id="2"]
-[ext_resource type="Texture2D" path="res://assets/photoreal/tidal_worms/clods/MudFieldsR2.png" id="3"]
+[ext_resource type="Texture2D" path="res://assets/photoreal/tidal_worms/clods/MudFieldsR2.png" id="2"]
 
 [resource]
 shader = ExtResource("1")
-shader_parameter/mud_normal = ExtResource("2")
-shader_parameter/mud_fields = ExtResource("3")
-shader_parameter/wet_linear = Vector3(0.016,0.014,0.012)
-shader_parameter/oxidized_linear = Vector3(0.019,0.017,0.014)
-shader_parameter/rough_min = 0.36
-shader_parameter/rough_max = 0.44
+shader_parameter/mud_fields = ExtResource("2")

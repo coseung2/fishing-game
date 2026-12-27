@@ -52,7 +52,7 @@ const WEIR_CLEAR := 10.2
 const COLONIES_MIN := 14
 const COLONIES_MAX := 20
 const WANT_COLONIES := 18
-const TRACES := Vector2i(8, 15)
+const TRACES := Vector2i(9, 14)
 const CLUSTER_RADIUS := Vector2(0.30, 0.50)
 ## 헛자리(게·짱뚱어 구멍)는 지렁이 무리의 이 배쯤 흩는다.
 const DECOY_RATIO := 2.0
