@@ -30,6 +30,7 @@ var _trip_to:=''
 var _trip_click:=false
 var _trip_mode:=Node.PROCESS_MODE_INHERIT
 var _trip_focus:=true
+var _trip_background:=false
 var _trip_async:=false
 var _bake_thread:Thread
 var _trip_timings:={}
@@ -1949,8 +1950,13 @@ func _input(e):
 
 func _notification(what):
 	if _departure!=null:
-		if what in [NOTIFICATION_APPLICATION_FOCUS_OUT,NOTIFICATION_WM_WINDOW_FOCUS_OUT]: _trip_focus=false
-		if what in [NOTIFICATION_APPLICATION_FOCUS_OUT,NOTIFICATION_WM_WINDOW_FOCUS_OUT,NOTIFICATION_APPLICATION_FOCUS_IN,NOTIFICATION_WM_WINDOW_FOCUS_IN]: return
+		if what in [NOTIFICATION_APPLICATION_FOCUS_OUT,NOTIFICATION_WM_WINDOW_FOCUS_OUT]:
+			_trip_focus=false
+			_trip_background=true
+			return
+		if what in [NOTIFICATION_APPLICATION_FOCUS_IN,NOTIFICATION_WM_WINDOW_FOCUS_IN]:
+			_trip_background=false
+			return
 	if what in [NOTIFICATION_APPLICATION_FOCUS_OUT,NOTIFICATION_WM_WINDOW_FOCUS_OUT]:
 		if screen=='play': menu('pause')
 		elif screen in ['tank','shop']:
@@ -2553,14 +2559,16 @@ func travel(id: String) -> bool:
 	_travel_to=''
 	if id==map_id: return true
 	# Resolve and validate the destination BEFORE mutating a cast, save or world.
+	var requested_us:=Time.get_ticks_usec()
 	var script:Script=load(MapCatalog.find(id).script) as Script
 	if script==null or not script.can_instantiate(): return false
-	_trip_timings={'from':map_id,'to':id,'start_us':Time.get_ticks_usec()}
+	_trip_timings={'from':map_id,'to':id,'start_us':requested_us,'resolve_us':Time.get_ticks_usec()-requested_us}
 	var split:=_trip_async
 	if split:
 		_trip_to=id
 		_trip_script=script
 		_trip_focus=true
+		_trip_background=false
 		_trip_mode=process_mode
 		_departure=Departure.new()
 		# No old physics, UI callbacks or world ticks during partial teardown.
@@ -2623,7 +2631,7 @@ func _advance_trip()->void:
 	if _trip_focus: menu('play',_trip_click)
 	else:
 		menu('pause')
-		if audible:
+		if _trip_background and audible:
 			set_audio(false)
 			_hushed=true
 	_trip_timings.entry_us=Time.get_ticks_usec()-int(_trip_timings.start_us)
@@ -2641,9 +2649,13 @@ func _install_place(id:String,script:Script,prepared:Variant)->void:
 	move_child(w,0)
 	w.sun.shadow_enabled=bool(_trip_timings.shadows)
 	gear.world=w
+	stamp=Time.get_ticks_usec()
 	graphics.apply(get_viewport(), w)
 	_arrive()
+	_trip_timings.apply_arrive_us=Time.get_ticks_usec()-stamp
+	stamp=Time.get_ticks_usec()
 	warmup.arrive()
+	_trip_timings.warmup_us=Time.get_ticks_usec()-stamp
 	chum_drift.arrive()
 	if _departure==null and screen in ['intro','pause']: menu(screen)
 
