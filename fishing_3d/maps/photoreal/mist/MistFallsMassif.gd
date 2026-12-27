@@ -123,6 +123,20 @@ static func _signed_profile(d:float,width:float,depth:float,step_offset:float)->
 	# Unequal broad faces (not raised rails); displaced plane rolls back over
 	# roughly two metres with a straight secondary attitude.
 	return return_face*(1.-clampf((d-hw)/1.7,0.,1.))
+# Two weathered returns picked from the west/front survey. Keep the parent
+# sheet and its T junction; let the small cross fracture lose relief near
+# its free end rather than extruding an entire flat-sided polygon.
+static func _worn_cross(j:Array,along:float)->float:
+	var cx:float=j[0]
+	if cx==-9.90:
+		# West: a shallow oblique arris survives low down, feathering into
+		# the large face instead of boxing in a square slab.
+		return .12+.27*(1.-smoothstep(.08,.63,absf(along+.42)))
+	if cx==6.00:
+		# East: retain a short toe near the joined end, not a single deep
+		# gutter running from crown to sheet.
+		return .15+.35*(1.-smoothstep(.06,.57,absf(along+.79)))
+	return 1.
 static func _break_at(p:Vector2,j:Array,vertical:bool)->float:
 	var dx:=p.x-float(j[0]);var dy:=p.y-float(j[1])
 	var along:=dy if vertical else dx
@@ -134,6 +148,17 @@ static func _break_at(p:Vector2,j:Array,vertical:bool)->float:
 		var signed:=along*float(j[10])
 		if signed>0.:
 			active=1.-smoothstep(float(j[3])-.045,float(j[3])+.012,signed)
+	if vertical and (float(j[0])==-9.90 or float(j[0])==6.00):
+		var worn:=_worn_cross(j,along)
+		# Spread the retreat of the higher side over a sloping worn face.
+		# At the parent-sheet endpoint the faint line can still meet the sheet,
+		# but the raised block above it cannot end in a perpendicular crossbar.
+		var aperture:=_aperture(j,along)
+		var eased:=1.-smoothstep(.0,.32,d)
+		var bevel:=.075*(1.-worn)*eased
+		var plate_end:=1.-smoothstep(.76,1.,along*float(j[10])/float(j[3]))
+		var profile:=_signed_profile(d,aperture+bevel,float(j[5])*worn,float(j[6])*worn*plate_end)
+		return active*profile
 	return active*_signed_profile(d,_aperture(j,along),float(j[5]),float(j[6]))
 static func _spall(q:Vector2,j:Array)->float:
 	var dx:=q.x-float(j[0]);var dy:=q.y-float(j[1]);var a:=dx+float(j[5])*dy;var b:=dy-.14*dx
@@ -297,7 +322,7 @@ static func _make(p:PackedVector3Array,idx:PackedInt32Array,xc:float,stone_foot:
 		var ridges:=0.
 		for j:Array in CROSS:
 			var d:=absf(rel-float(j[0])-_fracture_line(j,pos.y-float(j[1])))
-			ridges=maxf(ridges,(1.-smoothstep(.006,.055,d))*(1.-smoothstep(float(j[3])*.77,float(j[3]),absf(pos.y-float(j[1])))))
+			ridges=maxf(ridges,(1.-smoothstep(.006,.055,d))*(1.-smoothstep(float(j[3])*.77,float(j[3]),absf(pos.y-float(j[1]))))*_worn_cross(j,pos.y-float(j[1])))
 		for j:Array in SHEET:
 			var d:=absf(pos.y-float(j[1])-_fracture_line(j,rel-float(j[0])))
 			ridges=maxf(ridges,(1.-smoothstep(.006,.055,d))*(1.-smoothstep(float(j[3])*.77,float(j[3]),absf(rel-float(j[0])))))
