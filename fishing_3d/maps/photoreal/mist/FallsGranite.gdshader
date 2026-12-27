@@ -45,6 +45,17 @@ vec3 bump(sampler2D t, vec3 p, vec3 w, vec3 nrm, float depth) {
 	vec3 z = texture(t, p.xy).rgb * 2.0 - 1.0;
 	return normalize(nrm + (vec3(0.0, x.y, x.x) * w.x + vec3(y.x, 0.0, y.y) * w.y + vec3(z.x, z.y, 0.0) * w.z) * depth);
 }
+// The same scan turned and shifted, laid in broad patches among the first: its
+// strongest cracks would otherwise come round every 2.8 m on one wide face.
+const mat2 TURN = mat2(vec2(-0.669, 0.743), vec2(-0.743, -0.669));
+vec2 turned(vec2 q) { return TURN * q * 0.83 + vec2(0.37, 0.61); }
+vec3 lay_turned(sampler2D t, vec3 p, vec3 w) { return texture(t, turned(p.zy)).rgb * w.x + texture(t, turned(p.xz)).rgb * w.y + texture(t, turned(p.xy)).rgb * w.z; }
+vec3 bump_turned(sampler2D t, vec3 p, vec3 w, vec3 nrm, float depth) {
+	vec2 x = (texture(t, turned(p.zy)).rg * 2.0 - 1.0) * TURN;
+	vec2 y = (texture(t, turned(p.xz)).rg * 2.0 - 1.0) * TURN;
+	vec2 z = (texture(t, turned(p.xy)).rg * 2.0 - 1.0) * TURN;
+	return normalize(nrm + (vec3(0.0, x.y, x.x) * w.x + vec3(y.x, 0.0, y.y) * w.y + vec3(z.x, z.y, 0.0) * w.z) * depth);
+}
 void fragment() {
 	// The mirror looks up from under the water (it lacks the eye's own layer,
 	// ScanTrees.EYE_LAYER): what stands below the surface is not in it.
@@ -55,37 +66,31 @@ void fragment() {
 	// Two sizes of the scan together, so that its repeat does not show.
 	vec3 p = vec3(wp.x, -wp.y, wp.z);
 	float patchy = n(wp.xz * 0.31 + wp.y * 0.23);
-	vec3 c = lay(body_colour, p * body_scale, w) * (0.55 + 0.9 * lay(body_colour, p * body_scale * 0.23, w).g / body_mean * 0.5);
+	vec3 one = lay(body_colour, p * body_scale, w);
+	vec3 two = lay_turned(body_colour, p * body_scale, w);
+	// The patches part along the stone's own lights and darks, not on a soft line.
+	float other = n(vec2(wp.x + wp.z, wp.y * 1.3) * 0.42 + 17.0) * 0.7 + n(vec2(wp.x - wp.z, wp.y) * 1.1) * 0.3;
+	other = smoothstep(-0.10, 0.10, other - 0.5 + (two.g - one.g) * 0.35);
+	vec3 c = mix(one, two, other) * (0.55 + 0.9 * lay(body_colour, p * body_scale * 0.23, w).g / body_mean * 0.5);
 	c = mix(c, vec3(dot(c, vec3(0.3, 0.59, 0.11))), body_mute);
 	c *= body_tint * body_gain * mix(0.78, 1.16, patchy);
 	if (layers > 0.0) {
 		float bed = n(vec2((wp.x + wp.z) * 0.13 + 9.0, wp.y * 5.5 + 1.4 * n(wp.xz * 0.5)));
 		c *= mix(vec3(1.0), mix(vec3(0.62, 0.60, 0.58), vec3(1.34, 1.28, 1.16), smoothstep(0.3, 0.7, bed)), layers);
 	}
-	vec3 a = lay(body_arm, p * body_scale, w);
-	vec3 nn = bump(body_relief, p * body_scale, w, nrm, body_depth);
+	vec3 a = mix(lay(body_arm, p * body_scale, w), lay_turned(body_arm, p * body_scale, w), other);
+	vec3 nn = normalize(mix(bump(body_relief, p * body_scale, w, nrm, body_depth), bump_turned(body_relief, p * body_scale, w, nrm, body_depth), other));
 	// Growth: on what faces up, and in blotches on the rest.
 	float blot = n(vec2(wp.x + wp.z, wp.y) * 1.3) * 0.6 + n(vec2(wp.x - wp.z, wp.y * 1.4) * 4.1) * 0.4;
 	float g = smoothstep(0.30, 0.75, nn.y * 0.75 + blot * 0.62 - 0.55 + grown * 0.6);
 	g *= smoothstep(water_y + 0.05, water_y + 0.7, wp.y + blot * 0.4);
-	// Just the reported right-hand face, not all granite: heights and offsets
-	// fitted to this one cliff, to be measured again if its stones move. Geometric projection
-	// weights suppress elongated top-down moss on upright faces with rounded
-	// lighting normals. Body scan, silhouette, other moss and mesh stay intact.
-	float moss_patch=smoothstep(.82,1.09,wp.x-spill_origin.x)*(1.-smoothstep(1.86,2.17,wp.x-spill_origin.x))
-		*smoothstep(1.79,2.09,wp.y)*(1.-smoothstep(2.91,3.19,wp.y))*smoothstep(spill_origin.z-1.40,spill_origin.z-.49,wp.z);
-	vec3 geo=abs(cross(dFdx(wp),dFdy(wp)));
-	vec3 gw=pow(geo/max(max(geo.x,geo.y),max(geo.z,.000001)),vec3(3.0));
-	gw/=max(dot(gw,vec3(1.)),.00001);
-	vec3 moss_w=mix(w,gw,moss_patch*.85);
-	vec3 oc = lay(over_colour, p * over_scale, moss_w) * over_gain;
-	vec3 oa = lay(over_arm, p * over_scale, moss_w);
+	vec3 oc = lay(over_colour, p * over_scale, w) * over_gain;
+	vec3 oa = lay(over_arm, p * over_scale, w);
 	c = mix(c, oc, g);
 	a = mix(a, oa, g);
-	nn = normalize(mix(nn, bump(over_relief, p * over_scale, moss_w, nrm, 1.0), g));
+	nn = normalize(mix(nn, bump(over_relief, p * over_scale, w, nrm, 1.0), g));
 	// Water marks, running down from the seams.
 	float run = n(vec2((wp.x + wp.z) * 2.3, wp.y * 0.16)) * 0.6 + n(vec2((wp.x + wp.z) * 7.0, wp.y * 0.3 + 5.0)) * 0.4;
-	run=mix(run,blot,moss_patch*.79);
 	c *= 1.0 - streaks * 0.62 * smoothstep(0.52, 0.76, run) * (1.0 - g) * (1.0 - abs(nrm.y));
 	float open = COLOR.r;
 	c *= mix(0.34, 1.0, smoothstep(0.1, 0.85, open));

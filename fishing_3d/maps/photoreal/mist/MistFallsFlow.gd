@@ -518,4 +518,4 @@ static func add(world:Node3D,g:Dictionary,xc:float,fz:float,head:float,face:Mesh
 	var strike:Vector3=intercept.get("point",foot)
 	_spray(group,foot,strike,not flake.is_empty())
 	_wet(face,plates,r.throat,r.lip_y,r.lip_z)
-	return {"foot":foot,"runnel_foot":film.points[-1],"throat":r.throat,"ledge_hit":strike,"has_hit":not flake.is_empty(),"intercept":intercept,"nodes":group,"main":main}
+	return {"foot":foot,"runnel_foot":film.points[-1],"throat":r.throat,"ledge_hit":strike,"has_hit":not flake.is_empty(),"intercept":intercept,"nodes":group,"main":main,"main_route":r,"film_route":film}
