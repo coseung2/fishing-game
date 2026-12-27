@@ -228,14 +228,14 @@ func draw_through(from: Vector2, to: Vector2, broad: float, share := 1.0) -> voi
 ## wake as it goes, and rings the water as it breaks through or bobs in it.
 ## `under` is its height over the water at rest, `broad` how wide it is.
 var _passing: Dictionary = {}
-func passing(key: StringName, at: Vector3, under: float, broad: float, dt: float) -> void:
+func passing(key: StringName, at: Vector3, under: float, broad: float, dt: float, wake: float = 1.0) -> void:
 	if not ready_to_run or dt <= 0.0: return
 	var last: Array = _passing.get(key, [])
 	_passing[key] = [at, under, Time.get_ticks_msec()]
 	if last.is_empty() or Time.get_ticks_msec() - int(last[2]) > 250: return
 	var went := Vector2(at.x - last[0].x, at.z - last[0].z)
 	if went.length() > 1.5: return # Set down elsewhere, not drawn there.
-	var near := 1.0 - smoothstep(broad * .5, broad * .5 + .30, absf(under))
+	var near := (1.0 - smoothstep(broad * .5, broad * .5 + .30, absf(under))) * clampf(wake, 0.0, 1.0)
 	if near <= 0.0: return
 	draw_through(Vector2(last[0].x, last[0].z), Vector2(at.x, at.z), broad, near)
 	var sinking := absf(under - float(last[1])) / dt

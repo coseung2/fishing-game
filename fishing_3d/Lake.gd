@@ -1853,6 +1853,7 @@ func _input(e):
 				elif yoyo!=null and f.phase=='idle' and yoyo.interact(p.global_position): pass
 				elif worms!=null and f.phase=='idle' and worms.interact(p.global_position): pass
 				elif market_page.offered(): menu('market')
+				elif f.phase=='idle' and not f.held and w.has_method('place_e'): w.place_e(p)
 	if e is InputEventMouseButton:
 		if screen!='play':
 			if screen=='log': return # Its own close button takes the click, as on the other pages.
@@ -2432,6 +2433,7 @@ func _arrive() -> void:
 	_ambience=w.ambience()
 	_apply_beds()
 	w.set_audible(audible)
+	if w.has_method('bind_weir'): w.bind_weir(save_path,clock)
 	_hang_door_chime()
 	ring_at=Vector3.ZERO
 	ring_time=10.0

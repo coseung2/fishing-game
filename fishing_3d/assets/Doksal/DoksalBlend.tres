@@ -1,0 +1,20 @@
+[gd_resource type="ShaderMaterial" load_steps=8 format=3]
+
+[ext_resource type="Shader" path="DoksalBlend.gdshader" id="sh"]
+[ext_resource type="Texture2D" path="atlas/A_albedo.jpg" id="m0"]
+[ext_resource type="Texture2D" path="atlas/A_normal.png" id="m1"]
+[ext_resource type="Texture2D" path="atlas/A_ORM.png" id="m2"]
+[ext_resource type="Texture2D" path="atlas/B_albedo.jpg" id="m3"]
+[ext_resource type="Texture2D" path="atlas/B_normal.png" id="m4"]
+[ext_resource type="Texture2D" path="atlas/B_ORM.png" id="m5"]
+
+[resource]
+shader = ExtResource("sh")
+shader_parameter/dry_color = ExtResource("m0")
+shader_parameter/dry_normal = ExtResource("m1")
+shader_parameter/dry_orm = ExtResource("m2")
+shader_parameter/wet_color = ExtResource("m3")
+shader_parameter/wet_normal = ExtResource("m4")
+shader_parameter/wet_orm = ExtResource("m5")
+shader_parameter/tide_y = 0.0
+shader_parameter/transition_m = 0.11

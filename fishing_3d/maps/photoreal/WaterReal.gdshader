@@ -53,6 +53,9 @@ uniform sampler2D run_map : filter_linear, repeat_disable;
 uniform float run_width = 209.0;
 // Where stones break the stream, over the same square: 1 white, 0 whole.
 uniform sampler2D break_map : hint_default_black, filter_linear, repeat_disable;
+// How far the stream's white water takes the hour's own colour (day_light): 0
+// leaves it white at every hour.
+uniform float white_hour = 0.0;
 uniform float swell = 0.0;
 // 0 tea-dark, 1 the default: how far light gets through near the surface.
 uniform float murk = 1.0;
@@ -60,6 +63,13 @@ uniform float murk = 1.0;
 uniform float clarity = 1.0;
 // Metres of water over which the shore turns from wet line to water body.
 uniform float shore_fade = 1.4;
+// Metres of water thickness over which the mirror and the scene blend at the
+// waterline. Larger keeps a shallow, silty edge diffuse instead of a crisp line.
+uniform float shallow_fade = 0.06;
+// Opt-in (0 default): narrow the water's edge fade on steep ground (stones,
+// walls), keeping the broad shallow_fade for gradual mud shores. The bed's
+// own slope comes from the depth buffer, so no second shader is needed.
+uniform float edge_steep = 0.0;
 uniform float shore_foam = 0.35;
 // Breakwater surf: 1 keeps the net open as lace (clear holes over drowned rock)
 // and dims foam light under the moon; 0 keeps the other places' dense froth.
@@ -113,6 +123,9 @@ uniform vec3 glint = vec3(0.0);
 // few centimetres thick, and break it with fine ripples into glitter.
 uniform float glint_thin = 0.0;
 uniform float glint_sparkle = 0.0;
+// Opt-in (0 default): break the sun's glint over fine ripple crests instead
+// of one smooth sheet, and cap its peak (the tidal flat by day; night 0).
+uniform float glint_break = 0.0;
 
 // The colours above are authored for Compatibility's sRGB output.
 vec3 lin(vec3 c) {
@@ -455,6 +468,16 @@ void fragment() {
 	vec4 bed = INV_PROJECTION_MATRIX * vec4(SCREEN_UV * 2.0 - 1.0, bed_z, 1.0);
 	bed.xyz /= bed.w;
 	float thick = max(length(bed.xyz) - length(VERTEX), 0.0);
+	float edge_len = shallow_fade;
+	if (edge_steep > 0.0) {
+		// Slope of the bed behind this pixel from its depth samples: a stone
+		// face is steep, a mud shore nearly flat. The fog of shallow_fade
+		// stays on the flat and closes to a crisp line against stone.
+		vec3 bw = (INV_VIEW_MATRIX * vec4(bed.xyz, 1.0)).xyz;
+		vec3 bn = cross(dFdx(bw), dFdy(bw));
+		float steep = length(bn) > 1e-9 ? 1.0 - abs(bn.y) / length(bn) : 0.0;
+		edge_len = mix(shallow_fade, 0.018, smoothstep(0.55, 0.85, steep) * clamp(edge_steep, 0.0, 1.0));
+	}
 
 	// The swash: the water lies `drop` metres below the drawn plane here and
 	// now, so the view ray would meet it that much farther on and go that
@@ -612,7 +635,7 @@ void fragment() {
 		refl *= mix(1.0, mix(shallow_mirror, 1.0, smoothstep(0.25, 1.9, thick_r)), 1.0 - smoothstep(7.0, 20.0, eye_distance));
 	}
 	// No mirror right at the waterline, where the plane meets the ground.
-	float edge = smoothstep(0.0, 0.06, thick);
+	float edge = edge_steep > 0.0 ? smoothstep(0.0, max(edge_len, 0.002), thick) : smoothstep(0.0, shallow_fade, thick);
 	vec3 color;
 	if (sea > 0.0) {
 		// Six faces across the spread of slopes too fine to draw, each with its
@@ -723,7 +746,8 @@ void fragment() {
 		bubbles = mix(bubbles, 0.6, smoothstep(0.004, 0.02, px));
 		// Lit by the open sky over the stream, not by the wood in the mirror.
 		float lit = max(scene_light, 0.62 * clamp(sunlight, 0.0, 1.0));
-		color = mix(color, vec3(0.80, 0.84, 0.84) * lit, clamp(broken * mix(0.36, 1.0, bubbles), 0.0, 0.85));
+		vec3 hour = mix(vec3(1.0), day_light / max(max(day_light.r, max(day_light.g, day_light.b)), 0.05), white_hour);
+		color = mix(color, vec3(0.80, 0.84, 0.84) * hour * lit, clamp(broken * mix(0.36, 1.0, bubbles), 0.0, 0.85));
 		foam = max(foam, broken);
 	}
 	if (glint.r > 0.0) {
@@ -738,7 +762,13 @@ void fragment() {
 			float fine = n(wp.xz * 6.3 + vec2(TIME * 0.23, -TIME * 0.17)) * 0.55 + n(wp.xz * 17.0 - vec2(TIME * 0.41, TIME * 0.29)) * 0.45;
 			spk = mix(1.0, smoothstep(0.28, 0.76, fine), glint_sparkle);
 		}
-		color += glint * min(lobe * back / max(4.0 * cos_i, 0.12), 24.0) * edge * (1.0 - clamp(foam, 0.0, 1.0)) * thin * spk;
+		// Tidal flat by day: the glint breaks over the crests as well.
+		if (glint_break > 0.0) {
+			float fine2 = n(wp.xz * 6.3 + vec2(TIME * 0.23, -TIME * 0.17)) * 0.55 + n(wp.xz * 17.0 - vec2(TIME * 0.41, TIME * 0.29)) * 0.45;
+			spk *= mix(1.0, smoothstep(0.30, 0.74, fine2), glint_break);
+		}
+		float peak = min(lobe * back / max(4.0 * cos_i, 0.12), mix(24.0, 4.5, clamp(glint_break, 0.0, 1.0)));
+		color += glint * peak * edge * (1.0 - clamp(foam, 0.0, 1.0)) * thin * spk;
 	}
 	float wet = (1.0 - smoothstep(0.0, shore_fade * 0.25, thick)) * (1.0 - band);
 	color *= 1.0 - 0.12 * wet;
