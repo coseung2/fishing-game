@@ -620,6 +620,8 @@ func _fight_data() -> Dictionary:
 	return data
 
 func release_actions():
+	_latch_at_splash=false
+	_crank_delay=0.0
 	wind_scale=1.0
 	_tug_wheel=0
 	held=false
@@ -747,6 +749,11 @@ func _clear_fray_marks() -> void:
 
 
 func cancel(msg=''):
+	_latch_at_splash=false
+	_manual_wind=false
+	_checked_cling=false
+	_can_settle=false
+	_saved_story=null
 	save_wear()
 	cover.active=false
 	_drop_dug()
@@ -885,6 +892,27 @@ func _string_up()->void:
 	strung=all.slice(1)
 
 func click(pressed,player,world):
+	if pressed and phase=='flight' and bail_open:
+		# Let the accepted cast pay out unchanged. A turn made in flight
+		# closes the bail at splash, even if already released.
+		_latch_at_splash=true
+		return
+	if not pressed:
+		_crank_delay=0.0
+		if phase=='retrieve' and _manual_wind and _can_settle and clung==null:
+			# The angler stopped cranking over water, not at the hand. Keep the
+			# same bait and fish's clock; no new cast, feed, fee or species roll.
+			if world!=null and world.height(bob.x,bob.z)<=-.12 and not world.cast_blocked(bob):
+				target=Vector3(bob.x,0,bob.z)
+				cast_depth_m=-world.height(bob.x,bob.z)
+				_tug_cast_m=Vector2(target.x-start.x,target.z-start.z).length()
+				phase='wait'
+				timer=_saved_wait
+				coming=_saved_coming
+				story=_saved_story
+				_settling=Vector3.ZERO
+				_manual_wind=false
+				_can_settle=false
 	if pressed and hands_full>0.0: return
 	if pressed and phase=='idle' and not equipment.broken(hand_slot()).is_empty():
 		var failed:=equipment.broken(hand_slot())
@@ -896,9 +924,15 @@ func click(pressed,player,world):
 		return
 	# Turning the crank throws a spinning reel's bail over, and nothing can be
 	# struck on a line that runs free: with the line out, a press shuts it.
-	if pressed and phase in ['wait','bite'] and bail_open:
+	if pressed and phase in ['wait','bite','retrieve','fight','land'] and bail_open:
 		bail_open=false
 		latched.emit()
+		# With an unbitten float, a tap only throws the bail shut. Holding
+		# through the first crank starts winding; never strike this cast for it.
+		if phase=='wait' and spin==null:
+			held=true
+			_crank_delay=LATCH_S
+			return
 	held=pressed and (phase=='idle' or not bail_open)
 	if pressed and phase=='idle':
 		_clear_fray_marks()
@@ -944,16 +978,15 @@ func click(pressed,player,world):
 		stance=player.position
 		cast_from=start
 		phase='flight'
+		_checked_cling=false
 		casts_made+=1
 		timer=0
 		bob=start
 	elif pressed and phase=='wait' and spin==null:
-		# Whether anything is there or not, a strike is a strike: the rod goes up
-		# and the rig comes in.
-		reel_up(true)
+		reel_up(false,true)
 	elif pressed and phase=='bite' and spin==null and timer<strike_window().x:
 		# Too soon: the bait is pulled out of its lips.
-		reel_up(true)
+		reel_up(true,true)
 	elif pressed and phase=='bite':
 		var nominal_cm := SanbitCatchProfile.nominal_cm_for(index)
 		if nominal_cm<=0 or not catalog is Array or index>=catalog.size() or not catalog[index] is Dictionary or catalog[index].is_empty():
@@ -1122,6 +1155,15 @@ const WIND_IN:=7.0
 const IN_S:=Vector2(.7,3.6)
 var in_from:=Vector3.ZERO
 var in_s:=1.0
+const LATCH_S:=.18
+var _crank_delay:=0.0
+var _latch_at_splash:=false
+var _manual_wind:=false
+var _can_settle:=false
+var _saved_wait:=0.0
+var _saved_coming:=0.0
+var _saved_story=null
+var _checked_cling:=false
 
 ## Nobody has landed a fish yet: the first ones are patient, and mean it.
 func learning()->bool:
@@ -1235,21 +1277,43 @@ func strike_window()->Vector2:
 
 ## The rig comes in: after a strike that met nothing, or because it is wanted
 ## elsewhere. A hook picked bare is told of once it is in.
-func reel_up(strike:=false)->void:
+func reel_up(strike:=false, manual:=false)->void:
+	if phase=='retrieve' and _manual_wind and not manual:
+		if bail_open:
+			bail_open=false
+			latched.emit()
+		_manual_wind=false
+		_can_settle=false
+		in_from=bob
+		in_s=clampf(bob.distance_to(start)/WIND_IN,IN_S.x,IN_S.y)
+		if clung!=null: in_s=clampf(in_s/float(clung.row().pace),2.2,10.0)
+		timer=0.0
+		return
 	if phase not in ['wait','bite'] or spin!=null: return
 	if story!=null and phase=='wait' and story.trying(told()) and strike and randf()<.45: robbed=true
 	if phase=='bite': robbed=true
-	_odd_takes()
+	_can_settle=manual and phase=='wait'
+	_saved_wait=timer
+	_saved_coming=coming
+	_saved_story=story
+	if not _checked_cling or visitor!=null:
+		_odd_takes()
+		_checked_cling=true
 	phase='retrieve'
 	timer=0.0
 	story=null
 	coming=0.0
 	drops=false
-	held=false
+	_manual_wind=manual
+	held=manual
 	in_from=bob
 	_round=[0]
 	in_s=clampf(Vector2(bob.x-start.x,bob.z-start.z).length()/WIND_IN,IN_S.x,IN_S.y)
-	if clung!=null: in_s=clampf(in_s/float(clung.row().pace),2.2,10.0)
+	if manual:
+		# Constant metres per turn, no duration cap that speeds up long casts.
+		in_s=maxf(.12,(bob-start).length()/WINDS)
+	if clung!=null:
+		in_s=in_s/float(clung.row().pace) if manual else clampf(in_s/float(clung.row().pace),2.2,10.0)
 	if bail_open:
 		bail_open=false
 		latched.emit()
@@ -1259,9 +1323,11 @@ var _round:=[0]
 
 ## 0 out on the water to 1 at the rod's tip.
 func brought_in()->float:
-	return smoothstep(0.0,1.0,clampf(timer/in_s,0.0,1.0))
+	var part:=clampf(timer/in_s,0.0,1.0)
+	return part if _manual_wind else smoothstep(0.0,1.0,part)
 
 func _bring_in(tip,world)->void:
+	if _manual_wind and (not held or bail_open): return
 	var to:Vector3=tip if tip!=null else start
 	var part:=brought_in()
 	var was:Vector3=bob
@@ -1283,7 +1349,7 @@ func _bring_in(tip,world)->void:
 		clung=null
 		felt=&'slip'
 		in_from=bob
-		in_s=clampf(Vector2(bob.x-to.x,bob.z-to.z).length()/WIND_IN,IN_S.x,IN_S.y)
+		in_s=maxf(.12,bob.distance_to(to)/WINDS) if _manual_wind else clampf(Vector2(bob.x-to.x,bob.z-to.z).length()/WIND_IN,IN_S.x,IN_S.y)
 		timer=0.0
 		return
 	if timer<in_s: return
@@ -1387,14 +1453,24 @@ func _size_reward() -> bool:
 	return not Styles.fit(_spot_place,column,id,str(bite_conditions.get('time','day')),str(bite_conditions.get('tide',''))).is_empty()
 
 func tick(dt,player,tip=null,world=null):
-	wind_scale=_wind_rate(player) if phase=='fight' or (phase=='wait' and spin!=null) else 1.0
+	wind_scale=_wind_rate(player) if player!=null and (phase in ['fight','land','retrieve'] or (phase=='wait' and spin!=null)) else wind_percent*.01
 	hands_full=maxf(0.0,hands_full-dt)
 	if _sight_ahead_left>0.0:
 		_sight_ahead_left=maxf(0.0,_sight_ahead_left-dt)
 		if _sight_ahead_left<=0.0:
 			spot_conditions.erase('ahead')
 			spot_conditions.erase('ahead_rain')
-	timer+=dt
+	# Releasing the crank leaves the float where it was, and an open
+	# bail or a menu never winds it. Q is still an explicit gather-all.
+	if phase=='retrieve' and _manual_wind:
+		if not held or bail_open: return
+		timer+=dt*wind_scale
+	else: timer+=dt
+	if phase=='wait' and held and not bail_open and spin==null and _crank_delay>0.0:
+		_crank_delay=maxf(0.0,_crank_delay-dt)
+		if _crank_delay<=0.0:
+			reel_up(false,true)
+			return
 	# A bite waits until the rod is in the hand.
 	if phase=='bite' and hands_full>0.0: timer=0.0
 	match phase:
@@ -1405,6 +1481,10 @@ func tick(dt,player,tip=null,world=null):
 			bob=aloft(t)
 			if timer>=RELEASE_S and timer-dt<RELEASE_S: felt=&'cast'
 			if t>=1.0:
+				if _latch_at_splash:
+					_latch_at_splash=false
+					bail_open=false
+					latched.emit()
 				phase='wait'
 				_spent=''
 				robbed=false
@@ -1696,9 +1776,10 @@ func _pace(dt:float,was:float)->void:
 ## line, resting and kicking by turns. A small one is lifted out with the rod
 ## and taken in the hand; one too heavy for that is netted. A fish that kicks
 ## as the net comes goes back out, and has to be wound in again.
-const BANK_M:=2.6
-## Nearer than this many eye heights it would lie under the angler's own arms.
-const IN_SIGHT:=1.9
+const BANK_M:=.90
+## A short physical reach, not a distance from a distant patch of water.
+const NET_REACH:=1.55
+const POLE_M:=2.25
 const NET_CM:=55.0
 ## Of what the leader holds, how much can be swung through the air: a fish that
 ## throws itself about pulls three times its weight.
@@ -1719,25 +1800,22 @@ var _bank_m:=BANK_M
 func _bank_from(world,player=null)->float:
 	var way:Vector3=((target-start)*Vector3(1,0,1)).normalized()
 	# A fish hooked close in still has most of its way to come.
-	var out:=Vector2(target.x-start.x,target.z-start.z).length()
-	var found:=_water_along(start,start.y,way,out*.6,world,player)
+	var found:=_water_along(start,start.y,way,world,player)
 	return found if found>0.0 else BANK_M
 
 ## How far out from `from` along `way` open water in view begins, or -1 when
 ## none does within reach. `eye` is the eye's height over the water.
-func _water_along(from:Vector3,eye:float,way:Vector3,most:float,world,player)->float:
+func _water_along(from:Vector3,eye:float,way:Vector3,world,player,maximum:=9.0)->float:
 	if world==null: return BANK_M
 	var space=player.get_world_3d().direct_space_state if player is Node3D and player.is_inside_tree() else null
-	var nearest:=clampf(minf(eye*IN_SIGHT,most),BANK_M,5.0)
+	var nearest:=BANK_M
 	var far:=nearest
-	# How far the eye must look to see water past the edge of a jetty.
-	var seen:=0.0
-	while far<9.0:
+	# A high viewpoint must not push the fish away. Check actual deck/stone obstruction.
+	while far<maximum:
 		var at:Vector3=from+way*far
 		var over:={}
 		if space!=null: over=space.intersect_ray(PhysicsRayQueryParameters3D.create(Vector3(at.x,eye+.4,at.z),Vector3(at.x,-.02,at.z)))
-		if not over.is_empty(): seen=far*eye/maxf(eye-over.position.y,.4)
-		elif world.height(at.x,at.z)<=-.08 and far>=seen: return far+(0.0 if far==nearest else .35)
+		if over.is_empty() and world.height(at.x,at.z)<=-.08: return far
 		far+=.15
 	return -1.0
 var bank_away:=Vector3.FORWARD
@@ -1766,12 +1844,29 @@ func in_hand()->bool: return phase=='land' and (reached>=0.0 or netted>=0.0)
 var _moored_from:=Vector3.INF
 ## Finds the fish its place in the water before these feet. False when there
 ## is none.
-func _moor(feet:Vector3,world,player,at_least:=0.0)->bool:
+func _moor(feet:Vector3,world,player)->bool:
 	var eye:float=player.eye.global_position.y if player!=null and player.get('eye') is Node3D and player.eye.is_inside_tree() else start.y
-	var far:=_water_along(feet,eye,bank_away,maxf(at_least,BANK_M),world,player)
+	var way:=((hook-feet)*Vector3(1,0,1)).normalized()
+	if way==Vector3.ZERO: way=bank_away
+	var far:=_water_along(feet,eye,way,world,player)
+	# From a timber pier the closest open water can be beside the cast.
+	# Search only within arm/net reach, not more nine-metre sight rays.
+	if world!=null and (far<0.0 or far>NET_REACH):
+		var forward:=way
+		for degrees:float in [-30.,30.,-60.,60.,-90.,90.]:
+			var aside:=forward.rotated(Vector3.UP,deg_to_rad(degrees))
+			var side_m:=_water_along(feet,eye,aside,world,player,NET_REACH+.001)
+			if side_m<0.0: continue
+			var edge:=feet+aside*side_m
+			# Never guide the line around to the opposite side through land
+			# or a pier. A short swim towards the original fish must be open.
+			var to_fish:=((hook-edge)*Vector3(1,0,1)).normalized()
+			if _water_along(edge,eye,to_fish,world,player,BANK_M+.001)<0.0: continue
+			if far<0.0 or side_m<far:
+				way=aside
+				far=side_m
 	if far<0.0: return false
-	bank_at=feet+bank_away*maxf(far,minf(at_least,9.0))
-	if world!=null and world.height(bank_at.x,bank_at.z)>-.08: bank_at=feet+bank_away*far
+	bank_at=feet+way*far
 	bank_at.y=0
 	_moored_from=feet
 	return true
@@ -1780,14 +1875,20 @@ func _to_bank(player,world=null)->void:
 	var feet:Vector3=player.global_position if player is Node3D and player.is_inside_tree() else start
 	bank_away=((hook-feet)*Vector3(1,0,1)).normalized()
 	if bank_away.length()<.5: bank_away=((target-start)*Vector3(1,0,1)).normalized()
-	if not _moor(feet,world,player,Vector2(hook.x-feet.x,hook.z-feet.z).length()):
+	if not _moor(feet,world,player):
 		# No water by the feet here to bring it to: it stays on the line.
 		state.result=''
 		return
 	phase='land'
 	timer=0.0
-	in_reach=true
-	gap=0.0
+	# Retain the remaining line: entering this state is not an instant
+	# teleport from the fish's position to the net.
+	var to_fish:Vector3=(hook-bank_at)*Vector3(1,0,1)
+	gap=to_fish.length()
+	if gap>.01: bank_away=to_fish/gap
+	in_reach=_bank_reachable(feet)
+	bob=bank_at+bank_away*gap
+	hook=bob
 	raised=0.0
 	net_in=-1.0
 	netted=-1.0
@@ -1806,8 +1907,20 @@ func _to_bank(player,world=null)->void:
 	tech.dive=0.0
 
 ## The net goes in under it. Too far out, there is nothing to put it under.
+func _bank_reachable(feet:Vector3)->bool:
+	var horizontal:=Vector2(bank_at.x-feet.x,bank_at.z-feet.z).length()
+	return horizontal<=NET_REACH and (not needs_net() or Vector2(horizontal,feet.y+.85-bank_at.y).length()<=POLE_M)
+
+func _within_hand()->bool:
+	var feet:=_moored_from
+	var host:=get_parent()
+	if host!=null and host.get('p') is Node3D: feet=host.p.global_position
+	var fish_at:=bank_at+bank_away*gap
+	var planar:=Vector2(fish_at.x-feet.x,fish_at.z-feet.z).length()
+	return in_reach and gap<=WITHIN and planar<=NET_REACH and (not needs_net() or Vector2(planar,feet.y+.85-fish_at.y).length()<=POLE_M)
+
 func use_net()->void:
-	if phase=='land' and in_reach and net_in<0.0 and netted<0.0 and reached<0.0 and gap<=WITHIN and raised<.05: net_in=0.0
+	if phase=='land' and in_reach and net_in<0.0 and netted<0.0 and reached<0.0 and _within_hand() and raised<.05: net_in=0.0
 
 func _at_bank(dt:float,player,world)->void:
 	var winding:bool=held and not bail_open
@@ -1833,13 +1946,14 @@ func _at_bank(dt:float,player,world)->void:
 				if led.distance_to(bank_at)>.02: _moored_from=Vector3.INF
 				bank_at=led
 		else: bank_at=was
+		in_reach=in_reach and _bank_reachable(feet)
 	_mood-=dt
 	if _mood<=0.0 and raised<=.05:
 		kicking=not kicking
 		_mood=_bank_dice.randf_range(.7,1.3) if kicking else _bank_dice.randf_range(2.2,4.4)
 	# A kick takes it out a little; left alone it stays there.
-	if kicking and raised<=.05: gap=minf(gap+_swims()*.8*dt,2.4)
-	elif winding: gap=maxf(0.0,gap-.85*dt)
+	if kicking and raised<=.05: gap=maxf(gap,minf(gap+_swims()*.8*dt,2.4))
+	elif winding: gap=maxf(0.0,gap-.85*wind_scale*dt)
 	if net_in>=0.0:
 		net_in+=dt
 		if kicking and net_in>NET_S*.45:
@@ -1850,7 +1964,7 @@ func _at_bank(dt:float,player,world)->void:
 			netted=0.0
 			felt=&'net'
 			return
-	var lifting:bool=pulling and in_reach and gap<=WITHIN and net_in<0.0
+	var lifting:bool=pulling and _within_hand() and net_in<0.0
 	var heavy:=needs_net()
 	if lifting:
 		raised=minf(raised+dt/LIFT_S,.22 if heavy else 1.0)
