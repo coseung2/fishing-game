@@ -6,7 +6,6 @@ extends Node3D
 
 const Meshes := preload("res://assets/AquariumMeshes.gd")
 const Presentation := preload("res://assets/AquariumPresentation.gd")
-const DecorMeshes := preload("res://assets/AquariumDecorMeshes.gd")
 const Journal := preload("res://scripts/aquarium/AquariumDecorJournal.gd")
 const SCAN := "res://assets/photoreal/"
 
@@ -20,8 +19,8 @@ var _ornament_rows: Array = []
 
 
 ## Meshes and materials every tank shares, made once.
-static func make_kit() -> Dictionary:
-	var kit := {}
+static func make_kit(ornaments: Dictionary) -> Dictionary:
+	var kit := ornaments.duplicate()
 	kit.cabinet = _scan("dark_wooden_planks", Color(2.05, 1.55, 1.16), 0.22)
 	kit.trim = _scan("dark_wooden_planks", Color(1.30, 1.00, 0.78), 0.34)
 	kit.brass = _brass()
@@ -78,11 +77,6 @@ static func make_kit() -> Dictionary:
 	top.subdivide_width = 36
 	top.subdivide_depth = 18
 	kit.surface_mesh = top
-	kit.ornament = {}
-	kit.ornament_look = {}
-	for kind: String in Journal.KINDS:
-		kit.ornament[kind] = DecorMeshes.build(kind)
-		kit.ornament_look[kind] = DecorMeshes.material(kind)
 	return kit
 
 

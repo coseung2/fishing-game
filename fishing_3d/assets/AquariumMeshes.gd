@@ -65,23 +65,29 @@ static func box(tool: SurfaceTool, center: Vector3, size: Vector3, bevel: float,
 		var across := b if along == a else a
 		var us := _line(core[a], bevel, steps)
 		var vs := _line(core[b], bevel, steps)
+		var stride := vs.size()
 		for side: float in [-1.0, 1.0]:
+			# A rounded corner is shared by up to four quads on this face.
+			# Do not share across faces: their grain UV and normal can differ.
+			var samples := []
+			for u: float in us:
+				for v: float in vs:
+					var p := Vector3.ZERO
+					p[n] = side * half[n]
+					p[a] = u
+					p[b] = v
+					var inner := p.clamp(-core, core)
+					var normal := (p - inner).normalized()
+					var at := inner + normal * bevel
+					samples.append([at + center, normal, (Vector2(at[along], at[across]) + shift) * uv_scale])
+			var order := [0, stride + 1, stride, 0, 1, stride + 1] if side > 0.0 \
+				else [0, stride, stride + 1, 0, stride + 1, 1]
 			for i: int in us.size() - 1:
-				for j: int in vs.size() - 1:
-					var quad := []
-					for corner: Vector2i in [Vector2i(i, j), Vector2i(i + 1, j),
-							Vector2i(i + 1, j + 1), Vector2i(i, j + 1)]:
-						var p := Vector3.ZERO
-						p[n] = side * half[n]
-						p[a] = us[corner.x]
-						p[b] = vs[corner.y]
-						var inner := p.clamp(-core, core)
-						var normal := (p - inner).normalized()
-						var at := inner + normal * bevel
-						quad.append([at + center, normal, (Vector2(at[along], at[across]) + shift) * uv_scale])
-					var order := [0, 2, 1, 0, 3, 2] if side > 0.0 else [0, 1, 2, 0, 2, 3]
-					for k: int in order:
-						_vert(tool, quad[k][0], quad[k][1], quad[k][2])
+				for j: int in stride - 1:
+					var first := i * stride + j
+					for offset: int in order:
+						var vertex: Array = samples[first + offset]
+						_vert(tool, vertex[0], vertex[1], vertex[2])
 
 
 static func boxes(list: Array, uv_scale := 1.0) -> ArrayMesh:
@@ -154,11 +160,20 @@ static func bed() -> ArrayMesh:
 		var normal := Vector3(bed_height(x - 0.03, z) - bed_height(x + 0.03, z), 0.06,
 			bed_height(x, z - 0.03) - bed_height(x, z + 0.03)).normalized()
 		return [Vector3(x, y, z), normal, Vector2(x, z), Color(1, 0, 0)]
+	# Evaluate each grid point once. Two columns are enough to emit exactly
+	# the original triangle/UV/normal stream in its original order.
+	var previous := []
+	for j: int in NZ + 1:
+		previous.append(point.call(0, j))
 	for i: int in NX:
+		var following := []
+		for j: int in NZ + 1:
+			following.append(point.call(i + 1, j))
 		for j: int in NZ:
-			var quad := [point.call(i, j), point.call(i + 1, j), point.call(i + 1, j + 1), point.call(i, j + 1)]
+			var quad := [previous[j], following[j], following[j + 1], previous[j + 1]]
 			for k: int in [0, 1, 2, 0, 2, 3]:
 				_vert(tool, quad[k][0], quad[k][1], quad[k][2], quad[k][3])
+		previous = following
 	# Cut faces: front, left and right. Red = 0 marks them as cross-section.
 	var front := IN_FRONT - 0.003
 	for i: int in NX:

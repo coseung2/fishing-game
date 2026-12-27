@@ -1,5 +1,5 @@
 extends SceneTree
-## CI: (?m)^AQUARIUM_TANKS_TRIAL: 70 checks, 0 failures$
+## CI: (?m)^AQUARIUM_TANKS_TRIAL: 76 checks, 0 failures$
 ## The row of tanks: which fish lives where, what is written, and moving
 ## through them with keys, wheel, drag and buttons. Real Lake, throwaway saves.
 const Tanks := preload("res://scripts/aquarium/AquariumTanks.gd")
@@ -207,6 +207,46 @@ func _screen() -> void:
 	await process_frame
 	check(aquarium.shown().tanks.size() == 3 and aquarium.current_index() == 0 and aquarium.mode == &"row", "opens on the first of three tanks")
 	check(lake.tank.get_child_count() == 13, "ten fish swim in the tank on screen")
+	# First visit: actual residents, meshes and sun. Re-entry must not retain
+	# deleted nodes or miss newly added nested lights while the room was closed.
+	var rendered := true
+	var edit_kit: Dictionary = lake.aquarium_decor.ornament_resources()
+	for kind in ["stone", "plant", "wood"]:
+		rendered = rendered and is_same(aquarium.room._kit.ornament[kind], edit_kit.ornament[kind]) \
+			and is_same(aquarium.room._kit.ornament_look[kind], edit_kit.ornament_look[kind])
+	check(rendered, "all three editor and neighbour meshes and materials are shared")
+	var fish_node: Node = lake.tank.get_child(3)
+	lake.menu("intro")
+	var parent := Node3D.new()
+	lake.w.add_child(parent)
+	var added := DirectionalLight3D.new()
+	parent.add_child(added)
+	var outside := DirectionalLight3D.new()
+	lake.add_child(outside)
+	var mask := preload("res://assets/AquariumPresentation.gd").MASK
+	lake.w.sun.light_cull_mask |= mask
+	lake.menu("tank")
+	check(not (lake.w.sun.light_cull_mask & mask) and not (added.light_cull_mask & mask),
+		"unchanged world re-applies masks, including a new nested light")
+	check((outside.light_cull_mask & mask) != 0 and is_same(fish_node, lake.tank.get_child(3)),
+		"other lights and the resident node are untouched")
+	added.reparent(lake)
+	added.light_cull_mask |= mask
+	aquarium._shut_out_daylight(lake.w)
+	check((added.light_cull_mask & mask) != 0, "light moved out of the place is no longer changed")
+	var replacement := Node3D.new()
+	var new_sun := DirectionalLight3D.new()
+	replacement.add_child(new_sun)
+	lake.add_child(replacement)
+	aquarium._shut_out_daylight(replacement)
+	check(not (new_sun.light_cull_mask & mask), "replacement place has its own light index")
+	replacement.free()
+	added.free()
+	parent.free()
+	outside.free()
+	aquarium._shut_out_daylight(lake.w)
+	check(is_same(fish_node, lake.tank.get_child(3)) and not (lake.w.sun.light_cull_mask & mask),
+		"freed and replaced places leave no stale light references")
 	_key(KEY_RIGHT)
 	aquarium.settle()
 	check(aquarium.current_index() == 1, "right arrow")

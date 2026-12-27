@@ -28,9 +28,3 @@ static func environment() -> Environment:
 	env.ssao_radius = 0.42
 	env.ssao_intensity = 2.0
 	return env
-
-
-## The place's sun and moon must not light the room: they skip its layer.
-static func shut_out_daylight(world: Node) -> void:
-	for light: DirectionalLight3D in world.find_children("*", "DirectionalLight3D", true, false):
-		light.light_cull_mask &= ~MASK
