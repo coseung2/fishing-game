@@ -198,8 +198,12 @@ static func pool_q(x: float, z: float) -> float:
 	return Vector2(dx, dz).length() + 0.20 * sin(3.0 * a + 0.7) + 0.11 * sin(5.0 * a + 2.1) + 0.06 * sin(8.0 * a + 0.3)
 
 
-## x: mask 0..1 in the crescent basin; y: its depth below the water plane (m).
-## The same formula as weir_crescent() in TidalShape.gdshaderinc.
+## x: angular/radial mask 0..1 of the crescent; y: profile height relative
+## to the water plane (m) before it is mixed into the ground (negative in the
+## basin, positive on its banks). The same formula as weir_crescent() in
+## TidalShape.gdshaderinc.
+const CRESCENT_SLOPE := 0.22
+const CRESCENT_WALL_R := R_IN - 0.06
 static func crescent(x: float, z: float) -> Vector2:
 	var dx: float = x - SITE.x
 	var dz: float = z - SITE.y
@@ -208,16 +212,25 @@ static func crescent(x: float, z: float) -> Vector2:
 	var off: float = abs(wrapf(a - CRESCENT_ANGLE, -PI, PI))
 	if off >= CRESCENT_SPAN: return Vector2.ZERO
 	var ang: float = 0.5 + 0.5 * cos(clampf(off / CRESCENT_SPAN, 0.0, 1.0) * PI)
-	# Width and depth wander along the inner face, never below the limits.
-	var width: float = lerpf(CRESCENT_WIDTH_MIN, CRESCENT_WIDTH_MAX, 0.5 + 0.5 * sin(a * 2.0 + 0.6))
-	var depth: float = lerpf(CRESCENT_DEPTH_MIN, CRESCENT_DEPTH_MAX, 0.5 + 0.5 * sin(a * 2.7 - 0.4))
-	var outer: float = R_IN - 0.13
-	var inner: float = outer - width
-	var t: float = clampf((r - inner) / width, 0.0, 1.0)
-	# A gently rising bed inward, level and deepest at the wall foot, with a
-	# short lip back up into the footing under the stones.
-	var radial: float = smoothstep(0.0, 0.60, t) * (1.0 - smoothstep(outer - 0.10, outer + 0.04, r))
-	return Vector2(ang * radial, depth)
+	# Low-frequency wobble along the wall: wavelengths 1.05-2.4 m in arc
+	# length, moving the waterline from the foot stones out to 40 cm.
+	var s: float = a * 6.70
+	var raw: float = 0.16 + 0.18 * sin(2.618 * s + 0.7) + 0.10 * sin(4.054 * s + 2.1) + 0.06 * sin(5.983 * s + 4.0)
+	var gap: float = clampf(raw, 0.0, 0.40)
+	var w: float = lerpf(1.38, 2.20, 0.5 + 0.5 * sin(a * 1.9 + 0.4))
+	var d: float = lerpf(CRESCENT_DEPTH_MIN, CRESCENT_DEPTH_MAX, 0.5 + 0.5 * sin(a * 2.7 - 0.4))
+	var ro: float = CRESCENT_WALL_R - gap
+	var ri: float = ro - w
+	var target := 9.0
+	if r >= ri and r <= ro:
+		target = -minf(d, CRESCENT_SLOPE * minf(r - ri, ro - r))
+	elif r > ro and r <= CRESCENT_WALL_R:
+		target = minf(0.12, CRESCENT_SLOPE * (r - ro))
+	elif r < ri and r >= ri - 0.90:
+		target = minf(0.17, CRESCENT_SLOPE * (ri - r))
+	var radial: float = 1.0 if (r <= CRESCENT_WALL_R + 0.05 and r >= ri - 0.95) else 0.0
+	if radial <= 0.0: return Vector2.ZERO
+	return Vector2(ang, target)
 
 
 ## Ground height inside the ring: the pool bowl and the seaward crescent cut
@@ -228,9 +241,8 @@ static func pool_ground(h: float, x: float, z: float) -> float:
 	var y: float = lerpf(h, minf(h, -POOL_DEPTH), k)
 	var c: Vector2 = crescent(x, z)
 	if c.x > 0.0001:
-		y = lerpf(y, minf(y, -c.y), c.x)
+		y = lerpf(y, minf(y, c.y), c.x)
 	return y
-
 
 ## True inside the pool's outer rim or the crescent plus margin (water at low).
 static func in_pool(x: float, z: float, margin := 0.0) -> bool:

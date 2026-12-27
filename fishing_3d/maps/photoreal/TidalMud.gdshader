@@ -384,7 +384,7 @@ void fragment() {
 		weir_pool_wet = rim * (1.0 - smoothstep(0.030, 0.22, y0));
 	}
 	vec2 weir_wc = weir_crescent(p);
-	if (weir_wc.x > 0.0) weir_pool_wet = max(weir_pool_wet, smoothstep(0.0, 0.20, weir_wc.x) * (1.0 - smoothstep(0.030, 0.22, y0)));
+	if (weir_wc.x > 0.0) weir_pool_wet = max(weir_pool_wet, smoothstep(0.0, 0.20, weir_wc.x) * (1.0 - smoothstep(0.030, 0.28, y0)));
 	vec3 v = normalize(CAMERA_POSITION_WORLD - wp);
 	// Broad normal from the smooth base ground (no runnel cut): the cut's thin
 	// lips are finer than a pixel far off and stitched into dotted highlights.

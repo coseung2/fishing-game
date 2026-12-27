@@ -41,12 +41,12 @@ float weir_pool_q(vec2 p) {
 	return length(d) + 0.20 * sin(3.0 * a + 0.7) + 0.11 * sin(5.0 * a + 2.1) + 0.06 * sin(8.0 * a + 0.3);
 }
 
-// The seaward crescent (Weir.crescent): x mask, y depth below the water plane.
+// The seaward crescent (Weir.crescent): x mask, y profile at the water plane.
 const float WEIR_CRESCENT_SPAN = 1.34;
-const float WEIR_CRESCENT_WIDTH_MIN = 1.2;
-const float WEIR_CRESCENT_WIDTH_MAX = 2.2;
 const float WEIR_CRESCENT_DEPTH_MIN = 0.15;
 const float WEIR_CRESCENT_DEPTH_MAX = 0.22;
+const float WEIR_CRESCENT_SLOPE = 0.22;
+const float WEIR_CRESCENT_WALL_R = 7.0 - 0.06;
 vec2 weir_crescent(vec2 p) {
 	vec2 d = p - WEIR_AT;
 	float r = length(d);
@@ -54,13 +54,20 @@ vec2 weir_crescent(vec2 p) {
 	float off = abs(mod(a - PI + PI, 2.0 * PI) - PI);
 	if (off >= WEIR_CRESCENT_SPAN) return vec2(0.0);
 	float ang = 0.5 + 0.5 * cos(clamp(off / WEIR_CRESCENT_SPAN, 0.0, 1.0) * PI);
-	float width = mix(WEIR_CRESCENT_WIDTH_MIN, WEIR_CRESCENT_WIDTH_MAX, 0.5 + 0.5 * sin(a * 2.0 + 0.6));
-	float depth = mix(WEIR_CRESCENT_DEPTH_MIN, WEIR_CRESCENT_DEPTH_MAX, 0.5 + 0.5 * sin(a * 2.7 - 0.4));
-	float outer = 7.0 - 0.13;
-	float inner = outer - width;
-	float t = clamp((r - inner) / width, 0.0, 1.0);
-	float radial = smoothstep(0.0, 0.60, t) * (1.0 - smoothstep(outer - 0.10, outer + 0.04, r));
-	return vec2(ang * radial, depth);
+	float s = a * 6.70;
+	float raw = 0.16 + 0.18 * sin(2.618 * s + 0.7) + 0.10 * sin(4.054 * s + 2.1) + 0.06 * sin(5.983 * s + 4.0);
+	float gap = clamp(raw, 0.0, 0.40);
+	float w = mix(1.38, 2.20, 0.5 + 0.5 * sin(a * 1.9 + 0.4));
+	float dd = mix(WEIR_CRESCENT_DEPTH_MIN, WEIR_CRESCENT_DEPTH_MAX, 0.5 + 0.5 * sin(a * 2.7 - 0.4));
+	float ro = WEIR_CRESCENT_WALL_R - gap;
+	float ri = ro - w;
+	float target = 9.0;
+	if (r >= ri && r <= ro) target = -min(dd, WEIR_CRESCENT_SLOPE * min(r - ri, ro - r));
+	else if (r > ro && r <= WEIR_CRESCENT_WALL_R) target = min(0.12, WEIR_CRESCENT_SLOPE * (r - ro));
+	else if (r < ri && r >= ri - 0.90) target = min(0.17, WEIR_CRESCENT_SLOPE * (ri - r));
+	float radial = (r <= WEIR_CRESCENT_WALL_R + 0.05 && r >= ri - 0.95) ? 1.0 : 0.0;
+	if (radial <= 0.0) return vec2(0.0);
+	return vec2(ang, target);
 }
 
 float tidal_cx(float z) {
@@ -199,7 +206,7 @@ float tidal_height_k(vec2 p, float soft, float ck) {
 	y = mix(y, min(y, -WEIR_POOL_DEPTH), weir_k);
 	// The seaward crescent held against the inner wall, joined to the pool.
 	vec2 wc = weir_crescent(p);
-	if (wc.x > 0.0001) y = mix(y, min(y, -wc.y), wc.x);
+	if (wc.x > 0.0001) y = mix(y, min(y, wc.y), wc.x);
 	return y;
 }
 

@@ -270,19 +270,20 @@ func _ensure_leak_mat() -> void:
 	if _leak_shader == null:
 		_leak_shader = Shader.new()
 		_leak_shader.code = """shader_type spatial;
-render_mode unshaded, blend_mix, depth_draw_never, cull_disabled, shadows_disabled;
+render_mode unshaded, blend_mul, depth_draw_never, cull_disabled, shadows_disabled;
 uniform float night = 0.0;
 void fragment() {
-	// A soaked halo round a thin bright thread of water, broken by slow
-	// glints; it fades out where the stream thins into the mud.
+	// A wet-mud decal: the ground's own colour is multiplied by about 0.6
+	// (dark, damp earth), with a faint broken sky sheen from the low roughness.
+	// No water ribbon or flat grey paint is laid over the mud.
 	float edge = clamp(abs(UV.y - 0.5) * 2.0, 0.0, 1.0);
-	float core = 1.0 - smoothstep(0.0, 0.55, edge);
-	float along = smoothstep(0.0, 0.09, UV.x) * (1.0 - smoothstep(0.70, 1.0, UV.x));
-	float s = smoothstep(0.30, 0.78, sin(UV.x * 19.0 + UV.y * 7.0 + TIME * 0.8) * 0.5 + 0.5);
-	vec3 day = mix(vec3(0.160, 0.155, 0.143), vec3(0.27, 0.305, 0.315), core * (0.50 + 0.50 * s));
-	vec3 ngt = mix(vec3(0.040, 0.050, 0.066), vec3(0.10, 0.13, 0.17), core * (0.50 + 0.50 * s));
-	ALBEDO = mix(day, ngt, night);
-	ALPHA = along * mix(0.08, 0.30, core) * (0.72 + 0.28 * s);
+	float wet = 1.0 - smoothstep(0.48, 0.96, edge);
+	float along = smoothstep(0.0, 0.06, UV.x) * (1.0 - smoothstep(0.74, 1.0, UV.x));
+	float s = smoothstep(0.30, 0.80, sin(UV.x * 17.0 + UV.y * 8.0 + TIME * 0.55) * 0.5 + 0.5);
+	vec3 sky = mix(vec3(0.125, 0.145, 0.165), vec3(0.030, 0.040, 0.058), night);
+	vec3 damp = vec3(0.60, 0.585, 0.57) + sky * (0.12 + 0.28 * s);
+	ALBEDO = mix(vec3(1.0), damp, wet * along);
+	ALPHA = 1.0;
 }
 """
 	_leak_mat = ShaderMaterial.new()
@@ -308,9 +309,9 @@ func _ensure_leak(slot: int) -> MeshInstance3D:
 		# From inside the gap, out over the outer mud, swaying a little and
 		# thinning to a wet thread at the end.
 		var r: float = lerpf(Weir.R_IN + 0.15, Weir.R_OUT + 2.5, t)
-		var sway: float = (sin(t * 5.3 + float(slot) * 1.7) * 0.20 + sin(t * 12.0 + float(slot) * 0.7) * 0.07) * t
+		var sway: float = (sin(t * 5.3 + float(slot) * 1.7) * 0.24 + sin(t * 12.0 + float(slot) * 0.7) * 0.08) * t
 		var c := Vector2(Weir.SITE.x, Weir.SITE.y) + raddir * r + tangent * sway
-		var w: float = lerpf(0.030, 0.075, t) * (0.80 + 0.35 * sin(t * 10.0 + float(slot) * 0.8))
+		var w: float = lerpf(0.016, 0.044, t) * (0.80 + 0.26 * sin(t * 10.0 + float(slot) * 0.8)) * (1.0 + 0.55 * smoothstep(0.74, 1.0, t))
 		for j in 4:
 			var p := c + tangent * (float(across[j]) * w)
 			var gy: float = Weir.pool_ground(_ground(p.x, p.y), p.x, p.y) + 0.006
@@ -1547,7 +1548,12 @@ func _update_night() -> void:
 func _update_bird() -> void:
 	if _bird_node == null: return
 	var present := _state.present_count() if _state != null else 0
-	_bird_node.visible = present > 0
+	var night_d := 0.0
+	if _world != null:
+		var hh: Variant = _world.get("_hour")
+		if hh is Dictionary: night_d = float((hh as Dictionary).get("dark", 0.0))
+	# The egret roosts away at night: no thin neck silhouette on the dark water.
+	_bird_node.visible = present > 0 and night_d < 0.5
 	if not _bird_node.visible: return
 	var dn := 0
 	if _state != null:

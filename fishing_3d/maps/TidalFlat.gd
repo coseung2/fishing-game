@@ -419,7 +419,7 @@ func _tell()->void:
 		var c:Vector3=_shader_value(lit[k])
 		# Night water keeps a dim navy sky below the moon, not a black hole;
 		# this follows the other places' night water rather than crushing it.
-		var night_c:=Vector3(.140,.180,.280)
+		var night_c:=Vector3(.160,.165,.195)
 		water.material_override.set_shader_parameter(k,c.lerp(night_c,_hour.dark))
 	water.material_override.set_shader_parameter('shore_foam',0.0)
 	water.material_override.set_shader_parameter('glint_to',to)

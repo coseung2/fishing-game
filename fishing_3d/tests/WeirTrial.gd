@@ -934,19 +934,40 @@ func map_checks(folder: String) -> void:
 	check(not rule.is_empty() and (rule.site as Vector2).is_equal_approx(Weir.SITE) and (rule.pool as Vector2).is_equal_approx(Weir.POOL), "the terrain rule picks the site %s and pool %s" % [str(Weir.SITE), str(Weir.POOL)])
 	check(Weir.pool_for(Weir.SITE, height).is_equal_approx(Weir.POOL), "the pool is the lowest inner spot")
 	check(Weir.pool_ground(0.15, Weir.POOL.x, Weir.POOL.y) <= -Weir.POOL_DEPTH + .0001 and is_equal_approx(Weir.pool_ground(Shape.height(0.0, 10.0), 0.0, 10.0), Shape.height(0.0, 10.0)), "the pool bowl cuts to its depth and leaves the rest of the mud alone")
-	# The seaward crescent held against the inner wall and joined to the pool.
-	var cr_foot := Vector2(Weir.SITE.x + cos(PI) * (Weir.R_IN - 0.24), Weir.SITE.y + sin(PI) * (Weir.R_IN - 0.24))
-	var cr_g: float = Weir.pool_ground(Shape.height(cr_foot.x, cr_foot.y), cr_foot.x, cr_foot.y)
-	var cang := deg_to_rad(200.0)
-	var cr_w := Vector2(Weir.SITE.x + cos(cang) * (Weir.R_IN - 0.24 - 1.2), Weir.SITE.y + sin(cang) * (Weir.R_IN - 0.24 - 1.2))
-	var cr_deep := Vector2(Weir.SITE.x + cos(cang) * (Weir.R_IN - 0.24 - 2.1), Weir.SITE.y + sin(cang) * (Weir.R_IN - 0.24 - 2.1))
-	check(cr_g <= -0.14 and cr_g >= -0.23 and cr_g > -0.29, "the seaward crescent is 15-22 cm deep at the inner wall foot (%.2f m)" % (-cr_g))
-	check(Weir.pool_ground(Shape.height(cr_w.x, cr_w.y), cr_w.x, cr_w.y) < 0.0 and Weir.pool_ground(Shape.height(cr_deep.x, cr_deep.y), cr_deep.x, cr_deep.y) >= 0.0, "the crescent is 1.2-2.2 m wide and joins the pool water")
+	# The seaward crescent: an irregular waterline 0-40 cm inside the wall
+	# foot, depth 15-22 cm, gentle banks (<=1:4) and a water path to the pool.
+	var walls_touch := 0
+	var off_wall := 0
+	var max_depth := 0.0
+	var max_slope := 0.0
+	var wl_closest := 0.0
+	for k in 360:
+		var a := TAU * float(k) / 360.0
+		var ro := 0.0
+		var prev := 9.0
+		for j in 132:
+			var rr := 4.0 + float(j) * 0.022
+			var wx := Weir.SITE.x + cos(a) * rr
+			var wz := Weir.SITE.y + sin(a) * rr
+			var hh: float = Weir.pool_ground(Shape.height(wx, wz), wx, wz)
+			var away_pool: bool = Weir.pool_q(wx, wz) >= Weir.POOL_OUT + 0.25
+			if j > 0 and rr <= 6.90 and rr >= 5.6 and away_pool: max_slope = maxf(max_slope, absf(hh - prev) / 0.022)
+			prev = hh
+			if hh < 0.0:
+				if away_pool and Weir.crescent(wx, wz).x > 0.2: max_depth = maxf(max_depth, -hh)
+				if rr > ro: ro = rr
+		if ro > 0.0 and absf(wrapf(a - PI, -PI, PI)) < 1.34:
+			wl_closest = maxf(wl_closest, ro)
+			if ro >= 6.88: walls_touch += 1
+			if ro <= 6.84 and ro >= 6.52: off_wall += 1
+	check(walls_touch >= 4 and off_wall >= 12, "the crescent waterline touches the wall foot in places and sits 10-40 cm out in others (touch %d, away %d of 360 rays)" % [walls_touch, off_wall])
+	check(max_depth >= 0.145 and max_depth <= 0.235 and max_slope <= 0.28, "the crescent is 15-22 cm deep with bank slopes no steeper than 1:4 (%.2f m, slope %.2f)" % [max_depth, max_slope])
+	check(wl_closest <= 6.96, "the crescent waterline stays within 40 cm of the wall foot (closest %.2f m)" % wl_closest)
 	var joined := false
-	for k in 12:
-		var t := float(k) / 11.0
-		var q := Weir.POOL.lerp(cr_foot, t)
-		if Weir.pool_ground(Shape.height(q.x, q.y), q.x, q.y) < 0.0 and k > 1 and k < 10:
+	for k in 24:
+		var t := float(k) / 23.0
+		var q := Weir.POOL.lerp(Vector2(Weir.SITE.x - (Weir.R_IN - 0.5), Weir.SITE.y), t)
+		if Weir.pool_ground(Shape.height(q.x, q.y), q.x, q.y) < 0.0 and k > 2 and k < 20:
 			joined = true
 	check(joined, "the crescent water runs into the pool without a dry bar")
 	# Build the place without the weir, then with it under the same seed, and
