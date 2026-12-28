@@ -23,6 +23,7 @@ python3 -I ci/godot_gate.py
 ## 나눠 돌리기와 캐시
 
 - `--only tests`는 버전 확인·임포트·기본 장면 기동·게이트 시험·수족관 안내 시험만, `--only shaders-export`는 버전 확인·임포트·셰이더 검사·검수 시트·해안 물선 검사·Windows 내보내기만 돌린다(`--shaders`를 함께 준다). 옵션을 주지 않으면 예전처럼 전부 돌린다.
+- `--trial-workers 2`는 표시된 시험을 최대 2개씩 실행한다. 프로젝트가 `HOME/fishing_3d` 아래에 있어야 하는 네 시험은 게이트 임시 프로필에서 단독 실행하고, 나머지는 시험별 `HOME`과 `XDG_DATA_HOME`을 분리한다. 한 배치가 실패하면 다른 활성 Godot 프로세스를 종료하고 다음 배치는 시작하지 않는다. 기본값 `1`은 기존 직렬 실행이다. CI의 `trials` 작업은 이 옵션을 사용한다.
 - CI(`.github/workflows/godot-desktop.yml`)는 `trials`와 `shaders-look-export` 두 작업을 나란히 돌리고, 둘 다 `needs`로 기다리는 초경량 `verify` 작업이 초록이어야 전체 `verify` 체크가 통과한다.
 - `--import-cache <폴더>`: 그 폴더의 `.godot`을 작업 사본에 복사해 시작하고, 끝나면 새 `.godot`을 그 폴더로 되돌린다. CI는 `fishing_3d/.godot`을 `actions/cache`로 이어 쓰며, 키에는 Godot 버전과 `git ls-tree -r HEAD -- fishing_3d` 전체(에셋 LFS 포인터 해시·`.import`·메타·셰이더·`project.godot` 포함)의 해시, `restore-keys`가 들어간다.
 - `MESA_SHADER_CACHE_DIR`을 정해 두면 게이트가 모든 Godot 실행에 그대로 넘긴다(게이트는 `HOME`을 임시 폴더로 바꿔 실행하므로 기본 위치라면 캐시가 함께 지워진다). CI는 `.cache/mesa_shader_cache`를 셰이더 원본·`project.godot` 해시 키로 `actions/cache`에 보관한다.
