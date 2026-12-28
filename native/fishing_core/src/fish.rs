@@ -1,4 +1,4 @@
-use crate::{H, Species, Vec3};
+use crate::{Config, H, Species, Vec3};
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Action {
     Run,
@@ -16,9 +16,10 @@ pub(crate) struct Fish {
     direction: f64,
     previous: Option<Action>,
     rush: bool,
+    endurance: f64,
 }
 impl Fish {
-    pub fn new(seed: u64) -> Self {
+    pub fn new(seed: u64, config: &Config) -> Self {
         Self {
             action: Action::Run,
             stamina: 1.,
@@ -27,6 +28,14 @@ impl Fish {
             direction: 1.,
             previous: None,
             rush: false,
+            // TugFight's existing weight^0.39 endurance scaling, normalized
+            // to a 2 kg fish, bounded for tiny and trophy catalog rows. This
+            // changes only generic action persistence / fatigue, not force.
+            endurance: if config.species == Species::Generic {
+                (config.fish_mass / 2.).powf(0.39).clamp(0.5, 4.)
+            } else {
+                1.
+            },
         }
     }
     fn random(&mut self) -> f64 {
@@ -36,7 +45,8 @@ impl Fish {
             .wrapping_add(1442695040888963407);
         (self.seed >> 11) as f64 / (1_u64 << 53) as f64
     }
-    pub fn decide(&mut self, tick: u64, kind: Species, ratio: f64, distance: f64, room: f64) {
+    pub fn decide(&mut self, tick: u64, config: &Config, ratio: f64, distance: f64, room: f64) {
+        let kind = config.species;
         use Action::*;
         let forced = self.action == Dive && room < 0.3;
         if !forced && (!tick.is_multiple_of(18) || tick - self.since < 36) {
@@ -57,6 +67,24 @@ impl Fish {
             Species::Carp => score[0] += 0.5,
             Species::Crucian => score[1] += 0.4,
             Species::Bass => score[4] += 0.6,
+            Species::Generic => {
+                // Neutral generic scores depend on actual size and thrust,
+                // not a species id. Large/powerful fish favor sustained runs;
+                // small fish may turn or rest. Keep the force/line/drag
+                // calculations and RNG ordering on the original solver path.
+                let size = (config.fish_mass / 5.).sqrt().min(1.);
+                let power = (config.thrust_n / 40.).min(1.);
+                let size_bias = [
+                    0.65 * size + 0.35 * power,
+                    0.20 * (1. - size),
+                    0.15 * size,
+                    0.20 * (1. - size),
+                    0.10 * (1. - size),
+                ];
+                for (i, preference) in config.temperament.values().into_iter().enumerate() {
+                    score[i] += size_bias[i] + 0.8 * (preference - 1.);
+                }
+            }
         }
         for (i, a) in moves.iter().enumerate() {
             if self.previous == Some(*a) {
@@ -68,7 +96,8 @@ impl Fish {
         }
         let now = score[self.action as usize];
         // A long action must eventually exhaust its utility.
-        score[self.action as usize] -= 0.45 * ((tick - self.since) as f64 / 60. - 1.).max(0.);
+        score[self.action as usize] -=
+            0.45 * ((tick - self.since) as f64 / 60. / self.endurance - 1.).max(0.);
         let max = score.into_iter().fold(f64::NEG_INFINITY, f64::max);
         let mut weights = [0.; 5];
         for i in 0..5 {
@@ -112,7 +141,7 @@ impl Fish {
             0.
         };
         self.stamina = (self.stamina
-            + H * (recovery - 0.003 - 0.025 * effort - 0.045 * ratio.min(1.)))
+            + H * (recovery - 0.003 - 0.025 * effort - 0.045 * ratio.min(1.)) / self.endurance)
         .clamp(0., 1.);
         dir.clamp_length_max(1.) * force * (0.25 + 0.75 * self.stamina) * effort
     }

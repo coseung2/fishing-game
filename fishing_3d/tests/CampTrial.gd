@@ -31,6 +31,16 @@ func key(code: Key) -> void:
 	await physics_frame
 
 
+func left(down: bool) -> void:
+	var e := InputEventMouseButton.new()
+	e.button_index = MOUSE_BUTTON_LEFT
+	e.button_mask = MOUSE_BUTTON_MASK_LEFT if down else 0
+	e.pressed = down
+	e.position = Vector2(root.size) * .5
+	e.global_position = e.position
+	root.push_input(e, true)
+
+
 func cast(yaw: float) -> bool:
 	g.p.rotation.y = yaw
 	g.f.bail_open = true
@@ -95,6 +105,7 @@ func run() -> void:
 	check(await cast(.35), "rod 3 is cast")
 	await key(KEY_3)
 	check(camp.laid_count() == 3 and camp.hand == -1, "three rods lie out")
+	check(camp.casts.all(func(cast): return cast.bail_open), "each laid rod keeps the bail it cast with")
 	for a in 3:
 		var stand: Node3D = camp.stands[a]
 		check(stand.is_visible_in_tree() and stand.get_meta("gear").bob.visible, "rod %d has its float out" % (a + 1))
@@ -185,8 +196,21 @@ func run() -> void:
 	check(camp.hand == 0 and g.f.phase == "bite" and g.f.timer < .2, "1 takes up the biting rod in time")
 	check(g.f.target.is_equal_approx(target), "with its own line")
 	var struck: int = g.f.index
-	g.f.click(true, g.p, g.w)
+	check(g.f.bail_open and not g.f.held, "the taken-up rod keeps its open bail and neutral input")
+	# In captured play the first physical press closes that rod's bail only.
+	# The fish is still on the bite clock, and the other rods remain unchanged.
+	g.pointer.mode = "locked"
+	left(true)
+	await steps(5)
+	check(g.f.phase == "bite" and not g.f.bail_open and not g.f.held and not g.f.tech.winding
+		and g.f.index == struck and g.f.target.is_equal_approx(target),
+		"first held LMB only locks the bail on its own biting rod")
+	check(camp.laid(1) and camp.laid(2) and camp.casts[1].bail_open and camp.casts[2].bail_open,
+		"closing the rod in the hand does not alter the other rods' bails")
+	left(false)
+	left(true)
 	check(g.f.phase == "fight" and str(g.f.state.fish.species_id) == str(g.f.catalog[struck].species_id), "and strikes its fish")
+	left(false)
 	await key(KEY_2)
 	check(camp.hand == 0 and g.f.phase == "fight" and camp.laid(1), "no swapping in a fight")
 	await steps(5)
@@ -206,6 +230,7 @@ func run() -> void:
 	await steps(3)
 	await key(KEY_2)
 	check(camp.hand == 1 and g.f.phase == "wait" and g.f.rig == "bottom", "rod 2 comes back with its own rig")
+	check(g.f.bail_open and not g.f.held and camp.casts[2].bail_open, "later swap restores that rod's own open bail")
 	check(camp.casts[2].kept.rig == "float", "rod 3 keeps its float")
 	await key(KEY_X)
 	check(g.screen == "gear" and g.tackle_bench.picked == 7 and g.f.alarm == "bell", "X opens the alarm cell while the line is out and changes nothing")

@@ -249,6 +249,7 @@ fn capacity_limits_payout_and_high_load_can_break() {
     )
     .unwrap();
     let mut ended = None;
+    let mut saw_safe_bound = false;
     for tick in 0..600 {
         let frame = f
             .step(
@@ -260,15 +261,22 @@ fn capacity_limits_payout_and_high_load_can_break() {
             )
             .unwrap();
         assert!(frame.length <= 14.);
+        assert_eq!(frame.capacity_m, 14.);
+        assert_eq!(frame.remaining_m, 14. - frame.length);
+        if frame.spool_bound && frame.outcome.is_none() {
+            saw_safe_bound = true;
+        }
         if frame.outcome.is_some() {
+            assert!(frame.spool_bound);
+            assert_eq!(frame.remaining_m, 0.);
+            assert!(frame.parts.line == 1. || frame.parts.leader == 1.);
+            assert!(frame.parts.rod < 1.);
             ended = frame.outcome;
             break;
         }
     }
-    assert!(matches!(
-        ended,
-        Some(Outcome::LineBreak | Outcome::RodBreak)
-    ));
+    assert!(saw_safe_bound, "full spool alone must not lose the fish");
+    assert_eq!(ended, Some(Outcome::SpoolOut));
 }
 #[test]
 fn faster_crank_still_lifts_and_never_opens_drag() {
