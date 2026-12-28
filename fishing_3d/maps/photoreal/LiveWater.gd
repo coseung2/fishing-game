@@ -139,6 +139,7 @@ var _late := 0.0
 var _gone := 0.0 # Metres drawn so far.
 var _drift := Vector2.ZERO # Of the whole square down the stream, in cells, under one.
 var _rest := 0.0
+var _live_bound := false # The shader defaults to an empty ripple square.
 var _strikes: Array = [] # [at, radius, strength, age, period]
 var _once: Array = [] # [at, radius, strength]: pressed for one step.
 var _due: Array = [] # [seconds left, at, force]: drops still in the air.
@@ -149,6 +150,9 @@ var _map_origin := Vector2i.ZERO
 var _map_row := ROWS
 var _map_used := Vector2i.ZERO
 var _map_ready := false
+# Reuse the main-thread query objects across the rows of a survey.
+var _survey_ray := PhysicsRayQueryParameters3D.new()
+var _survey_point := PhysicsPointQueryParameters3D.new()
 
 
 ## False where there is no rendering device to run it on. Nothing is made on the
@@ -180,6 +184,7 @@ func _exit_tree() -> void:
 	_map_ready = false
 	_placed = false
 	_rest = 0.0
+	_live_bound = false
 
 
 ## Something struck the water. force 1 is a fish falling back.
@@ -288,7 +293,9 @@ func _process(delta: float) -> void:
 	if _map_row < ROWS: _survey()
 	if _rest <= 0.0:
 		_once.clear()
-		material.set_shader_parameter("live_at", Vector4.ZERO)
+		if _live_bound:
+			material.set_shader_parameter("live_at", Vector4.ZERO)
+			_live_bound = false
 		return
 	_rest -= delta
 	# On a stream the rings go down with the water they are in.
@@ -312,6 +319,7 @@ func _process(delta: float) -> void:
 	_sent = _moved
 	_moved = Vector2i.ZERO
 	material.set_shader_parameter("live_at", Vector4(corner.x * CELL, corner.y * CELL, 1.0 / SIZE, smoothstep(0.0, 1.5, _rest)))
+	_live_bound = true
 
 
 ## The cell of the square a point lies in, (-1, -1) outside it.
@@ -355,7 +363,7 @@ func _survey() -> void:
 	for n in ROWS_A_FRAME:
 		if _map_row >= ROWS: break
 		var z := (_map_origin.y + _map_row * 2 + 1) * CELL
-		_map.append_array(_row(space, Vector3(from_x, top, z), Vector3(from_x + SIZE, top, z), wide))
+		_map.append_array(_row(space, Vector3(from_x, top, z), Vector3(from_x + SIZE, top, z), wide, _survey_ray, _survey_point))
 		_map_row += 1
 	if _map_row < ROWS: return
 	_map_ready = true
@@ -363,18 +371,20 @@ func _survey() -> void:
 	RenderingServer.call_on_render_thread(_lay.bind(_card, _map.duplicate()))
 
 
-static func _row(space: PhysicsDirectSpaceState3D, a: Vector3, b: Vector3, wide: float) -> PackedByteArray:
+static func _row(space: PhysicsDirectSpaceState3D, a: Vector3, b: Vector3, wide: float,
+		ray: PhysicsRayQueryParameters3D = null, point: PhysicsPointQueryParameters3D = null) -> PackedByteArray:
 	var row := PackedByteArray()
 	row.resize(ROWS)
-	var into := _hits(space, a, b)
-	var out := _hits(space, b, a)
+	if ray == null: ray = PhysicsRayQueryParameters3D.new()
+	if point == null: point = PhysicsPointQueryParameters3D.new()
+	var into := _hits(space, a, b, ray)
+	var out := _hits(space, b, a, ray)
 	# A solid shape can be asked whether a point lies in it: once between each
 	# two places where the ray met anything. Two that share a face, one inside
 	# another, or one longer than the row are all told right this way.
 	var marks: Array[float] = [a.x, b.x]
 	for hit: Array in into + out: marks.append(hit[0])
 	marks.sort()
-	var point := PhysicsPointQueryParameters3D.new()
 	for i in marks.size() - 1:
 		if marks[i + 1] - marks[i] < .005: continue
 		point.position = Vector3((marks[i] + marks[i + 1]) * .5, a.y, a.z)
@@ -400,9 +410,9 @@ static func _row(space: PhysicsDirectSpaceState3D, a: Vector3, b: Vector3, wide:
 	if shells.is_empty():
 		var mid := (a + b) * .5
 		var deep := {}
-		for hit: Array in _hits(space, mid + Vector3.UP * 80.0, mid):
+		for hit: Array in _hits(space, mid + Vector3.UP * 80.0, mid, ray):
 			if hit[1] != null: deep[hit[1]] = deep.get(hit[1], 0) + 1
-		for hit: Array in _hits(space, mid, mid + Vector3.UP * 80.0):
+		for hit: Array in _hits(space, mid, mid + Vector3.UP * 80.0, ray):
 			if hit[1] != null: deep[hit[1]] = deep.get(hit[1], 0) - 1
 		for more: int in deep.values():
 			if more > 0: row.fill(255)
@@ -414,9 +424,10 @@ static func _fill(row: PackedByteArray, from: float, to: float, wide: float) -> 
 
 
 ## Where a ray goes into things, and which shell it was (null for a solid).
-static func _hits(space: PhysicsDirectSpaceState3D, a: Vector3, b: Vector3) -> Array:
+static func _hits(space: PhysicsDirectSpaceState3D, a: Vector3, b: Vector3, ray: PhysicsRayQueryParameters3D) -> Array:
 	var found: Array = []
-	var ray := PhysicsRayQueryParameters3D.create(a, b)
+	ray.from = a
+	ray.to = b
 	ray.hit_back_faces = false
 	var way := (b - a).normalized()
 	for i in 24:

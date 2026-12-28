@@ -143,6 +143,13 @@ func run() -> void:
 	var under_deck: PackedByteArray = Live._row(space, Vector3(-12.8, .02, 180), Vector3(12.8, .02, 180), .1)
 	ok(under_deck[0] == 0 and under_deck[128] == 0 and under_deck[255] == 0, "the water under a deck is taken for ground")
 
+	# Alternate solid, shell and empty rows with the same survey objects. The
+	# previous ray's direction or ending point must not affect the next row.
+	for z: float in [0.0, 140.0, 180.0, 100.0, 0.0]:
+		var a := Vector3(-12.8, .02, z)
+		var b := Vector3(12.8, .02, z)
+		ok(Live._row(space, a, b, .1, live._survey_ray, live._survey_point) == Live._row(space, a, b, .1), "a reused survey query changed row %.0f" % z)
+
 	# On a stream at 120 frames a second: a ring already on the card must go
 	# down with the water, smoothly, however the square is carried about.
 	live._strikes.clear()
@@ -175,6 +182,13 @@ func run() -> void:
 		shown = now
 		worst = maxf(worst, (Vector2(now.x, now.y) + cell * Live.CELL).distance_to(began + Vector2(.31, -.17) * time))
 	ok(cell != Vector2.INF and worst < .004, "a ring jumped %.3f m off its way down the stream" % worst)
+	ok(live._live_bound and shown != Vector4.ZERO, "an active ripple binds the square")
+	live._rest = 0.0
+	for i in 120: live._process(1.0 / 120.0)
+	ok(not live._live_bound and live.material.get_shader_parameter("live_at") == Vector4.ZERO, "idle hides the ripple square")
+	live.strike(Vector3(206.5, 0, 200), 1.0)
+	live._process(Live.STEP)
+	ok(live._live_bound and live.material.get_shader_parameter("live_at") != Vector4.ZERO, "a new strike binds the square again")
 	live._drift = Vector2(.75, 0)
 	live._origin = Vector2i.ZERO
 	ok(live._cell_of(Vector2(10.2, 1.0) * Live.CELL) == Vector2i(9, 1), "the height is read from another cell than it lies in")

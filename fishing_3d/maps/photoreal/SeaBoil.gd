@@ -64,7 +64,7 @@ func setup(place: Node3D, birds: Node3D) -> void:
 	birds.struck.connect(func(at: Vector3, force: float) -> void:
 		_splash(at, force)
 		if force > .3: _plop(at, -13.0))
-	_hiss = place.emitter(AUDIO + 'riffle.ogg', Vector3.ZERO, 7.0, -80.0, 120.0, side)
+	_hiss = place.emitter(AUDIO + 'riffle_near.ogg', Vector3.ZERO, 7.0, -80.0, 120.0, side)
 	_hiss.pitch_scale = 1.25
 	# The brown birds' voice is lower than a gull's and hoarse.
 	_cries = place.emitter(AUDIO + 'gulls.ogg', Vector3.ZERO, 9.0, -80.0, 140.0, side)

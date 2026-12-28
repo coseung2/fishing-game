@@ -24,6 +24,9 @@ var _fish: Array = [] # Of [index, loaded resources], newest last.
 var _asked_for := -1
 var _specimen: Node3D
 var _left := 0
+# Only reuse a completed draw, and only with the same viewport sample count.
+var _fish_warmed_for := {}
+var _warming_msaa := -1
 
 
 func setup(lake) -> void:
@@ -46,6 +49,9 @@ func arrive() -> void:
 	var at: Vector3 = eye.global_position + ahead.normalized() * 30.0
 	at.y = -BELOW
 	game.w.warm_splash(at)
+	_left = 0
+	_warming_msaa = get_viewport().msaa_3d
+	if _fish_warmed_for.has(_warming_msaa): return
 	_specimen = game.gear.fish(self, 0, 30.0)
 	_specimen.position = at
 	_left = FRAMES
@@ -54,7 +60,10 @@ func arrive() -> void:
 func _process(_dt: float) -> void:
 	if _left > 0:
 		_left -= 1
-		if _left == 0: _clear()
+		if _left == 0:
+			if is_instance_valid(_specimen) and get_viewport().msaa_3d == _warming_msaa:
+				_fish_warmed_for[_warming_msaa] = true
+			_clear()
 	if not _asked.is_empty(): _collect()
 	var line = game.f
 	if line.phase in ["wait", "bite"] and line.index != _asked_for: _expect(line.index)

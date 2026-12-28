@@ -350,6 +350,8 @@ func run() -> void:
 	Graphics.active = lake.graphics
 	page._keep_confirm()
 	check(Graphics.new(lake.graphics.path).window_mode == "fullscreen", "and is once kept")
+	check(lake.audible and lake.prefs.sound, "defaults turn the sound on, as on a first visit")
+	lake.set_audio(false) # Nothing may still be playing when the trial ends.
 	Graphics.active = lake.graphics
 	check(not page._rows.any(func(r: Dictionary) -> bool: return r.id == "gi"), "no GI switch is shown when the map enables no SDFGI")
 	page._switch_to("upscale_test")
