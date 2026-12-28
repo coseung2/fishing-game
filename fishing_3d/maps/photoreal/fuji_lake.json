@@ -56,24 +56,24 @@
       0.52
     ],
     "reflect_far": [
-      0.42,
-      0.5,
-      0.58
+      0.45,
+      0.497,
+      0.545
     ],
     "reflect_near": [
-      0.3,
-      0.38,
-      0.45
+      0.33,
+      0.374,
+      0.418
     ],
     "deep": [
       0.09,
       0.19,
-      0.28
+      0.24
     ],
     "shallow": [
-      0.14,
+      0.16,
       0.28,
-      0.3
+      0.275
     ],
     "shore_fade": 0.9,
     "shore_foam": 0.16,
@@ -90,7 +90,11 @@
   "kit": {
     "seed": 37760,
     "wet_rim": 0.22,
-    "caustics": 0.8,
+    "caustics": 0.45,
+    "caustic_scale": 3.2,
+    "caustic_fade": 0.8,
+    "caustic_ripple": 1.0,
+    "bed_lift": 0.14,
     "swash": 0.035,
     "cover": [
       [
