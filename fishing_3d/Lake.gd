@@ -2541,6 +2541,7 @@ func _arrive() -> void:
 	_helm_up=false
 	p.eye_height=p.EYE_HEIGHT
 	w.build_travel_sign()
+	preload('res://maps/MirrorOnly.gd').part(w,w.mirror,p.eye)
 	# A place may stand something far beyond the usual view (the photoreal
 	# tier's real mountains); the eye then sees that far. 0 keeps 420.
 	var view_far=w.get('view_far')
