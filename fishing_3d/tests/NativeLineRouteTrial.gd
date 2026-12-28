@@ -1,0 +1,229 @@
+extends SceneTree
+## Actual Angling route and native class bridge; lightweight player/water fixtures
+## avoid creating a visual map. Run with --rust-fight, or --expect-old-dll /
+## --expect-no-native to prove the pre-strike compatibility branch.
+const Angler=preload("res://Angling.gd")
+const Native=preload("res://scripts/fishing/RustTug.gd")
+const Catalog=preload("res://scripts/shop/ShopCatalog.gd")
+var failures:=0
+var checks:=0
+
+class Hand:
+	extends RefCounted
+	var hand:=0
+class Host:
+	extends Node
+	var camp:=Hand.new()
+	var teaching:=false
+	func needs_lesson()->bool: return teaching
+class Player:
+	extends Node3D
+	var eye:=Node3D.new()
+	var wait_for_keys:=true
+	func _init():
+		eye.position.y=1.4
+		add_child(eye)
+class Water:
+	extends RefCounted
+	var place_id:='solgae_bend'
+	var rises:=[]
+	var cover_distance:=INF
+	var wet:=true
+	func height(_x:float,_z:float)->float: return -3.0 if wet else 1.0
+	func shore(_x:float,_z:float)->float: return -1.0
+	func cast_blocked(_at:Vector3)->bool: return false
+	func cover_near(_at:Vector3)->float: return cover_distance
+
+func check(ok:bool,label:String) -> void:
+	checks+=1
+	if not ok:
+		failures+=1
+		printerr("NATIVE_LINE_FAIL ",label)
+
+func _initialize(): run.call_deferred()
+func index_of(f,id:String)->int:
+	return f.catalog.find_custom(func(row):return row.get("species_id","")==id)
+
+func accepted_cast(f,p,w,rig_id:String)->void:
+	f.cancel()
+	f.rig=rig_id
+	f.bail_open=true
+	f.click(true,p,w)
+	f.tick(.3,p)
+	f.click(false,p,w)
+	check(f.phase=='flight' and f._native_hand_cast and is_equal_approx(f._native_capacity_m(),100.0),"actual accepted cast flag and capacity")
+	f._cast_rig=rig_id
+
+func strike(f,p,w,id:String,cm:float)->void:
+	f.index=index_of(f,id)
+	f.phase='bite'
+	f.timer=1.0
+	f.tug_seed=123
+	f.tug_length_cm=cm
+	f.bail_open=false
+	f.click(true,p,w)
+
+func bridge_frame(core)->Dictionary:
+	return core.advance(Vector2.ZERO,0.0,true,false,0,false,1.0)
+
+func run():
+	var args:=OS.get_cmdline_user_args()
+	var old:=args.has("--expect-old-dll")
+	var missing:=args.has("--expect-no-native")
+	var host:=Host.new()
+	var p:=Player.new()
+	var w:=Water.new()
+	var f=Angler.new()
+	host.add_child(p);host.add_child(f);root.add_child(host)
+	var tmp:=DirAccess.create_temp("native-line-route-XXXXXX")
+	f.equipment.load_for(tmp.get_current_dir().path_join("fixture.json"))
+	f.rust_enabled=true
+	var class_exists:=ClassDB.class_exists(&"RustFishingFight") and ClassDB.can_instantiate(&"RustFishingFight")
+	check(Native.available()==(not (old or missing)),"explicit ABI capability matches fixture")
+	if old or missing:
+		check(class_exists==old,"wrong/missing class tested separately")
+		accepted_cast(f,p,w,'float')
+		strike(f,p,w,'shiri',18.0)
+		check(f.phase=='fight' and not f.native_fight() and f.tug==null,"old or absent class chooses Classic before any native tick")
+		f.cancel()
+		host.queue_free()
+		await process_frame
+		print("NATIVE_LINE_ROUTE checks=",checks," failures=",failures)
+		quit(0 if failures==0 else 1)
+		return
+
+	# Actual route selection in two distinct maps and both supported rig families.
+	accepted_cast(f,p,w,'bottom')
+	strike(f,p,w,'shiri',18.0)
+	check(f.native_fight() and f.tug.capacity_m==100.0,"new species bottom native actual strike")
+	var owner=f.tug
+	f._tug_tick(1.0/60.0,p,w)
+	check(f.tug==owner and f.tug.time>0.0 and is_finite(f.tug.line),"single native authority")
+	# Simulated missing/error frame midfight is terminal cancellation, not
+	# fallback to Classic or a second save/outcome.
+	owner.core=null
+	f._tug_tick(1.0/60.0,p,w)
+	check(f.phase=='idle' and f.tug==owner and f.wear_slot==-1,"no midfight fallback")
+	f.cancel()
+	w.place_id='jeju_rocks'
+	accepted_cast(f,p,w,'float_deep')
+	strike(f,p,w,'gamseongdom',20.0)
+	check(f.native_fight(),"another spot single float native")
+	f.cancel()
+
+	# A lesson remains Classic for newly eligible species, but preserves the old
+	# Sanbit three-species native route and old single deep-float interpretation.
+	host.teaching=true
+	accepted_cast(f,p,w,'float')
+	strike(f,p,w,'shiri',20.0)
+	check(f.tug==null and f.phase=='fight',"new route first-fish teaching remains Classic")
+	w.place_id='sanbit_reservoir'
+	accepted_cast(f,p,w,'float')
+	strike(f,p,w,'crucian_carp',30.0)
+	check(f.native_fight(),"preexisting Sanbit native lesson unchanged")
+	host.teaching=false
+	for rig in ['float','float_shallow','float_deep','bottom']:
+		accepted_cast(f,p,w,rig)
+		f.index=index_of(f,'shiri');f.hooked_cm=18.0
+		check(f._native_target(w),"native scope "+rig)
+	for rig in ['lure','gyeonji','wakasagi']:
+		accepted_cast(f,p,w,rig)
+		f.index=index_of(f,'shiri');f.hooked_cm=18.0
+		check(not f._native_target(w),"excluded rig "+rig)
+	# Taking up a cast calls cancel before restoring OF_THE_ROD; the flag is
+	# deliberately outside that snapshot and may not accidentally carry over.
+	accepted_cast(f,p,w,'float')
+	f.index=index_of(f,'shiri');f.hooked_cm=18.0
+	f.cancel()
+	f._cast_rig='float';f._tug_cast_m=14.0
+	check(not f._native_target(w),"cancel/park-transfer clears accepted-held eligibility")
+	accepted_cast(f,p,w,'float')
+	host.camp.hand=-1
+	check(not f._native_target(w),"no rod in hand")
+	host.camp.hand=0
+	f.strung.append({'cm':8.0,'seed':1})
+	check(not f._native_target(w),"multiple fish excluded")
+	f.strung.clear()
+
+	w.place_id='amazon_blackwater'
+	accepted_cast(f,p,w,'bottom')
+	f.index=index_of(f,'red_piranha');f.hooked_cm=35.0
+	check(not f._native_target(w),"toothed blackwater path unchanged")
+	f.index=index_of(f,'redtail_catfish');f.hooked_cm=110.0
+	w.cover_distance=3.0
+	check(not f._native_target(w),"forest window stays Classic")
+	w.cover_distance=20.0
+	check(f._native_target(w),"non-forest single bottom now native")
+	w.place_id='fuji_lake'
+	accepted_cast(f,p,w,'wakasagi')
+	f.index=index_of(f,'bingeo');f.hooked_cm=9.0
+	check(not f._native_target(w),"Fuji branched rig unchanged")
+	f.cancel()
+
+	# Real native core exhaustion through Angling's once-only terminal path.
+	# The known catalog giant is forced as a bite fixture in open blackwater.
+	w.place_id='amazon_blackwater'
+	w.cover_distance=20.0
+	accepted_cast(f,p,w,'bottom')
+	f.tug_drag=2
+	var giant:Dictionary=f.catalog[index_of(f,'pirarucu')]
+	var giant_cm:float=pow(15000.0/float(giant.grams_per_cm3),1.0/3.0)
+	strike(f,p,w,'pirarucu',giant_cm)
+	check(f.native_fight(),"15kg real catalog giant enters native")
+	if f.native_fight():
+		var giant_tug=f.tug
+		for step in 7200:
+			f.held=true
+			f.pulling=step%240<30
+			f._tug_tick(1.0/60.0,p,w)
+			if f.phase!='fight': break
+		check(f.phase=='idle' and giant_tug.result=='spool_out' and f.state.get('result')=='spool_out',"actual starter 100m spool exhaustion outcome")
+		check(giant_tug.line==100.0 and giant_tug.remaining_m==0.0 and giant_tug.spool_bound,"actual spool bound length")
+		var part:int=1 if giant_tug.broken_part=='line' else 2
+		check(giant_tug.broken_part in ['line','leader'] and f.state.get('spool_part')==giant_tug.broken_part and giant_tug.wear[part]==1.0 and f.equipment.rows[0][part]==1.0 and f.wear_slot==-1,"actual broken part saved once")
+		var after:PackedFloat64Array=f.equipment.rows[0].duplicate()
+		f.cancel()
+		check(f.equipment.rows[0]==after,"second cancel does not double wear")
+
+	# ABI all 160 catalog rows at minimum, nominal, and trophy sizes, actual
+	# catalog mass/force (including true tiny and >500N trophy rows).
+	var count:=0
+	for i in f.catalog.size():
+		var row:Dictionary=f.catalog[i]
+		for scale in [0.55,1.0,1.7]:
+			var cm:float=float(row.nominal_cm)*float(scale)
+			var kg:float=float(row.grams_per_cm3)*cm*cm*cm*.001
+			var t:=Native.new()
+			t.setup(123,kg,float(row.speed),float(row.difficulty),str(row.pattern),102.0,14.0,3.0,6)
+			t.wear=PackedFloat64Array([0,0,0,0,0,0,0])
+			var started:bool=t.begin_native(str(row.species_id),123,Vector2.ZERO,0.0,100.0,kg,float(row.speed))
+			check(started,"bridge begin "+str(row.species_id)+" x"+str(scale))
+			if not started: continue
+			if str(row.species_id) not in Native.LEGACY_SPECIES:
+				check(is_equal_approx(t.weight,kg),"exact catalog mass "+str(row.species_id))
+			var frame_ok:=t.advance_native(1.0/60.0,true,false,0,0.0,false,Vector2.ZERO,1.0)
+			check(frame_ok and is_finite(t.line) and t.line>0.0 and t.line<=100.0 and t.capacity_m==100.0 and t.wear.size()==7 and t.curve.size()==17,"actual bridge frame "+str(row.species_id))
+			count+=1
+	check(count==480,"160 rows x three catalog sizes")
+
+	# Old begin ABI and new explicit 100m/neutral ABI agree for the old species.
+	var fresh_wear:=PackedFloat64Array([0,0,0,0,0,0,0])
+	for id in Native.LEGACY_SPECIES:
+		var a:Variant=ClassDB.instantiate(Native.NATIVE_CLASS)
+		var b:Variant=ClassDB.instantiate(Native.NATIVE_CLASS)
+		var ratings:=Vector3(3.4272,3.06,1.75)
+		var at:=Vector3(0,-.8,-14)
+		check(a.begin(id,19,.5,1.1,ratings,at,3.0,6,fresh_wear,0.0),"old begin ABI "+id)
+		check(b.begin_v2(id,19,.5,1.1,ratings,at,3.0,6,fresh_wear,0.0,100.0,PackedFloat64Array([1,1,1,1,1])),"new begin ABI "+id)
+		for tick in 120:
+			var left:=bridge_frame(a);var right:=bridge_frame(b)
+			check(left==right,"old/new identical frame "+id+" "+str(tick))
+			if left.is_empty() or not str(left.get("result","")).is_empty(): break
+	var wrong:Variant=ClassDB.instantiate(Native.NATIVE_CLASS)
+	check(not wrong.begin('shiri',1,.5,1.0,Vector3(3.4,3.06,1.7),Vector3(0,-.8,-14),3.0,6,fresh_wear,0.0),"old ABI refuses unsupported species")
+	check(not wrong.begin_v2('shiri',1,.5,1.0,Vector3(3.4,3.06,1.7),Vector3(0,-.8,-14),3.0,6,fresh_wear,0.0,1.0,PackedFloat64Array([1,1,1,1,1])),"capacity smaller than initial line rejected")
+	check(not wrong.begin_v2('shiri',1,.5,1.0,Vector3(3.4,3.06,1.7),Vector3(0,-.8,-14),3.0,6,fresh_wear,0.0,100.0,PackedFloat64Array([1,1])),"invalid temperament shape rejected")
+	host.queue_free()
+	await process_frame
+	print("NATIVE_LINE_ROUTE checks=",checks," failures=",failures," catalog_frames=",count)
+	quit(0 if failures==0 else 1)

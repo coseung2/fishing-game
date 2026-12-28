@@ -200,11 +200,14 @@ func casts(kind: String, base: int) -> void:
 			fence("fight", base, special)
 			check(lake.f.state.get("fish") == lake.f.catalog[picked], kind + ": actual hook")
 			mouse(false)
-		tap(KEY_Q)
+		if lake.f.phase in ["fight","land"]:
+			lake._reset_hand()
+			lake.f.cancel()
+		else: tap(KEY_Q)
 		if lake.f.phase == "retrieve":
 			lake.f.tick(lake.f.IN_S.y + .2, lake.p)
 		i += 1
-	check(extra_ok and seen.size() == slots.size() and lake.f.phase == "idle" and equipped(base, special), kind + ": every slot, Q retains bait")
+	check(extra_ok and seen.size() == slots.size() and lake.f.phase == "idle" and equipped(base, special), kind + ": every slot, recall/cleanup retains bait")
 
 func reject_checks() -> void:
 	seed(7743)

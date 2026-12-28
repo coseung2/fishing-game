@@ -191,7 +191,8 @@ func _hook(roll: int) -> bool:
 
 
 func _recover() -> bool:
-	_tap(KEY_Q)
+	lake._reset_hand()
+	lake.f.cancel()
 	if mask & MOUSE_BUTTON_MASK_LEFT:
 		_button(LEFT, false)
 	if mask & MOUSE_BUTTON_MASK_RIGHT:
@@ -199,7 +200,7 @@ func _recover() -> bool:
 	await _ticks(2)
 	return _need(lake.screen == "play" and lake.f.phase == "idle" and not lake.f.held
 		and not lake.f.pulling and not lake.gear.line.visible and lake.pending.is_empty(),
-		"Q and late releases cannot recast or latch")
+		"controller cleanup and late releases cannot recast or latch")
 
 
 func _sample() -> Dictionary:

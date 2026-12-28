@@ -119,10 +119,17 @@ func exercise() -> bool:
 	if not await cast(): return false
 	if not await strike(): return false
 	tap(KEY_Q)
+	if not need(f.phase == "fight" and f.held, "short Q does not interrupt the fight"): return false
+	key(KEY_Q, true)
+	var cut_clock:=Time.get_ticks_usec()
+	while Time.get_ticks_usec()-cut_clock<860000: await physics_frame
+	key(KEY_Q, false)
 	mouse(L, false)
 	await ticks(3)
-	if not need(f.phase == "idle" and not f.held and not f.pulling and lake.pending.is_empty(),
-			"Q during fight cancels without catching; stale release stays idle"): return false
+	if not need(f.phase == "idle" and f.state.get("result") == "line_cut" and not f.held and not f.pulling and lake.pending.is_empty(),
+			"held Q cuts without catching; stale release stays idle"): return false
+	if not need(f.equipment.rows[lake.camp.hand][2] == 1.0, "cut wears only the leader"): return false
+	f.equipment.service(lake.camp.hand,2,true)
 	if not await cast(): return false
 	if apron:
 		key(KEY_S, true)
@@ -155,9 +162,10 @@ func exercise() -> bool:
 		await ticks(150)
 		key(KEY_W, false)
 		print("DOCK_STALL_W travel=", origin.distance_to(lake.p.position), " feet=", lake.p.position, " phase=", f.phase)
-		tap(KEY_Q)
+		lake._reset_hand()
+		f.cancel()
 		mouse(L, false)
-		print("DOCK_Q after stalled fight: ", f.phase, " pending=", lake.pending)
+		print("DOCK cleanup after stalled fight: ", f.phase, " pending=", lake.pending)
 		return false
 	if not need(f._bank_m > 9.0 and not f.in_reach and before.distance_to(f.hook) < .45
 			and high - low > 1 and refused_ticks == 0 and not lake.w.cast_blocked(f.bank_at), "outboard water, tension, no snap"): return false

@@ -239,7 +239,8 @@ func _fight() -> bool:
 	_check(f.held and f.tech.winding and f.tech.grip > 0, "new crank engages")
 	_mouse(LEFT, false)
 	_tap(KEY_V)
-	_tap(KEY_Q)
+	lake._reset_hand()
+	lake.f.cancel()
 	if not (await _cast()): return false
 	_mouse(RIGHT, true)
 	await _ticks(7)
@@ -267,7 +268,8 @@ func _fight() -> bool:
 	_mouse(RIGHT, false)
 	await _ticks(3)
 	_check(not lake.f.pulling and lake.f.held and lake.f.tech.winding, "closed downstroke reels")
-	_tap(KEY_Q)
+	lake._reset_hand()
+	lake.f.cancel()
 	_mouse(LEFT, false)
 	return lake.f.phase == "idle" and not lake.f.bail_open and not lake.f.held and not lake.f.pulling
 
@@ -415,8 +417,11 @@ func _run() -> void:
 	var completed: bool = await _fight()
 	if completed:
 		completed = await _touch_loop()
-	# Explicit recovery after the last touch fight; keep original no-write checks.
-	_tap(KEY_Q)
+	# Non-destructive test recovery after the last touch fight; preserve no-write checks.
+	if lake.f.phase in ["fight","land"]:
+		lake._reset_hand()
+		lake.f.cancel()
+	else: _tap(KEY_Q)
 	if completed:
 		completed = await _latch_cases()
 	_check(completed and mask == 0 and casts == 7 and lake.records.is_empty()

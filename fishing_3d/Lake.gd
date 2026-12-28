@@ -84,6 +84,11 @@ var _pointer_touch := false
 var _tap_to_strike=false
 var _still_crank:=0.0
 var _right_down:=false
+## Q in a fight is a distinct, uninterrupted 0.8-second hold.
+const LINE_CUT_US:=800000
+var _line_cut_from_us:=-1
+var _line_cut_q_down:=false
+var _line_cut_commit_generation:=0
 var screen='intro'
 var title
 var hint
@@ -1108,7 +1113,45 @@ func _bare_handed() -> bool:
 	if camp.hand>=0: return false
 	return true
 
+func _line_cut_eligible() -> bool:
+	return screen=='play' and not get_tree().paused and not chrome.settings_open and not _gyeonji_blocks() \
+		and not _helm_up and pointer.mode in ['drag','locked'] and f.can_cut_line()
+
+## Clearing the hold is not a release: focus/menu/another fish cannot
+## re-arm while the same Q contact is still down.
+func _clear_line_cut() -> void:
+	_line_cut_from_us=-1
+
+## Read-only render contract. Active is distinct from progress 0 on the
+## first held frame. A generation changes only after the actual cut.
+func line_cut_active() -> bool:
+	return _line_cut_from_us>=0 and _line_cut_eligible() and Input.is_physical_key_pressed(KEY_Q)
+
+func line_cut_progress() -> float:
+	if not line_cut_active(): return 0.0
+	return clampf(float(Time.get_ticks_usec()-_line_cut_from_us)/LINE_CUT_US,0.0,1.0)
+
+func line_cut_generation() -> int:
+	return _line_cut_commit_generation
+
+func _line_cut_tick() -> void:
+	if not Input.is_physical_key_pressed(KEY_Q):
+		_line_cut_q_down=false
+		_clear_line_cut()
+		return
+	if not _line_cut_eligible():
+		_clear_line_cut()
+		return
+	if _line_cut_from_us<0 or Time.get_ticks_usec()-_line_cut_from_us<LINE_CUT_US:
+		return
+	_clear_line_cut()
+	if f.cut_line():
+		_line_cut_commit_generation+=1
+		_reset_hand()
+		play_tackle(TackleSounds.CUT)
+
 func _reset_hand():
+	_clear_line_cut()
 	if worms!=null: worms.cancel_for_seat()
 	pointer.reset_gesture()
 	_bail_contacts.clear()
@@ -1264,7 +1307,7 @@ func lesson_cue() -> Array:
 	if screen!='play' or not needs_lesson() or f.in_hand() or _gyeonji_blocks(): return []
 	if f.phase=='land':
 		if not f.in_reach: return [['W','A','S','D'],'물가로 다가가기']
-		if f.gap>f.WITHIN: return [['icon:mouse_left'],'당겨 오기']
+		if f.gap>f.WITHIN or not f._within_hand(f.needs_net()): return [['icon:mouse_left'],'당겨 오기']
 		return [['Space'],'잠잠할 때 뜰채'] if f.needs_net() else [['icon:mouse_right'],'누르고 있어 들어 올리기']
 	if f.phase=='idle' and camp.hand<0: return [['1','2','3'],'낚싯대 들기']
 	# Too far back for a cast.
@@ -1718,6 +1761,16 @@ func _try_sanbit_weather(key: InputEventKey) -> bool:
 	return true
 
 func _input(e):
+	# Own release even across menus and focus/pointer routes. No key echo
+	# or duplicate down may start a second hold on the same contact.
+	var fresh_q:=false
+	if e is InputEventKey and e.physical_keycode==KEY_Q:
+		if not e.pressed or e.is_canceled():
+			_line_cut_q_down=false
+			_clear_line_cut()
+		elif not e.echo and not _line_cut_q_down:
+			_line_cut_q_down=true
+			fresh_q=true
 	if screen=='tank':
 		_route_aquarium_input(e)
 		return
@@ -1825,6 +1878,13 @@ func _input(e):
 					else:
 						open_gear(&"bait")
 			KEY_Q:
+				if f.phase in ['fight','land'] and not _gyeonji_blocks():
+					# Short Q does nothing, not even reset the held mouse/rod.
+					if fresh_q and not e.is_canceled() and not (e.ctrl_pressed or e.alt_pressed or e.meta_pressed) \
+						and _line_cut_eligible() and Input.is_physical_key_pressed(KEY_Q):
+						_line_cut_from_us=Time.get_ticks_usec()
+					get_viewport().set_input_as_handled()
+					return
 				_reset_hand()
 				if gv!=null and gv.active():
 					gv.reel_up()
@@ -1933,7 +1993,9 @@ func _input(e):
 		_turn_view(delta)
 
 func _notification(what):
+	if what==NOTIFICATION_PAUSED: _clear_line_cut()
 	if what in [NOTIFICATION_APPLICATION_FOCUS_OUT,NOTIFICATION_WM_WINDOW_FOCUS_OUT]:
+		_clear_line_cut()
 		if screen=='play': menu('pause')
 		elif screen in ['tank','shop']:
 			_clear_aquarium_focus()
@@ -2002,6 +2064,10 @@ func _physics_process(dt):
 	f.ground.tick(dt)
 	chum_drift.tick(dt)
 	f.tick(dt,p,gear.tip.global_position,w)
+	# The fight keeps running under the held key. Natural break/catch wins
+	# if it happened this tick; a transition from fight to land may keep
+	# the hold only until the same fish is actually secured.
+	_line_cut_tick()
 	if gv!=null: gv.step_tick(dt)
 	# 지금 붙잡고 있지 않은 자리들의 신선도도 게임 시간으로 회복한다.
 	var gy_key: String = gv.session.site_key_now() if gv!=null and gv.active() and gv.session!=null else ""
@@ -2182,6 +2248,9 @@ func _process(_dt):
 ## The strike's swish. Angling.click() sets the hook from _input, so a
 ## physics step never sees the bite turn into a fight; the signal rings it.
 func _on_struck(distance:float) -> void:
+	# A new strike has a new fish, even if cancel/recast both took place
+	# between physics steps. It cannot inherit an old Q hold.
+	_clear_line_cut()
 	spool.begin(distance)
 	_play_tackle(TackleSounds.STRIKE)
 	if f.phase=='retrieve': w.splash_burst(Vector3(f.bob.x,w.swell_at(f.bob.x,f.bob.z),f.bob.z),.12,.2)
@@ -2213,7 +2282,7 @@ func _lure_breaks(how: float) -> void:
 ## ratchet click as line comes in or a drag click as it goes.
 func _tackle_sounds(last:String) -> void:
 	var kind:=StringName()
-	if last in ['fight','land'] and f.phase=='idle' and f.state.get('result') in ['line_break','leader_break','rod_break']:
+	if last in ['fight','land'] and f.phase=='idle' and f.state.get('result') in ['line_break','leader_break','rod_break','spool_out']:
 		kind=TackleSounds.SNAP
 	elif last=='fight' and f.phase=='fight' or f.phase=='land':
 		kind=spool.feed(float(f.state.get('distance',0.0)))

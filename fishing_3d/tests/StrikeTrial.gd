@@ -343,7 +343,7 @@ func run() -> void:
 	check(f.phase == 'idle' and f.purse.left('paste') == 0 and notices.has(BARE),
 		'a robbed hook comes back bare and tells of it: %s' % str(notices))
 
-	# Q gathers a float; in a fight it still gives up.
+	# Q gathers a float; a fight requires an uninterrupted physical hold.
 	prep_wait()
 	lake._reset_hand()
 	f.phase = 'wait'
@@ -357,7 +357,27 @@ func run() -> void:
 	landed.clear()
 	notices.clear()
 	key(KEY_Q)
-	check(f.phase == 'idle' and landed.is_empty() and notices.is_empty(), 'Q in a fight still gives the fish up, without a word')
+	check(f.phase == 'fight' and landed.is_empty() and notices.is_empty(), 'short Q does not give up or reset the fight')
+	var q:=InputEventKey.new()
+	q.physical_keycode=KEY_Q
+	q.keycode=KEY_Q
+	q.pressed=true
+	Input.parse_input_event(q)
+	Input.flush_buffered_events()
+	# This trial manually drives physics; wait the same monotonic wall time
+	# as gameplay rather than assuming a SceneTree timer's simulated time.
+	var armed:bool=lake.line_cut_active()
+	var wall_begin:=Time.get_ticks_usec()
+	while Time.get_ticks_usec()-wall_begin<850000:
+		await process_frame
+	lake._line_cut_tick()
+	q=q.duplicate()
+	q.pressed=false
+	Input.parse_input_event(q)
+	Input.flush_buffered_events()
+	check(armed and f.phase == 'idle' and f.state.get('result')=='line_cut' and landed.is_empty() and notices.is_empty()
+		and f.equipment.rows[lake.camp.hand][2]==1.0, 'held Q cuts the leader without a catch or message: %s/%s/%s/%s' % [armed,f.phase,f.state.get('result'),notices])
+	f.equipment.service(lake.camp.hand,2,true)
 
 	# Right button only looks closer, in wait and in bite alike.
 	prep_wait()
