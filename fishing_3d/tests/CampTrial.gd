@@ -152,6 +152,17 @@ func run() -> void:
 		camp.rang = []
 		await steps(30)
 		check(camp.rang == fitted[1], "%s: %s" % [fitted[0], camp.rang])
+	# A lit stand must fade to off, and must not keep a stale glow on reuse.
+	var lamp = camp.stands[2].get_meta('alarm')
+	var glow: OmniLight3D = lamp.get_meta('glow')
+	camp.casts[2].drops = false
+	camp._told[2].lamp = 0.2
+	camp._tell(2, 0.0, 0.0)
+	check(glow.visible and is_equal_approx(glow.light_energy, 0.072), 'the light follows its remaining time')
+	camp._tell(2, 0.0, 0.3)
+	check(not glow.visible and is_zero_approx(glow.light_energy), 'the last fade step switches the light off')
+	camp._tell(2, 0.0, 0.1)
+	check(not glow.visible, 'the lamp stays off while the line is still')
 	# A fish going away draws the line tight and the tip down; one coming in
 	# lets the line fall and the tip spring back.
 	var gear = camp.stands[2].get_meta("gear")

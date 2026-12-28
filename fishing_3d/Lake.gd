@@ -1256,7 +1256,7 @@ func _refresh_pointer_ui() -> void:
 func needs_lesson() -> bool:
 	if _landed_once: return false
 	if not records.is_empty() or not ext_records.is_empty(): return false
-	return f.catch_log==null or f.catch_log.species().is_empty()
+	return f.catch_log==null or f.catch_log.species_count()==0
 
 ## The first lesson's cue for this moment (FirstLesson), or [] for none.
 func lesson_cue() -> Array:
