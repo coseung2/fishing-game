@@ -56,14 +56,15 @@ func _school(level_far: bool) -> ArrayMesh:
 
 
 func _set_shoals() -> void:
-	var near := _school(false)
-	var far := _school(true)
+	var meshes := [_school(false), _school(true)] if decorative_shoals else []
 	for c: Array in clouds:
 		var path := PackedVector3Array()
-		for i in 40:
-			var u := i * TAU / 40.0
-			path.append(_swum(Vector3(c[0] + c[2] * cos(u), 0, c[1] + c[2] * .6 * sin(u)), c[3]))
-		_shoal([near, far], _clear_way(path, c[3]), c[4], long, .75, .10)
+		if decorative_shoals:
+			for i in 40:
+				var u := i * TAU / 40.0
+				path.append(_swum(Vector3(c[0] + c[2] * cos(u), 0, c[1] + c[2] * .6 * sin(u)), c[3]))
+		else: path.resize(40)
+		_shoal(meshes, _clear_way(path, c[3]) if decorative_shoals else path, c[4], long, .75, .10)
 
 
 func _set_skaters() -> void: pass

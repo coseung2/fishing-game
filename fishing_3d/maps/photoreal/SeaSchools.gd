@@ -85,14 +85,22 @@ func _set_shoals() -> void:
 	var shapes := []
 	for k in skins.size():
 		skin = skins[k]
-		shapes.append([_school(false), _school(true)])
+		shapes.append([_school(false), _school(true)] if decorative_shoals else [])
 	for i in clouds.size():
 		var c: Array = clouds[i]
 		var path := PackedVector3Array()
-		for k in 48:
-			var u := k * TAU / 48.0
-			path.append(Vector3(c[0] + c[2] * cos(u), -c[3] - .35 * sin(u * 2.0), c[1] + c[2] * .62 * sin(u)))
+		if decorative_shoals:
+			for k in 48:
+				var u := k * TAU / 48.0
+				path.append(Vector3(c[0] + c[2] * cos(u), -c[3] - .35 * sin(u * 2.0), c[1] + c[2] * .62 * sin(u)))
+		else: path.resize(48)
 		_shoal(shapes[i % shapes.size()], path, c[4], longs[i % longs.size()], 1.3 + c[4] * .010, .55)
+	if not decorative_shoals:
+		# The depth/size scatter also advances the same local visual RNG on ON.
+		for c: Array in clouds:
+			for i in int(c[4]):
+				rng.randf_range(.74, 1.16)
+				rng.randf()
 	for s in _shoals:
 		# Not one flat sheet of the same fish: some deep under the others and
 		# half lost, a few up near the light, young ones among the grown.
