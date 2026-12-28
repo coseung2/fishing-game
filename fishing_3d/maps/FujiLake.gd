@@ -109,9 +109,10 @@ func build():
 	_bed_light()
 	fuji()
 	# Wooded hills round the lake, lower ones in front of the mountain.
-	ridges(CENTER,210,-PI*.95,-PI*.25,46,'40553c',.6,140,1.0)
-	ridges(CENTER,210,PI*.25,PI*.95,52,'3f533b',.6,140,7.0)
-	ridges(Vector3(0,0,-60),230,-PI*.3,PI*.3,20,'34472f',.5,120,13.0)
+	var west:=ridges(CENTER,210,-PI*.95,-PI*.25,46,'40553c',.6,140,1.0)
+	var east:=ridges(CENTER,210,PI*.25,PI*.95,52,'3f533b',.6,140,7.0)
+	var front:=ridges(Vector3(0,0,-60),230,-PI*.3,PI*.3,20,'34472f',.5,120,13.0)
+	if _hill_forest(): _plant_hills(west,east,front)
 	life()
 	Props.release()
 
@@ -382,8 +383,15 @@ func woods():
 				else: autumn_gold.append(specimen)
 			else:
 				maples.append(tr)
-	crowns(pines,Vector3(.5,.62,.5),[0,2] if scanned else [1,2],'3d2e25')
-	crowns(maples,Vector3(1.15,.57,.32) if scanned else Vector3(1.25,.55,.3),[1,3] if scanned else [0,3],'4a3328')
+	if _hill_forest():
+		# The far bank's crowns make way for the hill wood (_plant_hills). Split
+		# by kind first, so every tree kept wears the crown it wore before.
+		for k in 2:
+			crowns(_near_crowns(pines,k),Vector3(.5,.62,.5),[[0,2][k]],'3d2e25')
+			crowns(_near_crowns(maples,k),Vector3(1.15,.57,.32),[[1,3][k]],'4a3328')
+	else:
+		crowns(pines,Vector3(.5,.62,.5),[0,2] if scanned else [1,2],'3d2e25')
+		crowns(maples,Vector3(1.15,.57,.32) if scanned else Vector3(1.25,.55,.3),[1,3] if scanned else [0,3],'4a3328')
 	if scanned:
 		crowns(autumn_red,Vector3(1.42,.43,.24),[1],'4a3328')
 		crowns(autumn_gold,Vector3(1.20,.70,.30),[3],'4a3328')
@@ -443,6 +451,142 @@ func woods():
 			if p.z>-12 or _on_island(p.x,p.z): continue
 			susuki.append(Transform3D(Basis(Vector3.UP,_build_randf()*TAU)*Basis(Vector3.RIGHT,_build_randf()*.35).scaled(Vector3.ONE*_build_randf_range(.8,1.5)),Vector3(p.x,height(p.x,p.z)+.5,p.z)))
 		reeds(susuki,'9a8a5a','e6dcc0',.02,1.0)
+
+# --- The hill wood (photoreal tier) -----------------------------------------
+## Scanned trees over the two side hills and the bare rim of the built ground:
+## the far meshes of Sanbit's trees (ScanTrees.plant_far), with no solids and
+## no shadows. Placed by the lie of the land, not by where anyone looks, on a
+## random stream of their own: nothing else in the place moves.
+const HillTrees:=preload('res://maps/photoreal/ScanTrees.gd')
+## Beyond this line (toward the far bank) the hill wood replaces the crowns.
+const HILL_FROM:=-40.0
+## Metres between candidate spots. About 1,100 trees at 5.6; 6.4 gives 800.
+const HILL_STEP:=5.6
+const HILL_SEED:=48031
+## How many of the broadleaves have turned.
+const HILL_TURNING:={'broad_a':.9,'broad_b':.85}
+## Each foot: how far round the trunk the ground is tried, and how far under
+## the lowest of those the tree goes, metres. No downhill side hangs in the air.
+const HILL_FOOT:=.4
+const HILL_SINK:=.2
+## Rows of vertices across a hill, foot to back (MapBase._ridges_lit).
+const HILL_ROWS:=16
+
+func _hill_forest()->bool:
+	return scanned and bool(look.get('lit_ridges',true)) and HillTrees.ready()
+
+func _near_crowns(poses:Array,k:int)->Array:
+	var out:=[]
+	for i in range(k,poses.size(),2):
+		if poses[i].origin.z>=HILL_FROM: out.append(poses[i])
+	return out
+
+func _plant_hills(west:MeshInstance3D,east:MeshInstance3D,front:MeshInstance3D)->void:
+	var rows:Array=keep('hill_wood',_hill_wood.bind(west,east,front))
+	HillTrees.plant_far(self,rows,HILL_TURNING)
+	# For tools/scenery/fuji_hill_trees_check.gd.
+	set_meta('hill_trees',rows)
+	set_meta('hill_meshes',[west,east,front])
+
+## The trees as ScanTrees.far_rows() gives them: [id, tile, middle, count, buffer].
+func _hill_wood(west:MeshInstance3D,east:MeshInstance3D,front:MeshInstance3D)->Array:
+	var sheets:=[_hill_sheet(west,CENTER,true),_hill_sheet(east,CENTER,true),
+		_hill_sheet(front,Vector3(0,0,-60),false)]
+	var rng:=RandomNumberGenerator.new()
+	rng.seed=HILL_SEED
+	var poses:={'pine_a':[],'pine_b':[],'broad_a':[],'broad_b':[]}
+	# far_rows() sizes each tree by its mesh's height, known once it is loaded.
+	for id:String in poses: HillTrees.meshes(self,id,HILL_TURNING.get(id,0.0))
+	for j in int(560.0/HILL_STEP):
+		for i in int(520.0/HILL_STEP):
+			# Jittered and warped so no rows show, gathered into copses with
+			# openings between, thinner behind the angler (PR #251's rules).
+			var x:=-260.0+(i+rng.randf_range(-.48,.48))*HILL_STEP
+			var z:=-340.0+(j+rng.randf_range(-.48,.48))*HILL_STEP
+			x+=HILL_STEP*.6*sin(z*.117+x*.031)
+			z+=HILL_STEP*.6*sin(x*.097-z*.043)
+			if not _hill_spot(sheets,x,z): continue
+			var north:=smoothstep(-.62,.62,cos(atan2(x-CENTER.x,CENTER.z-z)))
+			var copse:=sin(x*.103+z*.043)*.43+sin(z*.057-x*.035)*.57
+			var patch:=sin(x*.217+sin(z*.077)*1.8)*.27
+			if rng.randf()>lerpf(.35,1.0,north)*lerpf(.32,1.40,smoothstep(-.75,.60,copse+patch)): continue
+			# The near wood's mix, about three pines to two broadleaves, in drifts.
+			var broad:=rng.randf()<.38+.22*sin(x*.047+sin(z*.031)*2.1)
+			var id:String=('broad_a' if rng.randf()<.6 else 'broad_b') if broad else ('pine_a' if rng.randf()<.6 else 'pine_b')
+			var tall:=rng.randf_range(7.0,11.5) if broad else rng.randf_range(8.0,13.0)
+			var size:=Vector3(rng.randf_range(.9,1.2),1.0,rng.randf_range(.9,1.2))*tall
+			var low:=_hill_top(sheets,x,z).x
+			for side:Vector2 in [Vector2(HILL_FOOT,0),Vector2(-HILL_FOOT,0),Vector2(0,HILL_FOOT),Vector2(0,-HILL_FOOT)]:
+				var there:=_hill_top(sheets,x+side.x,z+side.y).x
+				if there!=-INF: low=minf(low,there)
+			poses[id].append(Transform3D(Basis(Vector3.UP,rng.randf()*TAU)*Basis.from_scale(size),Vector3(x,low-HILL_SINK,z)))
+	return HillTrees.far_rows(poses)
+
+## The drawn surface at (x, z): x its height (-INF for none), y how far up a
+## hill it is, z 1 where it is a side hill, 2 the front hill, 0 the ground.
+func _hill_top(sheets:Array,x:float,z:float)->Vector3:
+	var inside:=maxf(absf(x),absf(z))<GROUND_HALF-.05
+	var top:=Vector3(drawn_height(x,z) if inside else -INF,0.0,0.0)
+	for sheet:Dictionary in sheets:
+		var at:=_hill_at(sheet,x,z)
+		if at.x>top.x: top=Vector3(at.x,at.y,1.0 if sheet.planted else 2.0)
+	return top
+
+## Whether a hill tree may stand at (x, z): on a side hill where it is what
+## shows, else on the ground's bare rim and far bank.
+func _hill_spot(sheets:Array,x:float,z:float)->bool:
+	var top:=_hill_top(sheets,x,z)
+	# Not past the crest, where no one sees it, nor in the water.
+	if top.z==1.0: return top.y<=.82 and top.x>=.6
+	if top.z==2.0 or top.x==-INF or maxf(absf(x),absf(z))>=GROUND_HALF-.6: return false
+	if z>=HILL_FROM and maxf(absf(x),absf(z))<=110.0: return false
+	var s:float=shore(x,z)
+	return not (s<3.0 or (z>-12.0 and s<16.0 and absf(x)<50.0) or Vector2(x,z).distance_to(ISLAND)<ISLAND_CLEAR)
+
+## A hill mesh read back as its grid: columns of one bearing and rows of one
+## radius about `center`, both evenly spaced.
+func _hill_sheet(hill:MeshInstance3D,center:Vector3,planted:bool)->Dictionary:
+	var pos:PackedVector3Array=hill.mesh.surface_get_arrays(0)[Mesh.ARRAY_VERTEX]
+	var cols:=int(pos.size()/float(HILL_ROWS))
+	var first:=pos[0]-center
+	var last:=pos[cols-1]-center
+	var back:=pos[(HILL_ROWS-1)*cols]-center
+	return {'pos':pos,'cols':cols,'center':center,'planted':planted,
+		'a0':atan2(first.x,-first.z),'a1':atan2(last.x,-last.z),
+		'r0':Vector2(first.x,first.z).length(),'r1':Vector2(back.x,back.z).length()}
+
+## Where a hill lies over (x, z): x its height there on the very triangle
+## drawn (-INF off the hill), y how far up from the front foot (0 to 1).
+func _hill_at(sheet:Dictionary,x:float,z:float)->Vector2:
+	var center:Vector3=sheet.center
+	var dx:=x-center.x
+	var dz:=z-center.z
+	var u:float=(sqrt(dx*dx+dz*dz)-sheet.r0)/(sheet.r1-sheet.r0)
+	var v:float=(atan2(dx,-dz)-sheet.a0)/(sheet.a1-sheet.a0)
+	if u<0.0 or u>1.0 or v<0.0 or v>1.0: return Vector2(-INF,u)
+	var cols:int=sheet.cols
+	var i:=mini(int(v*(cols-1)),cols-2)
+	var j:=mini(int(u*(HILL_ROWS-1)),HILL_ROWS-2)
+	var pos:PackedVector3Array=sheet.pos
+	var a:=pos[j*cols+i]
+	var b:=pos[j*cols+i+1]
+	var c:=pos[(j+1)*cols+i]
+	var d:=pos[(j+1)*cols+i+1]
+	var p:=Vector2(x,z)
+	# The cell's two triangles share the diagonal b-c.
+	var w:=_hill_weights(p,a,b,c)
+	if minf(w.x,minf(w.y,w.z))>=-.001: return Vector2(a.y*w.x+b.y*w.y+c.y*w.z,u)
+	w=_hill_weights(p,b,d,c)
+	return Vector2(b.y*w.x+d.y*w.y+c.y*w.z,u)
+
+func _hill_weights(p:Vector2,a:Vector3,b:Vector3,c:Vector3)->Vector3:
+	var ab:=Vector2(b.x-a.x,b.z-a.z)
+	var ac:=Vector2(c.x-a.x,c.z-a.z)
+	var ap:=p-Vector2(a.x,a.z)
+	var den:=ab.cross(ac)
+	var s:=ap.cross(ac)/den
+	var t:=ab.cross(ap)/den
+	return Vector3(1.0-s-t,s,t)
 
 ## Small susuki islands land just behind shallows, away from both
 ## the scenic promenade and the shrines/boat approaches. Wetland supplies
