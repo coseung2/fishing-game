@@ -2618,7 +2618,23 @@ func _field_arrive()->void:
 	compass.geo=geo
 	field_map.geo=geo
 	field_map.data=MapData.new()
+	field_map.catches=[]
 	field_pins.replace(field_pins.gather(w,camp))
+
+## The place's heights as its ground is drawn, read off the mesh: some places
+## work long over each height(). Those without such a mesh are asked.
+func _drawn_heights()->Callable:
+	var half:float=w._ground_half
+	if w._land==null or half<=0.0: return Callable(w,'height')
+	var points:PackedVector3Array=w._land.mesh.surface_get_arrays(0)[Mesh.ARRAY_VERTEX]
+	var step:float=w._ground_step
+	var row:=roundi(2.0*half/step)+1
+	if points.size()!=row*row: return Callable(w,'height')
+	return func(x:float,z:float)->float:
+		var i:=clampf((x+half)/step,0.0,row-1.001)
+		var j:=clampf((z+half)/step,0.0,row-1.001)
+		var at:=int(j)*row+int(i)
+		return lerpf(lerpf(points[at].y,points[at+1].y,fmod(i,1.0)),lerpf(points[at+row].y,points[at+row+1].y,fmod(i,1.0)),fmod(j,1.0))
 
 ## Whether a jetty, a breakwater or a deck stands over the water at a spot.
 func _boards_at(x:float,z:float)->bool:
@@ -2633,7 +2649,7 @@ func _open_field_map()->void:
 	if not w.has_method('sea_at'):
 		if not _field_pictures.has(map_id):
 			var r:float=w.walk_radius+20.0
-			_field_pictures[map_id]=MapData.from_heights(Callable(w,'height'),Rect2(-r,-r,2.0*r,2.0*r),1.0,'height',_boards_at)
+			_field_pictures[map_id]=MapData.from_heights(_drawn_heights(),Rect2(-r,-r,2.0*r,2.0*r),maxf(1.0,r/125.0),'height',_boards_at)
 		field_map.data=_field_pictures[map_id]
 	field_map.catches=[]
 	if f.catch_log!=null:

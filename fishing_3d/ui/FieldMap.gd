@@ -111,7 +111,11 @@ func _now() -> Dictionary:
 ## The flat metres the whole view covers.
 func area() -> Rect2:
 	if data.is_ready():
-		return data.bounds
+		# A long cast from the rim lands past the picture.
+		var whole := data.bounds
+		for one: Array in catches: whole = whole.expand(one[0])
+		for pin: Dictionary in pins.all(): whole = whole.expand(pin.at)
+		return whole
 	var out: Rect2 = Rect2(_now().at, Vector2.ZERO)
 	for pin: Dictionary in pins.all():
 		out = out.expand(pin.at)
