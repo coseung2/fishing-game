@@ -1,0 +1,79 @@
+extends SceneTree
+## CI: (?m)^QUIT_BUTTON_TRIAL: [1-9]\d* checks, 0 failures$
+## The title and the menu both carry a way out of the game. It asks once, forgets
+## the question after a moment, and never shows over the water.
+
+var checks := 0
+var failures := 0
+var lake: Node
+
+
+func _initialize() -> void:
+	run.call_deferred()
+
+
+func check(ok: bool, what: String) -> void:
+	checks += 1
+	if ok: return
+	failures += 1
+	printerr("QUIT_FAIL: ", what)
+
+
+func press(b: Button) -> void:
+	var at := b.get_global_rect().get_center()
+	for down in [true, false]:
+		var e := InputEventMouseButton.new()
+		e.button_index = MOUSE_BUTTON_LEFT
+		e.button_mask = MOUSE_BUTTON_MASK_LEFT if down else 0
+		e.pressed = down
+		e.position = at
+		e.global_position = at
+		root.push_input(e, true)
+
+
+func run() -> void:
+	var folder := DirAccess.create_temp("quit-button-XXXXXX")
+	var here := folder.get_current_dir()
+	lake = load("res://Lake.tscn").instantiate()
+	lake.save_path = here.path_join("save.json")
+	lake.aquarium_save_path = here.path_join("decor.json")
+	lake._shop_profile_dir = here
+	root.add_child(lake)
+	for i in 4: await process_frame
+	var b := lake.chrome._bar_buttons["quit"] as Button
+	var bar: Rect2 = lake.chrome.bar.get_global_rect()
+	check(b.is_visible_in_tree() and b.text == "끝내기", "the title has a way out")
+	check(bar.position.x >= 0.0 and bar.end.x <= root.get_visible_rect().size.x, "and the bar still fits the screen")
+	press(b)
+	await process_frame
+	check(not lake.leaving and b.text == "정말 끝낼까요?", "one press only asks")
+	bar = lake.chrome.bar.get_global_rect()
+	check(bar.position.x >= 0.0 and bar.end.x <= root.get_visible_rect().size.x, "the question fits too")
+	await create_timer(lake.chrome.QUIT_ASK_S + 0.3).timeout
+	check(not lake.leaving and b.text == "끝내기", "and it is forgotten after a moment")
+	lake.menu("play")
+	await process_frame
+	check(not b.is_visible_in_tree(), "there is no way out by a slip at the water")
+	lake.menu("pause")
+	for i in 2: await process_frame
+	check(b.is_visible_in_tree(), "the menu has it as well")
+	press(b)
+	await process_frame
+	lake.menu("play")
+	lake.menu("pause")
+	await process_frame
+	check(b.text == "끝내기", "going back to the water forgets the question")
+	press(b)
+	await process_frame
+	lake.chrome.open_settings()
+	lake.chrome.close_settings()
+	await process_frame
+	check(b.text == "끝내기" and not lake.leaving, "so does a look at the settings")
+	press(b)
+	await process_frame
+	press(b)
+	check(lake.leaving, "the second press ends the game")
+	print("QUIT_BUTTON_TRIAL: %d checks, %d failures" % [checks, failures])
+	lake.queue_free()
+	await process_frame
+	quit(0 if failures == 0 else 1)

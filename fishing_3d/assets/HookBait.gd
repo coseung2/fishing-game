@@ -249,8 +249,6 @@ static func build(kind: String, size: int, fish: Callable) -> Node3D:
 		_:
 			var meat := _skin("6b2f29", .46, .35)
 			meat.normal_scale = 1.6
-			meat.subsurf_scatter_enabled = true
-			meat.subsurf_scatter_strength = .25
 			# Up the shank, round the bend and over the point, the tail hanging loose.
 			var way := [Vector3(-.006, .0022, long * .25), Vector3(-.0015, .0026, long * .42), Vector3(0, .0012, long * .75), Vector3(gape * .10, .0010, long + gape * .30),
 				Vector3(gape * .5, .0010, long + gape * .56), Vector3(gape * .93, .0010, long + gape * .25), Vector3(gape + .003, .0022, long - gape * .1),
