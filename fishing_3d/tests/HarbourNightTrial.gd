@@ -67,6 +67,7 @@ func levels(map) -> void:
 func registrations(map) -> void:
 	var font: FontFile = preload('res://Gowun.ttf')
 	var ts := TextServerManager.get_primary_interface()
+	var font_rids := font.get_rids()
 	var skiffs: Array = map.find_children('HarbourSkiff_*', 'Node3D', false, false)
 	check(skiffs.size() == 4, 'the four skiffs have registration plates')
 	for skiff: Node3D in skiffs:
@@ -76,9 +77,9 @@ func registrations(map) -> void:
 		check(plates.size() == 2, '%s has two registration plates' % skiff.name)
 		var sides := []
 		for plate: Label3D in plates:
-			var covered := plate.font == font
+			var covered := plate.font == font and font_rids.size() == 1 and font_rids[0].is_valid()
 			for codepoint in text:
-				covered = covered and ts.font_has_char(font.get_rid(), codepoint.unicode_at(0))
+				covered = covered and ts.font_has_char(font_rids[0], codepoint.unicode_at(0))
 			check(covered, '%s registration glyphs come from the bundled face' % skiff.name)
 			var side := signf(plate.position.x)
 			sides.append(side)
