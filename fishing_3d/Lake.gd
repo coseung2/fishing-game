@@ -60,6 +60,10 @@ var _hushed:=false
 const Preferences:=preload('res://scripts/save/Preferences.gd')
 const Graphics:=preload('res://scripts/save/Graphics.gd')
 var prefs:=Preferences.new()
+## A new player hears the water from the start. A trial or a tool (run with
+## --script) and a run without a screen stay muted unless they ask for this:
+## nobody is listening, and a loop cut off by the exit is reported as a leak.
+var greets_aloud:=false
 var graphics:Graphics
 var ring_time=10.0
 var ring_at=Vector3.ZERO
@@ -255,6 +259,8 @@ func label(size,x,y,wide,high):
 	return l
 func _ready():
 	_ground_rng.randomize()
+	# Asked before anything is written beside the save.
+	var first_visit:=(greets_aloud or (get_tree().get_script()==null and DisplayServer.get_name()!='headless')) and Preferences.first_visit(save_path)
 	graphics=Graphics.new(Graphics.path_for(save_path))
 	graphics.apply_display()
 	add_child(w)
@@ -440,6 +446,9 @@ func _ready():
 	picker.setup(self)
 	chrome.setup(self)
 	prefs=Preferences.new(Preferences.path_for(save_path))
+	if first_visit:
+		prefs.sound=true
+		prefs.store() # The next visit finds a save, and must still be heard.
 	if prefs.sound: set_audio(true)
 	_attach_gyeonji()
 	menu('intro')
@@ -1300,7 +1309,7 @@ func _refresh_pointer_ui() -> void:
 func needs_lesson() -> bool:
 	if _landed_once: return false
 	if not records.is_empty() or not ext_records.is_empty(): return false
-	return f.catch_log==null or f.catch_log.species().is_empty()
+	return f.catch_log==null or f.catch_log.species_count()==0
 
 ## The first lesson's cue for this moment (FirstLesson), or [] for none.
 func lesson_cue() -> Array:
@@ -1838,6 +1847,9 @@ func _input(e):
 			return
 		if e.keycode==KEY_F1 and screen in ['play','intro','pause']:
 			_toggle_keys()
+			return
+		if e.physical_keycode==KEY_M and screen in ['intro','pause'] and not chrome.settings_open:
+			toggle_sound()
 			return
 		if screen!='play':
 			if e.keycode in [KEY_ENTER,KEY_KP_ENTER]:

@@ -16,6 +16,7 @@ var conditions_label:=Label.new()
 ## The place's name over that line, and a picture of the weather beside both.
 var place_label:=Label.new()
 var weather_icon:=TextureRect.new()
+var _shown_sky := ''
 var _mouse_left:Texture2D=load('res://ui/art/icon_mouse_left.png')
 var _mouse_right:Texture2D=load('res://ui/art/icon_mouse_right.png')
 const FightModel=preload('res://scripts/fishing/FightModel.gd')
@@ -94,8 +95,9 @@ func _process(_dt):
 		var where:String=game.place_title()
 		if place_label.text!=where: place_label.text=where
 		var sky:String=game.chrome.weather_now() if game.get('chrome')!=null else 'sun'
-		var pic:Texture2D=load('res://ui/art/icon_%s.png' % sky)
-		if weather_icon.texture!=pic: weather_icon.texture=pic
+		if sky!=_shown_sky or weather_icon.texture==null:
+			weather_icon.texture=load('res://ui/art/icon_%s.png' % sky)
+			_shown_sky=sky
 	if show_conditions!=conditions_label.visible: conditions_label.visible=show_conditions
 	_update_line_ring(_dt)
 	if not visible or not game: return

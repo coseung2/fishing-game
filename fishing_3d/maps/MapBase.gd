@@ -1612,6 +1612,18 @@ func now_and_then(path:String,where,low:float,high:float,unit_size:=20.0,volume_
 		add_child(s)
 	_timed.append({'player':s,'low':low,'high':high,'next':motion_rng.randf_range(low*.3,high*.6)})
 	return s
+## One gull crying near by, at a point or from a flock: a real bird, never the
+## same cry twice running, and silent through the night.
+const GULL_CRY:='res://maps/audio/gull_cry_%d.ogg'
+func gull_cries(where,low:float,high:float,unit_size:=20.0,volume_db:=0.0)->AudioStreamPlayer3D:
+	var s:=now_and_then(GULL_CRY % 1,where,low,high,unit_size,volume_db)
+	var cries:=AudioStreamRandomizer.new()
+	cries.playback_mode=AudioStreamRandomizer.PLAYBACK_RANDOM_NO_REPEATS
+	cries.random_volume_offset_db=3.0
+	for i in range(1,6): cries.add_stream(-1,load(GULL_CRY % i))
+	s.stream=cries
+	_timed[-1].quiet='night'
+	return s
 func set_audible(on:bool):
 	audible=on
 	for s in _emitters:
@@ -1626,7 +1638,9 @@ func gust_db(at:Vector3)->float:
 	return (wind_gust(at)-.45)*gust*16.0
 ## The game's hour and weather, and the rod's tip while it is still (else
 ## INF). Lake passes them on every played frame; a place with animals listens.
+var _cry_hour:='day'
 func hear(period:String,weather_id:String,_rod_tip:=Vector3.INF)->void:
+	_cry_hour=period
 	if skies!=null: skies.want(period,weather_id)
 ## What can be heard here now, by name, for the lodge's page.
 func heard(_period:String,_weather:String)->PackedStringArray: return PackedStringArray()
@@ -1635,7 +1649,7 @@ func _sound(dt:float):
 		item.next-=dt
 		if item.next<=0:
 			item.next=motion_rng.randf_range(item.low,item.high)
-			if audible:
+			if audible and item.get('quiet','')!=_cry_hour:
 				item.player.pitch_scale=motion_rng.randf_range(.94,1.06)
 				item.player.play()
 ## The photoreal tier's splash (maps/photoreal/Splash.gd): droplets, fine

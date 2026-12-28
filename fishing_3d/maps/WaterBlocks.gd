@@ -125,8 +125,12 @@ func _read_on(until: int) -> void:
 			_ask(n.mesh, n.global_transform, true)
 			_unread.pop_back()
 			continue
+		# A null default still logs missing metadata in Godot. Only read it
+		# when present; renderer-backed batches may not have recorded poses.
+		var has_laid := n.has_meta(&"laid")
+		var word: Variant = n.get_meta(&"laid") if has_laid else null
 		# Without a renderer nobody knows where the many of one mesh stand.
-		if (DisplayServer.get_name() == "headless" and not n.has_meta(&"laid")) or _gravel(n):
+		if (DisplayServer.get_name() == "headless" and not has_laid) or _gravel(n):
 			_unread.pop_back()
 			continue
 		if _nth == 0 and not _near(n):
@@ -135,7 +139,6 @@ func _read_on(until: int) -> void:
 			continue
 		var many: MultiMesh = n.multimesh
 		var all := many.instance_count if many.visible_instance_count < 0 else many.visible_instance_count
-		var word: Variant = n.get_meta(&"laid", null)
 		if word is Array: all = mini(all, word.size())
 		elif word is PackedFloat32Array: all = mini(all, word.size() / 16)
 		var trunk: float = n.get_meta(&"trunk", 0.0)

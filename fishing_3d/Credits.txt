@@ -2,15 +2,28 @@ Forest Birds Chirping Nature Sounds - Free Sounds Library, filtered and faded. h
 Gowun Dodum: SIL OFL (see OFL.txt)
 Noto Sans CJK KR Bold: SIL OFL 1.1, https://github.com/notofonts/noto-cjk (letter shapes of the harbour signs only; the font is not shipped)
 Godot Engine MIT: https://godotengine.org/license/
+Full licence texts of the software and fonts: THIRD_PARTY_LICENSES.txt, RUST_LIBRARY_NOTICES.txt
 
 Textures: Poly Haven, CC0. https://polyhaven.com/a/weathered_planks https://polyhaven.com/a/forest_floor https://polyhaven.com/a/rocky_terrain_02
 Free Sounds Library - https://www.freesoundslibrary.com/restless-lake-sounds/ edited, filtered and normalized. CC BY 4.0 https://creativecommons.org/licenses/by/4.0/
 Free Sounds Library - https://www.freesoundslibrary.com/water-splash-sound-effect/ edited, filtered and normalized. CC BY 4.0 https://creativecommons.org/licenses/by/4.0/
 Free Sounds Library - https://www.freesoundslibrary.com/natural-wind-blowing-through-leaves-ambience-sound-effect/ edited, filtered and normalized. CC BY 4.0 https://creativecommons.org/licenses/by/4.0/
 
-Place sounds (maps/audio/*.ogg: surf, gulls, rigging, riffle, waterfall, bayou, uguisu, bell,
-jungle, engine, lapping): synthesised for this project by tools/synth_map_audio.py from
-filtered noise and oscillators. No recordings or third-party samples are used.
+Gulls (maps/audio/gulls.ogg, gull_cry_*.ogg): "Gull.wav" by nigelcoop, CC0 1.0, https://freesound.org/s/73497/ cut and placed by fishing_3d/tools/audio/make_gulls.py.
+
+Place sounds cut by fishing_3d/tools/audio/make_places.py from field recordings, all CC0 1.0:
+- surf.ogg: "Waves_Crashing_Rocks_IT.wav" by uniuniversal, https://freesound.org/s/620213/
+- surf_quay.ogg: "Waves crashing on the rocks in Veracruz" by felix.blume, https://freesound.org/s/411509/
+- lapping.ogg, lapping_near.ogg: "Ocean-Close-Up" by NapierFreesound, https://freesound.org/s/710860/
+- lapping_lake.ogg, lapping_lake_near.ogg: "Small Waves Lapping on Lake Ontario Close Perspective" by robotjay, https://freesound.org/s/518467/
+- riffle.ogg, riffle_near.ogg: "Fern Canyon Babbling Brook in the Redwoods 2.wav" by CVLTIV8R, https://freesound.org/s/803672/
+- waterfall.ogg: "Waterfall" by Tom_Kaszuba, https://freesound.org/s/656632/
+- engine.ogg: "Marine diesel engine" by AugustSandberg, https://freesound.org/s/264864/
+- rigging.ogg: "Calm wind at a marina, rattling at masts and rigging of the yachts." by Pfannkuchn, https://freesound.org/s/360632/
+- jungle.ogg, jungle_near.ogg: "Dawn in the Amazonian Rainforest" by felix.blume, https://freesound.org/s/408048/
+
+Place sounds (maps/audio/*.ogg: bayou, uguisu, bell): synthesised for this project by
+tools/synth_map_audio.py from filtered noise and oscillators. No recordings or third-party samples are used.
 
 Map library: Poly Haven (CC0, https://polyhaven.com/license). Adapted mesh topology and texture resolution.
 https://polyhaven.com/a/asphalt_02
@@ -141,6 +154,7 @@ https://creativecommons.org/licenses/by/4.0/
 방어, 불볼락, 부시리, 참다랑어, 참조기, 대구, 돛새치, 가다랑어, 갈치, 잿방어, 만새기, 민어, 명태, 눈볼대, 옥돔, 삼치: ChatGPT-generated side profiles adapted for 3D (2026-12-18).
 부안종개, 돌상어, 가는돌고기, 꺽저기, 꼬치동자개, 묵납자루, 감돌고기, 새미, 연준모치: ChatGPT-generated side profiles adapted for 3D (2026-12-18).
 벤자리, 범돔, 보리멸, 붉바리, 참돔, 독가시치, 돌돔, 개볼락, 강담돔, 혹돔, 자바리, 자리돔, 말쥐치, 미역치, 능성어, 놀래기, 삼세기, 성대, 쏨뱅이: ChatGPT-generated side profiles adapted for 3D (2026-12-18).
+아마고, 브라운송어, 떡붕어, 돈코, 곤들매기, 혼모로코, 코카니, 니고이, 스몰마우스배스: ChatGPT-generated side profiles adapted for 3D (2026-12-18). Not yet in the game (tools/fish/library/fuji_lake, not exported).
 
 Photoreal desktop tier (2K scans, not in the web build): Poly Haven, CC0. https://polyhaven.com/license
 https://polyhaven.com/a/dark_rock
@@ -289,7 +303,9 @@ Caddo Lake / Cypress Bayou:
 
 Tropical leaf sprays (assets/photoreal/tropical): original work of this project, drawn leaf by leaf by tools/scenery/tropical/leaves.py. No photograph is used.
 
-Splash sheet and drops (maps/photoreal/SplashSheet.gdshader, SplashDrops.gdshader): the lip that rolls over, the bright edge of a tear and the shape and drag of the drops adapted from water-shader-lab, David Xu (@wobsobby). The repository has no licence file; the author offers it in the post that announces it: "grab the source for you and your agents to play with and make your own!" (24 December 2026)
+Harbour parapet modules and fishery buildings (assets/photoreal/harbour_parapet/*.glb, assets/photoreal/harbour_fishery/auction_hall.glb, cooperative.glb): original work of this project, built by the Blender scripts tools/scenery/harbour_parapet/make_harbour_parapet.py and tools/scenery/harbour_fishery/make_harbour_fishery.py. No external image or scan is used.
+
+Splash sheet and drops (maps/photoreal/SplashSheet.gdshader, SplashDrops.gdshader): the lip that rolls over, the bright edge of a tear and the shape and drag of the drops adapted from water-shader-lab, David Xu (@wobsobby). MIT License, Copyright (c) 2026 dxu (LICENSE in the repository; full text in THIRD_PARTY_LICENSES.txt).
 https://x.com/wobsobby/status/2135856472932368562
 https://github.com/dxu/water-shader-lab
 

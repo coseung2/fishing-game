@@ -44,6 +44,48 @@ func rocks(places: Array, clear := false) -> void:
 		world.add_child(node)
 
 
+## Exercise the same scan as a rendered map, including a batch without
+## poses. CI rejects engine errors even when the headless scan skips the batch.
+func check_batch_poses(world_script: GDScript) -> void:
+	var headless := DisplayServer.get_name() == "headless"
+	var array_pose := Transform3D(Basis.IDENTITY, Vector3(2, -1, 8))
+	var packed_pose := Transform3D(Basis.IDENTITY, Vector3(-2, -1, 8))
+	var native_pose := Transform3D(Basis.IDENTITY, Vector3(0, -1, 8))
+	var cases := {
+		"absent": null,
+		"array": [array_pose],
+		"packed": PackedFloat32Array([1, 0, 0, -2, 0, 1, 0, -1, 0, 0, 1, 8, 0, 0, 0, 0]),
+		"wrong type": true,
+	}
+	for kind: String in cases:
+		var field: Node3D = world_script.new()
+		root.add_child(field)
+		var batch := MultiMeshInstance3D.new()
+		var mat := StandardMaterial3D.new()
+		mat.albedo_texture = ROCK
+		batch.material_override = mat
+		var layout := MultiMesh.new()
+		layout.transform_format = MultiMesh.TRANSFORM_3D
+		layout.mesh = SphereMesh.new()
+		layout.instance_count = 1
+		layout.set_instance_transform(0, native_pose)
+		batch.multimesh = layout
+		if kind != "absent": Blocks.laid(batch, cases[kind])
+		field.add_child(batch)
+		var scan := Blocks.new()
+		field.add_child(scan)
+		scan.gather(field)
+		check(scan._unread.size() == 1, "%s batch enters the water-block scan" % kind)
+		scan._read_on(Blocks.FOREVER)
+		check(scan._unread.is_empty(), "%s batch is consumed" % kind)
+		var fallback := layout.get_instance_transform(0) if headless else native_pose
+		var expected := array_pose if kind == "array" else packed_pose if kind == "packed" else fallback
+		var skipped := headless and (kind == "absent" or (kind == "wrong type" and fallback.basis.x.is_zero_approx()))
+		check(scan._queue.is_empty() if skipped else scan._queue.size() == 1 and scan._queue[0][1] == expected,
+			"%s batch respects recorded poses or the renderer fallback: %s" % [kind, scan._queue])
+		field.free()
+
+
 ## No part of the way from one end to the other lies inside a stone.
 func clear_of_stone(path: PackedVector3Array) -> bool:
 	for i in path.size() - 1:
@@ -60,6 +102,7 @@ func run() -> void:
 	var script := GDScript.new()
 	script.source_code = WORLD
 	script.reload()
+	check_batch_poses(script)
 	world = script.new()
 	root.add_child(world)
 	# One under the water, one that stands far out of it, and weed.
