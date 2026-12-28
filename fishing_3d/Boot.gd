@@ -27,6 +27,8 @@ var _line: Control
 var _goal := 0.0
 var _shown := 0.0
 var _building := -1.0
+var _card := RenderingServer.get_video_adapter_name()
+var _first := first_time(_card)
 
 
 func _ready() -> void:
@@ -69,6 +71,7 @@ func _ready() -> void:
 	_goal = .95
 	await game.aquarium.rehearse()
 	game.p.eye.current = game.screen != 'tank'
+	note_prepared(_card)
 	_goal = 1.0
 	while _shown < .995: await get_tree().process_frame
 	var fade := create_tween()
@@ -121,7 +124,8 @@ func _show_cover() -> void:
 	var game_name := _word("Evening Angler", 22, Kit.GOLD)
 	game_name.offset_top = -148
 	game_name.offset_bottom = -116
-	_doing = _word("낚시 도구를 챙기는 중", 19, Kit.CREAM_SOFT)
+	_doing = _word("", 19, Kit.CREAM_SOFT)
+	_stage("낚시 도구를 챙기는 중", 0.0)
 	_doing.offset_top = -100
 	_doing.offset_bottom = -72
 	_share = _word("0%", 19, Kit.CREAM)
@@ -149,8 +153,23 @@ func _word(text: String, size: int, color: Color) -> Label:
 	return one
 
 
+## The graphics driver prepares every material once for each graphics card, and
+## the picture stands still for many of those seconds. The card it was last done
+## for is noted down when the game has come up.
+const PREPARED := "user://prepared_for.txt"
+
+
+static func first_time(card: String, noted := PREPARED) -> bool:
+	return not FileAccess.file_exists(noted) or FileAccess.get_file_as_string(noted) != card
+
+
+static func note_prepared(card: String, noted := PREPARED) -> void:
+	var file := FileAccess.open(noted, FileAccess.WRITE)
+	if file != null: file.store_string(card)
+
+
 func _stage(words: String, at: float) -> void:
-	_doing.text = words
+	_doing.text = words + (" · 처음 한 번만 오래 걸려요" if _first else "")
 	_goal = at
 
 
