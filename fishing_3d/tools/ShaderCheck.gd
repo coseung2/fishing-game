@@ -17,6 +17,11 @@ const FRAMES := 12
 const SWELL := 0.2
 const SPLASH := "res://maps/photoreal/Splash.gd"
 const SKIP_DIRS := [".godot", ".git", "addons", "export", "build"]
+# Explicit diagnostic only: the combined test retains its normal full list,
+# layout, frame count and marker. These ranges are zero-based, end-exclusive.
+const DIAG_CATALOG := "d78c76f89f57a2a49f7e8c7e7010b1dd25ab1a2731c21828be06b97eb48a5736"
+const DIAG_COUNT := 191
+const DIAG_SIZE := 48
 
 
 func _initialize() -> void:
@@ -27,9 +32,21 @@ func _initialize() -> void:
 	files.sort()
 	var inventory := "\n".join(files).sha256_text()
 	_progress("catalog files=%d inventory_sha256=%s" % [files.size(), inventory])
+	var args := OS.get_cmdline_user_args()
+	var diagnostic_requested := false
+	for arg in args:
+		diagnostic_requested = diagnostic_requested or arg.begins_with("--diagnostic-")
+	if diagnostic_requested:
+		if not _select_diagnostic(args, files, inventory):
+			push_error("SHADER_DIAG invalid scope or catalog")
+			quit(2)
+			return
+		files = files.slice(_diagnostic.start, _diagnostic.end)
+		_diagnostic.subset = "\n".join(files).sha256_text()
+		print("SHADER_DIAG_SCOPE %s" % _scope_text())
 	# A headless process may report Forward+/Vulkan yet have only the dummy
 	# renderer. Inventory-only is a diagnostic, never the shader pass marker.
-	if "--inventory-only" in OS.get_cmdline_user_args():
+	if "--inventory-only" in args:
 		print("SHADER_CHECK_INVENTORY files=%d sha256=%s" % [files.size(), inventory])
 		quit(0)
 		return
@@ -37,6 +54,12 @@ func _initialize() -> void:
 		push_error("SHADER_CHECK needs a real renderer, not the headless/dummy renderer")
 		quit(2)
 		return
+	if not _diagnostic.is_empty():
+		if method != "forward_plus" or RenderingServer.get_current_rendering_driver_name() != "vulkan" or RenderingServer.get_rendering_device() == null:
+			push_error("SHADER_DIAG needs real Forward+ Vulkan")
+			quit(2)
+			return
+		print("SHADER_DIAG_RENDERER method=%s driver=%s display=%s device=true adapter=%s" % [method, RenderingServer.get_current_rendering_driver_name(), DisplayServer.get_name().to_lower(), RenderingServer.get_video_adapter_name()])
 	RenderingServer.frame_post_draw.connect(_after_draw)
 	var root3d := Node3D.new()
 	root.add_child(root3d)
@@ -170,6 +193,31 @@ var _began := Time.get_ticks_msec()
 var _compiled := 0
 var _draw_events := 0
 var _render_active := false
+var _diagnostic: Dictionary = {}
+
+
+func _select_diagnostic(args: PackedStringArray, files: Array[String], inventory: String) -> bool:
+	var values := {}
+	for arg in args:
+		var pair := arg.split("=", true, 1)
+		if pair.size() != 2 or not pair[0] in ["--diagnostic-shard", "--diagnostic-commit", "--diagnostic-run", "--diagnostic-catalog"] or values.has(pair[0]):
+			return false
+		values[pair[0]] = pair[1]
+	if values.size() != 4 or inventory != DIAG_CATALOG or files.size() != DIAG_COUNT or values["--diagnostic-catalog"] != inventory:
+		return false
+	var index := int(values["--diagnostic-shard"])
+	if not str(index) == values["--diagnostic-shard"] or index < 1 or index > 4:
+		return false
+	var commit: String = values["--diagnostic-commit"]
+	var run: String = values["--diagnostic-run"]
+	if commit.length() != 40 or run.length() != 32 or commit != commit.to_lower() or run != run.to_lower() or not commit.is_valid_hex_number(false) or not run.is_valid_hex_number(false):
+		return false
+	_diagnostic = {"index": index, "start": (index - 1) * DIAG_SIZE, "end": mini(index * DIAG_SIZE, DIAG_COUNT), "commit": commit, "run": run}
+	return true
+
+
+func _scope_text() -> String:
+	return "commit=%s run=%s shard=%d start=%d end=%d catalog=%s subset=%s" % [_diagnostic.commit, _diagnostic.run, _diagnostic.index, _diagnostic.start, _diagnostic.end, DIAG_CATALOG, _diagnostic.subset]
 
 
 func _progress(stage: String) -> void:
@@ -197,7 +245,11 @@ func _process(_delta: float) -> bool:
 	if _frame >= FRAMES + 2 * _skies.size():
 		print("SHADER_CHECK_TIME to frame 4 %.0f s, the other %d frames %.0f s" % [
 			(_compiled - _began) / 1000.0, _frame - 4, (Time.get_ticks_msec() - _compiled) / 1000.0])
-		print(_report)
+		if _diagnostic.is_empty():
+			print(_report)
+		else:
+			# This receipt is diagnostic only; it is deliberately not SHADER_CHECK.
+			print("SHADER_DIAG_PASS %s count=%d frames=%d post_draw=%d" % [_scope_text(), _diagnostic.end - _diagnostic.start, _frame, _draw_events])
 		quit(0)
 	return false
 
