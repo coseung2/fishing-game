@@ -13,13 +13,16 @@ import sys
 import tempfile
 import zipfile
 
-RELEASE = "https://github.com/godotengine/godot-builds/releases/download/4.6.1-stable"
-ENGINE = "Godot_v4.6.1-stable_linux.x86_64"
-TEMPLATES = "Godot_v4.6.1-stable_export_templates.tpz"
+VERSION = "4.8"
+BUILD = f"{VERSION}.stable.official.6b1d9928d"
+VERSION_MARKER = rf"(?m)^{re.escape(BUILD)}$"
+RELEASE = f"https://github.com/godotengine/godot-builds/releases/download/{VERSION}-stable"
+ENGINE = f"Godot_v{VERSION}-stable_linux.x86_64"
+TEMPLATES = f"Godot_v{VERSION}-stable_export_templates.tpz"
 # Upstream SHA512-SUMS.txt for the standard editor and matching templates.
 PINS = {
-    ENGINE + ".zip": "a76fd0fe1d44a2dd6c065b6f7b434ad75f5593c07bda3d3017f8304f2d069acbcf0f39cb5d0976f0434b56e9ea852032ddbcbdb7e0ce1c75a47e1dacb6794bd7",
-    TEMPLATES: "d80001711c07973b1fd3e88077ba99644e19db7c9e52627e16f38a2937879f809f94dbd8493936fb8204908bbc57a521d41173dce5208061fe4c99772490c541",
+    ENGINE + ".zip": "3b56f9fe8f0ea24c9af9ed820d6f7897664aef4aa0fba5fa8cfc2ed6022782bba1a7a1ca69b940e680b0e942b3e154c651db1609c9eb9c96f31f2fad8352193b",
+    TEMPLATES: "1a9f118018565249d83751c9278940b08c1c00bf5c02951a55741a122cefed497fe7178832ec3818b3887f7adab03b0e4f07b0526080325292d2a08679f7e307",
 }
 
 # A test joins the gate by naming the output that proves it passed, on its own
@@ -91,7 +94,10 @@ def install(work, archives, templates=True):
                 raise SystemExit(f"SHA-512 mismatch: {name}")
         with zipfile.ZipFile(archive) as package:
             if name == TEMPLATES:
-                target = work / "data/godot/export_templates/4.6.1.stable"
+                stamp = f"{VERSION}.stable"
+                if package.read("templates/version.txt").decode().strip() != stamp:
+                    raise SystemExit(f"Unexpected template version; expected {stamp}")
+                target = work / "data/godot/export_templates" / stamp
                 target.mkdir(parents=True, exist_ok=True)
                 for filename in ("windows_release_x86_64.exe", "windows_debug_x86_64.exe"):
                     (target / filename).write_bytes(package.read(f"templates/{filename}"))
@@ -315,6 +321,9 @@ def restore_import_cache(work, cache):
     if not cache.is_dir() or not any(cache.iterdir()):
         print(f"Import cache {cache}: nothing carried over yet", flush=True)
         return
+    stamp = cache / ".gate-engine"
+    if not stamp.is_file() or stamp.read_text(encoding="utf-8").strip() != BUILD:
+        raise SystemExit(f"Not a {BUILD} gate cache: {cache}; use a new empty directory")
     shutil.copytree(cache, work / "fishing_3d/.godot", dirs_exist_ok=True)
     print(f"Import cache {cache}: restored", flush=True)
 
@@ -328,6 +337,7 @@ def keep_import_cache(work, cache):
         return
     cache.mkdir(parents=True, exist_ok=True)
     shutil.copytree(source, cache, dirs_exist_ok=True)
+    (cache / ".gate-engine").write_text(BUILD + "\n", encoding="utf-8")
     print(f"Import cache {cache}: kept", flush=True)
 
 
@@ -395,7 +405,7 @@ def verify(work, shaders=False, look=None, only=None):
     plain = project / "override.cfg"
     tests = only in (None, "tests")
     visuals = only in (None, "shaders-export")
-    run("--version", marker=r"4\.6\.1\.stable\.official\.14d19694e")
+    run("--version", marker=VERSION_MARKER)
     run("--import", limit=600)
     if tests:
         run("--quit-after", "5")  # configured main scene, not a test wrapper
@@ -503,7 +513,7 @@ def fight_videos(work, out, only=()):
         raise SystemExit(f"No fight case among {only}")
     project = work / "fishing_3d"
     run = runner(work, gate_env(work))
-    run("--version", marker=r"4\.6\.1\.stable\.official\.14d19694e")
+    run("--version", marker=VERSION_MARKER)
     run("--import", limit=600)
     out.mkdir(parents=True, exist_ok=True)
     encoder = shutil.which("ffmpeg")

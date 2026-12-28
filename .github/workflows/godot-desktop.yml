@@ -44,8 +44,8 @@ jobs:
         timeout-minutes: 8
         with:
           path: fishing_3d/.godot
-          key: godot-import-${{ runner.os }}-4.6.1-${{ steps.tree.outputs.hash }}
-          restore-keys: godot-import-${{ runner.os }}-4.6.1-
+          key: godot-import-${{ runner.os }}-4.8-6b1d9928d-${{ steps.tree.outputs.hash }}
+          restore-keys: godot-import-${{ runner.os }}-4.8-6b1d9928d-
       - name: Verify assets, start the game, run the trials
         timeout-minutes: 50
         run: python3 -I ci/godot_gate.py --only tests --import-cache fishing_3d/.godot
@@ -75,15 +75,15 @@ jobs:
         timeout-minutes: 8
         with:
           path: fishing_3d/.godot
-          key: godot-import-${{ runner.os }}-4.6.1-${{ steps.tree.outputs.hash }}
-          restore-keys: godot-import-${{ runner.os }}-4.6.1-
+          key: godot-import-${{ runner.os }}-4.8-6b1d9928d-${{ steps.tree.outputs.hash }}
+          restore-keys: godot-import-${{ runner.os }}-4.8-6b1d9928d-
       - name: Reuse and keep the compiled shaders of the software GPU
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         timeout-minutes: 5
         with:
           path: .cache/mesa_shader_cache
-          key: mesa-shader-cache-${{ runner.os }}-4.6.1-${{ hashFiles('fishing_3d/project.godot', 'fishing_3d/**/*.gdshader', 'fishing_3d/**/*.gdshaderinc') }}
-          restore-keys: mesa-shader-cache-${{ runner.os }}-4.6.1-
+          key: mesa-shader-cache-${{ runner.os }}-4.8-6b1d9928d-${{ hashFiles('fishing_3d/project.godot', 'fishing_3d/**/*.gdshader', 'fishing_3d/**/*.gdshaderinc') }}
+          restore-keys: mesa-shader-cache-${{ runner.os }}-4.8-6b1d9928d-
       - name: Install a virtual display and software GPU for the shader check
         timeout-minutes: 5
         run: |

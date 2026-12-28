@@ -70,7 +70,7 @@ python -I -X utf8 tools/fish/produce.py tools/fish/sources/profile0.webp C:\refs
 
 ### 수동 제작 및 좌표 상세
 
-`fishing_3d`에서 실행한다. Blender 4.5 LTS와 Godot 4.6.1이 필요하고, 두 실행 파일이 PATH에 있다고 가정한다.
+`fishing_3d`에서 실행한다. Blender 4.5 LTS와 Godot 4.8이 필요하고, 두 실행 파일이 PATH에 있다고 가정한다.
 
 **1) 이미지 준비.** 1장의 A 또는 B. 원본은 저장소 밖에 둔다.
 

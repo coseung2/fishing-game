@@ -1130,7 +1130,7 @@ func _setup_bail() -> void:
 	bail_control.focus_mode=Control.FOCUS_NONE
 	bail_control.mouse_filter=Control.MOUSE_FILTER_IGNORE
 	bail_control.action_mode=BaseButton.ACTION_MODE_BUTTON_PRESS
-	bail_control.accessibility_live=DisplayServer.LIVE_POLITE
+	bail_control.set("accessibility_live", int(DisplayServer.LIVE_POLITE))
 	bail_control.add_theme_stylebox_override('normal',StyleBoxEmpty.new())
 	bail_control.icon=Kit.icon('reel')
 	bail_control.expand_icon=true

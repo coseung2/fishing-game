@@ -1,4 +1,4 @@
-# 산빛 저수지 · Godot 4.6.1
+# 산빛 저수지 · Godot 4.8
 
 기존 2D 프로젝트와 별개로 실행하는 싱글플레이 체험판입니다. Git LFS 설치 후 `git lfs pull`을 실행하고 이 폴더의 `project.godot`을 엽니다. 배포는 `Windows Photoreal` 프리셋(Forward+) 하나입니다. 웹 버전은 폐기했습니다.
 
