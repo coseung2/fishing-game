@@ -11,7 +11,7 @@ TreeGen(ProcThreeTree)으로 후지·산빛·제주·갯벌·하구에 어울릴
 | 도구 | TreeGen Studio = [ProcThreeTree](https://github.com/SamG-Coder/ProcThreeTree) (`threejs-tree-gen`), MIT |
 | 고정 커밋 | `3f0e5cf63ac037567bad71b8d886efa21f92c377` (package.json 2.20.0, `v2.20.0` 태그 `a6f1d14`에서 4커밋 뒤) |
 | three.js | TreeGen `package-lock.json`이 고정한 버전(실행 로그 `TREEGEN` 줄과 manifest에 기록) |
-| Godot | 4.6.1 stable, Forward+ (`ci/godot_gate.py`와 같은 고정 엔진) |
+| Godot | 4.8 stable, Forward+ (`ci/godot_gate.py`와 같은 고정 엔진) |
 
 커밋을 바꾸려면 `plants.json`의 `treegen.commit`·`version`과 워크플로의 `TREEGEN_COMMIT`을 함께 바꾼다. `generate.mjs`가 둘이 맞는지 확인한다.
 

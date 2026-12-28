@@ -13,12 +13,12 @@ func check(ok: bool, description: String) -> void:
 		failures += 1
 		push_error(description)
 
-func click(down: bool, xy: Vector2, source: int = 0) -> InputEventMouseButton:
+func click(down: bool, xy: Vector2, emulated: bool = false) -> InputEventMouseButton:
 	var event := InputEventMouseButton.new()
 	event.button_index= MOUSE_BUTTON_LEFT
 	event.pressed=down
 	event.position=xy
-	event.device=source
+	if emulated: event.device=InputEvent.DEVICE_ID_EMULATION
 	return event
 
 func move(xy: Vector2, dx: Vector2) -> InputEventMouseMotion:
@@ -83,9 +83,9 @@ func run() -> void:
 	check(not lake.pointer_help.visible,'Long mode guidance does not remain on screen')
 	lake.menu('play')
 	bite(lake)
-	lake._input(click(true,center,InputEvent.DEVICE_ID_EMULATION))
+	lake._input(click(true,center,true))
 	check(lake.f.phase=='bite' and lake.strike_words()=='떼면 챔질','Emulated touch uses the safe release cue, even on desktop')
-	lake._input(click(false,center,InputEvent.DEVICE_ID_EMULATION))
+	lake._input(click(false,center,true))
 	check(lake.f.phase=='fight','Stationary touch release hooks')
 	print('Pointer UX: %d checks, %d failures' % [checks,failures])
 	quit(0 if failures==0 else 1)
