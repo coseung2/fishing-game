@@ -2007,7 +2007,7 @@ func _input(e):
 			return
 		var delta=pointer.motion(e.device,e.position,e.relative)
 		if pointer.dragging:
-			if f.held and f.phase=='retrieve': f.click(false,p,w)
+			if f.held and f.phase=='retrieve': f.click(false,p,w,false,false)
 			f.held=false
 			if f.phase=='charge': f.cancel()
 		_turn_view(delta)
