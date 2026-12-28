@@ -47,11 +47,28 @@ float vn(vec3 p){vec3 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);
 	return mix(mix(mix(h(i),h(i+vec3(1,0,0)),f.x),mix(h(i+vec3(0,1,0)),h(i+vec3(1,1,0)),f.x),f.y),
 		mix(mix(h(i+vec3(0,0,1)),h(i+vec3(1,0,1)),f.x),mix(h(i+vec3(0,1,1)),h(i+vec3(1,1,1)),f.x),f.y),f.z);}
 float fbm(vec3 p){float s=0.,a=.5;for(int k=0;k<4;k++){s+=a*vn(p);p*=2.03;a*=.5;}return s;}
-// Distance to the nearest random cell point: small round pits (gas holes).
-float pits(vec3 p){vec3 i=floor(p),f=fract(p);float d=1.;
-	for(int x=-1;x<=1;x++)for(int y=-1;y<=1;y++)for(int z=-1;z<=1;z++){
-		vec3 o=vec3(float(x),float(y),float(z));vec3 r=o+vec3(h(i+o),h(i+o+3.1),h(i+o+7.7))-f;d=min(d,dot(r,r));}
-	return sqrt(d);}
+// All pore profiles saturate by 0.30 cell radii. A feature is inside its
+// own unit cell, so at each axis only the centre and at most one neighbour
+// can contribute. Keep the original hash and arithmetic for every survivor.
+float pore_cell_sq(vec3 i, vec3 f, vec3 o){
+	vec3 r=o+vec3(h(i+o),h(i+o+3.1),h(i+o+7.7))-f;
+	return dot(r,r);
+}
+float pits(vec3 p){
+	vec3 i=floor(p),f=fract(p);
+	vec3 side=step(vec3(0.5),f)*2.-1.;
+	vec3 edge_dist=min(f,vec3(1.)-f);
+	vec3 dx=vec3(side.x,0.,0.),dy=vec3(0.,side.y,0.),dz=vec3(0.,0.,side.z);
+	float d=pore_cell_sq(i,f,vec3(0.));
+	if(edge_dist.x<.31)d=min(d,pore_cell_sq(i,f,dx));
+	if(edge_dist.y<.31)d=min(d,pore_cell_sq(i,f,dy));
+	if(edge_dist.z<.31)d=min(d,pore_cell_sq(i,f,dz));
+	if(edge_dist.x<.31 && edge_dist.y<.31)d=min(d,pore_cell_sq(i,f,dx+dy));
+	if(edge_dist.x<.31 && edge_dist.z<.31)d=min(d,pore_cell_sq(i,f,dx+dz));
+	if(edge_dist.y<.31 && edge_dist.z<.31)d=min(d,pore_cell_sq(i,f,dy+dz));
+	if(edge_dist.x<.31 && edge_dist.y<.31 && edge_dist.z<.31)d=min(d,pore_cell_sq(i,f,dx+dy+dz));
+	return sqrt(min(d,1.));
+}
 // Whiteout-blended triplanar normal in world space.
 vec3 tri_normal(vec3 p,vec3 n){
 	vec3 w=pow(abs(n),vec3(4.));w/=w.x+w.y+w.z;
@@ -65,9 +82,12 @@ vec3 tri_normal(vec3 p,vec3 n){
 }
 vec3 tri_normal_lod(vec3 p,vec3 n,float lod){
 	vec3 w=pow(abs(n),vec3(4.));w/=w.x+w.y+w.z;
-	vec3 tx=textureLod(detail_normal,p.zy,lod).rgb*2.-1.;
-	vec3 ty=textureLod(detail_normal,p.xz,lod).rgb*2.-1.;
-	vec3 tz=textureLod(detail_normal,p.xy,lod).rgb*2.-1.;
+	vec3 tx=vec3(0.);
+	if(w.x>0.)tx=textureLod(detail_normal,p.zy,lod).rgb*2.-1.;
+	vec3 ty=vec3(0.);
+	if(w.y>0.)ty=textureLod(detail_normal,p.xz,lod).rgb*2.-1.;
+	vec3 tz=vec3(0.);
+	if(w.z>0.)tz=textureLod(detail_normal,p.xy,lod).rgb*2.-1.;
 	tx=vec3(tx.xy+n.zy,abs(tx.z)*n.x);
 	ty=vec3(ty.xy+n.xz,abs(ty.z)*n.y);
 	tz=vec3(tz.xy+n.xy,abs(tz.z)*n.z);
@@ -84,14 +104,14 @@ void fragment(){
 	vec3 col=base_color*(.72+.5*grain)*(.85+.3*broad);
 	// Gas holes of mixed sizes (about 3 mm to 4 cm), gathered in clumps and
 	// absent on some faces: cut in with normals and shade only, not albedo.
-	float cluster=smoothstep(.37,.59,fbm(wp*vec3(2.4,.9,2.4)+11.));
-	float dense=smoothstep(.40,.55,broad+.22*(grain-.5));
-	float bare=smoothstep(.49,.64,fbm(wp*vec3(1.15,.8,1.15)+8.));
-	float ves=vesicles*(1.-.88*bare);
 	float hole=0.;
 	float rim=0.;
 	float p19=0.;
-	if(drums>0.){
+	if(drums>0. && vesicles!=0.){
+		float cluster=smoothstep(.37,.59,fbm(wp*vec3(2.4,.9,2.4)+11.));
+		float dense=smoothstep(.40,.55,broad+.22*(grain-.5));
+		float bare=smoothstep(.49,.64,fbm(wp*vec3(1.15,.8,1.15)+8.));
+		float ves=vesicles*(1.-.88*bare);
 		float p46=pits(wp*46.);
 		p19=pits(wp*19.+2.);
 		float p9=pits(wp*8.6+5.);
@@ -102,7 +122,7 @@ void fragment(){
 		float wm=cluster*(.40+.60*dense);
 		float wl=cluster*dense;
 		hole=clamp((hs*.45*ws+hm*.80*wm+hl*1.0*wl)*ves,0.,1.);
-	}else{
+	}else if(drums<=0. && vesicles!=0.){
 		float pit=min(pits(wp*13.),pits(wp*5.3+2.)*1.6);
 		float patchy=smoothstep(.35,.65,fbm(wp*.9+4.));
 		hole=(1.-smoothstep(.1,.22,pit))*vesicles*patchy;
@@ -161,7 +181,8 @@ void fragment(){
 	ROUGHNESS=1.;
 	float above=wp.y-wet_line;
 	// No tide or spray stops at a ruled line: the band wanders in height.
-	float ragg=drums*((fbm(wp*vec3(.45,0.,.45)+5.)-.48)*1.10+(fbm(wp*vec3(1.7,0.,1.7)+2.)-.47)*.38);
+	float ragg=0.;
+	if(drums!=0.)ragg=drums*((fbm(wp*vec3(.45,0.,.45)+5.)-.48)*1.10+(fbm(wp*vec3(1.7,0.,1.7)+2.)-.47)*.38);
 	if(drums>0.)above-=ragg;
 	if(stain>0.){
 		float flat_here=smoothstep(.6,.9,abs(wn.y));
@@ -204,48 +225,68 @@ void fragment(){
 	// Vertical drum faces: the shaded ones are weathered paler in the albedo
 	// only (no emission, nothing glows at night); sunlit ones keep their cap.
 	float vertical=1.-smoothstep(.15,.65,abs(wn.y));
-	col*=1.+1.05*vertical*drums*(.6+.8*fbm(wp*vec3(1.6,.9,1.6)+27.));
+	if(vertical*drums!=0.)col*=1.+1.05*vertical*drums*(.6+.8*fbm(wp*vec3(1.6,.9,1.6)+27.));
 	// Close to, a broken face is all pores and grit, not a cast one.
 	float close=drums*vertical*(1.-smoothstep(5.,18.,length(VERTEX)));
-	col*=1.+close*((fbm(wp*vec3(11.,9.,11.)+3.)-.47)*.95+(vn(wp*47.)-.5)*.40);
+	if(close!=0.)col*=1.+close*((fbm(wp*vec3(11.,9.,11.)+3.)-.47)*.95+(vn(wp*47.)-.5)*.40);
 	col*=1.-close*.55*hole;
 	// Horizontal break-lines on the shaft sides (r16 hcut, softened). Each
 	// head gets its own phase (COLOR.r) plus a wandering noise offset, so the
 	// joints never line up across neighbours into a grid.
-	float hj=abs(fract(wp.y*.96+COLOR.r*2.3+fbm(wp*vec3(.55,.28,.55)+13.)*1.2)-.5);
-	float hcut=(1.-smoothstep(.03,.09,hj))*vertical*drums;
-	col*=1.-.44*hcut*(1.-smoothstep(14.,40.,length(VERTEX))); // far off they would draw a grid
+	if(vertical*drums!=0. && length(VERTEX)<40.){
+		float hj=abs(fract(wp.y*.96+COLOR.r*2.3+fbm(wp*vec3(.55,.28,.55)+13.)*1.2)-.5);
+		float hcut=(1.-smoothstep(.03,.09,hj))*vertical*drums;
+		col*=1.-.44*hcut*(1.-smoothstep(14.,40.,length(VERTEX))); // far off they would draw a grid
+	}
 	// Waterline rock is banded by real height above the sea: wet black up to
 	// +.35 m, a ragged green-brown moss and barnacle belt from +.2 to +.9 m,
 	// and dry grey above with only a faint red-brown oxide stain.
 	float hb=wp.y+ragg*.45;
 	float tide_on=step(0.,wet_line);
-	float bound=fbm(wp*3.2+13.)+.42*(fbm(wp*23.+3.)-.5)+.20*(vn(wp*70.)-.5);
-	float wet_top=.52+.22*(bound-.5);
-	float wet=(1.-smoothstep(wet_top-.12,wet_top+.06,hb))*tide_on;
-	float b1=fbm(wp*3.8+17.)+.42*(fbm(wp*23.+7.)-.5)+.20*(vn(wp*70.)-.5);
-	float b2=fbm(wp*2.6+23.)+.42*(fbm(wp*23.+9.)-.5)+.20*(vn(wp*70.)-.5);
-	float band_bot=.12+.16*(b1-.5);
-	float band_top=1.35+.28*(b2-.5);
-	float belt=smoothstep(band_bot,band_bot+.14,hb)*(1.-smoothstep(band_top-.18,band_top+.08,hb))*tide_on;
-	float belt_face=mix(.35,1.,smoothstep(.25,.7,wn.y));
-	float patch1=smoothstep(.26,.60,fbm(wp*vec3(1.8,1.0,1.8)+41.));
-	float patch2=smoothstep(.40,.66,fbm(wp*vec3(2.4,1.2,2.4)+7.));
-	// Break the belt in the same film_at way as the dry crusts, so a whole
-	// head top never carries one flat painted green film.
-	float mfilm=fbm(wp*6.4+3.)*.58+fbm(wp*23.+7.)*.28+fbm(wp*70.+2.)*.14+.12*(COLOR.r-.30);
-	float mpatch=smoothstep(.34,.54,mfilm);
-	float algae=belt*patch1*(.28+.72*mpatch)*(.35+.65*belt_face)*(.7+.3*grain);
-	float bspecks=smoothstep(.80,.88,vn(wp*82.))*smoothstep(.50,.72,vn(wp*13.+3.));
-	float barnacle=bspecks*belt*patch2*barnacles*(.25+.75*belt_face);
+	float wet=0.,belt=0.,patch1=0.,mpatch=0.,algae=0.,barnacle=0.;
+	// h,vn in [0,1]; four-octave fbm in [0,0.9375]. These bounds
+	// strictly enclose every possible wet and growth band transition.
+	if(tide_on>0. && hb<.75){
+		if(hb<=.20){wet=1.;}
+		else{
+			float bound=fbm(wp*3.2+13.)+.42*(fbm(wp*23.+3.)-.5)+.20*(vn(wp*70.)-.5);
+			float wet_top=.52+.22*(bound-.5);
+			wet=(1.-smoothstep(wet_top-.12,wet_top+.06,hb));
+		}
+	}
+	if(tide_on>0. && hb>-.02 && hb<1.65){
+		float grain23_b=fbm(wp*23.+7.);
+		float fine70=vn(wp*70.);
+		float b1=fbm(wp*3.8+17.)+.42*(grain23_b-.5)+.20*(fine70-.5);
+		float b2=fbm(wp*2.6+23.)+.42*(fbm(wp*23.+9.)-.5)+.20*(fine70-.5);
+		float band_bot=.12+.16*(b1-.5);
+		float band_top=1.35+.28*(b2-.5);
+		belt=smoothstep(band_bot,band_bot+.14,hb)*(1.-smoothstep(band_top-.18,band_top+.08,hb));
+		if(belt>0.){
+			float belt_face=mix(.35,1.,smoothstep(.25,.7,wn.y));
+			patch1=smoothstep(.26,.60,fbm(wp*vec3(1.8,1.0,1.8)+41.));
+			float patch2=smoothstep(.40,.66,fbm(wp*vec3(2.4,1.2,2.4)+7.));
+			// Break the belt in the same film_at way as the dry crusts, so a whole
+			// head top never carries one flat painted green film.
+			float mfilm=fbm(wp*6.4+3.)*.58+grain23_b*.28+fbm(wp*70.+2.)*.14+.12*(COLOR.r-.30);
+			mpatch=smoothstep(.34,.54,mfilm);
+			algae=belt*patch1*(.28+.72*mpatch)*(.35+.65*belt_face)*(.7+.3*grain);
+			float bspecks=smoothstep(.80,.88,vn(wp*82.))*smoothstep(.50,.72,vn(wp*13.+3.));
+			barnacle=bspecks*belt*patch2*barnacles*(.25+.75*belt_face);
+		}
+	}
 	float up=clamp(wn.y,0.,1.);
 	// Faint oxide on dry faces only, no strong warm wash.
-	float rust_patch=fbm(wp*vec3(.075,.05,.075)+21.)*.70+broad*.30;
-	float rust_mask=smoothstep(.52,.70,rust_patch);
-	col=mix(col,mix(col*vec3(1.20,1.06,.92),col*vec3(1.11,1.02,.93)+vec3(.004,.002,0.),drums),rust*rust_mask*.14*smoothstep(.92,1.25,hb));
-	float li=lichen*smoothstep(1.2,2.6,wp.y-wet_line)*smoothstep(.55,.8,fbm(wp*1.7+9.))*(.4+.6*up);
-	vec3 lichen_col=mix(vec3(.105,.092,.068),vec3(.11,.062,.026),step(.62,fbm(wp*2.3)));
-	col=mix(col,lichen_col,li*.18);
+	if(rust!=0. && hb>.92){
+		float rust_patch=fbm(wp*vec3(.075,.05,.075)+21.)*.70+broad*.30;
+		float rust_mask=smoothstep(.52,.70,rust_patch);
+		col=mix(col,mix(col*vec3(1.20,1.06,.92),col*vec3(1.11,1.02,.93)+vec3(.004,.002,0.),drums),rust*rust_mask*.14*smoothstep(.92,1.25,hb));
+	}
+	if(lichen!=0. && wp.y-wet_line>1.2){
+		float li=lichen*smoothstep(1.2,2.6,wp.y-wet_line)*smoothstep(.55,.8,fbm(wp*1.7+9.))*(.4+.6*up);
+		vec3 lichen_col=mix(vec3(.105,.092,.068),vec3(.11,.062,.026),step(.62,fbm(wp*2.3)));
+		col=mix(col,lichen_col,li*.18);
+	}
 	col=mix(col,vec3(.052,.053,.050)*(.75+.5*grain),drums*.16*smoothstep(.98,1.45,hb)*(.35+.65*up));
 	col=mix(col,col*mix(.72,.66,drums),wet*(1.-.5*algae));
 	vec3 algae_col=mix(vec3(.011,.013,.010),vec3(.024,.023,.017),smoothstep(.35,.65,grain));
@@ -259,20 +300,24 @@ void fragment(){
 	// much each neighbourhood carries; mid (p*23) and fine (p*70) break the
 	// edges into crumbs in one threshold.
 	float above_ed=smoothstep(.90,1.12,hb)*tide_on;
-	float topp=smoothstep(.30,.75,wn.y);
-	float edge=1.-smoothstep(.22,.75,abs(wn.y));
-	float clus=.55*smoothstep(.10,.55,fbm(wp*vec3(.075,.05,.075)+77.));
-	float lf1=fbm(wp*7.2+5.)*.62+fbm(wp*23.+3.)*.28+fbm(wp*70.+9.)*.10+.16*(COLOR.r-.30);
-	float lichen_g=smoothstep(.56,.68,lf1)*clus*above_ed*mix(.28,1.,topp);
-	// All of it thins into the rock with distance, or it would crawl.
-	float close_by=1.-smoothstep(14.,45.,length(VERTEX));
-	col=mix(col,vec3(.128,.128,.116)*(.72+.40*grain),lichen_g*.50*mix(.35,1.,close_by));
-	float lf2=fbm(wp*11.+21.)*.60+fbm(wp*23.+11.)*.28+fbm(wp*70.+15.)*.12+.10*edge;
-	float lichen_o=smoothstep(.70,.80,lf2)*above_ed*topp*close_by;
-	col=mix(col,vec3(.105,.083,.042)*(.80+.30*grain),lichen_o*.40);
-	// Iron in the dry rock: a faint warmth lying in drifts metres across.
-	float warm=smoothstep(.38,.68,fbm(wp*vec3(.42,.30,.42)+31.))*(.55+.45*smoothstep(.35,.65,fbm(wp*4.3+19.)));
-	col*=mix(vec3(1.),vec3(1.24,1.03,.83),warm*above_ed*.75);
+	if(above_ed>0.){
+		float topp=smoothstep(.30,.75,wn.y);
+		float edge=1.-smoothstep(.22,.75,abs(wn.y));
+		float clus=.55*smoothstep(.10,.55,fbm(wp*vec3(.075,.05,.075)+77.));
+		float lf1=fbm(wp*7.2+5.)*.62+fbm(wp*23.+3.)*.28+fbm(wp*70.+9.)*.10+.16*(COLOR.r-.30);
+		float lichen_g=smoothstep(.56,.68,lf1)*clus*above_ed*mix(.28,1.,topp);
+		// All of it thins into the rock with distance, or it would crawl.
+		float close_by=1.-smoothstep(14.,45.,length(VERTEX));
+		col=mix(col,vec3(.128,.128,.116)*(.72+.40*grain),lichen_g*.50*mix(.35,1.,close_by));
+		if(topp>0. && close_by>0.){
+			float lf2=fbm(wp*11.+21.)*.60+fbm(wp*23.+11.)*.28+fbm(wp*70.+15.)*.12+.10*edge;
+			float lichen_o=smoothstep(.70,.80,lf2)*above_ed*topp*close_by;
+			col=mix(col,vec3(.105,.083,.042)*(.80+.30*grain),lichen_o*.40);
+		}
+		// Iron in the dry rock: a faint warmth lying in drifts metres across.
+		float warm=smoothstep(.38,.68,fbm(wp*vec3(.42,.30,.42)+31.))*(.55+.45*smoothstep(.35,.65,fbm(wp*4.3+19.)));
+		col*=mix(vec3(1.),vec3(1.24,1.03,.83),warm*above_ed*.75);
+	}
 	// Under water the rock sinks into a dark green-brown weed tone.
 	float under=(1.-smoothstep(-.45,-.05,wp.y+ragg*.25))*wet;
 	// Wet black waterline band (stone dark, not a mirror).
@@ -281,11 +326,14 @@ void fragment(){
 	float wet_gloss=wet*(1.-.55*algae)*(1.-.7*under);
 	// Damp left in the dished heads of low, worn columns: dark and quiet. Not
 	// open water: against the sun so small a pool is only a white scrap.
-	float pb=COLOR.b*.50+.50*fbm(wp*vec3(3.1,2.,3.1)+3.);
 	float level_top=drums*smoothstep(.55,.85,wn.y)*(1.-under)*step(.001,COLOR.b)*(1.-smoothstep(16.,30.,length(VERTEX)));
-	float puddle=smoothstep(.52,.68,pb)*level_top;
-	col*=1.-.45*smoothstep(.46,.60,pb)*level_top; // damp round it
-	col=mix(col,col*.55,puddle);
+	float puddle=0.;
+	if(level_top!=0.){
+		float pb=COLOR.b*.50+.50*fbm(wp*vec3(3.1,2.,3.1)+3.);
+		puddle=smoothstep(.52,.68,pb)*level_top;
+		col*=1.-.45*smoothstep(.46,.60,pb)*level_top; // damp round it
+		col=mix(col,col*.55,puddle);
+	}
 	// Only the brightest dry stone loses its warm cast, so a sun-facing face
 	// reads as neutral grey rock, not a cream slab.
 	float hl=dot(col,vec3(.3,.6,.1));
