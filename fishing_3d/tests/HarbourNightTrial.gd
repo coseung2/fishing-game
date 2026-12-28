@@ -24,6 +24,7 @@ func run() -> void:
 	for i in 3: await physics_frame
 	pools(map)
 	levels(map)
+	registrations(map)
 	print('HARBOUR_NIGHT_TRIAL: %d checks, %d failures' % [checks, failures])
 	quit(1 if failures else 0)
 
@@ -60,3 +61,31 @@ func levels(map) -> void:
 				check(is_equal_approx(mesh.visibility_range_begin, before) and mesh.visibility_range_end > before,
 					'%s %s shows from %.1f to %.1f m, the last ended at %.1f' % [drum.name, level, mesh.visibility_range_begin, mesh.visibility_range_end, before])
 			before = (drum.get_node(level).find_children('*', 'MeshInstance3D', true, false)[0] as MeshInstance3D).visibility_range_end
+
+
+## Both sides of each skiff use the bundled face, not a host-dependent fallback.
+func registrations(map) -> void:
+	var font: FontFile = preload('res://Gowun.ttf')
+	var ts := TextServerManager.get_primary_interface()
+	var skiffs: Array = map.find_children('HarbourSkiff_*', 'Node3D', false, false)
+	check(skiffs.size() == 4, 'the four skiffs have registration plates')
+	for skiff: Node3D in skiffs:
+		var number := int(String(skiff.name).get_slice('_', 1)) + 11
+		var text := '솔바람 %d호' % number
+		var plates := skiff.find_children('*', 'Label3D', false, false)
+		check(plates.size() == 2, '%s has two registration plates' % skiff.name)
+		var sides := []
+		for plate: Label3D in plates:
+			var covered := plate.font == font
+			for codepoint in text:
+				covered = covered and ts.font_has_char(font.get_rid(), codepoint.unicode_at(0))
+			check(covered, '%s registration glyphs come from the bundled face' % skiff.name)
+			var side := signf(plate.position.x)
+			sides.append(side)
+			check(plate.text == text and plate.font_size == 64 and is_equal_approx(plate.pixel_size, .00125)
+				and plate.modulate == Color('1c2b3a') and plate.outline_size == 0 and plate.shaded
+				and plate.alpha_cut == Label3D.ALPHA_CUT_DISCARD and not plate.double_sided
+				and plate.position.is_equal_approx(Vector3(side * .487, 1.02, 1.38))
+				and is_equal_approx(plate.rotation.y, side * PI * .5) and is_equal_approx(plate.visibility_range_end, 60.0),
+				'%s registration design and placement are unchanged' % skiff.name)
+		check(sides.has(-1.0) and sides.has(1.0), '%s has a registration on each side' % skiff.name)
