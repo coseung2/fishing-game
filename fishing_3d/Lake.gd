@@ -2344,6 +2344,8 @@ func _tackle_sounds(last:String) -> void:
 func _play_tackle(kind:StringName) -> void:
 	if kind==StringName(): return
 	tackle_news=kind
+	# Nothing is wound on a line that has parted.
+	if kind in [TackleSounds.SNAP,TackleSounds.CUT]: reel_audio.hush()
 	var player:AudioStreamPlayer=spool_audio if kind in [TackleSounds.REEL,TackleSounds.DRAG] else well_audio if kind==TackleSounds.WELL else tackle_audio
 	player.stream=SCISSORS if kind==TackleSounds.CUT else tackle_clip(kind)
 	if player==spool_audio: player.volume_db=-14

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Cuts the reel, the cast and the scissors out of real recordings.
+"""Cuts the reel, the cast, a leaping fish and the scissors out of real recordings.
 
   python make_tackle.py <folder of source files named by Freesound id> <fishing_3d/assets/audio>
 
@@ -17,6 +17,9 @@ JOIN = 0.35  # Seconds of overlap at the reel's seam.
 MAKE = {
     "reel_wind": (509902, 0.55, 3.65, 140, 14500, True, -21.0),
     "cast_throw": (464697, 0.13, 0.84, 95, 15500, False, -4.0),
+    "fish_leap_1": (507091, 0.78, 1.88, 70, 15500, False, -4.0),
+    "fish_leap_2": (507091, 1.96, 3.05, 70, 15500, False, -4.0),
+    "fish_leap_3": (507091, 3.49, 4.99, 70, 15500, False, -4.0),
     "line_scissors": (445965, 0.19, 0.39, 220, 15000, False, -8.0),
 }
 

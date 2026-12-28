@@ -25,6 +25,7 @@ Place sounds cut by fishing_3d/tools/audio/make_places.py from field recordings,
 Tackle sounds cut by fishing_3d/tools/audio/make_tackle.py from recordings, all CC0 1.0:
 - reel_wind.ogg: "Spinning reel.wav" by tosha73, https://freesound.org/s/509902/
 - cast_throw.ogg: "fishingreel_throw.wav" by BranndyBottle, https://freesound.org/s/464697/
+- fish_leap_1.ogg, fish_leap_2.ogg, fish_leap_3.ogg: "Fish Jumping Splash 2.wav" by paulprit, https://freesound.org/s/507091/
 - line_scissors.ogg: "Scissors / cutting / hair cutting" by Breviceps, https://freesound.org/s/445965/
 
 Place sounds (maps/audio/*.ogg: bayou, uguisu, bell): synthesised for this project by
