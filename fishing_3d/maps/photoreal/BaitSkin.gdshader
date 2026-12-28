@@ -108,7 +108,6 @@ void fragment() {
 		ALBEDO = c;
 		ROUGHNESS = mix(.22, .55, fbm(at * 2.3 + 2.0));
 		SPECULAR = .45;
-		SSS_STRENGTH = .35;
 		BACKLIGHT = vec3(.30, .22, .12);
 	} else {
 		float cloud = fbm(at * .55 + 3.0);
@@ -119,7 +118,6 @@ void fragment() {
 		ALBEDO = c;
 		ROUGHNESS = mix(.12, .34, smoothstep(.35, .65, fbm(at * .7 + 30.0)) * .7 + .3 * COLOR.a);
 		SPECULAR = .5;
-		SSS_STRENGTH = .30;
 		BACKLIGHT = vec3(.40, .24, .03);
 	}
 	NORMAL = raised(NORMAL, to_view);
