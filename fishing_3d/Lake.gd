@@ -103,6 +103,8 @@ var shade=ColorRect.new()
 ## The board the bag's and the book's pages are written on.
 var expire=0.0
 var warmup=preload('res://scripts/Warmup.gd').new()
+## Keep only the already-loaded immutable water-ring program across maps.
+var _water_ring_shader: Shader
 var landing=preload('res://Landing.gd').new()
 var haul:=preload('res://Haul.gd').new()
 var odd_book:=BycatchBook.new()
@@ -2026,6 +2028,7 @@ func _notification(what):
 		set_audio(true)
 
 func _exit_tree():
+	_water_ring_shader=null
 	if yoyo_log!=null: yoyo_log.keep()
 	if is_instance_valid(f):
 		f.save_wear()
@@ -2668,8 +2671,18 @@ func travel(id: String) -> bool:
 	if retired_sanbit!=null:
 		retired_sanbit.retire_sanbit_weather()
 	var old=w
+	if _water_ring_shader==null:
+		# Never load a shader just for the trip.
+		_water_ring_shader=ResourceLoader.get_cached_ref(preload('res://maps/LakeLife.gd').RING_SHADER_PATH) as Shader
 	_drop_gyeonji()
 	remove_child(old)
+	# The common pool is direct child of the old map; place-specific pools
+	# (e.g. SeaBoil) are not handed over. No old and new world overlap.
+	var splash:Node3D=old._splash_fx
+	if is_instance_valid(splash):
+		old._splash_fx=null
+		old.remove_child(splash)
+		splash.reset_for_place()
 	old.free()
 	# The factory installs a private construction stream before _ready.
 	w=_ahead if _ahead!=null and _ahead_id==id and _ahead_work==null else MapCatalog.create(id)
@@ -2682,6 +2695,13 @@ func travel(id: String) -> bool:
 	gear.world=w
 	graphics.apply(get_viewport(), w)
 	_arrive()
+	# Only attach after the new map's own construction and tide bookkeeping.
+	# Warmup still draws once at the destination, for its own viewport state.
+	if is_instance_valid(splash):
+		if w._splash_fx==null:
+			w._splash_fx=splash
+			w.add_child(splash)
+		else: splash.free()
 	warmup.arrive()
 	chum_drift.arrive()
 	if screen in ['intro','pause']: menu(screen)
