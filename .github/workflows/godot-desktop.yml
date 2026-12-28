@@ -93,13 +93,19 @@ jobs:
           path: .gate-import-v2
           key: ${{ steps.identity.outputs.key }}
 
-  # Four required phases, each with its own renderer/temporary project and
-  # evidence artifact. verify keeps the existing required status name.
+  # Four required jobs, each with its own renderer/temporary project and
+  # evidence artifact; trials runs as two halves side by side. verify keeps the
+  # existing required status name.
   trials:
     needs: import-seed
     if: github.event_name == 'workflow_dispatch' || github.event.pull_request.head.repo.full_name == github.repository
     runs-on: ubuntu-24.04
     timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        # Keep in step with TEST_SHARDS in ci/godot_gate.py.
+        shard: [1, 2]
     steps:
       - name: Check out the event revision with project LFS assets
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -120,12 +126,12 @@ jobs:
           fail-on-cache-miss: true
       - name: Verify assets, start the game, run the trials
         timeout-minutes: 50
-        run: python3 -I ci/godot_gate.py --only tests --read-import-snapshot .gate-import-v2 --evidence ci-evidence
+        run: python3 -I ci/godot_gate.py --only tests-${{ matrix.shard }} --read-import-snapshot .gate-import-v2 --evidence ci-evidence
       - name: Preserve tests logs and receipt
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: gate-evidence-tests-${{ github.run_attempt }}
+          name: gate-evidence-tests-${{ matrix.shard }}-${{ github.run_attempt }}
           path: ci-evidence/
           if-no-files-found: error
           retention-days: 14
@@ -302,7 +308,7 @@ jobs:
           sparse-checkout: |
             fishing_3d
             ci
-      - name: Download only this attempt's four evidence artifacts
+      - name: Download only this attempt's evidence artifacts
         uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
         with:
           pattern: gate-evidence-*-${{ github.run_attempt }}
