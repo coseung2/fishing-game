@@ -1,0 +1,182 @@
+name: BakePlaces baseline vs candidate compare (diagnostic only)
+
+# Diagnostic ONLY — compares official Forward+ Vulkan BakePlaces.gd output for:
+#   baseline:  02e3eb3314fb2d25dea0748b1e93e41f68e562d5
+#   candidate: 5f1f7e47469e93e2df463620ba6223bb85eb91a7
+# Base branch is dots2/godot48-migration so godot-desktop.yml (branches: [main]) does NOT fire.
+on:
+  pull_request:
+    branches: [dots2/godot48-migration]
+    paths:
+      - '.github/workflows/bakeplaces-compare.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  bake:
+    if: github.event_name == 'workflow_dispatch' || github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - label: baseline
+            ref: 02e3eb3314fb2d25dea0748b1e93e41f68e562d5
+          - label: candidate
+            ref: 5f1f7e47469e93e2df463620ba6223bb85eb91a7
+    steps:
+      - name: Check out ${{ matrix.label }} (${{ matrix.ref }}) with LFS assets
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        timeout-minutes: 10
+        with:
+          persist-credentials: false
+          fetch-depth: 1
+          ref: ${{ matrix.ref }}
+          lfs: true
+          sparse-checkout: |
+            fishing_3d
+            ci
+
+      - name: Install Xvfb and Mesa software Vulkan (lavapipe)
+        timeout-minutes: 5
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends xvfb mesa-vulkan-drivers vulkan-tools libfontconfig1 libfreetype6 libxi6 libxcursor1 libxinerama1 libxrandr2 libasound2t64 libpulse0
+
+      - name: Preflight and prepare isolated Godot 4.8 project
+        timeout-minutes: 15
+        run: |
+          mkdir -p out
+          {
+            echo "=== LABEL=${{ matrix.label }} REF=${{ matrix.ref }} ==="
+            echo "=== HEAD ==="; git rev-parse HEAD; git rev-parse HEAD^{tree}
+            echo "=== NPROC ==="; nproc
+            echo "=== MEM ==="; free -h
+            echo "=== DISK ==="; df -h
+            echo "=== VULKANINFO ==="; (xvfb-run -a vulkaninfo --summary 2>&1 || true) | head -n 40
+          } | tee out/preflight.txt
+          python3 -I - <<'PY'
+          import sys
+          from pathlib import Path
+          sys.path.insert(0, str(Path.cwd() / "ci"))
+          import godot_gate as g
+          work = Path.cwd() / "bake-work"
+          work.mkdir(parents=True)
+          g.copy_project(work)
+          g.install(work, None, templates=False)
+          run = g.runner(work, g.gate_env(work))
+          run("--version", marker=g.VERSION_MARKER)
+          run("--import", limit=600)
+          PY
+
+      - name: Run official Forward+ Vulkan BakePlaces.gd and BakedPlacesTrial.gd
+        timeout-minutes: 20
+        run: |
+          ICD="$(ls /usr/share/vulkan/icd.d/lvp_icd*.json 2>/dev/null | head -n 1)"
+          export VK_ICD_FILENAMES="$ICD"
+          echo "Using VK_ICD_FILENAMES=$VK_ICD_FILENAMES"
+          ENGINE="$(pwd)/bake-work/Godot_v4.8-stable_linux.x86_64"
+          PROJ="$(pwd)/bake-work/fishing_3d"
+          cp "$PROJ/maps/baked/keys.json" out/keys-before.json
+          sha256sum "$PROJ"/maps/baked/*.bin "$PROJ/maps/baked/keys.json" | sort > out/baked-sha256-before.txt
+          set +e
+          timeout 900 xvfb-run -a -s "-screen 0 1280x720x24" \
+            "$ENGINE" --path "$PROJ" --rendering-method forward_plus --rendering-driver vulkan \
+            --script res://tools/BakePlaces.gd 2>&1 | tee out/bake.log
+          BAKE_RC=${PIPESTATUS[0]}
+          echo "BAKE_RC=$BAKE_RC" | tee out/rc.txt
+          timeout 300 xvfb-run -a -s "-screen 0 1280x720x24" \
+            "$ENGINE" --path "$PROJ" --headless --script res://tests/BakedPlacesTrial.gd 2>&1 | tee out/baked-trial.log
+          TRIAL_RC=${PIPESTATUS[0]}
+          echo "TRIAL_RC=$TRIAL_RC" | tee -a out/rc.txt
+          set -e
+          cp "$PROJ/maps/baked/keys.json" out/keys-after.json
+          sha256sum "$PROJ"/maps/baked/*.bin "$PROJ/maps/baked/keys.json" | sort > out/baked-sha256-after.txt
+          mkdir -p out/baked
+          cp "$PROJ"/maps/baked/*.bin "$PROJ/maps/baked/keys.json" out/baked/
+          test "$BAKE_RC" -eq 0 && test "$TRIAL_RC" -eq 0
+
+      - name: Preserve ${{ matrix.label }} bake evidence and artifacts
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: bakeplaces-${{ matrix.label }}-${{ github.run_id }}
+          path: |
+            out/preflight.txt
+            out/rc.txt
+            out/bake.log
+            out/baked-trial.log
+            out/keys-before.json
+            out/keys-after.json
+            out/baked-sha256-before.txt
+            out/baked-sha256-after.txt
+            out/baked/
+          if-no-files-found: warn
+          retention-days: 14
+
+  compare:
+    if: always()
+    needs: bake
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - name: Download baseline and candidate artifacts
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          path: cmp
+          pattern: bakeplaces-*-${{ github.run_id }}
+
+      - name: Compare 11 baked map bins and keys
+        run: |
+          mkdir -p cmp-out
+          python3 - <<'PY' | tee cmp-out/compare-summary.txt
+          import json, hashlib
+          from pathlib import Path
+          b = Path("cmp") / "bakeplaces-baseline-${{ github.run_id }}"
+          c = Path("cmp") / "bakeplaces-candidate-${{ github.run_id }}"
+          for label, p in [("baseline", b), ("candidate", c)]:
+              print(f"=== {label} ===")
+              rc = (p / "rc.txt").read_text().strip() if (p / "rc.txt").exists() else "MISSING"
+              print("rc:", rc.replace("\n", " "))
+              if (p / "bake.log").exists():
+                  for line in (p / "bake.log").read_text(errors="replace").splitlines():
+                      if line.startswith("BAKE "):
+                          print(" ", line)
+              if (p / "baked-trial.log").exists():
+                  for line in (p / "baked-trial.log").read_text(errors="replace").splitlines():
+                      if "BAKED_PLACES_TRIAL" in line or "FAIL" in line:
+                          print(" ", line)
+          bb = sorted((b / "baked").glob("*.bin")) if (b / "baked").exists() else []
+          cb = sorted((c / "baked").glob("*.bin")) if (c / "baked").exists() else []
+          print(f"\n=== BIN DIFF (baseline={len(bb)} candidate={len(cb)}) ===")
+          diff_count = 0
+          for f in bb:
+              cf = c / "baked" / f.name
+              if not cf.exists():
+                  print(f"  MISSING in candidate: {f.name}")
+                  diff_count += 1
+                  continue
+              hb = hashlib.sha256(f.read_bytes()).hexdigest()
+              hc = hashlib.sha256(cf.read_bytes()).hexdigest()
+              same = (hb == hc)
+              if not same: diff_count += 1
+              print(f"  {f.name}: {'SAME' if same else 'DIFF'} ({f.stat().st_size}B vs {cf.stat().st_size}B) {hb[:12]} vs {hc[:12]}")
+          print(f"TOTAL_BIN_DIFF={diff_count}")
+          if (b / "keys-after.json").exists() and (c / "keys-after.json").exists():
+              kb = json.loads((b / "keys-after.json").read_text())
+              kc = json.loads((c / "keys-after.json").read_text())
+              changed_keys = [k for k in sorted(set(kb) | set(kc)) if kb.get(k) != kc.get(k)]
+              print(f"CHANGED_KEYS={len(changed_keys)}: {changed_keys}")
+          PY
+
+      - name: Upload compare summary
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: bakeplaces-compare-summary-${{ github.run_id }}
+          path: cmp-out/compare-summary.txt
+          if-no-files-found: warn
+          retention-days: 14
