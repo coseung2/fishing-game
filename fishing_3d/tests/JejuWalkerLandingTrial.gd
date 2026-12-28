@@ -1,10 +1,11 @@
 extends 'res://tests/MapCatalogTrial.gd'
-## Focused, repeatable high-quay reproducer for local headless diagnosis.
-## The full MapCatalogTrial already runs both of these through its CI gate.
+## Independent randomized high-quay run for local headless diagnosis.
+## The full MapCatalogTrial uses the recorded Jeju individual in its CI gate;
+## this replay deliberately leaves Individual.new_seed() random.
 
 func _jeju_kick_seed() -> int:
-	# Recorded by a real Godot 4.6.2 cast/strike before the Walker candidate.
-	return 1800113185
+	# No override of the actual individual seeded by the game.
+	return 0
 
 func exercise(path: String) -> void:
 	var game = load('res://Lake.tscn').instantiate()

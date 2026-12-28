@@ -245,8 +245,11 @@ func actual_contract(folder: String) -> void:
 		input_left(true)
 		await ticks(30)
 		check(f.phase == "retrieve" and f.held, "released and new closed press winds")
+		check(shown(lake) == "누르고 감기 · Q 회수", "manual crank displays its one-line cue")
 		input_left(false)
+		check(f.phase == "wait" and shown(lake).contains("들어가면 챔질"), "settled float restores the normal bite cue")
 		input_key(KEY_Q)
+		check(f.phase == "retrieve" and not f._manual_wind and shown(lake) == "", "automatic Q gather has no manual cue")
 		check(await until_phase("idle",250), "Q restores idle")
 	else:
 		input_left(false)
@@ -280,6 +283,46 @@ func actual_contract(folder: String) -> void:
 			input_left(false)
 			input_key(KEY_Q)
 			check(await until_phase("idle",250), "Q recovers from actual fight")
+	# A real early strike cannot settle the robbed hook back into a waiting
+	# float. It stays in manual retrieve when released; the cue must say how
+	# to resume or use explicit Q. The lift timing is the same fixture as
+	# StrikeTrial; the cast, bite and both button gestures are actual.
+	if f.phase != "idle": f.cancel()
+	cast_ok = await actual_cast()
+	check(cast_ok and await until_phase("wait",150), "actual cast for early lift bite")
+	if f.phase == "wait":
+		if f.bail_open: input_key(KEY_V)
+		Land.bite_soon(f)
+		check(await until_phase("bite",120), "actual early lift bite")
+		if f.phase == "bite":
+			f.story.style = f.FloatBite.LIFT
+			f.timer = 0.0
+			check(f.timer < f.strike_window().x, "before the actual lift strike window")
+			input_left(true)
+			check(f.phase == "retrieve" and f._manual_wind and f.robbed and not f._can_settle, "early strike enters manual retrieve only")
+			input_left(false)
+			var stopped: Vector3 = f.bob
+			await ticks(18)
+			check(f.phase == "retrieve" and not f.held and stopped.is_equal_approx(f.bob), "early strike stops without automatic reel")
+			check(shown(lake) == "누르고 감기 · Q 회수" and lake.lesson.line[0] == MOUSE, "stopped closed manual cue offers fresh hold and Q")
+			check(FONT.get_string_size(shown(lake), HORIZONTAL_ALIGNMENT_LEFT, -1, 17).x <= 240.0, "manual cue is one short line")
+			lake._pointer_touch = true
+			check(shown(lake) == "누르고 감기" and lake.lesson.line[0] == ["화면"], "touch manual cue uses screen, not a keyboard shortcut")
+			lake._pointer_touch = false
+			input_key(KEY_V)
+			check(f.bail_open and shown(lake).contains("잠그고 뗐다"), "open manual retrieve requires a latch and release first")
+			input_left(true)
+			await ticks(6)
+			check(not f.bail_open and not f.held and stopped.is_equal_approx(f.bob), "first manual retrieve press only closes")
+			input_left(false)
+			input_left(true)
+			await ticks(12)
+			check(f._manual_wind and f.held and stopped.distance_to(f.bob) > .05, "new hold really resumes the retrieve")
+			input_left(false)
+			input_key(KEY_Q)
+			check(f.phase == "retrieve" and not f._manual_wind and shown(lake) == "", "explicit Q becomes automatic and hides manual cue")
+			check(await until_phase("idle",250), "Q brings the early strike back to idle")
+
 	# A real lure cast in the stream, with the same viewport gestures.
 	if f.phase != "idle": f.cancel()
 	check(lake.travel("solgae_bend"), "stream opens for lure")

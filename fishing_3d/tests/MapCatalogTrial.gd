@@ -138,7 +138,9 @@ func exercise(path: String) -> void:
 	await process_frame
 
 func _jeju_kick_seed() -> int:
-	return 0
+	# This individual's bank RNG is independent of the map's global seed.
+	# The gate replays the recorded real kick; the separate trial is random.
+	return 1800113185
 
 func visit(a, place: Dictionary) -> void:
 	var id: String = place.id
@@ -253,7 +255,7 @@ func visit(a, place: Dictionary) -> void:
 	var jeju_kick_seed: int = _jeju_kick_seed() if id == 'jeju_rocks' else 0
 	if jeju_kick_seed > 0:
 		# Individual.randomize() is separate from the catalog's map seed.
-		# Replay a recorded individual only in the focused regression.
+		# Replay the recorded individual in the catalog gate.
 		f.appearance_seed = jeju_kick_seed
 	# Follow the gauge; after the first lesson a rare fish adds pressure and
 	# forcing the reel can break the weakest tackle part.

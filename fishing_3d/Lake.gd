@@ -1269,7 +1269,7 @@ func lesson_cue() -> Array:
 	if f.phase=='idle' and camp.hand<0: return [['1','2','3'],'낚싯대 들기']
 	# Too far back for a cast.
 	if f.phase=='idle' and w.shore(p.position.x,p.position.z)>6: return [['R'],'물가로 돌아가기']
-	return FirstLesson.cue(f.phase,f.bail_open,_pointer_touch,f.casts_lure(),f.story!=null and f.story.style==f.FloatBite.LIFT,strike_words())
+	return FirstLesson.cue(f.phase,f.bail_open,_pointer_touch,f.casts_lure(),f.story!=null and f.story.style==f.FloatBite.LIFT,strike_words(),f._manual_wind)
 
 func _refresh_lesson() -> void:
 	lesson.say(lesson_cue())
