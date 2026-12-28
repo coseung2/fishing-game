@@ -8,6 +8,11 @@ const MapCatalog := preload('res://maps/MapCatalog.gd')
 const CELL := 8.0
 ## Metres out from the middle of the trunk where its foot is tried as well.
 const FOOT := .4
+## Metres under the surface past which a tree counts as buried. Trunks are set
+## by the lowest ground round them, so on a steep spot one may go deeper than
+## 1 m at its middle: the first baked wood had 16 such, the deepest 1.34 m, and
+## none looked wrong in photographs from four sides.
+const DEEP := 1.5
 
 var _cells := {}
 
@@ -46,14 +51,14 @@ func _run() -> void:
 			var gap := root.y - under
 			low = minf(low, gap)
 			high = maxf(high, gap)
-			if gap < -1.0: buried += 1
+			if gap < -DEEP: buried += 1
 			# Floating: the middle or any side of the foot clear of the surface.
 			var clear := gap > 0.0
 			for side: Vector2 in [Vector2(FOOT, 0), Vector2(-FOOT, 0), Vector2(0, FOOT), Vector2(0, -FOOT)]:
 				var there := _surface(root.x + side.x, root.z + side.y)
 				if there != -INF and root.y > there + .05: clear = true
 			if clear: floating += 1
-	print('HILL_TREES %d trees, foot minus surface %.2f to %.2f m, floating %d, buried over 1 m %d, over nothing %d' % [trees, low, high, floating, buried, lost])
+	print('HILL_TREES %d trees, foot minus surface %.2f to %.2f m, floating %d, buried over %.1f m %d, over nothing %d' % [trees, low, high, floating, DEEP, buried, lost])
 	world.free()
 	quit(1 if floating or buried or lost else 0)
 

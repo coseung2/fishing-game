@@ -384,17 +384,15 @@ func woods():
 			else:
 				maples.append(tr)
 	if _hill_forest():
-		# The far bank's crowns make way for the hill wood (_plant_hills). Split
-		# by kind first, so every tree kept wears the crown it wore before.
-		for k in 2:
-			crowns(_near_crowns(pines,k),Vector3(.5,.62,.5),[[0,2][k]],'3d2e25')
-			crowns(_near_crowns(maples,k),Vector3(1.15,.57,.32),[[1,3][k]],'4a3328')
+		# Behind the promenade, scanned trees on the spots and at the heights
+		# below; the far bank's are the hill wood (_plant_hills).
+		_near_wood(pines,maples,autumn_red,autumn_gold)
 	else:
 		crowns(pines,Vector3(.5,.62,.5),[0,2] if scanned else [1,2],'3d2e25')
 		crowns(maples,Vector3(1.15,.57,.32) if scanned else Vector3(1.25,.55,.3),[1,3] if scanned else [0,3],'4a3328')
-	if scanned:
-		crowns(autumn_red,Vector3(1.42,.43,.24),[1],'4a3328')
-		crowns(autumn_gold,Vector3(1.20,.70,.30),[3],'4a3328')
+		if scanned:
+			crowns(autumn_red,Vector3(1.42,.43,.24),[1],'4a3328')
+			crowns(autumn_gold,Vector3(1.20,.70,.30),[3],'4a3328')
 	for p in leaves_at:
 		drift('leaves',p+Vector3(0,.3,0),Vector3(3,.6,3),26,{'color_a':Color('c4361c'),'color_b':Color('e0862a'),'fall_height':5.5,'fall_speed':.5,'size':.05})
 	if scanned:
@@ -460,6 +458,11 @@ func woods():
 const HillTrees:=preload('res://maps/photoreal/ScanTrees.gd')
 ## Beyond this line (toward the far bank) the hill wood replaces the crowns.
 const HILL_FROM:=-40.0
+## The far banks closing up (_hill_wood's second pass): outward of this, spots
+## every so many metres, and trunks no nearer than this share of two heights.
+const HILL_BANK_X:=70.0
+const HILL_BANK_STEP:=3.4
+const HILL_BANK_ROOM:=.16
 ## Metres between candidate spots. About 1,100 trees at 5.6; 6.4 gives 800.
 const HILL_STEP:=5.6
 const HILL_SEED:=48031
@@ -475,11 +478,29 @@ const HILL_ROWS:=16
 func _hill_forest()->bool:
 	return scanned and bool(look.get('lit_ridges',true)) and HillTrees.ready()
 
-func _near_crowns(poses:Array,k:int)->Array:
-	var out:=[]
-	for i in range(k,poses.size(),2):
-		if poses[i].origin.z>=HILL_FROM: out.append(poses[i])
-	return out
+## The wood behind the promenade in Sanbit's scanned trees, near and middle
+## meshes and all, on the transforms woods() rolled for the crowns. The crowns
+## had no solids and neither have these.
+func _near_wood(pines:Array,maples:Array,red:Array,gold:Array)->void:
+	var poses:={'pine_a':[],'pine_b':[],'broad_a':[],'broad_b':[]}
+	for i in pines.size():
+		if pines[i].origin.z>=HILL_FROM: poses[['pine_a','pine_b'][i%2]].append(pines[i])
+	for i in maples.size():
+		if maples[i].origin.z>=HILL_FROM: poses[['broad_a','broad_b'][i%2]].append(maples[i])
+	HillTrees.plant(self,poses,HILL_TURNING)
+	_specimens('broad_a',red,.99,['9e330d','8c1f0a','bf520f'])
+	_specimens('broad_b',gold,.98,['d69e24','bf6b14','e6b833'])
+
+## Broadleaves of one autumn colour. Their turning share is no other tree's,
+## so their leaf materials are their own and no other place changes.
+func _specimens(id:String,poses:Array,turning:float,colours:Array)->void:
+	if poses.is_empty(): return
+	for mesh:ArrayMesh in HillTrees.meshes(self,id,turning):
+		for part in mesh.get_surface_count():
+			var m:=mesh.surface_get_material(part) as ShaderMaterial
+			if m.shader.resource_path!=HillTrees.SHADER: continue
+			for k in 3: m.set_shader_parameter(['turned_a','turned_b','turned_c'][k],Color(colours[k]))
+	HillTrees.plant(self,{id:poses},{id:turning})
 
 func _plant_hills(west:MeshInstance3D,east:MeshInstance3D,front:MeshInstance3D)->void:
 	var rows:Array=keep('hill_wood',_hill_wood.bind(west,east,front))
@@ -495,6 +516,7 @@ func _hill_wood(west:MeshInstance3D,east:MeshInstance3D,front:MeshInstance3D)->A
 	var rng:=RandomNumberGenerator.new()
 	rng.seed=HILL_SEED
 	var poses:={'pine_a':[],'pine_b':[],'broad_a':[],'broad_b':[]}
+	var taken:={}
 	# far_rows() sizes each tree by its mesh's height, known once it is loaded.
 	for id:String in poses: HillTrees.meshes(self,id,HILL_TURNING.get(id,0.0))
 	for j in int(560.0/HILL_STEP):
@@ -514,13 +536,58 @@ func _hill_wood(west:MeshInstance3D,east:MeshInstance3D,front:MeshInstance3D)->A
 			var broad:=rng.randf()<.38+.22*sin(x*.047+sin(z*.031)*2.1)
 			var id:String=('broad_a' if rng.randf()<.6 else 'broad_b') if broad else ('pine_a' if rng.randf()<.6 else 'pine_b')
 			var tall:=rng.randf_range(7.0,11.5) if broad else rng.randf_range(8.0,13.0)
+			tall*=_by_water(x,z)
 			var size:=Vector3(rng.randf_range(.9,1.2),1.0,rng.randf_range(.9,1.2))*tall
-			var low:=_hill_top(sheets,x,z).x
-			for side:Vector2 in [Vector2(HILL_FOOT,0),Vector2(-HILL_FOOT,0),Vector2(0,HILL_FOOT),Vector2(0,-HILL_FOOT)]:
-				var there:=_hill_top(sheets,x+side.x,z+side.y).x
-				if there!=-INF: low=minf(low,there)
-			poses[id].append(Transform3D(Basis(Vector3.UP,rng.randf()*TAU)*Basis.from_scale(size),Vector3(x,low-HILL_SINK,z)))
+			poses[id].append(Transform3D(Basis(Vector3.UP,rng.randf()*TAU)*Basis.from_scale(size),Vector3(x,_hill_foot(sheets,x,z)-HILL_SINK,z)))
+			_take_room(taken,x,z,tall)
+	# The copses left the banks beside the lake mostly bare. A finer second
+	# pass, on a stream of its own, fills from 3 m off the water to the crests
+	# wherever no tree stands yet.
+	var fill:=RandomNumberGenerator.new()
+	fill.seed=HILL_SEED+1
+	for j in int((HILL_FROM+130.0)/HILL_BANK_STEP):
+		for i in int(430.0/HILL_BANK_STEP):
+			var x:=-215.0+(i+fill.randf_range(-.45,.45))*HILL_BANK_STEP
+			var z:=-130.0+(j+fill.randf_range(-.45,.45))*HILL_BANK_STEP
+			if absf(x)<HILL_BANK_X or z>=HILL_FROM or not _hill_spot(sheets,x,z): continue
+			var broad:=fill.randf()<.38+.22*sin(x*.047+sin(z*.031)*2.1)
+			var id:String=('broad_a' if fill.randf()<.6 else 'broad_b') if broad else ('pine_a' if fill.randf()<.6 else 'pine_b')
+			var tall:=fill.randf_range(7.0,11.5) if broad else fill.randf_range(8.0,13.0)
+			tall*=_by_water(x,z)
+			if not _has_room(taken,x,z,tall): continue
+			# Not at a drop, where the foot would have to sink deep.
+			var foot:=_hill_foot(sheets,x,z)
+			if _hill_top(sheets,x,z).x-foot>.8: continue
+			var size:=Vector3(fill.randf_range(.9,1.2),1.0,fill.randf_range(.9,1.2))*tall
+			poses[id].append(Transform3D(Basis(Vector3.UP,fill.randf()*TAU)*Basis.from_scale(size),Vector3(x,foot-HILL_SINK,z)))
+			_take_room(taken,x,z,tall)
 	return HillTrees.far_rows(poses)
+
+## Low by the water: under half height 3 m off it, full from 18 m.
+func _by_water(x:float,z:float)->float:
+	return lerpf(.45,1.0,smoothstep(3.0,18.0,float(shore(x,z))))
+
+## The lowest drawn surface at the middle and round the foot of a trunk.
+func _hill_foot(sheets:Array,x:float,z:float)->float:
+	var low:=_hill_top(sheets,x,z).x
+	for side:Vector2 in [Vector2(HILL_FOOT,0),Vector2(-HILL_FOOT,0),Vector2(0,HILL_FOOT),Vector2(0,-HILL_FOOT)]:
+		var there:=_hill_top(sheets,x+side.x,z+side.y).x
+		if there!=-INF: low=minf(low,there)
+	return low
+
+## The trunks planted so far, by 6 m squares: (x, z, height).
+func _take_room(taken:Dictionary,x:float,z:float,tall:float)->void:
+	var cell:=Vector2i(floori(x/6.0),floori(z/6.0))
+	if not taken.has(cell): taken[cell]=[]
+	taken[cell].append(Vector3(x,z,tall))
+
+func _has_room(taken:Dictionary,x:float,z:float,tall:float)->bool:
+	var cell:=Vector2i(floori(x/6.0),floori(z/6.0))
+	for a in range(-1,2):
+		for b in range(-1,2):
+			for other:Vector3 in taken.get(cell+Vector2i(a,b),[]):
+				if Vector2(x-other.x,z-other.y).length()<HILL_BANK_ROOM*(tall+other.z): return false
+	return true
 
 ## The drawn surface at (x, z): x its height (-INF for none), y how far up a
 ## hill it is, z 1 where it is a side hill, 2 the front hill, 0 the ground.
