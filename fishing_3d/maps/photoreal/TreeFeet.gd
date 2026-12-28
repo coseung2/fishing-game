@@ -15,6 +15,7 @@ const DEEPEST := 1.4
 
 ## Lets the poses of one kind down. They are as ScanTrees.plant() takes them.
 static func seat(world, id: String, poses: Array, turning := 0.0) -> void:
+	if poses.is_empty() or not BUTT.has(id): return
 	Trees.meshes(world, id, turning)
 	for i in poses.size():
 		var t: Transform3D = poses[i]
