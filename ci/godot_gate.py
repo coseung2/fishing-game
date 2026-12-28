@@ -7,10 +7,12 @@ import json
 import os
 from pathlib import Path
 import re
+import signal
 import shutil
 import subprocess
 import sys
 import tempfile
+import time
 import zipfile
 
 RELEASE = "https://github.com/godotengine/godot-builds/releases/download/4.6.1-stable"
@@ -30,6 +32,7 @@ MIN_TRIALS = 20
 PRESET = "Windows Photoreal"
 # Seed, then reopen in a second process. This trial only accepts its own empty profile.
 DECOR_NOTICE = "tests/AquariumDecorReadOnlyTrial.gd"
+HOME_PROJECT_TRIALS = {"CastGestureTrial", "DirectFightTrial", "SpinningBailTrial", "SurfaceFootstepsTrial"}
 
 
 def git(*args, data=None):
@@ -378,7 +381,136 @@ def runner(work, default_env):
     return run
 
 
-def verify(work, shaders=False, look=None, only=None):
+def run_parallel_trials(work, default_env, trials, workers):
+    """Run marked trials in bounded batches with isolated user data and fail-fast."""
+    project = work / "fishing_3d"
+    tasks = list(trials.items())
+
+    def output_for(entry):
+        entry["output"].flush()
+        entry["output"].seek(0)
+        return entry["output"].read().decode(errors="replace")
+
+    def stop_batch(running):
+        processes = list(running)
+        for process in processes:
+            if process.poll() is None:
+                try:
+                    os.killpg(process.pid, signal.SIGTERM)
+                except ProcessLookupError:
+                    pass
+        deadline = time.monotonic() + 2
+        while time.monotonic() < deadline and any(process.poll() is None for process in processes):
+            time.sleep(0.05)
+        for process in processes:
+            try:
+                os.killpg(process.pid, signal.SIGKILL)
+            except ProcessLookupError:
+                pass
+        for process in processes:
+            process.wait()
+        logs = {process: output_for(entry) for process, entry in running.items()}
+        for entry in running.values():
+            entry["output"].close()
+        return logs
+
+    def start(index, name, markers):
+        if name in HOME_PROJECT_TRIALS:
+            env = default_env
+        else:
+            profile = work / "trial-profiles" / name
+            data = profile / "data"
+            data.mkdir(parents=True, exist_ok=True)
+            env = {**default_env, "HOME": str(profile), "XDG_DATA_HOME": str(data)}
+        args = ["--script", f"tests/{name}.gd"]
+        print("Godot", *args, flush=True)
+        output = tempfile.TemporaryFile(dir=work)
+        try:
+            process = subprocess.Popen(
+                [work / ENGINE, "--headless", "--audio-driver", "Dummy", *args],
+                cwd=project, env=env, stdout=output, stderr=subprocess.STDOUT,
+                start_new_session=True,
+            )
+        except OSError:
+            output.close()
+            raise
+        return process, {
+            "index": index, "name": name, "markers": markers,
+            "output": output, "started": time.monotonic(),
+        }
+
+    next_task = 0
+    while next_task < len(tasks):
+        batch = []
+        while next_task < len(tasks) and len(batch) < workers:
+            name, markers = tasks[next_task]
+            if name in HOME_PROJECT_TRIALS:
+                if not batch:
+                    batch.append((next_task, name, markers))
+                    next_task += 1
+                break
+            batch.append((next_task, name, markers))
+            next_task += 1
+
+        running = {}
+        completed = {}
+        try:
+            for index, name, markers in batch:
+                process, entry = start(index, name, markers)
+                running[process] = entry
+        except OSError:
+            stop_batch(running)
+            raise
+
+        while running:
+            now = time.monotonic()
+            expired = next(((process, entry) for process, entry in running.items()
+                            if process.poll() is None and now - entry["started"] >= 180), None)
+            if expired:
+                process, _ = expired
+                log = stop_batch(running)[process]
+                for line in log.splitlines()[-30:]:
+                    print("  " + line.replace("::", ": :"), flush=True)
+                raise SystemExit("Godot gate failed (no exit after 180 s)")
+
+            finished = [(process, entry) for process, entry in running.items() if process.poll() is not None]
+            if not finished:
+                time.sleep(0.05)
+                continue
+
+            failure = None
+            for process, entry in finished:
+                log = output_for(entry)
+                errors = [line for line in log.splitlines() if "ERROR:" in line]
+                missing = [marker for marker in entry["markers"] if not re.search(marker, log)]
+                if process.returncode or errors or missing:
+                    for line in errors[:25] + log.splitlines()[-30:]:
+                        print("  " + line.replace("::", ": :"), flush=True)
+                    failure = SystemExit(
+                        f"Godot gate failed (exit {process.returncode}, missing {missing!r})"
+                    )
+                    break
+                completed[entry["index"]] = (entry["markers"], log)
+
+            if failure:
+                stop_batch(running)
+                for index in sorted(completed):
+                    markers, log = completed[index]
+                    for marker in markers:
+                        print(re.search(marker, log).group())
+                raise failure
+
+            for process, entry in finished:
+                running.pop(process)
+                entry["output"].close()
+
+        for index in sorted(completed):
+            markers, log = completed[index]
+            for marker in markers:
+                print(re.search(marker, log).group())
+
+
+def verify(work, shaders=False, look=None, only=None, trial_workers=1):
     """The gate. only=None runs all of it; only="tests" runs just the boot,
     the gated trials and the aquarium notice; only="shaders-export" runs just
     the shader check, the look sheets and the Windows export, so CI can run
@@ -399,8 +531,11 @@ def verify(work, shaders=False, look=None, only=None):
     run("--import", limit=600)
     if tests:
         run("--quit-after", "5")  # configured main scene, not a test wrapper
-        for name, marker in trials.items():
-            run("--script", f"tests/{name}.gd", marker=marker)
+        if trial_workers > 1:
+            run_parallel_trials(work, env, trials, trial_workers)
+        else:
+            for name, marker in trials.items():
+                run("--script", f"tests/{name}.gd", marker=marker)
     if visuals and shaders:
         # Every shader compiled and drawn on Forward+, the game's renderer.
         plain.write_text("[rendering]\ntextures/default_filters/anisotropic_filtering_level=0\n", encoding="utf-8")
@@ -539,6 +674,8 @@ def main():
                              "shaders-export (shader check, look sheets and Windows export; give --shaders too)")
     parser.add_argument("--import-cache", type=Path, metavar="DIR",
                         help="Start from the .godot import cache in DIR and write the run's refreshed .godot back there")
+    parser.add_argument("--trial-workers", type=int, choices=(1, 2), default=1,
+                        help="Run marked trials serially (1) or in bounded two-worker batches (2)")
     parser.add_argument("--fight-video", type=Path, metavar="DIR",
                         help="Only film the tug fight cases into DIR (needs xvfb-run and Mesa; ffmpeg makes MP4)")
     parser.add_argument("--fight-case", action="append", default=[], choices=[c for c, _ in FIGHT_CASES],
@@ -570,7 +707,7 @@ def main():
             swell_twins(work / "fishing_3d")
             swash_twins(work / "fishing_3d")
             install(work, args.archives)
-            verify(work, args.shaders, args.look.resolve() if args.look else None, args.only)
+            verify(work, args.shaders, args.look.resolve() if args.look else None, args.only, args.trial_workers)
         finally:
             if cache is not None:
                 keep_import_cache(work, cache)
