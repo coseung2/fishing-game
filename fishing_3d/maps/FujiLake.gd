@@ -106,6 +106,7 @@ func build():
 		'tonemap':Environment.TONE_MAPPER_FILMIC,'exposure':1.06,'white':6.0,'bloom':.16,
 		'mirror_far':4000.0,
 	})
+	_bed_light()
 	fuji()
 	# Wooded hills round the lake, lower ones in front of the mountain.
 	ridges(CENTER,210,-PI*.95,-PI*.25,46,'40553c',.6,140,1.0)
@@ -113,6 +114,15 @@ func build():
 	ridges(Vector3(0,0,-60),230,-PI*.3,PI*.3,20,'34472f',.5,120,13.0)
 	life()
 	Props.release()
+
+## Photoreal tier: the shape of the light net on the bed, from the look's kit
+## (WaterReal.gdshader; MapBase.weather() already hands over its strength).
+func _bed_light()->void:
+	var kit=look.get('kit')
+	if not scanned or not kit is Dictionary or not water is MeshInstance3D: return
+	var m=(water as MeshInstance3D).material_override
+	for k in ['caustic_scale','caustic_fade','caustic_ripple','bed_lift']:
+		if m is ShaderMaterial and kit.has(k): m.set_shader_parameter(k,float(kit[k]))
 
 ## The lake's ground: leaf litter in the woods, gravel on the promenade.
 func terrain():
