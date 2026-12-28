@@ -2,10 +2,12 @@ extends "res://ui/Page.gd"
 ## The settings page: screen, graphics, sound and controls in tabs on the left,
 ## one item per line on the right, the picked line's words below. Every change
 ## is put on at once and kept. A screen change asks to be kept for ten seconds.
+## The last tab only reads: the makers and the licences, in one long scroll.
 
 const Graphics := preload("res://scripts/save/Graphics.gd")
 const KeyGuide := preload("res://ui/KeyGuide.gd")
-const TABS := [["display", "화면"], ["graphics", "그래픽"], ["sound", "소리"], ["controls", "조작"]]
+const TABS := [["display", "화면"], ["graphics", "그래픽"], ["sound", "소리"], ["controls", "조작"], ["licenses", "라이선스"]]
+const LICENSE_FILES := ["res://Credits.txt", "res://THIRD_PARTY_LICENSES.txt", "res://RUST_LIBRARY_NOTICES.txt"]
 const CONFIRM_SECONDS := 10.0
 const DESC := {
 	"preset": "그래픽 항목을 한 번에 정해요. 높을수록 그래픽 카드 부담이 커요. 화면 탭의 설정은 바뀌지 않아요.",
@@ -28,6 +30,7 @@ const DESC := {
 	"mips": "먼 풍경의 질감이에요. 왼쪽일수록 또렷하지만 자글거리고, 오른쪽일수록 부드러워요.",
 	"sound": "게임 소리예요. 처음에는 꺼져 있어요.",
 	"key_guide": "낚시 중 지금 쓸 수 있는 키를 오른쪽에 작게 보여 줘요.",
+	"licenses": "마우스 휠, ↑ ↓, Page Up, Page Down으로 읽어요.",
 }
 const PRESET_WORDS := {"low": "낮음", "medium": "보통", "high": "높음", "ultra": "최고", "custom": "사용자 지정"}
 const WINDOW_WORDS := {"windowed": "창", "fullscreen": "테두리 없는 전체 화면", "exclusive": "전체 화면(독점)"}
@@ -91,6 +94,7 @@ var _desc: Label
 var _stats: Label
 var _reset: Button
 var _sheet: Control = null
+var _pages: RichTextLabel = null
 var _confirm_layer: Control
 var _confirm_text: Label
 var _confirm_left := 0.0
@@ -213,11 +217,14 @@ func _show_tab(tab_id: String, focus_id := "") -> void:
 		old.queue_free()
 	_rows.clear()
 	_sheet = null
+	_pages = null
+	_reset.visible = tab != "licenses"
 	match tab:
 		"display": _build_display()
 		"graphics": _build_graphics()
 		"sound": _build_sound()
 		"controls": _build_controls()
+		"licenses": _build_licenses()
 	picked = 0
 	if keep != "":
 		for i in _rows.size():
@@ -395,6 +402,28 @@ func _build_controls() -> void:
 	_list.add_child(_sheet)
 
 
+func _build_licenses() -> void:
+	_list.add_child(say("만든 사람들과 라이선스", 17, Kit.CREAM, true))
+	_pages = RichTextLabel.new()
+	_pages.bbcode_enabled = false
+	_pages.threaded = true
+	_pages.focus_mode = FOCUS_NONE
+	_pages.size_flags_horizontal = SIZE_EXPAND_FILL
+	_pages.size_flags_vertical = SIZE_EXPAND_FILL
+	_pages.add_theme_font_size_override(&"normal_font_size", 14)
+	_pages.add_theme_color_override(&"default_color", Kit.CREAM_SOFT)
+	var parts := PackedStringArray()
+	for path: String in LICENSE_FILES:
+		var words := FileAccess.get_file_as_string(path)
+		parts.append(words if words != "" else "%s 파일을 읽지 못했어요." % path.get_file())
+	_pages.add_text("\n\n".join(parts))
+	_list.add_child(_pages)
+
+
+func _scroll_pages(amount: float) -> void:
+	_pages.get_v_scroll_bar().value += amount
+
+
 func _labelled(values: Array, words: Dictionary) -> Array:
 	var out := []
 	for v: Variant in values:
@@ -438,6 +467,8 @@ func _update_visuals() -> void:
 		row.panel.add_theme_stylebox_override(&"panel", Kit.roomy("leather" if i == picked else "hide", Vector2(12, 4)))
 	if picked >= 0 and picked < _rows.size():
 		_desc.text = str(_rows[picked].get("desc", ""))
+	else:
+		_desc.text = str(DESC.get(tab, ""))
 
 
 func _step_row(at: int, dir: int) -> void:
@@ -642,10 +673,16 @@ func handle_input(event: InputEvent) -> bool:
 				if not event.echo: _switch_tab(-1 if event.shift_pressed else 1)
 				return true
 			KEY_UP, KEY_W:
-				_pick(picked - 1)
+				if _pages != null: _scroll_pages(-48.0)
+				else: _pick(picked - 1)
 				return true
 			KEY_DOWN, KEY_S:
-				_pick(picked + 1)
+				if _pages != null: _scroll_pages(48.0)
+				else: _pick(picked + 1)
+				return true
+			KEY_PAGEUP, KEY_PAGEDOWN:
+				if _pages == null: return false
+				_scroll_pages(_pages.size.y * (-0.9 if code == KEY_PAGEUP else 0.9))
 				return true
 			KEY_LEFT, KEY_A:
 				_step_row(picked, -1)
