@@ -96,7 +96,7 @@ func lake_checks(folder: String) -> void:
 	check(not lake.pointer_help.visible, "the help on dragging and casting stays away beside the lesson")
 	# What a screen reader gets: the name, a live region, and the key in words.
 	var word: Label = lake.lesson._word
-	check(word.accessibility_name == "처음 낚시 안내" and word.accessibility_live == DisplayServer.LIVE_POLITE and word.accessibility_description == "V, 릴 풀기", "the cue is read out: %s" % word.accessibility_description)
+	check(word.accessibility_name == "처음 낚시 안내" and int(word.accessibility_live) == int(DisplayServer.LIVE_POLITE) and word.accessibility_description == "V, 릴 풀기", "the cue is read out: %s" % word.accessibility_description)
 	lake.f.bail_open = true
 	check(shown(lake).contains("던지기"), "an open bail moves to the cast: %s" % shown(lake))
 	check(word.accessibility_description.begins_with("왼쪽 버튼, "), "a picture is read out as its button: %s" % word.accessibility_description)

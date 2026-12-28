@@ -32,7 +32,7 @@ func _ready():
 	depth_label.add_theme_color_override('font_color',WHITE)
 	depth_label.add_theme_stylebox_override('normal',box)
 	depth_label.accessibility_name='찌 아래 추정 수심'
-	depth_label.accessibility_live=DisplayServer.LIVE_POLITE
+	depth_label.set("accessibility_live", int(DisplayServer.LIVE_POLITE))
 	depth_label.hide()
 	add_child(depth_label)
 	depth_label.set_anchors_and_offsets_preset(Control.PRESET_CENTER_BOTTOM)
