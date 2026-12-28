@@ -31,9 +31,18 @@ python3 -I ci/godot_gate.py
 ## 나눠 돌리기와 캐시
 
 - `--only tests`는 버전 확인·임포트·기본 장면 기동·게이트 시험·수족관 안내 시험만, `--only shaders-export`는 버전 확인·임포트·셰이더 검사·검수 시트·해안 물선 검사·Windows 내보내기만 돌린다(`--shaders`를 함께 준다). 옵션을 주지 않으면 예전처럼 전부 돌린다.
-- CI(`.github/workflows/godot-desktop.yml`)는 `trials`와 `shaders-look-export` 두 작업을 나란히 돌리고, 둘 다 `needs`로 기다리는 초경량 `verify` 작업이 초록이어야 전체 `verify` 체크가 통과한다.
+- CI(`.github/workflows/godot-desktop.yml`)는 `trials`, `shader-check`, `look`, `windows-export` 네 독립 작업을 돌린다. 기존 필수 체크 이름 `verify`는 네 작업 모두 성공하고 같은 실행·시도의 증거를 검증한 뒤에만 통과한다. 기존 통합 명령과 선택적 fight-video 작업은 유지한다.
+- 개별 실행은 `--only shader-check --shaders` (191개를 한 프로세스에서 모두 검사, 현재 제한 1648초), `--only look --shaders --look ci-look` (동일한 검수 시트·물선 검사), `--only export` (Windows PE/PCK)이다. 셰이더를 분할하거나 성공 정규식·오류 판정을 완화하지 않는다.
+- 네 작업은 각각 공식 엔진·LFS 프로젝트·임시 사용자 폴더로 시작한다. 임포트 캐시는 trials에서 저장하고 다른 세 작업은 같은 버전의 캐시를 복구한다. 셰이더와 검수 시트는 목적별 Mesa 캐시 키를 쓰고 동일 엔진 캐시만 대체 복구한다. 캐시가 없으면 각 작업이 임포트하므로 총 작업량·동시 러너 수가 증가할 수 있다. 내보내기 작업만 별도 템플릿 준비가 필요하다(기존 통합·trials 동작은 유지).
+- CI의 `--evidence ci-evidence`는 현재 커밋·트리·실행 ID·시도 번호와 명령별 원본 로그, 시작/성공 기록 및 해시를 남긴다. 셰이더 검사는 아래 자원 로그도 남긴다. `gate-evidence-<phase>-<attempt>`는 작업 실패 시에도 업로드를 시도하지만 러너 자체가 사라지면 미완료 작업의 증거는 유실될 수 있다. 이미 완료된 다른 독립 작업의 증거는 남는다. 기존 PNG 아티팩트는 `look-<attempt>`이고, 내보내기는 PE32+ x64/PCK v4 형식·크기·SHA-256만 업로드한다(실행 파일·PCK 본문은 업로드하지 않음). `verify`는 네 결과의 성공 여부와 동일 시도 아티팩트, 정확한 전체 명령 목록, 원본 로그의 오류/성공 문구·해시, PNG 해시를 대조한다. 누락·부분·다른 시도는 실패하며 일부 작업만 재실행한 시도에서 과거 아티팩트를 재사용하지 않는다.
 - `--import-cache <폴더>`: 그 폴더의 `.godot`을 작업 사본에 복사해 시작하고, 끝나면 새 `.godot`을 그 폴더로 되돌린다. CI는 `fishing_3d/.godot`을 `actions/cache`로 이어 쓰며, 키에는 Godot 버전과 `git ls-tree -r HEAD -- fishing_3d` 전체(에셋 LFS 포인터 해시·`.import`·메타·셰이더·`project.godot` 포함)의 해시, `restore-keys`가 들어간다.
 - `MESA_SHADER_CACHE_DIR`을 정해 두면 게이트가 모든 Godot 실행에 그대로 넘긴다(게이트는 `HOME`을 임시 폴더로 바꿔 실행하므로 기본 위치라면 캐시가 함께 지워진다). CI는 `.cache/mesa_shader_cache`를 셰이더 원본·`project.godot` 해시 키로 `actions/cache`에 보관한다.
+
+## 통합 셰이더 작업의 자원 보호 (독립 작업만)
+
+실행 전 Linux `MemAvailable`과 읽을 수 있는 cgroup v2 경로의 모든 조상 `memory.max/current`를 확인하고 가장 작은 여유를 사용한다. 명시적인 `max`는 해당 계층의 제한 없음이며, 파일·계층·메모리 정보가 없거나 읽을 수 없으면 추측하지 않고 실패한다. 시작 시 10 GiB RSS 관측 상한 + 2 GiB 여유가 필요하다. 실행 중 1초 간격으로 프로세스 그룹 RSS 합계·살아 있는 프로세스의 누적 CPU 시간·유효 여유를 표본으로 기록하고, RSS 초과·2 GiB 미만 여유·표본 실패·기존 실행 제한(현재 1648초)이면 그룹을 종료한다. 로그와 자원 기록은 디스크에 단계별로 남긴다. RSS 합계는 공유 페이지를 중복 셀 수 있고 CPU 값은 이미 종료한 프로세스를 포함하지 않는다. 커널 메모리 상한/PSS, 표본 사이의 최고값, OOM 예방 또는 러너 종료 방지 보장이 아니다.
+
+이 분리는 이전 러너 연결 종료의 원인이 OOM이라는 판정이 아니다. 별도 진단 셰이더 분할의 샘플 RSS와 시간도 통합 191개 부하의 합산·성능 예측이 아니다. 기존 호스팅 러너 한 사례의 약 14 GiB MemAvailable는 cgroup 유효 여유를 증명하지 않는다. 실제 호스팅 환경에서 사전 검사와 전체 렌더링·검수·내보내기를 검증해야 한다.
 
 ## 테스트를 검사에 넣는 방법
 

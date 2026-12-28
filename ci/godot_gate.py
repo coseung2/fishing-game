@@ -12,6 +12,7 @@ import re
 import selectors
 import shutil
 import signal
+import struct
 import subprocess
 import sys
 import tempfile
@@ -355,7 +356,7 @@ SHADER_HEARTBEAT_SECONDS = 30
 SHADER_LINE_LIMIT = 256 * 1024  # characters; reject oversized diagnostic lines
 
 
-def shader_process_sample(group):
+def shader_process_stats(group):
     """Current Linux process-group sample, not runner-wide memory or total CPU.
 
     RSS is a sum of resident pages (shared pages can be counted twice), and
@@ -375,7 +376,7 @@ def shader_process_sample(group):
         try:
             stat = (Path("/proc") / pid / "stat").read_text(errors="replace")
             fields = stat[stat.rfind(")") + 2:].split()
-            if int(fields[2]) != group:
+            if int(fields[2]) != group or fields[0] == "Z":
                 continue
             used = int(fields[11]) + int(fields[12])
             resident = max(0, int(fields[21]))
@@ -390,14 +391,24 @@ def shader_process_sample(group):
             godot_rss += resident
     if not count:
         return None
-    return (f"members={count} group_cpu_live_s={cpu / ticks:.1f} "
-            f"group_rss_mib_sum={rss * page / 1048576:.1f} "
-            f"godot_members={godot_count} godot_cpu_live_s={godot_cpu / ticks:.1f} "
-            f"godot_rss_mib_sum={godot_rss * page / 1048576:.1f}")
+    return {"members": count, "cpu_live_s": cpu / ticks, "rss_bytes_sum": rss * page,
+            "godot_members": godot_count, "godot_cpu_live_s": godot_cpu / ticks,
+            "godot_rss_bytes_sum": godot_rss * page}
+
+
+def shader_process_sample(group):
+    stats = shader_process_stats(group)
+    if stats is None:
+        return None
+    return (f"members={stats['members']} group_cpu_live_s={stats['cpu_live_s']:.1f} "
+            f"group_rss_mib_sum={stats['rss_bytes_sum'] / 1048576:.1f} "
+            f"godot_members={stats['godot_members']} godot_cpu_live_s={stats['godot_cpu_live_s']:.1f} "
+            f"godot_rss_mib_sum={stats['godot_rss_bytes_sum'] / 1048576:.1f}")
 
 
 def stream_shader_check(command, *, cwd, env, limit, marker,
-                        heartbeat=SHADER_HEARTBEAT_SECONDS, line_limit=SHADER_LINE_LIMIT):
+                        heartbeat=SHADER_HEARTBEAT_SECONDS, line_limit=SHADER_LINE_LIMIT,
+                        raw_path=None, guard_path=None, guarded=False):
     """Stream each child line once; keep only bounded line state and counters.
 
     Decode partial UTF-8 and CRLF like text-mode subprocess.run. A too-long
@@ -458,8 +469,32 @@ def stream_shader_check(command, *, cwd, env, limit, marker,
 
     previous_term = None
     proc = None
+    raw_file = guard_file = None
+    raw_bytes = 0
+    lingering = False
+    next_sample = started
     eof = timed_out = False
+
+    def guard_record(row):
+        if guard_file is not None:
+            guard_file.write(json.dumps(row) + "\n")
+            guard_file.flush()
+            os.fsync(guard_file.fileno())
+        # Console heartbeat stays periodic for readable logs; resource limits
+        # also have their own explicit stop message.
+        if row["kind"] == "preflight":
+            print("SHADER_MEMORY_PREFLIGHT", json.dumps(row), flush=True)
+
     try:
+        if raw_path is not None:
+            raw_file = raw_path.open("xb", buffering=0)
+        if guard_path is not None:
+            guard_file = guard_path.open("x", encoding="utf-8")
+        if guarded:
+            available = memory_headroom()
+            guard_record({"kind": "preflight", **available, "rss_limit": SHADER_RSS_LIMIT, "reserve": SHADER_RESERVE})
+            if available["effective_available"] < SHADER_RSS_LIMIT + SHADER_RESERVE:
+                raise SystemExit("Shader memory preflight insufficient effective headroom")
         if threading.current_thread() is threading.main_thread():
             previous_term = signal.getsignal(signal.SIGTERM)
             signal.signal(signal.SIGTERM, on_term)
@@ -472,8 +507,21 @@ def stream_shader_check(command, *, cwd, env, limit, marker,
                 if now >= deadline:
                     timed_out = True
                     break
+                if guarded and now >= next_sample and proc.poll() is None:
+                    stats = shader_process_stats(proc.pid)
+                    if stats is None and proc.poll() is None:
+                        raise SystemExit("Shader resource sample unavailable; stopping")
+                    if stats is not None:
+                        available = memory_headroom()
+                        guard_record({"kind": "sample", "elapsed_s": round(now - started, 3), **stats, **available})
+                        if stats["rss_bytes_sum"] > SHADER_RSS_LIMIT or available["effective_available"] < SHADER_RESERVE:
+                            print("SHADER_MEMORY_STOP", json.dumps({**stats, **available}), flush=True)
+                            raise SystemExit("Shader sampled RSS/headroom watchdog stopped renderer")
+                    next_sample = now + 1
                 if now >= next_beat:
                     sample = shader_process_sample(proc.pid) or "sample=unavailable"
+                    if raw_file is not None:
+                        os.fsync(raw_file.fileno())
                     print(f"SHADER_GATE_HEARTBEAT elapsed_s={now - started:.1f} "
                           f"limit_s={limit} {sample}", flush=True)
                     next_beat = now + heartbeat
@@ -481,11 +529,20 @@ def stream_shader_check(command, *, cwd, env, limit, marker,
                 for key, _ in selector.select(wait):
                     chunk = os.read(key.fd, 65536)
                     if chunk:
+                        if raw_file is not None:
+                            raw_file.write(chunk)
+                            raw_bytes += len(chunk)
+                            if raw_bytes > LOG_LIMIT:
+                                raise SystemExit("Shader raw log exceeded evidence bound")
                         consume(decoder.decode(chunk))
                     else:
                         selector.unregister(key.fileobj)
                         eof = True
                         consume(decoder.decode(b"", final=True), final=True)
+        if guarded and not timed_out and proc.poll() is not None and shader_process_stats(proc.pid) is not None:
+            # A wrapper with a still-live child is not a completed check.
+            lingering = True
+            raise SystemExit("Shader wrapper left a live process group")
         if timed_out:
             if not eof:
                 # Retain the last partial child line even if it never emitted
@@ -503,7 +560,7 @@ def stream_shader_check(command, *, cwd, env, limit, marker,
         # or exception so a child holding the pipe cannot leave a renderer.
         try:
             if proc is not None:
-                if not eof or proc.poll() is None:
+                if lingering or not eof or proc.poll() is None:
                     try:
                         os.killpg(proc.pid, signal.SIGKILL)
                     except ProcessLookupError:
@@ -513,6 +570,11 @@ def stream_shader_check(command, *, cwd, env, limit, marker,
         finally:
             if previous_term is not None:
                 signal.signal(signal.SIGTERM, previous_term)
+            for output in (raw_file, guard_file):
+                if output is not None:
+                    output.flush()
+                    os.fsync(output.fileno())
+                    output.close()
     print(f"SHADER_GATE_EXIT elapsed_s={time.monotonic() - started:.1f} "
           f"exit={proc.returncode} errors={errors} markers={matches} "
           f"malformed={malformed} oversized={oversized}", flush=True)
@@ -522,7 +584,308 @@ def stream_shader_check(command, *, cwd, env, limit, marker,
     return report
 
 
-def runner(work, default_env):
+REQUIRED_PHASES = ("tests", "shader-check", "look", "export")
+LOG_LIMIT = 16 * 1024 * 1024
+MIB = 1024 * 1024
+SHADER_RSS_LIMIT = 10 * 1024 * MIB
+SHADER_RESERVE = 2 * 1024 * MIB
+
+
+def file_sha(path):
+    with path.open("rb") as f:
+        return hashlib.file_digest(f, "sha256").hexdigest()
+
+
+def atomic_json(path, data):
+    tmp = path.with_suffix(".tmp")
+    with tmp.open("x", encoding="utf-8") as f:
+        json.dump(data, f, indent=2)
+        f.write("\n")
+        f.flush()
+        os.fsync(f.fileno())
+    os.replace(tmp, path)
+    fd = os.open(path.parent, os.O_RDONLY | os.O_DIRECTORY)
+    try:
+        os.fsync(fd)
+    finally:
+        os.close(fd)
+
+
+def gate_identity():
+    head = git("rev-parse", "HEAD").decode().strip()
+    tree = git("rev-parse", "HEAD^{tree}").decode().strip()
+    run, attempt = os.environ.get("GITHUB_RUN_ID", ""), os.environ.get("GITHUB_RUN_ATTEMPT", "")
+    if subprocess.run(["git", "diff", "--quiet", "HEAD", "--", "ci", ".github/workflows/godot-desktop.yml"], timeout=60).returncode:
+        raise SystemExit("Evidence checkout CI source differs from HEAD")
+    if head != os.environ.get("GITHUB_SHA") or not re.fullmatch(r"[0-9a-f]{40}", head) or not all(re.fullmatch(r"[1-9]\d*", x) for x in (run, attempt)):
+        raise SystemExit("Evidence requires exact event SHA, run ID and attempt")
+    return {"head": head, "tree": tree, "run": run, "attempt": attempt, "engine": BUILD}
+
+
+def step_plan(work, look, default_env, args, marker=None, limit=180, env=None,
+              display=False, show=None, stream_shader=False, guarded_shader=False):
+    def canon(value):
+        value = str(value)
+        for root, token in ((look, "$LOOK"), (work, "$WORK")):
+            if root is not None and (value == str(root) or value.startswith(str(root) + "/")):
+                return token + value[len(str(root)):]
+        return value
+    return {"args": [canon(a) for a in args], "markers": [marker] if isinstance(marker, str) else marker or [],
+            "limit": limit, "display": display, "show": [show] if isinstance(show, str) else show or [],
+            "stream_shader": stream_shader, "guarded_shader": guarded_shader,
+            "data_home": canon((default_env if env is None else env)["XDG_DATA_HOME"])}
+
+
+def strict_log(raw, plan):
+    log = re.sub(r"\x1b\[[\d;]*m", "", raw)
+    if "ERROR:" in log or any(not re.search(m, log) for m in plan["markers"]):
+        raise SystemExit("Evidence log has ERROR or missing required marker")
+    if plan["stream_shader"]:
+        lines = [x for x in log.splitlines() if x.lstrip().startswith("SHADER_CHECK ")]
+        if len(lines) != 1 or not re.fullmatch(plan["markers"][0], lines[0]):
+            raise SystemExit("Evidence shader marker is absent, duplicate or malformed")
+    return log
+
+
+class Evidence:
+    def __init__(self, directory, mode):
+        if directory.is_relative_to((Path.cwd() / "fishing_3d").resolve()):
+            raise SystemExit("Evidence must be outside the product project")
+        self.directory = directory
+        self.identity = {**gate_identity(), "mode": mode}
+        self.steps, self.extra = [], {}
+        directory.mkdir(parents=True, exist_ok=False)
+        atomic_json(directory / "started.json", self.identity)
+        (directory / "steps.jsonl").touch(exist_ok=False)
+
+    def journal(self, entry):
+        with (self.directory / "steps.jsonl").open("a", encoding="utf-8") as f:
+            f.write(json.dumps(entry) + "\n")
+            f.flush()
+            os.fsync(f.fileno())
+
+    def begin(self, plan):
+        index = len(self.steps) + 1
+        name = f"{index:04d}.log"
+        self.journal({"state": "started", "index": index, "plan": plan})
+        return self.directory / name
+
+    def accept(self, path, plan, heartbeat=None):
+        if not path.is_file() or path.stat().st_size > LOG_LIMIT:
+            raise SystemExit("Missing or oversized evidence log")
+        strict_log(path.read_text(encoding="utf-8", errors="replace"), plan)
+        step = {"plan": plan, "log": path.name, "bytes": path.stat().st_size, "sha256": file_sha(path), "exit": 0}
+        if heartbeat is not None:
+            verify_guard(heartbeat, plan["limit"])
+            step["guard_sha256"] = file_sha(heartbeat)
+        self.steps.append(step)
+        self.journal({"state": "accepted", "index": len(self.steps), **step})
+
+    def finish(self, success):
+        atomic_json(self.directory / "receipt.json", {"schema": 1, "identity": self.identity,
+                    "state": "pass" if success else "failed", "started_sha256": file_sha(self.directory / "started.json"),
+                    "journal_sha256": file_sha(self.directory / "steps.jsonl"), "steps": self.steps, "extra": self.extra})
+
+
+def look_files(directory, steps):
+    expected = sorted({a.removeprefix("$LOOK/") for step in steps for a in step["plan"]["args"]
+                       if a.startswith("$LOOK/") and a.endswith(".png")})
+    actual = sorted(p.name for p in directory.glob("*.png"))
+    if not expected or actual != expected:
+        raise SystemExit("Missing/extra review PNGs")
+    files = {}
+    for name in expected:
+        p = directory / name
+        if p.is_symlink():
+            raise SystemExit("Invalid linked review PNG")
+        with p.open("rb") as f:
+            if p.stat().st_size <= 8 or f.read(8) != b"\x89PNG\r\n\x1a\n":
+                raise SystemExit(f"Invalid review PNG {name}")
+        files[name] = {"bytes": p.stat().st_size, "sha256": file_sha(p)}
+    return files
+
+
+def export_metadata(directory):
+    exe, pck = directory / "EveningAngler.exe", directory / "EveningAngler.pck"
+    with exe.open("rb") as f:
+        dos = f.read(64)
+        if len(dos) != 64 or dos[:2] != b"MZ":
+            raise SystemExit("Invalid PE DOS header")
+        f.seek(struct.unpack_from("<I", dos, 60)[0])
+        head = f.read(26)
+        if len(head) != 26 or head[:4] != b"PE\0\0" or struct.unpack_from("<H", head, 4)[0] != 0x8664 or struct.unpack_from("<H", head, 24)[0] != 0x20b:
+            raise SystemExit("Export not Windows x64 PE32+")
+    with pck.open("rb") as f:
+        head = f.read(20)
+        if len(head) != 20 or struct.unpack("<4sIIII", head) != (b"GDPC", 4, 4, 8, 0):
+            raise SystemExit("Export not Godot 4.8 PCK v4")
+    return {p.name: {"bytes": p.stat().st_size, "sha256": file_sha(p), "format": fmt}
+            for p, fmt in ((exe, "PE32+ x86-64"), (pck, "GDPC v4 4.8.0"))}
+
+
+def memory_headroom(proc=Path("/proc"), mount=Path("/sys/fs/cgroup")):
+    """Conservative effective Linux headroom. Fail closed if memory/cgroup-v2
+    accounting cannot be read; inspect all visible ancestor limits."""
+    try:
+        text = (proc / "meminfo").read_text()
+        match = re.search(r"(?m)^MemAvailable:\s+(\d+)\s+kB$", text)
+        if not match:
+            raise ValueError("MemAvailable is absent")
+        host = int(match[1]) * 1024
+        relative = next(x.split(":", 2)[2] for x in (proc / "self/cgroup").read_text().splitlines() if x.startswith("0::"))
+        leaf = mount / relative.lstrip("/")
+        if not leaf.resolve().is_relative_to(mount.resolve()):
+            raise ValueError("cgroup escaped the visible mount")
+        limits = []
+        for directory in (leaf, *leaf.parents):
+            if directory == mount.parent:
+                break
+            if not directory.is_relative_to(mount):
+                raise ValueError("unexpected cgroup path")
+            value = (directory / "memory.max").read_text().strip()
+            if value != "max":
+                used = int((directory / "memory.current").read_text())
+                limits.append(int(value) - used)
+        effective = min([host, *limits])
+        return {"host_available": host, "cgroup_available": min(limits) if limits else None,
+                "effective_available": effective}
+    except (OSError, ValueError, StopIteration, IndexError) as e:
+        raise SystemExit(f"Shader memory headroom unavailable: {e}") from None
+
+
+def verify_guard(path, limit=1648):
+    rows = [json.loads(x) for x in path.read_text().splitlines()]
+    def valid_headroom(row, minimum):
+        host, cgroup, effective = (row.get(k) for k in ("host_available", "cgroup_available", "effective_available"))
+        return (type(host) is int and host >= 0 and (cgroup is None or type(cgroup) is int) and
+                type(effective) is int and effective == min(host, cgroup if cgroup is not None else host) and effective >= minimum)
+    if not rows or rows[0].get("kind") != "preflight" or not valid_headroom(rows[0], SHADER_RSS_LIMIT + SHADER_RESERVE) or rows[0].get("rss_limit") != SHADER_RSS_LIMIT or rows[0].get("reserve") != SHADER_RESERVE:
+        raise SystemExit("Missing/insufficient shader preflight")
+    beats = rows[1:]
+    if not beats or any(b.get("kind") != "sample" or type(b["rss_bytes_sum"]) is not int or not 0 <= b["rss_bytes_sum"] <= SHADER_RSS_LIMIT or
+                        not valid_headroom(b, SHADER_RESERVE) or type(b["members"]) is not int or b["members"] <= 0 or not 0 <= b["cpu_live_s"] < float("inf") or
+                        not 0 <= b["elapsed_s"] <= limit for b in beats):
+        raise SystemExit("Missing/invalid shader resource samples")
+    if any(a["elapsed_s"] > b["elapsed_s"] for a, b in zip(beats, beats[1:])):
+        raise SystemExit("Shader resource sample order invalid")
+
+
+def verify_evidence(directory, look):
+    identity = gate_identity()
+    work = Path.cwd().resolve()
+    attempt = identity["attempt"]
+    wanted = {f"gate-evidence-{mode}-{attempt}" for mode in REQUIRED_PHASES}
+    if {p.name for p in directory.iterdir()} != wanted:
+        raise SystemExit("Missing/extra same-attempt phase artifacts")
+    for mode in REQUIRED_PHASES:
+        phase = directory / f"gate-evidence-{mode}-{attempt}"
+        if phase.is_symlink() or not phase.is_dir():
+            raise SystemExit("Invalid phase artifact directory")
+        start = json.loads((phase / "started.json").read_text())
+        receipt = json.loads((phase / "receipt.json").read_text())
+        exact = {**identity, "mode": mode}
+        if start != exact or receipt["schema"] != 1 or receipt["identity"] != exact or receipt["state"] != "pass":
+            raise SystemExit(f"Failed or wrong-attempt receipt: {mode}")
+        if file_sha(phase / "started.json") != receipt["started_sha256"] or file_sha(phase / "steps.jsonl") != receipt["journal_sha256"]:
+            raise SystemExit(f"Invalid receipt hashes: {mode}")
+        plan = []
+        verify(work, shaders=mode in ("shader-check", "look"), look=look if mode == "look" else None,
+               only=mode, plan=plan)
+        steps = receipt["steps"]
+        if [step["plan"] for step in steps] != plan:
+            raise SystemExit(f"Incomplete or different required commands: {mode}")
+        journal = []
+        files = {"started.json", "steps.jsonl", "receipt.json"}
+        for index, step in enumerate(steps, 1):
+            name = f"{index:04d}.log"
+            raw = phase / name
+            if raw.is_symlink() or step["log"] != name or step["exit"] != 0 or raw.stat().st_size != step["bytes"] or step["bytes"] > LOG_LIMIT or file_sha(raw) != step["sha256"]:
+                raise SystemExit(f"Invalid command evidence: {mode} {index}")
+            strict_log(raw.read_text(encoding="utf-8", errors="replace"), step["plan"])
+            files.add(name)
+            if step["plan"]["guarded_shader"]:
+                guard = phase / (name + ".resource.jsonl")
+                if guard.is_symlink() or file_sha(guard) != step["guard_sha256"]:
+                    raise SystemExit("Invalid resource receipt hash")
+                verify_guard(guard, step["plan"]["limit"])
+                files.add(guard.name)
+            journal.extend([{"state": "started", "index": index, "plan": step["plan"]},
+                            {"state": "accepted", "index": index, **step}])
+        if [json.loads(x) for x in (phase / "steps.jsonl").read_text().splitlines()] != journal or {p.name for p in phase.iterdir()} != files:
+            raise SystemExit(f"Missing/extra/incomplete command journal: {mode}")
+        extra = receipt["extra"]
+        if mode == "look":
+            if extra != {"look": look_files(look, steps)}:
+                raise SystemExit("Downloaded review PNG hashes differ")
+        elif mode == "export":
+            meta = extra.get("export", {})
+            if set(extra) != {"export"} or set(meta) != {"EveningAngler.exe", "EveningAngler.pck"} or any(
+                    not isinstance(v["bytes"], int) or v["bytes"] <= 20 or not re.fullmatch(r"[0-9a-f]{64}", v["sha256"])
+                    for v in meta.values()) or meta["EveningAngler.exe"]["format"] != "PE32+ x86-64" or meta["EveningAngler.pck"]["format"] != "GDPC v4 4.8.0":
+                raise SystemExit("Invalid export metadata (binaries deliberately not uploaded)")
+        elif extra:
+            raise SystemExit("Unexpected phase metadata")
+        print(f"Verified same-attempt {mode}: {len(steps)} strict command logs", flush=True)
+    print("DESKTOP_GATE_EVIDENCE all four required phases verified", flush=True)
+
+
+def logged_child(command, project, env, limit, path):
+    """Persist merged raw logs even before a child exits; no shell/tee status.
+    Use an owned subprocess group, clean it on timeout or SIGTERM."""
+    proc = None
+    started = time.monotonic()
+    next_flush = started
+    lingering = False
+    previous = None
+    class Terminated(Exception):
+        pass
+    def on_term(_signum, _frame):
+        raise Terminated()
+    try:
+        if threading.current_thread() is threading.main_thread():
+            previous = signal.getsignal(signal.SIGTERM)
+            signal.signal(signal.SIGTERM, on_term)
+        with path.open("xb", buffering=0) as log:
+            proc = subprocess.Popen(command, cwd=project, env=env, stdout=log, stderr=subprocess.STDOUT, start_new_session=True)
+            while proc.poll() is None:
+                if time.monotonic() - started >= limit:
+                    raise SystemExit(f"Godot gate failed (no exit after {limit} s)")
+                if path.stat().st_size > LOG_LIMIT:
+                    raise SystemExit("Godot raw log exceeded evidence bound")
+                if time.monotonic() >= next_flush:
+                    os.fsync(log.fileno())
+                    next_flush = time.monotonic() + 30
+                time.sleep(.25)
+            # xvfb-run cleans its own children; allow a bounded settling tick
+            # within the same requested command limit, otherwise fail closed.
+            settle = min(started + limit, time.monotonic() + 1)
+            while shader_process_stats(proc.pid) is not None and time.monotonic() < settle:
+                time.sleep(.05)
+            if shader_process_stats(proc.pid) is not None:
+                lingering = True
+                raise SystemExit("Godot wrapper left a live process group")
+            os.fsync(log.fileno())
+        if path.stat().st_size > LOG_LIMIT:
+            raise SystemExit("Godot raw log exceeded evidence bound")
+        return subprocess.CompletedProcess(command, proc.returncode, path.read_text(encoding="utf-8", errors="replace"))
+    except Terminated:
+        print("GODOT_EVIDENCE_INTERRUPTED signal=SIGTERM", flush=True)
+        raise SystemExit(143) from None
+    finally:
+        try:
+            if proc is not None:
+                if lingering or proc.poll() is None:
+                    try:
+                        os.killpg(proc.pid, signal.SIGKILL)
+                    except ProcessLookupError:
+                        pass
+                proc.wait()
+        finally:
+            if previous is not None:
+                signal.signal(signal.SIGTERM, previous)
+
+
+def runner(work, default_env, evidence=None, look=None):
     """A function that runs Godot from the project folder and fails the gate
     on a nonzero exit, any "ERROR:" line or a missing marker; it returns the
     log without colour codes (only the final marker for streamed ShaderCheck).
@@ -530,7 +893,7 @@ def runner(work, default_env):
     without being required for the gate."""
     project = work / "fishing_3d"
 
-    def run(*args, marker=None, limit=180, env=None, display=False, show=None, stream_shader=False):
+    def run(*args, marker=None, limit=180, env=None, display=False, show=None, stream_shader=False, guarded_shader=False):
         env = default_env if env is None else env
         print("Godot", *args, flush=True)
         # The trials run headless; the shader check needs a real renderer, so
@@ -538,16 +901,25 @@ def runner(work, default_env):
         engine = [work / ENGINE] if not display else [
             "xvfb-run", "-a", "-s", f"-screen 0 {SCREEN}", work / ENGINE]
         command = [*engine, *([] if display else ["--headless"]), "--audio-driver", "Dummy", *args]
+        plan = step_plan(work, look, default_env, args, marker=marker, limit=limit, env=env,
+                         display=display, show=show, stream_shader=stream_shader, guarded_shader=guarded_shader) if evidence is not None else None
+        raw_path = evidence.begin(plan) if evidence is not None else None
         if stream_shader:
-            # ShaderCheck's marker and timing/progress lines are already printed
-            # live. Non-shader runs keep the existing captured-output behavior.
-            return stream_shader_check(command, cwd=project, env=env, limit=limit, marker=marker)
+            heartbeat = raw_path.with_name(raw_path.name + ".resource.jsonl") if raw_path and guarded_shader else None
+            options = {"raw_path": raw_path, "guard_path": heartbeat, "guarded": guarded_shader} if raw_path or guarded_shader else {}
+            report = stream_shader_check(command, cwd=project, env=env, limit=limit, marker=marker, **options)
+            if evidence is not None:
+                evidence.accept(raw_path, plan, heartbeat)
+            return report
         try:
-            result = subprocess.run(
-                command,
-                cwd=project, env=env, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
-                text=True, errors="replace", timeout=limit,
-            )
+            if raw_path is not None:
+                result = logged_child(command, project, env, limit, raw_path)
+            else:
+                result = subprocess.run(
+                    command,
+                    cwd=project, env=env, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+                    text=True, errors="replace", timeout=limit,
+                )
         except subprocess.TimeoutExpired as late:
             # What it printed before the limit, to see how far it got.
             partial = late.stdout or b""
@@ -570,39 +942,49 @@ def runner(work, default_env):
             note = re.search(pattern, log)
             if note:
                 print(note.group())
+        if evidence is not None:
+            evidence.accept(raw_path, plan)
         return log
 
     return run
 
 
-def verify(work, shaders=False, look=None, only=None):
-    """The gate. only=None runs all of it; only="tests" runs just the boot,
-    the gated trials and the aquarium notice; only="shaders-export" runs just
-    the shader check, the look sheets and the Windows export, so CI can run
-    the two halves as two jobs side by side."""
+def verify(work, shaders=False, look=None, only=None, evidence=None, plan=None):
+    """The gate. Keep the combined CLI and fight-video behavior; CI may run
+    the four required phases in independent jobs. plan is an in-memory
+    expected-command recorder only: it never launches or writes a project."""
     project = work / "fishing_3d"
     trials = select_checks(project)
-    env = gate_env(work)
+    env = gate_env(work) if plan is None else {"HOME": str(work), "XDG_DATA_HOME": str(work / "data")}
 
-    run = runner(work, env)
+    if plan is not None:
+        def run(*args, **kw):
+            plan.append(step_plan(work, look, env, args, **kw))
+    elif evidence is not None:
+        run = runner(work, env, evidence=evidence, look=look)
+    else:
+        run = runner(work, env)
 
     # The software renderer samples every texture on the processor, and
     # anisotropic filtering takes up to four times as many samples there. The
     # sheets do not need it; the exported game keeps its own setting.
     plain = project / "override.cfg"
     tests = only in (None, "tests")
-    visuals = only in (None, "shaders-export")
+    check_shaders = shaders and only in (None, "shaders-export", "shader-check")
+    draw_look = shaders and look is not None and only in (None, "shaders-export", "look")
+    export = only in (None, "shaders-export", "export")
+    visual_override = "[rendering]\ntextures/default_filters/anisotropic_filtering_level=0\n"
     run("--version", marker=VERSION_MARKER)
     run("--import", limit=600)
     if tests:
         run("--quit-after", "5")  # configured main scene, not a test wrapper
         for name, marker in trials.items():
             run("--script", f"tests/{name}.gd", marker=marker)
-    if visuals and shaders:
+    if check_shaders:
         # Every shader compiled and drawn on Forward+, the game's renderer.
-        visual_override = "[rendering]\ntextures/default_filters/anisotropic_filtering_level=0\n"
         # This is only the temporary gate work copy, not the product setting.
-        plain.write_text("[application]\nrun/flush_stdout_on_print=true\n" + visual_override, encoding="utf-8")
+        if plan is None:
+            plain.write_text("[application]\nrun/flush_stdout_on_print=true\n" + visual_override, encoding="utf-8")
         total = shader_files(project)
         run("--rendering-method", "forward_plus", "--rendering-driver", "vulkan",
             "--resolution", SHADER_RESOLUTION,
@@ -612,54 +994,60 @@ def verify(work, shaders=False, look=None, only=None):
             limit=120 + 8 * total,
             marker=rf"(?m)^SHADER_CHECK forward_plus drawn={total} skipped=0 files={total}$",
             # Timing and all progress lines are streamed, even on failure.
-            stream_shader=True)
-        plain.write_text(visual_override, encoding="utf-8")
-        if look:
+            stream_shader=True, **({"guarded_shader": True} if only == "shader-check" else {}))
+        if plan is None:
+            plain.write_text(visual_override, encoding="utf-8")
+    if draw_look:
+        if plan is None:
+            if not check_shaders:
+                plain.write_text(visual_override, encoding="utf-8")
             look.mkdir(parents=True, exist_ok=True)
-            for fish in LOOK_FISH:
-                run("--rendering-method", "forward_plus", "--rendering-driver", "vulkan",
-                    "--script", "tools/fish/preview.gd", "++", str(fish),
-                    str(look / f"fish_{fish}_forward_plus.png"), display=True, limit=300,
-                    marker=r"(?m)^PREVIEW .+ OK$")
-            # The nature kit (assets/photoreal/nature) is Forward+ only.
+        for fish in LOOK_FISH:
             run("--rendering-method", "forward_plus", "--rendering-driver", "vulkan",
-                "--script", "tools/scenery/nature_preview.gd", "++", str(look / "nature_forward_plus.png"),
-                display=True, limit=300, marker=r"(?m)^NATURE_PREVIEW \d+ pieces OK$")
-            # The downloaded plants that scenery() bends in the wind (MapBase.SWAYING).
+                "--script", "tools/fish/preview.gd", "++", str(fish),
+                str(look / f"fish_{fish}_forward_plus.png"), display=True, limit=300,
+                marker=r"(?m)^PREVIEW .+ OK$")
+        # The nature kit (assets/photoreal/nature) is Forward+ only.
+        run("--rendering-method", "forward_plus", "--rendering-driver", "vulkan",
+            "--script", "tools/scenery/nature_preview.gd", "++", str(look / "nature_forward_plus.png"),
+            display=True, limit=300, marker=r"(?m)^NATURE_PREVIEW \d+ pieces OK$")
+        # The downloaded plants that scenery() bends in the wind (MapBase.SWAYING).
+        run("--rendering-method", "forward_plus", "--rendering-driver", "vulkan",
+            "--script", "tools/scenery/plant_sway_preview.gd", "++", str(look / "plant_sway_forward_plus.png"),
+            display=True, limit=300, marker=r"(?m)^PLANT_SWAY [1-9]\d* plants OK$")
+        # And where each place sets it (its ground and kit layer only).
+        for place, sheet in LOOK_PLACES:
+            cover, pieces = kit_asks(place)
+            if not cover:
+                print(f"PLACE_PREVIEW {place} skipped: its kit asks for no cover", flush=True)
+                continue
+            some = r"[1-9]\d*" if pieces else "0"
             run("--rendering-method", "forward_plus", "--rendering-driver", "vulkan",
-                "--script", "tools/scenery/plant_sway_preview.gd", "++", str(look / "plant_sway_forward_plus.png"),
-                display=True, limit=300, marker=r"(?m)^PLANT_SWAY [1-9]\d* plants OK$")
-            # And where each place sets it (its ground and kit layer only).
-            for place, sheet in LOOK_PLACES:
-                cover, pieces = kit_asks(place)
-                if not cover:
-                    print(f"PLACE_PREVIEW {place} skipped: its kit asks for no cover", flush=True)
-                    continue
-                some = r"[1-9]\d*" if pieces else "0"
-                run("--rendering-method", "forward_plus", "--rendering-driver", "vulkan",
-                    "--script", "tools/scenery/place_kit_preview.gd", "++", place,
-                    str(look / f"{sheet}_forward_plus.png"), display=True, limit=420,
-                    marker=[rf"(?m)^PLACE_PREVIEW_SHALLOW {place} at=\S+ depth=0\.\d+ light=\d\.\d+ lit=\d\.\d+ peak=\d+$",
-                            rf"(?m)^PLACE_PREVIEW_SWASH {place} at=\S+ rise=\d+\.\dcm travel=\d+\.\dcm$",
-                            rf"(?m)^PLACE_PREVIEW_HOLD {place} pieces={some} least=[345] out=0 seen=\d+/[1-9]\d*/[1-9]\d*$",
-                            rf"(?m)^PLACE_PREVIEW {place} cover=[1-9]\d* pieces={some} OK$"])
-            # The water probe (tools/scenery/water_ab_probe.gd) draws a whole
-            # place five times a frame, which takes the software renderer
-            # longer than this step has; it is for a graphics card. Here it
-            # is only parsed, so a broken script fails the gate.
-            run("--check-only", "--script", "tools/scenery/water_ab_probe.gd", limit=120)
-            # And every place whose look gives its shore a swash and wet rim
-            # (a kit or a "shore"), each built whole as the game builds it: checked
-            # and measured, not drawn (drawing whole places on the software
-            # renderer takes minutes each; pass a PNG to draw them locally).
-            # The estuary's beach surf also runs up with the sea swell there.
-            run("--rendering-method", "forward_plus", "--rendering-driver", "vulkan",
-                "--script", "tools/scenery/shore_swash_preview.gd",
-                display=True, limit=420,
-                marker=[*(rf"(?m)^SHORE_SWASH {place} at=\S+ rise=\d+\.\dcm travel=\d+\.\dcm$" for place in SHORE_PLACES),
-                        *([r"(?m)^SHORE_SURF estuary_breakwater on the swell$"]
-                          if "estuary_breakwater" in SHORE_PLACES else []),
-                        rf"(?m)^SHORE_SWASH {len(SHORE_PLACES)} places OK$"])
+                "--script", "tools/scenery/place_kit_preview.gd", "++", place,
+                str(look / f"{sheet}_forward_plus.png"), display=True, limit=420,
+                marker=[rf"(?m)^PLACE_PREVIEW_SHALLOW {place} at=\S+ depth=0\.\d+ light=\d\.\d+ lit=\d\.\d+ peak=\d+$",
+                        rf"(?m)^PLACE_PREVIEW_SWASH {place} at=\S+ rise=\d+\.\dcm travel=\d+\.\dcm$",
+                        rf"(?m)^PLACE_PREVIEW_HOLD {place} pieces={some} least=[345] out=0 seen=\d+/[1-9]\d*/[1-9]\d*$",
+                        rf"(?m)^PLACE_PREVIEW {place} cover=[1-9]\d* pieces={some} OK$"])
+        # The water probe (tools/scenery/water_ab_probe.gd) draws a whole
+        # place five times a frame, which takes the software renderer
+        # longer than this step has; it is for a graphics card. Here it
+        # is only parsed, so a broken script fails the gate.
+        run("--check-only", "--script", "tools/scenery/water_ab_probe.gd", limit=120)
+        # And every place whose look gives its shore a swash and wet rim
+        # (a kit or a "shore"), each built whole as the game builds it: checked
+        # and measured, not drawn (drawing whole places on the software
+        # renderer takes minutes each; pass a PNG to draw them locally).
+        # The estuary's beach surf also runs up with the sea swell there.
+        run("--rendering-method", "forward_plus", "--rendering-driver", "vulkan",
+            "--script", "tools/scenery/shore_swash_preview.gd",
+            display=True, limit=420,
+            marker=[*(rf"(?m)^SHORE_SWASH {place} at=\S+ rise=\d+\.\dcm travel=\d+\.\dcm$" for place in SHORE_PLACES),
+                    *([r"(?m)^SHORE_SURF estuary_breakwater on the swell$"]
+                      if "estuary_breakwater" in SHORE_PLACES else []),
+                    rf"(?m)^SHORE_SWASH {len(SHORE_PLACES)} places OK$"])
+    if draw_look and evidence is not None:
+        evidence.extra["look"] = look_files(look, evidence.steps)
     if tests:
         if not (project / DECOR_NOTICE).is_file():
             raise SystemExit(f"Missing aquarium backup notice test: {DECOR_NOTICE}")
@@ -669,18 +1057,23 @@ def verify(work, shaders=False, look=None, only=None):
                 marker=rf"(?m)^AQUARIUM_DECOR_BACKUP_NOTICE {phase} pid=\d+ checks={checks} failures=0 ",
                 env={**env, "XDG_DATA_HOME": str(notice_home)})
 
-    if visuals:
+    if export:
         # The release preset, as players get it: an .exe with its .pck beside it.
-        plain.unlink(missing_ok=True)
         desktop = work / "windows"
-        desktop.mkdir()
+        if plan is None:
+            plain.unlink(missing_ok=True)
+            desktop.mkdir()
         run("--export-release", PRESET, desktop / "EveningAngler.exe", limit=600)
+        if plan is not None:
+            return
         for name, magic in (("EveningAngler.exe", b"MZ"), ("EveningAngler.pck", b"GDPC")):
             artifact = desktop / name
             with artifact.open("rb") as stream:
                 if not artifact.stat().st_size or stream.read(len(magic)) != magic:
                     raise SystemExit(f"Missing or invalid Windows output: {name}")
             print(name, artifact.stat().st_size, "bytes")
+        if evidence is not None:
+            evidence.extra["export"] = export_metadata(desktop)
         print("Windows export passed; nothing deployed or uploaded.")
 
 
@@ -733,9 +1126,12 @@ def main():
                         help="With --shaders, also save the fish, nature kit and placed kit sheets as PNG files in DIR")
     parser.add_argument("--shaders", action="store_true",
                         help="Also compile every shader on Forward+ and draw the look sheets (needs xvfb-run and Mesa)")
-    parser.add_argument("--only", choices=("tests", "shaders-export"),
-                        help="Run only one half of the gate: tests (boot and the gated trials) or "
-                             "shaders-export (shader check, look sheets and Windows export; give --shaders too)")
+    parser.add_argument("--only", choices=("tests", "shaders-export", "shader-check", "look", "export"),
+                        help="Run tests, an independent shader-check/look/export phase, or legacy shaders-export "
+                             "(shader check, optional look sheets and Windows export; give --shaders too)")
+    parser.add_argument("--evidence", type=Path, help="Persist strict per-phase logs and terminal receipt outside the temporary work copy")
+    parser.add_argument("--verify-evidence", type=Path, help="Verify downloaded same-attempt required phase artifacts without running Godot")
+    parser.add_argument("--look-artifact", type=Path, help="Downloaded review PNG directory for --verify-evidence")
     parser.add_argument("--import-cache", type=Path, metavar="DIR",
                         help="Start from the .godot import cache in DIR and write the run's refreshed .godot back there")
     parser.add_argument("--fight-video", type=Path, metavar="DIR",
@@ -743,6 +1139,21 @@ def main():
     parser.add_argument("--fight-case", action="append", default=[], choices=[c for c, _ in FIGHT_CASES],
                         help="With --fight-video, film only this case (repeatable)")
     args = parser.parse_args()
+    if args.verify_evidence:
+        if not args.look_artifact or any((args.archives, args.only, args.look, args.shaders, args.evidence, args.import_cache, args.fight_video, args.fight_case)):
+            parser.error("--verify-evidence requires --look-artifact and no other gate options")
+        verify_evidence(args.verify_evidence.resolve(), args.look_artifact.resolve())
+        return
+    if args.look_artifact:
+        parser.error("--look-artifact is only for --verify-evidence")
+    if args.evidence and args.only not in REQUIRED_PHASES:
+        parser.error("--evidence requires one independent phase")
+    if args.only == "shader-check" and (not args.shaders or args.look):
+        parser.error("--only shader-check needs --shaders and no --look")
+    if args.only == "look" and (not args.shaders or not args.look):
+        parser.error("--only look needs --shaders and --look")
+    if args.only == "export" and (args.shaders or args.look):
+        parser.error("--only export does not compile shaders or draw look sheets")
     if args.look and not args.shaders:
         parser.error("--look needs --shaders")
     if args.only == "shaders-export" and not args.shaders:
@@ -753,6 +1164,17 @@ def main():
         parser.error("--only does not apply to --fight-video")
     if args.fight_case and not args.fight_video:
         parser.error("--fight-case needs --fight-video")
+    evidence = Evidence(args.evidence.resolve(), args.only) if args.evidence else None
+    success = False
+    try:
+        execute_gate(args, evidence)
+        success = True
+    finally:
+        if evidence is not None:
+            evidence.finish(success)
+
+
+def execute_gate(args, evidence=None):
     cache = args.import_cache.resolve() if args.import_cache else None
     with tempfile.TemporaryDirectory(prefix="fishing-gate-") as tmp:
         work = Path(tmp)
@@ -768,12 +1190,18 @@ def main():
             # copies agree.
             swell_twins(work / "fishing_3d")
             swash_twins(work / "fishing_3d")
-            install(work, args.archives)
-            verify(work, args.shaders, args.look.resolve() if args.look else None, args.only)
+            # The split shader/look jobs never need release export templates.
+            if args.only in ("shader-check", "look"):
+                install(work, args.archives, templates=False)
+            else:
+                install(work, args.archives)
+            if evidence is None:
+                verify(work, args.shaders, args.look.resolve() if args.look else None, args.only)
+            else:
+                verify(work, args.shaders, args.look.resolve() if args.look else None, args.only, evidence=evidence)
         finally:
             if cache is not None:
                 keep_import_cache(work, cache)
-
 
 if __name__ == "__main__":
     main()

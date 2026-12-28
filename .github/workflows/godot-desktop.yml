@@ -19,8 +19,8 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  # The gate in two halves side by side. `verify` below waits for both and keeps
-  # the name the branch rules and reviewers look for.
+  # Four required phases, each with its own renderer/temporary project and
+  # evidence artifact. verify keeps the existing required status name.
   trials:
     if: github.event_name == 'workflow_dispatch' || github.event.pull_request.head.repo.full_name == github.repository
     runs-on: ubuntu-24.04
@@ -48,9 +48,17 @@ jobs:
           restore-keys: godot-import-${{ runner.os }}-4.8-6b1d9928d-
       - name: Verify assets, start the game, run the trials
         timeout-minutes: 50
-        run: python3 -I ci/godot_gate.py --only tests --import-cache fishing_3d/.godot
+        run: python3 -I ci/godot_gate.py --only tests --import-cache fishing_3d/.godot --evidence ci-evidence
+      - name: Preserve tests logs and receipt
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: gate-evidence-tests-${{ github.run_attempt }}
+          path: ci-evidence/
+          if-no-files-found: error
+          retention-days: 14
 
-  shaders-look-export:
+  shader-check:
     if: github.event_name == 'workflow_dispatch' || github.event.pull_request.head.repo.full_name == github.repository
     runs-on: ubuntu-24.04
     timeout-minutes: 75
@@ -82,39 +90,164 @@ jobs:
         timeout-minutes: 5
         with:
           path: .cache/mesa_shader_cache
-          key: mesa-shader-cache-${{ runner.os }}-4.8-6b1d9928d-${{ hashFiles('fishing_3d/project.godot', 'fishing_3d/**/*.gdshader', 'fishing_3d/**/*.gdshaderinc') }}
-          restore-keys: mesa-shader-cache-${{ runner.os }}-4.8-6b1d9928d-
+          key: mesa-shader-cache-${{ runner.os }}-4.8-6b1d9928d-shader-${{ hashFiles('fishing_3d/project.godot', 'fishing_3d/**/*.gdshader', 'fishing_3d/**/*.gdshaderinc') }}
+          restore-keys: |
+            mesa-shader-cache-${{ runner.os }}-4.8-6b1d9928d-shader-
+            mesa-shader-cache-${{ runner.os }}-4.8-6b1d9928d-
       - name: Install a virtual display and software GPU for the shader check
         timeout-minutes: 5
         run: |
           sudo apt-get update -q
           sudo apt-get install -y -q --no-install-recommends xvfb xauth mesa-vulkan-drivers libvulkan1 libgl1-mesa-dri libgl1 libegl1 libglx-mesa0
-      - name: Compile Forward+ shaders, draw the review sheets, export Windows
+      - name: Compile and draw all shaders together on Forward+
         timeout-minutes: 65
-        run: python3 -I ci/godot_gate.py --only shaders-export --shaders --look ci-look --import-cache fishing_3d/.godot
-      - name: Keep the fish, nature kit and placed kit sheets for review
-        if: ${{ !cancelled() }}
+        run: python3 -I ci/godot_gate.py --only shader-check --shaders --import-cache fishing_3d/.godot --evidence ci-evidence
+      - name: Preserve shader-check logs and receipt
+        if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: look
+          name: gate-evidence-shader-check-${{ github.run_attempt }}
+          path: ci-evidence/
+          if-no-files-found: error
+          retention-days: 14
+
+  look:
+    if: github.event_name == 'workflow_dispatch' || github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-24.04
+    timeout-minutes: 75
+    env:
+      MESA_SHADER_CACHE_DIR: ${{ github.workspace }}/.cache/mesa_shader_cache
+    steps:
+      - name: Check out the event revision with project LFS assets
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        timeout-minutes: 10
+        with:
+          persist-credentials: false
+          fetch-depth: 1
+          lfs: true
+          sparse-checkout: |
+            fishing_3d
+            ci
+      - name: Name the state of the project files
+        id: tree
+        run: echo "hash=$(git ls-tree -r HEAD -- fishing_3d | sha256sum | cut -c1-40)" >> "$GITHUB_OUTPUT"
+      - name: Reuse the imported assets
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        timeout-minutes: 8
+        with:
+          path: fishing_3d/.godot
+          key: godot-import-${{ runner.os }}-4.8-6b1d9928d-${{ steps.tree.outputs.hash }}
+          restore-keys: godot-import-${{ runner.os }}-4.8-6b1d9928d-
+      - name: Reuse and keep the compiled shaders of the software GPU
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        timeout-minutes: 5
+        with:
+          path: .cache/mesa_shader_cache
+          key: mesa-shader-cache-${{ runner.os }}-4.8-6b1d9928d-look-${{ hashFiles('fishing_3d/project.godot', 'fishing_3d/**/*.gdshader', 'fishing_3d/**/*.gdshaderinc') }}
+          restore-keys: |
+            mesa-shader-cache-${{ runner.os }}-4.8-6b1d9928d-look-
+            mesa-shader-cache-${{ runner.os }}-4.8-6b1d9928d-
+      - name: Install a virtual display and software GPU for the review sheets
+        timeout-minutes: 5
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -y -q --no-install-recommends xvfb xauth mesa-vulkan-drivers libvulkan1 libgl1-mesa-dri libgl1 libegl1 libglx-mesa0
+      - name: Draw Forward+ review sheets
+        timeout-minutes: 65
+        run: python3 -I ci/godot_gate.py --only look --shaders --look ci-look --import-cache fishing_3d/.godot --evidence ci-evidence
+      - name: Keep the fish, nature kit and placed kit sheets for review
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: look-${{ github.run_attempt }}
           path: ci-look/*.png
-          if-no-files-found: warn
+          if-no-files-found: error
+          retention-days: 14
+      - name: Preserve look logs and receipt
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: gate-evidence-look-${{ github.run_attempt }}
+          path: ci-evidence/
+          if-no-files-found: error
+          retention-days: 14
+
+  windows-export:
+    if: github.event_name == 'workflow_dispatch' || github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - name: Check out the event revision with project LFS assets
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        timeout-minutes: 10
+        with:
+          persist-credentials: false
+          fetch-depth: 1
+          lfs: true
+          sparse-checkout: |
+            fishing_3d
+            ci
+      - name: Name the state of the project files
+        id: tree
+        run: echo "hash=$(git ls-tree -r HEAD -- fishing_3d | sha256sum | cut -c1-40)" >> "$GITHUB_OUTPUT"
+      - name: Reuse the imported assets
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        timeout-minutes: 8
+        with:
+          path: fishing_3d/.godot
+          key: godot-import-${{ runner.os }}-4.8-6b1d9928d-${{ steps.tree.outputs.hash }}
+          restore-keys: godot-import-${{ runner.os }}-4.8-6b1d9928d-
+      - name: Export Windows and verify PE/PCK metadata
+        timeout-minutes: 45
+        run: python3 -I ci/godot_gate.py --only export --import-cache fishing_3d/.godot --evidence ci-evidence
+      - name: Preserve export logs and receipt
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: gate-evidence-export-${{ github.run_attempt }}
+          path: ci-evidence/
+          if-no-files-found: error
           retention-days: 14
 
   verify:
-    needs: [trials, shaders-look-export]
-    # Runs even after a failed half, so that a failure never reads as a skip.
+    needs: [trials, shader-check, look, windows-export]
+    # Failed, canceled, skipped or lost jobs must never read as acceptance.
     if: always() && (github.event_name == 'workflow_dispatch' || github.event.pull_request.head.repo.full_name == github.repository)
     runs-on: ubuntu-24.04
-    timeout-minutes: 5
+    timeout-minutes: 10
     steps:
-      - name: Both halves of the gate passed
+      - name: All four required jobs completed
         env:
           TRIALS: ${{ needs.trials.result }}
-          SHADERS: ${{ needs.shaders-look-export.result }}
+          SHADERS: ${{ needs['shader-check'].result }}
+          LOOK: ${{ needs.look.result }}
+          EXPORT: ${{ needs['windows-export'].result }}
         run: |
-          echo "trials: $TRIALS, shaders-look-export: $SHADERS"
-          [ "$TRIALS" = success ] && [ "$SHADERS" = success ]
+          echo "trials: $TRIALS, shader-check: $SHADERS, look: $LOOK, windows-export: $EXPORT"
+          [ "$TRIALS" = success ] && [ "$SHADERS" = success ] && [ "$LOOK" = success ] && [ "$EXPORT" = success ]
+      - name: Check out the exact event source for receipt verification
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        timeout-minutes: 3
+        with:
+          persist-credentials: false
+          fetch-depth: 1
+          lfs: false
+          sparse-checkout: |
+            fishing_3d
+            ci
+      - name: Download only this attempt's four evidence artifacts
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          pattern: gate-evidence-*-${{ github.run_attempt }}
+          path: gate-evidence
+          merge-multiple: false
+      - name: Download this attempt's actual review sheets
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: look-${{ github.run_attempt }}
+          path: gate-look
+      - name: Revalidate exact source, required raw logs and terminal receipts
+        run: python3 -I ci/godot_gate.py --verify-evidence gate-evidence --look-artifact gate-look
 
   # The tug fight experiment filmed in the real lake (Movie Maker on the
   # software renderer). Its own job, beside the gate, so the films never
