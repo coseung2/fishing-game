@@ -18,7 +18,9 @@ spec = importlib.util.spec_from_file_location("gate", Path(__file__).with_name("
 g = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(g)
 ROOT = Path(__file__).resolve().parent.parent
-BASE = "02e3eb3314fb2d25dea0748b1e93e41f68e562d5"
+# The gate as it was before the split (commit 02e3eb33), kept as files so a
+# shallow clone can compare with it.
+BASE = Path(__file__).resolve().parent / "fixtures" / "split_base"
 MARK = r"(?m)^SHADER_CHECK forward_plus drawn=191 skipped=0 files=191$"
 PASS = "SHADER_CHECK forward_plus drawn=191 skipped=0 files=191"
 
@@ -54,7 +56,7 @@ class Plan(unittest.TestCase):
         with tempfile.TemporaryDirectory() as td:
             d = Path(td)
             base_path = d/"base.py"
-            base_path.write_bytes(subprocess.check_output(["git","show",BASE+":ci/godot_gate.py"],cwd=ROOT))
+            base_path.write_bytes((BASE/"godot_gate.py.txt").read_bytes())
             spec = importlib.util.spec_from_file_location("base",base_path);base=importlib.util.module_from_spec(spec);spec.loader.exec_module(base)
             base.SHORE_PLACES=g.SHORE_PLACES  # module stored outside repo only for fixture
             records=[]
@@ -80,14 +82,22 @@ class Plan(unittest.TestCase):
     def test_workflow_graph_pin_and_fight(self):
         import yaml  # fixture runner only; production gate remains stdlib
         now=(ROOT/".github/workflows/godot-desktop.yml").read_text()
-        before=subprocess.check_output(["git","show",BASE+":.github/workflows/godot-desktop.yml"],cwd=ROOT,text=True)
+        before=(BASE/"godot-desktop.yml.txt").read_text(encoding="utf-8")
         a,b=[yaml.load(x,Loader=yaml.BaseLoader) for x in (now,before)]
+        paths=b["on"]["pull_request"]["paths"]
+        paths[paths.index("ci/godot_gate.py")]="ci/**"
         self.assertEqual(a["on"],b["on"])
         self.assertEqual(a["permissions"],b["permissions"])
         self.assertEqual(a["concurrency"],b["concurrency"])
         self.assertEqual(now.split("  # The tug fight experiment",1)[1],before.split("  # The tug fight experiment",1)[1])
         required=["trials","shader-check","look","windows-export"]
-        self.assertEqual(a["jobs"]["verify"]["needs"],required)
+        self.assertEqual(a["jobs"]["verify"]["needs"],["contracts",*required])
+        contracts=a["jobs"]["contracts"]
+        self.assertEqual(contracts["if"],b["jobs"]["trials"]["if"])
+        self.assertEqual(contracts["runs-on"],"ubuntu-24.04")
+        self.assertEqual(contracts["steps"][0]["with"]["lfs"],"false")
+        self.assertIn("ci/test_gate_split.py",contracts["steps"][-1]["run"])
+        self.assertIn('[ "$CONTRACTS" = success ]',a["jobs"]["verify"]["steps"][0]["run"])
         for name in required:
             job=a["jobs"][name]
             self.assertEqual(job["if"],b["jobs"]["trials"]["if"])
@@ -180,7 +190,7 @@ class ImportSnapshot(unittest.TestCase):
         self.assertIn("HEAD:fishing_3d", steps[1]["run"])
         self.assertEqual(steps[-1]["if"], "steps.probe.outputs.cache-hit != 'true'")
         self.assertIn("actions/cache/save@", steps[-1]["uses"])
-        for name in jobs["verify"]["needs"]:
+        for name in (n for n in jobs["verify"]["needs"] if n != "contracts"):
             self.assertEqual(jobs[name]["needs"], "import-seed")
             uses = [s for s in jobs[name]["steps"] if s.get("with",{}).get("path") == ".gate-import-v2"]
             self.assertEqual(len(uses),1); entry=uses[0]
