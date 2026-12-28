@@ -252,6 +252,8 @@ func _ask_quit() -> void:
 
 func _forget_quit() -> void:
 	var b:=_bar_buttons['quit'] as Button
+	if b.text==QUIT: return
+	_quit_asked+=1
 	b.text=QUIT
 	b.add_theme_color_override('font_color',CREAM)
 
@@ -672,6 +674,8 @@ func refresh() -> void:
 		if settings_open:
 			settings_open=false
 			settings.close_page()
+	# A question left standing would let a single press end the game later.
+	if not front or travel_open or settings_open: _forget_quit()
 	var cards: bool=travel_open
 	_left_shade.visible=front
 	_bottom_shade.visible=front

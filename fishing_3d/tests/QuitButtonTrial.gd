@@ -59,6 +59,18 @@ func run() -> void:
 	check(b.is_visible_in_tree(), "the menu has it as well")
 	press(b)
 	await process_frame
+	lake.menu("play")
+	lake.menu("pause")
+	await process_frame
+	check(b.text == "끝내기", "going back to the water forgets the question")
+	press(b)
+	await process_frame
+	lake.chrome.open_settings()
+	lake.chrome.close_settings()
+	await process_frame
+	check(b.text == "끝내기" and not lake.leaving, "so does a look at the settings")
+	press(b)
+	await process_frame
 	press(b)
 	check(lake.leaving, "the second press ends the game")
 	print("QUIT_BUTTON_TRIAL: %d checks, %d failures" % [checks, failures])
