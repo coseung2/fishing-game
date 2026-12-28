@@ -16,7 +16,10 @@ const SHARED := ['res://maps/MapBase.gd', 'res://maps/photoreal/GroundPatch.gd',
 	'res://maps/photoreal/ScanTrees.gd']
 
 ## And what one place alone is worked out from, beside its own script and look.
-const ALSO := {'tidal_flat': ['res://maps/photoreal/TidalShape.gd']}
+const ALSO := {'tidal_flat': ['res://maps/photoreal/TidalShape.gd'],
+	'estuary_breakwater': ['res://maps/photoreal/harbour/HarbourChannelLetters.gd',
+		'res://maps/photoreal/harbour/HarbourHinterland.gd', 'res://maps/photoreal/ScanCover.gd',
+		'res://assets/AquariumMeshes.gd']} # The letter masks, forest placement and salt.
 
 ## Set by the tool: parts are kept for writing instead of read.
 static var recording := false
