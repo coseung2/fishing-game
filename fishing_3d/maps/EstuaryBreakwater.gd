@@ -1652,7 +1652,7 @@ func _hall()->void:
 	var office_sign_size:=Vector2(9.2,.82)
 	if not imported: Fishery.sign_board(shell_tools,office_xf,office_sign,office_sign_size)
 	_channel_sign('솔바람항 위판장',office_xf,office_sign,office_sign_size,Color('06122e'))
-	_coop_mark(office_xf*Transform3D(Basis(),office_sign+Vector3(-2.70,0,.033)),.33)
+	_coop_mark(office_xf*Transform3D(Basis(),office_sign+Vector3(-2.88,0,.033)),.33)
 	var piloti_at:=Transform3D(Basis(),Vector3(17.4,1.30,z))
 	var piloti:Array=FisheryModel.piloti(piloti_at) if imported else Fishery.workfloor(shell_tools,piloti_at)
 	if not imported: _fishery_put(shell_tools,'AuctionHall')
@@ -1891,9 +1891,9 @@ func _village_scan()->void:
 				var board:=Vector3(0,storey-.425,d*.5+.12)
 				var board_size:=Vector2(minf(w*.75,6.4),.82)
 				if not imported: Fishery.sign_board(cooperative_tools,house_xf,board,board_size)
-				_channel_sign('솔바람 수협',house_xf,board,board_size,Color('183044'))
+				_channel_sign('솔바람 어민회',house_xf,board,board_size,Color('183044'))
 				# The cooperative's mark: small before its name, large over the roof line.
-				_coop_mark(house_xf*Transform3D(Basis(),board+Vector3(-2.06,0,.033)),.33)
+				_coop_mark(house_xf*Transform3D(Basis(),board+Vector3(-2.52,0,.033)),.33)
 				# In a sign box on a galvanised frame standing on the roof slab.
 				var crest:=Vector3(0,storeys*storey+1.42,d*.5-.30)
 				if not imported:
