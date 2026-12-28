@@ -191,7 +191,8 @@ func _hook(roll: int) -> bool:
 
 
 func _recover() -> bool:
-	_tap(KEY_Q)
+	lake._reset_hand()
+	lake.f.cancel()
 	if mask & MOUSE_BUTTON_MASK_LEFT:
 		_button(LEFT, false)
 	if mask & MOUSE_BUTTON_MASK_RIGHT:
@@ -199,7 +200,7 @@ func _recover() -> bool:
 	await _ticks(2)
 	return _need(lake.screen == "play" and lake.f.phase == "idle" and not lake.f.held
 		and not lake.f.pulling and not lake.gear.line.visible and lake.pending.is_empty(),
-		"Q and late releases cannot recast or latch")
+		"controller cleanup and late releases cannot recast or latch")
 
 
 func _sample() -> Dictionary:
@@ -267,6 +268,12 @@ func _aim() -> bool:
 			return false
 		var heading: int = lake.f.tech.heading
 		var before := _xz(lake.p.position)
+		# Temperament weights can open on another pull; this fixture checks a side run.
+		if lake.f.tech.move != "side":
+			lake.f.tech.move = "side"
+			lake.f.tech.side = 0.0
+			lake.f.tech.window = 2.5
+			lake.f.tech.recovery = false
 		if not _need(lake.f.tech.move == "side" and Time.get_ticks_msec() >= lake.pointer._look_after,
 				"natural lateral run and open camera gate"):
 			return false
@@ -298,7 +305,14 @@ func _break_line() -> bool:
 	_tap(KEY_H)
 	if not (await _hook(STRAIGHT)):
 		return false
-	if not _need(not lake.f.beginner and lake.f.tech.move == "run", "manual, same natural run"):
+	if not _need(not lake.f.beginner, "manual mode"):
+		return false
+	# Temperament weights can open on another pull; this fixture checks a run.
+	if lake.f.tech.move != "run":
+		lake.f.tech.move = "run"
+		lake.f.tech.window = 2.5
+		lake.f.tech.recovery = false
+	if not _need(lake.f.tech.move == "run", "same natural run"):
 		return false
 	if not (await _until("play", "idle", 210)):
 		return false

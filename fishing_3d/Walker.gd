@@ -48,9 +48,12 @@ func stop_actions() -> void:
 	velocity.x = 0.0
 	velocity.z = 0.0
 
-func _supported_at(at: Vector3) -> bool:
+func _supported_at(at: Vector3, walking_layers_only := false) -> bool:
 	# A capsule can slide partway past a pier edge; check below its center, too.
 	var query := PhysicsRayQueryParameters3D.create(at + Vector3.UP*.16, at - Vector3.UP*.2)
+	# A fishing-only line/reef proxy is not a floor the capsule can stand on.
+	if walking_layers_only:
+		query.collision_mask = collision_mask
 	query.exclude = [get_rid()]
 	var hit := get_world_3d().direct_space_state.intersect_ray(query)
 	return not hit.is_empty() and hit.position.y >= minf(0.0, .04 - wade) and hit.normal.y >= cos(floor_max_angle)
@@ -82,7 +85,7 @@ func carried(turn: float) -> void:
 	global_position = b * global_position
 	rotation.y += turn
 	if _walk_anchor.is_finite(): _walk_anchor = b * _walk_anchor
-func step(dt, can_walk, stance = null):
+func step(dt, can_walk, stance = null, landing_support := false):
 	if wait_for_keys and not _controls_down(): wait_for_keys = false
 	if seated: can_walk = false
 	var planted := stance is Vector3 and not seated
@@ -114,7 +117,7 @@ func step(dt, can_walk, stance = null):
 	var unsafe := Vector2(position.x,position.z).length()>bound or below_limit
 	if planted and (position.x!=old.x or position.z!=old.z):
 		var offset := Vector2(position.x-stance.x,position.z-stance.z)
-		unsafe = unsafe or offset.length_squared()>CAST_RADIUS*CAST_RADIUS or not _supported_at(global_position)
+		unsafe = unsafe or offset.length_squared()>CAST_RADIUS*CAST_RADIUS or not _supported_at(global_position, landing_support)
 	if unsafe:
 		# An airborne fall can leave `old` floating just above the water guard.
 		# Returning there every frame strands the angler without floor or jump.

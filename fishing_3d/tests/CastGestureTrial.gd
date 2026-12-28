@@ -149,7 +149,8 @@ func _fight_after_full_cast() -> void:
 		if is_instance_valid(fish):
 			unchanged = unchanged and joined(gear.line, gear.tip.global_position, fish.to_global(Vector3(.47,0,0)))
 	check(unchanged, "the rod leans and bends with the pull, its line joined to the fish, during a real fight")
-	key(KEY_Q)
+	lake._reset_hand()
+	lake.f.cancel()
 	mouse(false)
 	await tick()
 

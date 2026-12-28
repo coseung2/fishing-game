@@ -10,6 +10,8 @@ const SHRIMP_PER_PACK := 3
 const SHRIMP_STOCK_LIMIT := 99
 const STARTER_STRENGTH := 102
 const REINFORCED_STRENGTH := 108
+# Both current tackle sets have the same 100 m reel; this is cast runtime data only.
+const SPOOL_CAPACITY_M := 100.0
 
 static func receipt_value(disposition: String, version: int = ECONOMY_VERSION) -> int:
 	if version != 1:
@@ -38,7 +40,7 @@ static func strength(line: String) -> int:
 	return REINFORCED_STRENGTH if line == REINFORCED_LINE else STARTER_STRENGTH
 
 static func loadout(bait: String, line: String) -> Dictionary:
-	return {"bait": bait, "line": line, "line_strength": strength(line)}
+	return {"bait": bait, "line": line, "line_strength": strength(line), "line_capacity_m": SPOOL_CAPACITY_M}
 
 static func free_loadout() -> Dictionary:
 	return loadout(WORM, STARTER_LINE)

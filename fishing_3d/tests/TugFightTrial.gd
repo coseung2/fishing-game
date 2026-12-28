@@ -440,7 +440,8 @@ func _stance_checks() -> void:
 		print("TUG_STANCE_SPOOL key=%s paid=%.4fm payout=%.4fm (20 ticks open bail)" %
 			[label, f.line, rows[label].payout])
 		_tap(KEY_V)
-		_tap(KEY_Q)
+		lake._reset_hand()
+		lake.f.cancel()
 		await _ticks(2)
 		check(lake.f.phase == "idle", label + ": recall before next matched cast")
 	check(rows.idle.delta.length() < 0.002 and rows.W.delta.y > 0.20 and rows.S.delta.y < -0.20

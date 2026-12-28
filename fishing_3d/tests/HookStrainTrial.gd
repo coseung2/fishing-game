@@ -34,6 +34,9 @@ func fight(id: String, cm: float, size: int, eased: bool) -> Array:
 	var pull := 0.0
 	for i in RUNS:
 		f.cancel()
+		# Run every tackle/seed comparison from the same supported pier lip,
+		# not wherever the previous angler walked when landing its catch.
+		lake._stand({'position':Vector3(0,.585,23.35),'yaw':0.0})
 		seed(100 + i)
 		f.hook_size = size
 		# Each fight on a new rig: a broken one is not cast again.
