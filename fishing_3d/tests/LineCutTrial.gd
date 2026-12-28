@@ -179,21 +179,27 @@ func secured_finish()->void:
 	q(true);q(false)
 	check(g.line_cut_generation()==receipt and captures==1,"committed catch cannot be undone with Q")
 
-func native_spool_compare()->void:
+## Matched actual Lake continuation with the same weak tackle. The catalog
+## bottom temperament changes which physical limit is reached first. Keep
+## the original seed7 break and a separate actual full-spool case, rather
+## than accepting either result from either seed.
+func native_continue(cm:float,seed_value:int,expected:String)->PackedFloat64Array:
 	var f=g.f
-	var row:Dictionary=f.catalog[f.catalog.find_custom(func(r):return r.species_id=='pirarucu')]
-	var cm:float=pow(15000.0/float(row.grams_per_cm3),1.0/3.0)
+	var captures_before:=captures
 	f.tug_drag=2
-	check(cast('bottom') and strike('pirarucu',cm,7) and f.native_fight(),"15kg continued matched native trial")
+	check(cast('bottom') and strike('pirarucu',cm,seed_value) and f.native_fight(),"15kg continued native seed "+str(seed_value))
+	if not f.native_fight(): return PackedFloat64Array()
 	var t=f.tug
+	var maximum:=0.0
 	for step in 7200:
 		var last:String=f.phase
 		f.held=true;f.pulling=step%240<30
 		f.tick(DT,g.p,g.gear.tip.global_position,g.w)
+		maximum=maxf(maximum,t.line)
 		if f.phase!='fight':
 			g.tackle_news=StringName()
 			g._tackle_sounds(last) # same terminal classifier as Lake._physics_process
-			check(g.tackle_news==&"snap","natural spool-out makes one existing SNAP")
+			check(g.tackle_news==&"snap","natural "+expected+" makes one existing SNAP")
 			g.tackle_news=StringName()
 			g._tackle_sounds("idle")
 			check(g.tackle_news==StringName(),"next idle step does not repeat SNAP")
@@ -201,8 +207,27 @@ func native_spool_compare()->void:
 		g._tackle_sounds(last)
 	var continued:PackedFloat64Array=f.equipment.rows[slot()].duplicate()
 	var result:String=t.result
-	print("LINE_CUT_CONTINUE result=",result," wear=",continued)
-	check(f.phase=='idle' and result=='spool_out',"continued giant reaches actual 100m spool_out terminal")
+	print("LINE_CUT_CONTINUE seed=",seed_value," result=",result," time=",t.time," max_line=",maximum," line=",t.line," remaining=",t.remaining_m," bound=",t.spool_bound," wear=",continued)
+	check(f.phase=='idle' and result==expected and f.state.get('result')==expected and captures==captures_before,"weak 15kg exact terminal, never caught seed "+str(seed_value))
+	if expected=='leader_break':
+		check(maximum<100.0 and t.line<100.0 and t.remaining_m>0.0 and not t.spool_bound,"seed7 actual leader break before full spool")
+	else:
+		check(maximum==100.0 and t.line==100.0 and t.remaining_m==0.0 and t.spool_bound,"seed123 reaches actual 100m spool_out")
+	check(t.broken_part=='leader' and t.wear[2]==1.0 and continued[2]==1.0 and f.wear_slot==-1,"real leader failure finalized once seed "+str(seed_value))
+	var restored=load("res://scripts/fishing/TackleWear.gd").new()
+	restored.load_for(g.save_path)
+	var save_error:=0.0
+	for part in continued.size():
+		save_error=maxf(save_error,absf(restored.rows[slot()][part]-continued[part]))
+	check(save_error<1e-12 and restored.rows[slot()][2]==1.0,"natural failure actual wear saved seed "+str(seed_value))
+	print("LINE_CUT_NATURAL_WEAR seed=",seed_value," saved_error=",save_error)
+	return continued
+
+func native_spool_compare()->void:
+	var f=g.f
+	var row:Dictionary=f.catalog[f.catalog.find_custom(func(r):return r.species_id=='pirarucu')]
+	var cm:float=pow(15000.0/float(row.grams_per_cm3),1.0/3.0)
+	var continued:=native_continue(cm,7,'leader_break')
 	repair()
 	f.tug_drag=2
 	check(cast('bottom') and strike('pirarucu',cm,7) and f.native_fight(),"15kg cut matched native trial")
@@ -212,6 +237,8 @@ func native_spool_compare()->void:
 	start()
 	await finish_cut("15kg early cut",began,before,accrued)
 	print("LINE_CUT_WEAR_COMPARE continued=",continued," cut=",f.equipment.rows[slot()])
+	repair()
+	native_continue(cm,123,'spool_out')
 	repair()
 
 func run():

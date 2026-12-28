@@ -5,6 +5,8 @@ extends SceneTree
 const Angler=preload("res://Angling.gd")
 const Native=preload("res://scripts/fishing/RustTug.gd")
 const Catalog=preload("res://scripts/shop/ShopCatalog.gd")
+const Profile=preload("res://scripts/fishing/RustTemperament.gd")
+const Hooks=preload("res://scripts/fishing/Hooks.gd")
 var failures:=0
 var checks:=0
 
@@ -160,6 +162,43 @@ func run():
 	check(not f._native_target(w),"Fuji branched rig unchanged")
 	f.cancel()
 
+	# The authoritative catalog row from a real accepted Angling strike must
+	# reach begin_v2, not just exist in the pure mapping helper. Compare the
+	# actual initialized core to independent explicit mapped and neutral cores.
+	w.place_id='solgae_bend'
+	accepted_cast(f,p,w,'float')
+	strike(f,p,w,'bluegill',17.0)
+	check(f.native_fight(),"actual generic temperament handoff strike")
+	if f.native_fight():
+		var t=f.tug
+		var row:Dictionary=f.catalog[f.index]
+		var profile:=Profile.preferences(str(row.species_id),row,t.weight)
+		var mapped:Variant=ClassDB.instantiate(Native.NATIVE_CLASS)
+		var neutral:Variant=ClassDB.instantiate(Native.NATIVE_CLASS)
+		var ratings:=Vector3(t.line_limit*Native.LINE_OVER,t.line_limit,t.strain_load())
+		var at:=Vector3(-t._origin.x,-t.fz,t._origin.y-t.fy)
+		var fray:=Hooks.fray(f.hook_size,t.weight)
+		var ready_mapped:bool=mapped.begin_v2(row.species_id,123,t.weight,t.force,ratings,at,t.depth_max,t.drag_step,t.wear,fray,t.capacity_m,profile)
+		var ready_neutral:bool=neutral.begin_v2(row.species_id,123,t.weight,t.force,ratings,at,t.depth_max,t.drag_step,t.wear,fray,t.capacity_m,Profile.neutral())
+		check(ready_mapped and ready_neutral and profile!=Profile.neutral(),"explicit mapped/neutral controls")
+		var equal:=true
+		var diverged:=false
+		var observed:=0
+		if ready_mapped and ready_neutral:
+			for tick in 800:
+				var actual:=bridge_frame(t.core)
+				var ref:=bridge_frame(mapped)
+				var other:=bridge_frame(neutral)
+				if actual.is_empty() or actual!=ref:
+					equal=false
+					break
+				observed+=1
+				diverged=diverged or actual!=other
+				if not str(actual.get("result", "")).is_empty(): break
+		check(equal and observed>0 and diverged,"actual strike native frames equal mapped and differ from neutral")
+		print("NATIVE_TEMPERAMENT_HANDOFF frames=",observed," equal_mapped=",equal," differs_neutral=",diverged)
+	f.cancel()
+
 	# Real native core exhaustion through Angling's once-only terminal path.
 	# The known catalog giant is forced as a bite fixture in open blackwater.
 	w.place_id='amazon_blackwater'
@@ -196,7 +235,7 @@ func run():
 			var t:=Native.new()
 			t.setup(123,kg,float(row.speed),float(row.difficulty),str(row.pattern),102.0,14.0,3.0,6)
 			t.wear=PackedFloat64Array([0,0,0,0,0,0,0])
-			var started:bool=t.begin_native(str(row.species_id),123,Vector2.ZERO,0.0,100.0,kg,float(row.speed))
+			var started:bool=t.begin_native(str(row.species_id),123,Vector2.ZERO,0.0,100.0,kg,float(row.speed),row)
 			check(started,"bridge begin "+str(row.species_id)+" x"+str(scale))
 			if not started: continue
 			if str(row.species_id) not in Native.LEGACY_SPECIES:
@@ -218,6 +257,21 @@ func run():
 		for tick in 120:
 			var left:=bridge_frame(a);var right:=bridge_frame(b)
 			check(left==right,"old/new identical frame "+id+" "+str(tick))
+			if left.is_empty() or not str(left.get("result","")).is_empty(): break
+	# Old callers without an authoritative row and invalid rows remain neutral.
+	# For the old three species, even a valid row is deliberately ignored.
+	for id in Native.LEGACY_SPECIES + ['bluegill']:
+		var row:Dictionary=f.catalog[index_of(f,id)]
+		var a:=Native.new(); var b:=Native.new()
+		for t in [a,b]:
+			t.setup(19,.5,float(row.speed),float(row.difficulty),str(row.pattern),102.0,14.0,3.0,6)
+			t.wear=fresh_wear.duplicate()
+		var supplied:Dictionary=row if id in Native.LEGACY_SPECIES else {'species_id':'wrong'}
+		check(a.begin_native(id,19,Vector2.ZERO,0.0,100.0,.5,float(row.speed),supplied),"legacy/malformed explicit row starts "+id)
+		check(b.begin_native(id,19,Vector2.ZERO,0.0,100.0,.5,float(row.speed)),"old optional row caller starts "+id)
+		for tick in 120:
+			var left:=bridge_frame(a.core); var right:=bridge_frame(b.core)
+			check(not left.is_empty() and left==right,"legacy/malformed optional row identical frame "+id+" "+str(tick))
 			if left.is_empty() or not str(left.get("result","")).is_empty(): break
 	var wrong:Variant=ClassDB.instantiate(Native.NATIVE_CLASS)
 	check(not wrong.begin('shiri',1,.5,1.0,Vector3(3.4,3.06,1.7),Vector3(0,-.8,-14),3.0,6,fresh_wear,0.0),"old ABI refuses unsupported species")

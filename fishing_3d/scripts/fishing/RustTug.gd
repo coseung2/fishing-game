@@ -1,7 +1,8 @@
 extends 'res://scripts/fishing/TugFight.gd'
 ## Adapter only: use the same equipment ratings and presentation contract as TugFight.
 ## The inherited solver is never stepped. Coordinates here are (right, away, depth).
-const LEGACY_SPECIES := ['crucian_carp','mid_latitude_carp','largemouth_bass']
+const RustTemperament := preload("res://scripts/fishing/RustTemperament.gd")
+const LEGACY_SPECIES := RustTemperament.LEGACY_SPECIES
 const ABI_VERSION := 2
 const NATIVE_CLASS := &'RustFishingFight'
 # An older installed DLL still has begin/advance, but not the new validated
@@ -27,7 +28,7 @@ var broken_part:=''
 var _origin:=Vector2.ZERO
 
 ## fray: strength the leader loses in a second at full load (Hooks.fray).
-func begin_native(species:String, seed_value:int, feet:Vector2, fray:float, capacity:float, mass:float, speed:float) -> bool:
+func begin_native(species:String, seed_value:int, feet:Vector2, fray:float, capacity:float, mass:float, speed:float, catalog_row:Dictionary={}) -> bool:
 	if not available(): return false
 	if not is_finite(capacity) or capacity<1.0 or capacity>1000.0 or not is_finite(mass) or mass<=0.0 or not is_finite(speed):
 		return false
@@ -42,8 +43,8 @@ func begin_native(species:String, seed_value:int, feet:Vector2, fray:float, capa
 	_origin=feet
 	stance=feet
 	var at:=Vector3(-feet.x,-fz,feet.y-fy)
-	# Neutral explicit profile until the separately owned Temperament adapter.
-	var temperament:=PackedFloat64Array([1.0,1.0,1.0,1.0,1.0])
+	# One catalog-only preference mapping per strike, not per physics tick.
+	var temperament:=RustTemperament.preferences(species,catalog_row,mass)
 	if not core.begin_v2(species,seed_value,weight,force,Vector3(line_limit*LINE_OVER,line_limit,strain_load()),at,depth_max,drag_step,wear,fray,capacity,temperament):
 		core=null
 		return false

@@ -1762,7 +1762,7 @@ func _begin_tug(native_player=null) -> void:
 			cancel('채비를 확인하세요 · U 장비')
 			return
 		tug.wear=equipment.rows[wear_slot].duplicate()
-		if not tug.begin_native(row.species_id,fight_seed,feet,Hooks.fray(hook_size,grams*.001),_native_capacity_m(),grams*.001,float(row.get('speed',1.0))):
+		if not tug.begin_native(row.species_id,fight_seed,feet,Hooks.fray(hook_size,grams*.001),_native_capacity_m(),grams*.001,float(row.get('speed',1.0)),row):
 			wear_slot=-1
 			tug=null
 			cancel('채비를 초기화하지 못했어요')
