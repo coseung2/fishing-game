@@ -66,7 +66,7 @@ func _on_strike(_distance: float) -> void:
 	# holds out for its weight and frays it (Angling._fray), and its size and
 	# spirit wear the leader too in place of a snap in the first seconds. A lure
 	# is tied on as strong a leader as it needs.
-	var kg := float(row.get('grams_per_cm3', 0.0)) * pow(rod.hooked_cm, 3) * .001
+	var kg := weight_kg(row, rod.hooked_cm)
 	if not row.is_empty() and rod.Schools.stations_at(rod._spot_place) and rod._cast_rig != 'lure':
 		var over := minf(3.4, rod.Hooks.outmatched(rod.hook_size, kg))
 		rod.state['fray'] = FRAY * minf(3.4, over + .3 * rod.tech.pressure)
@@ -105,6 +105,10 @@ func _on_strike(_distance: float) -> void:
 			if rod.state.leader < float(rod.state.break_limit):
 				rod.state['break_limit'] = rod.state.leader
 				rod.state['weakest'] = 'leader'
+
+## The hooked fish's weight in kg, from its catalog density and length.
+static func weight_kg(row: Dictionary, cm: float) -> float:
+	return float(row.get('grams_per_cm3', 0.0)) * pow(cm, 3) * .001
 
 # Effective capacities in HUD units, including the standard rod's 4.4 cushion.
 # Ties prefer the replaceable terminal item. Equipment is not deleted on loss.
