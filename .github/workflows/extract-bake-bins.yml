@@ -1,0 +1,108 @@
+name: Split #327 baked 11 bins into <50MiB artifacts (no rebake)
+
+on:
+  push:
+    branches: [diag/extract-bake-bins]
+
+permissions:
+  actions: read
+  contents: read
+
+jobs:
+  split:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - name: Download #327 baseline and candidate artifacts (no rebake)
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          run-id: 52272223212
+          github-token: ${{ github.token }}
+          pattern: bakeplaces-*-52272223212
+          path: raw
+
+      - name: Verify 11/11 identical and pack into 3 <50MiB ZIPs + manifest
+        run: |
+          python3 - <<'PY'
+          import hashlib, json, zipfile
+          from pathlib import Path
+
+          b_dir = Path("raw/bakeplaces-baseline-52272223212")
+          c_dir = Path("raw/bakeplaces-candidate-52272223212")
+          out = Path("out")
+          out.mkdir()
+
+          # Pack metadata + both keys
+          manifest = {"run_id": 52272223212, "bins": {}, "keys_sha256": {}}
+          with zipfile.ZipFile(out / "bake327-manifest-and-keys.zip", "w", zipfile.ZIP_DEFLATED) as z:
+              for label, d in [("baseline", b_dir), ("candidate", c_dir)]:
+                  for fn in ("keys-before.json", "keys-after.json", "baked-sha256-before.txt", "baked-sha256-after.txt", "preflight.txt", "rc.txt"):
+                      p = d / fn
+                      if p.exists():
+                          z.write(p, f"{label}/{fn}")
+                          if fn == "keys-after.json":
+                              manifest["keys_sha256"][label] = hashlib.sha256(p.read_bytes()).hexdigest()
+
+          # Verify all 11 bins byte-identical between baseline & candidate
+          bins = sorted((b_dir / "baked").glob("*.bin"))
+          assert len(bins) == 11, f"Expected 11 bins, got {len(bins)}"
+          for bf in bins:
+              cf = c_dir / "baked" / bf.name
+              assert cf.exists(), f"Missing in candidate: {bf.name}"
+              hb = hashlib.sha256(bf.read_bytes()).hexdigest()
+              hc = hashlib.sha256(cf.read_bytes()).hexdigest()
+              assert hb == hc, f"Mismatch for {bf.name}: {hb} != {hc}"
+              manifest["bins"][bf.name] = {"size": bf.stat().st_size, "sha256": hb}
+
+          # Split greedily into 3 zips strictly < 50 MiB each
+          parts = [[], [], []]
+          sizes = [0, 0, 0]
+          for bf in sorted(bins, key=lambda p: -p.stat().st_size):
+              idx = sizes.index(min(sizes))
+              parts[idx].append(bf)
+              sizes[idx] += bf.stat().st_size
+
+          for i, group in enumerate(parts, 1):
+              zp = out / f"bake327-bins-part{i}.zip"
+              with zipfile.ZipFile(zp, "w", zipfile.ZIP_DEFLATED, compresslevel=6) as z:
+                  for f in group:
+                      z.write(f, f.name)
+              assert zp.stat().st_size < 50 * 1024 * 1024, f"{zp.name} >= 50MiB: {zp.stat().st_size}"
+              print(f"PART{i}: {zp.name} size={zp.stat().st_size}B sha256={hashlib.sha256(zp.read_bytes()).hexdigest()} files={[f.name for f in group]}")
+
+          manifest_bytes = json.dumps(manifest, indent=2, sort_keys=True).encode()
+          (out / "manifest.json").write_bytes(manifest_bytes)
+          print(f"MANIFEST_SHA256={hashlib.sha256(manifest_bytes).hexdigest()}")
+          print(f"KEYS_SHA256={manifest['keys_sha256']}")
+          print("VERIFIED 11/11 BYTE-IDENTICAL!")
+          PY
+
+      - name: Upload bake327-manifest-and-keys
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: bake327-manifest-and-keys
+          path: |
+            out/bake327-manifest-and-keys.zip
+            out/manifest.json
+          retention-days: 14
+
+      - name: Upload bake327-bins-part1
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: bake327-bins-part1
+          path: out/bake327-bins-part1.zip
+          retention-days: 14
+
+      - name: Upload bake327-bins-part2
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: bake327-bins-part2
+          path: out/bake327-bins-part2.zip
+          retention-days: 14
+
+      - name: Upload bake327-bins-part3
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: bake327-bins-part3
+          path: out/bake327-bins-part3.zip
+          retention-days: 14
