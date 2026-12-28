@@ -1,5 +1,5 @@
 extends SceneTree
-## CI: (?m)^Cast depth: 35 checks, 0 failures$
+## CI: (?m)^Cast depth: 36 checks, 0 failures$
 ## Headless after project import: --script tests/CastDepthTrial.gd
 ## Real input dispatch and stock physics through splash; named fixture poses are not a route test.
 
@@ -150,6 +150,13 @@ func exercise() -> void:
 	check(lake.f.phase == "bite" and caption.is_visible_in_tree() and caption.text == text_before,
 		"depth stays on screen through the bite, unchanged")
 	lake.f.timer = maxf(lake.f.timer, lake.f.strike_window().x + 0.01)
+	# The first press on the cast's still-open bail only latches it; depth
+	# belongs to the same bite until a new press actually sets the hook.
+	mouse(true)
+	check(lake.f.phase == "bite" and not lake.f.bail_open and not lake.f.held
+		and caption.is_visible_in_tree() and caption.text == text_before,
+		"first LMB closes only; depth stays with its bite")
+	mouse(false)
 	mouse(true)
 	var state: Dictionary = lake.f.state
 	check(lake.f.phase == "fight" and not state.has("bottom_depth") and state.get("fish_depth") == 0.8
@@ -229,7 +236,7 @@ func run() -> void:
 		await exercise()
 	lake.free()
 	check(DirAccess.remove_absolute(folder) == OK, "isolated unused test folder removed")
-	if has_caption and checks != 35:
+	if has_caption and checks != 36:
 		failures += 1
 		printerr("CAST_DEPTH_FAIL: incomplete exercise")
 	print("Cast depth: %d checks, %d failures" % [checks, failures])
