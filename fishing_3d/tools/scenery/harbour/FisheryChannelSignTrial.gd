@@ -59,7 +59,7 @@ func run():
 		var inv:=board.affine_inverse()
 		var tf:Transform3D=inv*m.global_transform
 		var bounds:AABB=tf*m.mesh.get_aabb()
-		ck(bounds.size.y>=.659 and bounds.size.y<=.661,"glyph ink height")
+		ck(absf(bounds.size.y-.66*1.08)<.001,"glyph ink height, as the map enlarges it")
 		ck(absf(bounds.size.z-.03)<.0001,"3cm physical letter depth")
 		ck(absf(bounds.position.z-.0345)<.0001,"2mm mounted gap")
 		ck(bounds.size.x<size.x-.15 and bounds.size.y<size.y-.08,"actual lettering within sign plate")
