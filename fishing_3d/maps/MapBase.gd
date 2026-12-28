@@ -91,6 +91,7 @@ func _ready():
 	if _shadow_atlas>0:
 		preload('res://scripts/save/Graphics.gd').apply_shadow_filter(entry_shadow_filter)
 		RenderingServer.directional_shadow_atlas_set_size(_shadow_atlas,true)
+	if scanned and mirror.is_inside_tree(): preload('res://maps/MirrorAir.gd').give(self,mirror)
 	var view:=get_viewport()
 	if _view_msaa>=0 and view:
 		view.msaa_3d=_view_msaa as Viewport.MSAA
@@ -1545,7 +1546,7 @@ func _rise(dt:float):
 		_jumper.basis=Basis.looking_at(_jump.dir*_jump.run+Vector3(0,v0-9.8*u,0),Vector3.UP)*Basis.from_scale(_jump.scale)
 		if y<-.15 and u>.1:
 			_ring_at(p,1.2)
-			_splash_at(p,-16.0)
+			_splash_at(p,-14.0,LEAPS[motion_rng.randi()%LEAPS.size()])
 			splash_burst(p,.6,.6)
 			_jumper.visible=false
 			_jump={}
@@ -1703,16 +1704,19 @@ func splash_burst(at:Vector3,force:=1.0,share:=1.0,foam:=true)->bool:
 		add_child(_splash_fx)
 	_splash_fx.burst(at,force,share,foam)
 	return true
-func _splash_at(p:Vector3,loud:float):
+## A big fish falling back, in three recordings.
+const LEAPS:=[preload('res://assets/audio/fish_leap_1.ogg'),preload('res://assets/audio/fish_leap_2.ogg'),preload('res://assets/audio/fish_leap_3.ogg')]
+const DROP:=preload('res://nature/cast.mp3')
+func _splash_at(p:Vector3,loud:float,what:AudioStream=DROP):
 	if not audible: return
 	if _splash==null:
 		_splash=AudioStreamPlayer3D.new()
-		_splash.stream=preload('res://nature/cast.mp3')
 		_splash.unit_size=6
 		add_child(_splash)
+	_splash.stream=what
 	_splash.position=p
 	_splash.volume_db=loud
-	_splash.pitch_scale=motion_rng.randf_range(1.15,1.6)
+	_splash.pitch_scale=motion_rng.randf_range(1.15,1.6) if what==DROP else motion_rng.randf_range(.92,1.1)
 	_splash.play()
 
 # --- Scenery helpers ---------------------------------------------------------
