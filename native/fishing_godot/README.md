@@ -1,6 +1,6 @@
 # Windows용 Rust 낚시 연결
 
-Godot 4.6 표준판 x86_64, Rust stable MSVC와 C++ 빌드 도구가 필요하다. Godot을 닫고 저장소 루트에서 다음을 실행한다. `godot`은 로컬 Godot 콘솔 실행 파일로 대체할 수 있다.
+Godot 4.8 표준판 x86_64, Rust stable MSVC와 C++ 빌드 도구가 필요하다. Godot을 닫고 저장소 루트에서 다음을 실행한다. `godot`은 로컬 Godot 콘솔 실행 파일로 대체할 수 있다.
 
 ```powershell
 pwsh -NoProfile -File native/fishing_godot/build.ps1

@@ -1,5 +1,5 @@
 extends SceneTree
-## CI: Audio toggle: 44 checks, 0 failures
+## CI: Audio toggle: 46 checks, 0 failures
 ## Source-checkout regression, after importing the project:
 ## godot --headless --audio-driver Dummy --path fishing_3d --script res://tests/AudioToggleTrial.gd
 ## Checks key routing and playback state, not speaker output.
@@ -132,6 +132,10 @@ func run() -> void:
 	check(ambience_on(), "a fresh M still enables ambience after returning to play")
 	tap(KEY_ESCAPE)
 	check(lake.screen == "pause" and ambience_on() and not lake.picker.visible, "Esc opens the menu, not the place cards, and the sound goes on")
+	tap(KEY_M)
+	check(lake.screen == "pause" and muted(), "M turns it off from the menu")
+	tap(KEY_M)
+	check(ambience_on(), "and on again")
 	tap(KEY_ESCAPE)
 	check(lake.screen == "play" and ambience_on(), "a second Esc goes back to the water")
 	tap(KEY_ESCAPE)

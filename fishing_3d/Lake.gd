@@ -1139,7 +1139,7 @@ func _setup_bail() -> void:
 	bail_control.focus_mode=Control.FOCUS_NONE
 	bail_control.mouse_filter=Control.MOUSE_FILTER_IGNORE
 	bail_control.action_mode=BaseButton.ACTION_MODE_BUTTON_PRESS
-	bail_control.accessibility_live=DisplayServer.LIVE_POLITE
+	bail_control.set("accessibility_live", int(DisplayServer.LIVE_POLITE))
 	bail_control.add_theme_stylebox_override('normal',StyleBoxEmpty.new())
 	bail_control.icon=Kit.icon('reel')
 	bail_control.expand_icon=true
@@ -1794,7 +1794,7 @@ func _input(e):
 		if e.keycode==KEY_F1 and screen in ['play','intro','pause']:
 			_toggle_keys()
 			return
-		if e.physical_keycode==KEY_M and screen=='intro' and not chrome.settings_open:
+		if e.physical_keycode==KEY_M and screen in ['intro','pause'] and not chrome.settings_open:
 			toggle_sound()
 			return
 		if screen!='play':
