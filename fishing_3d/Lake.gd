@@ -153,6 +153,11 @@ var creak_audio=AudioStreamPlayer.new()
 var well_audio=AudioStreamPlayer.new()
 var spool=TackleSounds.new()
 ## The reel's own click as it locks and unlocks (V).
+const ReelWind=preload('res://scripts/audio/ReelWind.gd')
+## The reel while line is wound in, and what is heard once of it: recordings.
+var reel_audio:=ReelWind.new()
+const CAST_THROW=preload('res://assets/audio/cast_throw.ogg')
+const SCISSORS=preload('res://assets/audio/line_scissors.ogg')
 const LOCK_CLICK=preload('res://assets/audio/reel_lock.ogg')
 const UNLOCK_CLICK=preload('res://assets/audio/reel_unlock.ogg')
 var latch_audio:=AudioStreamPlayer.new()
@@ -311,6 +316,7 @@ func _ready():
 	add_child(latch_audio)
 	spool_audio.volume_db=-14
 	add_child(spool_audio)
+	add_child(reel_audio)
 	add_child(creak_audio)
 	well_audio.volume_db=-13
 	add_child(well_audio)
@@ -2330,13 +2336,16 @@ func _tackle_sounds(last:String) -> void:
 	if f.tech.praised:
 		f.tech.praised=false
 		_play_tackle(TackleSounds.WELL)
-	_play_tackle(kind)
+	if kind==TackleSounds.REEL:
+		tackle_news=kind
+		if audible: reel_audio.wound(TackleSounds.REEL_STEP)
+	else: _play_tackle(kind)
 
 func _play_tackle(kind:StringName) -> void:
 	if kind==StringName(): return
 	tackle_news=kind
 	var player:AudioStreamPlayer=spool_audio if kind in [TackleSounds.REEL,TackleSounds.DRAG] else well_audio if kind==TackleSounds.WELL else tackle_audio
-	player.stream=tackle_clip(kind)
+	player.stream=SCISSORS if kind==TackleSounds.CUT else tackle_clip(kind)
 	if player==spool_audio: player.volume_db=-14
 	if audible:
 		player.pitch_scale=randf_range(.93,1.07)
@@ -2387,8 +2396,8 @@ func _line_out() -> void:
 	spool_audio.pitch_scale=1.0
 	spool_audio.volume_db=lerpf(-17.0,-7.0,clampf(f.power,0.0,1.0))
 	spool_audio.play(maxf(0.0,TackleSounds.SHAPE[TackleSounds.RUN][1]-f.air_s()))
-	tackle_audio.stream=tackle_clip(TackleSounds.STRIKE)
-	tackle_audio.pitch_scale=lerpf(1.25,.86,clampf(f.power,0.0,1.0))
+	tackle_audio.stream=CAST_THROW
+	tackle_audio.pitch_scale=lerpf(1.12,.94,clampf(f.power,0.0,1.0))
 	tackle_audio.play()
 
 ## A rod or reel sound, made the first time it is asked for.
@@ -2416,6 +2425,7 @@ func set_audio(enabled):
 		request_bell.stop()
 		tackle_audio.stop()
 		spool_audio.stop()
+		reel_audio.hush()
 		well_audio.stop()
 		latch_audio.stop()
 	w.set_audible(enabled)
