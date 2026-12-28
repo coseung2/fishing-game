@@ -28,7 +28,7 @@ func _init() -> void:
 	Kit.words(_word, 17).add_theme_font_override(&"font", Kit.FONT)
 	_word.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	_word.accessibility_name = "처음 낚시 안내"
-	_word.accessibility_live = DisplayServer.LIVE_POLITE
+	_word.set("accessibility_live", int(DisplayServer.LIVE_POLITE))
 	_row.add_child(_word)
 	hide()
 

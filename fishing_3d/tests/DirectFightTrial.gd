@@ -1,7 +1,7 @@
 extends SceneTree
 ## CI: (?m)^Direct fight replay: 7 casts, movement and aim paired, pull and reel, break and catch, no writes$
 ## CI: (?m)^Shop to rod: B and N, refused owner, 1 minnow cast, footwork and reel, no writes$
-## Stock Lake, native 4.6.1, 60 Hz. Injected events, not OS/GPU/latency proof.
+## Stock Lake, native 4.8, 60 Hz. Injected events, not OS/GPU/latency proof.
 ## Run after import only in a disposable CI HOME (project below HOME/fishing_3d,
 ## XDG_DATA_HOME=HOME/data): --headless --audio-driver Dummy --script tests/DirectFightTrial.gd
 
@@ -552,11 +552,11 @@ func _run() -> void:
 	var home := OS.get_environment("HOME")
 	var data := OS.get_environment("XDG_DATA_HOME")
 	if (DisplayServer.get_name() != "headless" or not OS.has_feature("linux")
-			or Engine.get_version_info().hex != 0x040601 or Engine.physics_ticks_per_second != 60
+			or Engine.get_version_info().hex != 0x040800 or Engine.physics_ticks_per_second != 60
 			or not home.is_absolute_path() or data != home.path_join("data")
 			or not OS.get_user_data_dir().begins_with(data + "/")
 			or ProjectSettings.globalize_path("res://project.godot") != home.path_join("fishing_3d/project.godot")):
-		printerr("DIRECT_FIGHT_FAIL: use isolated CI copy with Linux headless 4.6.1 at 60 Hz")
+		printerr("DIRECT_FIGHT_FAIL: use isolated CI copy with Linux headless 4.8 at 60 Hz")
 		quit(2)
 		return
 	var folder := DirAccess.create_temp("sanbit-input-" + Crypto.new().generate_random_bytes(12).hex_encode(), true)
