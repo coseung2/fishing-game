@@ -28,6 +28,14 @@ const Smelt := preload("res://scripts/fishing/Smelt.gd")
 const RESERVOIR := "sanbit_reservoir"
 const PLACES := [RESERVOIR, Smelt.PLACE, "mist_valley", "solgae_bend", "estuary_breakwater",
 	"cypress_bayou", "amazon_blackwater", "casimbu_riffle", "tidal_flat", "jeju_rocks"]
+const Baits := preload("res://scripts/fishing/Baits.gd")
+const Bite := preload("res://scripts/fishing/BiteModel.gd")
+# Default float and worm in clear weather. The four outing poses represent
+# their actual period durations rather than four equally likely hours.
+const DAY_MASS := {"dawn":120., "day":630., "dusk":120., "night":570.}
+const CLASSES := ["common", "uncommon", "rare"]
+const CALIBRATION_SITES := 112
+
 const TRAVEL_MINUTES := 30.0
 ## Metres between stations, the shallowest water that holds one, and how far
 ## the next stations still lend a fish.
@@ -70,6 +78,9 @@ var _place := ""
 var _habitat: WeakRef
 var _residents: Array = []
 var _weights: Array = []
+var _rarity := Vector3.ONE
+var _class_of := {}
+static var _default_traits: Dictionary = {}
 var _rows: Array = []
 ## The rows about today.
 var _about := {}
@@ -92,6 +103,8 @@ static func stations_at(place: String) -> bool:
 ## Leaves a place: no stations, and nothing of them among the bite tables.
 func forget(traits: Dictionary) -> void:
 	smelt = null
+	_rarity = Vector3.ONE
+	_class_of.clear()
 	_place = ""
 	_sites = []
 	_cell.clear()
@@ -113,6 +126,8 @@ func forget(traits: Dictionary) -> void:
 ## The lake under Fuji keeps no stations: only its shoals of smelt are settled.
 func settle(world: Object, catalog: Array, weights: Array, on_day: int, cast_reach := 29.6) -> void:
 	stations = []
+	_rarity = Vector3.ONE
+	_class_of.clear()
 	_place = str(world.get("place_id"))
 	_sites = stations if _place == RESERVOIR else []
 	_cell.clear()
@@ -150,6 +165,7 @@ func settle(world: Object, catalog: Array, weights: Array, on_day: int, cast_rea
 		_pair_neighbours(world)
 		if _place != RESERVOIR:
 			_seed_residents()
+			_calibrate(world)
 	turn(on_day)
 	if _place == RESERVOIR and not stations.is_empty():
 		for period: String in GameClock.PERIODS: kept(period)
@@ -185,7 +201,7 @@ func _wet(world: Object, q: Vector2) -> bool:
 
 
 ## Weighted fair assignment over a deterministic permutation of the sites. No venue
-## binaries and no cast RNG. Every positive catalog row gets a host when space permits.
+## binaries and no cast RNG. Every positive row is eligible as a host or companion.
 func _seed_residents() -> void:
 	if _rows.is_empty() or _sites.is_empty(): return
 	var order: Array = range(_sites.size())
@@ -197,16 +213,130 @@ func _seed_residents() -> void:
 	var total := 0.0
 	for row: int in _rows: total += float(_weights[row])
 	_residents.resize(order.size())
+	var natural := PackedFloat64Array()
+	if _place in Baits.TOLD_AT:
+		total=0.
+		for row:int in _rows:
+			var id:String=_catalog[row].species_id
+			var food := 2.0 if "worm" in _catalog[row].get("baits", []) else 1.0
+			if Baits.TASTE.has(id): food = Baits.share(id, "worm")
+			natural.append(float(_weights[row])*food); total+=natural[-1]
 	var companion_shift := maxi(1, floori(_rows.size() * .5))
 	for rank in order.size():
-		var best := rank if rank < _rows.size() else 0
+		var force_host := natural.is_empty() and rank < _rows.size()
+		var best := rank if force_host else 0
 		for k in _rows.size():
-			debt[k] += float(_weights[_rows[k]])
-			if rank >= _rows.size() and debt[k] > debt[best]: best = k
+			debt[k] += float(_weights[_rows[k]]) if natural.is_empty() else natural[k]
+			if not force_host and debt[k] > debt[best]: best = k
 		debt[best] -= total
 		var with := posmod(best + companion_shift + rank % maxi(1, _rows.size()-1), _rows.size())
 		if with == best: with = posmod(with+1, _rows.size())
 		_residents[order[rank]] = [_rows[best], _rows[with] if with != best else -1]
+
+	# Preserve a moving representative of every venue kind without
+	# guaranteeing a disproportionate full-strength keeper to a tiny population.
+	if not natural.is_empty():
+		var present:={}
+		for pair:Array in _residents:
+			present[pair[0]]=true
+		var slot:=0
+		for row:int in _rows:
+			if not present.has(row) and slot<order.size():
+				_residents[order[slot]][1]=row;slot+=1
+
+
+## Representative station and its cell count, stratified by the occupying
+## host and companion rarity, so a small population is not missed by stride.
+func _calibration_sample() -> Array[Vector2]:
+	var samples := mini(_sites.size(), CALIBRATION_SITES)
+	var census := {}
+	for i in _sites.size():
+		var residents:Array=_residents[_partner[i]]
+		var tag:=Vector2i(int(residents[0]), int(_class_of.get(residents[1],0)))
+		if not census.has(tag): census[tag]=[]
+		census[tag].append(i)
+	# Representative stations are drawn within actual host/companion strata; a
+	# rare host cannot disappear merely because a large map was sampled by stride.
+	var sample_rows: Array[Vector2]=[]
+	for stratum:Array in census.values():
+		var count:=mini(stratum.size(),maxi(1,roundi(float(samples)*stratum.size()/_sites.size())))
+		for pick in count:
+			var index:=floori((pick+.5)*stratum.size()/count)
+			sample_rows.append(Vector2(stratum[index],float(stratum.size())/count))
+	return sample_rows
+
+
+## Calibrate only three rarity-wide factors per map (no fish- or rig-specific
+## corrections). A bounded, spatially stratified sample of the legal grid is
+## integrated for a whole day. Temporary measurements do not outlive settle.
+func _calibrate(world: Object) -> void:
+	if _sites.is_empty() or _rows.is_empty(): return
+	if _default_traits.is_empty():
+		_default_traits = Spots.merge_traits(Feeding.bite_traits(), Spots.bite_traits())
+	var small_catalog := []
+	var small_weights := []
+	var row_to_local := {}
+	for row: int in _rows:
+		row_to_local[row]=small_catalog.size()
+		small_catalog.append(_catalog[row]); small_weights.append(_weights[row])
+		_class_of[row]=maxi(0,CLASSES.find(_of(row,"rarity","common")))
+	var traits := _default_traits
+	if _place in Baits.TOLD_AT: traits=Spots.merge_traits(traits,Baits.bite_traits(small_catalog))
+	var odds_by_spot := {}
+	var target := Vector3.ZERO
+	var masses: Array[Vector3]=[]
+	var sample_weights:=PackedFloat64Array()
+	for cell:Vector2 in _calibration_sample():
+		var i:=int(cell.x)
+		var q:Vector2=_sites[i][0]
+		var kind := "shallows" if _sites[i][2] < Spots.SHALLOW_M and not world.has_method("spot_at") else Spots.classify(world, Vector3(q.x,0,q.y))
+		if not odds_by_spot.has(kind):
+			var table:={}
+			for p:String in DAY_MASS:
+				var c:={"time":p,"weather":"clear"}
+				if kind!=Spots.OPEN:c.spot=kind
+				if _place in Baits.TOLD_AT:c.taste="worm"
+				table[p]=Bite.odds(small_catalog,small_weights,"worm",c,traits)
+			odds_by_spot[kind]=table
+		var around:=_nearby(q,NEXT+APART*1.01)
+		for parity in 2:
+			var mods:=PackedFloat64Array()
+			mods.resize(_rows.size());mods.fill(STRANGER)
+			for j in around:
+				var other:Vector2=_sites[_partner[j]][0]
+				var pos:=other if parity==1 else other.lerp(_sites[j][0],smoothstep(0.,TRAVEL_MINUTES,20.))
+				var d:=q.distance_to(pos)
+				if d>NEXT:continue
+				var e := _envelope(d)
+				for k in 2:
+					var row:int=_residents[j][k]
+					if row<0:continue
+					var idx:int=row_to_local[row]
+					mods[idx]=maxf(mods[idx],STRANGER+((KEEPER if k==0 else COMPANION)-STRANGER)*e)
+			for period:String in (["dawn","dusk"] if parity==0 else ["day","night"]):
+				var w: Array=odds_by_spot[kind][period]
+				var base:=Vector3.ZERO
+				var new_mass:=Vector3.ZERO
+				for j in _rows.size():
+					var cat:int=_class_of[_rows[j]]
+					base[cat]+=float(w[j])
+					new_mass[cat]+=float(w[j])*mods[j]
+				var s:=base.x+base.y+base.z
+				if s>0.:target+=base*(float(DAY_MASS[period])*cell.y/s)
+				masses.append(new_mass)
+				sample_weights.append(float(DAY_MASS[period])*cell.y)
+	for it in 15:
+		var now:=Vector3.ZERO
+		for j in masses.size():
+			var v:=masses[j]*_rarity
+			var s:=v.x+v.y+v.z
+			if s>0.: now+=v*(sample_weights[j]/s)
+		for k in 3:
+			if target[k]>0. and now[k]>0.:
+				_rarity[k]*=clampf(target[k]/now[k],.5,2.)
+		_rarity/=maxf(_rarity.x,.0001)
+	for k in 3:
+		if target[k]<=0.:_rarity[k]=1.
 
 
 ## Another day over the same water. Each part of it is laid out when it is
@@ -401,6 +531,11 @@ func _record(i:int,slot:int,row:int,pos:Vector2,strength:float,at_minute:float) 
 		"strength":strength,"slot":slot}
 
 
+## Shared by the live cast and the settle-time estimate.
+static func _envelope(distance: float) -> float:
+	return minf(1.0, 1.0 - smoothstep(0.0, APART, distance) + .035 * (1.0 - smoothstep(APART, NEXT, distance)))
+
+
 ## Only cast-local residents are visited; a passing school contributes according
 ## to distance from its interpolated centre, not a crossfade of stationary spots.
 func shares(x: float, z: float, period: String) -> Dictionary:
@@ -416,9 +551,11 @@ func shares(x: float, z: float, period: String) -> Dictionary:
 	for row: int in _rows: out[row] = STRANGER
 	for rec: Dictionary in local:
 		var d := q.distance_to(rec.at)
-		var envelope := (1.0-smoothstep(0,APART,d)) + .035*(1.0-smoothstep(APART,NEXT,d))
+		var envelope := _envelope(d)
 		var gain := KEEPER if int(rec.slot)==0 else COMPANION
-		out[rec.row] = maxf(out[rec.row], STRANGER + (gain-STRANGER)*float(rec.strength)*minf(1.0,envelope))
+		out[rec.row] = maxf(out[rec.row], STRANGER + (gain-STRANGER)*float(rec.strength)*envelope)
+	if _place != RESERVOIR:
+		for row:int in out: out[row]*=_rarity[int(_class_of[row])]
 	return out
 
 

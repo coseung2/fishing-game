@@ -1,7 +1,7 @@
 extends SceneTree
 ## CI: SchoolMigration: 9 station maps, 0 failures
 ## Real map travel and casts. For the optional paired balance/settle survey pass
-## ++ --survey. On Sanbit also pass --control=res://... (Schools.gd from the base
+## -- --survey. Time weighting covers the full day. On Sanbit also pass --control=res://... (Schools.gd from the base
 ## commit); previously unstationed maps use the unchanged no-modifier path.
 const Schools := preload("res://scripts/fishing/Schools.gd")
 const Clock := preload("res://scripts/fishing/GameClock.gd")
@@ -41,6 +41,7 @@ func run() -> void:
 		visit(place)
 		await process_frame
 	check(g.travel("fuji_lake") and g.f.schools.smelt != null and g.f.schools._sites.is_empty(), "Fuji owns smelt")
+	if survey:wider("fuji_lake",105.)
 	check(g.travel("open_sea") and g.f.boils != null and g.f.schools._sites.is_empty(), "sea owns boils")
 	print("SchoolMigration: 9 station maps, %d failures" % errors)
 	quit(1 if errors else 0)
@@ -59,6 +60,15 @@ func visit(place: String) -> void:
 	var sites: Array = s._sites
 	check(not sites.is_empty(),"no wet stations "+place)
 	if sites.is_empty(): return
+	if place != Schools.RESERVOIR:
+		check(s._rarity.is_finite(), "non-finite rarity coefficients "+place)
+		var represented := {}
+		for pair:Array in s._residents:
+			for row:int in pair:
+				if row>=0:represented[row]=true
+		for row:int in s._rows:check(represented.has(row),"missing resident %s row %d"%[place,row])
+		for j in s._partner.size():
+			check(s._partner[s._partner[j]]==j,"unpaired route "+place)
 	var paired := 0
 	var far := 0.0
 	for i in sites.size():
@@ -105,7 +115,26 @@ func visit(place: String) -> void:
 	if place!=Schools.RESERVOIR: check(not f.counts_bait(),"charged previously free bait "+place)
 	print("SCHOOL_SETTLE %s sites=%d paired=%d median_ms=%.3f max_ms=%.3f"%
 		[place,sites.size(),paired,times[times.size()>>1],times[-1]])
-	if survey: balance(place)
+	if survey:
+		balance(place)
+		if place in ["amazon_blackwater","jeju_rocks"]:wider(place,115. if place=="amazon_blackwater" else 80.)
+
+
+## Synthetic input at the map contract boundary; geometry/resources never change.
+func wider(place:String, walk:float) -> void:
+	var old:float=g.w.walk_radius
+	g.w.walk_radius=walk
+	var f=g.f;var s=f.schools
+	var elapsed:=[]
+	for run in 5:
+		var t:=Time.get_ticks_usec()
+		s.settle(g.w,f.catalog,f.species_weights,100,f.reach_of(f.POWER_CAST))
+		elapsed.append((Time.get_ticks_usec()-t)/1000.)
+	elapsed.sort()
+	print("SCHOOL_WIDER %s walk=%.1f sites=%d median_ms=%.3f max_ms=%.3f"%[place,walk,s._sites.size(),elapsed[2],elapsed[-1]])
+	if place=="fuji_lake":check(s.smelt!=null and s._sites.is_empty(),"expanded Fuji special regression")
+	else:check(not s._sites.is_empty(),"expanded school map missing "+place)
+	g.w.walk_radius=old
 
 
 ## Exact probabilities of the normal Angling draw (including whole-share pool
@@ -150,17 +179,26 @@ func balance(place:String) -> void:
 	for ix in sites.size():
 		var at:Vector2=sites[ix][0]
 		for per in ["dawn","day","dusk","night"]:
-			var m:=float(Clock.OUTING_STARTS[per])
-			s.minute=m
+			var start:float={"dawn":300.,"day":420.,"dusk":1050.,"night":1170.}[per]
+			var duration:float=Schools.DAY_MASS[per]
+			var base:=PackedFloat64Array();var result:=PackedFloat64Array()
+			base.resize(f.catalog.size());result.resize(f.catalog.size())
 			f.bite_conditions={"time":per,"weather":"clear"}
-			f.spot_conditions=f.Spots.conditions(g.w,Vector3(at.x,0,at.y),1<<30)
+			var clean:Dictionary=f.Spots.conditions(g.w,Vector3(at.x,0,at.y),1<<30)
 			f._spot_place=place
-			var clean:Dictionary=f.spot_conditions.duplicate()
+			f.spot_conditions=clean.duplicate()
 			if ref and ref.tell(f._bite_traits,at.x,at.y,per): f.spot_conditions.school="here"
-			var base:=probabilities(f,bait)
-			f.spot_conditions=clean
-			f._read_schools(g.w,Vector3(at.x,0,at.y))
-			var result:=probabilities(f,bait)
+			var before:=probabilities(f,bait)
+			for k:int in s._rows:base[k]=before[k]
+			# Three ten-minute midpoint samples cover movement; the remaining
+			# time has one exactly stationary endpoint. No equal-period bias.
+			for tm in [5.,15.,25.,30.]:
+				s.minute=start+float(tm)
+				f.spot_conditions=clean.duplicate()
+				f._read_schools(g.w,Vector3(at.x,0,at.y))
+				var pr:=probabilities(f,bait)
+				var share:float=(duration-30. if tm==30. else 10.)/duration
+				for k:int in s._rows:result[k]+=pr[k]*share
 			for n in curr.size():
 				curr[n]+=result[n]; prev[n]+=base[n]
 				period_base[per][n]+=base[n];period_now[per][n]+=result[n]
@@ -170,6 +208,30 @@ func balance(place:String) -> void:
 			for k in 10: seen[f._draw_species(bait,"float")]=true
 			kinds+=seen.size();batches+=1
 			if seen.size()>=2 and seen.size()<=4: within+=1
+	var rarity_a:=Vector3.ZERO;var rarity_b:=Vector3.ZERO
+	var low:=INF;var high:=0.;var low_id:="";var high_id:=""
+	for j in curr.size():
+		var ca:=0.;var cb:=0.
+		for per:String in Schools.DAY_MASS:
+			ca+=Schools.DAY_MASS[per]*period_base[per][j]
+			cb+=Schools.DAY_MASS[per]*period_now[per][j]
+		if ca<=0: continue
+		var rarity:String=f.catalog[j].get("rarity","common")
+		var k:=Schools.CLASSES.find(rarity)
+		rarity_a[k]+=ca;rarity_b[k]+=cb
+		if k==2 and cb/ca<low:low=cb/ca;low_id=f.catalog[j].species_id
+		if k==2 and cb/ca>high:high=cb/ca;high_id=f.catalog[j].species_id
+	var ratio:=Vector3.ONE
+	for k in 3:
+		if rarity_a[k]>0:ratio[k]=rarity_b[k]/rarity_a[k]
+	var average:=float(kinds)/batches
+	print("SCHOOL_DAY %s class_ratio=%s rare_min=%s:%.3f rare_max=%s:%.3f ten=%.2f scale=%s"%[place,ratio,low_id,low,high_id,high,average,s._rarity])
+	if place==Schools.RESERVOIR:
+		check(s._rarity==Vector3.ONE,"additional Sanbit calibration")
+	else:
+		for k in 3:check(absf(ratio[k]-1.)<=.10,"day rarity %s class %d ratio %.3f"%[place,k,ratio[k]])
+		check(low>=.5 and high<=2.,"day individual rare %s %.3f..%.3f"%[place,low,high])
+	check(average>=2. and average<=4.,"expected mean 2-4 in ten: "+place)
 	var worst:=0.;var relative:=0.;var offender:=""
 	for j in curr.size():
 		var gap:=absf(curr[j]-prev[j])*100./(sites.size()*4)
