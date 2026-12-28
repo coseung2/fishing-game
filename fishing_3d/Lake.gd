@@ -257,6 +257,7 @@ func _ready():
 	var first_visit:=(greets_aloud or (get_tree().get_script()==null and DisplayServer.get_name()!='headless')) and Preferences.first_visit(save_path)
 	graphics=Graphics.new(Graphics.path_for(save_path))
 	graphics.apply_display()
+	w.entry_shadow_filter = graphics.preferred_shadow_filter()
 	add_child(w)
 	graphics.apply(get_viewport(), w)
 	add_child(p)
@@ -2558,6 +2559,7 @@ func travel(id: String) -> bool:
 	w=_ahead if _ahead!=null and _ahead_id==id and _ahead_work==null else MapCatalog.create(id)
 	_ahead=null if w==_ahead else _ahead
 	map_id=id
+	w.entry_shadow_filter = graphics.preferred_shadow_filter()
 	add_child(w)
 	move_child(w,0)
 	w.sun.shadow_enabled=shadows

@@ -22,7 +22,7 @@ func fixture(w:Node3D,kind:int,at:Transform3D,size:Vector2,floors:int,storey:flo
 	var center:=Vector3(0,storey-.425,size.y*.5+(.135 if kind==0 else .12))
 	var board:=Vector2(9.2 if kind==0 else minf(size.x*.75,6.4),.82)
 	Fishery.sign_board(t,at,center,board)
-	w._channel_sign("솔바람항 위판장" if kind==0 else "솔바람 수협",at,center,board,Color("06122e"))
+	w._channel_sign("솔바람항 위판장" if kind==0 else "솔바람 어민회",at,center,board,Color("06122e"))
 	for key:String in t:
 		var a:Array=t[key].commit_to_arrays()
 		if a.is_empty() or a[Mesh.ARRAY_VERTEX]==null or a[Mesh.ARRAY_VERTEX].is_empty():continue
