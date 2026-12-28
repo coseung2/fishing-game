@@ -52,6 +52,9 @@ const float WEIR_CRESCENT_WALL_R = 7.0 - 0.06;
 vec2 weir_crescent(vec2 p) {
 	vec2 d = p - WEIR_AT;
 	float r = length(d);
+	// Even the widest crescent is outside 3.39 m and inside 6.99 m.
+	// Reject with a margin before its angular profile (vertex and fragment).
+	if (r < 3.30 || r > 7.10) return vec2(0.0);
 	float a = atan(d.y, d.x);
 	float off = abs(mod(a - PI + PI, 2.0 * PI) - PI);
 	if (off >= WEIR_CRESCENT_SPAN) return vec2(0.0);
@@ -145,10 +148,13 @@ float tidal_height_k(vec2 p, float soft, float ck) {
 	// On land it starts at the creek bank (d=0) and wobbles where it rises;
 	// on the water side only the narrow pad under the spill ring (r<=9.42)
 	// is packed, so the natural bank and its waterline stay continuous.
-	float pack_fade = smoothstep(0.0, 0.28, d);
-	float pack_wob = (n(p * 0.7 + vec2(3.0, 5.0)) - 0.5) * 0.45 * pack_fade * (1.0 - smoothstep(0.28, 0.40, d));
-	float pack_pad = 1.0 - smoothstep(WEIR_SPILL_IN, WEIR_SPILL_OUT, length(p - WEIR_AT));
-	float wpk = weir_packed(p) * max(smoothstep(0.0, 0.28, d + pack_wob), pack_pad);
+	float wpk = weir_packed(p);
+	if (wpk > 0.0) {
+		float pack_fade = smoothstep(0.0, 0.28, d);
+		float pack_wob = (n(p * 0.7 + vec2(3.0, 5.0)) - 0.5) * 0.45 * pack_fade * (1.0 - smoothstep(0.28, 0.40, d));
+		float pack_pad = 1.0 - smoothstep(WEIR_SPILL_IN, WEIR_SPILL_OUT, length(p - WEIR_AT));
+		wpk *= max(smoothstep(0.0, 0.28, d + pack_wob), pack_pad);
+	}
 	float wkeep = 1.0 - wpk;
 	if (d < 0.0) {
 		float brink = mix(0.2, 1.9, smoothstep(0.25, 0.75, n(p * 0.16 + vec2(13.0, 5.0)))) + (n(p * 0.6 + vec2(0.0, 80.0)) - 0.5) * 2.2 + (n(p * 1.9 + vec2(0.0, 33.0)) - 0.5) * 0.9;
@@ -178,20 +184,27 @@ float tidal_height_k(vec2 p, float soft, float ck) {
 	y += ((n(p * 0.58 + vec2(17.0, 43.0)) - 0.5) * 0.060 + (n(p * 1.21 + vec2(71.0, 9.0)) - 0.5) * 0.040 + (n(p * 2.35 + vec2(3.0, 29.0)) - 0.5) * 0.020) * smoothstep(0.45, 1.5, dj) * wkeep;
 	// A few slipped clods on the bank itself and heaped at the foot below it.
 	float band = smoothstep(0.03, 0.22, dj) * (1.0 - smoothstep(0.35, 1.5, dj));
-	y += (0.032 + 0.055 * n(p * 3.7 + vec2(9.0, 31.0))) * smoothstep(0.48, 0.72, n(p * 1.7 + vec2(13.0, 57.0)) * 0.62 + n(p * 4.3 + vec2(3.0, 4.0)) * 0.38) * band * wkeep;
-	y -= 0.030 * smoothstep(0.52, 0.76, n(p * 0.71 + vec2(57.0, 23.0)) * 0.60 + n(p * 2.2 + vec2(7.0, 0.0)) * 0.40) * band;
+	// The slipped material and pits exist only in this narrow bank belt.
+	if (band > 0.0) {
+		y += (0.032 + 0.055 * n(p * 3.7 + vec2(9.0, 31.0))) * smoothstep(0.48, 0.72, n(p * 1.7 + vec2(13.0, 57.0)) * 0.62 + n(p * 4.3 + vec2(3.0, 4.0)) * 0.38) * band * wkeep;
+		y -= 0.030 * smoothstep(0.52, 0.76, n(p * 0.71 + vec2(57.0, 23.0)) * 0.60 + n(p * 2.2 + vec2(7.0, 0.0)) * 0.40) * band;
+	}
 	// Slumped clods 5 to 25 cm across, in clusters on the bank above the tide's
 	// lip, kept off the waterline so no shallow tongue breaks the edge.
 	float shore_band = smoothstep(0.14, 0.38, d) * (1.0 - smoothstep(0.85, 1.75, d));
-	float cluster = smoothstep(0.38, 0.62, n(p * 0.47 + vec2(31.0, 17.0)) * 0.65 + n(p * 1.3 + vec2(7.0, 11.0)) * 0.35);
-	float clod = smoothstep(0.44, 0.68, n(p * 1.15 + vec2(13.0, 7.0)) * 0.55 + n(p * 3.6 + vec2(5.0, 11.0)) * 0.45);
-	y += ((n(p * 2.8 + vec2(17.0, 29.0)) - 0.5) * 0.070 + (n(p * 6.4 + vec2(11.0, 7.0)) - 0.5) * 0.030) * clod * cluster * shore_band * wkeep;
+	if (shore_band > 0.0 && wkeep > 0.0) {
+		float cluster = smoothstep(0.38, 0.62, n(p * 0.47 + vec2(31.0, 17.0)) * 0.65 + n(p * 1.3 + vec2(7.0, 11.0)) * 0.35);
+		float clod = smoothstep(0.44, 0.68, n(p * 1.15 + vec2(13.0, 7.0)) * 0.55 + n(p * 3.6 + vec2(5.0, 11.0)) * 0.45);
+		y += ((n(p * 2.8 + vec2(17.0, 29.0)) - 0.5) * 0.070 + (n(p * 6.4 + vec2(11.0, 7.0)) - 0.5) * 0.030) * clod * cluster * shore_band * wkeep;
+	}
 	y -= 0.016 * smoothstep(0.66, 0.84, n(p * vec2(0.15, 0.19) + vec2(110.0, 23.0)) * 0.75 + n(p * 0.62 + vec2(5.0, 90.0)) * 0.25) * smoothstep(3.0, 6.0, d) * (1.0 - smoothstep(19.0, 21.0, p.y));
 	float lift = mix(0.045, 0.085, n(p * 0.17 + vec2(5.0, 71.0)));
 	// Nothing outside a cut runnel lies below the tide: the flat's lowest mud
 	// stays a hand above the water, so no chain of shallows beads along a contour.
 	float base = mix(-0.112, max(y + lift, 0.085), smoothstep(0.0, sw, dj));
-	float c = ck > 0.0 ? tidal_cut(p, soft) * ck * wkeep : 0.0;
+	// tidal_cut ends in smoothstep(0.25, 1.8, tidal_shore(p)).
+	// Leave a small margin at its lower endpoint; skip four explicit taps.
+	float c = (ck > 0.0 && wkeep > 0.0 && d > 0.24) ? tidal_cut(p, soft) * ck * wkeep : 0.0;
 	float fl = mix(-0.112, 0.092, smoothstep(0.35, 0.9, d));
 	float rem = base - fl;
 	y = base - c;
@@ -205,8 +218,11 @@ float tidal_height_k(vec2 p, float soft, float ck) {
 	if (p.y > 22.0) y = max(y, smoothstep(22.0, 30.0, p.y) * DIKE_TOP - smoothstep(38.0, 44.0, p.y) * (DIKE_TOP - 1.0));
 	y = mix(y, weir_bed(p), wpk);
 	// The weir's pool: outside its outer rim y is untouched (k is exactly 0).
-	float weir_k = 1.0 - smoothstep(WEIR_POOL_IN, WEIR_POOL_OUT, weir_pool_q(p));
-	y = mix(y, min(y, -WEIR_POOL_DEPTH), weir_k);
+	// The three lobes can move the radius by at most 0.37 m.
+	if (distance(p, WEIR_POOL) < WEIR_POOL_OUT + 0.40) {
+		float weir_k = 1.0 - smoothstep(WEIR_POOL_IN, WEIR_POOL_OUT, weir_pool_q(p));
+		y = mix(y, min(y, -WEIR_POOL_DEPTH), weir_k);
+	}
 	// The seaward crescent held against the inner wall, joined to the pool.
 	vec2 wc = weir_crescent(p);
 	if (wc.x > 0.0001) y = mix(y, min(y, wc.y), wc.x);
