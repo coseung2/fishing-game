@@ -2103,7 +2103,7 @@ func _physics_process(dt):
 		odd_book.flush()
 	ring_time+=dt
 	# Where a hooked fish draws the line about, the water is never still.
-	if f.phase in ['fight','land'] and last==f.phase and ring_time>(.55 if f.phase=='fight' else 1.1):
+	if f.phase in ['fight','land'] and last==f.phase and ring_time>(.55 if f.phase=='fight' else 1.1) and not (f.phase=='fight' and f.tug!=null):
 		ring_at=f.bob
 		ring_time=0.0
 		w.touch_water(f.bob,.03)
@@ -2146,6 +2146,15 @@ func _physics_process(dt):
 	if yoyo!=null: yoyo.tick(dt)
 	if worms!=null: worms.tick(dt)
 	landing.follow(dt)
+	# The tug model may make a small, water-validated mouth/stone
+	# correction. Use that accepted center for its periodic ring too.
+	if f.phase=='fight' and last==f.phase and f.tug!=null and ring_time>.55 \
+		and is_instance_valid(landing.specimen) and landing.specimen.visible \
+		and (f._tug_visual.has_surface or f.tug.result=='landed'):
+		ring_at=f.bob
+		ring_time=0.0
+		w.touch_water(f.bob,.03)
+		w.water.material_override.set_shader_parameter('ring',Vector3(ring_at.x,ring_at.z,ring_time))
 	haul.follow(dt)
 	if w.blocks!=null: w.blocks.near(p.position)
 	expire-=dt

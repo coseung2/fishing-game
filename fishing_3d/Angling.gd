@@ -80,6 +80,10 @@ var tug_mode:=false
 ## The fight now on in tug mode (TugFight), or null.
 var tug=null
 const RustTug=preload('res://scripts/fishing/RustTug.gd')
+const TugWaterProjection=preload('res://scripts/fishing/TugWaterProjection.gd')
+var _tug_visual:=TugWaterProjection.new()
+var _tug_legacy_bob:=Vector3.INF
+var _tug_near:=false
 var rust_enabled:=false
 var equipment:=preload('res://scripts/fishing/TackleWear.gd').new()
 var wear_slot:=-1
@@ -824,6 +828,9 @@ func cut_line() -> bool:
 	return true
 
 func cancel(msg=''):
+	_tug_visual.reset()
+	_tug_legacy_bob=Vector3.INF
+	_tug_near=false
 	_native_hand_cast=false
 	_latch_at_splash=false
 	_manual_wind=false
@@ -1729,6 +1736,9 @@ func _fray(dt:float)->void:
 
 ## A tug fight starts where the float was taken, with the cast's line out.
 func _begin_tug(native_player=null) -> void:
+	_tug_visual.reset()
+	_tug_legacy_bob=Vector3.INF
+	_tug_near=false
 	if tug_length_cm>0.0:
 		hooked_cm=tug_length_cm
 	var row: Dictionary=catalog[index]
@@ -1805,15 +1815,22 @@ func _tug_tick(dt:float,player,world=null) -> void:
 	tech.side=0.0
 	tech.brake=tug.slip>.05
 	tech.dive=clampf(tug.fz/tug.depth_max,0.0,1.0)
-	# Far runs are drawn closer in, so the fish stays on the water in view.
+	# Perspective only: resolve the actual visible water reach along the
+	# live horizontal fish bearing, not merely the cast's longitudinal out.
 	var out:float=tug.fy-feet.y
 	var near:=maxf(_tug_cast_m,4.0)
+	var drawn:Vector3=away*out+right*(tug.fx-feet.x)
+	# Original scalar center is also the canonical pose input for the
+	# existing Landing visual state machine. It must not inherit a held
+	# projected center, because terminal retries use the original lip.
 	var squeeze:=1.0 if out<=near else minf(near+.35*(out-near),near*1.6)/out
-	# Perspective-only compression: preserve the bearing from the live stance.
-	var drawn:Vector3=(away*out+right*(tug.fx-feet.x))*squeeze
-	# Seen no nearer than where it can be lifted out.
-	if drawn.length()<_bank_m: drawn=drawn.normalized()*_bank_m
-	bob=player.global_position+drawn
+	var legacy_draw:=drawn*squeeze
+	if legacy_draw.length()<_bank_m: legacy_draw=legacy_draw.normalized()*_bank_m
+	_tug_legacy_bob=player.global_position+legacy_draw
+	_tug_legacy_bob.y=.02-.17*tech.dive
+	_tug_near=drawn.length()<=near
+	if tug.result=='landed': bob=_tug_legacy_bob
+	else: bob=_tug_visual.project(world,player.global_position,drawn,out,near,_bank_m,target,dt)
 	bob.y=.02-.17*tech.dive
 	hook=bob
 	if tug.result.is_empty():

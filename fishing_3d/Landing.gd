@@ -68,8 +68,11 @@ func create_fish():
 	specimen.motion(8,.16)
 	specimen.feel(&'fight')
 	jumping=false
-	_was=f.bob
+	_was=f._tug_legacy_bob if f.tug!=null and f._tug_legacy_bob.is_finite() else f.bob
 	_seen_at=Vector3.INF
+	_tug_rendered=false
+	_tug_world_id=0
+	_tug_visible_nose=Vector3.ZERO
 	_nose=Vector3.ZERO
 	_pose=0.0
 	_leap_at=randf_range(2.5,6.0)
@@ -122,6 +125,9 @@ func _stand_out(on: bool):
 func clear_fish():
 	_stand_out(false)
 	_seen_at=Vector3.INF
+	_tug_rendered=false
+	_tug_world_id=0
+	_tug_visible_nose=Vector3.ZERO
 	_shut_in=0.0
 	_over=false
 	_round=[0]
@@ -147,6 +153,12 @@ const GRAVITY:=9.8
 ## Where the fish is seen, kept round what stands in the water: the fight itself
 ## knows only how far off it is and which way (TugFight).
 var _seen_at:=Vector3.INF
+## Only the optional tug visual: both the displayed center and true lip
+## must stay in water even if a previous stone-avoidance step was used.
+var _tug_rendered:=false
+var _tug_world_id:=0
+var _tug_last_transform:=Transform3D.IDENTITY
+var _tug_visible_nose:=Vector3.ZERO
 var _meant:=Vector3.ZERO
 var _round:=[0]
 var _shut_in:=0.0
@@ -181,6 +193,64 @@ func _kept_out(point:Vector3,dt:float)->Vector3:
 	point=stones.clear_step(from,point)
 	_seen_at=point
 	return point
+## Keep the existing body orientation and mouth attachment. If a large
+## fish's mouth extends into an invalid point, move its body by the smallest
+## checked fraction of that offset, or retain the last safe rendered pose.
+## Neither this nor stone avoidance advances the fight or changes its line.
+func _safe_tug_pose(f) -> bool:
+	var visual=f._tug_visual
+	var world=game.w
+	var world_ok:bool=visual.usable_world(world)
+	var world_id:int=world.get_instance_id() if world_ok else 0
+	if world_id!=_tug_world_id:
+		_tug_rendered=false
+		_tug_visible_nose=Vector3.ZERO
+		_tug_world_id=world_id
+	if not world_ok: return true
+	if not visual.has_surface: return false
+	var center:Vector3=specimen.global_position
+	var lip:Vector3=specimen.to_global(Vector3(.47,0,0))
+	var safe:bool=visual.water_at(world,center) and visual.water_at(world,lip)
+	if not safe and visual.water_at(world,center):
+		var shift:Vector3=(center-lip)*Vector3(1,0,1)
+		for i in 4:
+			var delta:=shift*(float(i+1)*.25)
+			if visual.water_at(world,center+delta) and visual.water_at(world,lip+delta):
+				specimen.global_position=center+delta
+				safe=true
+				break
+	if _tug_rendered:
+		var previous_center:=_tug_last_transform.origin
+		var previous_lip:=_tug_last_transform*Vector3(.47,0,0)
+		if visual.water_at(world,previous_center) and visual.water_at(world,previous_lip):
+			if safe:
+				# The model correction may be wider than the projected
+				# step, especially for a trophy mouth beside an obstacle.
+				var step:Vector3=(specimen.global_position-previous_center)*Vector3(1,0,1)
+				if step.length()>visual.MAX_VISUAL_STEP:
+					var limited:=step.limit_length(visual.MAX_VISUAL_STEP)
+					specimen.global_position-=step-limited
+				var now_center:Vector3=specimen.global_position
+				var now_lip:Vector3=specimen.to_global(Vector3(.47,0,0))
+				safe=visual.water_at(world,now_center) and visual.water_at(world,now_lip) \
+					and visual._step_safe(world,Vector3(previous_center.x,0,previous_center.z),Vector3(now_center.x,0,now_center.z)) \
+					and visual._step_safe(world,Vector3(previous_lip.x,0,previous_lip.z),Vector3(now_lip.x,0,now_lip.z))
+			if not safe:
+				specimen.global_transform=_tug_last_transform
+				safe=true
+	if not safe: return false
+	_tug_rendered=true
+	_tug_last_transform=specimen.global_transform
+	var displayed:Vector3=specimen.global_position
+	# All visual consumers use the accepted center, and the hanging line
+	# still attaches at the real model lip (_hang).
+	f.bob.x=displayed.x
+	f.bob.z=displayed.z
+	# Keep _seen_at/_was/_nose as the original canonical pose history.
+	# The renderer alone follows this accepted safe center.
+	visual.accept_displayed(world,displayed)
+	return true
+
 func follow(dt:float):
 	var f=game.f
 	if f.phase not in ['fight','land']:
@@ -188,20 +258,89 @@ func follow(dt:float):
 		return
 	if not specimen: create_fish()
 	if f.phase=='land':
+		if f.tug!=null: specimen.show()
 		_beside_bank(dt)
 		return
-	var point:Vector3=f.bob
+	var live_tug:bool=f.tug!=null and f.tug.result!='landed'
+	var projected:Vector3=f.bob
+	var point:Vector3=f._tug_legacy_bob if f.tug!=null and f._tug_legacy_bob.is_finite() else f.bob
 	if f.tug!=null: point.y=-f.tug.fz
 	else:
 		var far_ratio=clampf(f.state.distance/f.initial,0,1)
 		point.y=-.065-far_ratio*.34-f._sunk*.73
-	# Round what stands out of the water, and over what lies under it.
+	# Advance the original stone-clearance and body-pose history ONCE.
+	# A terminal bank retry uses that original lip, not a rendered pose
+	# altered by the long-run projection or a prior last-water hold.
+	var depth_y:=point.y
 	point=_kept_out(point,dt)
-	point.y+=_jump(dt)
-	if (point.y>0)!=jumping:
-		jumping=point.y>0
-		ripple(Vector3(point.x,0,point.z))
-	_swim(point,dt)
+	var jump:=_jump(dt)
+	point.y+=jump
+	if not live_tug:
+		# The original Classic ordering is unchanged.
+		var jumped:bool=(point.y>0)!=jumping
+		if jumped:
+			jumping=point.y>0
+			if f.tug==null: ripple(Vector3(point.x,0,point.z))
+		_swim(point,dt)
+		if f.tug!=null:
+			var visual=f._tug_visual
+			var lip:Vector3=specimen.to_global(Vector3(.47,0,0))
+			if visual.usable_world(game.w) and (not visual.water_at(game.w,specimen.global_position) or not visual.water_at(game.w,lip)):
+				# Keep the exact old retry lip even when its visual is dry.
+				_hang()
+				specimen.hide()
+				game.gear.line.hide()
+				if _tug_surface!=null: _tug_surface.clear()
+				return
+			specimen.show()
+			if jumped: ripple(Vector3(point.x,0,point.z))
+	else:
+		_swim(point,dt)
+		var visual=f._tug_visual
+		# Near the bank keep the old actual safe body and lip, including
+		# its stone avoidance. Far out, only translate the rendered model
+		# along the real bearing; leave the original pose state untouched.
+		var old_lip:Vector3=specimen.to_global(Vector3(.47,0,0))
+		if not visual.completed or not f._tug_near or not visual.water_at(game.w,point) or not visual.water_at(game.w,old_lip):
+			var displaced:=Vector3(projected.x,depth_y+jump,projected.z)
+			# Retain old vertical clearance near the same point; elsewhere
+			# query vertical clearance at the new actual wet point rather
+			# than reusing a distant obstacle height or a second path pass.
+			if ((point-displaced)*Vector3(1,0,1)).length()<.25:
+				displaced.y=point.y
+			else:
+				var stones=game.w.get('blocks')
+				if stones!=null:
+					var way:Vector3=((displaced-game.p.position)*Vector3(1,0,1)).normalized()
+					var high:float=stones.crest(displaced,way)
+					high=maxf(high,minf(stones.beneath(displaced),stones.BLOCKED-.001))
+					if high<stones.BLOCKED:
+						displaced.y=maxf(displaced.y,minf(high+real_size*.16,-.05)+jump)
+			specimen.global_position=displaced
+			# The old compressed center may have stopped moving although the
+			# visibly projected fish is still running. Turn only the drawn
+			# model from its live displacement; canonical _nose stays intact.
+			if not f._tug_near and _tug_rendered:
+				var went:=((displaced-_tug_last_transform.origin)*Vector3(1,0,1))
+				if went.length()>dt*.12:
+					var direction:=went.normalized()
+					if _tug_visible_nose==Vector3.ZERO:_tug_visible_nose=_nose
+					_tug_visible_nose=_tug_visible_nose.lerp(direction,1.0-exp(-dt*3.2)).normalized() if _tug_visible_nose.dot(direction)>-.98 else (_tug_visible_nose+_tug_visible_nose.cross(Vector3.UP)*.1).normalized()
+					specimen.rotation.y=atan2(-_tug_visible_nose.z,_tug_visible_nose.x)
+		if not _safe_tug_pose(f):
+			specimen.hide()
+			game.gear.bob.hide()
+			game.gear.line.hide()
+			if _tug_surface!=null: _tug_surface.clear()
+			return
+		specimen.show()
+		_tug_visible_nose=specimen.global_basis.x.normalized()
+		_tug_visible_nose.y=0.0
+		_tug_visible_nose=_tug_visible_nose.normalized()
+		point=specimen.global_position
+		if (point.y>0)!=jumping:
+			jumping=point.y>0
+			ripple(Vector3(point.x,0,point.z))
 	game.w.pass_water(&'fish',point,point.y,real_size*.28,dt)
 	_stir(point,point.y,dt)
 	_hang()
