@@ -263,6 +263,11 @@ func reel_checks() -> void:
 	check(quick > slow * 1.3 and quick <= 1.5 and slow >= .72, "faster winding is higher: %.2f, %.2f" % [slow, quick])
 	for i in 60: reel._process(1.0 / 60.0)
 	check(not reel.playing, "a hand that stops lets it die within a second")
+	for kind: StringName in [TackleSounds.SNAP, TackleSounds.CUT]:
+		reel.wound(.35)
+		check(reel.playing, "the reel runs again")
+		lake.play_tackle(kind)
+		check(not reel.playing, "a line that parts stops it at once: %s" % kind)
 	lake.f.phase = "idle"
 
 
