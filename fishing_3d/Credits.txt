@@ -22,6 +22,11 @@ Place sounds cut by fishing_3d/tools/audio/make_places.py from field recordings,
 - rigging.ogg: "Calm wind at a marina, rattling at masts and rigging of the yachts." by Pfannkuchn, https://freesound.org/s/360632/
 - jungle.ogg, jungle_near.ogg: "Dawn in the Amazonian Rainforest" by felix.blume, https://freesound.org/s/408048/
 
+Tackle sounds cut by fishing_3d/tools/audio/make_tackle.py from recordings, all CC0 1.0:
+- reel_wind.ogg: "Spinning reel.wav" by tosha73, https://freesound.org/s/509902/
+- cast_throw.ogg: "fishingreel_throw.wav" by BranndyBottle, https://freesound.org/s/464697/
+- line_scissors.ogg: "Scissors / cutting / hair cutting" by Breviceps, https://freesound.org/s/445965/
+
 Place sounds (maps/audio/*.ogg: bayou, uguisu, bell): synthesised for this project by
 tools/synth_map_audio.py from filtered noise and oscillators. No recordings or third-party samples are used.
 

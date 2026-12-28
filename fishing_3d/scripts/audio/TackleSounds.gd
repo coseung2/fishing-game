@@ -4,7 +4,8 @@ extends RefCounted
 ## - STRIKE: the rod's swish when a bite is struck.
 ## - SNAP: the twang of a line that breaks.
 ## - CUT: the quiet rasp and snip of scissors cutting the line by choice.
-## - REEL: the reel's ratchet, one click for each REEL_STEP of line wound in.
+## - REEL: one click of a ratchet for each REEL_STEP of line wound in; the reel
+##   in the hand is a recording instead (ReelWind).
 ## - DRAG: the drag's buzz, one click for each DRAG_STEP of line a fish takes.
 ## - SWITCH: the hand torch's button, and a rod or stool set down.
 ## - BELL: one shake of the brass bell on the tip of a rod left on its stand.
