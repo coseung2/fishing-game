@@ -81,7 +81,7 @@ func cast_blocked(target:Vector3)->bool:
 	if absf(target.x+24)<3 and target.z>-1: return true
 	return false
 func ambience()->Dictionary:
-	return {'birds':-20.0,'wind':-25.0,'shore':-13.0,'shore_stream':'res://maps/audio/lapping.ogg'}
+	return {'birds':-20.0,'wind':-25.0,'shore':-13.0,'shore_stream':'res://maps/audio/lapping_lake.ogg'}
 
 const TORII:=Vector3(27,0,-25)
 
@@ -486,4 +486,4 @@ func life():
 	# A bush warbler in the trees behind; a temple bell somewhere across the water.
 	emitter('res://maps/audio/uguisu.ogg',Vector3(-10,6,28),14,-4.0,90)
 	now_and_then('res://maps/audio/bell.ogg',Vector3(80,10,-120),45.0,95.0,70.0,-2.0)
-	emitter('res://maps/audio/lapping.ogg',Vector3(-3,.2,10),4,-10.0,25)
+	emitter('res://maps/audio/lapping_lake_near.ogg',Vector3(-3,.2,10),4,-10.0,25)
