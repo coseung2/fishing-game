@@ -989,7 +989,8 @@ func start_from_title(capture_click:=false) -> void:
 			_start_when_ready=true
 			_start_click=capture_click
 			_travel_at=0
-			status.text='%s로 가는 중' % MapCatalog.find(_travel_to).title
+			var there:String=MapCatalog.find(_travel_to).title
+			status.text='%s%s 가는 중' % [there,preload('res://scripts/fishing/RigGuide.gd').way_particle(there)]
 			return
 		travel(_travel_to)
 	menu('play',capture_click)

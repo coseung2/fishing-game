@@ -49,6 +49,8 @@ func _run() -> void:
 
 	_check(RigGuide.subject_particle("우럭") == "이" and RigGuide.subject_particle("농어") == "가" \
 		and RigGuide.subject_particle("") == "가" and RigGuide.subject_particle("bass") == "가", "subject particle follows the last sound")
+	_check(RigGuide.way_particle("물안개 계곡") == "으로" and RigGuide.way_particle("카심부 여울") == "로" \
+		and RigGuide.way_particle("낙우송 호수") == "로" and RigGuide.way_particle("") == "로", "the way there follows the last sound, ㄹ like a vowel")
 
 	# Every place, bait and rig: real fish of the place, raised by the rig on
 	# that bait, in order, with no arbitrary cut.
