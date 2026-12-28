@@ -1125,7 +1125,7 @@ var in_s:=1.0
 
 ## Nobody has landed a fish yet: the first ones are patient, and mean it.
 func learning()->bool:
-	return catch_log!=null and catch_log.species().is_empty()
+	return catch_log!=null and catch_log.species_count()==0
 
 ## The float is left alone for a while. Whole waves, so that it does not jump.
 func _hush(seconds:float)->void:
