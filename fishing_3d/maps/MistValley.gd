@@ -1015,4 +1015,4 @@ func life():
 	# The falls roar from upstream; each riffle chatters as you pass it.
 	emitter('res://maps/audio/waterfall.ogg',Vector3(cx(FALL_Z),2.5,FALL_Z+2),18,3.0,140)
 	for z:float in RIFFLES:
-		emitter('res://maps/audio/riffle.ogg',Vector3(cx(z),.3,z),6,-4.0,45)
+		emitter('res://maps/audio/riffle_near.ogg',Vector3(cx(z),.3,z),6,-4.0,45)

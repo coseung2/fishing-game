@@ -122,7 +122,7 @@ func reset_point() -> Dictionary:
 func species_weights() -> Array:
 	return Catalog.find(Catalog.DEFAULT).get('species', [])
 func ambience() -> Dictionary:
-	return {'birds': -19.0, 'wind': -20.0, 'shore': -12.0, 'shore_stream': 'res://maps/audio/lapping.ogg'}
+	return {'birds': -19.0, 'wind': -20.0, 'shore': -12.0, 'shore_stream': 'res://maps/audio/lapping_lake.ogg'}
 
 ## Leaf litter where it is dry and gentle, pebbles and wet mud at the
 ## waterline, in stream beds and on steep slopes; darker where it is wet.

@@ -2308,12 +2308,12 @@ func life():
 	flock(Vector3(10,13,-14),26,7,1.25,Color('f3f3f0'),Color('26272a'),5.0)
 	flock(Vector3(-30,9,-40),18,4,1.25,Color('f3f3f0'),Color('26272a'),5.4)
 	var gulls=flock(Vector3(18,6,ROOT_Z-6),9,3,1.15,Color('f3f3f0'),Color('26272a'),5.8)
-	emitter('res://maps/audio/gulls.ogg',Vector3.ZERO,14,-6.0,160,gulls)
-	emitter('res://maps/audio/surf.ogg',Vector3(-46,.5,zs(-46)),26,2.0,220)
-	emitter('res://maps/audio/surf.ogg',Vector3(-88,.5,zs(-88)),26,0.0,220)
-	emitter('res://maps/audio/lapping.ogg',Vector3(-4,.2,-20),5,-2.0,40)
+	gull_cries(gulls,9.0,26.0,16.0,-5.0)
+	emitter('res://maps/audio/surf_quay.ogg',Vector3(-46,.5,zs(-46)),26,2.0,220)
+	emitter('res://maps/audio/surf_quay.ogg',Vector3(-88,.5,zs(-88)),26,0.0,220)
+	emitter('res://maps/audio/lapping_near.ogg',Vector3(-4,.2,-20),5,-2.0,40)
 	emitter('res://maps/audio/rigging.ogg',Vector3(22,2,ROOT_Z-3),7,-2.0,60)
-	emitter('res://maps/audio/riffle.ogg',Vector3(54,.2,40),8,-8.0,60)
+	emitter('res://maps/audio/riffle_near.ogg',Vector3(54,.2,40),8,-8.0,60)
 	# Mullet jumping is the harbour's trademark; they show in the basin and outside.
 	var spots=PackedVector3Array()
 	for p in scan_rise_spots(110,3.0,-1.0):

@@ -26,7 +26,7 @@ const DESC := {
 	"reflections": "물에 비친 풍경의 또렷함이에요. 높을수록 부담이 커요.",
 	"textures": "비스듬히 보이는 바닥과 나무판의 또렷함이에요. 부담은 작아요.",
 	"mips": "먼 풍경의 질감이에요. 왼쪽일수록 또렷하지만 자글거리고, 오른쪽일수록 부드러워요.",
-	"sound": "게임 소리예요. 처음에는 꺼져 있어요.",
+	"sound": "게임 소리예요. M 키로도 켜고 꺼요.",
 	"key_guide": "낚시 중 지금 쓸 수 있는 키를 오른쪽에 작게 보여 줘요.",
 }
 const PRESET_WORDS := {"low": "낮음", "medium": "보통", "high": "높음", "ultra": "최고", "custom": "사용자 지정"}
@@ -530,7 +530,7 @@ func _reset_all() -> void:
 	_put_display(old)
 	_write_down()
 	_put_display(fresh)
-	if game.audible: game.toggle_sound()
+	if not game.audible: game.toggle_sound()
 	if not game.prefs.key_guide:
 		game.prefs.key_guide = true
 		game.prefs.store()

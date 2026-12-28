@@ -310,7 +310,7 @@ func _lay(slot: int, troll := false) -> bool:
 	stand.get_meta('bell').visible = kind == BiteAlarm.BELL
 	stand.get_meta('alarm').visible = kind in [BiteAlarm.ALARM, BiteAlarm.WIRELESS]
 	stand.get_meta('alarm').get_meta('aerial').visible = kind == BiteAlarm.WIRELESS
-	_told[slot] = {'pulling': false, 'line': 0.0, 'lamp': 0.0}
+	_told[slot] = {'pulling': false, 'line': 0.0, 'lamp': 0.0, 'brightness': -1.0}
 	game.play_tackle(TackleSounds.SWITCH)
 	return true
 
@@ -552,7 +552,10 @@ func _tell(slot: int, tug: float, dt: float) -> void:
 				_sound(stand.get_meta('beeper'), TackleSounds.BEEP, slot, -4.0)
 				if casts[slot].kept.alarm == BiteAlarm.WIRELESS and not in_reach(slot): _sound(_pocket, TackleSounds.BEEP, slot, -16.0)
 			told.lamp = maxf(0.0, told.lamp - dt)
-			BiteAlarm.light(stand.get_meta('alarm'), clampf(told.lamp * 3.0, 0.0, 1.0))
+			var brightness := clampf(told.lamp * 3.0, 0.0, 1.0)
+			if brightness != told.brightness:
+				BiteAlarm.light(stand.get_meta('alarm'), brightness)
+				told.brightness = brightness
 
 
 func _sound(player, kind: StringName, slot: int, loud: float) -> void:
