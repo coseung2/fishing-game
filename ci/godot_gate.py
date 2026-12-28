@@ -2,15 +2,21 @@
 Requires Python 3.11+, Git LFS and curl."""
 
 import argparse
+import codecs
 import hashlib
+import io
 import json
 import os
 from pathlib import Path
 import re
+import selectors
 import shutil
+import signal
 import subprocess
 import sys
 import tempfile
+import threading
+import time
 import zipfile
 
 VERSION = "4.8"
@@ -341,23 +347,204 @@ def keep_import_cache(work, cache):
     print(f"Import cache {cache}: kept", flush=True)
 
 
+# ShaderCheck can spend many minutes in its first renderer frame. Unlike the
+# other commands, stream this one so an externally stopped runner leaves the
+# last stage and process sample in the job log. Never treat a heartbeat as a
+# pass; the original full-count marker and zero-error/zero-exit rules remain.
+SHADER_HEARTBEAT_SECONDS = 30
+SHADER_LINE_LIMIT = 256 * 1024  # characters; reject oversized diagnostic lines
+
+
+def shader_process_sample(group):
+    """Current Linux process-group sample, not runner-wide memory or total CPU.
+
+    RSS is a sum of resident pages (shared pages can be counted twice), and
+    CPU time is the sum for currently visible group members, not elapsed time
+    or lifetime group CPU after an exited member disappears.
+    """
+    try:
+        ticks, page = os.sysconf("SC_CLK_TCK"), os.sysconf("SC_PAGE_SIZE")
+        pids = os.listdir("/proc")
+    except (OSError, ValueError):
+        return None
+    count = cpu = rss = 0
+    godot_count = godot_cpu = godot_rss = 0
+    for pid in pids:
+        if not pid.isdecimal():
+            continue
+        try:
+            stat = (Path("/proc") / pid / "stat").read_text(errors="replace")
+            fields = stat[stat.rfind(")") + 2:].split()
+            if int(fields[2]) != group:
+                continue
+            used = int(fields[11]) + int(fields[12])
+            resident = max(0, int(fields[21]))
+        except (OSError, ValueError, IndexError):
+            continue  # a process exited or is not readable
+        count += 1
+        cpu += used
+        rss += resident
+        if stat[stat.find("(") + 1:stat.rfind(")")].startswith("Godot"):
+            godot_count += 1
+            godot_cpu += used
+            godot_rss += resident
+    if not count:
+        return None
+    return (f"members={count} group_cpu_live_s={cpu / ticks:.1f} "
+            f"group_rss_mib_sum={rss * page / 1048576:.1f} "
+            f"godot_members={godot_count} godot_cpu_live_s={godot_cpu / ticks:.1f} "
+            f"godot_rss_mib_sum={godot_rss * page / 1048576:.1f}")
+
+
+def stream_shader_check(command, *, cwd, env, limit, marker,
+                        heartbeat=SHADER_HEARTBEAT_SECONDS, line_limit=SHADER_LINE_LIMIT):
+    """Stream each child line once; keep only bounded line state and counters.
+
+    Decode partial UTF-8 and CRLF like text-mode subprocess.run. A too-long
+    line fails closed (even if otherwise a passing marker appears). Separate
+    the child process group solely for sampling and timeout cleanup; never
+    change the requested timeout or accept an absent/duplicate/malformed
+    final marker.
+    """
+    started = time.monotonic()
+    deadline = started + limit
+    next_beat = started
+    decoder = io.IncrementalNewlineDecoder(codecs.getincrementaldecoder("utf-8")("replace"), True)
+    buffer = ""
+    dropping = False
+    oversized = errors = matches = malformed = 0
+    report = ""
+
+    def line(raw):
+        nonlocal errors, matches, malformed, report
+        clean = re.sub(r"\x1b\[[\d;]*m", "", raw)
+        # Do not let an engine log line become a GitHub Actions command.
+        print(clean.replace("::", ": :"), flush=True)
+        errors += "ERROR:" in clean
+        if clean.lstrip().startswith("SHADER_CHECK "):
+            if re.fullmatch(marker, clean):
+                matches += 1
+                report = clean
+            else:
+                malformed += 1
+
+    def consume(text, final=False):
+        nonlocal buffer, dropping, oversized
+        pieces = text.split("\n")
+        for index, piece in enumerate(pieces):
+            complete = index < len(pieces) - 1 or final
+            if not dropping:
+                if len(buffer) + len(piece) > line_limit:
+                    oversized += 1
+                    print(f"SHADER_GATE oversized child line (>{line_limit} characters); failing gate", flush=True)
+                    buffer = ""
+                    dropping = True
+                else:
+                    buffer += piece
+            if complete:
+                if not dropping and (buffer or not final):
+                    line(buffer)
+                buffer = ""
+                dropping = False
+
+    # A runner may send SIGTERM to the Python parent. Retain shell exit 143
+    # and clean up only the isolated command group before leaving. SIGKILL
+    # cannot be handled; all lines/heartbeats already printed are still useful.
+    class Terminated(Exception):
+        pass
+
+    def on_term(_signum, _frame):
+        raise Terminated()
+
+    previous_term = None
+    proc = None
+    eof = timed_out = False
+    try:
+        if threading.current_thread() is threading.main_thread():
+            previous_term = signal.getsignal(signal.SIGTERM)
+            signal.signal(signal.SIGTERM, on_term)
+        proc = subprocess.Popen(command, cwd=cwd, env=env, stdout=subprocess.PIPE,
+                                stderr=subprocess.STDOUT, start_new_session=True)
+        with selectors.DefaultSelector() as selector:
+            selector.register(proc.stdout, selectors.EVENT_READ)
+            while not (eof and proc.poll() is not None):
+                now = time.monotonic()
+                if now >= deadline:
+                    timed_out = True
+                    break
+                if now >= next_beat:
+                    sample = shader_process_sample(proc.pid) or "sample=unavailable"
+                    print(f"SHADER_GATE_HEARTBEAT elapsed_s={now - started:.1f} "
+                          f"limit_s={limit} {sample}", flush=True)
+                    next_beat = now + heartbeat
+                wait = max(0, min(deadline - now, next_beat - now, 1.0))
+                for key, _ in selector.select(wait):
+                    chunk = os.read(key.fd, 65536)
+                    if chunk:
+                        consume(decoder.decode(chunk))
+                    else:
+                        selector.unregister(key.fileobj)
+                        eof = True
+                        consume(decoder.decode(b"", final=True), final=True)
+        if timed_out:
+            if not eof:
+                # Retain the last partial child line even if it never emitted
+                # a newline before the deadline.
+                consume(decoder.decode(b"", final=True), final=True)
+            print(f"SHADER_GATE_TIMEOUT elapsed_s={time.monotonic() - started:.1f} "
+                  f"errors={errors} markers={matches} malformed={malformed} oversized={oversized}", flush=True)
+            raise SystemExit(f"Godot gate failed (no exit after {limit} s)")
+    except Terminated:
+        print(f"SHADER_GATE_INTERRUPTED signal=SIGTERM elapsed_s={time.monotonic() - started:.1f}",
+              flush=True)
+        raise SystemExit(128 + signal.SIGTERM) from None
+    finally:
+        # In particular, xvfb-run is a wrapper: kill its own group on timeout
+        # or exception so a child holding the pipe cannot leave a renderer.
+        try:
+            if proc is not None:
+                if not eof or proc.poll() is None:
+                    try:
+                        os.killpg(proc.pid, signal.SIGKILL)
+                    except ProcessLookupError:
+                        pass
+                proc.stdout.close()
+                proc.wait()
+        finally:
+            if previous_term is not None:
+                signal.signal(signal.SIGTERM, previous_term)
+    print(f"SHADER_GATE_EXIT elapsed_s={time.monotonic() - started:.1f} "
+          f"exit={proc.returncode} errors={errors} markers={matches} "
+          f"malformed={malformed} oversized={oversized}", flush=True)
+    if proc.returncode or errors or matches != 1 or malformed or oversized:
+        raise SystemExit(f"Godot gate failed (exit {proc.returncode}, errors {errors}, "
+                         f"shader markers {matches}, malformed {malformed}, oversized {oversized})")
+    return report
+
+
 def runner(work, default_env):
     """A function that runs Godot from the project folder and fails the gate
     on a nonzero exit, any "ERROR:" line or a missing marker; it returns the
-    log without colour codes. A line matching show (a regex, or a list) is
-    printed when it is there, without being required for the gate."""
+    log without colour codes (only the final marker for streamed ShaderCheck).
+    A line matching show (a regex, or a list) is printed when it is there,
+    without being required for the gate."""
     project = work / "fishing_3d"
 
-    def run(*args, marker=None, limit=180, env=None, display=False, show=None):
+    def run(*args, marker=None, limit=180, env=None, display=False, show=None, stream_shader=False):
         env = default_env if env is None else env
         print("Godot", *args, flush=True)
         # The trials run headless; the shader check needs a real renderer, so
         # it runs on a virtual display (software Vulkan and OpenGL from Mesa).
         engine = [work / ENGINE] if not display else [
             "xvfb-run", "-a", "-s", f"-screen 0 {SCREEN}", work / ENGINE]
+        command = [*engine, *([] if display else ["--headless"]), "--audio-driver", "Dummy", *args]
+        if stream_shader:
+            # ShaderCheck's marker and timing/progress lines are already printed
+            # live. Non-shader runs keep the existing captured-output behavior.
+            return stream_shader_check(command, cwd=project, env=env, limit=limit, marker=marker)
         try:
             result = subprocess.run(
-                [*engine, *([] if display else ["--headless"]), "--audio-driver", "Dummy", *args],
+                command,
                 cwd=project, env=env, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
                 text=True, errors="replace", timeout=limit,
             )
@@ -413,7 +600,9 @@ def verify(work, shaders=False, look=None, only=None):
             run("--script", f"tests/{name}.gd", marker=marker)
     if visuals and shaders:
         # Every shader compiled and drawn on Forward+, the game's renderer.
-        plain.write_text("[rendering]\ntextures/default_filters/anisotropic_filtering_level=0\n", encoding="utf-8")
+        visual_override = "[rendering]\ntextures/default_filters/anisotropic_filtering_level=0\n"
+        # This is only the temporary gate work copy, not the product setting.
+        plain.write_text("[application]\nrun/flush_stdout_on_print=true\n" + visual_override, encoding="utf-8")
         total = shader_files(project)
         run("--rendering-method", "forward_plus", "--rendering-driver", "vulkan",
             "--resolution", SHADER_RESOLUTION,
@@ -422,9 +611,9 @@ def verify(work, shaders=False, look=None, only=None):
             # grows with them, so a new place does not run it out.
             limit=120 + 8 * total,
             marker=rf"(?m)^SHADER_CHECK forward_plus drawn={total} skipped=0 files={total}$",
-            # How the time splits between compiling and drawing, so a run
-            # shows where a slow check spends it.
-            show=r"(?m)^SHADER_CHECK_TIME .+$")
+            # Timing and all progress lines are streamed, even on failure.
+            stream_shader=True)
+        plain.write_text(visual_override, encoding="utf-8")
         if look:
             look.mkdir(parents=True, exist_ok=True)
             for fish in LOOK_FISH:
