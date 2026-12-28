@@ -664,6 +664,7 @@ func _green()->void:
 		var deep:=local.randf_range(.80,1.12)
 		poses[kind].append(Transform3D(lean*Basis(Vector3.UP,local.randf()*TAU).scaled(Vector3(tall*wide,tall,tall*deep)),Vector3(x,drawn_height(x,z)-.15,z)))
 		if kind.begins_with('pine') and z<60.0: solid(Vector3(x,drawn_height(x,z)+2.0,z),Vector3(.34,5,.34))
+	for id:String in poses: load('res://maps/photoreal/TreeFeet.gd').seat(self,id,poses[id])
 	load('res://maps/photoreal/ScanTrees.gd').plant(self,poses)
 	dress.cover()
 
