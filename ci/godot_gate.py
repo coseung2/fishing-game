@@ -126,6 +126,17 @@ def select_checks(project):
     return trials
 
 
+# CI runs the gated trials in two parallel jobs: in name order, taken in turns.
+TEST_SHARDS = ("tests-1", "tests-2")
+
+
+def shard_trials(trials, only):
+    """The trials of one shard; every trial for any other phase."""
+    if only not in TEST_SHARDS:
+        return trials
+    return {name: trials[name] for name in list(trials)[TEST_SHARDS.index(only)::len(TEST_SHARDS)]}
+
+
 # The sea swell lives twice: maps/Swell.gdshaderinc draws it, MapBase.swell_at
 # puts the bobber and the floats on it. Both build it from SWELL_* constants.
 SWELL_SHADER = "maps/Swell.gdshaderinc"
@@ -837,7 +848,9 @@ def stream_shader_check(command, *, cwd, env, limit, marker,
     return report
 
 
-REQUIRED_PHASES = ("tests", "shader-check", "look", "export")
+REQUIRED_PHASES = (*TEST_SHARDS, "shader-check", "look", "export")
+# "tests" runs both shards at once, for a local run.
+INDEPENDENT_PHASES = ("tests", *REQUIRED_PHASES)
 LOG_LIMIT = 16 * 1024 * 1024
 MIB = 1024 * 1024
 SHADER_RSS_LIMIT = 10 * 1024 * MIB
@@ -1347,7 +1360,7 @@ def verify_evidence(directory, look):
         elif extra:
             raise SystemExit("Unexpected phase metadata")
         print(f"Verified same-attempt {mode}: {len(steps)} strict command logs", flush=True)
-    print("DESKTOP_GATE_EVIDENCE all four required phases verified", flush=True)
+    print(f"DESKTOP_GATE_EVIDENCE all {len(REQUIRED_PHASES)} required phases verified", flush=True)
 
 
 def logged_child(command, project, env, limit, path):
@@ -1485,8 +1498,9 @@ def runner(work, default_env, evidence=None, look=None):
 
 def verify(work, shaders=False, look=None, only=None, evidence=None, plan=None, identity=None):
     """The gate. Keep the combined CLI and fight-video behavior; CI may run
-    the four required phases in independent jobs. plan is an in-memory
-    expected-command recorder only: it never launches or writes a project."""
+    the required phases in independent jobs. plan is an in-memory
+    expected-command recorder only: it never launches or writes a project.
+    Each trial shard boots the main scene; the notice test runs in the last."""
     project = work / "fishing_3d"
     trials = select_checks(project)
     env = gate_env(work) if plan is None else {"HOME": str(work), "XDG_DATA_HOME": str(work / "data")}
@@ -1504,7 +1518,7 @@ def verify(work, shaders=False, look=None, only=None, evidence=None, plan=None, 
     # anisotropic filtering takes up to four times as many samples there. The
     # sheets do not need it; the exported game keeps its own setting.
     plain = project / "override.cfg"
-    tests = only in (None, "tests")
+    tests = only in (None, "tests", *TEST_SHARDS)
     check_shaders = shaders and only in (None, "shaders-export", "shader-check")
     draw_look = shaders and look is not None and only in (None, "shaders-export", "look")
     export = only in (None, "shaders-export", "export")
@@ -1513,7 +1527,7 @@ def verify(work, shaders=False, look=None, only=None, evidence=None, plan=None, 
     run("--import", limit=600)
     if tests:
         run("--quit-after", "5")  # configured main scene, not a test wrapper
-        for name, marker in trials.items():
+        for name, marker in shard_trials(trials, only).items():
             run("--script", f"tests/{name}.gd", marker=marker)
     if check_shaders:
         # Every shader compiled and drawn on Forward+, the game's renderer.
@@ -1609,7 +1623,7 @@ def verify(work, shaders=False, look=None, only=None, evidence=None, plan=None, 
                     rf"(?m)^SHORE_SWASH {len(SHORE_PLACES)} places OK$"])
     if draw_look and evidence is not None:
         evidence.extra["look"] = look_files(look, evidence.steps)
-    if tests:
+    if only in (None, "tests", TEST_SHARDS[-1]):
         if not (project / DECOR_NOTICE).is_file():
             raise SystemExit(f"Missing aquarium backup notice test: {DECOR_NOTICE}")
         notice_home = work / "aquarium-read-only-qa-gate"
@@ -1687,8 +1701,8 @@ def main():
                         help="With --shaders, also save the fish, nature kit and placed kit sheets as PNG files in DIR")
     parser.add_argument("--shaders", action="store_true",
                         help="Also compile every shader on Forward+ and draw the look sheets (needs xvfb-run and Mesa)")
-    parser.add_argument("--only", choices=("tests", "shaders-export", "shader-check", "look", "export"),
-                        help="Run tests, an independent shader-check/look/export phase, or legacy shaders-export "
+    parser.add_argument("--only", choices=("tests", *TEST_SHARDS, "shaders-export", "shader-check", "look", "export"),
+                        help="Run tests (or one CI half, tests-1/tests-2), an independent shader-check/look/export phase, or legacy shaders-export "
                              "(shader check, optional look sheets and Windows export; give --shaders too)")
     parser.add_argument("--evidence", type=Path, help="Persist strict per-phase logs and terminal receipt outside the temporary work copy")
     parser.add_argument("--verify-evidence", type=Path, help="Verify downloaded same-attempt required phase artifacts without running Godot")
@@ -1724,7 +1738,7 @@ def main():
             run("--import", limit=1200)
             snapshot_import(work, dest, original, project_tree())
         return
-    if args.read_import_snapshot and (args.import_cache or args.verify_evidence or args.only not in REQUIRED_PHASES):
+    if args.read_import_snapshot and (args.import_cache or args.verify_evidence or args.only not in INDEPENDENT_PHASES):
         parser.error("--read-import-snapshot requires an independent phase and no legacy import cache")
     if args.verify_evidence:
         if not args.look_artifact or any((args.archives, args.only, args.look, args.shaders, args.evidence, args.import_cache, args.fight_video, args.fight_case)):
@@ -1733,7 +1747,7 @@ def main():
         return
     if args.look_artifact:
         parser.error("--look-artifact is only for --verify-evidence")
-    if args.evidence and args.only not in REQUIRED_PHASES:
+    if args.evidence and args.only not in INDEPENDENT_PHASES:
         parser.error("--evidence requires one independent phase")
     if args.only == "shader-check" and (not args.shaders or args.look):
         parser.error("--only shader-check needs --shaders and no --look")
@@ -1745,7 +1759,7 @@ def main():
         parser.error("--look needs --shaders")
     if args.only == "shaders-export" and not args.shaders:
         parser.error("--only shaders-export needs --shaders")
-    if args.only == "tests" and (args.shaders or args.look):
+    if args.only in ("tests", *TEST_SHARDS) and (args.shaders or args.look):
         parser.error("--only tests compiles no shaders and draws no look sheets; drop --shaders and --look")
     if args.only and args.fight_video:
         parser.error("--only does not apply to --fight-video")
