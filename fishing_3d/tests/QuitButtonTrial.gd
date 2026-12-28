@@ -71,6 +71,12 @@ func run() -> void:
 	check(b.text == "끝내기" and not lake.leaving, "so does a look at the settings")
 	press(b)
 	await process_frame
+	lake.chrome.toggle_travel()
+	lake.chrome.toggle_travel()
+	await process_frame
+	check(b.text == "끝내기" and not lake.leaving, "and a look at the other places")
+	press(b)
+	await process_frame
 	press(b)
 	check(lake.leaving, "the second press ends the game")
 	print("QUIT_BUTTON_TRIAL: %d checks, %d failures" % [checks, failures])
