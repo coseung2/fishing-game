@@ -32,6 +32,10 @@ var _first := first_time(_card)
 
 
 func _ready() -> void:
+	# An exported game without the native fight quietly uses the old one, so
+	# leave that in the log. Nothing on screen, and nothing while developing.
+	if OS.has_feature("template") and not load("res://scripts/fishing/RustTug.gd").available():
+		push_error("Native fight missing: RustFishingFight (fishing_godot.dll) is not loaded or has another ABI. Using the old fight.")
 	if not Fidelity.photoreal():
 		_begin.call_deferred(load(GAME).instantiate())
 		return
