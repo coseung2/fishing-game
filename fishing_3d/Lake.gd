@@ -40,6 +40,18 @@ var _helm_up:=false
 var gear=preload('res://Tackle.gd').new()
 ## The rods laid on stands and the stool (Camp.gd).
 var camp=preload('res://Camp.gd').new()
+## The wide map (Tab): where the angler stands, in numbers, and the pins.
+const GeoFrame=preload('res://scripts/geo/GeoFrame.gd')
+const FieldPins=preload('res://scripts/geo/FieldPins.gd')
+const MapData=preload('res://scripts/geo/MapData.gd')
+const CatchLogView=preload('res://scripts/records/CatchLogView.gd')
+var geo=GeoFrame.new()
+var field_pins=FieldPins.new()
+var compass=preload('res://ui/CompassStrip.gd').new()
+var field_map=preload('res://ui/FieldMap.gd').new()
+var _field_tick:=0.0
+## place id -> its picture, drawn at the first look.
+var _field_pictures:={}
 ## Chum running with the tide, and the fish that come to it (Chum).
 var chum_drift=preload('res://maps/ChumDrift.gd').new()
 var wind=AudioStreamPlayer.new()
@@ -452,6 +464,14 @@ func _ready():
 	ui.add_child(picker)
 	picker.setup(self)
 	chrome.setup(self)
+	ui.add_child(compass)
+	compass.setup(geo,field_pins,_field_state)
+	ui.add_child(field_map)
+	field_map.setup(geo,field_pins,null,_field_state)
+	field_map.can_open=func()->bool: return screen=='play' and f.phase=='idle' and not _helm_up and not camp.seated()
+	field_map.opened.connect(_open_field_map)
+	field_map.closed.connect(func()->void: if screen=='map': menu('play',true))
+	_field_arrive()
 	prefs=Preferences.new(Preferences.path_for(save_path))
 	if first_visit:
 		prefs.sound=true
@@ -944,6 +964,10 @@ func menu(next, capture_click=false):
 			hint.hide()
 			status.hide()
 			fish_book.open()
+		'map':
+			title.hide()
+			hint.hide()
+			status.hide()
 		'gear':
 			title.hide()
 			hint.hide()
@@ -969,6 +993,7 @@ func menu(next, capture_click=false):
 	if next!='market': market_page.close()
 	if next!='book': fish_book.close()
 	if next!='gear': tackle_bench.close()
+	if next!='map': field_map.close()
 	chrome.travel_open=screen=='pause' and _from_sign
 	picker.refresh()
 	refresh_front()
@@ -1791,6 +1816,7 @@ func _input(e):
 	if screen=='tank':
 		_route_aquarium_input(e)
 		return
+	if screen=='map': return
 	if screen=='play' and (not e is InputEventMouseMotion or (pointer.mode=='drag' and pointer.down)):
 		if not _poll_pointer(): return
 	if screen=='shop':
@@ -2127,6 +2153,11 @@ func _physics_process(dt):
 		ring_at=f.bob
 		ring_time=0.0
 		w.touch_water(f.bob,.03)
+	if last=='flight' and f.phase=='wait': field_pins.note_cast(w,f.bob)
+	_field_tick-=dt
+	if _field_tick<=0.0:
+		_field_tick=.5
+		field_pins.replace(field_pins.gather(w,camp))
 	if (last=='flight' and f.phase=='wait') or (last=='wait' and f.phase=='bite') or (last=='fight' and f.phase=='idle'):
 		ring_at=f.bob
 		ring_time=0.0
@@ -2572,10 +2603,46 @@ func _arrive() -> void:
 	f.chum.clear()
 	camp.learn_baits(f.Baits.at_place(map_id))
 	_ground_cue=_ground_rng.randf_range(6.0,14.0)
+	if field_map.is_inside_tree(): _field_arrive()
 	# On the first call gear is not set up yet; _ready attaches it after setup.
 	if gear.world!=null: _attach_gyeonji()
 	_attach_yoyo()
 	_attach_worms()
+
+func _field_state()->Dictionary:
+	return {'screen':screen,'phase':f.phase,'helm_up':_helm_up,'at':GeoFrame.flat(w,p.position),'yaw':p.rotation.y}
+
+func _field_arrive()->void:
+	field_pins.leave()
+	geo=GeoFrame.new({'map_id':map_id})
+	compass.geo=geo
+	field_map.geo=geo
+	field_map.data=MapData.new()
+	field_pins.replace(field_pins.gather(w,camp))
+
+## Whether a jetty, a breakwater or a deck stands over the water at a spot.
+func _boards_at(x:float,z:float)->bool:
+	var ray:=PhysicsRayQueryParameters3D.create(Vector3(x,9.0,z),Vector3(x,.05,z),p.collision_mask,[p.get_rid()])
+	var hit:=get_world_3d().direct_space_state.intersect_ray(ray)
+	return not hit.is_empty() and hit.normal.y>.7
+
+## The picture comes from the place's own heights, once for each place. The sea
+## has no banks to draw.
+func _open_field_map()->void:
+	field_pins.replace(field_pins.gather(w,camp))
+	if not w.has_method('sea_at'):
+		if not _field_pictures.has(map_id):
+			var r:float=w.walk_radius+20.0
+			_field_pictures[map_id]=MapData.from_heights(Callable(w,'height'),Rect2(-r,-r,2.0*r,2.0*r),1.0,'height',_boards_at)
+		field_map.data=_field_pictures[map_id]
+	field_map.catches=[]
+	if f.catch_log!=null:
+		for one in f.catch_log.recent():
+			if one.get('place','')==map_id and one.has(CatchLog.AT):
+				field_map.catches.append([GeoFrame.spot_of(one[CatchLog.AT]),CatchLogView.word_of(f.catalog,one.species)])
+	field_map.center=field_map.area().get_center()
+	menu('map')
+	field_map.refresh()
 
 ## 물안개 계곡의 여울 자리에서만 견지대를 고를 수 있다. 모델이 없으면 꺼진다.
 func _rig_allowed(id: String) -> bool:
