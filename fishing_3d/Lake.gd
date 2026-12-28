@@ -61,7 +61,8 @@ const Preferences:=preload('res://scripts/save/Preferences.gd')
 const Graphics:=preload('res://scripts/save/Graphics.gd')
 var prefs:=Preferences.new()
 ## A new player hears the water from the start. A trial or a tool (run with
-## --script) stays muted unless it asks for this.
+## --script) and a run without a screen stay muted unless they ask for this:
+## nobody is listening, and a loop cut off by the exit is reported as a leak.
 var greets_aloud:=false
 var graphics:Graphics
 var ring_time=10.0
@@ -253,7 +254,7 @@ func label(size,x,y,wide,high):
 func _ready():
 	_ground_rng.randomize()
 	# Asked before anything is written beside the save.
-	var first_visit:=(greets_aloud or get_tree().get_script()==null) and Preferences.first_visit(save_path)
+	var first_visit:=(greets_aloud or (get_tree().get_script()==null and DisplayServer.get_name()!='headless')) and Preferences.first_visit(save_path)
 	graphics=Graphics.new(Graphics.path_for(save_path))
 	graphics.apply_display()
 	add_child(w)
