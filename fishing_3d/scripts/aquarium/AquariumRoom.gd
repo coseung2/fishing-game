@@ -94,7 +94,7 @@ func _build() -> void:
 	if _built:
 		return
 	_built = true
-	_kit = Tank.make_kit()
+	_kit = Tank.make_kit(_decor.ornament_resources())
 	_build_wall()
 	_build_floor()
 	for gap: int in range(-1, 6):
