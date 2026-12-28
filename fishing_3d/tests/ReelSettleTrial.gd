@@ -21,7 +21,7 @@ func check(ok:bool,label:String)->bool:
 	checks+=1
 	if not ok:
 		failures+=1
-		printerr("REEL_SETTLE_FAIL ",label," phase=",f.phase," timer=",f.timer," bob=",f.bob)
+		printerr("REEL_SETTLE_FAIL ",label," phase=",f.phase if is_instance_valid(f) else "freed"," timer=",f.timer if is_instance_valid(f) else 0.0," bob=",f.bob if is_instance_valid(f) else Vector3.ZERO)
 	return ok
 
 func key(code:Key)->void:
@@ -249,6 +249,79 @@ func interrupt_controls()->void:
 	check(f.phase=="retrieve" and not f._manual_wind,"Q takes over with normal gather-all")
 	check(await wait_phase("idle",420) and f.casts_made==before.casts and f.purse.left("chum")==before.count,"Q finishes same cast without new bait debit")
 
+## Take the actual Lake's held retrieve through its collision/crest path,
+## at a frozen real rod tip and 60Hz. Find dry -> wet -> dry in one short
+## interval, rewind only the actual sampled retrieve state, release and
+## let one long production tick cross exactly that interval.
+func long_step_release()->void:
+	if not await cast(0,49): return
+	var before:=begin_wind()
+	if not check(await dry_point(true),"real late-rock retrieve for long step"): return
+	lake.set_physics_process(false)
+	var tip:Vector3=lake.gear.tip.global_position
+	var rate:float=f.wind_scale
+	var samples:Array[Dictionary]=[]
+	for i in 120:
+		if f.phase!="retrieve" or f.timer+DT*rate>=f.in_s: break
+		samples.append({"timer":f.timer,"bob":f.bob,"round":f._round.duplicate(),"wet":wet(f.bob)})
+		f.tick(DT,lake.p,tip,lake.w)
+	var first:=-1
+	var legal:=-1
+	var last:=-1
+	for i in samples.size():
+		if samples[i].wet: continue
+		for j in range(i+1,mini(i+12,samples.size())):
+			if not samples[j].wet: continue
+			if j-i<4: break # At least three dry steps for the exact-multiple control.
+			for k in range(j+1,mini(i+12,samples.size())):
+				if not samples[k].wet:
+					first=i
+					legal=j
+					last=k
+					break
+			break
+		if first>=0: break
+	if not check(first>=0 and legal>first and last>legal,"actual held path has blocked endpoints and intermediate legal water"):
+		lake.set_physics_process(true)
+		return
+	var from:Dictionary=samples[first]
+	var end:Dictionary=samples[last]
+	var found:Dictionary=samples[legal]
+	f.timer=from.timer
+	f.bob=from.bob
+	f._round=from.round.duplicate()
+	f.wind_scale=rate
+	var elapsed:=DT*float(last-first)
+	mouse(false)
+	check(f.phase=="retrieve" and not f.held and not wet(f.bob),"actual dry hand release before long tick")
+	# Save this actual released state for the two further A/B replays. This
+	# includes the fields settlement changes if a faulty step settles early.
+	var pending:={}
+	for field:String in ["phase","timer","bob","wind_scale","_round","held","_manual_wind","_can_settle","_settle_wind_scale","target","cast_depth_m","_tug_cast_m","coming","story","_settling"]:
+		pending[field]=f.get(field)
+	pending["_round"]=f._round.duplicate()
+	var dry_steps:=legal-first-1
+	var dry_end:Dictionary=samples[legal-1]
+	f.tick(DT*dry_steps,lake.p,tip,lake.w)
+	check(f.phase=="retrieve" and not f.held and f.bob.distance_to(dry_end.bob)<.0001 and absf(f.timer-dry_end.timer)<.0000001 and f._round==dry_end.round,"exact dry N×60Hz tick matches N normal held collision steps without an extra call")
+	print("LONG_BLOCKED_CONTROL ",JSON.stringify({"steps":dry_steps,"elapsed":DT*dry_steps,"expected":str(dry_end.bob),"actual":str(f.bob),"phase":f.phase,"timer":f.timer,"expected_timer":dry_end.timer}))
+	for field:String in pending:
+		f.set(field,pending[field].duplicate() if field=="_round" else pending[field])
+	f.tick(elapsed,lake.p,tip,lake.w)
+	check(f.phase=="wait" and f.bob.distance_to(found.bob)<.0001,"long tick stops at first actually traversed legal sample, not endpoint")
+	print("LONG_STEP_RELEASE ",JSON.stringify({"elapsed":elapsed,"steps":last-first,"first_legal_step":legal-first,"start":str(from.bob),"first_legal":str(found.bob),"held_end":str(end.bob),"start_wet":from.wet,"first_legal_wet":found.wet,"held_end_wet":end.wet,"actual":str(f.bob),"phase":f.phase,"timer":f.timer,"saved":before.timer,"rate":rate}))
+	assert_settled(before,"long step release")
+	for field:String in pending:
+		f.set(field,pending[field].duplicate() if field=="_round" else pending[field])
+	# Very large finite wall delta is bounded by the real remaining retrieve
+	# and cannot pass the first legal sample or advance the restored wait.
+	f.tick(1000000.0,lake.p,tip,lake.w)
+	check(f.phase=="wait" and f.bob.distance_to(found.bob)<.0001 and f.timer==before.timer,"huge finite dt stops at same first legal sample and exact saved clock")
+	print("LONG_HUGE_CONTROL ",JSON.stringify({"dt":1000000.0,"expected":str(found.bob),"actual":str(f.bob),"phase":f.phase,"timer":f.timer,"saved":before.timer}))
+	f.cancel()
+	check(f._settle_wind_scale==0.0,"cancel clears continuation")
+	lake.set_physics_process(true)
+
 func bank_fixture()->void:
 	lake._reset_hand()
 	f.cancel()
@@ -298,26 +371,57 @@ func bank_fixture()->void:
 	check(not f._within_hand(true),"cancel invalidates reach anchor")
 	lake.set_physics_process(true)
 
+# Metadata only; never open or write a real player save. Engine log/cache
+# directories are deliberately excluded: Godot itself owns those.
+func user_save_identity()->Dictionary:
+	var out:={}
+	var dir:=DirAccess.open("user://")
+	if dir!=null:
+		for name:String in dir.get_files():
+			out[name]=FileAccess.get_modified_time("user://"+name)
+	return out
+
+func normalized(path:String)->String:
+	var value:=ProjectSettings.globalize_path(path).replace("\\","/").simplify_path().trim_suffix("/")
+	return value.to_lower() if OS.has_feature("windows") else value
+
 func run()->void:
-	var home:=OS.get_environment("HOME")
-	var data:=OS.get_environment("XDG_DATA_HOME")
-	if DisplayServer.get_name()!="headless" or Engine.get_version_info().hex!=0x040800 or Engine.physics_ticks_per_second!=60 or not home.is_absolute_path() or data!=home.path_join("data") or not OS.get_user_data_dir().begins_with(data+"/") or ProjectSettings.globalize_path("res://project.godot")!=home.path_join("fishing_3d/project.godot"):
-		printerr("REEL_SETTLE_FAIL isolated Godot 4.8 profile required")
+	if DisplayServer.get_name()!="headless" or Engine.get_version_info().hex!=0x040800 or Engine.physics_ticks_per_second!=60:
+		printerr("REEL_SETTLE_FAIL Godot 4.8 headless 60Hz required")
 		quit(2)
 		return
 	root.size=Vector2i(1280,720)
-	var folder:=DirAccess.create_temp("reel-settle-"+Crypto.new().generate_random_bytes(8).hex_encode(),true)
+	var folder:=DirAccess.create_temp("reel-settle-"+Crypto.new().generate_random_bytes(8).hex_encode())
 	if folder==null or not folder.get_files().is_empty() or not folder.get_directories().is_empty():
 		quit(2)
 		return
+	var fixture:=normalized(folder.get_current_dir())
+	var real_user:=normalized("user://")
+	if fixture==real_user or fixture.begins_with(real_user+"/"):
+		printerr("REEL_SETTLE_FAIL temporary profile must be outside real user save directory")
+		quit(2)
+		return
+	var user_before:=user_save_identity()
 	lake=LAKE.instantiate()
 	lake.save_path=folder.get_current_dir().path_join("save.json")
 	lake.aquarium_save_path=folder.get_current_dir().path_join("decor.json")
 	lake._shop_profile_dir=folder.get_current_dir()
+	var configured:Array=[lake.save_path,lake.aquarium_save_path,lake.Graphics.path_for(lake.save_path),lake.Preferences.path_for(lake.save_path),lake.CatchLog.path_for(lake.save_path),lake.BycatchBook.path_for(lake.save_path),lake.YoyoLog.path_for(lake.save_path),lake.HomeWater.path_for(lake.save_path),lake.Purse.path_for(lake.save_path),lake.FishMarket.path_for(lake.save_path),lake.MarketStamps.path_for(lake.save_path),lake.AquariumResidentOrder.path_for(lake.save_path),lake.AquariumTanks.path_for(lake.save_path),lake.ExtendedCollectionStore.path_for(lake.save_path),lake.save_path+".tackle-v1.json"]
+	for path:String in configured:
+		if not normalized(path).begins_with(fixture+"/"):
+			printerr("REEL_SETTLE_FAIL persistent path escaped temporary profile")
+			lake.free()
+			quit(2)
+			return
+	if normalized(lake._shop_profile_dir)!=fixture:
+		lake.free()
+		quit(2)
+		return
 	root.add_child(lake)
 	await process_frame
 	lake.set_audio(false)
 	f=lake.f
+	check(normalized(lake.journal._path)==normalized(lake.save_path) and normalized(lake.graphics.path).begins_with(fixture+"/") and normalized(f.purse.path).begins_with(fixture+"/") and normalized(f.equipment.path).begins_with(fixture+"/"),"actual save identity and loaded persistent stores are isolated")
 	if not check(lake.travel("jeju_rocks"),"real Jeju map"):
 		quit(2)
 		return
@@ -328,7 +432,9 @@ func run()->void:
 	await rock_release()
 	await arrive_at_rod()
 	await interrupt_controls()
+	await long_step_release()
 	await bank_fixture()
 	lake.free()
+	check(user_save_identity()==user_before,"real user save file identity and metadata unchanged")
 	print("REEL_SETTLE: real Jeju release and Sanbit foot anchor, %d checks, %d failures"%[checks,failures])
 	quit(0 if failures==0 else 1)

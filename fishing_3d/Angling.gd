@@ -837,6 +837,7 @@ func cancel(msg=''):
 	_bank_feet=Vector3.INF
 	_latch_at_splash=false
 	_manual_wind=false
+	_settle_wind_scale=0.0
 	_checked_cling=false
 	_can_settle=false
 	_saved_story=null
@@ -1243,6 +1244,10 @@ var _manual_wind:=false
 var _can_settle:=false
 # Positive only while a deliberate release waits for reachable water.
 var _settle_wind_scale:=0.0
+# A released crank samples the same swept path at normal 60 Hz or finer.
+const SETTLE_STEP_S:=1.0/60.0
+# A legal cast at the minimum wind rate finishes well within this bound.
+const SETTLE_MAX_STEPS:=8192
 var _saved_wait:=0.0
 var _saved_coming:=0.0
 var _saved_story=null
@@ -1427,6 +1432,29 @@ func _settle_at_water(world)->bool:
 	_settle_wind_scale=0.0
 	return true
 
+## Only the released crank subdivides a long tick. Keep using the real
+## collision/crest/clear-step route, not a straight-line height probe.
+## This finds the first legal sampled point, not every sub-sample island.
+func _continue_to_water(dt:float,tip,world)->void:
+	if dt<=0.0: return
+	if not is_finite(dt) or not is_finite(wind_scale) or wind_scale<=0.0 or not is_finite(timer) or not is_finite(in_s):
+		_settle_wind_scale=0.0
+		return
+	# Time past the rod cannot be spent winding. Preserve the last normal
+	# advance (including its usual completion precedence) and bound work.
+	var left:=minf(dt,maxf(0.0,(in_s-timer)/wind_scale)+SETTLE_STEP_S)
+	for i in SETTLE_MAX_STEPS:
+		# Absorb only floating-point dust into the final real segment. A
+		# near-zero extra collision call can move a deflected line again.
+		var final_step:=left<=SETTLE_STEP_S+1e-10
+		var step:=left if final_step else SETTLE_STEP_S
+		timer+=step*wind_scale
+		_bring_in(tip,world)
+		if phase!='retrieve' or _settle_wind_scale<=0.0 or final_step: return
+		left-=step
+	# Defensive cap: excess wall time is not replayed or jumped over.
+	# Keep this valid pending crank at its last sampled point for next tick.
+
 func _bring_in(tip,world)->void:
 	if _manual_wind and (bail_open or (not held and _settle_wind_scale<=0.0)): return
 	var to:Vector3=tip if tip!=null else start
@@ -1573,6 +1601,9 @@ func tick(dt,player,tip=null,world=null):
 				_settle_wind_scale=0.0
 				return
 			wind_scale=_settle_wind_scale
+			_continue_to_water(dt,tip,world)
+			_tug_hud()
+			return
 		timer+=dt*wind_scale
 	else: timer+=dt
 	# A bite waits until the rod is in the hand.
