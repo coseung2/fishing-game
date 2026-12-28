@@ -264,9 +264,13 @@ static func replace(world,before:Dictionary,material:Material,source:Dictionary)
 			new.mesh=old.mesh
 			new.instance_count=old.instance_count-remove.size()
 			var i2:=0
+			var retained: Array[Transform3D] = []
 			for i in old.instance_count:
 				if remove.has(i):continue
-				new.set_instance_transform(i2,node.transform.affine_inverse()*poses[i]);i2+=1
+				var pose: Transform3D = node.transform.affine_inverse()*poses[i]
+				new.set_instance_transform(i2,pose);i2+=1
+				if level==0: retained.append(pose)
 			node.multimesh=new
+			if level==0: preload("res://maps/WaterBlocks.gd").laid(node, retained)
 	world.set_meta('mist_water_plate_report',report)
 	return report

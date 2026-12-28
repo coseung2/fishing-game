@@ -222,9 +222,13 @@ static func _stretches(world,poses:Array,styles:Array,variant:int,mat:Material,l
 		for near:bool in [true,false]:
 			var mm:=MultiMesh.new();mm.transform_format=MultiMesh.TRANSFORM_3D;mm.use_custom_data=true
 			mm.mesh=worn(variant,near);mm.instance_count=by[c].size()
+			var laid_poses: Array[Transform3D] = []
 			for k in by[c].size():
-				mm.set_instance_transform(k,poses[by[c][k]]);mm.set_instance_custom_data(k,styles[by[c][k]])
+				var pose: Transform3D = poses[by[c][k]]
+				mm.set_instance_transform(k,pose);mm.set_instance_custom_data(k,styles[by[c][k]])
+				if near: laid_poses.append(pose)
 			var node:=MultiMeshInstance3D.new();node.multimesh=mm;node.material_override=mat
+			if near: preload("res://maps/WaterBlocks.gd").laid(node, laid_poses)
 			node.name='%s_w%d_%d_%d_%s'%[label,variant,c.x,c.y,'near' if near else 'far']
 			if near:node.visibility_range_end=NEAR
 			else:node.visibility_range_begin=NEAR
@@ -253,4 +257,5 @@ static func batch_variants(world,poses:Array,tint:Color,seed_value:int,label:Str
 		var node:=MultiMeshInstance3D.new();node.multimesh=mm;node.material_override=mat
 		node.name=label if k==0 else label+'_v'+str(k)
 		node.set_meta('source_poses',groups[k].duplicate());node.set_meta('source_indices',indices[k].duplicate());node.set_meta('source_custom',styles[k].duplicate());node.set_meta('source_base',label);node.set_meta('source_seed',seed_value);node.set_meta('tetra_variant',k)
+		preload('res://maps/WaterBlocks.gd').laid(node, node.get_meta('source_poses'))
 		world.add_child(node)

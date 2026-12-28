@@ -27,7 +27,7 @@ const READ := 900
 ## One mesh larger than this is taken as it is, not as its hull.
 const WHOLE := 4.0
 const MOST_FACES := 24000
-const BUDGET_US := 1500
+const BUDGET_US := 900
 const MOST := 1800
 ## The angler gone this far, it is looked round again.
 const MOVED := 8.0
@@ -35,14 +35,40 @@ const FOREVER := 1 << 62
 
 var count := 0
 var ready_all := false
+## Discovery tasks own their pose and bounds cursors, even across recentering.
 var _unread: Array = []
-var _nth := 0
+var _ranked: Array = []
+var _reading := {}
+var _rekey: Array = []
 ## Too far off when they were read: whole meshes of many, and single ones.
 var _far_off: Array = []
+var _far_pending: Array = []
 var _later: Array = []
 var _again: Array = []
 var _from := Vector3.ZERO
+## A heap during discovery, nearest-first array during collider creation.
 var _queue: Array = []
+var _queue_dirty := false
+var _select_left := -1
+var _selected: Array = []
+var _make_at := 0
+var _sequence := 0
+## Collider preparation is resumed at its exact CPU cursor. Scene/physics
+## insertion stays on this thread, and only happens for a completed shape.
+var _build_phase := &""
+var _build_index := 0
+var _build_stride := 1
+var _build_read := PackedVector3Array()
+var _build_hull := PackedVector3Array()
+var _build_faces := PackedVector3Array()
+var _build_wet := PackedVector3Array()
+var _build_high := 0.0
+var _build_up := 0.0
+var _build_shape: Shape3D
+## Permanently unreadable eligible groups do not manufacture solids. Known
+## work finishes normally; unresolved coverage stays visible and not ready.
+var _unresolved := {}
+var unresolved_cpu := 0
 var _hulls := {}
 var _ways := PackedVector3Array()
 var _world: Node3D
@@ -78,7 +104,8 @@ func gather(world: Node3D) -> void:
 		if mat == null: mat = mesh.surface_get_material(0)
 		if not known.has(mat): known[mat] = hard(mat)
 		# The far meshes and the shadows are the same stones once more.
-		if (known[mat] or n.has_meta(&"trunk")) and n.visibility_range_begin <= 0.0 and n.cast_shadow != GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY: _unread.append(n)
+		if (known[mat] or n.has_meta(&"trunk")) and n.visibility_range_begin <= 0.0 and n.cast_shadow != GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY:
+			_unread.append({"node": n, "mesh": mesh, "order": -_unread.size(), "cursor": 0, "bound_cursor": 0})
 
 
 ## `trunk`, for trees that are trunk and leaves in one mesh: how thick the trunk
@@ -94,85 +121,250 @@ static func planted(n: MultiMeshInstance3D, poses: Variant, trunk: float) -> voi
 static func laid(n: MultiMeshInstance3D, poses: Variant) -> void: n.set_meta(&"laid", poses)
 
 
-## The angler has gone on: what was too far off is looked at once more.
+## Minimum heaps, using distance and an explicit deterministic tie key.
+## Each insertion/pop is one small operation; nothing sorts a whole field
+## on the frame that discovery finishes.
+static func _less(a: Array, b: Array, key: int) -> bool:
+	return a[key] < b[key] or (a[key] == b[key] and a[key + 1] < b[key + 1])
+
+
+static func _push(heap: Array, row: Array, key: int) -> void:
+	heap.append(row)
+	var i := heap.size() - 1
+	while i > 0:
+		var parent := (i - 1) / 2
+		if not _less(row, heap[parent], key): break
+		heap[i] = heap[parent]
+		i = parent
+	heap[i] = row
+
+
+static func _pop(heap: Array, key: int) -> Array:
+	var first: Array = heap[0]
+	var last: Array = heap.pop_back()
+	if heap.is_empty(): return first
+	var i := 0
+	while i * 2 + 1 < heap.size():
+		var child := i * 2 + 1
+		if child + 1 < heap.size() and _less(heap[child + 1], heap[child], key): child += 1
+		if not _less(heap[child], last, key): break
+		heap[i] = heap[child]
+		i = child
+	heap[i] = last
+	return first
+
+
+## Each new recenter schedules bounded rechecks, rather than applying one
+## group's cursor to a different newly appended LIFO node.
 func near(at: Vector3) -> void:
 	if Vector2(at.x - _from.x, at.z - _from.z).length() < MOVED: return
 	_from = at
-	_again.append_array(_later)
-	_later = []
-	var still: Array = []
-	for n: MultiMeshInstance3D in _far_off:
-		if not is_instance_valid(n): continue
-		if _near(n): _unread.append(n)
-		else: still.append(n)
-	_far_off = still
+	if not _later.is_empty():
+		_again.append(_later)
+		_later = []
+	if not _far_off.is_empty():
+		_far_pending.append(_far_off)
+		_far_off = []
+	if not _reading.is_empty():
+		_ranked.append([0.0, 0, _reading])
+		_reading = {}
+	if not _ranked.is_empty():
+		_rekey.append(_ranked)
+		_ranked = []
+	# A previously selected queue already contains only the allowed nearest
+	# candidates. Keep its unmade tail when more discovery is requested.
+	if _make_at > 0:
+		_queue = _queue.slice(_make_at)
+		_make_at = 0
+	# A partial CPU shape has not been inserted yet. The new discovery
+	# can change which remaining candidate is nearest; resume its chosen
+	# replacement from scratch, never publish the old partial shape.
+	if _build_phase != &"": _clear_build()
+	_prune_unresolved()
 	ready_all = false
 	set_process(true)
 
 
-## Reads on where the rocks stand, within the frame's time.
-func _read_on(until: int) -> void:
-	while not _again.is_empty() and Time.get_ticks_usec() < until:
-		var one: Array = _again.pop_back()
-		_ask(one[0], one[1], one[2])
-	while not _unread.is_empty() and Time.get_ticks_usec() < until:
-		var n: GeometryInstance3D = _unread[-1]
-		if not is_instance_valid(n):
-			_nth = 0
-			_unread.pop_back()
-			continue
-		if n is MeshInstance3D:
-			_ask(n.mesh, n.global_transform, true)
-			_unread.pop_back()
-			continue
-		# A null default still logs missing metadata in Godot. Only read it
-		# when present; renderer-backed batches may not have recorded poses.
-		var has_laid := n.has_meta(&"laid")
-		var word: Variant = n.get_meta(&"laid") if has_laid else null
-		# Without a renderer nobody knows where the many of one mesh stand.
-		if (DisplayServer.get_name() == "headless" and not has_laid) or _gravel(n):
-			_unread.pop_back()
-			continue
-		if _nth == 0 and not _near(n):
-			_far_off.append(n)
-			_unread.pop_back()
-			continue
-		var many: MultiMesh = n.multimesh
-		var all := many.instance_count if many.visible_instance_count < 0 else many.visible_instance_count
-		if word is Array: all = mini(all, word.size())
-		elif word is PackedFloat32Array: all = mini(all, word.size() / 16)
-		var trunk: float = n.get_meta(&"trunk", 0.0)
-		var small := pow(LEAST / many.mesh.get_aabb().size.length(), 2.0)
-		while _nth < all and (_nth % 64 != 0 or Time.get_ticks_usec() < until):
-			var how: Transform3D
-			if word is Array: how = word[_nth]
-			elif word is PackedFloat32Array:
-				var k := _nth * 16
-				how = Transform3D(Vector3(word[k], word[k + 4], word[k + 8]), Vector3(word[k + 1], word[k + 5], word[k + 9]), Vector3(word[k + 2], word[k + 6], word[k + 10]), Vector3(word[k + 3], word[k + 7], word[k + 11]))
-			else: how = many.get_instance_transform(_nth)
-			_nth += 1
-			if trunk > 0.0: _ask_trunk(n.global_transform * how, trunk)
-			elif maxf(how.basis.x.length_squared(), maxf(how.basis.y.length_squared(), how.basis.z.length_squared())) >= small:
-				_ask(many.mesh, n.global_transform * how, false)
-		if _nth < all: return
-		_nth = 0
-		_unread.pop_back()
-	if _unread.is_empty() and _again.is_empty():
-		_queue.sort_custom(func(a: Array, b: Array) -> bool: return a[3] < b[3])
-		if _queue.size() + count > MOST: _queue.resize(maxi(0, MOST - count))
-
-
 static func _gravel(n: MultiMeshInstance3D) -> bool:
 	var one := n.multimesh.mesh.get_aabb().size
-	return maxf(one.x, maxf(one.y, one.z)) < LEAST * .4 # At any size it is laid in.
+	return maxf(one.x, maxf(one.y, one.z)) < LEAST * .4
 
 
-## Whether any of the many may be in the way: told by the box round them all,
-## since asking where each one stands takes longer.
-func _near(n: MultiMeshInstance3D) -> bool:
-	var here := n.global_transform * n.get_aabb()
-	var far := Vector2(_from.x - clampf(_from.x, here.position.x, here.end.x), _from.z - clampf(_from.z, here.position.z, here.end.z)).length()
+static func _pose(word: Variant, i: int) -> Variant:
+	var how: Variant
+	if word is Array: how = word[i]
+	else:
+		var k := i * 16
+		how = Transform3D(Vector3(word[k], word[k + 4], word[k + 8]), Vector3(word[k + 1], word[k + 5], word[k + 9]), Vector3(word[k + 2], word[k + 6], word[k + 10]), Vector3(word[k + 3], word[k + 7], word[k + 11]))
+	return how if how is Transform3D and how.is_finite() else null
+
+
+func _prune_unresolved() -> void:
+	for id in _unresolved.keys():
+		if not is_instance_valid(_unresolved[id]): _unresolved.erase(id)
+	unresolved_cpu = _unresolved.size()
+
+
+func _mark_unresolved(n: MultiMeshInstance3D) -> void:
+	_unresolved[n.get_instance_id()] = n
+	unresolved_cpu = _unresolved.size()
+
+
+func _box_distance(here: AABB) -> float:
+	return Vector2(_from.x - clampf(_from.x, here.position.x, here.end.x), _from.z - clampf(_from.z, here.position.z, here.end.z)).length()
+
+
+func _rank(task: Dictionary) -> void:
+	if not is_instance_valid(task.node): return
+	var n: GeometryInstance3D = task.node
+	var here: AABB = n.global_transform * task.bounds
+	_push(_ranked, [_box_distance(here), task.order, task], 0)
+
+
+## Authored custom bounds are already CPU data. Otherwise construct the
+## equivalent local union from the very transforms uploaded by the producer,
+## a pose at a time. Do not request a renderer-derived MultiMesh AABB.
+func _prepare(task: Dictionary, until: int) -> bool:
+	if not is_instance_valid(task.node): return true
+	var n: GeometryInstance3D = task.node
+	if n is MeshInstance3D:
+		task.bounds = task.mesh.get_aabb()
+		_rank(task)
+		return true
+	if not task.has("word"):
+		var many: MultiMesh = n.multimesh
+		if many == null or many.mesh == null or _gravel(n): return true
+		var all := mini(many.instance_count, many.visible_instance_count) if many.visible_instance_count >= 0 else many.instance_count
+		if all <= 0: return true
+		var word: Variant = n.get_meta(&"laid") if n.has_meta(&"laid") else null
+		var size := 0
+		if word is Array: size = word.size()
+		elif word is PackedFloat32Array and word.size() % 16 == 0: size = word.size() / 16
+		if size < all or (size != all and size != many.instance_count):
+			_mark_unresolved(n)
+			return true
+		task.mesh = many.mesh
+		task.word = word
+		task.all = all
+		task.bound_all = size
+		task.many = many
+		task.trunk = float(n.get_meta(&"trunk", 0.0))
+		task.small = pow(LEAST / many.mesh.get_aabb().size.length(), 2.0)
+		var custom := many.custom_aabb
+		if custom != AABB() and custom.position.is_finite() and custom.size.is_finite():
+			task.bounds = custom
+			_rank(task)
+			return true
+	var mesh_box: AABB = task.mesh.get_aabb()
+	while task.bound_cursor < task.bound_all and Time.get_ticks_usec() < until:
+		var how: Variant = _pose(task.word, task.bound_cursor)
+		if how == null:
+			_mark_unresolved(n)
+			return true
+		var box: AABB = how * mesh_box
+		task.bounds = box if task.bound_cursor == 0 else task.bounds.merge(box)
+		task.bound_cursor += 1
+	if task.bound_cursor < task.bound_all: return false
+	_rank(task)
+	return true
+
+
+func _near_task(task: Dictionary) -> bool:
+	if not is_instance_valid(task.node): return false
+	var n: MultiMeshInstance3D = task.node
+	var here: AABB = n.global_transform * task.bounds
+	var far := _box_distance(here)
 	return far <= REACH and here.end.y >= DEEPEST and here.position.y <= (_from.y + ON_BANK if far < CLOSE else HIGHEST)
+
+
+func _read_ranked(until: int) -> void:
+	if _reading.is_empty(): _reading = _pop(_ranked, 0)[2]
+	var task := _reading
+	if not is_instance_valid(task.node):
+		_reading = {}
+		return
+	var n: GeometryInstance3D = task.node
+	if n is MeshInstance3D:
+		_ask(n.mesh, n.global_transform, true)
+		_reading = {}
+		return
+	if n.multimesh != task.many:
+		_mark_unresolved(n)
+		_reading = {}
+		return
+	if task.cursor == 0 and not _near_task(task):
+		_far_off.append(task)
+		_reading = {}
+		return
+	while task.cursor < task.all and Time.get_ticks_usec() < until:
+		var how: Variant = _pose(task.word, task.cursor)
+		task.cursor += 1
+		if how == null:
+			_mark_unresolved(n)
+			_reading = {}
+			return
+		if task.trunk > 0.0: _ask_trunk(n.global_transform * how, task.trunk)
+		elif maxf(how.basis.x.length_squared(), maxf(how.basis.y.length_squared(), how.basis.z.length_squared())) >= task.small:
+			_ask(task.mesh, n.global_transform * how, false)
+	if task.cursor >= task.all: _reading = {}
+
+
+func _discovering() -> bool:
+	return not (_unread.is_empty() and _ranked.is_empty() and _reading.is_empty() and _again.is_empty() and _far_pending.is_empty() and _rekey.is_empty())
+
+
+## Select the exact allowed nearest work before creating any colliders,
+## retaining the old cumulative MOST cap even if a shape later fails.
+func _select_on(until: int) -> void:
+	if _select_left < 0:
+		if not _queue_dirty: return
+		_select_left = mini(_queue.size(), maxi(0, MOST - count))
+		_selected = []
+	while _select_left > 0 and Time.get_ticks_usec() < until:
+		_selected.append(_pop(_queue, 3))
+		_select_left -= 1
+	if _select_left == 0:
+		_queue = _selected
+		_selected = []
+		_select_left = -1
+		_queue_dirty = false
+
+
+func _read_on(until: int) -> void:
+	# Finish the previous selection before discovering newly requeued work.
+	# This preserves the cap/truncation from the previous scan epoch.
+	if _select_left >= 0:
+		_select_on(until)
+		if _select_left >= 0: return
+	while not _again.is_empty() and Time.get_ticks_usec() < until:
+		var batch: Array = _again[-1]
+		var one: Array = batch.pop_back()
+		if batch.is_empty(): _again.pop_back()
+		_ask(one[0], one[1], one[2])
+	while not _far_pending.is_empty() and Time.get_ticks_usec() < until:
+		var batch: Array = _far_pending[-1]
+		var task: Dictionary = batch.pop_back()
+		if batch.is_empty(): _far_pending.pop_back()
+		if not is_instance_valid(task.node): continue
+		if _near_task(task): _rank(task)
+		else: _far_off.append(task)
+	while not _rekey.is_empty() and Time.get_ticks_usec() < until:
+		var batch: Array = _rekey[-1]
+		var row: Array = batch.pop_back()
+		if batch.is_empty(): _rekey.pop_back()
+		_rank(row[2])
+	while not _unread.is_empty() and Time.get_ticks_usec() < until:
+		if not _prepare(_unread[-1], until): return
+		_unread.pop_back()
+	while (not _ranked.is_empty() or not _reading.is_empty()) and Time.get_ticks_usec() < until:
+		_read_ranked(until)
+	if not _discovering(): _select_on(until)
+
+
+func _offer(mesh: Mesh, how: Transform3D, whole: bool, far: float) -> void:
+	_push(_queue, [mesh, how, whole, far, _sequence], 3)
+	_sequence += 1
+	_queue_dirty = true
 
 
 func _ask(mesh: Mesh, how: Transform3D, alone: bool) -> void:
@@ -191,7 +383,7 @@ func _ask(mesh: Mesh, how: Transform3D, alone: bool) -> void:
 			_later.append([mesh, how, alone])
 			return
 		if here.end.y < bed + .12: return # Lying in the bed it is ground already.
-	_queue.append([mesh, how, alone and span >= WHOLE, far])
+	_offer(mesh, how, alone and span >= WHOLE, far)
 
 
 ## `how` with a thickness of none has it in its basis already.
@@ -202,44 +394,91 @@ func _ask_trunk(how: Transform3D, thick: float) -> void:
 	if thick > 0.0: how = Transform3D(Basis.from_scale(Vector3(how.basis.x.length() * thick, 1.0, how.basis.z.length() * thick)), at)
 	var far := Vector2(at.x - _from.x, at.z - _from.z).length()
 	if far > REACH: _later.append([null, how, false])
-	else: _queue.append([null, how, false, far])
+	else: _offer(null, how, false, far)
+
+
+func _done() -> void:
+	_queue.clear()
+	_make_at = 0
+	_clear_build()
+	_prune_unresolved()
+	ready_all = unresolved_cpu == 0
+	_hulls.clear()
+	set_process(false)
 
 
 func _process(_dt: float) -> void:
 	var until := Time.get_ticks_usec() + BUDGET_US
-	if not (_unread.is_empty() and _again.is_empty()):
+	if _discovering() or _select_left >= 0 or _queue_dirty:
 		_read_on(until)
 		return
-	while not _queue.is_empty() and Time.get_ticks_usec() < until: _make(_queue.pop_front())
-	if _queue.is_empty():
-		ready_all = true
-		_hulls.clear()
-		set_process(false)
+	# Mesh hull/shape creation and PhysicsServer registration are atomic:
+	# the deadline bounds starting work, not the longest single operation.
+	while _make_at < _queue.size() and Time.get_ticks_usec() < until:
+		if not _make_step(_queue[_make_at], until): return
+		_make_at += 1
+	if _make_at == _queue.size(): _done()
 
 
-## All at once (trials, films).
+## All at once (trials, films). Unresolved data never causes a busy loop.
 func finish() -> void:
-	while not (_unread.is_empty() and _again.is_empty()): _read_on(FOREVER)
-	while not _queue.is_empty(): _make(_queue.pop_front())
-	ready_all = true
-	set_process(false)
+	while _discovering() or _select_left >= 0 or _queue_dirty: _read_on(FOREVER)
+	while _make_at < _queue.size():
+		if _make_step(_queue[_make_at], FOREVER): _make_at += 1
+	_done()
 
 
-func _make(one: Array) -> void:
+## Godot 4.8 Mesh::generate_triangle_mesh counts indexed/unindexed
+## triangle-list entries before constructing the CPU BVH; TriangleMesh
+## keeps the number of faces (including degenerate triangles). For an
+## ordinary ArrayMesh or generated PlaneMesh triangle list this is exactly
+## get_faces().size(). Dense TidalMud grids are PlaneMeshes.
+## Leave strips, unusual/empty/malformed surfaces and other mesh classes
+## to the original get_faces predicate, where exactness isn't established.
+static func _oversized_whole(mesh: Mesh) -> bool:
+	# PlaneMesh generates two triangles per cell, including degenerate
+	# sizes. Its PrimitiveMesh surface count/format methods are not
+	# exposed to GDScript. Use the exact generated grid index count.
+	if mesh is PlaneMesh:
+		return (mesh.subdivide_width + 1) * (mesh.subdivide_depth + 1) * 6 > MOST_FACES * 3
+	if not mesh is ArrayMesh: return false
+	var entries := 0
+	for s in mesh.get_surface_count():
+		if mesh.surface_get_primitive_type(s) != Mesh.PRIMITIVE_TRIANGLES: return false
+		var format: int = mesh.surface_get_format(s)
+		if format & Mesh.ARRAY_FLAG_USES_EMPTY_VERTEX_ARRAY: return false
+		var len: int = mesh.surface_get_array_index_len(s) if format & Mesh.ARRAY_FORMAT_INDEX else mesh.surface_get_array_len(s)
+		if len < 0 or len % 3 != 0: return false
+		entries += len
+	return entries > MOST_FACES * 3
+
+
+func _clear_build() -> void:
+	_build_phase = &""
+	_build_index = 0
+	_build_stride = 1
+	_build_read = PackedVector3Array()
+	_build_hull = PackedVector3Array()
+	_build_faces = PackedVector3Array()
+	_build_wet = PackedVector3Array()
+	_build_high = 0.0
+	_build_up = 0.0
+	_build_shape = null
+
+
+## Native get_faces, shape setters and PhysicsServer registration are
+## individually atomic, not subject to a strict script-side deadline.
+func _get_whole_faces(mesh: Mesh) -> PackedVector3Array: return mesh.get_faces()
+
+
+func _set_whole_shape(faces: PackedVector3Array) -> Shape3D:
+	var shape := ConcavePolygonShape3D.new()
+	shape.set_faces(faces)
+	return shape
+
+
+func _attach_shape(one: Array, shape: Shape3D) -> void:
 	var how: Transform3D = one[1]
-	var shape: Shape3D
-	if one[0] == null:
-		shape = CylinderShape3D.new()
-		shape.radius = maxf(.05, how.basis.x.x)
-		shape.height = 6.0 + maxf(0.0, -how.origin.y)
-	elif one[2]: shape = _whole(one[0], how)
-	else:
-		if not _hulls.has(one[0]): _hulls[one[0]] = _corners(one[0])
-		var points: PackedVector3Array = how * _hulls[one[0]]
-		if points.size() < 4: return
-		shape = ConvexPolygonShape3D.new()
-		shape.points = points
-	if shape == null: return
 	var body := StaticBody3D.new()
 	body.collision_layer = LAYER
 	body.collision_mask = 0
@@ -251,45 +490,112 @@ func _make(one: Array) -> void:
 	count += 1
 
 
-func _corners(mesh: Mesh) -> PackedVector3Array:
-	var read := PackedVector3Array()
-	for s in mesh.get_surface_count(): read.append_array(mesh.surface_get_arrays(s)[Mesh.ARRAY_VERTEX])
-	var step := maxi(1, read.size() / READ)
-	var out := PackedVector3Array()
-	for way in _ways:
-		var best := -INF
-		var at := Vector3.ZERO
-		for i in range(0, read.size(), step):
-			var d := way.dot(read[i])
-			if d > best:
-				best = d
-				at = read[i]
-		if not out.has(at): out.append(at)
-	return out
-
-
-func _whole(mesh: Mesh, how: Transform3D) -> Shape3D:
-	var faces := mesh.get_faces()
-	if faces.size() > MOST_FACES * 3 or faces.is_empty(): return null
-	faces = how * faces
-	var wet := PackedVector3Array()
-	for i in range(0, faces.size(), 3):
-		if minf(faces[i].y, minf(faces[i + 1].y, faces[i + 2].y)) < 3.0: wet.append_array([faces[i], faces[i + 1], faces[i + 2]])
-	if wet.is_empty(): return null
-	# Some are drawn from both sides and wound the wrong way: up is out.
-	var box := how * mesh.get_aabb()
-	var high := box.end.y - box.size.y * .35
-	var up := 0.0
-	for i in range(0, wet.size(), 3):
-		if (wet[i].y + wet[i + 1].y + wet[i + 2].y) / 3.0 > minf(high, 2.0): up += (wet[i + 2] - wet[i]).cross(wet[i + 1] - wet[i]).y
-	if up < 0.0:
-		for i in range(0, wet.size(), 3):
-			var other := wet[i + 1]
-			wet[i + 1] = wet[i + 2]
-			wet[i + 2] = other
-	var out := ConcavePolygonShape3D.new()
-	out.set_faces(wet)
-	return out
+## Same point sampling, triangle order, wet cutoff and winding as the
+## original _corners/_whole. Pure CPU loops may resume next frame; an
+## incomplete shape is never added to the physics world.
+func _make_step(one: Array, until: int) -> bool:
+	var mesh: Mesh = one[0]
+	var how: Transform3D = one[1]
+	if _build_phase == &"": _build_phase = &"start"
+	while Time.get_ticks_usec() < until:
+		match _build_phase:
+			&"start":
+				if mesh == null:
+					var shape := CylinderShape3D.new()
+					shape.radius = maxf(.05, how.basis.x.x)
+					shape.height = 6.0 + maxf(0.0, -how.origin.y)
+					_build_shape = shape
+					_build_phase = &"attach"
+				elif one[2]:
+					if _oversized_whole(mesh):
+						_clear_build()
+						return true
+					_build_phase = &"faces"
+				elif _hulls.has(mesh): _build_phase = &"convex"
+				else: _build_phase = &"surface"
+			&"surface":
+				if _build_index < mesh.get_surface_count():
+					_build_read.append_array(mesh.surface_get_arrays(_build_index)[Mesh.ARRAY_VERTEX])
+					_build_index += 1
+				else:
+					_build_stride = maxi(1, _build_read.size() / READ)
+					_build_index = 0
+					_build_phase = &"dot"
+			&"dot":
+				if _build_index < _ways.size():
+					var way := _ways[_build_index]
+					var best := -INF
+					var at := Vector3.ZERO
+					for i in range(0, _build_read.size(), _build_stride):
+						var d := way.dot(_build_read[i])
+						if d > best:
+							best = d
+							at = _build_read[i]
+					if not _build_hull.has(at): _build_hull.append(at)
+					_build_index += 1
+				else:
+					_hulls[mesh] = _build_hull
+					_build_read = PackedVector3Array()
+					_build_phase = &"convex"
+			&"convex":
+				var points: PackedVector3Array = how * _hulls[mesh]
+				if points.size() < 4:
+					_clear_build()
+					return true
+				var shape := ConvexPolygonShape3D.new()
+				shape.points = points
+				_build_shape = shape
+				_build_phase = &"attach"
+			&"faces":
+				_build_faces = _get_whole_faces(mesh)
+				if _build_faces.size() > MOST_FACES * 3 or _build_faces.is_empty():
+					_clear_build()
+					return true
+				_build_phase = &"transform_faces"
+			&"transform_faces":
+				_build_faces = how * _build_faces
+				_build_index = 0
+				_build_phase = &"wet"
+			&"wet":
+				while _build_index < _build_faces.size() and Time.get_ticks_usec() < until:
+					var i := _build_index
+					if minf(_build_faces[i].y, minf(_build_faces[i + 1].y, _build_faces[i + 2].y)) < 3.0:
+						_build_wet.append_array([_build_faces[i], _build_faces[i + 1], _build_faces[i + 2]])
+					_build_index += 3
+				if _build_index == _build_faces.size():
+					if _build_wet.is_empty():
+						_clear_build()
+						return true
+					_build_faces = PackedVector3Array()
+					var box := how * mesh.get_aabb()
+					_build_high = box.end.y - box.size.y * .35
+					_build_index = 0
+					_build_phase = &"winding"
+			&"winding":
+				while _build_index < _build_wet.size() and Time.get_ticks_usec() < until:
+					var i := _build_index
+					if (_build_wet[i].y + _build_wet[i + 1].y + _build_wet[i + 2].y) / 3.0 > minf(_build_high, 2.0):
+						_build_up += (_build_wet[i + 2] - _build_wet[i]).cross(_build_wet[i + 1] - _build_wet[i]).y
+					_build_index += 3
+				if _build_index == _build_wet.size():
+					_build_index = 0
+					_build_phase = &"flip" if _build_up < 0.0 else &"whole_shape"
+			&"flip":
+				while _build_index < _build_wet.size() and Time.get_ticks_usec() < until:
+					var i := _build_index
+					var other := _build_wet[i + 1]
+					_build_wet[i + 1] = _build_wet[i + 2]
+					_build_wet[i + 2] = other
+					_build_index += 3
+				if _build_index == _build_wet.size(): _build_phase = &"whole_shape"
+			&"whole_shape":
+				_build_shape = _set_whole_shape(_build_wet)
+				_build_phase = &"attach"
+			&"attach":
+				_attach_shape(one, _build_shape)
+				_clear_build()
+				return true
+	return false
 
 
 # --- What is asked of it ------------------------------------------------------------

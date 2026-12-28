@@ -121,6 +121,7 @@ static func batch_if_available(world: Node, poses: Array, tint_material: ShaderM
 			node.visibility_range_end = NEAR if lod == "near" else (MID if lod == "mid" else 0.0)
 			# Existing beacon and debug tools can find original placement data.
 			node.set_meta("source_poses", source_poses.duplicate())
+			if lod == "near": preload("res://maps/WaterBlocks.gd").laid(node, node.get_meta("source_poses"))
 			node.set_meta("source_indices", ids.duplicate())
 			node.set_meta("source_custom", source_styles.duplicate())
 			node.set_meta("source_base", label)
