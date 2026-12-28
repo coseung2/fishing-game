@@ -1,5 +1,5 @@
 extends SceneTree
-## CI: Audio toggle: 43 checks, 0 failures
+## CI: Audio toggle: 44 checks, 0 failures
 ## Source-checkout regression, after importing the project:
 ## godot --headless --audio-driver Dummy --path fishing_3d --script res://tests/AudioToggleTrial.gd
 ## Checks key routing and playback state, not speaker output.
@@ -103,7 +103,9 @@ func run() -> void:
 
 	check(lake.screen == "intro" and muted(), "intro starts muted")
 	tap(KEY_M)
-	check(muted(), "intro ignores M")
+	check(not muted(), "M turns the sound on from the title")
+	tap(KEY_M)
+	check(muted(), "and off again")
 	check_hold("play", enter_via_mouse())
 
 	# Enter the real lift/card/release presentation without replaying the whole

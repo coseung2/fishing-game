@@ -63,6 +63,10 @@ func run() -> void:
 	clear()
 	put("save.catch-log-v1.json", "{}")
 	check(not Preferences.first_visit(folder.path_join("save.json")), "an earlier player is not a new one")
+	for left: String in ["aquarium_decor_v1.json", "sanbit_shop_v1-a.json"]:
+		clear()
+		put(left, "{}")
+		check(not Preferences.first_visit(folder.path_join("save.json")), "nor is one who left " + left)
 	clear()
 	check(await visit(false) == [false, false], "trials and tools stay muted")
 	clear()

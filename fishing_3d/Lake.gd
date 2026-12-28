@@ -1794,6 +1794,9 @@ func _input(e):
 		if e.keycode==KEY_F1 and screen in ['play','intro','pause']:
 			_toggle_keys()
 			return
+		if e.physical_keycode==KEY_M and screen=='intro' and not chrome.settings_open:
+			toggle_sound()
+			return
 		if screen!='play':
 			if e.keycode in [KEY_ENTER,KEY_KP_ENTER]:
 				start_from_title()
