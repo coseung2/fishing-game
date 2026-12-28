@@ -169,17 +169,38 @@ func _shore_set(world) -> bool:
 		if not checks[name]:
 			printerr("shore_swash_preview: ", world.place_id, " misses its shore's ", name)
 			ok = false
-	# A surf strip on the sand (maps/Surf.gdshader, the estuary's beach) runs up
-	# with the sea swell on the place's clock, as the water's edge does.
+	# Solbaram uses real bed depth for the water contact and a curved,
+	# terrain-following surf mesh for the white running wave.
+	if world.place_id == 'estuary_breakwater':
+		var contact := water.shader != null and water.shader.resource_path.ends_with('/WaterReal.gdshader')
+		contact = contact and float(water.get_shader_parameter('swell')) > 0.0 and float(water.get_shader_parameter('shore_foam')) > 0.0
+		contact = contact and float(water.get_shader_parameter('shallow_fade')) >= .15 and float(water.get_shader_parameter('edge_steep')) > 0.0
+		contact = contact and float(ground.get_shader_parameter('strand_grade')) > 0.0 and world._swell_mats.has(water)
+		if not contact:
+			printerr('shore_swash_preview: estuary lost depth/bed-linked shore contact')
+			ok = false
+		elif ok:
+			print('SHORE_CONTACT estuary_breakwater on terrain and swell')
+	# All surf must follow the place's clock; Solbaram has two curved shores.
+	var curved_count:=0
 	for mesh: MeshInstance3D in world.find_children("*", "MeshInstance3D", true, false):
 		var surf := mesh.material_override as ShaderMaterial
 		if surf == null or surf.shader == null or surf.shader.resource_path != SURF:
 			continue
+		if world.place_id == 'estuary_breakwater':
+			if mesh.mesh is ArrayMesh and mesh.has_meta('curved_strand_surf') and is_equal_approx(float(surf.get_shader_parameter('shore_follow')),1.0) and mesh.layers==2:
+				curved_count+=1
+			else:
+				printerr('shore_swash_preview: estuary regained a straight surf plane')
+				ok = false
 		if not is_equal_approx(float(surf.get_shader_parameter('on_swell')), 1.0) or not world._swell_mats.has(surf):
 			printerr("shore_swash_preview: ", world.place_id, "'s surf does not follow the swell")
 			ok = false
 		else:
 			print("SHORE_SURF %s on the swell" % world.place_id)
+	if world.place_id == 'estuary_breakwater' and curved_count!=2:
+		printerr('shore_swash_preview: expected two curved sand surf meshes')
+		ok=false
 	return ok
 
 

@@ -206,15 +206,42 @@ func _turn_trees_off_path(poses:Dictionary)->Dictionary:
 			if not placed: dropped+=1
 		poses[id]=stay
 	return {"rotated":turned,"removed":dropped}
+## The intertidal bed is not the high-water trace used to plant the dunes.
+## These compact lobes are actual low sand tongues and return channels.
+## At a fixed x the wet/dry cross-section remains monotone: even the
+## deepest channel has an open exit. Nobody is trapped in an inland pit.
+## The two paved walls, river mouth, berm and village retain their profiles.
+const STRAND_BEDS := [
+	Vector3(-106.0, 8.0, 1.7), Vector3(-91.0, 5.0, -2.1),
+	Vector3(-78.0, 10.0, 2.7), Vector3(-63.0, 4.8, -1.8),
+	Vector3(-54.0, 6.0, 1.1), Vector3(-41.0, 4.8, -2.6),
+	Vector3(-30.0, 7.0, 2.4), Vector3(-20.0, 4.0, -1.25),
+	Vector3(74.0, 5.0, -1.6), Vector3(83.0, 7.0, 2.0),
+	Vector3(99.0, 6.0, -2.3), Vector3(113.0, 8.0, 1.8)
+]
+
+func _bed_distance(x:float,z:float)->float:
+	var d:=z-zs(x)-_east_shore(x)
+	if absf(d)>=10.0 or (x> -15.0 and x<66.0): return d
+	# A shoal runs diagonally offshore rather than being a parallel offset
+	# of the whole beach. A compact smooth falloff closes it at both ends.
+	var offset:=0.0
+	for bed:Vector3 in STRAND_BEDS:
+		var u:=absf((x-bed.x-.21*d)/bed.y)
+		if u<1.0:
+			var k:=1.0-u*u
+			offset+=bed.z*k*k*k
+	return d+offset*(1.0-smoothstep(1.0,10.0,absf(d)))
+
 func shore(x,z):
 	if on_breakwater(x,z): return 1.0
-	var d=z-zs(x)-_east_shore(x)
+	var d:=_bed_distance(x,z)
 	if d<0: return d
 	# The stream's channel cuts the land east of the harbour.
 	return minf(d,absf(x-54.0)-5.5-1.5*sin(z*.05))
 func height(x,z):
 	var nat0:=_east_natural(x)
-	var d=z-zs(x)-_east_shore(x)
+	var d:=_bed_distance(x,z)
 	var river=absf(x-54.0)-5.5-1.5*sin(z*.05)
 	if d<0:
 		var depth=.35+minf(-d,40)*.16+noise.get_noise_2d(x*.3,z*.3)*.3
@@ -226,6 +253,9 @@ func height(x,z):
 			var off:float=-float(d)
 			var shelf:float=.02+.12*off+.20*float(smoothstep(1.5,7.0,off))
 			depth=lerpf(depth,minf(depth,shelf),nat)
+		# Join the upper shore at zero instead of a fixed two-centimetre step.
+		if nat>.0:
+			depth*=lerpf(1.0,smoothstep(0.0,.40,-float(d)),nat)
 		return -depth
 	if river<0:
 		return -(.02+minf(-river,4)*.18+minf(maxf(-river-4.0,0.0),20.0)*.12)
@@ -246,7 +276,11 @@ func height(x,z):
 		var crest:float=4.3+.75*sin(x*.33)
 		var side:float=bank-crest
 		west+=smoothstep(-8.0,-14.0,x)*(.17*exp(-side*side*(1.4 if side<0.0 else .35))+.09*smoothstep(1.0,4.0,bank)*noise.get_noise_2d(x*5.0,z*5.0))
-	var h=lerpf(west,east,smoothstep(-22.0,-4.0,x))
+	# The quay terrace is engineered, but its west neighbour meets the bed
+	# continuously. Do not leave a curb at the waterline at x=-20..-6.
+	var quay_mix:=smoothstep(-22.0,-4.0,x)
+	var terrace:=smoothstep(-5.0,-2.0,x)
+	var h=lerpf(west,east,quay_mix*lerpf(smoothstep(0.0,7.0,bank),1.0,terrace))
 	var nat:=nat0
 	if nat>.0:
 		h=lerpf(h,east*smoothstep(0.0,6.5,bank),nat)
@@ -256,7 +290,7 @@ func height(x,z):
 func ground_color(x,z)->Color:
 	# Alpha 0 is sand and gravel, alpha 1 the grassy, wooded ground.
 	var east_nat:=_east_natural(x)
-	var d=z-zs(x)-_east_shore(x)
+	var d:=_bed_distance(x,z)
 	var east_bank:=minf(d,absf(x-54.0)-5.5-1.5*sin(z*.05))
 	var n=noise.get_noise_2d(x*2.5,z*2.5)
 	var grass=Color('e4e8cf').lerp(Color('b8c29c'),smoothstep(20,44,d+maxf(0,z-80)))*(.94+.1*n)
@@ -265,6 +299,14 @@ func ground_color(x,z)->Color:
 		if scanned:
 			var dark:=smoothstep(0.0,2.2,-d)
 			c=c.lerp(Color('4d5450'),dark*(.78 if x>2.0 and x<EAST_X else .70))
+			# Same mineral under and above the lap. The water and wet-film
+			# shaders already supply absorption and roughness at contact.
+			var natural:=maxf(1.0-smoothstep(-12.0,-4.0,x),east_nat)
+			var grains:=Color('d9d2c2').lerp(Color('b9b2a3'),clampf(.5+1.1*noise.get_noise_2d(x*.55+40.,z*.9),0.,1.0))
+			var rim_w:float=smoothstep(-115.,-103.,x)*(1.-smoothstep(-6.,-2.,x)) if x< -4.0 else east_nat
+			var rim_grains:=grains.lerp(grains*Color(.52,.50,.47),rim_w)
+			var bed_grains:=rim_grains.lerp(grains*.91,smoothstep(0.0,2.2,-float(d)))
+			c=c.lerp(bed_grains,natural*(1.0-smoothstep(0.0,4.5,-float(d))))
 		return Color(c.r,c.g,c.b,0)
 	var sand:Color
 	var to_grass:float
@@ -359,10 +401,16 @@ func build():
 		# Coastal water loses its blue as well as its red: pale sand and stone
 		# under a metre of it go olive and dim, never turquoise.
 		water.material_override.set_shader_parameter('absorb',Vector3(.62,.235,.25))
+		# Depth on the real bed drives the water/foam edge. Keep a crisp
+		# contact on vertical harbour walls but let it recede on flat sand.
+		water.material_override.set_shader_parameter('shallow_fade',.22)
+		water.material_override.set_shader_parameter('edge_steep',1.0)
 		# The beach's own sand (Ground.gdshader, strand), along zs().
 		for soil:MeshInstance3D in find_children('*','MeshInstance3D',true,false):
 			var m:=soil.material_override as ShaderMaterial
-			if m!=null and m.shader!=null and m.shader.resource_path.ends_with('/Ground.gdshader'): m.set_shader_parameter('strand',Vector4(37.0,2.4,.06,-4.0))
+			if m!=null and m.shader!=null and m.shader.resource_path.ends_with('/Ground.gdshader'):
+				m.set_shader_parameter('strand',Vector4(37.0,2.4,.06,-4.0))
+				m.set_shader_parameter('strand_grade',.11)
 		# The swell breaks on the armour and laps the walls.
 		var froth:=Image.create_from_data(SURF_W,SURF_D,false,Image.FORMAT_R8,keep('surf',_surf_map))
 		water.material_override.set_shader_parameter('surf_map',ImageTexture.create_from_image(froth))
@@ -2028,23 +2076,44 @@ func _gardens()->void:
 			var id:String=['shrub_01','shrub_02','shrub_03','shrub_04'][rng.randi()%4]
 			scenery(id,Vector3(corner.x,height(corner.x,corner.y),corner.y),rng.randf_range(1.5,3.4),rng.randf()*TAU,130.0)
 
+# The shore root is the real bed contour, not the planting trace zs().
+func _strand_root(x:float)->float:
+	var datum:=zs(x)+_east_shore(x)
+	var lo:=datum-8.0;var hi:=datum+8.0
+	for k in 16:
+		var mid:float=(lo+hi)*.5
+		if _bed_distance(x,mid)>0.0: hi=mid
+		else: lo=mid
+	return (lo+hi)*.5
+
+func _strand_foam_mesh(x0:float,x1:float)->ArrayMesh:
+	var v:=PackedVector3Array();var uv:=PackedVector2Array();var idx:=PackedInt32Array()
+	var cols:=ceili((x1-x0)/.5)+1;var rows:=29
+	for i in cols:
+		var u:=float(i)/float(cols-1)
+		var x:=lerpf(x0,x1,u);var z0:=_strand_root(x)
+		for j in rows:
+			var t:=float(j)/float(rows-1);var z:=z0+lerpf(-4.0,3.0,t)
+			v.append(Vector3(x,drawn_height(x,z),z));uv.append(Vector2(u,t))
+			if i>0 and j>0:
+				var d:=i*rows+j;var a:=d-rows-1;var b:=d-1;var c:=d-rows
+				idx.append_array(PackedInt32Array([a,b,d,a,d,c]))
+	var ar:=[];ar.resize(Mesh.ARRAY_MAX);ar[Mesh.ARRAY_VERTEX]=v;ar[Mesh.ARRAY_TEX_UV]=uv;ar[Mesh.ARRAY_INDEX]=idx
+	var mesh:=ArrayMesh.new();mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES,ar)
+	return mesh
+
+func _add_strand_foam(x0:float,x1:float,label:String)->void:
+	var mat:=shaded('res://maps/Surf.gdshader',{'length_m':x1-x0,'on_swell':1.0,'night_dim':1.0,'foam_open':1.0,'shore_follow':1.0,'shore_swell':.13,'shore_swash':.045})
+	var o:MeshInstance3D=draw_mesh(self,_strand_foam_mesh(x0,x1),Vector3.ZERO,mat)
+	o.name=label;o.layers=2;o.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF;o.extra_cull_margin=.30
+	o.set_meta('curved_strand_surf',true)
+
 func beach():
-	# Surf rolls up the sand west of the breakwater.
-	var strip=PlaneMesh.new()
-	strip.size=Vector2(120,7)
-	strip.subdivide_width=60
-	# On the photoreal tier the run-up follows the sea swell (Surf.on_swell);
-	# the web keeps the surf's own beat.
-	var o=draw_mesh(self,strip,Vector3(-66,.04,0),shaded('res://maps/Surf.gdshader',{'length_m':120.0,'on_swell':1.0 if scanned else 0.0,'night_dim':1.0 if scanned else 0.0,'foam_open':1.0 if scanned else 0.0}))
-	o.position=Vector3(-64,.06,zs(-64)-1.5)
-	o.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	# Restore the running white lip, shaped to the real shore and wave height.
+	# Wet sand is already drawn by the ground; this is transparent foam only.
 	if scanned:
-		# The east sandbar meets the sea with the same lap and foam line.
-		var e_strip:=PlaneMesh.new()
-		e_strip.size=Vector2(82,7)
-		e_strip.subdivide_width=42
-		var e_o:MeshInstance3D=draw_mesh(self,e_strip,Vector3(101,.06,ROOT_Z-1.5),shaded('res://maps/Surf.gdshader',{'length_m':82.0,'on_swell':1.0,'night_dim':1.0,'foam_open':1.0}))
-		e_o.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		_add_strand_foam(-124.,-12.,'WestStrandFoam')
+		_add_strand_foam(66.,142.,'EastStrandFoam')
 	# Coastal pine belt (haesongsup) behind the dunes, grass on the dunes.
 	var pines=[]
 	for i in 1300:
