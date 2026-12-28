@@ -3,6 +3,7 @@ Requires Python 3.11+, Git LFS and curl."""
 
 import argparse
 import codecs
+import ctypes
 import hashlib
 import io
 import json
@@ -503,6 +504,85 @@ def shader_process_sample(group):
             f"godot_rss_mib_sum={stats['godot_rss_bytes_sum'] / 1048576:.1f}")
 
 
+# xvfb-run sends its server SIGTERM in its EXIT trap without waiting.
+# An exited wrapper does not prove its group has exited. Use a short cleanup
+# interval within the existing shared deadline, without ignoring live or
+# zombie members; the gate must get ESRCH before accepting the next group.
+SHADER_CLEANUP_SECONDS = 3.0
+
+
+def child_subreaper(value=None):
+    """Get/optionally set this Linux process's own subreaper flag."""
+    prctl = ctypes.CDLL(None, use_errno=True).prctl
+    prctl.argtypes = [ctypes.c_int, ctypes.c_ulong, ctypes.c_ulong, ctypes.c_ulong, ctypes.c_ulong]
+    prctl.restype = ctypes.c_int
+    previous = ctypes.c_int()
+    if prctl(37, ctypes.addressof(previous), 0, 0, 0) != 0:  # PR_GET_CHILD_SUBREAPER
+        raise SystemExit(f"Cannot read child subreaper flag (errno {ctypes.get_errno()})")
+    if value is not None and value != previous.value and prctl(36, value, 0, 0, 0) != 0:  # PR_SET_CHILD_SUBREAPER
+        raise SystemExit(f"Cannot set child subreaper flag (errno {ctypes.get_errno()})")
+    return previous.value
+
+
+def group_members(group):
+    """Diagnostic only: include zombies and distinguish unreadable samples.
+    Never use a missing /proc row as proof of group exit."""
+    members, unreadable = [], 0
+    try:
+        entries = os.listdir("/proc")
+    except OSError:
+        return {"status": "unavailable", "members": []}
+    for pid in entries:
+        if not pid.isdecimal():
+            continue
+        try:
+            stat = (Path("/proc") / pid / "stat").read_text(errors="replace")
+            end = stat.rfind(")")
+            fields = stat[end + 2:].split()
+            if int(fields[2]) == group:
+                members.append({"pid": int(pid), "ppid": int(fields[1]), "pgid": int(fields[2]),
+                                "state": fields[0], "name": stat[stat.find("(") + 1:end]})
+        except FileNotFoundError:
+            continue  # exited during enumeration
+        except (OSError, ValueError, IndexError):
+            unreadable += 1
+    return {"status": "partial" if unreadable else "ok", "unreadable": unreadable,
+            "members": sorted(members, key=lambda x: x["pid"])}
+
+
+def settle_shader_group(group, deadline, log, sample=None):
+    """After the Popen leader is reaped, reap only adopted children in this
+    owned PGID. Successful proof is the kernel reporting no such group."""
+    started = time.monotonic()
+    log("begin", group_members(group))
+    reaped = []
+    while True:
+        try:
+            while True:
+                pid, status = os.waitpid(-group, os.WNOHANG)
+                if pid == 0:
+                    break
+                reaped.append({"pid": pid, "wait_status": status})
+        except ChildProcessError:
+            pass  # no adopted children, not a group-empty proof
+        try:
+            os.killpg(group, 0)
+        except ProcessLookupError:
+            log("empty", {"elapsed_s": time.monotonic() - started, "reaped": reaped,
+                          **group_members(group)})
+            return True
+        except OSError as error:
+            log("failed", {"reason": "kernel_probe", "errno": error.errno, **group_members(group)})
+            return False
+        if time.monotonic() >= deadline:
+            log("failed", {"reason": "deadline", "elapsed_s": time.monotonic() - started,
+                           "reaped": reaped, **group_members(group)})
+            return False
+        if sample is not None:
+            sample(group)
+        time.sleep(min(.025, max(0, deadline - time.monotonic())))
+
+
 def stream_shader_check(command, *, cwd, env, limit, marker,
                         heartbeat=SHADER_HEARTBEAT_SECONDS, line_limit=SHADER_LINE_LIMIT,
                         raw_path=None, guard_path=None, guarded=False, shard=False, absolute_deadline=None, group_scope=None):
@@ -570,6 +650,7 @@ def stream_shader_check(command, *, cwd, env, limit, marker,
     raw_bytes = 0
     lingering = False
     shard_group_empty = False
+    previous_subreaper = None
     next_sample = started
     eof = timed_out = False
 
@@ -584,6 +665,38 @@ def stream_shader_check(command, *, cwd, env, limit, marker,
         # also have their own explicit stop message.
         if row["kind"] == "preflight":
             print("SHADER_MEMORY_PREFLIGHT", json.dumps(row), flush=True)
+
+    def cleanup_log(stage, details):
+        row = {"stage": stage, "wrapper_rc": proc.returncode if proc is not None else None, **details}
+        print("SHADER_GROUP_CLEANUP", json.dumps(row), flush=True)
+        if stage == "failed":
+            # Persist failure details in the partial resource artifact. Such a
+            # row cannot appear in a successful verify_guard receipt.
+            guard_record({"kind": "cleanup_failure", **row})
+
+    def cleanup_sample(group):
+        # Continue the same RSS/headroom guard during natural shutdown.
+        nonlocal next_sample
+        now = time.monotonic()
+        if now < next_sample:
+            return
+        next_sample = now + 1
+        stats = shader_process_stats(group)
+        if stats is None:
+            details = group_members(group)
+            if details["status"] != "ok" or any(r["state"] != "Z" for r in details["members"]):
+                cleanup_log("failed", {"reason": "sampler_unavailable", **details})
+                raise SystemExit("Shader cleanup resource sample unavailable")
+            return  # only no live members observed; still require kernel ESRCH
+        try:
+            available = memory_headroom()
+        except SystemExit:
+            cleanup_log("failed", {"reason": "headroom_unavailable", **group_members(group)})
+            raise
+        guard_record({"kind": "sample", "elapsed_s": round(now - started, 3), **stats, **available})
+        if stats["rss_bytes_sum"] > SHADER_RSS_LIMIT or available["effective_available"] < SHADER_RESERVE:
+            cleanup_log("failed", {"reason": "resource_limit", **group_members(group)})
+            raise SystemExit("Shader sampled RSS/headroom watchdog stopped renderer cleanup")
 
     try:
         if raw_path is not None:
@@ -607,6 +720,11 @@ def stream_shader_check(command, *, cwd, env, limit, marker,
         if threading.current_thread() is threading.main_thread():
             previous_term = signal.getsignal(signal.SIGTERM)
             signal.signal(signal.SIGTERM, on_term)
+        if shard:
+            # The gate is sequential; adopt orphaned descendants from this
+            # renderer only while it runs, then restore our previous flag.
+            previous_subreaper = child_subreaper()
+            child_subreaper(1)
         if time.monotonic() >= deadline:
             raise SystemExit("Shared shader wall budget exhausted before renderer launch")
         proc = subprocess.Popen(command, cwd=cwd, env=env, stdout=subprocess.PIPE,
@@ -650,27 +768,16 @@ def stream_shader_check(command, *, cwd, env, limit, marker,
                         selector.unregister(key.fileobj)
                         eof = True
                         consume(decoder.decode(b"", final=True), final=True)
-        if guarded and not timed_out and proc.poll() is not None and shader_process_stats(proc.pid) is not None:
+        if guarded and not shard and not timed_out and proc.poll() is not None and shader_process_stats(proc.pid) is not None:
             # A wrapper with a still-live child is not a completed check.
             lingering = True
             raise SystemExit("Shader wrapper left a live process group")
         if shard and not timed_out and eof and proc.poll() is not None:
-            # A /proc sample is not proof that no group exists: check the
-            # kernel-owned process group, independently of sampler reads.
-            settle = min(deadline, time.monotonic() + 1)
-            while True:
-                try:
-                    os.killpg(proc.pid, 0)
-                except ProcessLookupError:
-                    shard_group_empty = True
-                    break
-                except OSError:
-                    lingering = True
-                    raise SystemExit("Cannot prove renderer process group exited")
-                if time.monotonic() >= settle:
-                    lingering = True
-                    raise SystemExit("Renderer process group still exists")
-                time.sleep(.025)
+            settle = min(deadline, time.monotonic() + SHADER_CLEANUP_SECONDS)
+            shard_group_empty = settle_shader_group(proc.pid, settle, cleanup_log, cleanup_sample if guarded else None)
+            if not shard_group_empty:
+                lingering = True
+                raise SystemExit("Renderer process group still exists or cannot prove exit")
             elapsed = time.monotonic() - started
             if time.monotonic() > deadline:
                 raise SystemExit("Shader group exceeded remaining wall budget")
@@ -697,20 +804,30 @@ def stream_shader_check(command, *, cwd, env, limit, marker,
                     # Even an already-exited, unsuccessful wrapper can leave
                     # a descendant that closed its pipes. A missing sample
                     # cannot prove the owned group is gone.
+                    if shard:
+                        cleanup_log("aborting", group_members(proc.pid))
                     try:
                         os.killpg(proc.pid, signal.SIGKILL)
                     except ProcessLookupError:
                         pass
                 proc.stdout.close()
                 proc.wait()
+                if shard and not shard_group_empty:
+                    # Error paths already failed. Reap our adopted children
+                    # after SIGKILL, bounded by the original deadline.
+                    settle_shader_group(proc.pid, min(deadline, time.monotonic() + 1), cleanup_log)
         finally:
-            if previous_term is not None:
-                signal.signal(signal.SIGTERM, previous_term)
-            for output in (raw_file, guard_file):
-                if output is not None:
-                    output.flush()
-                    os.fsync(output.fileno())
-                    output.close()
+            try:
+                if previous_subreaper is not None:
+                    child_subreaper(previous_subreaper)
+            finally:
+                if previous_term is not None:
+                    signal.signal(signal.SIGTERM, previous_term)
+                for output in (raw_file, guard_file):
+                    if output is not None:
+                        output.flush()
+                        os.fsync(output.fileno())
+                        output.close()
     print(f"SHADER_GATE_EXIT elapsed_s={time.monotonic() - started:.1f} "
           f"exit={proc.returncode} errors={errors} markers={matches} "
           f"malformed={malformed} oversized={oversized}", flush=True)

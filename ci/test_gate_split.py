@@ -442,6 +442,55 @@ class SequentialGroups(unittest.TestCase):
                     else:
                         with self.assertRaises(SystemExit):perform()
 
+    def test_async_shutdown_four_real_groups_and_subreaper_restoration(self):
+        # Reproduce an EXIT trap that sends TERM but does not wait. These
+        # are ordinary OS processes, never an Xvfb or shader pass claim.
+        with tempfile.TemporaryDirectory() as t,contextlib.redirect_stdout(io.StringIO()):
+            d=Path(t); child=d/"child.py"; wrapper=d/"wrapper.sh"
+            child.write_text(
+                "import os,pathlib,signal,time\n"
+                "def term(*_):\n time.sleep(.10);raise SystemExit(0)\n"
+                "signal.signal(signal.SIGTERM,term)\n"
+                "pathlib.Path('ready').write_text(str(os.getpid()))\n"
+                "while True:time.sleep(.05)\n")
+            wrapper.write_text('#!/bin/sh\n"$1" "$2" </dev/null >/dev/null 2>&1 &\nkid=$!\ntrap \'kill "$kid" 2>/dev/null\' EXIT\nwhile test ! -f ready; do sleep .01; done\nprintf \'SHADER_GROUP_PASS fixture\\n\'\nexit "$3"\n')
+            def available(**_):
+                return {"effective_available":14*1024*g.MIB,"host_available":14*1024*g.MIB,"cgroup_available":None}
+            original=g.child_subreaper()
+            # This unrelated group must not be reaped or signalled by any
+            # renderer cleanup. It is explicitly owned/cleaned by this test.
+            unrelated=subprocess.Popen([sys.executable,"-c","import time;time.sleep(30)"],start_new_session=True)
+            try:
+                deadline=time.monotonic()+8
+                with patch.object(g,"memory_headroom",available):
+                    for number in range(1,6):
+                        old_flag=int(number in (3,4))
+                        g.child_subreaper(old_flag)
+                        folder=d/str(number);folder.mkdir()
+                        guard=folder/"resource.jsonl"
+                        kwargs=dict(cwd=folder,env=os.environ.copy(),limit=3,absolute_deadline=deadline,
+                                    marker=r"(?m)^SHADER_GROUP_PASS fixture$",raw_path=folder/"raw.log",
+                                    guard_path=guard,guarded=True,shard=True,group_scope=f"fixture-{number}")
+                        command=["sh",str(wrapper),sys.executable,str(child),"0" if number<5 else "7"]
+                        if number<5:
+                            self.assertEqual(g.stream_shader_check(command,**kwargs),"SHADER_GROUP_PASS fixture")
+                        else:
+                            with self.assertRaisesRegex(SystemExit,"exit 7"):
+                                g.stream_shader_check(command,**kwargs)
+                        self.assertEqual(g.child_subreaper(),old_flag)
+                        self.assertIsNone(unrelated.poll(), "unrelated child was touched")
+                        child_pid=int((folder/"ready").read_text())
+                        # The real child was adopted and reaped by the gate:
+                        # no surviving /proc entry, not an ignored zombie.
+                        self.assertFalse((Path("/proc")/str(child_pid)/"stat").exists())
+                        rows=[json.loads(x) for x in guard.read_text().splitlines()]
+                        accepted=[x for x in rows if x["kind"]=="group_exit"]
+                        self.assertEqual(len(accepted),1 if number<5 else 0)
+                        if accepted:self.assertIs(accepted[0]["group_empty"],True)
+            finally:
+                unrelated.terminate();unrelated.wait(timeout=3)
+                g.child_subreaper(original)
+
     def test_failed_wrapper_cleanup_when_sampler_cannot_see_descendant(self):
         # The real isolated wrapper creates an ordinary long-lived child with
         # no inherited pipes and exits 7. Hide only the post-wrapper sample,
@@ -475,7 +524,7 @@ class SequentialGroups(unittest.TestCase):
                             marker=marker,guarded=True,shard=True,raw_path=w/"raw.log",guard_path=w/"guard.jsonl")
                 return run
             with patch.object(g,"runner",runner),patch.object(g,"checked_shader_paths",return_value=modes),patch.object(g,"select_checks",return_value={}),patch.object(g,"memory_headroom",available),patch.object(g,"shader_process_stats",blind_after_wrapper_exit):
-                with self.assertRaisesRegex(SystemExit,"Renderer process group still exists"):
+                with self.assertRaisesRegex(SystemExit,"Renderer process group still exists|Shader cleanup resource sample unavailable"):
                     g.verify(w,shaders=True,only="shader-check")
             self.assertEqual(launched,[1])
             self.assertTrue(missed)
@@ -492,6 +541,9 @@ class SequentialGroups(unittest.TestCase):
             else:self.fail("Owned descendant remained alive after failed group cleanup")
             guard=[json.loads(x) for x in (w/"guard.jsonl").read_text().splitlines()]
             self.assertFalse(any(x["kind"]=="group_exit" for x in guard))
+            diagnostic=[x for x in guard if x["kind"]=="cleanup_failure"]
+            self.assertTrue(diagnostic)
+            self.assertTrue(any(x.get("reason")=="sampler_unavailable" and any(m["pid"]==child and m["state"]!="Z" for m in x.get("members",[])) for x in diagnostic))
 
     def test_global_deadline_shared_and_stop_before_next(self):
         def run_fixture(bad):
