@@ -363,6 +363,24 @@ func run() -> void:
 	page._switch_to("controls")
 	await process_frame
 	check(page._rows.size() == 1 and page._rows[0].id == "key_guide" and page._sheet != null, "the controls tab has the key guide switch and the key sheet")
+	page._switch_to("licenses")
+	for i in 240:
+		await process_frame
+		if page._pages != null and page._pages.is_ready() and page._pages.get_v_scroll_bar().max_value > page._pages.size.y * 4.0: break
+	var licences: String = page._pages.get_parsed_text() if page._pages != null else ""
+	check(page._rows.is_empty() and not page._reset.visible, "the licence tab only reads: no rows, no defaults button")
+	for words: String in ["Godot Engine contributors", "Mozilla Public License", "SIL OPEN FONT LICENSE", "https://freesound.org/", "Rust standard library"]:
+		check(licences.contains(words), "the licence tab carries: " + words)
+	var next_page := InputEventKey.new()
+	next_page.keycode = KEY_PAGEDOWN
+	next_page.physical_keycode = KEY_PAGEDOWN
+	next_page.pressed = true
+	root.push_input(next_page, true)
+	await process_frame
+	check(page._pages != null and page._pages.get_v_scroll_bar().value > 0.0, "Page Down reads on")
+	page._switch_to("controls")
+	await process_frame
+	check(page._pages == null and page._reset.visible and page._rows.size() == 1, "leaving the licence tab puts the rows back")
 	lake.chrome.close_settings()
 	await process_frame
 	check(not lake.chrome.settings_open and not page.visible, "closing the page hides it")
