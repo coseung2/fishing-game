@@ -1026,6 +1026,8 @@ func other_boat():
 ## Gulls about the boat and the reef head, the brown birds that tell of fish
 ## (boil), and now and then a lone fish breaking the surface.
 func life():
+	_to_sea(gull_cries(ISLET+Vector3(0,14,0),16.0,44.0,20.0,-5.0))
+	_to_sea(gull_cries(Vector3(6,11,34),24.0,70.0,14.0,-6.0))
 	if scanned:
 		living=load('res://maps/photoreal/SeaSchools.gd').new()
 		# One small school off her side deck: x, z, metres across, depth, how many.

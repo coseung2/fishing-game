@@ -149,7 +149,8 @@ func _fight_after_full_cast() -> void:
 		if is_instance_valid(fish):
 			unchanged = unchanged and joined(gear.line, gear.tip.global_position, fish.to_global(Vector3(.47,0,0)))
 	check(unchanged, "the rod leans and bends with the pull, its line joined to the fish, during a real fight")
-	key(KEY_Q)
+	lake._reset_hand()
+	lake.f.cancel()
 	mouse(false)
 	await tick()
 
@@ -256,7 +257,7 @@ func _run_gesture() -> void:
 	var home := OS.get_environment("HOME")
 	var data := OS.get_environment("XDG_DATA_HOME")
 	if (DisplayServer.get_name() != "headless" or not OS.has_feature("linux")
-			or Engine.get_version_info().hex != 0x040601 or Engine.physics_ticks_per_second != 60
+			or Engine.get_version_info().hex != 0x040800 or Engine.physics_ticks_per_second != 60
 			or not home.is_absolute_path() or data != home.path_join("data")
 			or not OS.get_user_data_dir().begins_with(data + "/")
 			or ProjectSettings.globalize_path("res://project.godot") != home.path_join("fishing_3d/project.godot")):

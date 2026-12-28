@@ -1,4 +1,4 @@
-use fishing_core::{Action, Config, Fight, Input, Outcome, Vec3, Water};
+use fishing_core::{Action, Config, Fight, Input, Outcome, Species, Temperament, Vec3, Water};
 use godot::prelude::*;
 
 struct FishingExtension;
@@ -6,6 +6,7 @@ struct FishingExtension;
 unsafe impl ExtensionLibrary for FishingExtension {}
 
 const G: f64 = 9.80665;
+const ABI_VERSION: i64 = 2;
 
 #[derive(GodotClass)]
 #[class(init, base=RefCounted)]
@@ -17,8 +18,14 @@ struct RustFishingFight {
 
 #[godot_api]
 impl RustFishingFight {
+    /// An old DLL does not advertise this method. The host never calls v2 on it.
+    #[func]
+    fn abi_version(&self) -> i64 {
+        ABI_VERSION
+    }
+
     #[allow(clippy::too_many_arguments)]
-    /// limits_kgf: main line, leader, and the load that tires the fish.
+    /// Original method ABI remains callable by older scripts for the three named species.
     #[func]
     fn begin(
         &mut self,
@@ -33,45 +40,40 @@ impl RustFishingFight {
         wear: PackedFloat64Array,
         chafe: f64,
     ) -> bool {
-        use fishing_core::Species::*;
         self.fight = None;
-        let species = match species.to_string().as_str() {
-            "mid_latitude_carp" => Carp,
-            "crucian_carp" => Crucian,
-            "largemouth_bass" => Bass,
-            _ => return false,
-        };
-        let Ok(drag) = u8::try_from(drag) else {
+        let Some(species) = Self::legacy_species(&species) else { return false };
+        self.begin_config(species, seed, mass, force_kgf, limits_kgf, start, depth, drag,
+            wear, chafe, Config::default().capacity, Temperament::default())
+    }
+
+    /// v2: cast-confirmed spool capacity in meters; neutral temperament until the
+    /// catalog profile implementation is connected. Position and kgf ABI unchanged.
+    #[allow(clippy::too_many_arguments)]
+    #[func]
+    fn begin_v2(
+        &mut self,
+        species: GString,
+        seed: i64,
+        mass: f64,
+        force_kgf: f64,
+        limits_kgf: Vector3,
+        start: Vector3,
+        depth: f64,
+        drag: i64,
+        wear: PackedFloat64Array,
+        chafe: f64,
+        capacity: f64,
+        temperament: PackedFloat64Array,
+    ) -> bool {
+        self.fight = None;
+        if species.to_string().is_empty() { return false; }
+        let species = Self::legacy_species(&species).unwrap_or(Species::Generic);
+        let Ok([run, turn, dive, rest, shake]): Result<[f64; 5], _> = temperament.as_slice().try_into() else {
             return false;
         };
-        if !depth.is_finite() || depth < 0.1 {
-            return false;
-        }
-        let Ok(values) = wear.as_slice().try_into() else {
-            return false;
-        };
-        let Some(parts) = fishing_core::Wear::from_values(values) else {
-            return false;
-        };
-        let c = Config {
-            parts,
-            species,
-            fish_mass: mass,
-            thrust_n: force_kgf * G,
-            start: Vec3::new(start.x.into(), start.y.into(), start.z.into()),
-            drag,
-            // The host supplies the already corrected line rating.
-            line_limit_n: f64::from(limits_kgf.x) * G,
-            leader_n: f64::from(limits_kgf.y) * G,
-            knot: 1.,
-            chafe,
-            strain_n: f64::from(limits_kgf.z) * G,
-            ..Config::default()
-        };
-        self.depth = depth;
-        self.tick = 0;
-        self.fight = Fight::new(c, seed as u64).ok();
-        self.fight.is_some()
+        let temperament = Temperament { run, turn, dive, rest, shake };
+        self.begin_config(species, seed, mass, force_kgf, limits_kgf, start, depth, drag,
+            wear, chafe, capacity, temperament)
     }
 
     #[allow(clippy::too_many_arguments)]
@@ -122,6 +124,7 @@ impl RustFishingFight {
             None => "",
             Some(Outcome::LineBreak) if frame.parts.leader >= 1. => "leader_break",
             Some(Outcome::LineBreak) => "line_break",
+            Some(Outcome::SpoolOut) => "spool_out",
             Some(Outcome::EquipmentWorn) => "equipment_worn",
             Some(Outcome::RodBreak) => "rod_break",
             Some(Outcome::Slack) => "slack_off",
@@ -133,11 +136,21 @@ impl RustFishingFight {
         );
         result.set("mode", mode);
         result.set("result", outcome);
+        let broken_part = match frame.outcome {
+            Some(Outcome::LineBreak | Outcome::SpoolOut) if frame.parts.leader >= 1. => "leader",
+            Some(Outcome::LineBreak | Outcome::SpoolOut) => "line",
+            Some(Outcome::RodBreak) => "rod",
+            _ => "",
+        };
+        result.set("broken_part", broken_part);
         result.set(
             "wear",
             &PackedFloat64Array::from(frame.parts.values().as_slice()),
         );
         result.set("line", frame.length);
+        result.set("capacity", frame.capacity_m);
+        result.set("remaining", frame.remaining_m);
+        result.set("spool_bound", frame.spool_bound);
         result.set("tension", frame.tension_n / G);
         result.set("ratio", frame.peak_ratio);
         result.set("drag", i64::from(frame.drag));
@@ -154,5 +167,60 @@ impl RustFishingFight {
             .collect();
         result.set("rod", &rod);
         result
+    }
+}
+
+
+impl RustFishingFight {
+    fn legacy_species(species: &GString) -> Option<Species> {
+        match species.to_string().as_str() {
+            "mid_latitude_carp" => Some(Species::Carp),
+            "crucian_carp" => Some(Species::Crucian),
+            "largemouth_bass" => Some(Species::Bass),
+            _ => None,
+        }
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    fn begin_config(
+        &mut self,
+        species: Species,
+        seed: i64,
+        mass: f64,
+        force_kgf: f64,
+        limits_kgf: Vector3,
+        start: Vector3,
+        depth: f64,
+        drag: i64,
+        wear: PackedFloat64Array,
+        chafe: f64,
+        capacity: f64,
+        temperament: Temperament,
+    ) -> bool {
+        let Ok(drag) = u8::try_from(drag) else { return false };
+        if !depth.is_finite() || depth < 0.1 { return false; }
+        let Ok(values) = wear.as_slice().try_into() else { return false };
+        let Some(parts) = fishing_core::Wear::from_values(values) else { return false };
+        let c = Config {
+            parts,
+            species,
+            fish_mass: mass,
+            thrust_n: force_kgf * G,
+            start: Vec3::new(start.x.into(), start.y.into(), start.z.into()),
+            drag,
+            capacity,
+            temperament,
+            // The host supplies the already corrected line rating.
+            line_limit_n: f64::from(limits_kgf.x) * G,
+            leader_n: f64::from(limits_kgf.y) * G,
+            knot: 1.,
+            chafe,
+            strain_n: f64::from(limits_kgf.z) * G,
+            ..Config::default()
+        };
+        self.depth = depth;
+        self.tick = 0;
+        self.fight = Fight::new(c, seed as u64).ok();
+        self.fight.is_some()
     }
 }

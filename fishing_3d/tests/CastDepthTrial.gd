@@ -162,8 +162,9 @@ func exercise() -> void:
 	check(lake.f.phase == "fight" and not state.has("bottom_depth") and state.get("fish_depth") == 0.8
 		and state.get("bait_depth") == 0.65 and hidden(), "fight inputs unchanged")
 	mouse(false)
-	tap(KEY_Q)
-	check(lake.f.phase == "idle" and lake.f.cast_depth_m == 0.0 and hidden(), "Q clears the measurement")
+	lake._reset_hand()
+	lake.f.cancel()
+	check(lake.f.phase == "idle" and lake.f.cast_depth_m == 0.0 and hidden(), "cancel clears the measurement")
 
 	tap(KEY_R)
 	tap(KEY_B)

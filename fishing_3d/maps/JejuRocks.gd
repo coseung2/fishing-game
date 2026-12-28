@@ -1318,7 +1318,8 @@ func life():
 	# where their silhouettes read as detached green pieces on the sea.
 	living.clouds=[[-16.0,-28.5,2.6,1.3,54],[13.0,-34.5,2.6,1.3,54],[-28.0,-32.0,2.4,1.1,48]]
 	living.setup(self)
-	flock(Vector3(0,18,-20) if not scanned else Vector3(-14,26,-62),26,6,1.0,Color('efeeea'),Color('2b2b2e'),5.0)
+	var gulls=flock(Vector3(0,18,-20) if not scanned else Vector3(-14,26,-62),26,6,1.0,Color('efeeea'),Color('2b2b2e'),5.0)
+	gull_cries(gulls,14.0,40.0,18.0,-5.0)
 	if not scanned: flock(Vector3(-10,4,-30),14,3,1.2,Color('202224'),Color('101112'),6.5)
 	if not scanned: drift('motes',Vector3(0,1.2,-12),Vector3(20,1.5,10),40,{'blink':0.0,'color':Color('f4fbff'),'size':.02,'wander':1.0,'rise':.4,'strength':.4})
 	fish_rises(scan_rise_spots(50,3.0,-3.0),6.0,.4,Color('4a5d66'))

@@ -12,6 +12,7 @@ signal latched
 signal hauled(thing)
 const SanbitCatchProfile=preload('res://scripts/data/SanbitCatchProfile.gd')
 const SizeClass=preload('res://scripts/data/SizeClass.gd')
+const CatchPressure=preload('res://scripts/fishing/CatchPressure.gd')
 var model=preload('res://scripts/fishing/FightModel.gd').new()
 var cover=preload('res://scripts/fishing/CoverRun.gd').new()
 var catalog=JSON.parse_string(FileAccess.get_file_as_string('res://catalog.json'))
@@ -79,6 +80,10 @@ var tug_mode:=false
 ## The fight now on in tug mode (TugFight), or null.
 var tug=null
 const RustTug=preload('res://scripts/fishing/RustTug.gd')
+const TugWaterProjection=preload('res://scripts/fishing/TugWaterProjection.gd')
+var _tug_visual:=TugWaterProjection.new()
+var _tug_legacy_bob:=Vector3.INF
+var _tug_near:=false
 var rust_enabled:=false
 var equipment:=preload('res://scripts/fishing/TackleWear.gd').new()
 var wear_slot:=-1
@@ -107,11 +112,53 @@ func save_wear() -> void:
 func native_fight() -> bool:
 	return phase in ['fight','land'] and tug is RustTug
 
-func _native_target() -> bool:
-	return rust_enabled and not tug_mode and _spot_place=='sanbit_reservoir' \
-		and _cast_rig in ['float','float_shallow','float_deep',Rigs.STRING.rig] and _tug_cast_m>0.0 \
-		and catalog[index].get('species_id','') in RustTug.SUPPORTED \
-		and Engine.physics_ticks_per_second==60 and ClassDB.can_instantiate(&'RustFishingFight')
+## This flag is deliberately not in Camp.OF_THE_ROD. A transferred/parked
+## cast is restored through cancel(), and retains its established solver.
+var _native_hand_cast:=false
+
+func _legacy_native_route() -> bool:
+	return _spot_place=='sanbit_reservoir' and _cast_rig in ['float','float_shallow','float_deep',Rigs.STRING.rig] \
+		and catalog is Array and index>=0 and index<catalog.size() and catalog[index] is Dictionary \
+		and catalog[index].get('species_id','') in RustTug.LEGACY_SPECIES
+
+func _native_capacity_m() -> float:
+	var value:Variant=_cast_loadout.get('line_capacity_m')
+	if typeof(value) not in [TYPE_FLOAT,TYPE_INT] or not is_finite(float(value)):
+		return 0.0
+	return float(value) if float(value)>=1.0 and float(value)<=1000.0 else 0.0
+
+func _native_teaching() -> bool:
+	var host:=get_parent()
+	return bool(host.call('needs_lesson')) if host!=null and host.has_method('needs_lesson') else learning()
+
+func _native_target(world=null) -> bool:
+	if not rust_enabled or tug_mode or not _native_hand_cast or hand_slot()<0 or hands_full>0.0 or _tug_cast_m<=0.0:
+		return false
+	if Engine.physics_ticks_per_second!=60 or _native_capacity_m()<=0.0:
+		return false
+	if not catalog is Array or index<0 or index>=catalog.size() or not catalog[index] is Dictionary:
+		return false
+	var species:=str(catalog[index].get('species_id',''))
+	if species.is_empty() or not strung.is_empty() or Rigs.strings(_cast_rig,_spot_place):
+		return false
+	var legacy:=_legacy_native_route()
+	# Wakasagi outside Fuji was a single float in the original Sanbit native
+	# scope; only that historical path is retained. New scope uses plain single rigs.
+	if not legacy and _cast_rig not in ['float','float_shallow','float_deep','bottom']:
+		return false
+	# Keep the exact special leader/forest routes where their old rules apply.
+	if Teeth.enabled_place(_spot_place) and (Teeth.toothed(species) or wire_fitted()):
+		return false
+	if species in cover.SPECIES and SizeClass.of(index,hooked_cm)>=SizeClass.BIG:
+		if world!=null and world.has_method('cover_near'):
+			if float(world.call('cover_near',target))<=cover.COVER_M+cover.EDGE: return false
+		elif world==null and Teeth.enabled_place(_spot_place):
+			return false
+	# The old teaching assist is more generous than the newly expanded path.
+	# Keep it only where the old route was Classic; the old three Sanbit fish
+	# retain their historical native first-fish sequence.
+	if not legacy and _native_teaching(): return false
+	return RustTug.available()
 ## Seed of the next tug fight; -1 draws one.
 var tug_seed:=-1
 ## Length of the next hooked fish in tug mode, for preview tools; 0 rolls it.
@@ -747,7 +794,44 @@ func _clear_fray_marks() -> void:
 		state.erase('fray_from')
 
 
+## A cut belongs only to a live fish still on the hand-held rod. A fish
+## already secured in the net/hand is no longer under that line's load.
+func can_cut_line() -> bool:
+	var slot:=hand_slot()
+	return phase in ['fight','land'] and not in_hand() and hands_full<=0.0 \
+		and slot>=0 and slot<equipment.SLOTS \
+		and (not tug is RustTug or (wear_slot==slot and tug.wear.size()==equipment.PARTS.size()))
+
+## Explicit emergency cut: preserve the already accrued native wear and
+## consume only the installed leader. Cancel is the existing single save and
+## release authority; no catch, bait refund, second charge or landing event.
+func cut_line() -> bool:
+	if not can_cut_line(): return false
+	if tug is RustTug:
+		tug.wear[2]=1.0
+		tug.broken_part='leader'
+	else:
+		wear_slot=hand_slot()
+		state['broken_part']='leader'
+	if tug!=null: tug.result='line_cut'
+	state['result']='line_cut'
+	state['tension']=0.0
+	state['distance']=0.0
+	state.erase('rod_curve')
+	state.erase('drag_clicks')
+	# One held leader can carry a string of fish; all still attached are lost.
+	strung.clear()
+	_spent='' # The accepted cast already consumed this bait; never refund it.
+	felt=StringName()
+	tech.praised=false
+	cancel()
+	return true
+
 func cancel(msg=''):
+	_tug_visual.reset()
+	_tug_legacy_bob=Vector3.INF
+	_tug_near=false
+	_native_hand_cast=false
 	_latch_at_splash=false
 	_manual_wind=false
 	_checked_cling=false
@@ -966,6 +1050,7 @@ func click(pressed,player,world,rod_strike:=false):
 				bed_height=bed
 		cast_depth_m=-bed_height
 		_tug_cast_m=Vector2(target.x-start.x,target.z-start.z).length()
+		_native_hand_cast=hand_slot()>=0
 		_sight_cast_state=Spots.sight_state(world)
 		_sight_ahead_uid=-1
 		_sight_ahead_species=''
@@ -1016,13 +1101,14 @@ func click(pressed,player,world,rod_strike:=false):
 		_bank_m=_bank_from(world,player)
 		_sway=0.0
 		_sunk=0.0
-		var native:=_native_target()
+		var native:=_native_target(world)
 		if tug_mode or native:
 			# No strike window: the hook is set the same whenever it is pressed.
 			_begin_tug(player if native else null)
 			if tug==null: return
 		else:
-			tech.begin(catalog[index],timer<=.8)
+			var fish_kg:float=CatchPressure.weight_kg(catalog[index],hooked_cm)
+			tech.begin(catalog[index],timer<=.8,fish_kg,learning())
 			initial=(26+power*22) if beginner else (36+power*36)
 			state={'fish':catalog[index],'distance':initial,'slack':0.0,'tension':37.0,'stamina':100.0,'fish_depth':.8,'bait_depth':.65}
 		timer=0
@@ -1166,7 +1252,7 @@ var _checked_cling:=false
 
 ## Nobody has landed a fish yet: the first ones are patient, and mean it.
 func learning()->bool:
-	return catch_log!=null and catch_log.species().is_empty()
+	return catch_log!=null and catch_log.species_count()==0
 
 ## The float is left alone for a while. Whole waves, so that it does not jump.
 func _hush(seconds:float)->void:
@@ -1650,6 +1736,9 @@ func _fray(dt:float)->void:
 
 ## A tug fight starts where the float was taken, with the cast's line out.
 func _begin_tug(native_player=null) -> void:
+	_tug_visual.reset()
+	_tug_legacy_bob=Vector3.INF
+	_tug_near=false
 	if tug_length_cm>0.0:
 		hooked_cm=tug_length_cm
 	var row: Dictionary=catalog[index]
@@ -1673,7 +1762,7 @@ func _begin_tug(native_player=null) -> void:
 			cancel('채비를 확인하세요 · U 장비')
 			return
 		tug.wear=equipment.rows[wear_slot].duplicate()
-		if not tug.begin_native(row.species_id,fight_seed,feet,Hooks.fray(hook_size,grams*.001)):
+		if not tug.begin_native(row.species_id,fight_seed,feet,Hooks.fray(hook_size,grams*.001),_native_capacity_m(),grams*.001,float(row.get('speed',1.0)),row):
 			wear_slot=-1
 			tug=null
 			cancel('채비를 초기화하지 못했어요')
@@ -1685,6 +1774,12 @@ func _begin_tug(native_player=null) -> void:
 ## One step of a tug fight: the buttons, the wheel and where the angler
 ## stands and points the rod go in; the fish, the line and the rod come out.
 func _tug_tick(dt:float,player,world=null) -> void:
+	if tug is RustTug and tug.result=='landed':
+		# A terminal native frame cannot be advanced again. If no reachable
+		# bank was found, retain it while the player walks to a landing point.
+		_tug_wheel=0
+		_native_to_bank(player,world)
+		return
 	var away:Vector3=Vector3(target.x-start.x,0.0,target.z-start.z).normalized()
 	var right:=away.cross(Vector3.UP)
 	# Walker has already resolved the actual step against terrain, colliders and the cast leash.
@@ -1720,36 +1815,65 @@ func _tug_tick(dt:float,player,world=null) -> void:
 	tech.side=0.0
 	tech.brake=tug.slip>.05
 	tech.dive=clampf(tug.fz/tug.depth_max,0.0,1.0)
-	# Far runs are drawn closer in, so the fish stays on the water in view.
+	# Perspective only: resolve the actual visible water reach along the
+	# live horizontal fish bearing, not merely the cast's longitudinal out.
 	var out:float=tug.fy-feet.y
 	var near:=maxf(_tug_cast_m,4.0)
+	var drawn:Vector3=away*out+right*(tug.fx-feet.x)
+	# Original scalar center is also the canonical pose input for the
+	# existing Landing visual state machine. It must not inherit a held
+	# projected center, because terminal retries use the original lip.
 	var squeeze:=1.0 if out<=near else minf(near+.35*(out-near),near*1.6)/out
-	# Perspective-only compression: preserve the bearing from the live stance.
-	var drawn:Vector3=(away*out+right*(tug.fx-feet.x))*squeeze
-	# Seen no nearer than where it can be lifted out.
-	if drawn.length()<_bank_m: drawn=drawn.normalized()*_bank_m
-	bob=player.global_position+drawn
+	var legacy_draw:=drawn*squeeze
+	if legacy_draw.length()<_bank_m: legacy_draw=legacy_draw.normalized()*_bank_m
+	_tug_legacy_bob=player.global_position+legacy_draw
+	_tug_legacy_bob.y=.02-.17*tech.dive
+	_tug_near=drawn.length()<=near
+	if tug.result=='landed': bob=_tug_legacy_bob
+	else: bob=_tug_visual.project(world,player.global_position,drawn,out,near,_bank_m,target,dt)
 	bob.y=.02-.17*tech.dive
 	hook=bob
 	if tug.result.is_empty():
 		return
 	state.result='caught' if tug.result=='landed' else tug.result
 	if tug.result=='landed':
-		_to_bank(player,world)
+		if tug is RustTug: _native_to_bank(player,world)
+		else: _to_bank(player,world)
 	else:
+		# The wear vector is still the single save authority. A spool-out
+		# records which actual component failed without another damage pass.
+		if tug is RustTug and tug.result=='spool_out':
+			state['spool_part']=tug.broken_part
 		var frayed:bool=tug is RustTug and tug.result=='leader_break' and Hooks.outmatched(hook_size,tug.weight)>0.0
 		cancel(FRAYED if frayed else TUG_LOST.get(tug.result,''))
+
+func _native_to_bank(player,world) -> void:
+	_to_bank(player,world)
+	if phase!='land' or _legacy_native_route(): return
+	if _spot_place in Groundbait.PLACES: ground.landed(target)
+	elif Chum.FLOWING.has(_spot_place): chum.landed(target)
 
 # --- How fast a fish moves -------------------------------------------------------
 
 ## The ordinary fight counts line in its own units, with a cast's length as so
 ## many of them. In metres it used to run at five or six a second; nothing on a
 ## hand reel comes in like that, and no fish of these sizes keeps that up.
+## Half a kilo and heavier keep this old pace; lighter fish come in faster.
 const SLOWER:=.27
+const SLOWER_LIGHT:=1.0
+const SLOWER_FULL_KG:=.5
 ## Line a hand reel takes in at the ordinary crank (m/s).
 const WINDS:=1.05
 var _sway:=0.0
 var _sunk:=0.0
+
+func _fish_weight_kg()->float:
+	if catalog is Array and index>=0 and index<catalog.size() and catalog[index] is Dictionary:
+		return CatchPressure.weight_kg(catalog[index],hooked_cm)
+	return 0.0
+
+func _fish_slower()->float:
+	return lerpf(SLOWER_LIGHT,SLOWER,clampf(_fish_weight_kg()/SLOWER_FULL_KG,0.0,1.0))
 
 func _per_unit()->float:
 	return Vector2(target.x-start.x,target.z-start.z).length()/maxf(initial,1.0)
@@ -1759,7 +1883,7 @@ func _swims()->float:
 	return clampf(.55+hooked_cm*.018,.6,1.9)
 
 func _pace(dt:float,was:float)->void:
-	var gone:float=(float(state.distance)-was)*_per_unit()*SLOWER
+	var gone:float=(float(state.distance)-was)*_per_unit()*_fish_slower()
 	gone=clampf(gone,-WINDS*sqrt(maxf(wind_scale,.5))*dt,_swims()*dt)
 	state.distance=maxf(0.0,was+gone/maxf(_per_unit(),.001))
 	if state.result=='caught': state.result=''
