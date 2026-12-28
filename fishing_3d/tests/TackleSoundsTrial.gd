@@ -126,6 +126,11 @@ func praise_checks() -> void:
 	tech.begin(fish, true)
 	check(tech.praised and tech.flash > 0.0, "a strike in time is praised")
 	tech.praised = false
+	# Weighted temperament can open on any pull; this fixture checks a side turn.
+	tech.move = "side"
+	tech.side = 0.0
+	tech.window = 3.0
+	tech.recovery = false
 	# Turned against its run to the side, step by step.
 	var state := {"tension": 40.0, "distance": 30.0}
 	var turned := 0

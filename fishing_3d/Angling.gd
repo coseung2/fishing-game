@@ -12,6 +12,7 @@ signal latched
 signal hauled(thing)
 const SanbitCatchProfile=preload('res://scripts/data/SanbitCatchProfile.gd')
 const SizeClass=preload('res://scripts/data/SizeClass.gd')
+const CatchPressure=preload('res://scripts/fishing/CatchPressure.gd')
 var model=preload('res://scripts/fishing/FightModel.gd').new()
 var cover=preload('res://scripts/fishing/CoverRun.gd').new()
 var catalog=JSON.parse_string(FileAccess.get_file_as_string('res://catalog.json'))
@@ -1022,7 +1023,8 @@ func click(pressed,player,world,rod_strike:=false):
 			_begin_tug(player if native else null)
 			if tug==null: return
 		else:
-			tech.begin(catalog[index],timer<=.8)
+			var fish_kg:float=CatchPressure.weight_kg(catalog[index],hooked_cm)
+			tech.begin(catalog[index],timer<=.8,fish_kg,learning())
 			initial=(26+power*22) if beginner else (36+power*36)
 			state={'fish':catalog[index],'distance':initial,'slack':0.0,'tension':37.0,'stamina':100.0,'fish_depth':.8,'bait_depth':.65}
 		timer=0
@@ -1745,11 +1747,22 @@ func _tug_tick(dt:float,player,world=null) -> void:
 ## The ordinary fight counts line in its own units, with a cast's length as so
 ## many of them. In metres it used to run at five or six a second; nothing on a
 ## hand reel comes in like that, and no fish of these sizes keeps that up.
+## Half a kilo and heavier keep this old pace; lighter fish come in faster.
 const SLOWER:=.27
+const SLOWER_LIGHT:=1.0
+const SLOWER_FULL_KG:=.5
 ## Line a hand reel takes in at the ordinary crank (m/s).
 const WINDS:=1.05
 var _sway:=0.0
 var _sunk:=0.0
+
+func _fish_weight_kg()->float:
+	if catalog is Array and index>=0 and index<catalog.size() and catalog[index] is Dictionary:
+		return CatchPressure.weight_kg(catalog[index],hooked_cm)
+	return 0.0
+
+func _fish_slower()->float:
+	return lerpf(SLOWER_LIGHT,SLOWER,clampf(_fish_weight_kg()/SLOWER_FULL_KG,0.0,1.0))
 
 func _per_unit()->float:
 	return Vector2(target.x-start.x,target.z-start.z).length()/maxf(initial,1.0)
@@ -1759,7 +1772,7 @@ func _swims()->float:
 	return clampf(.55+hooked_cm*.018,.6,1.9)
 
 func _pace(dt:float,was:float)->void:
-	var gone:float=(float(state.distance)-was)*_per_unit()*SLOWER
+	var gone:float=(float(state.distance)-was)*_per_unit()*_fish_slower()
 	gone=clampf(gone,-WINDS*sqrt(maxf(wind_scale,.5))*dt,_swims()*dt)
 	state.distance=maxf(0.0,was+gone/maxf(_per_unit(),.001))
 	if state.result=='caught': state.result=''

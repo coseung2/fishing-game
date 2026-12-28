@@ -132,7 +132,9 @@ func exercise() -> bool:
 		var backstep: float = lake.p.position.distance_to(origin)
 		if not need(backstep > 1.1 and backstep <= lake.p.CAST_RADIUS + .001, "real on-line backstep stays leashed"): return false
 	if not await strike(): return false
-	var before: Vector3 = f.hook
+	# Landing.follow replaces f.hook with its presentation point on the specimen
+	# during both fight and land; Angling's own anchor is f.bob.
+	var before: Vector3 = f.bob
 	var closest: float = 1000.0
 	var low: float = INF
 	var high: float = -INF
@@ -140,7 +142,7 @@ func exercise() -> bool:
 	var refused_ticks := 0
 	for i in 60 * 180:
 		if f.phase != "fight": break
-		before = f.hook
+		before = f.bob
 		closest = minf(closest, origin.distance_to(before))
 		low = minf(low, float(f.state.tension))
 		high = maxf(high, float(f.state.tension))
@@ -159,7 +161,7 @@ func exercise() -> bool:
 		mouse(L, false)
 		print("DOCK_Q after stalled fight: ", f.phase, " pending=", lake.pending)
 		return false
-	if not need(f._bank_m > 9.0 and not f.in_reach and before.distance_to(f.hook) < .45
+	if not need(f._bank_m > 9.0 and not f.in_reach and before.distance_to(f.bob) < .45
 			and high - low > 1 and refused_ticks == 0 and not lake.w.cast_blocked(f.bank_at), "outboard water, tension, no snap"): return false
 	tap(KEY_SPACE)
 	if not need(f.net_in < 0 and f.netted < 0 and lake.pending.is_empty(), "no net across the pier"): return false
