@@ -268,7 +268,7 @@ func _run() -> void:
 	if not _ok(args.size() == 2 and args[0] in ["seed","reopen"] and args[1].begins_with("/") \
 		and data_home.get_file().begins_with("aquarium-read-only-qa-") and data_home == data_home.simplify_path() \
 		and args[1] == data_home.path_join("godot/app_userdata/Evening Angler") and OS.get_user_data_dir() == args[1] \
-		and DisplayServer.get_name() == "headless" and version.hash == "14d19694e0c88a3f9e82d899a0400f27a24c176e",
+		and DisplayServer.get_name() == "headless" and version.hash == "6b1d9928daae3867beddb1110a99468b4b09cf34",
 		"explicit exact isolated Godot profile and pinned headless editor"):
 		quit(2)
 		return

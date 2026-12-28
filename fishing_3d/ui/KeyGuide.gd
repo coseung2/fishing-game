@@ -10,14 +10,15 @@ const GROUPS := [
 		[["V"], "릴 풀기 / 잠그기"],
 		[["icon:mouse_left"], "누르고 있다 떼서 던지기"],
 		[["Shift", "icon:mouse_left"], "더 세게 던지기"],
-		[["icon:mouse_left"], "챔질하고 거두기, 걸리면 누르고 있어 감기"],
+		[["icon:mouse_left"], "줄이 나간 열린 릴: 잠그고 떼기"],
+		[["icon:mouse_left"], "잠긴 릴: 챔질 / 누르고 감기"],
 		[["icon:mouse_right"], "찌 가까이 보기, 대 당기기"],
 		[["icon:mouse_right"], "다 끌어온 물고기 들어 올리기"],
 		[["Space"], "대 세우기, 큰 물고기는 뜰채"],
 		[["Shift", "icon:mouse_left"], "빨리 감기"],
 		[["[", "]"], "감기 속도"],
 		[["휠"], "드래그 조이기 / 풀기"],
-		[["Q"], "채비 거두기"],
+		[["Q"], "대기 중 채비 끝까지 거두기"],
 	]],
 	["채비와 자리", [
 		[["1", "2", "3"], "낚싯대 들기 / 내려놓기"],
@@ -61,18 +62,26 @@ const MOMENTS := {
 	"locked": [[["V"], "릴 풀기"], [["Z"], "채비 고르기"], [["U"], "장비"], [["B"], "미끼 고르기"], [["1", "2", "3"], "낚싯대"]],
 	"ready": [[["icon:mouse_left"], "누르고 있다 떼서 던지기"], [["Shift", "icon:mouse_left"], "더 세게"], [["V"], "릴 잠그기"]],
 	"charge": [[["icon:mouse_left"], "떼면 던지기"]],
+	# V cannot change an accepted flight. Its first click queues a latch
+	# at splash; Q still cancels the flight rather than winding it.
+	"flight_open": [[["icon:mouse_left"], "착수 때 잠김"], [["Q"], "투척 취소"]],
+	"flight": [[["Q"], "투척 취소"]],
 	"loose": [[["V"], "릴 잠그기"], [["Q"], "채비 거두기"]],
-	"wait": [[["icon:mouse_left"], "챔질하고 거두기"], [["icon:mouse_right"], "찌 가까이 보기"], [["Q"], "거둬서 미끼 보기"], [["1", "2", "3"], "내려놓기"]],
-	"lure": [[["icon:mouse_left"], "감기"], [["icon:mouse_right"], "대 당기기"], [["Q"], "채비 거두기"]],
-	"land": [[["icon:mouse_right"], "들어 올리기"], [["Space"], "뜰채로 뜨기"], [["icon:mouse_left"], "다시 당겨 오기"]],
-	"land_big": [[["Space"], "뜰채로 뜨기"], [["icon:mouse_left"], "다시 당겨 오기"]],
-	"tug": [[["icon:mouse_left"], "감기"], [["icon:mouse_right"], "대 당기기"], [["Shift", "icon:mouse_left"], "빨리 감기"], [["휠"], "드래그 조이기 / 풀기"]],
-	"fight": [[["icon:mouse_left"], "감기"], [["icon:mouse_right"], "대 당기기"], [["Shift", "icon:mouse_left"], "빨리 감기"]],
+	"wait": [[["icon:mouse_left"], "누르고 감기 / 입질 땐 챔질"], [["icon:mouse_right"], "찌 가까이 보기"], [["Q"], "끝까지 거두기"], [["1", "2", "3"], "내려놓기"]],
+	"lure": [[["icon:mouse_left"], "누르고 감기"], [["icon:mouse_right"], "대 당기기"], [["Q"], "채비 거두기"]],
+	"retrieve": [[["icon:mouse_left"], "누르고 감기"], [["Q"], "끝까지 거두기"]],
+	"auto_retrieve": [],
+	"land": [[["icon:mouse_right"], "들어 올리기"], [["Space"], "뜰채로 뜨기"], [["icon:mouse_left"], "누르고 당겨 오기"]],
+	"land_big": [[["Space"], "뜰채로 뜨기"], [["icon:mouse_left"], "누르고 당겨 오기"]],
+	"tug": [[["icon:mouse_left"], "누르고 감기"], [["icon:mouse_right"], "대 당기기"], [["Shift", "icon:mouse_left"], "빨리 감기"], [["휠"], "드래그 조이기 / 풀기"]],
+	"fight": [[["icon:mouse_left"], "누르고 감기"], [["icon:mouse_right"], "대 당기기"], [["Shift", "icon:mouse_left"], "빨리 감기"]],
 	"helm": [[["W", "S"], "스로틀"], [["A", "D"], "키"], [["E"], "조타석 내려가기"]],
 }
 
 ## Listed too while it is dark and the torch is out.
 const TORCH := [["5"], "손전등"]
+## This contextual row has a different action from waiting Q recall.
+const CUT_LINE := [["Q 길게"], "줄 끊기"]
 
 var game
 var _said := []
@@ -99,8 +108,9 @@ func moment() -> String:
 	match f.phase:
 		"idle": return "ready" if f.bail_open else "locked"
 		"charge": return "charge"
+		"flight": return "flight_open" if f.bail_open else "flight"
 		"land": return "land_big" if f.needs_net() else "land"
-		"retrieve": return "wait"
+		"retrieve": return "retrieve" if f._manual_wind else "auto_retrieve"
 		"fight": return "tug" if f.native_fight() else "fight"
 	if f.bail_open: return "loose"
 	return "lure" if f.spin != null else "wait"
@@ -109,7 +119,29 @@ func moment() -> String:
 ## The lines that fit now. What the first lesson's cue says already is not
 ## said twice.
 func now_lines() -> Array:
-	var lines: Array = MOMENTS[moment()].duplicate()
+	var where:=moment()
+	var lines: Array = MOMENTS[where].duplicate()
+	var f=game.f
+	# Only this fresh press latches an open bail. Winding or striking waits
+	# for release and a new press; the other moment controls stay the same.
+	if f.bail_open and where in ["loose","retrieve","fight","tug","land","land_big"]:
+		var latch:="잠그고 떼기"
+		if f.phase=="bite": latch="잠그고 뗐다 챔질"
+		elif f.spin!=null or f.phase in ["retrieve","fight","land"]: latch="잠그고 뗐다 다시 감기"
+		var replaced:=false
+		for i in lines.size():
+			if lines[i][0]==["icon:mouse_left"]:
+				lines[i]=[["icon:mouse_left"],latch]
+				replaced=true
+			elif lines[i][0]==["Shift","icon:mouse_left"]:
+				lines[i]=[["Shift","icon:mouse_left"],"잠근 뒤 빨리 감기"]
+			elif lines[i][0]==["Q"] and f.spin==null and f.phase in ["wait","bite","retrieve"]:
+				lines[i]=[["Q"],"끝까지 거두기"]
+		if not replaced: lines.push_front([["icon:mouse_left"],latch])
+	# Exactly the same action gate as Lake; no guide on secured, idle,
+	# parked, Gyeonji or otherwise ineligible rods.
+	if where in ["fight","tug","land","land_big"] and game.has_method("_line_cut_eligible") and game._line_cut_eligible():
+		lines.append(CUT_LINE)
 	if game.clock.period() == "night" and not game.p.torch.on: lines.append(TORCH)
 	var cue: Array = game.lesson.line
 	return lines.filter(func(line: Array) -> bool: return cue.is_empty() or line[0] != cue[0]) + ALWAYS

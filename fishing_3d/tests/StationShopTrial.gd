@@ -351,5 +351,14 @@ func run() -> void:
 	hit("StationReturn").pressed.emit()
 	hit("StationReturn").pressed.emit()
 	check(exited==2,"Two Return activations escaped the closing guard")
+	var rows := [{"title":"보유", "text":"1개"}]
+	shop.desk_source = func(_tab: StringName) -> Array: return rows
+	shop.set_opened(true)
+	var desk: Control = shop._desk_rows
+	var old: Node = desk.get_child(0)
+	shop.set_opened(false)
+	rows[0].text = "2개"
+	shop.set_opened(true)
+	check(desk.get_child(0) != old and desk.find_children("*", "Label", true, false).any(func(l: Label) -> bool: return l.text.replace("\u2060","") == "2개"), "changed row values update on re-entry, even when source returns the same array")
 	print("Station shop: %d checks, %d failures" % [total,failed])
 	quit(0 if failed==0 else 1)

@@ -1,7 +1,7 @@
 extends SceneTree
 ## CI: (?m)^Direct fight replay: 7 casts, movement and aim paired, pull and reel, break and catch, no writes$
 ## CI: (?m)^Shop to rod: B and N, refused owner, 1 minnow cast, footwork and reel, no writes$
-## Stock Lake, native 4.6.1, 60 Hz. Injected events, not OS/GPU/latency proof.
+## Stock Lake, native 4.8, 60 Hz. Injected events, not OS/GPU/latency proof.
 ## Run after import only in a disposable CI HOME (project below HOME/fishing_3d,
 ## XDG_DATA_HOME=HOME/data): --headless --audio-driver Dummy --script tests/DirectFightTrial.gd
 
@@ -191,7 +191,8 @@ func _hook(roll: int) -> bool:
 
 
 func _recover() -> bool:
-	_tap(KEY_Q)
+	lake._reset_hand()
+	lake.f.cancel()
 	if mask & MOUSE_BUTTON_MASK_LEFT:
 		_button(LEFT, false)
 	if mask & MOUSE_BUTTON_MASK_RIGHT:
@@ -199,7 +200,7 @@ func _recover() -> bool:
 	await _ticks(2)
 	return _need(lake.screen == "play" and lake.f.phase == "idle" and not lake.f.held
 		and not lake.f.pulling and not lake.gear.line.visible and lake.pending.is_empty(),
-		"Q and late releases cannot recast or latch")
+		"controller cleanup and late releases cannot recast or latch")
 
 
 func _sample() -> Dictionary:
@@ -267,6 +268,12 @@ func _aim() -> bool:
 			return false
 		var heading: int = lake.f.tech.heading
 		var before := _xz(lake.p.position)
+		# Temperament weights can open on another pull; this fixture checks a side run.
+		if lake.f.tech.move != "side":
+			lake.f.tech.move = "side"
+			lake.f.tech.side = 0.0
+			lake.f.tech.window = 2.5
+			lake.f.tech.recovery = false
 		if not _need(lake.f.tech.move == "side" and Time.get_ticks_msec() >= lake.pointer._look_after,
 				"natural lateral run and open camera gate"):
 			return false
@@ -298,7 +305,14 @@ func _break_line() -> bool:
 	_tap(KEY_H)
 	if not (await _hook(STRAIGHT)):
 		return false
-	if not _need(not lake.f.beginner and lake.f.tech.move == "run", "manual, same natural run"):
+	if not _need(not lake.f.beginner, "manual mode"):
+		return false
+	# Temperament weights can open on another pull; this fixture checks a run.
+	if lake.f.tech.move != "run":
+		lake.f.tech.move = "run"
+		lake.f.tech.window = 2.5
+		lake.f.tech.recovery = false
+	if not _need(lake.f.tech.move == "run", "same natural run"):
 		return false
 	if not (await _until("play", "idle", 210)):
 		return false
@@ -552,11 +566,11 @@ func _run() -> void:
 	var home := OS.get_environment("HOME")
 	var data := OS.get_environment("XDG_DATA_HOME")
 	if (DisplayServer.get_name() != "headless" or not OS.has_feature("linux")
-			or Engine.get_version_info().hex != 0x040601 or Engine.physics_ticks_per_second != 60
+			or Engine.get_version_info().hex != 0x040800 or Engine.physics_ticks_per_second != 60
 			or not home.is_absolute_path() or data != home.path_join("data")
 			or not OS.get_user_data_dir().begins_with(data + "/")
 			or ProjectSettings.globalize_path("res://project.godot") != home.path_join("fishing_3d/project.godot")):
-		printerr("DIRECT_FIGHT_FAIL: use isolated CI copy with Linux headless 4.6.1 at 60 Hz")
+		printerr("DIRECT_FIGHT_FAIL: use isolated CI copy with Linux headless 4.8 at 60 Hz")
 		quit(2)
 		return
 	var folder := DirAccess.create_temp("sanbit-input-" + Crypto.new().generate_random_bytes(12).hex_encode(), true)

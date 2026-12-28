@@ -10,7 +10,7 @@ extends RefCounted
 ## lure: a lure is wound back rather than watched. rises: this fish lifts the
 ## float instead of taking it down, and is struck once it has risen. strike:
 ## the words for a strike by this pointer (Lake.strike_words).
-static func cue(phase: String, bail_open: bool, touch := false, lure := false, rises := false, strike := "챔질") -> Array:
+static func cue(phase: String, bail_open: bool, touch := false, lure := false, rises := false, strike := "챔질", manual_retrieve := false) -> Array:
 	var press := ["화면" if touch else "icon:mouse_left"]
 	var bail := ["icon:reel" if touch else "V"]
 	match phase:
@@ -19,11 +19,23 @@ static func cue(phase: String, bail_open: bool, touch := false, lure := false, r
 		"charge":
 			return [press, "떼면 던지기"]
 		"flight":
-			return [press, "물에 닿으면 감기"] if lure else [bail, "물에 닿으면 릴 잠그기"]
+			# V cannot change an accepted flight. LMB queues a close at splash.
+			if bail_open: return [press, "눌렀다 떼면 착수 때 잠김"]
+			return [press, "착수 뒤 다시 눌러 감기"] if lure else [press, "찌가 쑥 들어가면 챔질"]
 		"wait", "bite":
-			if lure: return [press, "감다가 잠깐 멈추기"]
-			if phase == "bite": return [press, "다 올라오면 챔질" if rises else strike]
-			return [bail, "릴 잠그기"] if bail_open else [press, "찌가 쑥 들어가면 챔질"]
+			# The first left contact only closes. Cue the release/new contact,
+			# then use the normal bite timing or winding advice once closed.
+			if bail_open:
+				if phase == "bite": return [press, "잠그고 뗐다 챔질"]
+				return [press, "잠그고 뗐다 다시 감기"] if lure else [press, "눌러 잠그고 떼기"]
+			if phase == "bite": return [press, "다 올라오면 챔질" if rises and not lure else strike]
+			return [press, "감다가 잠깐 멈추기"] if lure else [press, "찌가 쑥 들어가면 챔질"]
 		"fight":
-			return [press, "누르면 감기, 붉어지면 놓기"]
+			return [press, "잠그고 뗐다 다시 감기"] if bail_open else [press, "누르면 감기, 붉어지면 놓기"]
+		"retrieve":
+			# A robbed/early strike can stop here until a fresh crank or Q.
+			# Q's explicit automatic return needs no crank cue.
+			if not manual_retrieve: return []
+			if bail_open: return [press, "잠그고 뗐다 다시 감기"]
+			return [press, "누르고 감기" if touch else "누르고 감기 · Q 회수"]
 	return []

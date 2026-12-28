@@ -184,7 +184,7 @@ func _bar_button(id:String, word:String, key:String, action:Callable) -> Button:
 	var b:=Button.new()
 	b.name='Bar_'+id
 	b.text=word
-	b.icon=icon(id)
+	if id!='quit': b.icon=icon(id)
 	b.add_theme_constant_override('icon_max_width',38)
 	b.add_theme_constant_override('h_separation',10)
 	b.focus_mode=Control.FOCUS_NONE
@@ -229,8 +229,33 @@ func _build_bar() -> void:
 	row.add_child(_bar_button('aquarium','수족관','T',func(): _go('tank')))
 	row.add_child(_bar_button('book','어류 도감','J',func(): _go('book')))
 	row.add_child(_bar_button('settings','설정','',toggle_settings))
+	row.add_child(_bar_button('quit',QUIT,'',_ask_quit))
 	for id in ['travel','settings']:
 		(_bar_buttons[id] as Button).toggle_mode=true
+
+## Leaving takes two presses, so a slip on the bar does not end the game.
+const QUIT:='끝내기'
+const QUIT_ASK:='정말 끝낼까요?'
+const QUIT_ASK_S:=3.0
+var _quit_asked:=0
+func _ask_quit() -> void:
+	var b:=_bar_buttons['quit'] as Button
+	if b.text==QUIT_ASK:
+		game.leave()
+		return
+	b.text=QUIT_ASK
+	b.add_theme_color_override('font_color',Kit.INK_WARM)
+	_quit_asked+=1
+	var asked:=_quit_asked
+	await get_tree().create_timer(QUIT_ASK_S).timeout
+	if asked==_quit_asked: _forget_quit()
+
+func _forget_quit() -> void:
+	var b:=_bar_buttons['quit'] as Button
+	if b.text==QUIT: return
+	_quit_asked+=1
+	b.text=QUIT
+	b.add_theme_color_override('font_color',CREAM)
 
 func _build_settings() -> void:
 	add_child(settings)
@@ -649,6 +674,8 @@ func refresh() -> void:
 		if settings_open:
 			settings_open=false
 			settings.close_page()
+	# A question left standing would let a single press end the game later.
+	if not front or travel_open or settings_open: _forget_quit()
 	var cards: bool=travel_open
 	_left_shade.visible=front
 	_bottom_shade.visible=front

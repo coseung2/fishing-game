@@ -139,7 +139,20 @@ func _run() -> void:
 	_assert(lake.screen=="shop" and lake.f.phase=="idle" and not lake.pointer.down,"only deliberate E at the door opens the quiet page")
 	_assert(lake.p.eye.current and not lake.tank_cam.current,"the page retains lake camera, not aquarium")
 	_assert(not lake.hud.visible and not lake.title.visible,"one modal UI, not stacked captions")
+	var pictures = lake.station_shop.shelf._pictures
+	await process_frame
+	_assert(pictures._view == null and pictures._queue.is_empty(), "opening Today never starts the hidden tackle studio")
+	var old_row: Node = lake.station_shop._desk_rows.get_child(0)
+	_tap(KEY_ESCAPE)
+	_tap(KEY_E)
+	_assert(lake.screen == "shop" and lake.station_shop._desk_rows.get_child(0) == old_row, "a repeated unchanged page reuses its existing rows")
 	_pages()
+	lake.station_shop.show_tab(&"goods")
+	await process_frame
+	await process_frame
+	_assert(pictures._enabled, "only a visible goods shelf requests photographs")
+	lake.station_shop.show_tab(&"today")
+	_assert(not pictures._enabled and (pictures._view == null or pictures._view.render_target_update_mode == SubViewport.UPDATE_DISABLED), "leaving goods stops background draws immediately")
 	_tap(KEY_T)
 	_assert(lake.screen=="shop","T while shopping does not enter another modal")
 	_tap(KEY_ESCAPE)

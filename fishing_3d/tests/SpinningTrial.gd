@@ -212,11 +212,18 @@ func run() -> void:
 	check(caught.steady.get(20, 0) > caught.lift_fall.get(20, 0) * 2, 'steady winding draws pale chub')
 	check(caught.lift_fall.get(80, 0) > caught.steady.get(80, 0) * 1.5, 'lifting off the bottom draws aucha perch')
 
-	# The crank throws the bail over.
+	# The first left contact throws the bail over but does not crank.
+	# A released/new hold is required to wind even a lure.
 	throw(a, Vector2(w.lies[2][0], w.lies[2][1]))
 	f.bail_open = true
 	f.click(true, a.p, w)
-	check(not f.bail_open and f.held, 'turning the crank closes the bail and winds')
+	var latched_at: float = a.p.position.distance_to(f.spin.at)
+	for i in 45: if f.phase == 'wait': f.tick(DT, a.p, null, w)
+	check(not f.bail_open and not f.held and f.phase == 'wait'
+		and a.p.position.distance_to(f.spin.at) >= latched_at - .15, 'holding the first contact closes the bail but does not wind')
+	f.click(false, a.p, w)
+	f.click(true, a.p, w)
+	check(not f.bail_open and f.held, 'fresh contact starts the crank')
 	var was: float = a.p.position.distance_to(f.spin.at)
 	for i in 60: if f.phase == 'wait': f.tick(DT, a.p, null, w)
 	check(f.phase != 'wait' or a.p.position.distance_to(f.spin.at) < was - .7, 'the lure comes in')

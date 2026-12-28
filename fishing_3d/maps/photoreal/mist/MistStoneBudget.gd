@@ -61,6 +61,7 @@ static func stones(world,soil,rows:Array)->Dictionary:
 				node.visibility_range_begin=0. if level in [0,3] else (cut.x if level==1 else cut.y)
 				node.visibility_range_end=cut.x if level==0 else (cut.y if level==1 else (46. if level==2 else cut.z))
 				node.set_meta('mist_stone_budget',{'source_row':q,'variant':variant,'class':k,'level':level,'buffer':buffer,'count':count,'triangles':triangles(mesh),'center':middle+bounds.get_center(),'shadow':level==3})
+				if level==0: preload("res://maps/WaterBlocks.gd").laid(node, buffer)
 				world.add_child(node)
 	var result:={'source_count':original,'classes':counts,'source_rows':original_rows,'batches':batches}
 	assert(counts[0]+counts[1]+counts[2]==original)

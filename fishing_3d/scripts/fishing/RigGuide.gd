@@ -99,3 +99,11 @@ static func subject_particle(word: String) -> String:
 	if code >= 0xAC00 and code <= 0xD7A3 and (code - 0xAC00) % 28 != 0:
 		return "이"
 	return "가"
+
+
+## 으로 after a final consonant other than ㄹ, 로 otherwise.
+static func way_particle(word: String) -> String:
+	if word.is_empty():
+		return "로"
+	var code := word.unicode_at(word.length() - 1)
+	return "으로" if code >= 0xAC00 and code <= 0xD7A3 and (code - 0xAC00) % 28 not in [0, 8] else "로"

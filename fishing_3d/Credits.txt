@@ -1,16 +1,35 @@
 Forest Birds Chirping Nature Sounds - Free Sounds Library, filtered and faded. https://www.freesoundslibrary.com/forest-birds-chirping/ CC BY 4.0 https://creativecommons.org/licenses/by/4.0/
 Gowun Dodum: SIL OFL (see OFL.txt)
-Noto Sans CJK KR Bold: SIL OFL 1.1, https://github.com/notofonts/noto-cjk (letter shapes of the harbour signs only; the font is not shipped)
+Noto Sans CJK KR Bold, Noto Sans KR: SIL OFL 1.1, https://github.com/notofonts/noto-cjk (letter shapes of the harbour signs only; the font is not shipped)
 Godot Engine MIT: https://godotengine.org/license/
+Full licence texts of the software and fonts: THIRD_PARTY_LICENSES.txt, RUST_LIBRARY_NOTICES.txt
 
 Textures: Poly Haven, CC0. https://polyhaven.com/a/weathered_planks https://polyhaven.com/a/forest_floor https://polyhaven.com/a/rocky_terrain_02
 Free Sounds Library - https://www.freesoundslibrary.com/restless-lake-sounds/ edited, filtered and normalized. CC BY 4.0 https://creativecommons.org/licenses/by/4.0/
 Free Sounds Library - https://www.freesoundslibrary.com/water-splash-sound-effect/ edited, filtered and normalized. CC BY 4.0 https://creativecommons.org/licenses/by/4.0/
 Free Sounds Library - https://www.freesoundslibrary.com/natural-wind-blowing-through-leaves-ambience-sound-effect/ edited, filtered and normalized. CC BY 4.0 https://creativecommons.org/licenses/by/4.0/
 
-Place sounds (maps/audio/*.ogg: surf, gulls, rigging, riffle, waterfall, bayou, uguisu, bell,
-jungle, engine, lapping): synthesised for this project by tools/synth_map_audio.py from
-filtered noise and oscillators. No recordings or third-party samples are used.
+Gulls (maps/audio/gulls.ogg, gull_cry_*.ogg): "Gull.wav" by nigelcoop, CC0 1.0, https://freesound.org/s/73497/ cut and placed by fishing_3d/tools/audio/make_gulls.py.
+
+Place sounds cut by fishing_3d/tools/audio/make_places.py from field recordings, all CC0 1.0:
+- surf.ogg: "Waves_Crashing_Rocks_IT.wav" by uniuniversal, https://freesound.org/s/620213/
+- surf_quay.ogg: "Waves crashing on the rocks in Veracruz" by felix.blume, https://freesound.org/s/411509/
+- lapping.ogg, lapping_near.ogg: "Ocean-Close-Up" by NapierFreesound, https://freesound.org/s/710860/
+- lapping_lake.ogg, lapping_lake_near.ogg: "Small Waves Lapping on Lake Ontario Close Perspective" by robotjay, https://freesound.org/s/518467/
+- riffle.ogg, riffle_near.ogg: "Fern Canyon Babbling Brook in the Redwoods 2.wav" by CVLTIV8R, https://freesound.org/s/803672/
+- waterfall.ogg: "Waterfall" by Tom_Kaszuba, https://freesound.org/s/656632/
+- engine.ogg: "Marine diesel engine" by AugustSandberg, https://freesound.org/s/264864/
+- rigging.ogg: "Calm wind at a marina, rattling at masts and rigging of the yachts." by Pfannkuchn, https://freesound.org/s/360632/
+- jungle.ogg, jungle_near.ogg: "Dawn in the Amazonian Rainforest" by felix.blume, https://freesound.org/s/408048/
+
+Tackle sounds cut by fishing_3d/tools/audio/make_tackle.py from recordings, all CC0 1.0:
+- reel_wind.ogg: "Spinning reel.wav" by tosha73, https://freesound.org/s/509902/
+- cast_throw.ogg: "fishingreel_throw.wav" by BranndyBottle, https://freesound.org/s/464697/
+- fish_leap_1.ogg, fish_leap_2.ogg, fish_leap_3.ogg: "Fish Jumping Splash 2.wav" by paulprit, https://freesound.org/s/507091/
+- line_scissors.ogg: "Scissors / cutting / hair cutting" by Breviceps, https://freesound.org/s/445965/
+
+Place sounds (maps/audio/*.ogg: bayou, uguisu, bell): synthesised for this project by
+tools/synth_map_audio.py from filtered noise and oscillators. No recordings or third-party samples are used.
 
 Map library: Poly Haven (CC0, https://polyhaven.com/license). Adapted mesh topology and texture resolution.
 https://polyhaven.com/a/asphalt_02
@@ -141,6 +160,7 @@ https://creativecommons.org/licenses/by/4.0/
 방어, 불볼락, 부시리, 참다랑어, 참조기, 대구, 돛새치, 가다랑어, 갈치, 잿방어, 만새기, 민어, 명태, 눈볼대, 옥돔, 삼치: ChatGPT-generated side profiles adapted for 3D (2026-12-18).
 부안종개, 돌상어, 가는돌고기, 꺽저기, 꼬치동자개, 묵납자루, 감돌고기, 새미, 연준모치: ChatGPT-generated side profiles adapted for 3D (2026-12-18).
 벤자리, 범돔, 보리멸, 붉바리, 참돔, 독가시치, 돌돔, 개볼락, 강담돔, 혹돔, 자바리, 자리돔, 말쥐치, 미역치, 능성어, 놀래기, 삼세기, 성대, 쏨뱅이: ChatGPT-generated side profiles adapted for 3D (2026-12-18).
+아마고, 브라운송어, 떡붕어, 돈코, 곤들매기, 혼모로코, 코카니, 니고이, 스몰마우스배스: ChatGPT-generated side profiles adapted for 3D (2026-12-18). Not yet in the game (tools/fish/library/fuji_lake, not exported).
 
 Photoreal desktop tier (2K scans, not in the web build): Poly Haven, CC0. https://polyhaven.com/license
 https://polyhaven.com/a/dark_rock
@@ -289,7 +309,9 @@ Caddo Lake / Cypress Bayou:
 
 Tropical leaf sprays (assets/photoreal/tropical): original work of this project, drawn leaf by leaf by tools/scenery/tropical/leaves.py. No photograph is used.
 
-Splash sheet and drops (maps/photoreal/SplashSheet.gdshader, SplashDrops.gdshader): the lip that rolls over, the bright edge of a tear and the shape and drag of the drops adapted from water-shader-lab, David Xu (@wobsobby). The repository has no licence file; the author offers it in the post that announces it: "grab the source for you and your agents to play with and make your own!" (24 December 2026)
+Harbour parapet modules and fishery buildings (assets/photoreal/harbour_parapet/*.glb, assets/photoreal/harbour_fishery/auction_hall.glb, cooperative.glb): original work of this project, built by the Blender scripts tools/scenery/harbour_parapet/make_harbour_parapet.py and tools/scenery/harbour_fishery/make_harbour_fishery.py. No external image or scan is used.
+
+Splash sheet and drops (maps/photoreal/SplashSheet.gdshader, SplashDrops.gdshader): the lip that rolls over, the bright edge of a tear and the shape and drag of the drops adapted from water-shader-lab, David Xu (@wobsobby). MIT License, Copyright (c) 2026 dxu (LICENSE in the repository; full text in THIRD_PARTY_LICENSES.txt).
 https://x.com/wobsobby/status/2135856472932368562
 https://github.com/dxu/water-shader-lab
 
@@ -312,7 +334,7 @@ https://github.com/dxu/water-shader-lab
 형상·마감 참고로만 열람하고 저장소·에셋에 이미지·도면·모델을 넣지 않은 자료: Mobius6, “Jumunjin Lighthouse 20220501 006.jpg”, Wikimedia Commons, CC BY-SA 4.0, https://commons.wikimedia.org/wiki/File:Jumunjin_Lighthouse_20220501_006.jpg ; xiquinhosilva, “Gamcheon Culture Village”, Wikimedia Commons, https://commons.wikimedia.org/wiki/File:Gamcheon_Culture_Village_-_55503264874.jpg ; RHEINZINK 반원형 아연 물받이 https://www.rheinzink.com/products/roof-drainage/half-round-gutter/ ; Kee Safety/Kee Guard TopFix https://www.keesafety.com/roof-railings/kee-guard/kee-guard-topfix/ ; Coerco Urban Catalogue Tank Stands https://offers.coerco.com.au/hubfs/Coerco_Urban_Catalogue.pdf#page=16 ; Mitsubishi Electric HK MSZ-AP25VG https://www.mitsubishielectric.com.hk/en/products/details/MSZ-AP25VG ; Mitsubishi Electric UK 외형도 https://library.mitsubishielectric.co.uk/pdf/download_full/5120#page=13 ; Hubbell 도자기 인입선 홀더 https://www.hubbell.com/hubbellpowersystems/en/products/service-wireholder-mast-type-fits-3in-to-4in-pipe-diameter-gray-porcelain-material/p/307003 ; 서비스 인입 캡 도면 https://hubbellcdn.com/salesdrawings/RTB_2408_CUSTDWG_EN.pdf ; Poly Haven Painted Plaster Wall / Worn Cracked Plaster / Worn Plaster Wall (CC0) https://polyhaven.com/a/painted_plaster_wall , https://polyhaven.com/a/worn_cracked_plaster , https://polyhaven.com/a/worn_plaster_wall ; Anne Grimmer, US NPS Preservation Brief 22, The Preservation and Repair of Historic Stucco, https://www.nps.gov/orgs/1739/upload/preservation-brief-22-stucco.pdf .
 
 ## Solbaram quay front-row shops 887 (2026-12-26)
-기준은 main `44ef33fd9b2353bea48d39585ebca8b05ff0e9b5`(r54/PR300). 일반 상가 3채(seed201·202·203)의 외벽 9·출입구 9·벽 설비 9, 합계 GLB 27개와 셰이더 3종·`ShopFit887.gd`를 닷츠2가 2026-12-26 KST에 자체 제작했다. Python·NumPy 결정적 절차 메시(제한된 Delaunay·미터 UV·정점색·인덱스)와 Blender 4.3.2 스튜디오 검수이며, 외부 모델·사진 픽셀·스캔·텍스처·상표·로고·문구를 포함하지 않는다. 수협(seed200)·위판장·언덕집 862·기존 창 방·간판 이름은 유지한다. 받은 ZIP은 `SHA256SUMS`로 확인했고 생성기·QA는 ZIP에만 두었다. 검증은 Godot 4.8 Linux headless·Python·NumPy·Blender 4.3.2; Windows Forward+ 실제 화면·투명 수조·비용은 r56에서 별도 확인.
+기준은 main `44ef33fd9b2353bea48d39585ebca8b05ff0e9b5`(r54/PR300). 일반 상가 3채(seed201·202·203)의 외벽 9·출입구 9·벽 설비 9, 합계 GLB 27개와 셰이더 3종·`ShopFit887.gd`를 닷츠2가 2026-12-26 KST에 자체 제작했다. Python·NumPy 결정적 절차 메시(제한된 Delaunay·미터 UV·정점색·인덱스)와 Blender 4.3.2 스튜디오 검수이며, 외부 모델·사진 픽셀·스캔·텍스처·상표·로고·문구를 포함하지 않는다. 어민회 건물(seed200)·위판장·언덕집 862·기존 창 방·간판 이름은 유지한다. 받은 ZIP은 `SHA256SUMS`로 확인했고 생성기·QA는 ZIP에만 두었다. 검증은 Godot 4.8 Linux headless·Python·NumPy·Blender 4.3.2; Windows Forward+ 실제 화면·투명 수조·비용은 r56에서 별도 확인.
 형상·마감 참고로만 열람하고 에셋에 넣지 않은 자료: Mobius6, “Jumunjin Fishermen's Fish Market 20220501 001.jpg” https://commons.wikimedia.org/wiki/File:Jumunjin_Fishermen%27s_Fish_Market_20220501_001.jpg ; Mobius6, “Jumunjin Fish Market 20220501 001.jpg” https://commons.wikimedia.org/wiki/File:Jumunjin_Fish_Market_20220501_001.jpg ; Mobius6, “Jumunjin Harbor 20220501 001.jpg” https://commons.wikimedia.org/wiki/File:Jumunjin_Harbor_20220501_001.jpg ; Sergiy Galyonkin, “Seafood vendor in Busan (55604542403).jpg” https://commons.wikimedia.org/wiki/File:Seafood_vendor_in_Busan_(55604542403).jpg (위 Wikimedia 사진 CC BY-SA 4.0, https://creativecommons.org/licenses/by-sa/4.0/ ) ; Poly Haven Painted Plaster Wall / Worn Cracked Plaster (CC0) https://polyhaven.com/a/painted_plaster_wall , https://polyhaven.com/a/worn_cracked_plaster ; US NPS Preservation Brief 22 https://www.nps.gov/orgs/1739/upload/preservation-brief-22-stucco.pdf ; Hozelock 벽 호스 걸이 호환표 https://www.hozelock.com/download/tuffhoze-cart-reel-compatibility-chart/ ; Schneider Electric Korea NSYPLM54G https://www.se.com/kr/ko/product/NSYPLM54G/ ; 아쿠아에이원 1500×600 2단 활어수족관 https://m.a1bada.com/product/detail.html?cate_no=302&display_group=1&product_no=5830 ; Hart Doors 보안 셔터 설명 https://www.hartdoors.com/knowledge-hub/blog/how-do-security-shutters-work/ ; Aluprof guide channel catalogue https://katalog.aluprof.com/en/products/guide-channels/aluminium/PP75D_S_x ; Markilux valance https://www.markilux.com/en-us/features/valance , folding arm awning https://www.markilux.com/en-us/awning/folding-arm-awning/markilux-1710 .
 Rio Negro / Amazon Blackwater:
 Ground scan sources (Poly Haven CC0; local shading proxies, not site-specific field scans):

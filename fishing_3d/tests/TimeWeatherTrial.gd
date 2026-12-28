@@ -325,6 +325,10 @@ func lake_checks(folder: String) -> void:
 	lake.hud._process(0.016)
 	check(lake.hud.conditions_label.text == "%s  밤  %s" % [lake.clock.text(), Weathers.word(other_weather)], "at rest the HUD and the rod take the hour again: %s" % lake.hud.conditions_label.text)
 	check(f.bite_conditions.time == "night" and f.bite_conditions.weather == other_weather, "the rod at rest takes the night and the new weather")
+	check(lake.hud.weather_icon.texture == load("res://ui/art/icon_%s.png" % lake.chrome.weather_now()), "the icon switches back to live weather after the cast")
+	lake.hud.weather_icon.texture = null
+	lake.hud._process(0.016)
+	check(lake.hud.weather_icon.texture != null, "restore a missing icon even when the weather has not changed")
 	lake.screen = "pause"
 	lake.free()
 	lake = null

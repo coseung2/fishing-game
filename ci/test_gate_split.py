@@ -1,0 +1,825 @@
+"""CPU/synthetic contract tests only. No Godot real renderer or CI invocation."""
+import collections
+import contextlib
+import importlib.util
+import io
+import json
+import os
+from pathlib import Path
+import re
+import struct
+import subprocess
+import sys
+import tempfile
+import time
+import unittest
+from unittest.mock import patch
+
+spec = importlib.util.spec_from_file_location("gate", Path(__file__).with_name("godot_gate.py"))
+g = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(g)
+ROOT = Path(__file__).resolve().parent.parent
+# The gate as it was before the split (commit 02e3eb33), kept as files so a
+# shallow clone can compare with it.
+BASE = Path(__file__).resolve().parent / "fixtures" / "split_base"
+MARK = r"(?m)^SHADER_CHECK forward_plus drawn=191 skipped=0 files=191$"
+PASS = "SHADER_CHECK forward_plus drawn=191 skipped=0 files=191"
+
+
+class Plan(unittest.TestCase):
+    def test_exact_split_plan(self):
+        all_plans = {}
+        with contextlib.redirect_stdout(io.StringIO()):
+            for mode in (*g.INDEPENDENT_PHASES, "shaders-export"):
+                plan = []
+                g.verify(ROOT, shaders=mode in ("shader-check", "look", "shaders-export"),
+                         look=ROOT / "fixture-look" if mode in ("look", "shaders-export") else None,
+                         only=mode, plan=plan)
+                all_plans[mode] = plan
+        shader = all_plans["shader-check"]
+        self.assertEqual(len(shader), 7)
+        self.assertEqual(shader[2]["args"][-1],"--gate-catalog")
+        expected=list(g.checked_shader_paths(ROOT/"fishing_3d"))
+        q,r=divmod(len(expected),4)
+        self.assertEqual([len(x["group"]["paths"]) for x in shader[3:]], [q+(i<r) for i in range(4)])
+        paths=[p for step in shader[3:] for p in step["group"]["paths"]]
+        self.assertEqual(paths,expected)
+        self.assertTrue(all(x["limit"]==1648 and x["guarded_shader"] for x in shader[3:]))
+        self.assertTrue(all("SHADER_GROUP_PASS" in x["markers"][0] for x in shader[3:]))
+        combined=all_plans["shaders-export"]
+        self.assertEqual(combined[2]["markers"],[rf"(?m)^SHADER_CHECK forward_plus drawn={len(paths)} skipped=0 files={len(paths)}$"])
+        self.assertEqual(combined[2]["limit"],120+8*len(paths))
+        self.assertEqual(combined[3:],all_plans["look"][2:]+all_plans["export"][2:])
+        self.assertEqual(len(all_plans["tests"]), 3 + len(g.select_checks(ROOT/"fishing_3d")) + 2)
+        self.assertEqual(len(all_plans["export"]), 3)
+
+    def test_base_legacy_actual_call_contract(self):
+        with tempfile.TemporaryDirectory() as td:
+            d = Path(td)
+            base_path = d/"base.py"
+            base_path.write_bytes((BASE/"godot_gate.py.txt").read_bytes())
+            spec = importlib.util.spec_from_file_location("base",base_path);base=importlib.util.module_from_spec(spec);spec.loader.exec_module(base)
+            base.SHORE_PLACES=g.SHORE_PLACES  # module stored outside repo only for fixture
+            records=[]
+            for m in (base,g):
+                work=d/"fixture";project=work/"fishing_3d";project.mkdir(parents=True,exist_ok=True)
+                notice=project/m.DECOR_NOTICE;notice.parent.mkdir(exist_ok=True);notice.touch()
+                log=[]
+                def runner(_work,_env):
+                    def run(*args,**kw):
+                        o=project/"override.cfg";log.append((tuple(map(str,args)),kw,o.read_text() if o.exists() else None))
+                        if args[0]=="--export-release":
+                            f=Path(args[-1]);f.write_bytes(b"MZfixture");f.with_suffix(".pck").write_bytes(b"GDPCfixture")
+                    return run
+                desk=work/"windows"
+                if desk.exists():
+                    for f in desk.iterdir():f.unlink()
+                    desk.rmdir()
+                with patch.object(m,"runner",runner),patch.object(m,"select_checks",lambda _p:{"Example":r"PASS"}),patch.object(m,"shader_files",lambda _p:191),patch.object(m,"kit_asks",lambda _p:(True,True)),contextlib.redirect_stdout(io.StringIO()):
+                    m.verify(work,shaders=True,look=work/"look")
+                records.append(log)
+            self.assertEqual(records[0],records[1])
+
+    def test_workflow_graph_pin_and_fight(self):
+        import yaml  # fixture runner only; production gate remains stdlib
+        now=(ROOT/".github/workflows/godot-desktop.yml").read_text()
+        before=(BASE/"godot-desktop.yml.txt").read_text(encoding="utf-8")
+        a,b=[yaml.load(x,Loader=yaml.BaseLoader) for x in (now,before)]
+        paths=b["on"]["pull_request"]["paths"]
+        paths[paths.index("ci/godot_gate.py")]="ci/**"
+        self.assertEqual(a["on"],b["on"])
+        self.assertEqual(a["permissions"],b["permissions"])
+        self.assertEqual(a["concurrency"],b["concurrency"])
+        self.assertEqual(now.split("  # The tug fight experiment",1)[1],before.split("  # The tug fight experiment",1)[1])
+        required=["trials","shader-check","look","windows-export"]
+        self.assertEqual(a["jobs"]["verify"]["needs"],["contracts",*required])
+        contracts=a["jobs"]["contracts"]
+        self.assertEqual(contracts["if"],b["jobs"]["trials"]["if"])
+        self.assertEqual(contracts["runs-on"],"ubuntu-24.04")
+        self.assertEqual(contracts["steps"][0]["with"]["lfs"],"false")
+        self.assertIn("ci/test_gate_split.py",contracts["steps"][-1]["run"])
+        self.assertIn('[ "$CONTRACTS" = success ]',a["jobs"]["verify"]["steps"][0]["run"])
+        for name in required:
+            job=a["jobs"][name]
+            self.assertEqual(job["if"],b["jobs"]["trials"]["if"])
+            self.assertEqual(job["runs-on"],"ubuntu-24.04")
+            uploads=[x for x in job["steps"] if x.get("uses","").startswith("actions/upload-artifact")]
+            self.assertTrue(uploads)
+            for u in uploads:
+                self.assertEqual(u["if"],"always()")
+                self.assertEqual(u["with"]["if-no-files-found"],"error")
+                self.assertIn("github.run_attempt",u["with"]["name"])
+                self.assertNotRegex(u["with"]["path"],r"\.exe|\.pck")
+        verify=a["jobs"]["verify"]
+        self.assertIn("always()",verify["if"])
+        self.assertIn("--verify-evidence",verify["steps"][-1]["run"])
+        self.assertEqual(len([x for x in verify["steps"] if x.get("uses","").startswith("actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093")]),2)
+        self.assertNotIn("tee",now)
+
+
+class TrialShards(unittest.TestCase):
+    """Every gated trial runs in exactly one of the two CI halves."""
+    def plan(self, only):
+        steps = []
+        with contextlib.redirect_stdout(io.StringIO()):
+            g.verify(ROOT, only=only, plan=steps)
+        return steps
+
+    def test_each_trial_in_exactly_one_shard(self):
+        trials = g.select_checks(ROOT / "fishing_3d")
+        shards = [self.plan(only) for only in g.TEST_SHARDS]
+        gated = lambda steps: [x for x in steps if x["args"][0] == "--script" and x["args"][1] != g.DECOR_NOTICE]
+        ran = [x for steps in shards for x in gated(steps)]
+        self.assertEqual(collections.Counter(x["args"][1] for x in ran),
+                         collections.Counter(f"tests/{name}.gd" for name in trials))
+        for x in ran:
+            self.assertEqual(x["markers"], trials[Path(x["args"][1]).stem])
+            self.assertEqual(x["limit"], 180)
+        sizes = [len(gated(steps)) for steps in shards]
+        self.assertLessEqual(max(sizes) - min(sizes), 1)
+        print("TRIAL_SHARDS", " ".join(f"{only}={n}" for only, n in zip(g.TEST_SHARDS, sizes)), f"total={len(trials)}")
+        # The notice test's two phases run once, and each half boots the game.
+        full = self.plan("tests")
+        notice = lambda steps: [x for x in steps if x["args"][:2] == ["--script", g.DECOR_NOTICE]]
+        self.assertEqual(len(notice(full)), 2)
+        self.assertEqual([x for steps in shards for x in notice(steps)], notice(full))
+        for steps in shards:
+            self.assertEqual(steps[:3], full[:3])
+
+    def test_workflow_runs_both_shards_and_verify_waits(self):
+        import yaml
+        jobs = yaml.load((ROOT/".github/workflows/godot-desktop.yml").read_text(encoding="utf-8"), Loader=yaml.BaseLoader)["jobs"]
+        job = jobs["trials"]
+        self.assertEqual(job["strategy"]["fail-fast"], "false")
+        self.assertEqual([f"tests-{n}" for n in job["strategy"]["matrix"]["shard"]], list(g.TEST_SHARDS))
+        self.assertEqual(set(job["strategy"]["matrix"]), {"shard"})
+        run = next(s for s in job["steps"] if "godot_gate.py" in s.get("run", ""))
+        self.assertIn("--only tests-${{ matrix.shard }} ", run["run"])
+        upload = next(s for s in job["steps"] if s.get("uses", "").startswith("actions/upload-artifact"))
+        self.assertEqual(upload["with"]["name"], "gate-evidence-tests-${{ matrix.shard }}-${{ github.run_attempt }}")
+        self.assertIn("trials", jobs["verify"]["needs"])
+        self.assertIn('[ "$TRIALS" = success ]', jobs["verify"]["steps"][0]["run"])
+
+
+class ImportSnapshot(unittest.TestCase):
+    def make(self, d):
+        seed, work, cache = d / "seed", d / "work", d / "cache"
+        for root in (seed, work):
+            (root / "fishing_3d/art").mkdir(parents=True)
+            (root / "fishing_3d/art/a.glb.import").write_text("authored")
+            (root / "fishing_3d/art/a.glb").write_bytes(b"source")
+        p = seed / "fishing_3d"
+        original = {k:g.file_sha(v) for k,v in g.recipes(p).items()}
+        (p / "art/a.glb.import").write_text("canonical")
+        for name in ["editor/filesystem_cache10", "imported/a.scn", "imported/a.md5"]:
+            f = p / ".godot" / name
+            f.parent.mkdir(parents=True, exist_ok=True)
+            f.write_text(name)
+        g.snapshot_import(seed, cache, original, "tree-A")
+        return work, cache
+
+    def test_independent_stage_writes_exact_derived_bytes_only(self):
+        with tempfile.TemporaryDirectory() as t:
+            d = Path(t); work, cache = self.make(d)
+            g.restore_snapshot(work, cache, "tree-A")
+            self.assertEqual((work/"fishing_3d/art/a.glb.import").read_bytes(), b"canonical")
+            self.assertEqual((work/"fishing_3d/art/a.glb").read_bytes(), b"source")
+            self.assertEqual((work/"fishing_3d/.godot/imported/a.scn").read_bytes(), b"imported/a.scn")
+            self.assertTrue((cache/"data/imported/a.scn").is_file())
+            with self.assertRaises(SystemExit): g.restore_snapshot(work, cache, "tree-A")
+
+    def test_fail_closed_without_partial_restore(self):
+        cases = ("engine","tree","schema","original","derived","truncated","missing","extra","data-bytes",
+                 "data-deleted","data-extra","traversal","absolute-path","data-link","directory-link",
+                 "recipe-link","manifest-link","duplicate-json","existing-destination","v1")
+        for case in cases:
+            with self.subTest(case=case), tempfile.TemporaryDirectory() as t:
+                d = Path(t); work, cache = self.make(d)
+                m = cache/"manifest.json"; j = json.loads(m.read_bytes())
+                f = work/"fishing_3d/art/a.glb.import"; before = b"authored"
+                sentinel = d/"untouched"; sentinel.write_bytes(b"sentinel")
+                key = "art/a.glb.import"
+                if case == "engine": j["build"] = "other"
+                elif case == "tree": j["tree"] = "other"
+                elif case == "schema": j["version"] = 1
+                elif case == "original": before = b"edited"; f.write_bytes(before)
+                elif case == "derived": j["recipes"][key][2] = "different"
+                elif case == "missing": j["recipes"].pop(key)
+                elif case in ("extra","traversal","absolute-path"):
+                    j["recipes"][{"extra":"other.import","traversal":"../escape.import","absolute-path":str(sentinel)}[case]] = j["recipes"][key]
+                elif case == "data-bytes": (cache/"data/imported/a.scn").write_bytes(b"other")
+                elif case == "data-deleted": (cache/"data/imported/a.md5").unlink()
+                elif case == "data-extra": (cache/"data/imported/b.scn").touch()
+                elif case == "data-link":
+                    z = cache/"data/imported/a.scn"; z.unlink(); z.symlink_to(sentinel)
+                elif case == "directory-link": (cache/"data/other").symlink_to(d, target_is_directory=True)
+                elif case == "recipe-link": f.unlink(); f.symlink_to(sentinel); before = b"sentinel"
+                elif case == "existing-destination": (work/"fishing_3d/.godot").mkdir()
+                if case == "truncated": m.write_bytes(b"{")
+                elif case == "duplicate-json": m.write_text('{"version":1,'+json.dumps(j)[1:])
+                elif case == "manifest-link": m.unlink(); m.symlink_to(sentinel)
+                elif case == "v1": m.rename(cache/".gate-engine")
+                else: m.write_text(json.dumps(j))
+                with self.assertRaises(SystemExit): g.restore_snapshot(work, cache, "tree-A")
+                self.assertEqual(f.read_bytes(), before)
+                self.assertEqual(sentinel.read_bytes(), b"sentinel")
+                self.assertFalse((work/"fishing_3d/.godot/imported/a.scn").exists())
+
+    def test_workflow_one_seed_exact_only_and_unchanged_gate_limits(self):
+        import yaml
+        wf = yaml.load((ROOT/".github/workflows/godot-desktop.yml").read_text(), Loader=yaml.BaseLoader)
+        jobs = wf["jobs"]; seed = jobs["import-seed"]; steps = seed["steps"]
+        probe = next(s for s in steps if s.get("id") == "probe")
+        self.assertEqual(probe["with"]["lookup-only"], "true")
+        self.assertNotIn("restore-keys", probe["with"])
+        self.assertIn("HEAD:fishing_3d", steps[1]["run"])
+        self.assertEqual(steps[-1]["if"], "steps.probe.outputs.cache-hit != 'true'")
+        self.assertIn("actions/cache/save@", steps[-1]["uses"])
+        for name in (n for n in jobs["verify"]["needs"] if n != "contracts"):
+            self.assertEqual(jobs[name]["needs"], "import-seed")
+            uses = [s for s in jobs[name]["steps"] if s.get("with",{}).get("path") == ".gate-import-v2"]
+            self.assertEqual(len(uses),1); entry=uses[0]
+            self.assertEqual(entry["with"]["key"], "${{ needs.import-seed.outputs.key }}")
+            self.assertEqual(entry["with"]["fail-on-cache-miss"], "true")
+            self.assertNotIn("restore-keys",entry["with"])
+            self.assertIn("actions/cache/restore@",entry["uses"])
+        for mode in g.REQUIRED_PHASES:
+            plan=[]
+            with contextlib.redirect_stdout(io.StringIO()):
+                g.verify(ROOT, shaders=mode in ("shader-check","look"), only=mode,
+                         look=ROOT/"fixture-look" if mode == "look" else None, plan=plan)
+            self.assertEqual(plan[1]["args"], ["--import"]); self.assertEqual(plan[1]["limit"],600)
+
+
+class Guard(unittest.TestCase):
+    def test_effective_cgroup_ancestor_and_unavailable(self):
+        with tempfile.TemporaryDirectory() as td:
+            d=Path(td);proc=d/"proc";(proc/"self").mkdir(parents=True)
+            (proc/"meminfo").write_text("MemAvailable:   14680064 kB\n")
+            (proc/"self/cgroup").write_text("0::/team/leaf\n")
+            mount=d/"cg";leaf=mount/"team"/"leaf";leaf.mkdir(parents=True)
+            (proc/"self/mountinfo").write_text(f"29 24 0:26 / {mount} rw,nosuid - cgroup2 cgroup2 rw\n")
+            (mount/"cgroup.controllers").write_text("cpuset cpu io memory pids\n")
+            (mount/"memory.max").write_text("max")
+            (mount/"team/memory.max").write_text(str(13*1024*g.MIB));(mount/"team/memory.current").write_text(str(g.MIB*1024))
+            (leaf/"memory.max").write_text(str(15*1024*g.MIB));(leaf/"memory.current").write_text(str(512*g.MIB))
+            m=g.memory_headroom(proc,mount)
+            self.assertEqual(m["effective_available"],12*1024*g.MIB)
+            (mount/"team/memory.current").write_text(str(4*1024*g.MIB))
+            self.assertLess(g.memory_headroom(proc,mount)["effective_available"],g.SHADER_RSS_LIMIT+g.SHADER_RESERVE)
+            (mount/"team/memory.max").unlink()
+            with self.assertRaises(SystemExit):g.memory_headroom(proc,mount)
+
+    def test_preflight_status_and_safe_diagnostics(self):
+        with tempfile.TemporaryDirectory() as td:
+            d=Path(td);proc=d/"proc";(proc/"self").mkdir(parents=True)
+            (proc/"meminfo").write_text("MemAvailable: 14680064 kB\n")
+            membership=proc/"self/cgroup"
+            membership.write_text("0::/user-12345.slice/abcdef0123456789.scope\n")
+            mount=d/"cg";leaf=mount/"user-12345.slice"/"abcdef0123456789.scope";leaf.mkdir(parents=True)
+            (proc/"self/mountinfo").write_text(f"29 24 0:26 / {mount} rw,nosuid - cgroup2 cgroup2 rw\n")
+            (mount/"cgroup.controllers").write_text("cpuset cpu io memory pids\n")
+            for folder in (mount,leaf.parent,leaf):
+                (folder/"memory.max").write_text("max")
+            diag={}
+            self.assertIsNone(g.memory_headroom(proc,mount,diag)["cgroup_available"])
+            self.assertEqual(diag["cgroup_version"],"v2")
+            self.assertEqual(diag["limits"][-1],{"path":"/","memory.max":"max","memory.current":None})
+            self.assertNotIn("12345",json.dumps(diag))
+            self.assertNotIn("abcdef0123456789",json.dumps(diag))
+            self.assertEqual(diag["effective_available"],14*1024*g.MIB)
+            original=g.memory_headroom
+            def read(**kw):
+                return original(proc,mount,**kw)
+            def failed(status, reason=None):
+                raw=d/(status+str(reason)+".raw");guard=d/(status+str(reason)+".jsonl")
+                with patch.object(g,"memory_headroom",read),contextlib.redirect_stdout(io.StringIO()) as stdout:
+                    with self.assertRaises(SystemExit):
+                        g.stream_shader_check([sys.executable,"-c","raise Exception('must not launch')"],cwd=d,env=dict(os.environ),limit=2,marker=MARK,raw_path=raw,guard_path=guard,guarded=True)
+                self.assertEqual(raw.stat().st_size,0)
+                row=json.loads(guard.read_text())
+                self.assertEqual(row["status"],status)
+                self.assertIn("SHADER_MEMORY_PREFLIGHT",stdout.getvalue())
+                if reason:self.assertEqual(row["failure"]["reason"],reason)
+                return row
+            (leaf/"memory.max").write_text(str(10*1024*g.MIB))
+            (leaf/"memory.current").write_text(str(g.MIB))
+            row=failed("insufficient")
+            self.assertEqual(row["limits"][0]["memory.max"],str(10*1024*g.MIB))
+            self.assertEqual(row["effective_available"],10*1024*g.MIB-g.MIB)
+            (leaf/"memory.current").unlink()
+            row=failed("unavailable","missing")
+            self.assertEqual(row["host_available"],14*1024*g.MIB)
+            self.assertTrue(row["failure"]["field"].endswith("/memory.current"))
+            self.assertIsNone(row["effective_available"])
+            (leaf/"memory.current").write_text("0")
+            read_text=Path.read_text
+            def denied(path,*args,**kwargs):
+                if path == leaf/"memory.max":
+                    raise PermissionError("private host detail")
+                return read_text(path,*args,**kwargs)
+            with patch.object(Path,"read_text",denied):
+                row=failed("unavailable","unreadable")
+                self.assertNotIn("private host detail",json.dumps(row))
+            membership.write_text("5:memory:/user-12345.slice\n")
+            row=failed("unavailable","v2_membership_absent")
+            self.assertEqual(row["cgroup_version"],"v1")
+            self.assertEqual(row["cgroup_path"],"/user-<id>.slice")
+            self.assertEqual(row["limits"],[])
+
+    def test_real_subprocess_guard_and_strict_markers(self):
+        def available(**_):
+            return {"effective_available":14*1024*g.MIB,"host_available":14*1024*g.MIB,"cgroup_available":None}
+        variants=[
+            ("true",f"print({PASS!r});import time;time.sleep(.15)",True),
+            ("error",f"print('ERROR: compile');print({PASS!r});import time;time.sleep(.15)",False),
+            ("duplicate",f"print({PASS!r});print({PASS!r});import time;time.sleep(.15)",False),
+            ("missing","print('no marker');import time;time.sleep(.15)",False),
+            ("signal",f"import os,signal;print({PASS!r});os.kill(os.getpid(),signal.SIGTERM)",False),
+        ]
+        for name,code,ok in variants:
+            with self.subTest(name=name),tempfile.TemporaryDirectory() as td,patch.object(g,"memory_headroom",available),contextlib.redirect_stdout(io.StringIO()):
+                d=Path(td);raw=d/"raw.log";guards=d/"guard.jsonl";cmd=[sys.executable,"-u","-c",code]
+                if ok:
+                    self.assertEqual(g.stream_shader_check(cmd,cwd=d,env=dict(os.environ),limit=3,marker=MARK,raw_path=raw,guard_path=guards,guarded=True),PASS)
+                    g.verify_guard(guards,3)
+                    self.assertEqual(json.loads(guards.read_text().splitlines()[0])["status"],"sufficient")
+                else:
+                    with self.assertRaises(SystemExit):g.stream_shader_check(cmd,cwd=d,env=dict(os.environ),limit=3,marker=MARK,raw_path=raw,guard_path=guards,guarded=True)
+                self.assertTrue(raw.exists() and guards.exists())
+        for stats in (None,{"members":1,"rss_bytes_sum":g.SHADER_RSS_LIMIT+1,"cpu_live_s":1,"godot_members":0,"godot_cpu_live_s":0,"godot_rss_bytes_sum":0}):
+            with tempfile.TemporaryDirectory() as td,patch.object(g,"memory_headroom",available),patch.object(g,"shader_process_stats",lambda _:stats),contextlib.redirect_stdout(io.StringIO()):
+                d=Path(td)
+                with self.assertRaises(SystemExit):g.stream_shader_check([sys.executable,"-c","import time;time.sleep(5)"],cwd=d,env=dict(os.environ),limit=2,marker=MARK,raw_path=d/"raw",guard_path=d/"guard",guarded=True)
+        with tempfile.TemporaryDirectory() as td,patch.object(g,"memory_headroom",lambda **_:{"effective_available":g.SHADER_RSS_LIMIT,"host_available":g.SHADER_RSS_LIMIT,"cgroup_available":None}),contextlib.redirect_stdout(io.StringIO()):
+            d=Path(td)
+            with self.assertRaisesRegex(SystemExit,"preflight"):
+                g.stream_shader_check([sys.executable,"-c","raise Exception('must not launch')"],cwd=d,env=dict(os.environ),limit=2,marker=MARK,raw_path=d/"raw",guard_path=d/"guard",guarded=True)
+            self.assertEqual((d/"raw").stat().st_size,0)
+
+    def test_raw_timeout_and_parent_sigterm(self):
+        with tempfile.TemporaryDirectory() as td:
+            d=Path(td);raw=d/"raw"
+            with self.assertRaisesRegex(SystemExit,"no exit"):
+                g.logged_child([sys.executable,"-u","-c","import os,time;os.write(1,b'partial');time.sleep(10)"],d,dict(os.environ),.3,raw)
+            self.assertEqual(raw.read_bytes(),b"partial")
+            with self.assertRaisesRegex(SystemExit,"no exit"):
+                g.stream_shader_check([sys.executable,"-u","-c","import os,time;os.write(1,b'partial');time.sleep(10)"],cwd=d,env=dict(os.environ),limit=.25,marker=MARK,raw_path=d/"shader")
+            self.assertEqual((d/"shader").read_bytes(),b"partial")
+        with tempfile.TemporaryDirectory() as td:
+            d=Path(td)
+            code=f"""
+import importlib.util,sys,os
+from pathlib import Path
+p=Path({str(d)!r})
+sp=importlib.util.spec_from_file_location('g',{str(Path(g.__file__))!r});m=importlib.util.module_from_spec(sp);sp.loader.exec_module(m)
+m.logged_child([sys.executable,'-u','-c','import os,time;print(os.getpid());time.sleep(20)'],p,dict(os.environ),20,p/'raw')
+"""
+            p=subprocess.Popen([sys.executable,"-c",code],stdout=subprocess.PIPE,stderr=subprocess.STDOUT,text=True)
+            deadline=time.monotonic()+5;child=None
+            while time.monotonic()<deadline and child is None:
+                if (d/"raw").exists():
+                    raw=(d/"raw").read_text().strip()
+                    if raw.isdigit():child=int(raw)
+                time.sleep(.03)
+            self.assertIsNotNone(child)
+            p.terminate();p.communicate(timeout=5)
+            self.assertEqual(p.returncode,143)
+            stat=Path("/proc")/str(child)/"stat"
+            self.assertTrue(not stat.exists() or stat.read_text().split(") ")[1][0]=="Z")
+
+
+def group_log(group):
+    n=len(group["paths"]); modes=group["modes"]; skies=modes.count(3)
+    seq=["start method=forward_plus display=X11 device=true",
+         f"catalog files={group['total']} inventory_sha256={group['catalog']}"]
+    rows=["Vulkan 1.4.318 - Forward+ - Using Device #0: Unknown - llvmpipe"]
+    def push(items):
+        rows.extend("SHADER_CHECK_PROGRESS elapsed_ms=1 "+x for x in items)
+    push(seq)
+    rows += ["SHADER_GROUP_SCOPE "+group["scope"], "SHADER_GROUP_RENDERER method=forward_plus driver=vulkan display=x11 device=true adapter=llvmpipe"]
+    push(["scene_ready"])
+    for i,(path,mode) in enumerate(zip(group["paths"],modes),1):
+        push([f"shader_begin {i}/{n} path={path}", f"shader_setup {i}/{n} mode={mode} drawn={i} skipped=0"])
+    push(["splash_setup_begin","splash_setup_done",f"layout_ready drawn={n} skipped=0 skies={skies} spatial={modes.count(0)} fog={modes.count(4)} canvas={modes.count(1)}"])
+    frames=12+2*skies
+    for i in range(1,frames+1):
+        push([f"frame_enter frame={i}"])
+        if 2<=i<2+2*skies:push([f"sky_switch frame={i} index={i//2-1}"])
+        if i<frames:push([f"frame_post_draw event={i}"])
+    rows += ["SHADER_CHECK_TIME to frame 4 1 s, the other 8 frames 1 s",
+             f"SHADER_GROUP_PASS {group['scope']} count={n} frames={frames} post_draw={frames-1}"]
+    return "\n".join(rows)+"\n"
+
+
+class SequentialGroups(unittest.TestCase):
+    def test_catalog_generated_content_and_balanced_growth(self):
+        with tempfile.TemporaryDirectory() as t:
+            project=Path(t)
+            for i in range(3):(project/f"{i}.gdshader").write_text("shader_type spatial;")
+            with self.assertRaises(SystemExit):g.checked_shader_paths(project)
+        for n in (4,5,6,7,191,192,193,257):
+            modes={f"res://{i:04d}.gdshader":i%5 for i in range(n)}
+            paths=list(modes)
+            groups=[g.group_plan(paths,modes,{"attempt":"1"},i) for i in range(1,5)]
+            self.assertEqual([p for r in groups for p in r["paths"]],paths)
+            sizes=[len(r["paths"]) for r in groups]
+            self.assertGreater(min(sizes),0);self.assertLessEqual(max(sizes)-min(sizes),1)
+            log=f"SHADER_CHECK_PROGRESS elapsed_ms=1 catalog files={n} inventory_sha256={g.catalog_digest(paths)}\nSHADER_GROUP_CATALOG "+json.dumps(paths)+"\n"
+            self.assertEqual(g.catalog_paths(log,modes),paths)
+            for raw in (log+log,log.replace(paths[0],"res://wrong.gdshader"),log.replace("CATALOG ","CATALOGX "),log+PASS+"\n",log.replace(g.catalog_digest(paths),"0"*64)):
+                with self.assertRaises(SystemExit):g.catalog_paths(raw,modes)
+
+    def test_group_strict_raw_mutations(self):
+        modes=g.checked_shader_paths(ROOT/"fishing_3d");paths=list(modes)
+        for i in range(1,5):
+            grp=g.group_plan(paths,modes,{"attempt":"2"},i)
+            raw=group_log(grp)
+            plan={"group":grp,"markers":[r"(?m)^SHADER_GROUP_PASS .+$"],"stream_shader":True}
+            g.strict_log(raw,plan)
+            lines=raw.splitlines()
+            begin=next(l for l in lines if "shader_begin " in l)
+            setup=next(l for l in lines if "shader_setup " in l)
+            draw=next(l for l in lines if "frame_post_draw " in l)
+            scope=next(l for l in lines if l.startswith("SHADER_GROUP_SCOPE "))
+            marker=lines[-1]
+            changes={
+                "duplicate_setup":raw.replace(setup,setup+"\n"+setup,1),"missing_setup":raw.replace(setup+"\n","",1),
+                "wrong_path":raw.replace(begin,begin+"x",1),"extra_path":raw.replace(begin,begin+"\n"+begin,1),
+                "error":raw+"ERROR: compile\n","utf8":raw+"\ufffd\n","duplicate_pass":raw+marker+"\n",
+                "absent_pass":raw.replace(marker,""),"ambiguous_pass":raw+PASS+"\n","bare_combined":raw+"SHADER_CHECK\n","tab_combined":raw+"SHADER_CHECK\tforward_plus\n","unknown_group":raw+"SHADER_GROUP_WAT x\n",
+                "no_frame":raw.replace(draw+"\n","",1),"wrong_device":raw.replace("device=true","device=false"),
+                "wrong_adapter":raw.replace("llvmpipe","fakeGPU"),"stale_scope":raw.replace(scope,scope.replace(grp["identity"],"f"*64)),
+                "short_draw":raw.replace(marker,marker.replace("post_draw=","post_draw=0")),
+                "reorder":raw.replace(begin+"\n"+setup,setup+"\n"+begin,1),
+                "skip":raw.replace("skipped=0","skipped=1",1),"missing_splash":raw.replace("splash_setup_done","no_splash"),
+                "late_setup":raw+setup+"\n","missing_frame":raw.replace("frame_enter frame=1\n","frame_enter frame=99\n",1),
+            }
+            for name,changed in changes.items():
+                with self.subTest(group=i,name=name),self.assertRaises(SystemExit):g.strict_log(changed,plan)
+
+    def test_global_budget_and_union_receipts(self):
+        paths=list(g.checked_shader_paths(ROOT/"fishing_3d"))
+        info=g.group_summary(paths,613)
+        g.valid_group_aggregate(info,paths,[140,151,106,215])
+        for x,times in [(dict(info,wall_s=611),[140,151,106,215]),(dict(info,wall_s=1649),[140,151,106,215]),
+                        (dict(info,simultaneous=True),[140,151,106,215]),(info,[140,151,106]),(dict(info,catalog="bad"),[140,151,106,215])]:
+            with self.assertRaises(SystemExit):g.valid_group_aggregate(x,paths,times)
+
+    def test_real_child_group_stop_paths(self):
+        marker=r"(?m)^SHADER_GROUP_PASS fixture$"; row="SHADER_GROUP_PASS fixture"
+        def available(**_):
+            return {"effective_available":14*1024*g.MIB,"host_available":14*1024*g.MIB,"cgroup_available":None}
+        good="import ctypes,time;ctypes.CDLL(None).prctl(15,b'Godot_fixture',0,0,0);time.sleep(1.2);print("+repr(row)+")"
+        cases=[
+            ("pass",good,True,3,None),
+            ("nonzero",f"print({row!r});raise SystemExit(7)",False,3,None),
+            ("error",f"print({row!r});print('ERROR: shader')",False,3,None),
+            ("duplicate",f"print({row!r});print({row!r})",False,3,None),
+            ("ambiguous",f"print({row!r});print({PASS!r})",False,3,None),
+            ("bare_combined",f"print({row!r});print('SHADER_CHECK')",False,3,None),
+            ("timeout","import time;time.sleep(2)",False,.12,None),
+            ("rss","import time;time.sleep(2)",False,3,{"members":1,"cpu_live_s":0,"rss_bytes_sum":g.SHADER_RSS_LIMIT+1,"godot_members":1}),
+            ("lingering",f"import subprocess,sys;subprocess.Popen([sys.executable,'-c','import time;time.sleep(10)'],stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL);print({row!r})",False,3,None),
+        ]
+        for name,code,ok,limit,stats in cases:
+            with self.subTest(name=name), tempfile.TemporaryDirectory() as t, contextlib.redirect_stdout(io.StringIO()):
+                d=Path(t); common={"cwd":d,"env":os.environ.copy(),"limit":limit,"marker":marker,"guarded":True,"shard":True,"raw_path":d/"raw.log","guard_path":d/"guard.jsonl"}
+                with patch.object(g,"memory_headroom",available):
+                    def perform():
+                        return g.stream_shader_check([sys.executable,"-c",code],**common)
+                    if stats:
+                        with patch.object(g,"shader_process_stats",return_value={**stats,"godot_cpu_live_s":0,"godot_rss_bytes_sum":stats["rss_bytes_sum"]}):
+                            with self.assertRaises(SystemExit):perform()
+                    elif ok:
+                        self.assertEqual(perform(),row)
+                        self.assertGreater(g.verify_guard(d/"guard.jsonl",3,shard=True),0)
+                    else:
+                        with self.assertRaises(SystemExit):perform()
+
+    def test_async_shutdown_four_real_groups_and_subreaper_restoration(self):
+        # Reproduce an EXIT trap that sends TERM but does not wait. These
+        # are ordinary OS processes, never an Xvfb or shader pass claim.
+        with tempfile.TemporaryDirectory() as t,contextlib.redirect_stdout(io.StringIO()):
+            d=Path(t); child=d/"child.py"; wrapper=d/"wrapper.sh"
+            child.write_text(
+                "import os,pathlib,signal,time\n"
+                "def term(*_):\n time.sleep(.10);raise SystemExit(0)\n"
+                "signal.signal(signal.SIGTERM,term)\n"
+                "pathlib.Path('ready').write_text(str(os.getpid()))\n"
+                "while True:time.sleep(.05)\n")
+            wrapper.write_text('#!/bin/sh\n"$1" "$2" </dev/null >/dev/null 2>&1 &\nkid=$!\ntrap \'kill "$kid" 2>/dev/null\' EXIT\nwhile test ! -f ready; do sleep .01; done\nprintf \'SHADER_GROUP_PASS fixture\\n\'\nexit "$3"\n')
+            def available(**_):
+                return {"effective_available":14*1024*g.MIB,"host_available":14*1024*g.MIB,"cgroup_available":None}
+            original=g.child_subreaper()
+            # This unrelated group must not be reaped or signalled by any
+            # renderer cleanup. It is explicitly owned/cleaned by this test.
+            unrelated=subprocess.Popen([sys.executable,"-c","import time;time.sleep(30)"],start_new_session=True)
+            try:
+                deadline=time.monotonic()+8
+                with patch.object(g,"memory_headroom",available):
+                    for number in range(1,6):
+                        old_flag=int(number in (3,4))
+                        g.child_subreaper(old_flag)
+                        folder=d/str(number);folder.mkdir()
+                        guard=folder/"resource.jsonl"
+                        kwargs=dict(cwd=folder,env=os.environ.copy(),limit=3,absolute_deadline=deadline,
+                                    marker=r"(?m)^SHADER_GROUP_PASS fixture$",raw_path=folder/"raw.log",
+                                    guard_path=guard,guarded=True,shard=True,group_scope=f"fixture-{number}")
+                        command=["sh",str(wrapper),sys.executable,str(child),"0" if number<5 else "7"]
+                        if number<5:
+                            self.assertEqual(g.stream_shader_check(command,**kwargs),"SHADER_GROUP_PASS fixture")
+                        else:
+                            with self.assertRaisesRegex(SystemExit,"exit 7"):
+                                g.stream_shader_check(command,**kwargs)
+                        self.assertEqual(g.child_subreaper(),old_flag)
+                        self.assertIsNone(unrelated.poll(), "unrelated child was touched")
+                        child_pid=int((folder/"ready").read_text())
+                        # The real child was adopted and reaped by the gate:
+                        # no surviving /proc entry, not an ignored zombie.
+                        self.assertFalse((Path("/proc")/str(child_pid)/"stat").exists())
+                        rows=[json.loads(x) for x in guard.read_text().splitlines()]
+                        accepted=[x for x in rows if x["kind"]=="group_exit"]
+                        self.assertEqual(len(accepted),1 if number<5 else 0)
+                        if accepted:self.assertIs(accepted[0]["group_empty"],True)
+            finally:
+                unrelated.terminate();unrelated.wait(timeout=3)
+                g.child_subreaper(original)
+
+    def test_failed_wrapper_cleanup_when_sampler_cannot_see_descendant(self):
+        # The real isolated wrapper creates an ordinary long-lived child with
+        # no inherited pipes and exits 7. Hide only the post-wrapper sample,
+        # not the kernel process group, reproducing the blind-sampler case.
+        with tempfile.TemporaryDirectory() as t,contextlib.redirect_stdout(io.StringIO()):
+            w=Path(t);(w/"fishing_3d").mkdir()
+            marker=r"(?m)^SHADER_GROUP_PASS fixture$"
+            actual_stats=g.shader_process_stats
+            missed=[]; launched=[]
+            def blind_after_wrapper_exit(group):
+                if not (Path("/proc")/str(group)/"stat").exists():
+                    missed.append(group)
+                    return None
+                return actual_stats(group)
+            def available(**_):
+                return {"effective_available":14*1024*g.MIB,"host_available":14*1024*g.MIB,"cgroup_available":None}
+            modes=g.checked_shader_paths(ROOT/"fishing_3d")
+            paths=list(modes)
+            child_code="import time;time.sleep(60)"
+            code=("import subprocess,sys,pathlib;child=subprocess.Popen([sys.executable,'-c',"+repr(child_code)+
+                  "],stdin=subprocess.DEVNULL,stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL);"
+                  "pathlib.Path('owned-child.pid').write_text(str(child.pid));"
+                  "print('SHADER_GROUP_PASS fixture');raise SystemExit(7)")
+            def runner(*_,**__):
+                def run(*args,**kw):
+                    if args[-1]=="--gate-catalog":
+                        return f"SHADER_CHECK_PROGRESS elapsed_ms=1 catalog files={len(paths)} inventory_sha256={g.catalog_digest(paths)}\nSHADER_GROUP_CATALOG "+json.dumps(paths)
+                    if "group" in kw:
+                        launched.append(kw["group"]["number"])
+                        g.stream_shader_check([sys.executable,"-c",code],cwd=w,env=os.environ.copy(),limit=3,
+                            marker=marker,guarded=True,shard=True,raw_path=w/"raw.log",guard_path=w/"guard.jsonl")
+                return run
+            with patch.object(g,"runner",runner),patch.object(g,"checked_shader_paths",return_value=modes),patch.object(g,"select_checks",return_value={}),patch.object(g,"memory_headroom",available),patch.object(g,"shader_process_stats",blind_after_wrapper_exit):
+                with self.assertRaisesRegex(SystemExit,"Renderer process group still exists|Shader cleanup resource sample unavailable"):
+                    g.verify(w,shaders=True,only="shader-check")
+            self.assertEqual(launched,[1])
+            self.assertTrue(missed)
+            self.assertTrue((w/"owned-child.pid").exists())
+            child=int((w/"owned-child.pid").read_text())
+            stat=Path("/proc")/str(child)/"stat"
+            end=time.monotonic()+2
+            while time.monotonic()<end:
+                try:
+                    fields=stat.read_text().rsplit(") ",1)[1].split()
+                except FileNotFoundError:break
+                if fields[0]=="Z":break
+                time.sleep(.02)
+            else:self.fail("Owned descendant remained alive after failed group cleanup")
+            guard=[json.loads(x) for x in (w/"guard.jsonl").read_text().splitlines()]
+            self.assertFalse(any(x["kind"]=="group_exit" for x in guard))
+            diagnostic=[x for x in guard if x["kind"]=="cleanup_failure"]
+            self.assertTrue(diagnostic)
+            self.assertTrue(any(x.get("reason")=="sampler_unavailable" and any(m["pid"]==child and m["state"]!="Z" for m in x.get("members",[])) for x in diagnostic))
+
+    def test_global_deadline_shared_and_stop_before_next(self):
+        def run_fixture(bad):
+            seen=[]
+            def runner(*_,**__):
+                def run(*args,**kw):
+                    if args[-1]=="--gate-catalog":
+                        m=g.checked_shader_paths(ROOT/"fishing_3d");p=list(m)
+                        return f"SHADER_CHECK_PROGRESS elapsed_ms=1 catalog files={len(p)} inventory_sha256={g.catalog_digest(p)}\nSHADER_GROUP_CATALOG "+json.dumps(p)
+                    if "group" in kw:
+                        seen.append(kw)
+                        if bad and len(seen)==2:raise SystemExit("fixture guard stop")
+                return run
+            with tempfile.TemporaryDirectory() as t:
+                w=Path(t); (w/"fishing_3d").mkdir()
+                modes=g.checked_shader_paths(ROOT/"fishing_3d")
+                with patch.object(g,"runner",runner),patch.object(g,"checked_shader_paths",return_value=modes),patch.object(g,"select_checks",return_value={}):
+                    if bad:
+                        with self.assertRaises(SystemExit):g.verify(w,shaders=True,only="shader-check")
+                    else:g.verify(w,shaders=True,only="shader-check")
+            return seen
+        done=run_fixture(False); failed=run_fixture(True)
+        self.assertEqual(len(done),4); self.assertEqual(len(failed),2)
+        self.assertTrue(all(x["deadline"]==done[0]["deadline"] and x["limit"]==1648 and x["guarded_shader"] for x in done))
+
+
+class Evidence(unittest.TestCase):
+    identity={"head":"a"*40,"tree":"b"*40,"run":"123","attempt":"2","engine":g.BUILD}
+    def make(self, out, look):
+        look.mkdir()
+        (look/"sample.png").write_bytes(b"\x89PNG\r\n\x1a\nfixture")
+        plans={}
+        for mode in g.REQUIRED_PHASES:
+            p=out/f"gate-evidence-{mode}-2"
+            with patch.object(g,"gate_identity",lambda:self.identity):
+                ev=g.Evidence(p,mode)
+            if mode=="shader-check":
+                plans[mode]=[]
+                g.verify(ROOT,shaders=True,only=mode,plan=plans[mode],identity=ev.identity)
+                paths=list(g.checked_shader_paths(ROOT/"fishing_3d"))
+                for i,plan in enumerate(plans[mode]):
+                    raw=ev.begin(plan);guard=None
+                    if i==0:raw.write_text(g.BUILD+"\n")
+                    elif i==1:raw.write_text("imported\n")
+                    elif i==2:raw.write_text(f"SHADER_CHECK_PROGRESS elapsed_ms=1 catalog files={len(paths)} inventory_sha256={g.catalog_digest(paths)}\nSHADER_GROUP_CATALOG "+json.dumps(paths)+"\n")
+                    else:
+                        raw.write_text(group_log(plan["group"]))
+                        guard=p/(raw.name+".resource.jsonl")
+                        rows=[{"kind":"preflight","effective_available":14*1024*g.MIB,"host_available":14*1024*g.MIB,"cgroup_available":None,"rss_limit":g.SHADER_RSS_LIMIT,"reserve":g.SHADER_RESERVE},
+                              {"kind":"sample","rss_bytes_sum":100,"effective_available":14*1024*g.MIB,"host_available":14*1024*g.MIB,"cgroup_available":None,"members":2,"godot_members":1,"cpu_live_s":0.1,"elapsed_s":0.1},
+                              {"kind":"group_exit","elapsed_s":1,"exit":0,"group_empty":True}]
+                        guard.write_text("".join(json.dumps({**x,"group_scope":plan["group"]["scope"]})+"\n" for x in rows))
+                    ev.accept(raw,plan,guard)
+                ev.extra["shader_groups"]=g.group_summary(paths,5)
+            else:
+                plan=g.step_plan(ROOT,look,{"XDG_DATA_HOME":str(ROOT/"data")},["--script","fixture"],marker=r"(?m)^OK$")
+                if mode=="look":plan["args"].append("$LOOK/sample.png")
+                plans[mode]=[plan]
+                raw=ev.begin(plan);raw.write_text("OK\n")
+                ev.accept(raw,plan)
+            if mode=="look":ev.extra["look"]=g.look_files(look,ev.steps)
+            if mode=="export":ev.extra["export"]={"EveningAngler.exe":{"bytes":100,"sha256":"a"*64,"format":"PE32+ x86-64"},"EveningAngler.pck":{"bytes":100,"sha256":"b"*64,"format":"GDPC v4 4.8.0"}}
+            ev.finish(True)
+        return plans
+
+    def test_attempt_receipts_and_tampering(self):
+        def edit(path,fn):
+            x=json.loads(path.read_text());fn(x);path.write_text(json.dumps(x))
+        mutations=[
+            ("missing_phase",lambda out,look:(out/"gate-evidence-look-2").rename(out/"gate-evidence-look-1")),
+            ("missing_shard",lambda out,look:(out/"gate-evidence-tests-2-2").rename(out.parent/"gone")),
+            ("missing_receipt",lambda out,look:(out/"gate-evidence-tests-1-2/receipt.json").unlink()),
+            ("mixed_attempt",lambda out,look:(out/"gate-evidence-tests-1-1").mkdir()),
+            ("partial_rerun",lambda out,look:(out/"gate-evidence-shader-check-2").rename(out/"gate-evidence-shader-check-1")),
+            ("failed",lambda out,look:edit(out/"gate-evidence-export-2/receipt.json",lambda x:x.update(state="failed"))),
+            ("stale_attempt",lambda out,look:edit(out/"gate-evidence-tests-1-2/receipt.json",lambda x:x["identity"].update(attempt="1"))),
+            ("different_head",lambda out,look:edit(out/"gate-evidence-tests-1-2/receipt.json",lambda x:x["identity"].update(head="c"*40))),
+            ("missing_log",lambda out,look:(out/"gate-evidence-tests-1-2/0001.log").unlink()),
+            ("raw_corrupt",lambda out,look:(out/"gate-evidence-tests-1-2/0001.log").write_text("bad")),
+            ("missing_journal",lambda out,look:(out/"gate-evidence-tests-1-2/steps.jsonl").unlink()),
+            ("wrong_plan",lambda out,look:edit(out/"gate-evidence-tests-1-2/receipt.json",lambda x:x["steps"][0]["plan"].update(markers=[]))),
+            ("extra_raw",lambda out,look:(out/"gate-evidence-tests-1-2/extra.log").touch()),
+            ("no_guard",lambda out,look:(out/"gate-evidence-shader-check-2/0004.log.resource.jsonl").unlink()),
+            ("missing_group",lambda out,look:edit(out/"gate-evidence-shader-check-2/receipt.json",lambda x:x["steps"].pop())),
+            ("extra_group",lambda out,look:edit(out/"gate-evidence-shader-check-2/receipt.json",lambda x:x["steps"].append(x["steps"][-1]))),
+            ("duplicate_group",lambda out,look:edit(out/"gate-evidence-shader-check-2/receipt.json",lambda x:x["steps"].__setitem__(-1,x["steps"][-2]))),
+            ("wrong_scope",lambda out,look:edit(out/"gate-evidence-shader-check-2/receipt.json",lambda x:x["steps"][-1]["plan"]["group"].update(identity="c"*64))),
+            ("global_budget",lambda out,look:edit(out/"gate-evidence-shader-check-2/receipt.json",lambda x:x["extra"]["shader_groups"].update(wall_s=1649))),
+
+            ("look_changed",lambda out,look:(look/"sample.png").write_bytes(b"\x89PNG\r\n\x1a\nchanged")),
+            ("export_hash_missing",lambda out,look:edit(out/"gate-evidence-export-2/receipt.json",lambda x:x["extra"]["export"]["EveningAngler.pck"].update(sha256=""))),
+        ]
+        for name,mutate in [("valid",None),*mutations]:
+            with self.subTest(name=name),tempfile.TemporaryDirectory() as td:
+                d=Path(td);out=d/"out";look=d/"look";out.mkdir();plans=self.make(out,look)
+                def planned(_work,shaders=False,look=None,only=None,evidence=None,plan=None,identity=None):plan.extend(plans[only])
+                if mutate:mutate(out,look)
+                with patch.object(g,"verify",planned),patch.object(g,"gate_identity",lambda:self.identity),contextlib.redirect_stdout(io.StringIO()):
+                    if mutate:
+                        with self.assertRaises((SystemExit,OSError,ValueError,KeyError)):g.verify_evidence(out,look)
+                    else:g.verify_evidence(out,look)
+
+    def test_export_formats(self):
+        with tempfile.TemporaryDirectory() as td:
+            d=Path(td);exe=bytearray(100);exe[:2]=b"MZ";struct.pack_into("<I",exe,60,64);exe[64:68]=b"PE\0\0";struct.pack_into("<H",exe,68,0x8664);struct.pack_into("<H",exe,88,0x20b)
+            (d/"EveningAngler.exe").write_bytes(exe);(d/"EveningAngler.pck").write_bytes(struct.pack("<4sIIII",b"GDPC",4,4,8,0)+b"fixture")
+            self.assertEqual(g.export_metadata(d)["EveningAngler.exe"]["format"],"PE32+ x86-64")
+            (d/"EveningAngler.pck").write_bytes(b"bad")
+            with self.assertRaises(SystemExit):g.export_metadata(d)
+
+
+    def test_cgroup_v2_true_root_and_fail_closed(self):
+        def setup(td, *, mem_kb=15069112, mount_root="/", fstype="cgroup2",
+                  controllers=True, root_max=None, mid_max="max", leaf_max="max",
+                  mid_cur=None, mountinfo=True, dup_mount=False):
+            proc = td / "proc"
+            mount = td / "cgroup"
+            leaf = mount / "system.slice/hosted-compute-agent.service"
+            (proc / "self").mkdir(parents=True)
+            leaf.mkdir(parents=True)
+            (proc / "meminfo").write_text(f"MemAvailable:   {mem_kb} kB\n")
+            (proc / "self/cgroup").write_text("0::/system.slice/hosted-compute-agent.service\n")
+            if mountinfo:
+                line = f"29 24 0:26 {mount_root} {mount} rw,nosuid - {fstype} cgroup2 rw\n"
+                (proc / "self/mountinfo").write_text(line * (2 if dup_mount else 1))
+            if controllers:
+                (mount / "cgroup.controllers").write_text("cpuset cpu io memory pids\n")
+            if root_max is not None:
+                (mount / "memory.max").write_text(f"{root_max}\n")
+            if mid_max is not None:
+                (mount / "system.slice/memory.max").write_text(f"{mid_max}\n")
+            if mid_cur is not None:
+                (mount / "system.slice/memory.current").write_text(f"{mid_cur}\n")
+            if leaf_max is not None:
+                (leaf / "memory.max").write_text(f"{leaf_max}\n")
+            return proc, mount
+
+        # 1) GitHub-hosted ubuntu-24.04 shape: true v2 root missing memory.max,
+        #    non-root leaf/mid "max", host MemAvailable 14.37 GiB -> allowed.
+        with tempfile.TemporaryDirectory() as td:
+            proc, mount = setup(Path(td))
+            diag = {}
+            res = g.memory_headroom(proc=proc, mount=mount, diagnostics=diag)
+            self.assertEqual(res["host_available"], 15069112 * 1024)
+            self.assertIsNone(res["cgroup_available"])
+            self.assertEqual(res["effective_available"], 15069112 * 1024)
+            root_row = next(r for r in diag["limits"] if r["path"] == "/")
+            self.assertEqual(root_row["memory.max"], "not_applicable")
+            self.assertEqual(root_row["memory.current"], "not_applicable")
+
+        # 2) Finite ancestor limit -> effective_available bounded by ancestor.
+        with tempfile.TemporaryDirectory() as td:
+            proc, mount = setup(Path(td), mid_max=10 * 1024**3, mid_cur=2 * 1024**3)
+            res = g.memory_headroom(proc=proc, mount=mount, diagnostics={})
+            self.assertEqual(res["cgroup_available"], 8 * 1024**3)
+            self.assertEqual(res["effective_available"], 8 * 1024**3)
+
+        # 3) Partial/namespaced mount root != "/" -> fail closed.
+        with tempfile.TemporaryDirectory() as td:
+            proc, mount = setup(Path(td), mount_root="/docker/abc")
+            diag = {}
+            with self.assertRaises(SystemExit):
+                g.memory_headroom(proc=proc, mount=mount, diagnostics=diag)
+            self.assertEqual(diag["failure"]["field"], "cgroup2-hierarchy-root")
+
+        # 3b) Partial/namespaced mount with readable finite root memory.max (20GiB)
+        #     hiding a possible ancestor limit -> still fail closed!
+        with tempfile.TemporaryDirectory() as td:
+            proc, mount = setup(Path(td), mount_root="/docker/abc", root_max=20 * 1024**3)
+            (mount / "memory.current").write_text(f"{1024**3}\n")
+            diag = {}
+            with self.assertRaises(SystemExit):
+                g.memory_headroom(proc=proc, mount=mount, diagnostics=diag)
+            self.assertEqual(diag["failure"]["field"], "cgroup2-hierarchy-root")
+
+        # 4) Missing mountinfo -> fail closed.
+        with tempfile.TemporaryDirectory() as td:
+            proc, mount = setup(Path(td), mountinfo=False)
+            with self.assertRaises(SystemExit):
+                g.memory_headroom(proc=proc, mount=mount, diagnostics={})
+
+        # 5) Duplicate/ambiguous mountinfo entries -> fail closed.
+        with tempfile.TemporaryDirectory() as td:
+            proc, mount = setup(Path(td), dup_mount=True)
+            with self.assertRaises(SystemExit):
+                g.memory_headroom(proc=proc, mount=mount, diagnostics={})
+
+        # 6) Missing cgroup.controllers on root -> fail closed.
+        with tempfile.TemporaryDirectory() as td:
+            proc, mount = setup(Path(td), controllers=False)
+            with self.assertRaises(SystemExit):
+                g.memory_headroom(proc=proc, mount=mount, diagnostics={})
+
+        # 6b) Apparent namespaced "/" carrying cgroup.events -> fail closed.
+        with tempfile.TemporaryDirectory() as td:
+            proc, mount = setup(Path(td))
+            (mount / "cgroup.events").write_text("populated 1\nfrozen 0\n")
+            with self.assertRaises(SystemExit):
+                g.memory_headroom(proc=proc, mount=mount, diagnostics={})
+
+        # 6c) Root cgroup.controllers lacking "memory" token -> fail closed.
+        with tempfile.TemporaryDirectory() as td:
+            proc, mount = setup(Path(td))
+            (mount / "cgroup.controllers").write_text("cpuset cpu io pids\n")
+            with self.assertRaises(SystemExit):
+                g.memory_headroom(proc=proc, mount=mount, diagnostics={})
+
+        # 7) Non-root ancestor missing memory.max -> fail closed.
+        with tempfile.TemporaryDirectory() as td:
+            proc, mount = setup(Path(td), mid_max=None)
+            diag = {}
+            with self.assertRaises(SystemExit):
+                g.memory_headroom(proc=proc, mount=mount, diagnostics=diag)
+            self.assertEqual(diag["failure"]["field"], "/system.slice/memory.max")
+
+        # 8) Low host MemAvailable (8.96 GiB) -> still reported < 12 GiB minimum.
+        with tempfile.TemporaryDirectory() as td:
+            proc, mount = setup(Path(td), mem_kb=9395241)
+            res = g.memory_headroom(proc=proc, mount=mount, diagnostics={})
+            self.assertLess(res["effective_available"], g.SHADER_RSS_LIMIT + g.SHADER_RESERVE)
+
+
+if __name__ == "__main__":
+    unittest.main(verbosity=2)

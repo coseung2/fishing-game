@@ -379,10 +379,19 @@ func lake_checks() -> void:
 		await tick(lake)
 	check(w.helm.speed_knots() < before_kn and w.helm.speed_knots() < 3.0, "she drops to a slow way while the fish holds: %.1f kn from %.1f kn" % [w.helm.speed_knots(), before_kn])
 	check(lake.f.phase == "bite" and absf(lake.f.cast_depth_m) < 1e-9, "still on the fish, no float depth shown")
-	# Strike: the usual fight, with the hook and line as they stand.
+	# The rod comes back with the same open bail. The first held press
+	# closes it, but the fresh press alone sets the hook.
 	var f = lake.f
-	f.click(true, lake.p, w)
+	check(f.bail_open and not f.held, "the taken trolling rod keeps its open bail")
+	lake.pointer.mode = "locked"
+	mouse(true)
+	for i in 3: await tick(lake)
+	check(f.phase == "bite" and f.index == bite_idx and not f.bail_open and not f.held
+		and not f.tech.winding, "first LMB only latches the trolling bite")
+	mouse(false)
+	mouse(true)
 	check(f.phase == "fight" and f.index == bite_idx and f.hooked_cm > 0.0, "striking leads to the usual fight: %s %.1f cm" % [str(f.catalog[f.index].name), f.hooked_cm])
+	mouse(false)
 	check(f.line_limit() > 0.0 and is_equal_approx(float(f._fight_data().line_strength), float(f._cast_loadout.line_strength)), "the line and hook decide the fight as ever: limit %.1f" % f.line_limit())
 	check(f.Hooks.LEADER.size() == 5, "no new wire leader or tooth rule: the five leaders stand")
 	# Two trolling rods stand apart on the stern.
@@ -457,8 +466,18 @@ func lake_checks() -> void:
 			break
 	check(size_seed > 0, "a roll gives a metre-long amberjack")
 	seed(size_seed)
-	fl.click(true, lake.p, w)
+	var expected_roll := randf()
+	seed(size_seed)
+	check(fl.bail_open and not fl.held, "the amberjack's rod also keeps its open bail")
+	mouse(true)
+	mouse(false)
+	check(fl.phase == "bite" and fl.index == bus_idx and not fl.bail_open and not fl.held
+		and str(fl.troll_boil.get("boil", "")) == "great front" and randf() == expected_roll,
+		"first latch preserves the exact amberjack bite, boil and size RNG")
+	seed(size_seed) # The check itself read one draw; the latch did not.
+	mouse(true)
 	check(fl.phase == "fight" and fl.hooked_cm >= 100.0, "the great flock's amberjack keeps its full length: %.1f cm" % fl.hooked_cm)
+	mouse(false)
 	check(Boils.grown("busiri", fl.hooked_cm, {"boil": "front"}) < 100.0, "the same fish outside a great flock would have been cut to %.1f cm" % Boils.grown("busiri", fl.hooked_cm, {"boil": "front"}))
 	lake.queue_free()
 	await process_frame

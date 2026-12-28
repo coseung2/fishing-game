@@ -4,7 +4,7 @@ CI only (.github/workflows/vegetation-gallery.yml); nothing here enters the game
   python3 -I fishing_3d/tools/vegetation_gallery/run.py --treegen <ProcThreeTree checkout> --out <dir>
 1. generate.mjs grows every plant in plants.json in headless Chrome and saves
    <out>/glb/*.glb and <out>/treegen_meta.json.
-2. The pinned Godot 4.6.1 (ci/godot_gate.py) imports those GLBs in a throwaway
+2. The pinned Godot 4.8 (ci/godot_gate.py) imports those GLBs in a throwaway
    project outside fishing_3d, then render_sheet.gd draws them on Forward+ under
    xvfb and writes <out>/vegetation_sheet.png, manifest.json and manifest.csv.
 Needs Node, Google Chrome, curl, xvfb-run and Mesa's Vulkan driver."""
@@ -23,7 +23,7 @@ import zipfile
 HERE = Path(__file__).resolve().parent
 REPO = HERE.parents[2]
 sys.path.insert(0, str(REPO / "ci"))
-from godot_gate import ENGINE, PINS, RELEASE, SCREEN  # noqa: E402  (the same pinned engine as the gate)
+from godot_gate import ENGINE, PINS, RELEASE, SCREEN, VERSION_MARKER  # noqa: E402  (the same pinned engine as the gate)
 
 PROJECT = """config_version=5
 
@@ -91,7 +91,7 @@ def main():
         for glb in sorted((out / "glb").glob("*.glb")):
             shutil.copyfile(glb, project / "plants" / glb.name)
         env = {"HOME": str(work), "XDG_DATA_HOME": str(work / "data"), "PATH": os.defpath, "LANG": "C.UTF-8"}
-        run([str(engine), "--version"], 60, env, marker=r"4\.6\.1\.stable\.official\.14d19694e")
+        run([str(engine), "--version"], 60, env, marker=VERSION_MARKER)
         # Godot's own glTF import, as the game would do it.
         run([str(engine), "--headless", "--audio-driver", "Dummy", "--path", str(project), "--import"], 1200, env)
         log = run(["xvfb-run", "-a", "-s", f"-screen 0 {SCREEN}", str(engine), "--audio-driver", "Dummy",

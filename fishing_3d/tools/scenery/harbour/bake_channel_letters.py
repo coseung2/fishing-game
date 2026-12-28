@@ -1,6 +1,7 @@
-"""Offline Noto Sans CJK KR Bold, OFL lettering bake; no font shipped.
-Usage: python bake_channel_letters.py /usr/share/fonts/opentype/noto/NotoSansCJK-Bold.ttc output.gd
-Requires Pillow/numpy/scipy. Bake exact 192px em, 5px outline expansion, except 3px for dense syllables 솔/협;
+"""Offline Noto Sans KR Bold, OFL lettering bake; no font shipped.
+Usage: python bake_channel_letters.py <NotoSansCJK-Bold.ttc or NotoSansKR-VF.ttf> output.gd [previews] [--only text]
+--only bakes one sign and leaves the others as they are.
+Requires Pillow/numpy/scipy. Bake exact 192px em, 5px outline expansion, except 3px for the dense syllable 솔;
 the actual glyph union, not a font triangulation with self-intersections.
 """
 import base64, hashlib, sys
@@ -9,10 +10,17 @@ import numpy as np
 from PIL import Image, ImageDraw, ImageFont
 from scipy.ndimage import distance_transform_edt, maximum_filter, label
 font_path=Path(sys.argv[1])
-font=ImageFont.truetype(str(font_path),192,index=1)
-assert font.getname()==('Noto Sans CJK KR','Bold'),font.getname()
+only=sys.argv.pop(sys.argv.index('--only')+1) if '--only' in sys.argv else ''
+if only: sys.argv.remove('--only')
+if font_path.suffix=='.ttf': # The variable font Windows carries, at weight 700.
+    font=ImageFont.truetype(str(font_path),192);font.set_variation_by_axes([700])
+    assert font.getname()[0].startswith('Noto Sans KR'),font.getname()
+else:
+    font=ImageFont.truetype(str(font_path),192,index=1)
+    assert font.getname()==('Noto Sans CJK KR','Bold'),font.getname()
 lines=[]
-for text in ('솔바람항 위판장','솔바람 수협'):
+for text in ('솔바람항 위판장','솔바람 어민회'):
+    if only and text!=only: continue
     im=Image.new('L',(int(font.getlength(text))+60,300),0)
     ImageDraw.Draw(im).text((30,10),text,font=font,fill=255)
     a=np.array(im)>=128
@@ -22,9 +30,6 @@ for text in ('솔바람항 위판장','솔바람 수협'):
     # thickening closes its ㄹ. Preserve the first syllable's inner spaces.
     boundary=30+round(font.getlength("솔"))
     a[:,:boundary]=dist[:,:boundary]<=3
-    if text.endswith("협"):
-        boundary=30+round(font.getlength(text[:-1]))
-        a[:,boundary:]=dist[:,boundary:]<=3
     yy,xx=np.nonzero(a);a=a[yy.min():yy.max()+1,xx.min():xx.max()+1]
     h,w=a.shape
     d=distance_transform_edt(a);ridge=(d==maximum_filter(d,3))&(d>0)
@@ -41,5 +46,8 @@ for text in ('솔바람항 위판장','솔바람 수협'):
 p=Path(sys.argv[2])
 template=p.read_text() if p.exists() else ''
 assert '# BEGIN BAKED' in template and '# END BAKED' in template
+if only:
+    old=[l for l in template.split('const MASKS:={\n')[1].split('\n}\n')[0].split('\n') if l.strip()]
+    lines=[l for l in old if l.split('"')[1] in ('솔바람항 위판장','솔바람 어민회') and l.split('"')[1]!=only]+lines
 p.write_text(template.split('# BEGIN BAKED')[0]+'# BEGIN BAKED\nconst MASKS:={\n'+'\n'.join(lines)+'\n}\n# END BAKED'+template.split('# END BAKED')[1])
 print('font SHA256',hashlib.sha256(font_path.read_bytes()).hexdigest(),flush=True)

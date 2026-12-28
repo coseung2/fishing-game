@@ -6,6 +6,7 @@ const RED=Color('ea4a35')
 const DARK=Color('07181de3')
 const WHITE=Color('f5f6ed')
 var game
+var _line_ring:=LineRing.new()
 const Kit=preload('res://ui/Kit.gd')
 var box:=Kit.skin('tin')
 var depth_label:=Label.new()
@@ -15,6 +16,7 @@ var conditions_label:=Label.new()
 ## The place's name over that line, and a picture of the weather beside both.
 var place_label:=Label.new()
 var weather_icon:=TextureRect.new()
+var _shown_sky := ''
 var _mouse_left:Texture2D=load('res://ui/art/icon_mouse_left.png')
 var _mouse_right:Texture2D=load('res://ui/art/icon_mouse_right.png')
 const FightModel=preload('res://scripts/fishing/FightModel.gd')
@@ -32,7 +34,7 @@ func _ready():
 	depth_label.add_theme_color_override('font_color',WHITE)
 	depth_label.add_theme_stylebox_override('normal',box)
 	depth_label.accessibility_name='찌 아래 추정 수심'
-	depth_label.accessibility_live=DisplayServer.LIVE_POLITE
+	depth_label.set("accessibility_live", int(DisplayServer.LIVE_POLITE))
 	depth_label.hide()
 	add_child(depth_label)
 	depth_label.set_anchors_and_offsets_preset(Control.PRESET_CENTER_BOTTOM)
@@ -72,6 +74,9 @@ func _ready():
 	conditions_label.add_child(weather_icon)
 	weather_icon.position=Vector2(10,9)
 	weather_icon.size=Vector2(40,40)
+func _notification(what:int)->void:
+	if what==NOTIFICATION_VISIBILITY_CHANGED and not is_visible_in_tree() and _line_ring!=null:
+		_line_ring.reset()
 func _process(_dt):
 	# Expose the estimate for as long as the float is out. It stays through a bite:
 	# nothing on the screen may change when a fish takes.
@@ -90,9 +95,11 @@ func _process(_dt):
 		var where:String=game.place_title()
 		if place_label.text!=where: place_label.text=where
 		var sky:String=game.chrome.weather_now() if game.get('chrome')!=null else 'sun'
-		var pic:Texture2D=load('res://ui/art/icon_%s.png' % sky)
-		if weather_icon.texture!=pic: weather_icon.texture=pic
+		if sky!=_shown_sky or weather_icon.texture==null:
+			weather_icon.texture=load('res://ui/art/icon_%s.png' % sky)
+			_shown_sky=sky
 	if show_conditions!=conditions_label.visible: conditions_label.visible=show_conditions
+	_update_line_ring(_dt)
 	if not visible or not game: return
 	queue_redraw()
 func text(c,s,px=20):
@@ -130,6 +137,7 @@ func _draw():
 	var teach: bool=game.needs_lesson()
 	var lesson: bool=phase in ['bite','fight','land'] and teach
 	drawn={'phase':phase,'lesson':lesson,'ring_mouse':false,'line':false,'fish':false,'ring':false,'arrow':false,'check':false,'tug':false}
+	_draw_line_ring()
 	if phase=='idle':
 		if game.expire>0:
 			if game._can_open_shop(): bottom.y=size.y-34
@@ -169,7 +177,10 @@ func _draw():
 	if phase=='land' or phase=='fight' and (f.tug==null or f.native_fight()):
 		var view:Vector2=f.strain_view()
 		tension_bar(view.x,view.y,t,lesson,false,100.0)
-		if f.tug!=null and phase=='fight' and f.native_fight() and f.tug.drag_notice>0.0: text(Vector2(size.x*.5,size.y-88),'드래그 %.1f kgf'%f.tug.drag(),18)
+		if f.tug!=null and phase=='fight' and f.native_fight():
+			# Keep one readout above the tension bar: drag changes take priority.
+			if f.tug.drag_notice>0.0:
+				text(Vector2(size.x*.5,size.y-88),'드래그 %.1f kgf'%f.tug.drag(),18)
 		if _hooked_ms<0: _hooked_ms=Time.get_ticks_msec()
 		fish_mark(lesson)
 	else:
@@ -278,6 +289,158 @@ func tension_bar(tension:float, limit:float, t:float, words:bool, only_lure:=fal
 			draw_string_outline(FONT,spot,said,HORIZONTAL_ALIGNMENT_LEFT,-1,18,5,DARK)
 			draw_string(FONT,spot,said,HORIZONTAL_ALIGNMENT_LEFT,-1,18,RED if zone[0]>.9 else WHITE)
 	drawn["line"]=true
+
+## Purely visual state for a single spool/cut ring. The input timer and actual
+## cut completion belong to Lake, and remaining metres come only from RustTug.
+class LineRing:
+	const HOLD:=1.5
+	const FADE:=.30
+	const DRAIN:=.15
+	const CLOSE:=.24
+	var mode:="none"
+	var share:=0.0
+	var opacity:=0.0
+	var brightness:=1.0
+	var metres:=0
+	var _hold:=0.0
+	var _number_alpha:=0.0
+	var _pulse:=0.0
+	var _generation:=-1
+	var _was_active:=false
+	var _last_cut:=0.0
+	var _drain:=0.0
+	var _drain_from:=0.0
+	var _close:=0.0
+
+	func reset()->void:
+		mode="none"; opacity=0.0; brightness=1.0; share=0.0; metres=0
+		_hold=0.0; _number_alpha=0.0; _pulse=0.0
+		_was_active=false; _last_cut=0.0; _drain=0.0; _close=0.0; _generation=-1
+
+	func advance(dt:float,play:bool,live:bool,valid:bool,capacity:float,remaining:float,outgoing:float,
+			active:bool,progress:float,generation:int)->void:
+		dt=maxf(0.0,dt) if is_finite(dt) else 0.0
+		var committed:=_generation>=0 and generation>_generation
+		_generation=generation
+		mode="none"; opacity=0.0; brightness=1.0
+		if not play:
+			reset(); _generation=generation
+			return
+		valid=live and valid and is_finite(capacity) and is_finite(remaining) and capacity>0.0 and remaining>=0.0 and remaining<=capacity
+		var reserve:=0.0
+		if valid:
+			reserve=remaining/capacity
+			metres=ceili(remaining)
+			if (is_finite(outgoing) and outgoing>.05) or reserve<.30:
+				_hold=HOLD; _number_alpha=1.0
+			else:
+				var fade_time:=maxf(0.0,dt-_hold)
+				_hold=maxf(0.0,_hold-dt)
+				_number_alpha=maxf(0.0,_number_alpha-fade_time/FADE)
+			_pulse=fmod(_pulse+dt,1.8) if reserve<.15 else 0.0
+		else:
+			_hold=0.0; _number_alpha=0.0; _pulse=0.0; metres=0
+		# Completion has priority over release animation, even after the
+		# gameplay state has already become idle. Only the generation proves it.
+		if committed:
+			_close=CLOSE; _drain=0.0; _was_active=false; _last_cut=0.0
+		elif live and active:
+			_close=0.0; _drain=0.0; _was_active=true
+			_last_cut=clampf(progress,0.0,1.0) if is_finite(progress) else 0.0
+			mode="cut"; share=_last_cut; opacity=1.0
+			return
+		elif not live and _close<=0.0:
+			# A natural fight ending must not masquerade as a cut or leave a
+			# cancelled hold on the idle/cast screen.
+			_was_active=false; _last_cut=0.0; _drain=0.0
+			return
+		elif _was_active:
+			_was_active=false; _drain=DRAIN; _drain_from=_last_cut
+		if _close>0.0:
+			mode="closed"; share=1.0; opacity=smoothstep(0.0,.10,_close)
+			_close=maxf(0.0,_close-dt)
+			return
+		if _drain>0.0:
+			mode="cut"; share=_drain_from*_drain/DRAIN; opacity=1.0
+			_drain=maxf(0.0,_drain-dt)
+			return
+		if valid and _number_alpha>0.0:
+			mode="number"; share=reserve; opacity=smoothstep(0.0,1.0,_number_alpha)
+			if reserve<.15: brightness=.9+.1*sin(TAU*_pulse/1.8)
+
+func _update_line_ring(dt:float)->void:
+	if not game: return
+	var live:bool=game.f.phase in ['fight','land'] and not game.f.in_hand()
+	var play:bool=is_visible_in_tree() and game.screen=='play' and not get_tree().paused and (live or game.f.phase=='idle')
+	var capacity:=0.0
+	var remaining:=0.0
+	var outgoing:=0.0
+	var valid:=false
+	if live and game.f.tug!=null and game.f.native_fight():
+		var tug=game.f.tug
+		# A successful native begin supplies real capacity/remaining metres.
+		# spool_bound means payout constrained at the full spool, not validity.
+		var cap=tug.get("capacity_m")
+		var left=tug.get("remaining_m")
+		if cap!=null and left!=null:
+			capacity=float(cap)
+			remaining=float(left)
+			outgoing=float(tug.slip)
+			valid=true
+	var active:bool=game.line_cut_active() if game.has_method("line_cut_active") else false
+	var progress:float=game.line_cut_progress() if game.has_method("line_cut_progress") else 0.0
+	var generation:int=game.line_cut_generation() if game.has_method("line_cut_generation") else -1
+	_line_ring.advance(dt,play,live,valid,capacity,remaining,outgoing,active,progress,generation)
+
+# 32 logical px at 720p, 48 physical at 1080p / 64 at 1440p with canvas_items.
+# A single stable slot clears the full 125% needle range and the 600-wide
+# experimental gauge. No extra panel, text label, or second bar.
+const LINE_RING_RADIUS:=15.0
+func _line_ring_center()->Vector2:
+	return Vector2(size.x*.5+BAR_LONG*(FightModel.SNAPS-.5)+33.0,size.y-52.0)
+
+func _ring_arc(center:Vector2,radius:float,from:float,to:float,col:Color,width:float)->void:
+	draw_arc(center,radius,from,to,64,col,width,true)
+func _ring_line(a:Vector2,b:Vector2,col:Color,width:float)->void:
+	draw_line(a,b,col,width,true)
+func _ring_number(center:Vector2,label:String,px:int,col:Color,edge:Color)->void:
+	var wide:=FONT.get_string_size(label,HORIZONTAL_ALIGNMENT_LEFT,-1,px).x
+	var at:=center+Vector2(-wide*.5,px*.34)
+	draw_string_outline(FONT,at,label,HORIZONTAL_ALIGNMENT_LEFT,-1,px,2,edge)
+	draw_string(FONT,at,label,HORIZONTAL_ALIGNMENT_LEFT,-1,px,col)
+
+func _draw_line_ring()->void:
+	var r:=_line_ring
+	if r.mode=="none" or r.opacity<=0.0 or not is_visible_in_tree() or game.screen!='play' or get_tree().paused: return
+	if game.f.phase=='idle':
+		if r.mode!="closed": return
+	elif game.f.phase not in ['fight','land'] or game.f.in_hand(): return
+	var center:=_line_ring_center()
+	var start:=-PI*.5
+	var stop:=start+TAU
+	var edge:=Color(DARK,.90*r.opacity)
+	var ink:=Color(WHITE,.85*r.opacity*r.brightness)
+	_ring_arc(center,LINE_RING_RADIUS,start,stop,edge,3.6)
+	_ring_arc(center,LINE_RING_RADIUS,start,stop,Color(WHITE,.22*r.opacity),1.6)
+	if r.share>0.0: _ring_arc(center,LINE_RING_RADIUS,start,start+TAU*r.share,ink,2.0)
+	if r.mode=="number":
+		var label:=str(r.metres)
+		var px:=12 if label.length()<=2 else 11 if label.length()==3 else 9
+		_ring_number(center,label,px,ink,edge)
+	else:
+		# Procedural scissors: ~1.3x thicker strokes. On the committed close
+		# the tips stay just apart so both narrow blade contours remain visible.
+		# Lay all dark outlines first; the second outline must not erase a blade.
+		var closed:=r.mode=="closed"
+		for outline:bool in [true,false]:
+			var pen:=edge if outline else ink
+			for side:float in [-1.0,1.0]:
+				var grip:=center+Vector2(-5.0,side*3.35)
+				var blade:=center+Vector2(8.0,side*1.65 if closed else -side*5.77)
+				var joint:=center+Vector2(-2.0,side*1.5)
+				_ring_arc(grip,2.4,0.0,TAU,pen,3.9 if outline else 1.69)
+				_ring_line(joint,blade,pen,4.03 if outline else 1.69)
+	drawn["line_ring"]={"mode":r.mode,"share":r.share,"center":center,"metres":r.metres,"opacity":r.opacity,"brightness":r.brightness}
 
 ## A fish on the hook, and nothing of which or how large: a plain grey shape over
 ## the bar's left end for as long as it stays on. It comes after the knock and

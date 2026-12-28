@@ -22,6 +22,8 @@ pub enum Species {
     Crucian,
     Carp,
     Bass,
+    /// Other catalog species use explicit physical inputs and temperament.
+    Generic,
 }
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Outcome {
@@ -30,6 +32,8 @@ pub enum Outcome {
     Slack,
     Landed,
     EquipmentWorn,
+    /// Main line or leader physically failed while the spool could not pay out.
+    SpoolOut,
 }
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Error {
@@ -39,12 +43,44 @@ pub enum Error {
     Finished,
     Unstable,
 }
+/// Relative action preferences for a generic fish. 1 is neutral, 0 is
+/// less preferred and 2 more preferred; no action is forcibly enabled or
+/// disabled by these values. The three legacy species ignore them.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Temperament {
+    pub run: f64,
+    pub turn: f64,
+    pub dive: f64,
+    pub rest: f64,
+    pub shake: f64,
+}
+impl Default for Temperament {
+    fn default() -> Self {
+        Self {
+            run: 1.,
+            turn: 1.,
+            dive: 1.,
+            rest: 1.,
+            shake: 1.,
+        }
+    }
+}
+impl Temperament {
+    pub fn values(self) -> [f64; 5] {
+        [self.run, self.turn, self.dive, self.rest, self.shake]
+    }
+    fn valid(self) -> bool {
+        self.values().into_iter().all(|x| (0.0..=2.0).contains(&x))
+    }
+}
 #[derive(Clone, Copy, Debug)]
 pub struct Config {
     pub species: Species,
+    pub temperament: Temperament,
     pub fish_mass: f64,
     pub thrust_n: f64,
     pub start: Vec3,
+    /// Total usable paid-out line, metres (including the current line out).
     pub capacity: f64,
     pub diameter: f64,
     pub density: f64,
@@ -70,6 +106,7 @@ impl Default for Config {
     fn default() -> Self {
         Self {
             species: Species::Carp,
+            temperament: Temperament::default(),
             fish_mass: 3.,
             thrust_n: 24.,
             start: Vec3::new(0., -1., -15.),
@@ -99,6 +136,13 @@ impl Config {
         self.line_limit_n * self.knot * (1. - self.wear)
     }
     fn valid(&self) -> bool {
+        // The largest current 1.7x catalog trophy needs about 1557 N.
+        // Keep the old three-species validation unchanged.
+        let thrust_limit = if self.species == Species::Generic {
+            2500.
+        } else {
+            500.
+        };
         [
             self.fish_mass,
             self.density,
@@ -116,7 +160,8 @@ impl Config {
             && self.parts.values().iter().all(|x| (0.0..1.0).contains(x))
             && self.start.is_finite()
             && (0.00005..=0.003).contains(&self.diameter)
-            && (0.0..=500.).contains(&self.thrust_n)
+            && self.temperament.valid()
+            && (0.0..=thrust_limit).contains(&self.thrust_n)
             && (1.0..=1000.).contains(&self.capacity)
             && self.drag <= 20
             && self.knot <= 1.
@@ -171,6 +216,10 @@ pub struct Frame {
     pub rod: [Vec3; SECTIONS + 1],
     pub line: [Vec3; NODES],
     pub length: f64,
+    pub capacity_m: f64,
+    pub remaining_m: f64,
+    /// At least one substep requested more payout than the spool allowed.
+    pub spool_bound: bool,
     pub tension_n: f64,
     pub hook_n: f64,
     pub peak_ratio: f64,
@@ -225,7 +274,7 @@ impl Fight {
                 drag: config.drag,
                 ..Default::default()
             },
-            fish: fish::Fish::new(seed),
+            fish: fish::Fish::new(seed, &config),
             damage: damage::Damage::default(),
             clicks_m: 0.,
             finished: false,
@@ -283,7 +332,7 @@ impl Fight {
         let action = self.fish.action;
         self.fish.decide(
             self.tick,
-            c.species,
+            &c,
             self.line.loads[LINKS - 1] / c.strain_n,
             pos.distance(hand),
             pos.y - water.bottom,
@@ -292,9 +341,11 @@ impl Fight {
         let mut incoming = 0.;
         let mut outgoing = 0.;
         let mut outcome = None;
+        let mut spool_bound = false;
         for sub in 0..SUBSTEPS {
             c.parts = self.config.parts;
-            let (a, b) = self.reel.advance(&c, &input, self.line.loads[0]);
+            let (a, b, constrained) = self.reel.advance(&c, &input, self.line.loads[0]);
+            spool_bound |= constrained;
             incoming += a;
             outgoing += b;
             let target = Axis::new(input.yaw, if input.lift { 0.90 } else { 0.18 });
@@ -352,7 +403,13 @@ impl Fight {
                 excess,
                 fish.distance(grip) <= 2.8 && self.fish.stamina <= 0.22,
             );
+            // Finish real damage first (the worn part remains line or
+            // leader). The new result only labels a line failure caused
+            // while actual requested payout was constrained.
             self.config.parts.finish(outcome, leader > main);
+            if outcome == Some(Outcome::LineBreak) && constrained {
+                outcome = Some(Outcome::SpoolOut);
+            }
             if outcome.is_none() && self.config.parts.values().contains(&1.) {
                 outcome = Some(Outcome::EquipmentWorn);
             }
@@ -391,6 +448,9 @@ impl Fight {
             rod: self.rod.points,
             line: self.line.x,
             length: self.reel.length,
+            capacity_m: c.capacity,
+            remaining_m: c.capacity - self.reel.length,
+            spool_bound,
             tension_n: t,
             hook_n: self.line.loads[LINKS - 1],
             peak_ratio: peak,
@@ -407,5 +467,35 @@ impl Fight {
             event_id: self.event_id,
             parts: self.config.parts,
         }
+    }
+}
+
+#[cfg(test)]
+mod capacity_boundary_tests {
+    use super::*;
+
+    #[test]
+    fn exact_capacity_without_requested_payout_does_not_cause_failure() {
+        let config = Config { thrust_n: 0., drag: 20, ..Default::default() };
+        let length = Fight::new(config, 7).unwrap().reel.length;
+        let mut stationary = Fight::new(Config { capacity: length, ..config }, 7).unwrap();
+        let frame = stationary.step(Input::default(), Water::default()).unwrap();
+        assert_eq!(frame.remaining_m, 0.);
+        assert!(!frame.spool_bound);
+        assert_eq!(frame.outcome, None);
+    }
+
+    #[test]
+    fn full_spool_but_no_attempted_payout_keeps_ordinary_line_break() {
+        let cfg = Config { drag: 20, thrust_n: 80., line_limit_n: 0.01,
+            leader_n: 250., rod_limit_nm: 1000., ..Default::default() };
+        let capacity = Fight::new(cfg, 7).unwrap().reel.length;
+        let mut fight = Fight::new(Config { capacity, ..cfg }, 7).unwrap();
+        let f = fight.step(Input::default(), Water::default()).unwrap();
+        assert_eq!(f.length, capacity);
+        assert!(!f.spool_bound);
+        assert_eq!(f.outcome, Some(Outcome::LineBreak));
+        assert_eq!(f.parts.line, 1.);
+        assert!(f.parts.leader < 1.);
     }
 }

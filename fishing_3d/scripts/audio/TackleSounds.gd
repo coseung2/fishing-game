@@ -3,7 +3,9 @@ extends RefCounted
 ## (no recorded sample, nothing to licence or import):
 ## - STRIKE: the rod's swish when a bite is struck.
 ## - SNAP: the twang of a line that breaks.
-## - REEL: the reel's ratchet, one click for each REEL_STEP of line wound in.
+## - CUT: the quiet rasp and snip of scissors cutting the line by choice.
+## - REEL: one click of a ratchet for each REEL_STEP of line wound in; the reel
+##   in the hand is a recording instead (ReelWind).
 ## - DRAG: the drag's buzz, one click for each DRAG_STEP of line a fish takes.
 ## - SWITCH: the hand torch's button, and a rod or stool set down.
 ## - BELL: one shake of the brass bell on the tip of a rod left on its stand.
@@ -23,6 +25,7 @@ const RATE := 22050
 const PcmClip := preload("res://scripts/audio/PcmClip.gd")
 const STRIKE := &"strike"
 const SNAP := &"snap"
+const CUT := &"cut"
 const REEL := &"reel"
 const DRAG := &"drag"
 const SWITCH := &"switch"
@@ -43,6 +46,7 @@ const DRAG_STEP := 0.2
 const SHAPE := {
 	STRIKE: [0.6, 0.24],
 	SNAP: [0.72, 0.42],
+	CUT: [0.28, 0.10],
 	REEL: [0.32, 0.035],
 	DRAG: [0.4, 0.028],
 	SWITCH: [0.3, 0.07],
@@ -122,6 +126,15 @@ static func clip(kind: StringName) -> AudioStreamWAV:
 				# A sharp crack, then the freed line ringing down in pitch.
 				var hz := lerpf(1400.0, 650.0, u)
 				wave = noise * exp(-t * 900.0) + exp(-t * 11.0) * (sin(TAU * hz * t) + 0.3 * sin(TAU * hz * 2.01 * t))
+			CUT:
+				# A brief sliding blade rasp, then the dry metallic close. No taut
+				# line twang or long ringing tail as in an accidental SNAP.
+				low = lerpf(low, noise, 0.30)
+				var rasp := smoothstep(0.001, 0.012, t) * (1.0 - smoothstep(0.028, 0.039, t))
+				wave = 0.5 * (noise - low) * rasp
+				var shut := t - 0.038
+				if shut > 0.0:
+					wave += minf(1.0, shut * 1400.0) * exp(-shut * 150.0) * ((noise - low) * 0.9 + 0.24 * sin(TAU * 2900.0 * shut) + 0.12 * sin(TAU * 4780.0 * shut))
 			REEL:
 				low = lerpf(low, noise, 0.5)
 				wave = exp(-t * 260.0) * ((noise - low) + 0.6 * sin(TAU * 3200.0 * t))

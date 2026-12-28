@@ -10,6 +10,7 @@ const LAKE := preload("res://Lake.tscn")
 const FirstLesson := preload("res://scripts/fishing/FirstLesson.gd")
 const FONT := preload("res://Gowun.ttf")
 const MOUSE := ["icon:mouse_left"]
+const Land := preload("res://tests/Land.gd")
 
 var lake: Node
 var checks := 0
@@ -38,8 +39,8 @@ func remove_tree(path: String) -> void:
 func line_checks() -> void:
 	# One cast from start to finish: the key to press, and what it does.
 	var walk := [["idle", false, ["V"], "릴 풀기"], ["idle", true, MOUSE, "떼서 던지기"], ["charge", true, MOUSE, "떼면 던지기"],
-		["flight", true, ["V"], "릴 잠그기"], ["wait", true, ["V"], "릴 잠그기"], ["wait", false, MOUSE, "들어가면 챔질"],
-		["bite", false, MOUSE, "챔질"], ["fight", false, MOUSE, "감기"]]
+		["flight", true, MOUSE, "착수 때 잠김"], ["wait", true, MOUSE, "잠그고 떼기"], ["wait", false, MOUSE, "들어가면 챔질"],
+		["bite", true, MOUSE, "뗐다 챔질"], ["bite", false, MOUSE, "챔질"], ["fight", true, MOUSE, "다시 감기"], ["fight", false, MOUSE, "감기"], ["flight", false, MOUSE, "챔질"]]
 	for at in walk:
 		var here := "%s with the bail %s" % [at[0], "open" if at[1] else "closed"]
 		var cue := FirstLesson.cue(at[0], at[1])
@@ -54,7 +55,10 @@ func line_checks() -> void:
 					check(not touch or said[0][0] in ["화면", "icon:reel"], "a touch player is shown no key or mouse: %s" % [said])
 	check(FirstLesson.cue("bite", false) != FirstLesson.cue("wait", false), "the bite has its own words")
 	check(str(FirstLesson.cue("bite", false, false, false, true)[1]).contains("다 올라오면"), "a float that rises is struck once it has risen")
-	check(str(FirstLesson.cue("wait", false, false, true)[1]).contains("감다가"), "a lure is wound, not watched")
+	check(str(FirstLesson.cue("wait", false, false, true)[1]).contains("감다가"), "a closed lure is wound, not watched")
+	check(str(FirstLesson.cue("wait", true, false, true)[1]).contains("뗐다 다시 감기"), "open lure needs a release before a new crank")
+	check(str(FirstLesson.cue("bite", true, false, true)[1]).contains("뗐다 챔질"), "an open lure bite says latch and release before striking")
+	check(str(FirstLesson.cue("bite", false, false, true)[1]).contains("챔질"), "a closed lure bite says strike, not keep cranking")
 	check(str(FirstLesson.cue("fight", false)[1]).contains("붉어지면"), "the fight says when to let go")
 	for phase in ["", "retrieve", "lift", "result"]:
 		check(FirstLesson.cue(phase, false).is_empty(), "nothing to press for '%s'" % phase)
@@ -81,6 +85,17 @@ func shown(at: Node) -> String:
 func listed(at: Node) -> Array:
 	return at.chrome.guide.now_lines().map(func(line: Array) -> Array: return line[0])
 
+## Inspect the experienced-player guide while preserving the real lesson's
+## duplicate-key suppression. No game/solver state changes during the read.
+func guide_caption(at:Node,keys:Array)->String:
+	var cue:Array=at.lesson.line.duplicate(true)
+	at.lesson.say([])
+	var words:=""
+	for line in at.chrome.guide.now_lines():
+		if line[0]==keys: words=str(line[1])
+	at.lesson.say(cue)
+	return words
+
 
 func lake_checks(folder: String) -> void:
 	lake = open_lake(folder)
@@ -96,7 +111,7 @@ func lake_checks(folder: String) -> void:
 	check(not lake.pointer_help.visible, "the help on dragging and casting stays away beside the lesson")
 	# What a screen reader gets: the name, a live region, and the key in words.
 	var word: Label = lake.lesson._word
-	check(word.accessibility_name == "처음 낚시 안내" and word.accessibility_live == DisplayServer.LIVE_POLITE and word.accessibility_description == "V, 릴 풀기", "the cue is read out: %s" % word.accessibility_description)
+	check(word.accessibility_name == "처음 낚시 안내" and int(word.accessibility_live) == int(DisplayServer.LIVE_POLITE) and word.accessibility_description == "V, 릴 풀기", "the cue is read out: %s" % word.accessibility_description)
 	lake.f.bail_open = true
 	check(shown(lake).contains("던지기"), "an open bail moves to the cast: %s" % shown(lake))
 	check(word.accessibility_description.begins_with("왼쪽 버튼, "), "a picture is read out as its button: %s" % word.accessibility_description)
@@ -172,6 +187,191 @@ func released_checks(folder: String) -> void:
 	lake = null
 
 
+## Exercise the actual viewport input and live lesson cue, not a second copy
+## of the control rules. The deterministic wait clock is shortened as in the
+## existing SpinningBailTrial; the cast, latch, reel and strike are real.
+func input_key(code: Key) -> void:
+	for down in [true, false]:
+		var e := InputEventKey.new()
+		e.keycode = code
+		e.physical_keycode = code
+		e.pressed = down
+		root.push_input(e, true)
+
+func input_left(down: bool) -> void:
+	var e := InputEventMouseButton.new()
+	e.button_index = MOUSE_BUTTON_LEFT
+	e.button_mask = MOUSE_BUTTON_MASK_LEFT if down else 0
+	e.pressed = down
+	e.position = Vector2(640, 360)
+	e.global_position = e.position
+	root.push_input(e, true)
+
+func ticks(count: int) -> void:
+	for i in count: await physics_frame
+
+func until_phase(phase: String, limit: int) -> bool:
+	for i in limit:
+		await physics_frame
+		if lake.screen != "play": return false
+		if lake.f.phase == phase: return true
+	return false
+
+func actual_cast() -> bool:
+	input_key(KEY_R)
+	await ticks(20)
+	if not lake.f.bail_open: input_key(KEY_V)
+	lake.f._bite_traits = {}
+	lake.f.ground.clear()
+	lake.f.schools.stations.clear()
+	seed(309)
+	input_left(true)
+	await ticks(52)
+	input_left(false)
+	return lake.f.phase == "flight" and lake.f.bail_open
+
+func actual_contract(folder: String) -> void:
+	lake = open_lake(folder)
+	await process_frame
+	lake.f.species_weights = [1,1,1,1,1,1,1,1,1]
+	lake.set_physics_process(true)
+	input_key(KEY_ENTER)
+	var f = lake.f
+	check(shown(lake) == "릴 풀기", "actual closed idle cue")
+	input_key(KEY_V)
+	check(f.bail_open and shown(lake).contains("던지기"), "actual V opens for cast")
+	var cast_ok: bool = await actual_cast()
+	check(cast_ok, "actual float cast, open bail")
+	if cast_ok:
+		check(shown(lake).contains("착수 때 잠김") and lake.lesson.line[0] == MOUSE, "flight says LMB latch at splash, not V")
+		check(guide_caption(lake,MOUSE)=="착수 때 잠김" and guide_caption(lake,["V"]).is_empty() and guide_caption(lake,["Q"])=="투척 취소","guide describes the actual air latch / cancel")
+		input_key(KEY_V)
+		check(f.bail_open and f.phase == "flight", "V cannot change a flight")
+		input_left(true)
+		check(f._latch_at_splash and f.bail_open, "air contact queues latch only")
+		var splash_ok: bool = await until_phase("wait",150)
+		check(splash_ok and not f.bail_open and not f.held and shown(lake).contains("들어가면 챔질"), "air hold closes at splash, waiting cue")
+		check(guide_caption(lake,MOUSE).contains("누르고 감기") and guide_caption(lake,["Q"])=="끝까지 거두기","closed float guide describes held winding vs full Q retrieval")
+		await ticks(12)
+		check(f.phase == "wait" and not f.held and not f.tech.winding, "same air hold does not pay out a false crank")
+		input_left(false)
+		input_left(true)
+		await ticks(30)
+		check(f.phase == "retrieve" and f.held, "released and new closed press winds")
+		check(shown(lake) == "누르고 감기 · Q 회수", "manual crank displays its one-line cue")
+		check(guide_caption(lake,MOUSE)=="누르고 감기" and guide_caption(lake,["Q"])=="끝까지 거두기","manual retrieve guide describes actual hold and full gather")
+		input_left(false)
+		check(f.phase == "wait" and shown(lake).contains("들어가면 챔질"), "settled float restores the normal bite cue")
+		input_key(KEY_Q)
+		check(f.phase == "retrieve" and not f._manual_wind and shown(lake) == "", "automatic Q gather has no manual cue")
+		check(guide_caption(lake,MOUSE).is_empty() and guide_caption(lake,["Q"]).is_empty(),"automatic gather advertises no extra crank")
+		check(await until_phase("idle",250), "Q restores idle")
+	else:
+		input_left(false)
+		f.cancel()
+	cast_ok = await actual_cast()
+	check(cast_ok and await until_phase("wait",150), "actual second cast, no air latch")
+	if f.phase == "wait":
+		check(f.bail_open and shown(lake).contains("잠그고 떼기") and lake.lesson.line[0] == MOUSE, "open float says latch then release")
+		check(guide_caption(lake,MOUSE)=="잠그고 떼기" and guide_caption(lake,["Q"])=="끝까지 거두기","open float guide first click only latches, Q full gather")
+		Land.bite_soon(f)
+		check(await until_phase("bite",120), "actual open bite")
+		if f.phase == "bite":
+			Land.strike_ready(f, .02)
+			check(shown(lake).contains("뗐다 챔질"), "open bite describes latch and new strike")
+			check(guide_caption(lake,MOUSE)=="잠그고 뗐다 챔질","open bite guide needs fresh strike after latch")
+			input_left(true)
+			await ticks(8)
+			check(f.phase == "bite" and not f.bail_open and not f.held and shown(lake).contains("챔질"), "first bite press closes only, closed cue strikes")
+			input_left(false)
+			input_left(true)
+			await ticks(4)
+			check(f.phase == "fight" and f.held and f.tech.winding and shown(lake).contains("붉어지면"), "new closed hold strikes and winds")
+			check(guide_caption(lake,MOUSE)=="누르고 감기" and guide_caption(lake,["Q 길게"])=="줄 끊기" and guide_caption(lake,["Q"]).is_empty(),"live fight guide holds to wind; only long Q cuts")
+			input_left(false)
+			input_key(KEY_V)
+			check(f.bail_open and shown(lake).contains("뗐다 다시 감기"), "open fight cue")
+			check(guide_caption(lake,MOUSE)=="잠그고 뗐다 다시 감기" and guide_caption(lake,["Shift","icon:mouse_left"])=="잠근 뒤 빨리 감기","open fight guide distinguishes the latch from later winding")
+			input_left(true)
+			await ticks(8)
+			check(not f.bail_open and not f.held and not f.tech.winding, "first fight hold only closes")
+			input_left(false)
+			input_left(true)
+			await ticks(4)
+			check(f.held and f.tech.winding, "next closed hold winds")
+			input_left(false)
+			lake._reset_hand()
+			f.cancel()
+			check(await until_phase("idle",250), "controller cleanup recovers from actual fight")
+	# A real early strike cannot settle the robbed hook back into a waiting
+	# float. It stays in manual retrieve when released; the cue must say how
+	# to resume or use explicit Q. The lift timing is the same fixture as
+	# StrikeTrial; the cast, bite and both button gestures are actual.
+	if f.phase != "idle": f.cancel()
+	cast_ok = await actual_cast()
+	check(cast_ok and await until_phase("wait",150), "actual cast for early lift bite")
+	if f.phase == "wait":
+		if f.bail_open: input_key(KEY_V)
+		Land.bite_soon(f)
+		check(await until_phase("bite",120), "actual early lift bite")
+		if f.phase == "bite":
+			f.story.style = f.FloatBite.LIFT
+			f.timer = 0.0
+			check(f.timer < f.strike_window().x, "before the actual lift strike window")
+			input_left(true)
+			check(f.phase == "retrieve" and f._manual_wind and f.robbed and not f._can_settle, "early strike enters manual retrieve only")
+			input_left(false)
+			var stopped: Vector3 = f.bob
+			await ticks(18)
+			check(f.phase == "retrieve" and not f.held and stopped.is_equal_approx(f.bob), "early strike stops without automatic reel")
+			check(shown(lake) == "누르고 감기 · Q 회수" and lake.lesson.line[0] == MOUSE, "stopped closed manual cue offers fresh hold and Q")
+			check(FONT.get_string_size(shown(lake), HORIZONTAL_ALIGNMENT_LEFT, -1, 17).x <= 240.0, "manual cue is one short line")
+			lake._pointer_touch = true
+			check(shown(lake) == "누르고 감기" and lake.lesson.line[0] == ["화면"], "touch manual cue uses screen, not a keyboard shortcut")
+			lake._pointer_touch = false
+			input_key(KEY_V)
+			check(f.bail_open and shown(lake).contains("잠그고 뗐다"), "open manual retrieve requires a latch and release first")
+			check(guide_caption(lake,MOUSE)=="잠그고 뗐다 다시 감기" and guide_caption(lake,["Q"])=="끝까지 거두기","open manual retrieve guide follows actual latch and Q")
+			input_left(true)
+			await ticks(6)
+			check(not f.bail_open and not f.held and stopped.is_equal_approx(f.bob), "first manual retrieve press only closes")
+			input_left(false)
+			input_left(true)
+			await ticks(12)
+			check(f._manual_wind and f.held and stopped.distance_to(f.bob) > .05, "new hold really resumes the retrieve")
+			input_left(false)
+			input_key(KEY_Q)
+			check(f.phase == "retrieve" and not f._manual_wind and shown(lake) == "", "explicit Q becomes automatic and hides manual cue")
+			check(await until_phase("idle",250), "Q brings the early strike back to idle")
+
+	# A real lure cast in the stream, with the same viewport gestures.
+	if f.phase != "idle": f.cancel()
+	check(lake.travel("solgae_bend"), "stream opens for lure")
+	lake.menu("play")
+	check(f.set_rig("lure"), "lure equipped")
+	cast_ok = await actual_cast()
+	check(cast_ok and f.casts_lure() and shown(lake).contains("착수 때 잠김"), "lure flight gives air latch cue")
+	if cast_ok and await until_phase("wait",150) and f.spin != null:
+		check(f.bail_open and shown(lake).contains("뗐다 다시 감기"), "actual open lure cue")
+		check(guide_caption(lake,MOUSE)=="잠그고 뗐다 다시 감기" and guide_caption(lake,["Q"])=="채비 거두기","actual lure guide keeps its ordinary Q and latch")
+		input_left(true)
+		await ticks(20)
+		check(not f.bail_open and not f.held and shown(lake).contains("감다가"), "first lure hold only closes, closed lure cue")
+		check(guide_caption(lake,MOUSE)=="누르고 감기","closed lure guide offers a fresh hold, not a one-tap automatic reel")
+		input_left(false)
+		input_left(true)
+		await ticks(6)
+		check(f.held, "new lure hold winds")
+		input_left(false)
+		input_key(KEY_Q)
+		check(await until_phase("idle",250), "lure Q recovers")
+	else:
+		check(false, "lure reaches wait")
+		input_left(false)
+	lake.free()
+	lake = null
+
+
 func fresh_folder() -> String:
 	var folder := "user://first-lesson-" + Crypto.new().generate_random_bytes(12).hex_encode()
 	if DirAccess.make_dir_absolute(folder) != OK:
@@ -186,6 +386,7 @@ func done_with(folder: String) -> void:
 
 
 func run() -> void:
+	root.size = Vector2i(1280, 720)
 	line_checks()
 	var folder := fresh_folder()
 	if folder != "":
@@ -194,6 +395,10 @@ func run() -> void:
 	folder = fresh_folder()
 	if folder != "":
 		await released_checks(folder)
+		done_with(folder)
+	folder = fresh_folder()
+	if folder != "":
+		await actual_contract(folder)
 		done_with(folder)
 	if is_instance_valid(lake):
 		lake.free()

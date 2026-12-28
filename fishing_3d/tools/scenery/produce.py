@@ -38,7 +38,7 @@ ORIG = Path.home() / 'Sanbit-originals'
 API = 'https://api.polyhaven.com'
 UA = {'User-Agent': 'scenery-engine/1.0'}
 GODOT = os.environ.get('GODOT') or str(Path.home() / 'AppData/Local/Microsoft/WinGet/Packages/'
-    'GodotEngine.GodotEngine_Microsoft.Winget.Source_8wekyb3d8bbwe/Godot_v4.6.2-stable_win64_console.exe')
+    'GodotEngine.GodotEngine_Microsoft.Winget.Source_8wekyb3d8bbwe/Godot_v4.8-stable_win64_console.exe')
 BLENDER = os.environ.get('BLENDER') or r'C:\Program Files\Blender Foundation\Blender 5.2\blender.exe'
 MAPS = ('diff', 'nor_gl', 'arm')
 ID = re.compile(r'^[a-z0-9_]+$')

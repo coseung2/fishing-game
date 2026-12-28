@@ -28,6 +28,8 @@ const LINKS := [[&"book", "어류 도감"], [&"log", "조과 일지"], [&"tank",
 ## Callable(tab) -> Array of {title, text, done}.
 var desk_source := Callable()
 var _tab := &"goods"
+var _painted_tab := &""
+var _displayed_rows: Array = []
 var _tabs: HBoxContainer
 var _tab_buttons: Dictionary = {}
 var _desk: ScrollContainer
@@ -214,17 +216,25 @@ func show_tab(tab: StringName) -> void:
 		if goods: _subheading.text = "보관한 물고기가 점수가 돼요. 미끼는 산빛, 밑밥은 제주에서 줄고, 바늘은 장비(U)에서 달아요"
 		elif tab == &"requests": _subheading.text = "조건에 맞게 낚으면 저절로 끝나요"
 		_subheading.add_theme_color_override(&"font_color", MUTED)
-	for id in _tab_buttons:
-		var button: Button = _tab_buttons[id]
-		Kit.dress(button, "leather" if id == tab else "wood")
-		button.add_theme_color_override(&"font_color", CREAM if id == tab else MUTED)
-	for row in _desk_rows.get_children():
-		_desk_rows.remove_child(row)
-		row.queue_free()
+	if tab != _painted_tab:
+		for id in _tab_buttons:
+			if _painted_tab != &"" and id != _painted_tab and id != tab: continue
+			var button: Button = _tab_buttons[id]
+			Kit.dress(button, "leather" if id == tab else "wood")
+			button.add_theme_color_override(&"font_color", CREAM if id == tab else MUTED)
+		_painted_tab = tab
 	if goods or not desk_source.is_valid():
 		return
-	for row in desk_source.call(tab):
-		_desk_rows.add_child(_desk_row(row))
+	# Read current weather, requests and records on every visit. Only reuse
+	# the rendered rows if their full display data still matches.
+	var current: Array = desk_source.call(tab)
+	if current != _displayed_rows:
+		for row in _desk_rows.get_children():
+			_desk_rows.remove_child(row)
+			row.queue_free()
+		for row in current:
+			_desk_rows.add_child(_desk_row(row))
+		_displayed_rows = current.duplicate(true)
 	_desk.scroll_vertical = 0
 
 
@@ -670,7 +680,7 @@ func _action_notice(status: String) -> String:
 
 
 func _refresh() -> void:
-	if not is_instance_valid(_balance):
+	if not _opened or not is_instance_valid(_balance):
 		return
 	var info := _read_wallet()
 	var ready: bool = info.get("status", "") == Wallet.READY

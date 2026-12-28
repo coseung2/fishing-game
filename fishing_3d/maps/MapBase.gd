@@ -62,6 +62,9 @@ var _made:=false
 ## How the place wants the view drawn, kept until it is the one being seen.
 var _view_msaa:=-1
 var _shadow_atlas:=0
+## A standalone map keeps its original HIGH filter. Lake supplies the selected
+## filter before add_child, so _ready never applies a temporary HIGH.
+var entry_shadow_filter := RenderingServer.SHADOW_QUALITY_SOFT_HIGH
 
 ## Builds the place. It may run on another thread while the place is still
 ## outside the scene, so nothing under build() asks for the viewport or for
@@ -86,8 +89,9 @@ func keep(part:String,make:Callable)->Variant:
 func _ready():
 	make()
 	if _shadow_atlas>0:
-		RenderingServer.directional_soft_shadow_filter_set_quality(RenderingServer.SHADOW_QUALITY_SOFT_HIGH)
+		preload('res://scripts/save/Graphics.gd').apply_shadow_filter(entry_shadow_filter)
 		RenderingServer.directional_shadow_atlas_set_size(_shadow_atlas,true)
+	if scanned and mirror.is_inside_tree(): preload('res://maps/MirrorAir.gd').give(self,mirror)
 	var view:=get_viewport()
 	if _view_msaa>=0 and view:
 		view.msaa_3d=_view_msaa as Viewport.MSAA
@@ -1542,7 +1546,7 @@ func _rise(dt:float):
 		_jumper.basis=Basis.looking_at(_jump.dir*_jump.run+Vector3(0,v0-9.8*u,0),Vector3.UP)*Basis.from_scale(_jump.scale)
 		if y<-.15 and u>.1:
 			_ring_at(p,1.2)
-			_splash_at(p,-16.0)
+			_splash_at(p,-14.0,LEAPS[motion_rng.randi()%LEAPS.size()])
 			splash_burst(p,.6,.6)
 			_jumper.visible=false
 			_jump={}
@@ -1612,6 +1616,18 @@ func now_and_then(path:String,where,low:float,high:float,unit_size:=20.0,volume_
 		add_child(s)
 	_timed.append({'player':s,'low':low,'high':high,'next':motion_rng.randf_range(low*.3,high*.6)})
 	return s
+## One gull crying near by, at a point or from a flock: a real bird, never the
+## same cry twice running, and silent through the night.
+const GULL_CRY:='res://maps/audio/gull_cry_%d.ogg'
+func gull_cries(where,low:float,high:float,unit_size:=20.0,volume_db:=0.0)->AudioStreamPlayer3D:
+	var s:=now_and_then(GULL_CRY % 1,where,low,high,unit_size,volume_db)
+	var cries:=AudioStreamRandomizer.new()
+	cries.playback_mode=AudioStreamRandomizer.PLAYBACK_RANDOM_NO_REPEATS
+	cries.random_volume_offset_db=3.0
+	for i in range(1,6): cries.add_stream(-1,load(GULL_CRY % i))
+	s.stream=cries
+	_timed[-1].quiet='night'
+	return s
 func set_audible(on:bool):
 	audible=on
 	for s in _emitters:
@@ -1626,7 +1642,9 @@ func gust_db(at:Vector3)->float:
 	return (wind_gust(at)-.45)*gust*16.0
 ## The game's hour and weather, and the rod's tip while it is still (else
 ## INF). Lake passes them on every played frame; a place with animals listens.
+var _cry_hour:='day'
 func hear(period:String,weather_id:String,_rod_tip:=Vector3.INF)->void:
+	_cry_hour=period
 	if skies!=null: skies.want(period,weather_id)
 ## What can be heard here now, by name, for the lodge's page.
 func heard(_period:String,_weather:String)->PackedStringArray: return PackedStringArray()
@@ -1635,7 +1653,7 @@ func _sound(dt:float):
 		item.next-=dt
 		if item.next<=0:
 			item.next=motion_rng.randf_range(item.low,item.high)
-			if audible:
+			if audible and item.get('quiet','')!=_cry_hour:
 				item.player.pitch_scale=motion_rng.randf_range(.94,1.06)
 				item.player.play()
 ## The photoreal tier's splash (maps/photoreal/Splash.gd): droplets, fine
@@ -1686,16 +1704,19 @@ func splash_burst(at:Vector3,force:=1.0,share:=1.0,foam:=true)->bool:
 		add_child(_splash_fx)
 	_splash_fx.burst(at,force,share,foam)
 	return true
-func _splash_at(p:Vector3,loud:float):
+## A big fish falling back, in three recordings.
+const LEAPS:=[preload('res://assets/audio/fish_leap_1.ogg'),preload('res://assets/audio/fish_leap_2.ogg'),preload('res://assets/audio/fish_leap_3.ogg')]
+const DROP:=preload('res://nature/cast.mp3')
+func _splash_at(p:Vector3,loud:float,what:AudioStream=DROP):
 	if not audible: return
 	if _splash==null:
 		_splash=AudioStreamPlayer3D.new()
-		_splash.stream=preload('res://nature/cast.mp3')
 		_splash.unit_size=6
 		add_child(_splash)
+	_splash.stream=what
 	_splash.position=p
 	_splash.volume_db=loud
-	_splash.pitch_scale=motion_rng.randf_range(1.15,1.6)
+	_splash.pitch_scale=motion_rng.randf_range(1.15,1.6) if what==DROP else motion_rng.randf_range(.92,1.1)
 	_splash.play()
 
 # --- Scenery helpers ---------------------------------------------------------
