@@ -108,6 +108,8 @@ class Guard(unittest.TestCase):
             (proc/"meminfo").write_text("MemAvailable:   14680064 kB\n")
             (proc/"self/cgroup").write_text("0::/team/leaf\n")
             mount=d/"cg";leaf=mount/"team"/"leaf";leaf.mkdir(parents=True)
+            (proc/"self/mountinfo").write_text(f"29 24 0:26 / {mount} rw,nosuid - cgroup2 cgroup2 rw\n")
+            (mount/"cgroup.controllers").write_text("cpuset cpu io memory pids\n")
             (mount/"memory.max").write_text("max")
             (mount/"team/memory.max").write_text(str(13*1024*g.MIB));(mount/"team/memory.current").write_text(str(g.MIB*1024))
             (leaf/"memory.max").write_text(str(15*1024*g.MIB));(leaf/"memory.current").write_text(str(512*g.MIB))
@@ -125,6 +127,8 @@ class Guard(unittest.TestCase):
             membership=proc/"self/cgroup"
             membership.write_text("0::/user-12345.slice/abcdef0123456789.scope\n")
             mount=d/"cg";leaf=mount/"user-12345.slice"/"abcdef0123456789.scope";leaf.mkdir(parents=True)
+            (proc/"self/mountinfo").write_text(f"29 24 0:26 / {mount} rw,nosuid - cgroup2 cgroup2 rw\n")
+            (mount/"cgroup.controllers").write_text("cpuset cpu io memory pids\n")
             for folder in (mount,leaf.parent,leaf):
                 (folder/"memory.max").write_text("max")
             diag={}
@@ -297,6 +301,117 @@ class Evidence(unittest.TestCase):
             self.assertEqual(g.export_metadata(d)["EveningAngler.exe"]["format"],"PE32+ x86-64")
             (d/"EveningAngler.pck").write_bytes(b"bad")
             with self.assertRaises(SystemExit):g.export_metadata(d)
+
+
+    def test_cgroup_v2_true_root_and_fail_closed(self):
+        def setup(td, *, mem_kb=15069112, mount_root="/", fstype="cgroup2",
+                  controllers=True, root_max=None, mid_max="max", leaf_max="max",
+                  mid_cur=None, mountinfo=True, dup_mount=False):
+            proc = td / "proc"
+            mount = td / "cgroup"
+            leaf = mount / "system.slice/hosted-compute-agent.service"
+            (proc / "self").mkdir(parents=True)
+            leaf.mkdir(parents=True)
+            (proc / "meminfo").write_text(f"MemAvailable:   {mem_kb} kB\n")
+            (proc / "self/cgroup").write_text("0::/system.slice/hosted-compute-agent.service\n")
+            if mountinfo:
+                line = f"29 24 0:26 {mount_root} {mount} rw,nosuid - {fstype} cgroup2 rw\n"
+                (proc / "self/mountinfo").write_text(line * (2 if dup_mount else 1))
+            if controllers:
+                (mount / "cgroup.controllers").write_text("cpuset cpu io memory pids\n")
+            if root_max is not None:
+                (mount / "memory.max").write_text(f"{root_max}\n")
+            if mid_max is not None:
+                (mount / "system.slice/memory.max").write_text(f"{mid_max}\n")
+            if mid_cur is not None:
+                (mount / "system.slice/memory.current").write_text(f"{mid_cur}\n")
+            if leaf_max is not None:
+                (leaf / "memory.max").write_text(f"{leaf_max}\n")
+            return proc, mount
+
+        # 1) GitHub-hosted ubuntu-24.04 shape: true v2 root missing memory.max,
+        #    non-root leaf/mid "max", host MemAvailable 14.37 GiB -> allowed.
+        with tempfile.TemporaryDirectory() as td:
+            proc, mount = setup(Path(td))
+            diag = {}
+            res = g.memory_headroom(proc=proc, mount=mount, diagnostics=diag)
+            self.assertEqual(res["host_available"], 15069112 * 1024)
+            self.assertIsNone(res["cgroup_available"])
+            self.assertEqual(res["effective_available"], 15069112 * 1024)
+            root_row = next(r for r in diag["limits"] if r["path"] == "/")
+            self.assertEqual(root_row["memory.max"], "not_applicable")
+            self.assertEqual(root_row["memory.current"], "not_applicable")
+
+        # 2) Finite ancestor limit -> effective_available bounded by ancestor.
+        with tempfile.TemporaryDirectory() as td:
+            proc, mount = setup(Path(td), mid_max=10 * 1024**3, mid_cur=2 * 1024**3)
+            res = g.memory_headroom(proc=proc, mount=mount, diagnostics={})
+            self.assertEqual(res["cgroup_available"], 8 * 1024**3)
+            self.assertEqual(res["effective_available"], 8 * 1024**3)
+
+        # 3) Partial/namespaced mount root != "/" -> fail closed.
+        with tempfile.TemporaryDirectory() as td:
+            proc, mount = setup(Path(td), mount_root="/docker/abc")
+            diag = {}
+            with self.assertRaises(SystemExit):
+                g.memory_headroom(proc=proc, mount=mount, diagnostics=diag)
+            self.assertEqual(diag["failure"]["field"], "cgroup2-hierarchy-root")
+
+        # 3b) Partial/namespaced mount with readable finite root memory.max (20GiB)
+        #     hiding a possible ancestor limit -> still fail closed!
+        with tempfile.TemporaryDirectory() as td:
+            proc, mount = setup(Path(td), mount_root="/docker/abc", root_max=20 * 1024**3)
+            (mount / "memory.current").write_text(f"{1024**3}\n")
+            diag = {}
+            with self.assertRaises(SystemExit):
+                g.memory_headroom(proc=proc, mount=mount, diagnostics=diag)
+            self.assertEqual(diag["failure"]["field"], "cgroup2-hierarchy-root")
+
+        # 4) Missing mountinfo -> fail closed.
+        with tempfile.TemporaryDirectory() as td:
+            proc, mount = setup(Path(td), mountinfo=False)
+            with self.assertRaises(SystemExit):
+                g.memory_headroom(proc=proc, mount=mount, diagnostics={})
+
+        # 5) Duplicate/ambiguous mountinfo entries -> fail closed.
+        with tempfile.TemporaryDirectory() as td:
+            proc, mount = setup(Path(td), dup_mount=True)
+            with self.assertRaises(SystemExit):
+                g.memory_headroom(proc=proc, mount=mount, diagnostics={})
+
+        # 6) Missing cgroup.controllers on root -> fail closed.
+        with tempfile.TemporaryDirectory() as td:
+            proc, mount = setup(Path(td), controllers=False)
+            with self.assertRaises(SystemExit):
+                g.memory_headroom(proc=proc, mount=mount, diagnostics={})
+
+        # 6b) Apparent namespaced "/" carrying cgroup.events -> fail closed.
+        with tempfile.TemporaryDirectory() as td:
+            proc, mount = setup(Path(td))
+            (mount / "cgroup.events").write_text("populated 1\nfrozen 0\n")
+            with self.assertRaises(SystemExit):
+                g.memory_headroom(proc=proc, mount=mount, diagnostics={})
+
+        # 6c) Root cgroup.controllers lacking "memory" token -> fail closed.
+        with tempfile.TemporaryDirectory() as td:
+            proc, mount = setup(Path(td))
+            (mount / "cgroup.controllers").write_text("cpuset cpu io pids\n")
+            with self.assertRaises(SystemExit):
+                g.memory_headroom(proc=proc, mount=mount, diagnostics={})
+
+        # 7) Non-root ancestor missing memory.max -> fail closed.
+        with tempfile.TemporaryDirectory() as td:
+            proc, mount = setup(Path(td), mid_max=None)
+            diag = {}
+            with self.assertRaises(SystemExit):
+                g.memory_headroom(proc=proc, mount=mount, diagnostics=diag)
+            self.assertEqual(diag["failure"]["field"], "/system.slice/memory.max")
+
+        # 8) Low host MemAvailable (8.96 GiB) -> still reported < 12 GiB minimum.
+        with tempfile.TemporaryDirectory() as td:
+            proc, mount = setup(Path(td), mem_kb=9395241)
+            res = g.memory_headroom(proc=proc, mount=mount, diagnostics={})
+            self.assertLess(res["effective_available"], g.SHADER_RSS_LIMIT + g.SHADER_RESERVE)
 
 
 if __name__ == "__main__":

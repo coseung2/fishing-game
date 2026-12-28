@@ -779,6 +779,48 @@ def memory_headroom(proc=Path("/proc"), mount=Path("/sys/fs/cgroup"), diagnostic
         leaf = mount / relative.lstrip("/")
         if not leaf.resolve().is_relative_to(mount.resolve()):
             raise ValueError("cgroup escaped the visible mount")
+        def is_true_cgroup2_root():
+            """Confirm mount is the true cgroup v2 hierarchy root (not a
+            partial/namespaced subtree mount) via /proc/self/mountinfo."""
+            try:
+                mount_str = str(mount)
+                resolved_str = str(mount.resolve())
+                matches = []
+                for line in (proc / "self/mountinfo").read_text().splitlines():
+                    if " - " not in line:
+                        continue
+                    left, right = line.split(" - ", 1)
+                    lf, rf = left.split(), right.split()
+                    if len(lf) < 5 or not rf:
+                        continue
+                    if lf[4] in (mount_str, resolved_str):
+                        matches.append((lf[3], rf[0]))
+                if len(matches) != 1:
+                    return False
+                root_field, fstype = matches[0]
+                if root_field != "/" or fstype != "cgroup2":
+                    return False
+                # Linux cgroup v2 spec: memory controller must be listed in
+                # readable cgroup.controllers, AND cgroup.events exists only
+                # on non-root cgroups (so an apparent namespaced "/" carrying
+                # cgroup.events or an unreadable probe must fail closed).
+                controllers = (mount / "cgroup.controllers").read_text().split()
+                if "memory" not in controllers:
+                    return False
+                try:
+                    (mount / "cgroup.events").stat()
+                    return False
+                except FileNotFoundError:
+                    return True
+            except OSError:
+                return False
+
+        # Prove mount is the true cgroup v2 hierarchy root unconditionally
+        # before trusting any visible memory.max (a partial/namespaced mount
+        # could expose a readable 20GiB root while hiding an 8GiB ancestor).
+        field = "cgroup2-hierarchy-root"
+        if not is_true_cgroup2_root():
+            raise ValueError("cgroup2 hierarchy root could not be verified")
         limits = []
         for directory in (leaf, *leaf.parents):
             if directory == mount.parent:
@@ -789,7 +831,16 @@ def memory_headroom(proc=Path("/proc"), mount=Path("/sys/fs/cgroup"), diagnostic
             row = {"path": scope, "memory.max": None, "memory.current": None}
             diag["limits"].append(row)
             field = scope.rstrip("/") + "/memory.max"
-            value = (directory / "memory.max").read_text().strip()
+            try:
+                value = (directory / "memory.max").read_text().strip()
+            except FileNotFoundError:
+                # Per Linux cgroup v2 docs, memory.max/memory.current exist
+                # only on non-root cgroups. Mount was already verified above.
+                if directory == mount:
+                    row["memory.max"] = "not_applicable"
+                    row["memory.current"] = "not_applicable"
+                    continue
+                raise
             if value == "max":
                 row["memory.max"] = "max"
             else:
