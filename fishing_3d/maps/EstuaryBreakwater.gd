@@ -303,7 +303,10 @@ func ground_color(x,z)->Color:
 			# shaders already supply absorption and roughness at contact.
 			var natural:=maxf(1.0-smoothstep(-12.0,-4.0,x),east_nat)
 			var grains:=Color('d9d2c2').lerp(Color('b9b2a3'),clampf(.5+1.1*noise.get_noise_2d(x*.55+40.,z*.9),0.,1.0))
-			c=c.lerp(grains*.91,natural*(1.0-smoothstep(0.0,4.5,-float(d))))
+			var rim_w:float=smoothstep(-115.,-103.,x)*(1.-smoothstep(-6.,-2.,x)) if x< -4.0 else east_nat
+			var rim_grains:=grains.lerp(grains*Color(.52,.50,.47),rim_w)
+			var bed_grains:=rim_grains.lerp(grains*.91,smoothstep(0.0,2.2,-float(d)))
+			c=c.lerp(bed_grains,natural*(1.0-smoothstep(0.0,4.5,-float(d))))
 		return Color(c.r,c.g,c.b,0)
 	var sand:Color
 	var to_grass:float
@@ -330,7 +333,7 @@ func ground_color(x,z)->Color:
 		# the dark wet band follows the stream bank too, not only the quay line.
 		var wet_d: float = east_bank if (east_nat>.0 and x>-4.0) else d
 		var wet:=wet_region*(1.-smoothstep(wet_top*.55,wet_top,wet_d))
-		sand=sand.lerp(sand*.91,wet)
+		sand=sand.lerp(sand*Color(.52,.50,.47),wet)
 	var river=absf(x-54)-7.0
 	if river<4: to_grass=minf(to_grass,smoothstep(0,4,river))
 	if scanned:
@@ -408,10 +411,10 @@ func build():
 			if m!=null and m.shader!=null and m.shader.resource_path.ends_with('/Ground.gdshader'):
 				m.set_shader_parameter('strand',Vector4(37.0,2.4,.06,-4.0))
 				m.set_shader_parameter('strand_grade',.11)
-		# The swell breaks on the armour and laps the walls.
-		var froth:=Image.create_from_data(SURF_W,SURF_D,false,Image.FORMAT_R8,keep('surf',_surf_map))
+		# The swell breaks on the armour, walls and the actual curved sand bed.
+		var froth:=Image.create_from_data(BEACH_SURF_W,BEACH_SURF_D,false,Image.FORMAT_R8,keep('surf_beach_v2',_beach_surf_map))
 		water.material_override.set_shader_parameter('surf_map',ImageTexture.create_from_image(froth))
-		water.material_override.set_shader_parameter('surf_at',Vector4(SURF_X,SURF_Z,SURF_W*SURF_STEP,SURF_D*SURF_STEP))
+		water.material_override.set_shader_parameter('surf_at',Vector4(BEACH_SURF_X,SURF_Z,BEACH_SURF_W*SURF_STEP,BEACH_SURF_D*SURF_STEP))
 		water.material_override.set_shader_parameter('surf_far',SURF_FAR)
 		_water_mat=water.material_override as ShaderMaterial
 		if _water_mat!=null:
@@ -772,6 +775,41 @@ func _surf_map()->PackedByteArray:
 			if x>2.4 and x<EAST_X-1.9: d+=2.1*smoothstep(-38.0,-26.0,z)
 			out[j*SURF_W+i]=clampi(roundi(d/SURF_FAR*255.0),0,255)
 	return out
+
+# Expand the distance atlas by exact quarter-metre cells, preserving the
+# original armour and quiet-basin data. This is baked, not computed per frame.
+const BEACH_SURF_X:=-128.0
+const BEACH_SURF_W:=1088
+const BEACH_SURF_D:=512
+func _beach_surf_map()->PackedByteArray:
+	var atlas:=Image.create_empty(BEACH_SURF_W,BEACH_SURF_D,false,Image.FORMAT_R8)
+	atlas.fill(Color.WHITE)
+	var armour:=Image.create_from_data(SURF_W,SURF_D,false,Image.FORMAT_R8,_surf_map())
+	atlas.blit_rect(armour,Rect2i(0,0,SURF_W,SURF_D),Vector2i(roundi((SURF_X-BEACH_SURF_X)/SURF_STEP),0))
+	var bytes:=atlas.get_data()
+	for i in BEACH_SURF_W:
+		var x:=BEACH_SURF_X+(i+.5)*SURF_STEP
+		var weight:=maxf((1.-smoothstep(-16.,-6.,x))*smoothstep(-128.,-120.,x),smoothstep(64.,72.,x)*(1.-smoothstep(136.,144.,x)))
+		if weight<=0.: continue
+		# Solve the actual bed's zero contour rather than drawing a ribbon
+		# along the nominal shore. The water shader animates the resulting lace.
+		var lo:=zs(x)+_east_shore(x)-8.
+		var hi:=lo+16.
+		for step in 13:
+			var mid:float=(lo+hi)*.5
+			if _bed_distance(x,mid)>0.: hi=mid
+			else: lo=mid
+		var at:float=(lo+hi)*.5
+		var first:=maxi(0,floori((at-7.-SURF_Z)/SURF_STEP))
+		var last:=mini(BEACH_SURF_D,ceili((at+7.-SURF_Z)/SURF_STEP))
+		for j in range(first,last):
+			var idx:=j*BEACH_SURF_W+i
+			# Keep every existing non-sentinel armor/wall/basin sample.
+			if bytes[idx]!=255: continue
+			var z:=SURF_Z+(j+.5)*SURF_STEP
+			var off:=absf(z-(at-.60))+.40+.24*(.5+.5*sin(x*.43))
+			bytes[idx]=clampi(roundi(lerpf(SURF_FAR,minf(off,SURF_FAR),weight)*255./SURF_FAR),0,255)
+	return bytes
 
 func lighthouse(at:Vector3,body:Color):
 	if scanned:

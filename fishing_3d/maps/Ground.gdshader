@@ -253,7 +253,7 @@ void fragment(){
 			// lap's reach drawn by a thread of grit.
 			float cusp=.75*sin(wp.x*.33)+.9*(strand_fbm(vec2(wp.x*.55,2.))-.5);
 			float damp_=1.-smoothstep(1.9,4.3,d-cusp+.7*(strand_fbm(wp.xz*vec2(.9,2.2))-.5));
-			vec3 soaked=strand_grade>0.?vec3(.83,.82,.80):vec3(.50,.49,.48);
+			vec3 soaked=vec3(.50,.49,.48);
 			ALBEDO*=mix(vec3(1.),soaked,damp_*bare);
 			ROUGHNESS=mix(ROUGHNESS,.55,damp_*bare*.8);
 			NORMAL_MAP.xy=mix(NORMAL_MAP.xy,vec2(.5),damp_*bare*.55);
