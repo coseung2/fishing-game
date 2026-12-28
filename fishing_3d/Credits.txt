@@ -8,13 +8,13 @@ Free Sounds Library - https://www.freesoundslibrary.com/restless-lake-sounds/ ed
 Free Sounds Library - https://www.freesoundslibrary.com/water-splash-sound-effect/ edited, filtered and normalized. CC BY 4.0 https://creativecommons.org/licenses/by/4.0/
 Free Sounds Library - https://www.freesoundslibrary.com/natural-wind-blowing-through-leaves-ambience-sound-effect/ edited, filtered and normalized. CC BY 4.0 https://creativecommons.org/licenses/by/4.0/
 
-Gulls (maps/audio/gulls.ogg, gull_cry_*.ogg): "Gull.wav" by nigelcoop, CC0 1.0, https://freesound.org/s/73497/ cut and placed by tools/audio/make_gulls.py.
+Gulls (maps/audio/gulls.ogg, gull_cry_*.ogg): "Gull.wav" by nigelcoop, CC0 1.0, https://freesound.org/s/73497/ cut and placed by fishing_3d/tools/audio/make_gulls.py.
 
-Place sounds cut by tools/audio/make_places.py from field recordings, all CC0 1.0:
+Place sounds cut by fishing_3d/tools/audio/make_places.py from field recordings, all CC0 1.0:
 - surf.ogg: "Waves_Crashing_Rocks_IT.wav" by uniuniversal, https://freesound.org/s/620213/
 - surf_quay.ogg: "Waves crashing on the rocks in Veracruz" by felix.blume, https://freesound.org/s/411509/
 - lapping.ogg, lapping_near.ogg: "Ocean-Close-Up" by NapierFreesound, https://freesound.org/s/710860/
-- lapping_lake.ogg: "Small Waves Lapping on Lake Ontario Close Perspective" by robotjay, https://freesound.org/s/518467/
+- lapping_lake.ogg, lapping_lake_near.ogg: "Small Waves Lapping on Lake Ontario Close Perspective" by robotjay, https://freesound.org/s/518467/
 - riffle.ogg, riffle_near.ogg: "Fern Canyon Babbling Brook in the Redwoods 2.wav" by CVLTIV8R, https://freesound.org/s/803672/
 - waterfall.ogg: "Waterfall" by Tom_Kaszuba, https://freesound.org/s/656632/
 - engine.ogg: "Marine diesel engine" by AugustSandberg, https://freesound.org/s/264864/
