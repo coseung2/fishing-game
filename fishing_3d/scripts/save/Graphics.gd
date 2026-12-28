@@ -47,6 +47,9 @@ const MIRROR_SCALE := {'low': 0.5, 'medium': 0.75, 'high': 1.0}
 
 ## The one the running game uses; MapBase asks it as each place enters.
 static var active = null
+## The directional filter belongs to RenderingServer, not to a particular map.
+## Setting it again, even to the same value, clears Forward+ pipeline caches.
+static var _last_shadow_filter: int = -1
 
 var path := ''
 var preset: String = DEFAULTS.preset
@@ -316,6 +319,19 @@ func reset_defaults(keep := true) -> void:
 
 # --- Applying to the screen ------------------------------------------------------
 
+## Both stages of map activation must choose the same player setting.
+func preferred_shadow_filter() -> RenderingServer.ShadowQuality:
+	return SHADOW_QUALITY.get(shadows, RenderingServer.SHADOW_QUALITY_SOFT_HIGH) as RenderingServer.ShadowQuality
+
+
+static func apply_shadow_filter(value: RenderingServer.ShadowQuality) -> bool:
+	if _last_shadow_filter == value:
+		return false
+	RenderingServer.directional_soft_shadow_filter_set_quality(value)
+	_last_shadow_filter = value
+	return true
+
+
 ## Remembers what this place asked for, then applies the choice to it.
 func bind_map(world: Node, msaa_wanted: Variant = null, shadow_atlas: Variant = null) -> void:
 	if world == null: return
@@ -402,7 +418,7 @@ func effective() -> Dictionary:
 	if atlas_want > 0:
 		var chosen: int = SHADOW_ATLAS.get(shadows, atlas_want)
 		atlas = chosen if chosen > 0 else atlas_want
-		quality = SHADOW_QUALITY.get(shadows, quality)
+		quality = preferred_shadow_filter()
 	var ssao := bool(want.get('ssao', false)) and ao
 	var ssil := bool(want.get('ssil', false)) and ao
 	var sdfgi := bool(want.get('sdfgi', false)) and gi
@@ -469,7 +485,7 @@ func _write_world(plan: Dictionary, headless: bool) -> void:
 	if mirror != null and is_instance_valid(mirror):
 		mirror.scaling_3d_mode = Viewport.SCALING_3D_MODE_BILINEAR
 		mirror.scaling_3d_scale = plan.reflection_scale
-	RenderingServer.directional_soft_shadow_filter_set_quality(plan.shadow_quality)
+	apply_shadow_filter(plan.shadow_quality)
 	if int(plan.shadow_atlas) > 0:
 		RenderingServer.directional_shadow_atlas_set_size(int(plan.shadow_atlas), true)
 

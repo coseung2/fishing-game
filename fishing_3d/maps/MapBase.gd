@@ -62,6 +62,9 @@ var _made:=false
 ## How the place wants the view drawn, kept until it is the one being seen.
 var _view_msaa:=-1
 var _shadow_atlas:=0
+## A standalone map keeps its original HIGH filter. Lake supplies the selected
+## filter before add_child, so _ready never applies a temporary HIGH.
+var entry_shadow_filter := RenderingServer.SHADOW_QUALITY_SOFT_HIGH
 
 ## Builds the place. It may run on another thread while the place is still
 ## outside the scene, so nothing under build() asks for the viewport or for
@@ -86,7 +89,7 @@ func keep(part:String,make:Callable)->Variant:
 func _ready():
 	make()
 	if _shadow_atlas>0:
-		RenderingServer.directional_soft_shadow_filter_set_quality(RenderingServer.SHADOW_QUALITY_SOFT_HIGH)
+		preload('res://scripts/save/Graphics.gd').apply_shadow_filter(entry_shadow_filter)
 		RenderingServer.directional_shadow_atlas_set_size(_shadow_atlas,true)
 	var view:=get_viewport()
 	if _view_msaa>=0 and view:
