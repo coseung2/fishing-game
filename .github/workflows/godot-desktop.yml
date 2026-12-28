@@ -7,7 +7,7 @@ on:
       - 'fishing_3d/**'
       - '.gitattributes'
       - '.lfsconfig'
-      - 'ci/godot_gate.py'
+      - 'ci/**'
       - '.github/workflows/godot-desktop.yml'
   workflow_dispatch:
 
@@ -19,6 +19,30 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  # CPU-only contract tests of the gate itself: no LFS objects and no Godot.
+  contracts:
+    if: github.event_name == 'workflow_dispatch' || github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - name: Check out the event revision without downloading LFS objects
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        timeout-minutes: 5
+        with:
+          persist-credentials: false
+          fetch-depth: 1
+          lfs: false
+          sparse-checkout: |
+            .github
+            fishing_3d
+            ci
+      - name: Run the gate contract tests
+        timeout-minutes: 5
+        run: |
+          python3 -m venv "$RUNNER_TEMP/gate-contracts"
+          "$RUNNER_TEMP/gate-contracts/bin/pip" install --disable-pip-version-check PyYAML==6.0.3
+          "$RUNNER_TEMP/gate-contracts/bin/python" -I ci/test_gate_split.py
+
   # An editor import may upgrade tracked .import recipes. Produce the exact
   # recipe + .godot pair once per tree before any independent acceptance job.
   import-seed:
@@ -252,21 +276,22 @@ jobs:
           retention-days: 14
 
   verify:
-    needs: [trials, shader-check, look, windows-export]
+    needs: [contracts, trials, shader-check, look, windows-export]
     # Failed, canceled, skipped or lost jobs must never read as acceptance.
     if: always() && (github.event_name == 'workflow_dispatch' || github.event.pull_request.head.repo.full_name == github.repository)
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     steps:
-      - name: All four required jobs completed
+      - name: The contract tests and all four required jobs completed
         env:
+          CONTRACTS: ${{ needs.contracts.result }}
           TRIALS: ${{ needs.trials.result }}
           SHADERS: ${{ needs['shader-check'].result }}
           LOOK: ${{ needs.look.result }}
           EXPORT: ${{ needs['windows-export'].result }}
         run: |
-          echo "trials: $TRIALS, shader-check: $SHADERS, look: $LOOK, windows-export: $EXPORT"
-          [ "$TRIALS" = success ] && [ "$SHADERS" = success ] && [ "$LOOK" = success ] && [ "$EXPORT" = success ]
+          echo "contracts: $CONTRACTS, trials: $TRIALS, shader-check: $SHADERS, look: $LOOK, windows-export: $EXPORT"
+          [ "$CONTRACTS" = success ] && [ "$TRIALS" = success ] && [ "$SHADERS" = success ] && [ "$LOOK" = success ] && [ "$EXPORT" = success ]
       - name: Check out the exact event source for receipt verification
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         timeout-minutes: 3
