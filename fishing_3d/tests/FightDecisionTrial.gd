@@ -298,7 +298,8 @@ func _big_breaks() -> void:
 			kind, id, seeds.size(), hold_breaks, hold_landed, reply_breaks, reply_landed,
 			hold_time / maxf(1, seeds.size()), reply_time / maxf(1, seeds.size())])
 		check(seeds.size() == 4, "four fixed seeds for %s 2kg" % id)
-		check(reply_breaks < hold_breaks and reply_breaks == 0, "%s 2 kg: replying breaks clearly less (%d vs %d)" % [id, reply_breaks, hold_breaks])
+		check(hold_breaks == seeds.size(), "%s 2 kg: winding alone always parts the tackle (%d of %d)" % [id, hold_breaks, seeds.size()])
+		check(reply_landed == seeds.size(), "%s 2 kg: answering its moves always lands it (%d of %d)" % [id, reply_landed, seeds.size()])
 
 
 ## 160 rows of the catalog produce valid, finite Temperament values.

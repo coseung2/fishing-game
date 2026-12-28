@@ -5,7 +5,9 @@ extends RefCounted
 ##
 ## Returns:
 ##   personality: quick / dash / bottom / unpredictable / steady
-##   weights:     {run, side, dive, rest} shares; each > 0 and sum 1
+##   weights:     {run, side, dive, rest} shares; each > 0 and sum 1. Technique
+##                picks its pulls among run, side and dive alone, since a rest
+##                always follows one; there `rest` only makes the rests longer.
 ##   durations:   {run, side, dive, rest} Vector2 seconds ranges, within 0.9..4.0
 ##   endurance:   0..1 how hard the fish keeps a run going
 ##   turn_rate:   0..1 how readily it swings to another direction
