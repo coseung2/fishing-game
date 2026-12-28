@@ -53,33 +53,35 @@ func _initialize() -> void:
 	check(p.cast_blocked(Vector3(40,0,-17)),"east jetty became castable")
 	check(not p.cast_blocked(Vector3(-30,0,10)),"offshore cast became blocked")
 	check(float(p.shore(54.,55.))<0 and float(p.height(54.,55.))<0,"river mouth closed")
-	# The same quarter-metre atlas still serves the armour, and now the beach
-	# has a non-sentinel breaker zone at its actual bed contour on both sides.
-	var old_surf:PackedByteArray=p._surf_map()
-	var expanded:PackedByteArray=p._beach_surf_map()
-	check(expanded.size()==Place.BEACH_SURF_W*Place.BEACH_SURF_D,"expanded surf size")
-	var offset:=roundi((Place.SURF_X-Place.BEACH_SURF_X)/Place.SURF_STEP)
-	var original_kept:=true
-	for j in Place.SURF_D:
-		for i in Place.SURF_W:
-			var old_byte:int=old_surf[j*Place.SURF_W+i]
-			if old_byte<255 or Place.SURF_X+(i+.5)*Place.SURF_STEP>=-6.0:
-				if expanded[j*Place.BEACH_SURF_W+i+offset]!=old_byte: original_kept=false
-	check(original_kept,"armour or quiet basin surf values changed")
-	for x:float in [-78.0,83.0]:
-		var i:=floori((x-Place.BEACH_SURF_X)/Place.SURF_STEP)
-		var xc:float=Place.BEACH_SURF_X+(i+.5)*Place.SURF_STEP
-		var lo:float=p.zs(xc)+p._east_shore(xc)-8.0
-		var hi:float=lo+16.0
-		for it in 22:
-			var mid:float=(lo+hi)*.5
-			if p._bed_distance(xc,mid)>0.0: hi=mid
-			else: lo=mid
-		var edge:float=(lo+hi)*.5
-		var lap_j:=floori((edge-.60-Place.SURF_Z)/Place.SURF_STEP)
-		var far_j:=floori((edge-12.0-Place.SURF_Z)/Place.SURF_STEP)
-		check(expanded[lap_j*Place.BEACH_SURF_W+i]<40,"no breaker zone at real sand contour")
-		check(expanded[far_j*Place.BEACH_SURF_W+i]==255,"beach froth reaches offshore")
+	# No flat ribbon: the centre (offset zero) follows the exact bed contour,
+	# and every strip sample sits on the actual triangulated ground before the
+	# opt-in Surf shader lifts it to the moving wave.
+	p._ground_step=1.3
+	p._ground_half=149.5
+	for bounds:Vector2 in [Vector2(-124.,-12.),Vector2(66.,142.)]:
+		var mesh:ArrayMesh=p._strand_foam_mesh(bounds.x,bounds.y)
+		check(mesh.get_surface_count()==1,"surf mesh surface count")
+		var arrays:=mesh.surface_get_arrays(0)
+		var v:PackedVector3Array=arrays[Mesh.ARRAY_VERTEX]
+		var uv:PackedVector2Array=arrays[Mesh.ARRAY_TEX_UV]
+		var idx:PackedInt32Array=arrays[Mesh.ARRAY_INDEX]
+		var cols:=ceili((bounds.y-bounds.x)/.5)+1
+		check(v.size()==cols*29 and uv.size()==v.size() and idx.size()==(cols-1)*28*6,"surf mesh topology")
+		var good_indices:=true
+		for ix:int in idx:
+			if ix<0 or ix>=v.size(): good_indices=false
+		check(good_indices,"surf mesh index out of bounds")
+		var grounded:=true
+		var follows:=true
+		for i in cols:
+			var root:Vector3=v[i*29+16]
+			if absf(p._bed_distance(root.x,root.z))>.001: follows=false
+			for j in 29:
+				var at:Vector3=v[i*29+j]
+				if absf(at.y-p.drawn_height(at.x,at.z))>.001: grounded=false
+		check(follows,"surf centre diverges from the bed contour")
+		check(grounded,"surf mesh not aligned to drawn terrain")
+		check(uv[0].is_equal_approx(Vector2.ZERO) and uv[uv.size()-1].is_equal_approx(Vector2.ONE),"surf UV endpoints")
 	# MapBase.make normally parents these; the numeric probe never builds a scene.
 	for owned: Node in [p.mirror, p.reflection, p.sun]:
 		if owned.get_parent() == null: p.add_child(owned)

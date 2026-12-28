@@ -411,10 +411,10 @@ func build():
 			if m!=null and m.shader!=null and m.shader.resource_path.ends_with('/Ground.gdshader'):
 				m.set_shader_parameter('strand',Vector4(37.0,2.4,.06,-4.0))
 				m.set_shader_parameter('strand_grade',.11)
-		# The swell breaks on the armour, walls and the actual curved sand bed.
-		var froth:=Image.create_from_data(BEACH_SURF_W,BEACH_SURF_D,false,Image.FORMAT_R8,keep('surf_beach_v2',_beach_surf_map))
+		# The swell breaks on the armour and laps the walls.
+		var froth:=Image.create_from_data(SURF_W,SURF_D,false,Image.FORMAT_R8,keep('surf',_surf_map))
 		water.material_override.set_shader_parameter('surf_map',ImageTexture.create_from_image(froth))
-		water.material_override.set_shader_parameter('surf_at',Vector4(BEACH_SURF_X,SURF_Z,BEACH_SURF_W*SURF_STEP,BEACH_SURF_D*SURF_STEP))
+		water.material_override.set_shader_parameter('surf_at',Vector4(SURF_X,SURF_Z,SURF_W*SURF_STEP,SURF_D*SURF_STEP))
 		water.material_override.set_shader_parameter('surf_far',SURF_FAR)
 		_water_mat=water.material_override as ShaderMaterial
 		if _water_mat!=null:
@@ -775,41 +775,6 @@ func _surf_map()->PackedByteArray:
 			if x>2.4 and x<EAST_X-1.9: d+=2.1*smoothstep(-38.0,-26.0,z)
 			out[j*SURF_W+i]=clampi(roundi(d/SURF_FAR*255.0),0,255)
 	return out
-
-# Expand the distance atlas by exact quarter-metre cells, preserving the
-# original armour and quiet-basin data. This is baked, not computed per frame.
-const BEACH_SURF_X:=-128.0
-const BEACH_SURF_W:=1088
-const BEACH_SURF_D:=512
-func _beach_surf_map()->PackedByteArray:
-	var atlas:=Image.create_empty(BEACH_SURF_W,BEACH_SURF_D,false,Image.FORMAT_R8)
-	atlas.fill(Color.WHITE)
-	var armour:=Image.create_from_data(SURF_W,SURF_D,false,Image.FORMAT_R8,_surf_map())
-	atlas.blit_rect(armour,Rect2i(0,0,SURF_W,SURF_D),Vector2i(roundi((SURF_X-BEACH_SURF_X)/SURF_STEP),0))
-	var bytes:=atlas.get_data()
-	for i in BEACH_SURF_W:
-		var x:=BEACH_SURF_X+(i+.5)*SURF_STEP
-		var weight:=maxf((1.-smoothstep(-16.,-6.,x))*smoothstep(-128.,-120.,x),smoothstep(64.,72.,x)*(1.-smoothstep(136.,144.,x)))
-		if weight<=0.: continue
-		# Solve the actual bed's zero contour rather than drawing a ribbon
-		# along the nominal shore. The water shader animates the resulting lace.
-		var lo:=zs(x)+_east_shore(x)-8.
-		var hi:=lo+16.
-		for step in 13:
-			var mid:float=(lo+hi)*.5
-			if _bed_distance(x,mid)>0.: hi=mid
-			else: lo=mid
-		var at:float=(lo+hi)*.5
-		var first:=maxi(0,floori((at-7.-SURF_Z)/SURF_STEP))
-		var last:=mini(BEACH_SURF_D,ceili((at+7.-SURF_Z)/SURF_STEP))
-		for j in range(first,last):
-			var idx:=j*BEACH_SURF_W+i
-			# Keep every existing non-sentinel armor/wall/basin sample.
-			if bytes[idx]!=255: continue
-			var z:=SURF_Z+(j+.5)*SURF_STEP
-			var off:=absf(z-(at-.60))+.40+.24*(.5+.5*sin(x*.43))
-			bytes[idx]=clampi(roundi(lerpf(SURF_FAR,minf(off,SURF_FAR),weight)*255./SURF_FAR),0,255)
-	return bytes
 
 func lighthouse(at:Vector3,body:Color):
 	if scanned:
@@ -2111,9 +2076,44 @@ func _gardens()->void:
 			var id:String=['shrub_01','shrub_02','shrub_03','shrub_04'][rng.randi()%4]
 			scenery(id,Vector3(corner.x,height(corner.x,corner.y),corner.y),rng.randf_range(1.5,3.4),rng.randf()*TAU,130.0)
 
+# The shore root is the real bed contour, not the planting trace zs().
+func _strand_root(x:float)->float:
+	var datum:=zs(x)+_east_shore(x)
+	var lo:=datum-8.0;var hi:=datum+8.0
+	for k in 16:
+		var mid:float=(lo+hi)*.5
+		if _bed_distance(x,mid)>0.0: hi=mid
+		else: lo=mid
+	return (lo+hi)*.5
+
+func _strand_foam_mesh(x0:float,x1:float)->ArrayMesh:
+	var v:=PackedVector3Array();var uv:=PackedVector2Array();var idx:=PackedInt32Array()
+	var cols:=ceili((x1-x0)/.5)+1;var rows:=29
+	for i in cols:
+		var u:=float(i)/float(cols-1)
+		var x:=lerpf(x0,x1,u);var z0:=_strand_root(x)
+		for j in rows:
+			var t:=float(j)/float(rows-1);var z:=z0+lerpf(-4.0,3.0,t)
+			v.append(Vector3(x,drawn_height(x,z),z));uv.append(Vector2(u,t))
+			if i>0 and j>0:
+				var d:=i*rows+j;var a:=d-rows-1;var b:=d-1;var c:=d-rows
+				idx.append_array(PackedInt32Array([a,b,d,a,d,c]))
+	var ar:=[];ar.resize(Mesh.ARRAY_MAX);ar[Mesh.ARRAY_VERTEX]=v;ar[Mesh.ARRAY_TEX_UV]=uv;ar[Mesh.ARRAY_INDEX]=idx
+	var mesh:=ArrayMesh.new();mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES,ar)
+	return mesh
+
+func _add_strand_foam(x0:float,x1:float,label:String)->void:
+	var mat:=shaded('res://maps/Surf.gdshader',{'length_m':x1-x0,'on_swell':1.0,'night_dim':1.0,'foam_open':1.0,'shore_follow':1.0,'shore_swell':.13,'shore_swash':.045})
+	var o:MeshInstance3D=draw_mesh(self,_strand_foam_mesh(x0,x1),Vector3.ZERO,mat)
+	o.name=label;o.layers=2;o.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF;o.extra_cull_margin=.30
+	o.set_meta('curved_strand_surf',true)
+
 func beach():
-	# No detached horizontal foam planes. WaterReal already shades the
-	# intersection of the moving sea with the actual beach, stones and walls.
+	# Restore the running white lip, shaped to the real shore and wave height.
+	# Wet sand is already drawn by the ground; this is transparent foam only.
+	if scanned:
+		_add_strand_foam(-124.,-12.,'WestStrandFoam')
+		_add_strand_foam(66.,142.,'EastStrandFoam')
 	# Coastal pine belt (haesongsup) behind the dunes, grass on the dunes.
 	var pines=[]
 	for i in 1300:
