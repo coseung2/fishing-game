@@ -27,6 +27,8 @@ var _line: Control
 var _goal := 0.0
 var _shown := 0.0
 var _building := -1.0
+var _card := RenderingServer.get_video_adapter_name()
+var _first := first_time(_card)
 
 
 func _ready() -> void:
@@ -38,6 +40,17 @@ func _ready() -> void:
 	graphics.new(graphics.path_for(SAVE)).apply_display()
 	_show_cover()
 	await _frames(2)
+	# Parse the scene scripts and their imported preloads on the main thread
+	# under the cover. The worker-thread GDScript parser cannot resolve them.
+	if load("res://Lake.gd") == null or load("res://scripts/fishing/CatchPressure.gd") == null:
+		var fallback := load(GAME) as PackedScene
+		if fallback == null:
+			_stage("물가를 불러오지 못했어요", 0.0)
+			return
+		_layer.queue_free()
+		set_process(false)
+		_begin.call_deferred(fallback.instantiate())
+		return
 	ResourceLoader.load_threaded_request(GAME)
 	var read := []
 	while ResourceLoader.load_threaded_get_status(GAME, read) == ResourceLoader.THREAD_LOAD_IN_PROGRESS:
@@ -47,13 +60,9 @@ func _ready() -> void:
 	_building = 0.0
 	var game: Node = (ResourceLoader.load_threaded_get(GAME) as PackedScene).instantiate()
 	await _frames(1)
-	# Its own stream of chance: the shared one is not this thread's alone.
+	# Its own stream of chance, so the shared global RNG keeps its own state.
 	game.w.enable_private_construction_rng()
-	var work := Thread.new()
-	work.start(game.w.make)
-	while work.is_alive():
-		await get_tree().process_frame
-	work.wait_to_finish()
+	game.w.make()
 	_building = -1.0
 	_stage("물고기를 풀어놓는 중", BUILT)
 	await _frames(1)
@@ -62,6 +71,7 @@ func _ready() -> void:
 	_goal = .95
 	await game.aquarium.rehearse()
 	game.p.eye.current = game.screen != 'tank'
+	note_prepared(_card)
 	_goal = 1.0
 	while _shown < .995: await get_tree().process_frame
 	var fade := create_tween()
@@ -114,7 +124,8 @@ func _show_cover() -> void:
 	var game_name := _word("Evening Angler", 22, Kit.GOLD)
 	game_name.offset_top = -148
 	game_name.offset_bottom = -116
-	_doing = _word("낚시 도구를 챙기는 중", 19, Kit.CREAM_SOFT)
+	_doing = _word("", 19, Kit.CREAM_SOFT)
+	_stage("낚시 도구를 챙기는 중", 0.0)
 	_doing.offset_top = -100
 	_doing.offset_bottom = -72
 	_share = _word("0%", 19, Kit.CREAM)
@@ -142,8 +153,23 @@ func _word(text: String, size: int, color: Color) -> Label:
 	return one
 
 
+## The graphics driver prepares every material once for each graphics card, and
+## the picture stands still for many of those seconds. The card it was last done
+## for is noted down when the game has come up.
+const PREPARED := "user://prepared_for.txt"
+
+
+static func first_time(card: String, noted := PREPARED) -> bool:
+	return not FileAccess.file_exists(noted) or FileAccess.get_file_as_string(noted) != card
+
+
+static func note_prepared(card: String, noted := PREPARED) -> void:
+	var file := FileAccess.open(noted, FileAccess.WRITE)
+	if file != null: file.store_string(card)
+
+
 func _stage(words: String, at: float) -> void:
-	_doing.text = words
+	_doing.text = words + (" · 처음 한 번만 오래 걸려요" if _first else "")
 	_goal = at
 
 

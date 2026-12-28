@@ -201,6 +201,11 @@ func best_at(place: String, species: String) -> float:
 	return float(_data.place_bests.get(place, {}).get(species, 0.0))
 
 
+## Avoid allocating a list of keys on each first-lesson check.
+func species_count() -> int:
+	return _data.bests.size()
+
+
 ## Fish with a record. The order is not kept across a reload.
 func species() -> Array:
 	return _data.bests.keys()

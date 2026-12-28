@@ -44,6 +44,96 @@ func rocks(places: Array, clear := false) -> void:
 		world.add_child(node)
 
 
+## CPU-only scan with both exact metadata encodings and deliberately
+## missing/malformed metadata. Unresolved work must not fabricate a solid.
+func check_batch_poses(world_script: GDScript) -> void:
+	var array_pose := Transform3D(Basis.IDENTITY, Vector3(2, -1, 8))
+	var packed_pose := Transform3D(Basis.IDENTITY, Vector3(-2, -1, 8))
+	var native_pose := Transform3D(Basis.IDENTITY, Vector3(0, -1, 8))
+	var cases := {
+		"absent": null,
+		"array": [array_pose],
+		"packed": PackedFloat32Array([1, 0, 0, -2, 0, 1, 0, -1, 0, 0, 1, 8, 0, 0, 0, 0]),
+		"wrong type": true,
+		"short": [],
+		"extra": [array_pose, packed_pose],
+		"truncated packed": PackedFloat32Array([1, 0, 0]),
+		"wrong pose": [true],
+	}
+	for kind: String in cases:
+		var field: Node3D = world_script.new()
+		root.add_child(field)
+		var batch := MultiMeshInstance3D.new()
+		var mat := StandardMaterial3D.new()
+		mat.albedo_texture = ROCK
+		batch.material_override = mat
+		var layout := MultiMesh.new()
+		layout.transform_format = MultiMesh.TRANSFORM_3D
+		layout.mesh = SphereMesh.new()
+		layout.instance_count = 1
+		layout.set_instance_transform(0, native_pose)
+		batch.multimesh = layout
+		if kind != "absent": Blocks.laid(batch, cases[kind])
+		field.add_child(batch)
+		var scan := Blocks.new()
+		field.add_child(scan)
+		scan.gather(field)
+		check(scan._unread.size() == 1, "%s batch enters the water-block scan" % kind)
+		scan._read_on(Blocks.FOREVER)
+		check(scan._unread.is_empty(), "%s batch is consumed" % kind)
+		var valid := kind in ["array", "packed"]
+		var expected := array_pose if kind == "array" else packed_pose
+		check(scan._queue.size() == 1 and scan._queue[0][1] == expected if valid else scan._queue.is_empty(),
+			"%s batch uses exact recorded poses or no invented solid: %s" % [kind, scan._queue])
+		scan.finish()
+		check(scan.ready_all == valid and scan.unresolved_cpu == int(not valid) and scan.count == int(valid) and not scan.is_processing(),
+			"%s known work finishes and unresolved coverage is explicit" % kind)
+		field.free()
+
+
+## Engine 4.8 triangle-list entry count is exact even with repeated
+## indices/degenerate faces. Unsupported strip and primitive paths must
+## still call the original get_faces predicate, never approximate it.
+func face_mesh(n:int,indexed:bool,degenerate:=false,primitive:=Mesh.PRIMITIVE_TRIANGLES)->ArrayMesh:
+	var arrays:=[]
+	arrays.resize(Mesh.ARRAY_MAX)
+	var vertices:=PackedVector3Array([Vector3.ZERO,Vector3.RIGHT,Vector3.BACK])
+	if indexed:
+		var indices:=PackedInt32Array()
+		indices.resize(n)
+		for i in n:indices[i]=0 if degenerate else i%3
+		arrays[Mesh.ARRAY_INDEX]=indices
+	else:
+		vertices.resize(n)
+		for i in n:vertices[i]=[Vector3.ZERO,Vector3.RIGHT,Vector3.BACK][i%3]
+	arrays[Mesh.ARRAY_VERTEX]=vertices
+	var mesh:=ArrayMesh.new()
+	mesh.add_surface_from_arrays(primitive,arrays)
+	return mesh
+
+
+func check_face_preflight()->void:
+	var limit:=Blocks.MOST_FACES*3
+	for indexed:bool in [true,false]:
+		for extra:int in [0,3]:
+			var mesh:=face_mesh(limit+extra,indexed)
+			var actual:=mesh.get_faces().size()
+			check(actual==limit+extra and Blocks._oversized_whole(mesh)==(actual>limit),"face preflight exact at limit, indexed=%s extra=%d faces=%d"%[indexed,extra,actual])
+	var degenerate:=face_mesh(limit+3,true,true)
+	check(degenerate.get_faces().size()==limit+3 and Blocks._oversized_whole(degenerate),"degenerate faces still count exactly")
+	var strip:=face_mesh(5,true,false,Mesh.PRIMITIVE_TRIANGLE_STRIP)
+	check(strip.get_faces().size()==9 and not Blocks._oversized_whole(strip),"unsupported triangle strip falls back to actual face predicate")
+	# Dense production TidalMud grids are generated PlaneMeshes, not
+	# ArrayMeshes. Verify exact native face counts at and beyond the limit.
+	for cells:Vector2i in [Vector2i(120,100),Vector2i(121,100),Vector2i(256,256),Vector2i(288,288),Vector2i(384,384),Vector2i(434,434),Vector2i(512,512)]:
+		var plane:=PlaneMesh.new()
+		plane.subdivide_width=cells.x-1
+		plane.subdivide_depth=cells.y-1
+		var faces:=plane.get_faces().size()
+		check(faces==cells.x*cells.y*6 and Blocks._oversized_whole(plane)==(faces>limit),"PlaneMesh exact grid %s faces=%d"%[cells,faces])
+	check(not Blocks._oversized_whole(BoxMesh.new()),"other PrimitiveMesh falls back to actual face predicate")
+
+
 ## No part of the way from one end to the other lies inside a stone.
 func clear_of_stone(path: PackedVector3Array) -> bool:
 	for i in path.size() - 1:
@@ -60,6 +150,8 @@ func run() -> void:
 	var script := GDScript.new()
 	script.source_code = WORLD
 	script.reload()
+	check_batch_poses(script)
+	check_face_preflight()
 	world = script.new()
 	root.add_child(world)
 	# One under the water, one that stands far out of it, and weed.

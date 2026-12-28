@@ -166,41 +166,12 @@ func terrain():
 ## valley's head, and one stream that fills its notch, leaves the lip and lands in
 ## froth and spray (MistFallsFlow).
 func _cascade()->void:
-	var x:=cx(FALL_Z)
-	# One narrow fall down the rock, not the whole stream's width.
-	var w:=5.4
-	var BankFace:=load('res://maps/photoreal/BankFace.gd')
-	var foot:=[]
-	var high:=PackedFloat32Array()
-	var reach:=hw(FALL_Z)+10.0
-	for i in 49:
-		var u:=i/48.0*2.0-1.0
-		var at:=Vector2(x+u*reach,FALL_Z+3.1+3.0*u*u*u*u)
-		var out:=Vector2(u*.45*absf(u),-1.0).normalized()
-		foot.append([at,out])
-		var open:=1.0-smoothstep(w*.5-.6,w*.5+1.6,absf(u*reach))
-		var ground:=float(height(at.x+out.x*6.0,at.y+out.y*6.0))
-		high.append(lerpf(clampf(ground+.5,1.2,LEDGE+3.4),LEDGE-1.5,open)*lerpf(1.0,.55,smoothstep(.82,1.0,absf(u))))
-	var face:MeshInstance3D=BankFace.build(self,'falls','rock',foot,high,4.2,63)
-	face.create_trimesh_collision()
-	var Cliff:=preload('res://maps/photoreal/mist/MistWaterfallCliff.gd')
-	var cliff:Dictionary=Cliff.build(self,face,x,FALL_Z,foot,high)
-	var cover=load('res://maps/photoreal/ScanCover.gd')
-	var fallen:Dictionary=BankFace.crag(foot,high,64)
-	for id:String in fallen: cover.spread(self,id,fallen[id],60.0,190.0,true,.5)
-	# What roots on its ledges, away from the water.
-	var rng:=RandomNumberGenerator.new()
-	rng.seed=6401
-	var by:={'grass':[],'fern':[],'shrub':[]}
-	for held:Array in BankFace.ledges(face,.03):
-		var at:Vector3=held[0]
-		if absf(at.x-x)<w*.5+1.5 and at.y<LEDGE+1.2: continue
-		var pick:=rng.randf()
-		var id:='fern' if pick<.5 else ('grass' if pick<.84 else 'shrub')
-		var up:=Vector3.UP.lerp(held[1],.35).normalized()
-		by[id].append(Transform3D((Basis(Quaternion(Vector3.UP,up))*Basis(Vector3.UP,rng.randf()*TAU)).scaled(Vector3.ONE*rng.randf_range(.7,1.25)*(.6 if id=='shrub' else 1.0)),at-up*.03))
-	for id:String in by:
-		if not by[id].is_empty(): cover.spread(self,id,by[id],24.0,110.0,id!='grass')
+	var x:=cx(FALL_Z);var w:=5.4
+	var Massif:=preload("res://maps/photoreal/mist/MistFallsMassif.gd")
+	var skin:Material=preload("res://maps/photoreal/BankFace.gd")._finish("rock")
+	var cliff:Dictionary=Massif.build(self,x,FALL_Z,skin)
+	var face:MeshInstance3D=cliff.face
+	var legs:MeshInstance3D=cliff.mesh
 	# Upper reach only: its last 5 m now narrow into the measured granite cleft.
 	var upper:=PlaneMesh.new()
 	upper.size=Vector2(w,55)
@@ -208,7 +179,12 @@ func _cascade()->void:
 	draw_mesh(self,upper,Vector3(x,LEDGE-.17,FALL_Z-34.8),stream).cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	# The impact rides over _breaks()' existing broad white water; don't stack
 	# the former six alpha foam plates or the self-lit plunge fog on it.
-	preload('res://maps/photoreal/mist/MistFallsFlow.gd').add(self,cliff.grid,x,FALL_Z,LEDGE,face,cliff.mesh)
+	var Flow:=preload("res://maps/photoreal/mist/MistFallsFlow.gd")
+	var wet:Dictionary=Flow.add(self,cliff.grid,x,FALL_Z,LEDGE,face,legs)
+	# Only the part actually struck picks up the shelf kick. UV/UV2 and R2 shaders are untouched.
+	preload("res://maps/photoreal/mist/MistFallsHalfShelf.gd").apply(wet.main,wet.main_route,face.mesh,legs.mesh,FALL_Z,wet,cliff.grid)
+	preload("res://maps/photoreal/mist/MistFallsCollision.gd").attach(self,face.mesh,legs.mesh,cliff.face_grid.x,cliff.face_grid.y,Massif.FRONT_N,Massif.RIM_N)
+	preload("res://maps/photoreal/mist/MistFallsCover.gd").add(self,x,FALL_Z,face,wet)
 
 func falls():
 	if dress!=null:
@@ -861,6 +837,7 @@ func _collect_site_blocks()->void:
 		if size.y >= 4.0 or maxf(size.x, size.z) > 4.0: continue
 		var at: Vector3 = child.position
 		_site_blocks.append(Vector3(at.x, at.z, maxf(size.x, size.z) * 0.5 + 0.30))
+	preload("res://maps/photoreal/mist/MistFallsCollision.gd").append_sites(self,_site_blocks)
 	_site_blocks_ready = true
 
 ## True where a solid stone stands: 견지 자리는 이런 곳을 피한다.
@@ -1038,4 +1015,4 @@ func life():
 	# The falls roar from upstream; each riffle chatters as you pass it.
 	emitter('res://maps/audio/waterfall.ogg',Vector3(cx(FALL_Z),2.5,FALL_Z+2),18,3.0,140)
 	for z:float in RIFFLES:
-		emitter('res://maps/audio/riffle.ogg',Vector3(cx(z),.3,z),6,-4.0,45)
+		emitter('res://maps/audio/riffle_near.ogg',Vector3(cx(z),.3,z),6,-4.0,45)

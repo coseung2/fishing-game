@@ -110,6 +110,13 @@ func set_journal_path(path: String) -> void:
 		_update_browse_notice()
 
 
+## The editor, preview and neighbour tanks draw the same authored three
+## shapes. Only these immutable resources are shared; transforms, placements
+## and save journals stay independent for each tank.
+func ornament_resources() -> Dictionary:
+	return {"ornament": _v_shape, "ornament_look": _surfaces}
+
+
 func ornaments() -> Array:
 	return _ornaments.values()
 

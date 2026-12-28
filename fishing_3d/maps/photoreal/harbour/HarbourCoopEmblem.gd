@@ -1,5 +1,5 @@
 extends RefCounted
-## The round mark of the made-up 솔바람 수협: a wind-bent sea pine over two
+## The round mark of the made-up 솔바람 어민회: a wind-bent sea pine over two
 ## swells, inside a blue rim. Drawn for this game and like no real
 ## cooperative's mark, whose logos are trademarks and stay out of it.
 ## Cut from sheet, in real relief: +Z faces out, one unit is the outer radius.

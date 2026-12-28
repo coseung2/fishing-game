@@ -241,6 +241,29 @@ func run() -> void:
 	chosen.set_option("mips", -0.25)
 	chosen.set_option("scale", 75)
 	chosen.set_option("brightness", 0.9)
+	check(chosen.preferred_shadow_filter() == RenderingServer.SHADOW_QUALITY_SOFT_LOW, "entry filter follows the saved player setting, not a temporary HIGH")
+	# Calling the dummy RenderingServer directly tests the shared-write guard,
+	# not GPU behaviour. A different setting must still reach the renderer.
+	Graphics.apply_shadow_filter(RenderingServer.SHADOW_QUALITY_SOFT_HIGH)
+	check(not Graphics.apply_shadow_filter(RenderingServer.SHADOW_QUALITY_SOFT_HIGH), "repeat HIGH does not invalidate pipelines")
+	check(Graphics.apply_shadow_filter(chosen.preferred_shadow_filter()), "HIGH to saved LOW applies")
+	check(not Graphics.apply_shadow_filter(chosen.preferred_shadow_filter()), "map and graphics agree on LOW; no duplicate write")
+	check(Graphics.apply_shadow_filter(RenderingServer.SHADOW_QUALITY_SOFT_HIGH), "a standalone map or restored HIGH can change the filter")
+	# Headless maps normally request no atlas. Exercise the real MapBase._ready
+	# with an atlas request, once standalone and once with a player override.
+	for custom: bool in [false, true]:
+		var probe := preload("res://maps/MapBase.gd").new()
+		probe.scanned = false
+		probe._shadow_atlas = 4096
+		probe.add_child(probe.sun)
+		probe.add_child(probe.reflection)
+		probe.reflection.add_child(probe.mirror)
+		var want_filter := RenderingServer.SHADOW_QUALITY_SOFT_LOW if custom else RenderingServer.SHADOW_QUALITY_SOFT_HIGH
+		if custom: probe.entry_shadow_filter = want_filter
+		Graphics.apply_shadow_filter(RenderingServer.SHADOW_QUALITY_SOFT_MEDIUM)
+		root.add_child(probe)
+		check(not Graphics.apply_shadow_filter(want_filter), "MapBase._ready chooses the effective filter (custom=%s)" % custom)
+		probe.free()
 	var first_map := _stub(false, true, false, true, false, Viewport.MSAA_2X, 4096)
 	chosen.apply(null, first_map)
 	check(chosen.map == first_map, "the first map is bound by its own wanted values")
@@ -278,6 +301,7 @@ func run() -> void:
 	await process_frame
 	await process_frame
 	check(lake.graphics.map == lake.w, "the game binds its first map at start")
+	check(lake.w.entry_shadow_filter == lake.graphics.preferred_shadow_filter(), "the initial map receives the saved filter before entry")
 	check(lake.graphics.aa == "fxaa" and lake.graphics.scale == 150, "the game reads the saved graphics at start")
 	check(is_equal_approx(float(lake.graphics.last_plan.get("scaling_scale", -1.0)), 1.5), "the saved resolution scale reaches the first map at start")
 	check(int(lake.graphics.last_plan.get("msaa", -1)) == Viewport.MSAA_DISABLED, "a headless map that asks no MSAA gets none")
@@ -350,6 +374,8 @@ func run() -> void:
 	Graphics.active = lake.graphics
 	page._keep_confirm()
 	check(Graphics.new(lake.graphics.path).window_mode == "fullscreen", "and is once kept")
+	check(lake.audible and lake.prefs.sound, "defaults turn the sound on, as on a first visit")
+	lake.set_audio(false) # Nothing may still be playing when the trial ends.
 	Graphics.active = lake.graphics
 	check(not page._rows.any(func(r: Dictionary) -> bool: return r.id == "gi"), "no GI switch is shown when the map enables no SDFGI")
 	page._switch_to("upscale_test")
@@ -361,6 +387,25 @@ func run() -> void:
 	page._switch_to("controls")
 	await process_frame
 	check(page._rows.size() == 1 and page._rows[0].id == "key_guide" and page._sheet != null, "the controls tab has the key guide switch and the key sheet")
+	page._switch_to("licenses")
+	var give_up := Time.get_ticks_msec() + 20000
+	while Time.get_ticks_msec() < give_up:
+		await process_frame
+		if page._pages != null and page._pages.is_ready() and page._pages.get_v_scroll_bar().max_value > page._pages.size.y * 4.0: break
+	var licences: String = page._pages.get_parsed_text() if page._pages != null else ""
+	check(page._rows.is_empty() and not page._reset.visible, "the licence tab only reads: no rows, no defaults button")
+	for words: String in ["Godot Engine contributors", "Mozilla Public License", "SIL OPEN FONT LICENSE", "https://freesound.org/", "Rust standard library"]:
+		check(licences.contains(words), "the licence tab carries: " + words)
+	var next_page := InputEventKey.new()
+	next_page.keycode = KEY_PAGEDOWN
+	next_page.physical_keycode = KEY_PAGEDOWN
+	next_page.pressed = true
+	root.push_input(next_page, true)
+	await process_frame
+	check(page._pages != null and page._pages.get_v_scroll_bar().value > 0.0, "Page Down reads on")
+	page._switch_to("controls")
+	await process_frame
+	check(page._pages == null and page._reset.visible and page._rows.size() == 1, "leaving the licence tab puts the rows back")
 	lake.chrome.close_settings()
 	await process_frame
 	check(not lake.chrome.settings_open and not page.visible, "closing the page hides it")
@@ -380,6 +425,11 @@ func run() -> void:
 	await process_frame
 	check(not lake.chrome.settings_open and not page.visible, "Esc closes the page")
 	check(lake.screen == "intro", "closing the page returns to the title")
+	lake.graphics.set_option("shadows", "low")
+	check(lake.travel("solgae_bend"), "travel to Solgae with non-default shadows")
+	check(lake.w.entry_shadow_filter == RenderingServer.SHADOW_QUALITY_SOFT_LOW, "Solgae uses LOW on entry without a temporary HIGH")
+	check(lake.travel("sanbit_reservoir"), "return to Sanbit with the same setting")
+	check(lake.w.entry_shadow_filter == RenderingServer.SHADOW_QUALITY_SOFT_LOW, "returning to Sanbit preserves the LOW choice")
 	lake.queue_free()
 	await process_frame
 	await process_frame

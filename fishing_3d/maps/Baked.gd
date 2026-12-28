@@ -40,9 +40,11 @@ static func key_of(id: String, script_path: String) -> String:
 
 static func read(id: String) -> Dictionary:
 	if not FileAccess.file_exists(path_of(id)): return {}
-	var raw := FileAccess.get_file_as_bytes(path_of(id))
-	if raw.size() < 8: return {}
-	var plain := raw.slice(8).decompress(raw.decode_s64(0), FileAccess.COMPRESSION_ZSTD)
+	var file := FileAccess.open(path_of(id), FileAccess.READ)
+	if file == null or file.get_length() < 8: return {}
+	# Read the size prefix separately so the compressed map is never copied by slice().
+	var size := file.get_64()
+	var plain := file.get_buffer(file.get_length() - 8).decompress(size, FileAccess.COMPRESSION_ZSTD)
 	var data: Variant = bytes_to_var(plain) if not plain.is_empty() else null
 	return data if data is Dictionary else {}
 

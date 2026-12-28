@@ -409,6 +409,19 @@ class RiseFish extends Node3D:
 		set_process(true)
 
 
+	## The kind that leaps here, or -1 once it is made.
+	func leaper() -> int:
+		return -1 if _tried else _pick()
+
+
+	## Makes the fish before its first leap, once its files are in memory.
+	func make_ready() -> void:
+		if _tried: return
+		_tried = true
+		_make_specimen()
+		_visible()
+
+
 	func _load_for_jump() -> void:
 		if not _driver.is_visible_in_tree():
 			_tried = false
@@ -417,7 +430,7 @@ class RiseFish extends Node3D:
 		_visible()
 
 
-	func _make_specimen() -> void:
+	func _pick() -> int:
 		# Among those that leap and are large enough, the highest listed weight,
 		# the earlier row first where they tie; where the place has none that
 		# leaps, any large enough. No draw or RNG;
@@ -439,6 +452,11 @@ class RiseFish extends Node3D:
 					and ResourceLoader.exists(path + "_normal.webp", "Texture2D"):
 				pick = i
 				rank = weight
+		return pick
+
+
+	func _make_specimen() -> void:
+		var pick := _pick()
 		if pick < 0:
 			return
 		var fish := Specimen.new()

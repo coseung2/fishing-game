@@ -1697,7 +1697,7 @@ func _hall()->void:
 	var office_sign_size:=Vector2(9.2,.82)
 	if not imported: Fishery.sign_board(shell_tools,office_xf,office_sign,office_sign_size)
 	_channel_sign('솔바람항 위판장',office_xf,office_sign,office_sign_size,Color('06122e'))
-	_coop_mark(office_xf*Transform3D(Basis(),office_sign+Vector3(-2.70,0,.033)),.33)
+	_coop_mark(office_xf*Transform3D(Basis(),office_sign+Vector3(-2.88,0,.033)),.33)
 	var piloti_at:=Transform3D(Basis(),Vector3(17.4,1.30,z))
 	var piloti:Array=FisheryModel.piloti(piloti_at) if imported else Fishery.workfloor(shell_tools,piloti_at)
 	if not imported: _fishery_put(shell_tools,'AuctionHall')
@@ -1936,9 +1936,9 @@ func _village_scan()->void:
 				var board:=Vector3(0,storey-.425,d*.5+.12)
 				var board_size:=Vector2(minf(w*.75,6.4),.82)
 				if not imported: Fishery.sign_board(cooperative_tools,house_xf,board,board_size)
-				_channel_sign('솔바람 수협',house_xf,board,board_size,Color('183044'))
+				_channel_sign('솔바람 어민회',house_xf,board,board_size,Color('183044'))
 				# The cooperative's mark: small before its name, large over the roof line.
-				_coop_mark(house_xf*Transform3D(Basis(),board+Vector3(-2.06,0,.033)),.33)
+				_coop_mark(house_xf*Transform3D(Basis(),board+Vector3(-2.52,0,.033)),.33)
 				# In a sign box on a galvanised frame standing on the roof slab.
 				var crest:=Vector3(0,storeys*storey+1.42,d*.5-.30)
 				if not imported:
@@ -2339,12 +2339,12 @@ func life():
 	flock(Vector3(10,13,-14),26,7,1.25,Color('f3f3f0'),Color('26272a'),5.0)
 	flock(Vector3(-30,9,-40),18,4,1.25,Color('f3f3f0'),Color('26272a'),5.4)
 	var gulls=flock(Vector3(18,6,ROOT_Z-6),9,3,1.15,Color('f3f3f0'),Color('26272a'),5.8)
-	emitter('res://maps/audio/gulls.ogg',Vector3.ZERO,14,-6.0,160,gulls)
-	emitter('res://maps/audio/surf.ogg',Vector3(-46,.5,zs(-46)),26,2.0,220)
-	emitter('res://maps/audio/surf.ogg',Vector3(-88,.5,zs(-88)),26,0.0,220)
-	emitter('res://maps/audio/lapping.ogg',Vector3(-4,.2,-20),5,-2.0,40)
+	gull_cries(gulls,9.0,26.0,16.0,-5.0)
+	emitter('res://maps/audio/surf_quay.ogg',Vector3(-46,.5,zs(-46)),26,2.0,220)
+	emitter('res://maps/audio/surf_quay.ogg',Vector3(-88,.5,zs(-88)),26,0.0,220)
+	emitter('res://maps/audio/lapping_near.ogg',Vector3(-4,.2,-20),5,-2.0,40)
 	emitter('res://maps/audio/rigging.ogg',Vector3(22,2,ROOT_Z-3),7,-2.0,60)
-	emitter('res://maps/audio/riffle.ogg',Vector3(54,.2,40),8,-8.0,60)
+	emitter('res://maps/audio/riffle_near.ogg',Vector3(54,.2,40),8,-8.0,60)
 	# Mullet jumping is the harbour's trademark; they show in the basin and outside.
 	var spots=PackedVector3Array()
 	for p in scan_rise_spots(110,3.0,-1.0):

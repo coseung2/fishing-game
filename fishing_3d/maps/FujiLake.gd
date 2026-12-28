@@ -81,7 +81,7 @@ func cast_blocked(target:Vector3)->bool:
 	if absf(target.x+24)<3 and target.z>-1: return true
 	return false
 func ambience()->Dictionary:
-	return {'birds':-20.0,'wind':-25.0,'shore':-13.0,'shore_stream':'res://maps/audio/lapping.ogg'}
+	return {'birds':-20.0,'wind':-25.0,'shore':-13.0,'shore_stream':'res://maps/audio/lapping_lake.ogg'}
 
 const TORII:=Vector3(27,0,-25)
 
@@ -106,6 +106,7 @@ func build():
 		'tonemap':Environment.TONE_MAPPER_FILMIC,'exposure':1.06,'white':6.0,'bloom':.16,
 		'mirror_far':4000.0,
 	})
+	_bed_light()
 	fuji()
 	# Wooded hills round the lake, lower ones in front of the mountain.
 	ridges(CENTER,210,-PI*.95,-PI*.25,46,'40553c',.6,140,1.0)
@@ -113,6 +114,15 @@ func build():
 	ridges(Vector3(0,0,-60),230,-PI*.3,PI*.3,20,'34472f',.5,120,13.0)
 	life()
 	Props.release()
+
+## Photoreal tier: the shape of the light net on the bed, from the look's kit
+## (WaterReal.gdshader; MapBase.weather() already hands over its strength).
+func _bed_light()->void:
+	var kit=look.get('kit')
+	if not scanned or not kit is Dictionary or not water is MeshInstance3D: return
+	var m=(water as MeshInstance3D).material_override
+	for k in ['caustic_scale','caustic_fade','caustic_ripple','bed_lift']:
+		if m is ShaderMaterial and kit.has(k): m.set_shader_parameter(k,float(kit[k]))
 
 ## The lake's ground: leaf litter in the woods, gravel on the promenade.
 func terrain():
@@ -486,4 +496,4 @@ func life():
 	# A bush warbler in the trees behind; a temple bell somewhere across the water.
 	emitter('res://maps/audio/uguisu.ogg',Vector3(-10,6,28),14,-4.0,90)
 	now_and_then('res://maps/audio/bell.ogg',Vector3(80,10,-120),45.0,95.0,70.0,-2.0)
-	emitter('res://maps/audio/lapping.ogg',Vector3(-3,.2,10),4,-10.0,25)
+	emitter('res://maps/audio/lapping_lake_near.ogg',Vector3(-3,.2,10),4,-10.0,25)

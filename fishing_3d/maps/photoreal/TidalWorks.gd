@@ -437,8 +437,14 @@ static func field(w, levels: Array, ends: Array, poses: Array, mat: Material, ti
 			mm.transform_format = MultiMesh.TRANSFORM_3D
 			mm.mesh = levels[-1 if ghost else level]
 			mm.instance_count = cells[c].size()
-			for i in cells[c].size(): mm.set_instance_transform(i, Transform3D(cells[c][i].basis, cells[c][i].origin - at))
+			var keep_laid := level==0 and preload("res://maps/WaterBlocks.gd").hard(mat if mat!=null else mm.mesh.surface_get_material(0))
+			var laid_poses: Array[Transform3D] = []
+			for i in cells[c].size():
+				var pose := Transform3D(cells[c][i].basis, cells[c][i].origin - at)
+				mm.set_instance_transform(i, pose)
+				if keep_laid: laid_poses.append(pose)
 			var node := MultiMeshInstance3D.new()
+			if keep_laid: preload("res://maps/WaterBlocks.gd").laid(node, laid_poses)
 			node.multimesh = mm
 			node.position = at
 			node.material_override = mat

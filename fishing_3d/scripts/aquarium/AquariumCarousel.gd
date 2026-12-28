@@ -40,6 +40,10 @@ var _nav: Node
 var _canvas: CanvasLayer
 var _catalog: Array = []
 var _gear: Node
+# A SceneTree group contains live directional lights, not the place or its props.
+# It never retains a freed map; lights removed from the tree leave it automatically.
+const DAYLIGHT_GROUP := &"_aquarium_place_directionals"
+var _indexed_place: WeakRef
 var _world: Callable
 var _records: Callable # () -> [v1 rows, v2 rows, newest ten in order]
 var _sidecar_path := ""
@@ -195,12 +199,41 @@ func go(step: int) -> void:
 
 # --- Screen -------------------------------------------------------------------
 
+## Seed the index once per place. Directional lights added later (including
+## nested or reparented ones) join through node_added. Reapply the mask on each
+## entry because a light may have changed its cull mask since the previous visit.
+func _shut_out_daylight(place: Node) -> void:
+	var tree := get_tree()
+	if _indexed_place == null or _indexed_place.get_ref() != place:
+		_indexed_place = weakref(place)
+		if not tree.node_added.is_connected(_index_light):
+			tree.node_added.connect(_index_light)
+		for light in place.find_children("*", "DirectionalLight3D", true, false):
+			_index_light(light)
+	for light: DirectionalLight3D in tree.get_nodes_in_group(DAYLIGHT_GROUP):
+		if place.is_ancestor_of(light):
+			light.light_cull_mask &= ~Presentation.MASK
+
+
+func _index_light(node: Node) -> void:
+	if node is DirectionalLight3D and not node.is_in_group(DAYLIGHT_GROUP):
+		var place := _indexed_place.get_ref() as Node
+		if place != null and place.is_ancestor_of(node):
+			node.add_to_group(DAYLIGHT_GROUP)
+
+
+func _exit_tree() -> void:
+	if get_tree().node_added.is_connected(_index_light):
+		get_tree().node_added.disconnect(_index_light)
+	_indexed_place = null
+
+
 ## Builds the room and draws it for a few frames while something covers the
 ## screen, so the first visit opens at once. The caller puts its camera back.
 func rehearse() -> void:
 	if _active:
 		return
-	Presentation.shut_out_daylight(_world.call())
+	_shut_out_daylight(_world.call())
 	room.set_active(true)
 	_show(_index, false)
 	room.look(ROW, true)
@@ -223,7 +256,7 @@ func set_active(active: bool) -> void:
 	clear_input()
 	if active:
 		_sidecar = Tanks.new(_sidecar_path) # A later launch may have written it.
-		Presentation.shut_out_daylight(_world.call())
+		_shut_out_daylight(_world.call())
 		_close_panel()
 		mode = ROW
 		room.set_active(true)

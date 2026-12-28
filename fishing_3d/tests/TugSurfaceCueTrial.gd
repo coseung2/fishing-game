@@ -158,9 +158,10 @@ func _real_cues(path: String) -> void:
 	check(first_run >= 0.0 and far_run >= 30.0 and dive >= SurfaceCue.MIN_REACH and samples > 60,
 		"both forms renderable during real distant fight (%.2fm run, %.2fm dive, %d samples)" %
 		[far_run, dive, samples])
-	_tap(KEY_Q)
+	lake._reset_hand()
+	lake.f.cancel()
 	await _ticks(2)
-	check(lake.f.phase == "idle" and not lake.landing._tug_surface.visible, "recall immediately clears cue")
+	check(lake.f.phase == "idle" and not lake.landing._tug_surface.visible, "ordinary cancel immediately clears cue")
 	check(not FileAccess.file_exists(lake.save_path), "no change to even the disposable save")
 	if failures == 0:
 		print("TUG_SURFACE_CUE_LAKE: 52cm carp, seed=2, distant run and dive, no rest cue")

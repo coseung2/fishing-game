@@ -10,7 +10,7 @@
 
 | 도구 | 쓴 버전 | 용도 |
 |---|---|---|
-| Godot | 4.6.2 로컬, 4.6.1 CI | 실행·캡처·장소 굽기 |
+| Godot | 4.8 stable (로컬·CI) | 실행·캡처·장소 굽기 |
 | Blender | 5.2 | 나무 조립, 하층 식생, 바위, 관리소, 낙엽 |
 | Python | 3.12: numpy 2.2.6, numba 0.68.1, opencv-python-headless 5.1.0, scipy 1.18.1, scikit-learn 1.10.0, pillow 13.0.0 | 아틀라스, 산줄기, 비교 |
 | Node | 24 | 자연물 키트와 잡초 굽기 |

@@ -26,7 +26,7 @@ void fragment(){
 	float micro=.44*cell.g+.33*fine.r+.23*fine.b;
 	float threads=filament*gates*smoothstep(.024,.194,d)*(1.-.55*air);
 	float foam=smoothstep(.48-.25*air,.78-.22*air,micro)*air;
-	foam=max(foam,.62*threads);
+	foam=max(foam,.80*threads);
 	foam=mix(foam,1.,struck*smoothstep(.22,.55,micro));
 	vec3 nrm=normalize(NORMAL);
 	vec3 across=normalize((VIEW_MATRIX*vec4(1.,0.,0.,0.)).xyz);
@@ -37,7 +37,7 @@ void fragment(){
 	float reflection=(.025+.33*fresnel)*filament*(.18+.82*gates);
 	float thinning=smoothstep(.49,.93,side)*smoothstep(.12,.33,d);
 	float torn=smoothstep(.19,.51,.63*cell.g+.37*fine.r+.08*filament);
-	float coverage=mix(.06+reflection+.52*threads,.36+.50*foam,air)*mix(1.,torn,thinning);
+	float coverage=mix(.12+reflection+.70*threads,.36+.50*foam,air)*mix(1.,torn,thinning);
 	float edge_thread=filament*gates*smoothstep(.62,.95,side);
 	coverage+=.13*edge_thread*(.30+.70*smoothstep(.03,.17,d));
 	vec3 neutral=vec3(.235,.241,.243);

@@ -65,23 +65,29 @@ static func box(tool: SurfaceTool, center: Vector3, size: Vector3, bevel: float,
 		var across := b if along == a else a
 		var us := _line(core[a], bevel, steps)
 		var vs := _line(core[b], bevel, steps)
+		var stride := vs.size()
 		for side: float in [-1.0, 1.0]:
+			# A rounded corner is shared by up to four quads on this face.
+			# Do not share across faces: their grain UV and normal can differ.
+			var samples := []
+			for u: float in us:
+				for v: float in vs:
+					var p := Vector3.ZERO
+					p[n] = side * half[n]
+					p[a] = u
+					p[b] = v
+					var inner := p.clamp(-core, core)
+					var normal := (p - inner).normalized()
+					var at := inner + normal * bevel
+					samples.append([at + center, normal, (Vector2(at[along], at[across]) + shift) * uv_scale])
+			var order := [0, stride + 1, stride, 0, 1, stride + 1] if side > 0.0 \
+				else [0, stride, stride + 1, 0, stride + 1, 1]
 			for i: int in us.size() - 1:
-				for j: int in vs.size() - 1:
-					var quad := []
-					for corner: Vector2i in [Vector2i(i, j), Vector2i(i + 1, j),
-							Vector2i(i + 1, j + 1), Vector2i(i, j + 1)]:
-						var p := Vector3.ZERO
-						p[n] = side * half[n]
-						p[a] = us[corner.x]
-						p[b] = vs[corner.y]
-						var inner := p.clamp(-core, core)
-						var normal := (p - inner).normalized()
-						var at := inner + normal * bevel
-						quad.append([at + center, normal, (Vector2(at[along], at[across]) + shift) * uv_scale])
-					var order := [0, 2, 1, 0, 3, 2] if side > 0.0 else [0, 1, 2, 0, 2, 3]
-					for k: int in order:
-						_vert(tool, quad[k][0], quad[k][1], quad[k][2])
+				for j: int in stride - 1:
+					var first := i * stride + j
+					for offset: int in order:
+						var vertex: Array = samples[first + offset]
+						_vert(tool, vertex[0], vertex[1], vertex[2])
 
 
 static func boxes(list: Array, uv_scale := 1.0) -> ArrayMesh:
@@ -154,11 +160,20 @@ static func bed() -> ArrayMesh:
 		var normal := Vector3(bed_height(x - 0.03, z) - bed_height(x + 0.03, z), 0.06,
 			bed_height(x, z - 0.03) - bed_height(x, z + 0.03)).normalized()
 		return [Vector3(x, y, z), normal, Vector2(x, z), Color(1, 0, 0)]
+	# Evaluate each grid point once. Two columns are enough to emit exactly
+	# the original triangle/UV/normal stream in its original order.
+	var previous := []
+	for j: int in NZ + 1:
+		previous.append(point.call(0, j))
 	for i: int in NX:
+		var following := []
+		for j: int in NZ + 1:
+			following.append(point.call(i + 1, j))
 		for j: int in NZ:
-			var quad := [point.call(i, j), point.call(i + 1, j), point.call(i + 1, j + 1), point.call(i, j + 1)]
+			var quad := [previous[j], following[j], following[j + 1], previous[j + 1]]
 			for k: int in [0, 1, 2, 0, 2, 3]:
 				_vert(tool, quad[k][0], quad[k][1], quad[k][2], quad[k][3])
+		previous = following
 	# Cut faces: front, left and right. Red = 0 marks them as cross-section.
 	var front := IN_FRONT - 0.003
 	for i: int in NX:
@@ -211,6 +226,87 @@ static func pebble(tool: SurfaceTool, at: Vector3, size: Vector3, seed_value: fl
 				var p: Vector3 = quad[k]
 				var normal := ((p - at) / (size * size)).normalized()
 				_vert(tool, p, normal, Vector2(p.x + p.z * 0.6, p.y + p.z * 0.4) * 1.6, tint)
+
+
+## Build one indexed gravel surface. The incoming rows retain the original
+## per-stone inputs; vertices are appended in the original first-use order.
+static func gravel(stones: Array) -> ArrayMesh:
+	const RINGS := 7
+	const SIDES := 10
+	var vertices := PackedVector3Array()
+	var normals := PackedVector3Array()
+	var uvs := PackedVector2Array()
+	var colors := PackedColorArray()
+	var indices := PackedInt32Array()
+	var seen := {}
+	# Both the triangle stream and the order each grid corner first appears
+	# are invariant across gravel stones, regardless of size/seed.
+	var stream := PackedInt32Array()
+	var order := PackedInt32Array()
+	var known := PackedByteArray()
+	known.resize((RINGS + 1) * SIDES)
+	for r: int in RINGS:
+		for s: int in SIDES:
+			var t := (s + 1) % SIDES
+			var a := r * SIDES + s
+			var b := r * SIDES + t
+			var c := (r + 1) * SIDES + t
+			var d := (r + 1) * SIDES + s
+			for corner: int in [a, b, c, a, c, d]:
+				stream.append(corner)
+				if not known[corner]:
+					known[corner] = 1
+					order.append(corner)
+	for stone: Array in stones:
+		var at: Vector3 = stone[0]
+		var size: Vector3 = stone[1]
+		var seed_value: float = stone[2]
+		var tint: Color = stone[3]
+		var size_sq := size * size
+		var points := PackedVector3Array()
+		for r: int in RINGS + 1:
+			var lat := PI * r / RINGS - PI * 0.5
+			var latitude_cos := cos(lat)
+			var latitude_sin := sin(lat)
+			for s: int in SIDES:
+				var lon := TAU * s / SIDES
+				var dir := Vector3(latitude_cos * cos(lon), latitude_sin, latitude_cos * sin(lon))
+				var bump := 0.95 if r == 0 or r == RINGS else 0.82 + 0.3 * salt(seed_value + r * 13.1 + s * 3.7)
+				points.append(at + dir * size * bump)
+		var emitted := PackedInt32Array()
+		emitted.resize(points.size())
+		for corner: int in order:
+			var p := points[corner]
+			var n := ((p - at) / size_sq).normalized()
+			var uv := Vector2(p.x + p.z * 0.6, p.y + p.z * 0.4) * 1.6
+			var index := -1
+			var bucket: Array = seen.get(p, [])
+			for other: int in bucket:
+				if normals[other] == n and uvs[other] == uv and colors[other] == tint:
+					index = other
+					break
+			if index < 0:
+				index = vertices.size()
+				vertices.append(p)
+				normals.append(n)
+				uvs.append(uv)
+				colors.append(tint)
+				bucket.append(index)
+				seen[p] = bucket
+			emitted[corner] = index
+		for corner: int in stream:
+			indices.append(emitted[corner])
+	var arrays := []
+	arrays.resize(Mesh.ARRAY_MAX)
+	arrays[Mesh.ARRAY_VERTEX] = vertices
+	arrays[Mesh.ARRAY_NORMAL] = normals
+	arrays[Mesh.ARRAY_TEX_UV] = uvs
+	arrays[Mesh.ARRAY_COLOR] = colors
+	arrays[Mesh.ARRAY_INDEX] = indices
+	var tool := SurfaceTool.new()
+	tool.create_from_arrays(arrays, Mesh.PRIMITIVE_TRIANGLES)
+	tool.generate_tangents()
+	return tool.commit()
 
 
 ## Long ribbon leaves rising from the bed. Vertex colour: red = height along

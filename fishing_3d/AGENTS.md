@@ -5,7 +5,7 @@
 먼저 [인수인계](DEVELOPMENT_HANDOFF.md)를 읽는다. 이 폴더가 독립 Godot 프로젝트다. 기존 2D판과 서버는 `archive/2d-final` 브랜치에 보존한다.
 
 - 게임 로직·씬은 하나다. 실사 환경 설정(SSAO·SSIL·SSR·볼류메트릭 안개·그림자)과 스캔 재질은 `maps/Fidelity.gd`와 `assets/photoreal`에 모은다. 새 효과는 Forward+를 전제로 만든다.
-- 기본 음소거를 유지한다. 자동 테스트는 `--audio-driver Dummy`를 사용한다.
+- 처음 실행하는 사람에게는 소리를 켜고 시작한다(2026-12-29 사용자 결정). 저장된 설정과 이전 세이브가 있는 사람의 소리는 바꾸지 않는다. 자동 테스트는 `--audio-driver Dummy`를 사용한다.
 - 마우스 이동 자체로 시점을 바꾼다. 플레이 중 안내 문단 대신 그래픽과 짧은 키 표시를 사용한다.
 - 세이브 형식과 과거 수족관 기록을 보존한다. 테스트는 실제 세이브를 덮어쓰지 않는다.
 - 대형 원본은 저장소 밖에 둔다. 출처와 라이선스를 기록하고 게임이 실제로 불러오는 변환본만 추적한다. Git LFS가 실제 파일을 내려받았는지 확인한다.
@@ -35,6 +35,7 @@
 | 낚싯대·릴·찌를 원통·구·판 조합과 단색 재질로 | `tools/tackle/make_reel_rod.py`로 깎은 모델(`assets/photoreal/tackle`), `assets/FishingRod.gd`, `assets/TackleFinish.gd`의 재질과 전용 셰이더(`RodFinish`, `Cork`, `ReelBraid`, `StrikeFloat`) |
 | 나무판·가죽·종이 같은 재질 판, 화면마다 따로 만든 상자(`StyleBoxFlat`)나 색 | `ui/Kit.gd`의 어둡고 얇은 반투명 판과 강조색 하나(2026-12-23 사용자 결정). 상자와 색은 `Kit.gd`에서만 만든다. 전체 화면 창은 `ui/Page.gd`를 이어받는다. 규칙은 [ui/UI_RULES.md](ui/UI_RULES.md) |
 | 장비 그림을 조립된 낚싯대 화면에서 잘라 쓰기 | 장비마다 따로 있는 모델(`assets/TackleItems.gd`)을 그대로 보여 주거나 찍는다. 재질은 `assets/TackleFinish.gd`에 모은다 |
+| 재질의 `subsurf_scatter_enabled`, 셰이더의 `SSS_STRENGTH` | 텍스처와 거칠기로 표현하고, 얇은 것만 약한 `BACKLIGHT`를 쓴다. 표면 아래 산란은 재질 하나만 써도 Godot이 모든 재질을 두 번씩 준비해 첫 실행이 26초 길어진다(`tests/FirstStartTrial.gd`) |
 | 화면 없이 "실사 도달"·시각 개선 완료 보고 | 실제 플레이 카메라의 Forward+ 변경 전후 같은 시점 캡처를 `builds/captures/`에 남긴 뒤 보고 |
 | GI 없이 주변광(`ambient_light_energy`)만 깎아 그늘을 만드는 조명 | 장소마다 GI 수단(SDFGI·LightmapGI·VoxelGI)을 같은 시점 A/B로 골라 켠 뒤 노출·주변광을 맞춘다. 물가·부두에 ReflectionProbe를 둔다. 하늘 HDRI는 장소·시간대에 맞는 것을 쓴다 |
 | 저해상도 평면 거울(`SubViewport`) 반사를 그대로 두고 물 작업 끝내기 | 반사가 계단처럼 깨지지 않는지 근접·원경 캡처로 확인한다. 해상도·SSR·반사 프로브 조합을 A/B로 정한다 |

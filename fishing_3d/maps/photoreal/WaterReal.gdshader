@@ -106,6 +106,15 @@ uniform float roughness = 0.06;
 // of depth and with murk, softens with distance and follows the sun, so the
 // shallows read as shallow.
 uniform float caustics = 0.0;
+// Opt-in shaping of that net (the defaults leave it as it was). caustic_scale:
+// cells per default cell, so 3 draws them a third as wide. caustic_fade: extra
+// fading per metre of depth. caustic_ripple: the ripples above push the net
+// about and soften its lines. bed_lift: an even brightening of the shallow bed
+// with no pattern, for the light a strong net used to add on average.
+uniform float caustic_scale = 1.0;
+uniform float caustic_fade = 0.0;
+uniform float caustic_ripple = 0.0;
+uniform float bed_lift = 0.0;
 // The sun's strength (its light energy; MapBase.weather() passes it), which
 // the caustics follow: none without a sun.
 uniform float sunlight = 1.0;
@@ -535,12 +544,16 @@ void fragment() {
 		vec3 bed_w = (INV_VIEW_MATRIX * vec4(bed_r.xyz, 1.0)).xyz;
 		float below = wp.y - drop - bed_w.y;
 		float reach = smoothstep(0.02, 0.12, below) * exp(-below * 0.5 * max(murk, 0.2) / max(clarity, 0.08));
-		float fine = 1.0 - smoothstep(0.1, 0.3, px);
+		float fine = 1.0 - smoothstep(0.1, 0.3, px * caustic_scale);
 		float sun = clamp(sunlight, 0.0, 1.5);
+		behind *= 1.0 + bed_lift * reach * sun;
 		if (reach * fine * sun > 0.003) {
 			vec2 q = bed_w.xz - flow * TIME * 0.6 + run * sin(TIME * 0.9) * 0.4;
-			float net = caustic_net(q * 1.15, TIME * 0.9, px * 1.15 * 1.5) * (0.55 + 0.45 * caustic_net(q * 2.3 + vec2(4.1, 1.7), TIME * 1.3, px * 2.3 * 1.5));
-			behind *= 1.0 + caustics * net * reach * fine * sun * 3.0;
+			q = (q + grad * caustic_ripple * clamp(below, 0.0, 1.0) * 2.0) * caustic_scale;
+			float soft = caustic_ripple * (0.08 * max(below, 0.0) + 1.2 * length(grad));
+			float at = px * caustic_scale;
+			float net = caustic_net(q * 1.15, TIME * 0.9, at * 1.15 * 1.5 + soft) * (0.55 + 0.45 * caustic_net(q * 2.3 + vec2(4.1, 1.7), TIME * 1.3, at * 2.3 * 1.5 + soft));
+			behind *= 1.0 + caustics * net * reach * exp(-max(below, 0.0) * caustic_fade) * fine * sun * 3.0;
 		}
 	}
 

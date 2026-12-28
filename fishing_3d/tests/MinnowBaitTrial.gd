@@ -1,5 +1,5 @@
 extends SceneTree
-## CI: (?m)^Minnow bait: 446 checks, 0 failures$
+## CI: (?m)^Minnow bait: 449 checks, 0 failures$
 ## Run after importing: godot --headless --audio-driver Dummy --path fishing_3d --script tests/MinnowBaitTrial.gd
 ## Real viewport events, stock accepted casts and fishing code. No injected catch or species.
 ## Each bait's first cast uses the Lake physics loop; the remaining flights advance in one tick.
@@ -188,15 +188,26 @@ func casts(kind: String, base: int) -> void:
 			lake.f.tick(-lake.f.timer + DT, lake.p)
 			lake.f.timer = maxf(lake.f.timer, lake.f.strike_window().x + .01)
 			fence("bite", base, special)
+			# The bait's accepted cast is still open. The first press
+			# only latches; retain the actual fish, cast and bait.
+			var bitten_at: Vector3 = lake.f.target
+			mouse(true)
+			check(lake.f.phase == "bite" and not lake.f.bail_open and not lake.f.held
+				and lake.f.index == picked and lake.f.target.is_equal_approx(bitten_at)
+				and equipped(base, special), kind + ": first LMB only latches its own bite")
+			mouse(false)
 			mouse(true)
 			fence("fight", base, special)
 			check(lake.f.state.get("fish") == lake.f.catalog[picked], kind + ": actual hook")
 			mouse(false)
-		tap(KEY_Q)
+		if lake.f.phase in ["fight","land"]:
+			lake._reset_hand()
+			lake.f.cancel()
+		else: tap(KEY_Q)
 		if lake.f.phase == "retrieve":
 			lake.f.tick(lake.f.IN_S.y + .2, lake.p)
 		i += 1
-	check(extra_ok and seen.size() == slots.size() and lake.f.phase == "idle" and equipped(base, special), kind + ": every slot, Q retains bait")
+	check(extra_ok and seen.size() == slots.size() and lake.f.phase == "idle" and equipped(base, special), kind + ": every slot, recall/cleanup retains bait")
 
 func reject_checks() -> void:
 	seed(7743)
@@ -256,7 +267,7 @@ func run() -> void:
 	lake.free()
 	if FileAccess.file_exists(purse): DirAccess.remove_absolute(purse)
 	check(DirAccess.remove_absolute(path) == OK and DirAccess.remove_absolute(folder) == OK, "fixture cleanup")
-	if checks != 446:
+	if checks != 449:
 		failures += 1
 		printerr("MINNOW_FAIL: incomplete exercise")
 	print("Minnow bait: %d checks, %d failures" % [checks, failures])

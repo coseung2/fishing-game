@@ -6,7 +6,6 @@ extends Node3D
 
 const Meshes := preload("res://assets/AquariumMeshes.gd")
 const Presentation := preload("res://assets/AquariumPresentation.gd")
-const DecorMeshes := preload("res://assets/AquariumDecorMeshes.gd")
 const Journal := preload("res://scripts/aquarium/AquariumDecorJournal.gd")
 const SCAN := "res://assets/photoreal/"
 
@@ -20,8 +19,8 @@ var _ornament_rows: Array = []
 
 
 ## Meshes and materials every tank shares, made once.
-static func make_kit() -> Dictionary:
-	var kit := {}
+static func make_kit(ornaments: Dictionary) -> Dictionary:
+	var kit := ornaments.duplicate()
 	kit.cabinet = _scan("dark_wooden_planks", Color(2.05, 1.55, 1.16), 0.22)
 	kit.trim = _scan("dark_wooden_planks", Color(1.30, 1.00, 0.78), 0.34)
 	kit.brass = _brass()
@@ -78,11 +77,6 @@ static func make_kit() -> Dictionary:
 	top.subdivide_width = 36
 	top.subdivide_depth = 18
 	kit.surface_mesh = top
-	kit.ornament = {}
-	kit.ornament_look = {}
-	for kind: String in Journal.KINDS:
-		kit.ornament[kind] = DecorMeshes.build(kind)
-		kit.ornament_look[kind] = DecorMeshes.material(kind)
 	return kit
 
 
@@ -257,7 +251,7 @@ func _aquascape(kit: Dictionary, id: int) -> void:
 	_scan_prop("rock_07", Vector3(rock_side * 1.70, 0, -0.86), 2.55, 0.7 + id)
 	_scan_prop("rock_07", Vector3(rock_side * 1.30, 0, -0.98), 1.70, 2.9 + id)
 	_scan_prop("boulder_01", Vector3(tall_side * 1.55, 0, -0.90), 0.28, 1.3 * id)
-	var gravel := Meshes.surface()
+	var stones := []
 	for i: int in 34:
 		var s := id * 41.0 + i * 3.17
 		var side := rock_side if i % 3 else tall_side
@@ -265,9 +259,9 @@ func _aquascape(kit: Dictionary, id: int) -> void:
 		var z := -0.95 + 2.05 * pow(Meshes.salt(s + 1.0), 1.4)
 		var r := 0.022 + 0.055 * pow(Meshes.salt(s + 2.0), 2.0)
 		var tone := 0.45 + 0.55 * Meshes.salt(s + 3.0)
-		Meshes.pebble(gravel, Vector3(x, Meshes.bed_height(x, z) + r * 0.2, z), Vector3(r, r * 0.62, r * 0.85),
-			s, Color(tone, tone * 0.95, tone * 0.86))
-	_part(Meshes.finish(gravel), kit.gravel, true)
+		stones.append([Vector3(x, Meshes.bed_height(x, z) + r * 0.2, z), Vector3(r, r * 0.62, r * 0.85),
+			s, Color(tone, tone * 0.95, tone * 0.86)])
+	_part(Meshes.gravel(stones), kit.gravel, true)
 
 	var bubbles := MultiMeshInstance3D.new()
 	bubbles.multimesh = Meshes.bubbles(22, id * 2.3)

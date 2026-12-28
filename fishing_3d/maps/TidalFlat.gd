@@ -541,7 +541,8 @@ func life():
 	if ResourceLoader.exists('res://maps/TidalLife.gd'):
 		living=load('res://maps/TidalLife.gd').new()
 		living.setup(self)
-	flock(Vector3(-20,26,-70),46,6,1.0,Color('dcdad4'),Color('2a2a2c'),4.2)
+	var gulls=flock(Vector3(-20,26,-70),46,6,1.0,Color('dcdad4'),Color('2a2a2c'),4.2)
+	gull_cries(gulls,18.0,50.0,20.0,-6.0)
 	fish_rises(scan_rise_spots(70,3.0,-1.2),7.0,.4,Color('6d6a5e'))
 
 # --- Tide level -----------------------------------------------------------------
