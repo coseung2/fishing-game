@@ -257,7 +257,7 @@ func _run_gesture() -> void:
 	var home := OS.get_environment("HOME")
 	var data := OS.get_environment("XDG_DATA_HOME")
 	if (DisplayServer.get_name() != "headless" or not OS.has_feature("linux")
-			or Engine.get_version_info().hex != 0x040601 or Engine.physics_ticks_per_second != 60
+			or Engine.get_version_info().hex != 0x040800 or Engine.physics_ticks_per_second != 60
 			or not home.is_absolute_path() or data != home.path_join("data")
 			or not OS.get_user_data_dir().begins_with(data + "/")
 			or ProjectSettings.globalize_path("res://project.godot") != home.path_join("fishing_3d/project.godot")):

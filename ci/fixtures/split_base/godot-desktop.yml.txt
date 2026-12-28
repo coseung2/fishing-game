@@ -1,0 +1,160 @@
+name: Godot desktop gate
+
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - 'fishing_3d/**'
+      - '.gitattributes'
+      - '.lfsconfig'
+      - 'ci/godot_gate.py'
+      - '.github/workflows/godot-desktop.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: godot-desktop-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  # The gate in two halves side by side. `verify` below waits for both and keeps
+  # the name the branch rules and reviewers look for.
+  trials:
+    if: github.event_name == 'workflow_dispatch' || github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - name: Check out the event revision with project LFS assets
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        timeout-minutes: 10
+        with:
+          persist-credentials: false
+          fetch-depth: 1
+          lfs: true
+          sparse-checkout: |
+            fishing_3d
+            ci
+      - name: Name the state of the project files
+        id: tree
+        run: echo "hash=$(git ls-tree -r HEAD -- fishing_3d | sha256sum | cut -c1-40)" >> "$GITHUB_OUTPUT"
+      - name: Reuse and keep the imported assets
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        timeout-minutes: 8
+        with:
+          path: fishing_3d/.godot
+          key: godot-import-${{ runner.os }}-4.8-6b1d9928d-${{ steps.tree.outputs.hash }}
+          restore-keys: godot-import-${{ runner.os }}-4.8-6b1d9928d-
+      - name: Verify assets, start the game, run the trials
+        timeout-minutes: 50
+        run: python3 -I ci/godot_gate.py --only tests --import-cache fishing_3d/.godot
+
+  shaders-look-export:
+    if: github.event_name == 'workflow_dispatch' || github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-24.04
+    timeout-minutes: 75
+    env:
+      MESA_SHADER_CACHE_DIR: ${{ github.workspace }}/.cache/mesa_shader_cache
+    steps:
+      - name: Check out the event revision with project LFS assets
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        timeout-minutes: 10
+        with:
+          persist-credentials: false
+          fetch-depth: 1
+          lfs: true
+          sparse-checkout: |
+            fishing_3d
+            ci
+      - name: Name the state of the project files
+        id: tree
+        run: echo "hash=$(git ls-tree -r HEAD -- fishing_3d | sha256sum | cut -c1-40)" >> "$GITHUB_OUTPUT"
+      - name: Reuse the imported assets
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        timeout-minutes: 8
+        with:
+          path: fishing_3d/.godot
+          key: godot-import-${{ runner.os }}-4.8-6b1d9928d-${{ steps.tree.outputs.hash }}
+          restore-keys: godot-import-${{ runner.os }}-4.8-6b1d9928d-
+      - name: Reuse and keep the compiled shaders of the software GPU
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        timeout-minutes: 5
+        with:
+          path: .cache/mesa_shader_cache
+          key: mesa-shader-cache-${{ runner.os }}-4.8-6b1d9928d-${{ hashFiles('fishing_3d/project.godot', 'fishing_3d/**/*.gdshader', 'fishing_3d/**/*.gdshaderinc') }}
+          restore-keys: mesa-shader-cache-${{ runner.os }}-4.8-6b1d9928d-
+      - name: Install a virtual display and software GPU for the shader check
+        timeout-minutes: 5
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -y -q --no-install-recommends xvfb xauth mesa-vulkan-drivers libvulkan1 libgl1-mesa-dri libgl1 libegl1 libglx-mesa0
+      - name: Compile Forward+ shaders, draw the review sheets, export Windows
+        timeout-minutes: 65
+        run: python3 -I ci/godot_gate.py --only shaders-export --shaders --look ci-look --import-cache fishing_3d/.godot
+      - name: Keep the fish, nature kit and placed kit sheets for review
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: look
+          path: ci-look/*.png
+          if-no-files-found: warn
+          retention-days: 14
+
+  verify:
+    needs: [trials, shaders-look-export]
+    # Runs even after a failed half, so that a failure never reads as a skip.
+    if: always() && (github.event_name == 'workflow_dispatch' || github.event.pull_request.head.repo.full_name == github.repository)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: Both halves of the gate passed
+        env:
+          TRIALS: ${{ needs.trials.result }}
+          SHADERS: ${{ needs.shaders-look-export.result }}
+        run: |
+          echo "trials: $TRIALS, shaders-look-export: $SHADERS"
+          [ "$TRIALS" = success ] && [ "$SHADERS" = success ]
+
+  # The tug fight experiment filmed in the real lake (Movie Maker on the
+  # software renderer). Its own job, beside the gate, so the films never
+  # stretch the gate's time; it only runs on the experiment's branch.
+  fight-video:
+    if: (github.event_name == 'workflow_dispatch' || github.event.pull_request.head.repo.full_name == github.repository) && (github.head_ref == 'exp/tug-fight' || github.ref_name == 'exp/tug-fight')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        # Keep in step with FIGHT_CASES in ci/godot_gate.py.
+        case: [small_A, big_A, big_B, big_C1, big_C2]
+    steps:
+      - name: Check out the event revision with project LFS assets
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        timeout-minutes: 10
+        with:
+          persist-credentials: false
+          fetch-depth: 1
+          lfs: true
+          sparse-checkout: |
+            fishing_3d
+            ci
+      - name: Install a virtual display, software OpenGL and ffmpeg
+        timeout-minutes: 8
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -y -q --no-install-recommends xvfb xauth libgl1-mesa-dri libgl1 libegl1 libglx-mesa0 ffmpeg
+      - name: Film one tug fight case (small fish A; big fish A, B, C1, C2 on one seed)
+        timeout-minutes: 45
+        run: python3 -I ci/godot_gate.py --fight-video ci-fight --fight-case "${{ matrix.case }}"
+      - name: Keep the films and their input logs for review
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: fight-${{ matrix.case }}
+          path: |
+            ci-fight/*.mp4
+            ci-fight/*.avi
+            ci-fight/*.log
+          if-no-files-found: warn
+          retention-days: 14

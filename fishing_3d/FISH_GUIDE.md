@@ -55,7 +55,7 @@ Transparent background (or plain pure white if transparency is unavailable). At 
 
 ### 자동 제작 (후보 검수까지)
 
-`fishing_3d`에서 실행한다. Python 3.10 이상, NumPy, Pillow, opencv-python, Blender와 Godot 콘솔 실행 파일이 필요하다. Windows에서는 PowerShell 7과 `tools/hidden.ps1`로 미리보기를 별도 데스크톱에서 실행한다. Blender 5.2.1과 Godot 4.6.2에서 시험했다. PATH에 없으면 `--blender`와 `--godot`으로 실행 파일의 절대 경로를 지정한다.
+`fishing_3d`에서 실행한다. Python 3.10 이상, NumPy, Pillow, opencv-python, Blender와 Godot 콘솔 실행 파일이 필요하다. Windows에서는 PowerShell 7과 `tools/hidden.ps1`로 미리보기를 별도 데스크톱에서 실행한다. Godot은 4.8을 쓴다. Blender 5.2.1과 Godot 4.6.2에서 시험했으며, 4.8에서는 아직 시험하지 않았다. PATH에 없으면 `--blender`와 `--godot`으로 실행 파일의 절대 경로를 지정한다.
 
 ```powershell
 python -I -X utf8 tools/fish/produce.py tools/fish/sources/profile0.webp C:\refs\trial01 --preset minnow --name trial_minnow
@@ -70,7 +70,7 @@ python -I -X utf8 tools/fish/produce.py tools/fish/sources/profile0.webp C:\refs
 
 ### 수동 제작 및 좌표 상세
 
-`fishing_3d`에서 실행한다. Blender 4.5 LTS와 Godot 4.6.1이 필요하고, 두 실행 파일이 PATH에 있다고 가정한다.
+`fishing_3d`에서 실행한다. Blender 4.5 LTS와 Godot 4.8이 필요하고, 두 실행 파일이 PATH에 있다고 가정한다.
 
 **1) 이미지 준비.** 1장의 A 또는 B. 원본은 저장소 밖에 둔다.
 

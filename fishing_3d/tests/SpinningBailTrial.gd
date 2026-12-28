@@ -1,7 +1,7 @@
 extends SceneTree
 ## CI: (?m)^Spinning bail: 75 checks, 7 casts, 0 failures, no writes$
 ## Headless input replay, not physical keyboard, touch-screen or render proof.
-## Use the same isolated Linux CI copy as DirectFightTrial; 4.6.1 and 4.6.2 only.
+## Use the same isolated Linux 4.8 CI copy as DirectFightTrial.
 const LAKE := preload("res://Lake.tscn")
 const LEFT := MOUSE_BUTTON_LEFT
 const RIGHT := MOUSE_BUTTON_RIGHT
@@ -392,7 +392,7 @@ func _run() -> void:
 	var home := OS.get_environment("HOME")
 	var data := OS.get_environment("XDG_DATA_HOME")
 	if (DisplayServer.get_name() != "headless" or not OS.has_feature("linux")
-			or Engine.get_version_info().hex not in [0x040601, 0x040602] or Engine.physics_ticks_per_second != 60
+			or Engine.get_version_info().hex != 0x040800 or Engine.physics_ticks_per_second != 60
 			or not home.is_absolute_path() or data != home.path_join("data")
 			or not OS.get_user_data_dir().begins_with(data + "/")
 			or ProjectSettings.globalize_path("res://project.godot") != home.path_join("fishing_3d/project.godot")):
