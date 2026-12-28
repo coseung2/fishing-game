@@ -183,7 +183,8 @@ func lake_checks(folder: String) -> void:
 	lake.spool.begin(30.0)
 	lake.f.state.distance = 29.6
 	lake._tackle_sounds("fight")
-	check(lake.tackle_news == TackleSounds.REEL and lake.spool_audio.stream.resource_name == "reel" and is_same(lake.tackle_audio.stream, swish), "winding clicks the ratchet on its own player")
+	check(lake.tackle_news == TackleSounds.REEL and is_same(lake.tackle_audio.stream, swish), "winding leaves the rod's own player alone")
+	check(not lake.reel_audio.playing, "with sound off the reel is not heard")
 	lake.f.state.distance = 29.9
 	lake._tackle_sounds("fight")
 	check(lake.tackle_news == TackleSounds.DRAG and lake.spool_audio.stream.resource_name == "drag", "a run clicks the drag")
@@ -225,7 +226,10 @@ func lake_checks(folder: String) -> void:
 	lake.f.tech.praised = true
 	lake._tackle_sounds("fight")
 	check(lake.well_audio.playing and lake.tackle_audio.playing, "with sound on the hum plays over the strike")
+	await reel_checks()
+	lake.reel_audio.wound(.35)
 	lake.set_audio(false)
+	check(not lake.reel_audio.playing, "turning sound off stops the winding")
 	check(not lake.tackle_audio.playing and not lake.spool_audio.playing and not lake.well_audio.playing, "turning sound off stops the rod and reel")
 	lake.f.phase = "idle"
 	# Let the audio thread let go of the stopped clips, as MapCatalogTrial does.
@@ -233,6 +237,33 @@ func lake_checks(folder: String) -> void:
 		await process_frame
 	lake.free()
 	lake = null
+
+
+## The winding runs on while line comes in, higher the faster it comes, and
+## dies away by itself.
+func reel_checks() -> void:
+	var reel = lake.reel_audio
+	reel.hush()
+	lake.f.state = {"distance": 20.0, "result": ""}
+	lake.spool.begin(20.0)
+	lake.f.phase = "fight"
+	lake.f.state.distance = 19.6
+	lake._tackle_sounds("fight")
+	check(reel.playing and reel.stream.loop, "line wound in starts the reel")
+	reel.hush()
+	var turn := func(gap: float) -> float:
+		for i in 12:
+			reel.wound(.35)
+			for part in 4: reel._process(gap / 4.0)
+			check(reel.playing and reel.hold > 0.0, "steady winding never drops out, %.2f s a step" % gap)
+		return reel.pitch_scale
+	var slow: float = turn.call(.6)
+	check(reel.volume_db == reel.LOUD, "it is heard at its own level")
+	var quick: float = turn.call(.2)
+	check(quick > slow * 1.3 and quick <= 1.5 and slow >= .72, "faster winding is higher: %.2f, %.2f" % [slow, quick])
+	for i in 60: reel._process(1.0 / 60.0)
+	check(not reel.playing, "a hand that stops lets it die within a second")
+	lake.f.phase = "idle"
 
 
 func run() -> void:
