@@ -1,7 +1,8 @@
 extends RefCounted
 ## What the player set and expects to find again: the sound, and whether the
 ## keys are listed beside the water. Kept beside the save, never inside it.
-## With no file the game starts muted, as it always has.
+## The very first visit is heard (Lake). A file that says nothing, or a save made
+## before there was one, stays muted, as it was.
 
 const FILE := "settings.cfg"
 
@@ -12,6 +13,15 @@ var _path := ""
 
 static func path_for(save_path: String) -> String:
 	return save_path.get_base_dir().path_join(FILE)
+
+
+## Nothing was ever kept here: no settings, and nothing of this save.
+static func first_visit(save_path: String) -> bool:
+	if FileAccess.file_exists(path_for(save_path)): return false
+	var kept := save_path.get_file().get_basename()
+	for name in DirAccess.get_files_at(save_path.get_base_dir()):
+		if name.begins_with(kept): return false
+	return true
 
 
 func _init(path := "") -> void:

@@ -60,6 +60,9 @@ var _hushed:=false
 const Preferences:=preload('res://scripts/save/Preferences.gd')
 const Graphics:=preload('res://scripts/save/Graphics.gd')
 var prefs:=Preferences.new()
+## A new player hears the water from the start. A trial or a tool (run with
+## --script) stays muted unless it asks for this.
+var greets_aloud:=false
 var graphics:Graphics
 var ring_time=10.0
 var ring_at=Vector3.ZERO
@@ -249,6 +252,8 @@ func label(size,x,y,wide,high):
 	return l
 func _ready():
 	_ground_rng.randomize()
+	# Asked before anything is written beside the save.
+	var first_visit:=(greets_aloud or get_tree().get_script()==null) and Preferences.first_visit(save_path)
 	graphics=Graphics.new(Graphics.path_for(save_path))
 	graphics.apply_display()
 	add_child(w)
@@ -434,6 +439,9 @@ func _ready():
 	picker.setup(self)
 	chrome.setup(self)
 	prefs=Preferences.new(Preferences.path_for(save_path))
+	if first_visit:
+		prefs.sound=true
+		prefs.store() # The next visit finds a save, and must still be heard.
 	if prefs.sound: set_audio(true)
 	_attach_gyeonji()
 	menu('intro')
