@@ -25,7 +25,10 @@ const Smelt := preload("res://scripts/fishing/Smelt.gd")
 
 ## At the lake under Fuji the smelt keep no station: they go about in shoals of
 ## their own (Smelt). So few kinds live there that all are about every day.
-const PLACES := ["sanbit_reservoir", Smelt.PLACE]
+const RESERVOIR := "sanbit_reservoir"
+const PLACES := [RESERVOIR, Smelt.PLACE, "mist_valley", "solgae_bend", "estuary_breakwater",
+	"cypress_bayou", "amazon_blackwater", "casimbu_riffle", "tidal_flat", "jeju_rocks"]
+const TRAVEL_MINUTES := 30.0
 ## Metres between stations, the shallowest water that holds one, and how far
 ## the next stations still lend a fish.
 const APART := 8.0
@@ -58,12 +61,22 @@ var smelt: Smelt = null
 var _smelt_row := -1
 ## [Vector2 at, kind of water, depth]
 var stations: Array = []
+## Public stations remains the reservoir-only legacy contract for bait shops, cues,
+## hooks, leader wear and the almanac. The geographic grid is independent of those.
+var _sites: Array = []
+var _cell := {}
+var _partner := PackedInt32Array()
+var _place := ""
+var _habitat: WeakRef
+var _residents: Array = []
+var _weights: Array = []
 var _rows: Array = []
 ## The rows about today.
 var _about := {}
 var _catalog: Array = []
 ## period -> [[keeper row, companion row] per station]
 var _kept := {}
+var _last_night: Array = []
 
 
 static func enabled(place: String) -> bool:
@@ -73,28 +86,45 @@ static func enabled(place: String) -> bool:
 ## Whether a place keeps station schools (Sanbit). Fuji has only the shoals of
 ## smelt (Smelt), so the station rules stay off there everywhere.
 static func stations_at(place: String) -> bool:
-	return place in PLACES and place != Smelt.PLACE
+	return place == RESERVOIR
 
 
 ## Leaves a place: no stations, and nothing of them among the bite tables.
 func forget(traits: Dictionary) -> void:
 	smelt = null
+	_place = ""
+	_sites = []
+	_cell.clear()
+	_partner.clear()
+	_residents.clear()
+	_last_night = []
+	_habitat = null
 	stations.clear()
 	_rows.clear()
 	_kept.clear()
 	_about.clear()
 	for id: String in traits:
 		(traits[id] as Dictionary).erase("school")
+		(traits[id] as Dictionary).erase("local_school")
 		(traits[id] as Dictionary).erase("smelt")
 
 
 ## Lays out the stations of a place. `weights` names the rows that live there.
 ## The lake under Fuji keeps no stations: only its shoals of smelt are settled.
-func settle(world: Object, catalog: Array, weights: Array, on_day: int, half := 44.0) -> void:
-	stations.clear()
+func settle(world: Object, catalog: Array, weights: Array, on_day: int, cast_reach := 29.6) -> void:
+	stations = []
+	_place = str(world.get("place_id"))
+	_sites = stations if _place == RESERVOIR else []
+	_cell.clear()
+	_partner.clear()
+	_residents.clear()
+	_last_night = []
 	_rows.clear()
 	_catalog = catalog
-	smelt = Smelt.new(world, on_day) if str(world.get("place_id")) == Smelt.PLACE else null
+	_weights = weights
+	_kept.clear()
+	_habitat = weakref(world)
+	smelt = Smelt.new(world, on_day) if _place == Smelt.PLACE else null
 	_smelt_row = -1
 	for i in catalog.size():
 		if i >= weights.size() or float(weights[i]) <= 0.0: continue
@@ -102,31 +132,95 @@ func settle(world: Object, catalog: Array, weights: Array, on_day: int, half := 
 			if str(_of(i, "species_id", "")) == Smelt.KIND: _smelt_row = i
 			continue
 		_rows.append(i)
-	if smelt == null:
-		var across := int(ceil(half / APART))
-		for ix in range(-across, across + 1):
-			for iz in range(-across, across + 1):
-				# Every other row stands between the last one's.
-				var at := Vector2(ix * APART + (APART * .5 if posmod(iz, 2) == 1 else 0.0), iz * APART * .87)
+	if enabled(_place) and smelt == null:
+		var radius := float(world.get("walk_radius")) + cast_reach
+		var stride_z := APART * .87
+		var nx := ceili(radius / APART)
+		var nz := ceili(radius / stride_z)
+		for ix in range(-nx, nx + 1):
+			for iz in range(-nz, nz + 1):
+				var at := Vector2(ix * APART + posmod(iz, 2) * APART * .5, iz * stride_z)
+				if at.length_squared() > radius * radius: continue
 				var depth := -float(world.call("height", at.x, at.y))
-				if depth < SHALLOWEST: continue
-				stations.append([at, Spots.classify(world, Vector3(at.x, 0, at.y)), depth])
+				if depth < SHALLOWEST or world.call("cast_blocked", Vector3(at.x, 0, at.y)): continue
+				_cell[Vector2i(ix, iz)] = _sites.size()
+				# The legacy reservoir allocator uses the classified habitat.
+				var kind := Spots.classify(world, Vector3(at.x, 0, at.y)) if _place == RESERVOIR else ""
+				_sites.append([at, kind, depth])
+		_pair_neighbours(world)
+		if _place != RESERVOIR:
+			_seed_residents()
 	turn(on_day)
-	# All of the day now, while the place is being made ready: worked out at the
-	# first cast it would be felt as a hitch.
-	if not stations.is_empty():
+	if _place == RESERVOIR and not stations.is_empty():
 		for period: String in GameClock.PERIODS: kept(period)
+
+
+## Match short reversible routes; holes, islands and narrow dry isthmuses are not
+## waypoints. Isolated sites are refuges rather than jumps through the bank.
+func _pair_neighbours(world: Object) -> void:
+	_partner.resize(_sites.size())
+	_partner.fill(-1)
+	for key: Vector2i in _cell:
+		var i: int = _cell[key]
+		if _partner[i] >= 0: continue
+		var a: Vector2 = _sites[i][0]
+		var side := 1 if posmod(key.y, 2) == 1 else -1
+		for step in [Vector2i.RIGHT, Vector2i.DOWN, Vector2i(side, 1), Vector2i.LEFT,
+				Vector2i.UP, Vector2i(side, -1)]:
+			var j := int(_cell.get(key + step, -1))
+			if j < 0 or _partner[j] >= 0: continue
+			var ok := true
+			for part in [0.25, 0.5, 0.75]:
+				var q := a.lerp(_sites[j][0], part)
+				if not _wet(world, q): ok = false; break
+			if ok:
+				_partner[i] = j
+				_partner[j] = i
+				break
+		if _partner[i] < 0: _partner[i] = i
+
+
+func _wet(world: Object, q: Vector2) -> bool:
+	return float(world.call("height", q.x, q.y)) <= -SHALLOWEST and not world.call("cast_blocked", Vector3(q.x, 0, q.y))
+
+
+## Weighted fair assignment over a deterministic permutation of the sites. No venue
+## binaries and no cast RNG. Every positive catalog row gets a host when space permits.
+func _seed_residents() -> void:
+	if _rows.is_empty() or _sites.is_empty(): return
+	var order: Array = range(_sites.size())
+	var keys := PackedInt64Array()
+	for site: Array in _sites: keys.append(hash([_place, site[0]]))
+	order.sort_custom(func(a:int,b:int)->bool: return keys[a] < keys[b] if keys[a] != keys[b] else a < b)
+	var debt := PackedFloat64Array()
+	debt.resize(_rows.size())
+	var total := 0.0
+	for row: int in _rows: total += float(_weights[row])
+	_residents.resize(order.size())
+	var companion_shift := maxi(1, floori(_rows.size() * .5))
+	for rank in order.size():
+		var best := rank if rank < _rows.size() else 0
+		for k in _rows.size():
+			debt[k] += float(_weights[_rows[k]])
+			if rank >= _rows.size() and debt[k] > debt[best]: best = k
+		debt[best] -= total
+		var with := posmod(best + companion_shift + rank % maxi(1, _rows.size()-1), _rows.size())
+		if with == best: with = posmod(with+1, _rows.size())
+		_residents[order[rank]] = [_rows[best], _rows[with] if with != best else -1]
 
 
 ## Another day over the same water. Each part of it is laid out when it is
 ## first asked for, so a midnight on the water is not felt.
 func turn(on_day: int) -> void:
+	# Night spans midnight. Keep the previous roster for a half-hour hand-off
+	# only on a live calendar tick, never between unrelated trips or tests.
+	_last_night = kept(GameClock.NIGHT) if _place == RESERVOIR and day+1==on_day and minute>=1439.0 and _kept.has(GameClock.NIGHT) and not stations.is_empty() else []
 	day = on_day
 	_kept.clear()
 	_about.clear()
 	if smelt != null: smelt.turn(on_day)
 	for row: int in _rows:
-		if _out(row): _about[row] = true
+		if _place == RESERVOIR and _out(row): _about[row] = true
 
 
 ## Whether a kind is about today: on so many days out of each few, which ones
@@ -235,32 +329,96 @@ func kept(period: String) -> Array:
 
 
 ## The station nearest a point, or -1 in water that has none.
+func _nearby(q: Vector2, radius: float) -> Array[int]:
+	var out: Array[int] = []
+	var stride_z := APART * .87
+	for iz in range(ceili((q.y-radius)/stride_z), floori((q.y+radius)/stride_z)+1):
+		var offset := posmod(iz, 2) * APART * .5
+		for ix in range(ceili((q.x-radius-offset)/APART), floori((q.x+radius-offset)/APART)+1):
+			var i := int(_cell.get(Vector2i(ix, iz), -1))
+			if i >= 0 and i < _sites.size() and q.distance_squared_to(_sites[i][0]) <= radius*radius:
+				out.append(i)
+	return out
+
+
 func station_at(x: float, z: float) -> int:
+	var q := Vector2(x,z)
 	var best := -1
-	var near := APART * 1.2
-	for s in stations.size():
-		var far: float = (stations[s][0] as Vector2).distance_to(Vector2(x, z))
-		if far < near:
-			near = far
-			best = s
+	var near := APART*APART*1.44
+	for i in _nearby(q, APART*1.2):
+		var d := q.distance_squared_to(_sites[i][0])
+		if d < near: best = i; near = d
 	return best
 
 
-## row -> how much likelier it takes a cast here now. Empty where no school is.
-## At Fuji only the smelt row has a share, the same wherever the float lands.
+## Movement is indexed by simulation minute, not by frame or number of casts.
+## Alternate end of a short route at the four transitions. Midnight stays in night.
+func _progress(period: String, at_minute: float) -> float:
+	if GameClock.period_at(at_minute) != period: return 1.0
+	for start: Array in GameClock.STARTS:
+		if float(start[0]) != 0 and str(start[1]) == period:
+			return smoothstep(0.0, TRAVEL_MINUTES, fposmod(at_minute - float(start[0]), GameClock.MINUTES_PER_DAY))
+	return 1.0
+
+
+func _at_end(i: int, period: String) -> Vector2:
+	return _sites[_partner[i] if period in [GameClock.DAY, GameClock.NIGHT] else i][0]
+
+
+## Plain data only. Same record positions and radii feed both the public query and
+## catch weights. The weak terrain reference is used only for current wetness (tides).
+func schools_near(x: float, z: float, period: String, at_minute: float, radius: float = NEXT) -> Array:
+	var out: Array = []
+	if _sites.is_empty() or (_place == RESERVOIR and stations.is_empty()) or _rows.is_empty(): return out
+	var q := Vector2(x,z)
+	var previous := GameClock.period_after(period,-1)
+	var t := _progress(period, at_minute)
+	var cur := kept(period) if _place == RESERVOIR else _residents
+	var prev := kept(previous) if _place == RESERVOIR and t < 1.0 else cur
+	if period == GameClock.NIGHT and at_minute >= 0.0 and at_minute < TRAVEL_MINUTES and not _last_night.is_empty():
+		previous = GameClock.NIGHT
+		t = smoothstep(0.0,TRAVEL_MINUTES,at_minute)
+		prev = _last_night
+	var world: Object = _habitat.get_ref()
+	if world == null or cur.is_empty(): return out
+	for i in _nearby(q,radius+APART*1.01):
+		var pos := _at_end(i, previous).lerp(_at_end(i, period), t)
+		if q.distance_squared_to(pos) > radius*radius or not _wet(world, pos): continue
+		for slot in 2:
+			var row: int = cur[i][slot]
+			var old: int = prev[i][slot] if not prev.is_empty() else -1
+			if old >= 0 and old != row and t < 1.0:
+				out.append(_record(i,slot,old,pos,1.0-t,at_minute))
+			if row >= 0 and (row == old or t > 0.0):
+				out.append(_record(i,slot,row,pos,1.0 if row == old else t,at_minute))
+	return out
+
+
+func _record(i:int,slot:int,row:int,pos:Vector2,strength:float,at_minute:float) -> Dictionary:
+	var id := str(_of(row,"species_id",""))
+	return {"id":"%s:%d:%d:%s"%[_place,i,slot,id],"map_id":_place,"species_id":id,"row":row,
+		"at":pos,"column":Rigs.FEEDS.get(id,"mid"),"radius":NEXT,"minute":at_minute,
+		"strength":strength,"slot":slot}
+
+
+## Only cast-local residents are visited; a passing school contributes according
+## to distance from its interpolated centre, not a crossfade of stationary spots.
 func shares(x: float, z: float, period: String) -> Dictionary:
 	if smelt != null:
 		return {_smelt_row: Smelt.AMONG if among(x, z) else Smelt.ELSEWHERE} if _smelt_row >= 0 else {}
-	var here := station_at(x, z)
-	if here < 0: return {}
-	var laid := kept(period)
+	if _sites.is_empty() or (_place == RESERVOIR and stations.is_empty()): return {}
+	var world: Object = _habitat.get_ref()
+	var q := Vector2(x,z)
+	if world == null or not _wet(world,q): return {}
+	var local := schools_near(x,z,period,minute)
+	if local.is_empty(): return {}
 	var out := {}
 	for row: int in _rows: out[row] = STRANGER
-	for s in stations.size():
-		if s != here and (stations[s][0] as Vector2).distance_to(stations[here][0]) <= NEXT and laid[s][0] >= 0:
-			out[laid[s][0]] = NEIGHBOUR
-	if laid[here][1] >= 0: out[laid[here][1]] = COMPANION
-	if laid[here][0] >= 0: out[laid[here][0]] = KEEPER
+	for rec: Dictionary in local:
+		var d := q.distance_to(rec.at)
+		var envelope := (1.0-smoothstep(0,APART,d)) + .035*(1.0-smoothstep(APART,NEXT,d))
+		var gain := KEEPER if int(rec.slot)==0 else COMPANION
+		out[rec.row] = maxf(out[rec.row], STRANGER + (gain-STRANGER)*float(rec.strength)*minf(1.0,envelope))
 	return out
 
 
@@ -284,11 +442,18 @@ func tell(traits: Dictionary, x: float, z: float, period: String) -> bool:
 	for row: int in now:
 		var id := str(_of(row, "species_id", ""))
 		if not traits.has(id): traits[id] = {}
-		traits[id]["school"] = {"here": now[row]}
+		traits[id]["school" if _place == RESERVOIR else "local_school"] = {"here": now[row]}
 	return not now.is_empty()
 
 
 ## The layer the keeper of a station swims in: what shows on the water of it.
 func shows(station: int, period: String) -> String:
-	var keeper: int = kept(period)[station][0]
-	return "" if keeper < 0 else str(Rigs.FEEDS.get(str(_of(keeper, "species_id", "")), "mid"))
+	if station < 0 or station >= stations.size(): return ""
+	var q: Vector2 = stations[station][0]
+	var best := -1.0
+	var layer := ""
+	for rec: Dictionary in schools_near(q.x,q.y,period,minute,APART*.65):
+		if rec.slot != 0: continue
+		var influence: float = rec.strength * (1.0-q.distance_to(rec.at)/APART)
+		if influence > best: best=influence; layer=str(rec.column)
+	return layer

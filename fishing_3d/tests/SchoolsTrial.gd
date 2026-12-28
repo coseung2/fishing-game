@@ -160,11 +160,11 @@ func run() -> void:
 	schools.settle(g.w, f.catalog, f.species_weights, 100)
 	check([schools.stations, schools.kept("day"), schools.shares(0.0, 12.0, "day")] == home, "the reservoir keeps its own schools")
 	check(g.travel("mist_valley"), "travel away")
-	check(schools.about(0) and schools.about(0, "night"), "and no roster elsewhere")
+	check(schools.about(0) and schools.about(0, "night"), "new maps do not inherit the reservoir daily closure")
 	f.bail_open = true
 	f.click(true, g.p, g.w)
 	f.power = .6
 	f.click(false, g.p, g.w)
-	check(not f.spot_conditions.has("school"), "other places have no schools yet")
+	check(not f.spot_conditions.has("school"), "new maps never opt into the reservoir default-hook condition")
 	print("Schools: %d checks, %d failures" % [checks, failures])
 	quit(0 if failures == 0 else 1)

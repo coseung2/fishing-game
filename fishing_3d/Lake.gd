@@ -2556,7 +2556,7 @@ func _arrive() -> void:
 	weather.arrive(map_id)
 	f.schools.forget(f._bite_traits)
 	if f.Schools.enabled(map_id):
-		f.schools.settle(w,f.catalog,f.species_weights,_day_out())
+		f.schools.settle(w,f.catalog,f.species_weights,_day_out(),f.reach_of(f.POWER_CAST))
 	f.read_sea(f.Boils.new() if f.Boils.enabled(map_id) else null)
 	_tend_boils()
 	if f.schools.smelt!=null: w.add_child(SmeltShoals.of(w,f.schools))
