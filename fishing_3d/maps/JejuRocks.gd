@@ -44,7 +44,7 @@ func _lava_mat(tint:Color,wet_line:float,barnacle:float,lichen:float,scan:='',sc
 
 func _init():
 	super()
-	walk_radius=40.0
+	walk_radius=80.0
 	# The islands and Hallasan stand far past the usual view.
 	view_far=5600.0
 

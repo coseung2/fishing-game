@@ -33,6 +33,10 @@ const PAINTS={
 	'1c1b1b':{'scan':'old_wood_floor','scale':.5,'detail_only':true,'rough':.55},
 }
 
+func _init():
+	super()
+	walk_radius=105.0
+
 func lake_radius(a:float)->float:
 	return 1.0+.06*sin(a*3.0+1.1)+.04*sin(a*5.0+.2)
 func shore(x,z):
@@ -50,7 +54,9 @@ func height(x,z):
 	if s<0: return -(.4+minf(-s,40)*.14)+noise.get_noise_2d(x*.3,z*.3)*.2
 	# A level promenade along the south shore, rising woods behind it.
 	var prom=1.0-smoothstep(8,13,s)
-	var h=lerpf(WALK+maxf(0,s-10)*.2,WALK,prom) if z>-10 else minf(s,4)*.2+maxf(0,s-4)*.45
+	var h=lerpf(WALK+maxf(0,s-10)*.2,WALK,prom)
+	# Past its ends the bank steepens into the hills over thirty metres.
+	if z<-10: h=lerpf(minf(s,4)*.2+maxf(0,s-4)*.45,h,smoothstep(-40.0,-10.0,z))
 	h+=maxf(0,s-24)*(.5+.3*noise.get_noise_2d(x*.25,z*.25))
 	return minf(h,60)+smoothstep(10,20,s)*noise.get_noise_2d(x*.8,z*.8)*.8
 func ground_color(x,z)->Color:
@@ -62,7 +68,7 @@ func ground_color(x,z)->Color:
 		return Color(bed.r,bed.g,bed.b,0)
 	if _on_island(x,z): return Color('8a8a5a')
 	# Pale granite chippings on the promenade, leaf litter under the trees.
-	var paved=1.0-smoothstep(8.5,10.5,s) if z>-10 else 0.0
+	var paved=(1.0-smoothstep(8.5,10.5,s))*smoothstep(-18.0,-10.0,z)
 	var c=Color('d9d4c8').lerp(Color('cdc7b8'),.5+n*.5).lerp(Color('6b7a44').lerp(Color('8a7a46'),.5+n*.5)*(.95+.08*n),1.0-paved)
 	if scanned:
 		# Photoreal tier: a dark wet mud and pebble band at the natural
