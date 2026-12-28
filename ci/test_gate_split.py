@@ -101,6 +101,96 @@ class Plan(unittest.TestCase):
         self.assertNotIn("tee",now)
 
 
+class ImportSnapshot(unittest.TestCase):
+    def make(self, d):
+        seed, work, cache = d / "seed", d / "work", d / "cache"
+        for root in (seed, work):
+            (root / "fishing_3d/art").mkdir(parents=True)
+            (root / "fishing_3d/art/a.glb.import").write_text("authored")
+            (root / "fishing_3d/art/a.glb").write_bytes(b"source")
+        p = seed / "fishing_3d"
+        original = {k:g.file_sha(v) for k,v in g.recipes(p).items()}
+        (p / "art/a.glb.import").write_text("canonical")
+        for name in ["editor/filesystem_cache10", "imported/a.scn", "imported/a.md5"]:
+            f = p / ".godot" / name
+            f.parent.mkdir(parents=True, exist_ok=True)
+            f.write_text(name)
+        g.snapshot_import(seed, cache, original, "tree-A")
+        return work, cache
+
+    def test_independent_stage_writes_exact_derived_bytes_only(self):
+        with tempfile.TemporaryDirectory() as t:
+            d = Path(t); work, cache = self.make(d)
+            g.restore_snapshot(work, cache, "tree-A")
+            self.assertEqual((work/"fishing_3d/art/a.glb.import").read_bytes(), b"canonical")
+            self.assertEqual((work/"fishing_3d/art/a.glb").read_bytes(), b"source")
+            self.assertEqual((work/"fishing_3d/.godot/imported/a.scn").read_bytes(), b"imported/a.scn")
+            self.assertTrue((cache/"data/imported/a.scn").is_file())
+            with self.assertRaises(SystemExit): g.restore_snapshot(work, cache, "tree-A")
+
+    def test_fail_closed_without_partial_restore(self):
+        cases = ("engine","tree","schema","original","derived","truncated","missing","extra","data-bytes",
+                 "data-deleted","data-extra","traversal","absolute-path","data-link","directory-link",
+                 "recipe-link","manifest-link","duplicate-json","existing-destination","v1")
+        for case in cases:
+            with self.subTest(case=case), tempfile.TemporaryDirectory() as t:
+                d = Path(t); work, cache = self.make(d)
+                m = cache/"manifest.json"; j = json.loads(m.read_bytes())
+                f = work/"fishing_3d/art/a.glb.import"; before = b"authored"
+                sentinel = d/"untouched"; sentinel.write_bytes(b"sentinel")
+                key = "art/a.glb.import"
+                if case == "engine": j["build"] = "other"
+                elif case == "tree": j["tree"] = "other"
+                elif case == "schema": j["version"] = 1
+                elif case == "original": before = b"edited"; f.write_bytes(before)
+                elif case == "derived": j["recipes"][key][2] = "different"
+                elif case == "missing": j["recipes"].pop(key)
+                elif case in ("extra","traversal","absolute-path"):
+                    j["recipes"][{"extra":"other.import","traversal":"../escape.import","absolute-path":str(sentinel)}[case]] = j["recipes"][key]
+                elif case == "data-bytes": (cache/"data/imported/a.scn").write_bytes(b"other")
+                elif case == "data-deleted": (cache/"data/imported/a.md5").unlink()
+                elif case == "data-extra": (cache/"data/imported/b.scn").touch()
+                elif case == "data-link":
+                    z = cache/"data/imported/a.scn"; z.unlink(); z.symlink_to(sentinel)
+                elif case == "directory-link": (cache/"data/other").symlink_to(d, target_is_directory=True)
+                elif case == "recipe-link": f.unlink(); f.symlink_to(sentinel); before = b"sentinel"
+                elif case == "existing-destination": (work/"fishing_3d/.godot").mkdir()
+                if case == "truncated": m.write_bytes(b"{")
+                elif case == "duplicate-json": m.write_text('{"version":1,'+json.dumps(j)[1:])
+                elif case == "manifest-link": m.unlink(); m.symlink_to(sentinel)
+                elif case == "v1": m.rename(cache/".gate-engine")
+                else: m.write_text(json.dumps(j))
+                with self.assertRaises(SystemExit): g.restore_snapshot(work, cache, "tree-A")
+                self.assertEqual(f.read_bytes(), before)
+                self.assertEqual(sentinel.read_bytes(), b"sentinel")
+                self.assertFalse((work/"fishing_3d/.godot/imported/a.scn").exists())
+
+    def test_workflow_one_seed_exact_only_and_unchanged_gate_limits(self):
+        import yaml
+        wf = yaml.load((ROOT/".github/workflows/godot-desktop.yml").read_text(), Loader=yaml.BaseLoader)
+        jobs = wf["jobs"]; seed = jobs["import-seed"]; steps = seed["steps"]
+        probe = next(s for s in steps if s.get("id") == "probe")
+        self.assertEqual(probe["with"]["lookup-only"], "true")
+        self.assertNotIn("restore-keys", probe["with"])
+        self.assertIn("HEAD:fishing_3d", steps[1]["run"])
+        self.assertEqual(steps[-1]["if"], "steps.probe.outputs.cache-hit != 'true'")
+        self.assertIn("actions/cache/save@", steps[-1]["uses"])
+        for name in jobs["verify"]["needs"]:
+            self.assertEqual(jobs[name]["needs"], "import-seed")
+            uses = [s for s in jobs[name]["steps"] if s.get("with",{}).get("path") == ".gate-import-v2"]
+            self.assertEqual(len(uses),1); entry=uses[0]
+            self.assertEqual(entry["with"]["key"], "${{ needs.import-seed.outputs.key }}")
+            self.assertEqual(entry["with"]["fail-on-cache-miss"], "true")
+            self.assertNotIn("restore-keys",entry["with"])
+            self.assertIn("actions/cache/restore@",entry["uses"])
+        for mode in g.REQUIRED_PHASES:
+            plan=[]
+            with contextlib.redirect_stdout(io.StringIO()):
+                g.verify(ROOT, shaders=mode in ("shader-check","look"), only=mode,
+                         look=ROOT/"fixture-look" if mode == "look" else None, plan=plan)
+            self.assertEqual(plan[1]["args"], ["--import"]); self.assertEqual(plan[1]["limit"],600)
+
+
 class Guard(unittest.TestCase):
     def test_effective_cgroup_ancestor_and_unavailable(self):
         with tempfile.TemporaryDirectory() as td:

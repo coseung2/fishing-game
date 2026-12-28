@@ -348,6 +348,103 @@ def keep_import_cache(work, cache):
     print(f"Import cache {cache}: kept", flush=True)
 
 
+# Schema v2 is exact-project only: 4.8 rewrites tracked importer recipes in
+# the disposable source tree. A .godot directory alone is not a warm import.
+def file_sha(path):
+    with path.open("rb") as f:
+        return hashlib.file_digest(f, "sha256").hexdigest()
+
+
+def regular_files(root, *, omit_cache=False):
+    if root.is_symlink() or not root.is_dir():
+        raise SystemExit(f"Missing or unsafe import snapshot directory: {root}")
+    files = {}
+    for folder, dirs, names in os.walk(root):
+        folder = Path(folder)
+        if omit_cache and folder == root and ".godot" in dirs:
+            dirs.remove(".godot")
+        for name in dirs + names:
+            f = folder / name
+            if f.is_symlink() or (name in names and not f.is_file()):
+                raise SystemExit(f"Non-regular import snapshot entry: {f}")
+        for name in names:
+            f = folder / name
+            files[f.relative_to(root).as_posix()] = f
+    return files
+
+
+def recipes(project):
+    return {key: path for key, path in regular_files(project, omit_cache=True).items()
+            if key.endswith(".import")}
+
+
+def project_tree():
+    return git("rev-parse", "HEAD:fishing_3d").decode().strip()
+
+
+def snapshot_import(work, cache, original, tree):
+    project = work / "fishing_3d"
+    generated = recipes(project)
+    if not original or generated.keys() != original.keys():
+        raise SystemExit("Godot changed the import recipe inventory")
+    # Only completed, validated --import output can be published. Include
+    # every generated file so missing/truncated/stale cache payloads fail.
+    data = regular_files(project / ".godot")
+    if "editor/filesystem_cache10" not in data or not any(k.startswith("imported/") for k in data):
+        raise SystemExit("Incomplete Godot import output")
+    rows = {}
+    for name, path in generated.items():
+        raw = path.read_bytes()
+        rows[name] = [original[name], hashlib.sha256(raw).hexdigest(), raw.decode("utf-8")]
+    manifest = {"version": 2, "build": BUILD, "tree": tree, "recipes": rows,
+                "data": {name: file_sha(path) for name, path in data.items()}}
+    cache.mkdir(parents=True, exist_ok=False)
+    shutil.move(project / ".godot", cache / "data")
+    (cache / "manifest.json").write_text(json.dumps(manifest, ensure_ascii=True), encoding="ascii")
+    rewritten = sum(original != derived for original, derived, _ in rows.values())
+    print(f"Published exact import snapshot: {tree}, {rewritten}/{len(rows)} recipes rewritten, {len(data)} cache files", flush=True)
+
+
+def restore_snapshot(work, cache, tree):
+    # Validate the entire set before writing anything. Destination names come
+    # only from this clean staged checkout; JSON keys never select targets.
+    project = work / "fishing_3d"
+    manifest = cache / "manifest.json"
+    if (cache.is_symlink() or not cache.is_dir() or {p.name for p in cache.iterdir()} != {"data", "manifest.json"}
+            or manifest.is_symlink() or not manifest.is_file() or manifest.stat().st_size > 32 * 1024 * 1024):
+        raise SystemExit("Missing or unsafe exact import snapshot")
+    def unique(pairs):
+        result = dict(pairs)
+        if len(result) != len(pairs):
+            raise ValueError("duplicate JSON key")
+        return result
+    try:
+        meta = json.loads(manifest.read_bytes(), object_pairs_hook=unique)
+        if (set(meta) != {"version", "build", "tree", "recipes", "data"} or meta["version"] != 2
+                or meta["build"] != BUILD or meta["tree"] != tree):
+            raise ValueError("schema, engine or project tree")
+        local, data = recipes(project), regular_files(cache / "data")
+        if (not local or set(meta["recipes"]) != local.keys() or set(meta["data"]) != data.keys()
+                or "editor/filesystem_cache10" not in data or not any(k.startswith("imported/") for k in data)
+                or (project / ".godot").exists() or (project / ".godot").is_symlink()):
+            raise ValueError("inventory or destination")
+        for name, path in local.items():
+            original, derived, contents = meta["recipes"][name]
+            if file_sha(path) != original or hashlib.sha256(contents.encode("utf-8")).hexdigest() != derived:
+                raise ValueError(f"recipe mismatch: {name}")
+        for name, path in data.items():
+            if file_sha(path) != meta["data"][name]:
+                raise ValueError(f"cache file mismatch: {name}")
+    except (ValueError, KeyError, TypeError, AttributeError) as e:
+        raise SystemExit(f"Invalid exact import snapshot: {e}") from None
+    shutil.copytree(cache / "data", project / ".godot")
+    for name, path in local.items():
+        original, derived, contents = meta["recipes"][name]
+        if original != derived:
+            path.write_bytes(contents.encode("utf-8"))
+    print(f"Restored exact import snapshot: {tree}, {len(local)} recipes, {len(data)} cache files", flush=True)
+
+
 # ShaderCheck can spend many minutes in its first renderer frame. Unlike the
 # other commands, stream this one so an externally stopped runner leaves the
 # last stage and process sample in the job log. Never treat a heartbeat as a
@@ -1020,6 +1117,7 @@ def runner(work, default_env, evidence=None, look=None):
             if evidence is not None:
                 evidence.accept(raw_path, plan, heartbeat)
             return report
+        started = time.monotonic()
         try:
             if raw_path is not None:
                 result = logged_child(command, project, env, limit, raw_path)
@@ -1038,6 +1136,9 @@ def runner(work, default_env, evidence=None, look=None):
                 print("  " + line.replace("::", ": :"), flush=True)
             raise SystemExit(f"Godot gate failed (no exit after {limit} s)") from None
         log = re.sub(r"\x1b\[[\d;]*m", "", result.stdout)
+        if args == ("--import",):
+            passes = re.findall(r"reimport \| Started \(Re\)Importing Assets \((\d+) steps\)", log)
+            print(f"IMPORT_DIAGNOSTIC wall_s={time.monotonic()-started:.3f} reimport_pass_steps={passes}", flush=True)
         errors = [line for line in log.splitlines() if "ERROR:" in line]
         markers = [marker] if isinstance(marker, str) else marker or []
         missing = [m for m in markers if not re.search(m, log)]
@@ -1243,11 +1344,37 @@ def main():
     parser.add_argument("--look-artifact", type=Path, help="Downloaded review PNG directory for --verify-evidence")
     parser.add_argument("--import-cache", type=Path, metavar="DIR",
                         help="Start from the .godot import cache in DIR and write the run's refreshed .godot back there")
+    group = parser.add_mutually_exclusive_group()
+    group.add_argument("--seed-import-snapshot", type=Path, metavar="DIR",
+                       help="Create a new exact project 4.8 cache; no test or shader acceptance")
+    group.add_argument("--read-import-snapshot", type=Path, metavar="DIR",
+                       help="Require a complete exact snapshot; validate and restore only into the disposable project")
     parser.add_argument("--fight-video", type=Path, metavar="DIR",
                         help="Only film the tug fight cases into DIR (needs xvfb-run and Mesa; ffmpeg makes MP4)")
     parser.add_argument("--fight-case", action="append", default=[], choices=[c for c, _ in FIGHT_CASES],
                         help="With --fight-video, film only this case (repeatable)")
     args = parser.parse_args()
+    if args.seed_import_snapshot:
+        if any((args.only, args.look, args.shaders, args.evidence, args.verify_evidence, args.look_artifact,
+                args.import_cache, args.fight_video, args.fight_case)):
+            parser.error("--seed-import-snapshot accepts only --archives")
+        dest = args.seed_import_snapshot.absolute()
+        if dest.exists() or dest.is_symlink():
+            parser.error("seed destination already exists")
+        with tempfile.TemporaryDirectory(prefix="fishing-import-seed-") as tmp:
+            work = Path(tmp)
+            copy_project(work)
+            original = {name: file_sha(path) for name, path in recipes(work / "fishing_3d").items()}
+            install(work, args.archives, templates=False)
+            run = runner(work, gate_env(work))
+            run("--version", marker=VERSION_MARKER)
+            # Only first preparation for an exact tree; all four real gate
+            # jobs still independently check the import under their 600s cap.
+            run("--import", limit=1200)
+            snapshot_import(work, dest, original, project_tree())
+        return
+    if args.read_import_snapshot and (args.import_cache or args.verify_evidence or args.only not in REQUIRED_PHASES):
+        parser.error("--read-import-snapshot requires an independent phase and no legacy import cache")
     if args.verify_evidence:
         if not args.look_artifact or any((args.archives, args.only, args.look, args.shaders, args.evidence, args.import_cache, args.fight_video, args.fight_case)):
             parser.error("--verify-evidence requires --look-artifact and no other gate options")
@@ -1288,6 +1415,8 @@ def execute_gate(args, evidence=None):
     with tempfile.TemporaryDirectory(prefix="fishing-gate-") as tmp:
         work = Path(tmp)
         copy_project(work)
+        if args.read_import_snapshot:
+            restore_snapshot(work, args.read_import_snapshot.absolute(), project_tree())
         if cache is not None:
             restore_import_cache(work, cache)
         try:

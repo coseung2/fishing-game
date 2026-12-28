@@ -19,9 +19,60 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  # An editor import may upgrade tracked .import recipes. Produce the exact
+  # recipe + .godot pair once per tree before any independent acceptance job.
+  import-seed:
+    if: github.event_name == 'workflow_dispatch' || github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    outputs:
+      key: ${{ steps.identity.outputs.key }}
+    steps:
+      - name: Identify project revision without downloading LFS objects
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        timeout-minutes: 5
+        with:
+          persist-credentials: false
+          fetch-depth: 1
+          lfs: false
+          sparse-checkout: ci
+      - name: Exact schema, editor, platform and checked-in project tree
+        id: identity
+        run: echo "key=godot-import-v2-${{ runner.os }}-${{ runner.arch }}-4.8-6b1d9928d-$(git rev-parse HEAD:fishing_3d)" >> "$GITHUB_OUTPUT"
+      - name: Check for an exact snapshot without downloading its contents
+        id: probe
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: .gate-import-v2
+          key: ${{ steps.identity.outputs.key }}
+          lookup-only: true
+      - name: Check out hydrated project for a new snapshot
+        if: steps.probe.outputs.cache-hit != 'true'
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        timeout-minutes: 10
+        with:
+          persist-credentials: false
+          fetch-depth: 1
+          lfs: true
+          sparse-checkout: |
+            fishing_3d
+            ci
+      - name: Generate and validate a new pinned editor import snapshot
+        if: steps.probe.outputs.cache-hit != 'true'
+        timeout-minutes: 28
+        run: python3 -I ci/godot_gate.py --seed-import-snapshot .gate-import-v2
+      - name: Publish completed snapshot before gate consumers start
+        if: steps.probe.outputs.cache-hit != 'true'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        timeout-minutes: 8
+        with:
+          path: .gate-import-v2
+          key: ${{ steps.identity.outputs.key }}
+
   # Four required phases, each with its own renderer/temporary project and
   # evidence artifact. verify keeps the existing required status name.
   trials:
+    needs: import-seed
     if: github.event_name == 'workflow_dispatch' || github.event.pull_request.head.repo.full_name == github.repository
     runs-on: ubuntu-24.04
     timeout-minutes: 60
@@ -36,19 +87,16 @@ jobs:
           sparse-checkout: |
             fishing_3d
             ci
-      - name: Name the state of the project files
-        id: tree
-        run: echo "hash=$(git ls-tree -r HEAD -- fishing_3d | sha256sum | cut -c1-40)" >> "$GITHUB_OUTPUT"
-      - name: Reuse and keep the imported assets
-        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      - name: Restore the completed exact-project import snapshot
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         timeout-minutes: 8
         with:
-          path: fishing_3d/.godot
-          key: godot-import-${{ runner.os }}-4.8-6b1d9928d-${{ steps.tree.outputs.hash }}
-          restore-keys: godot-import-${{ runner.os }}-4.8-6b1d9928d-
+          path: .gate-import-v2
+          key: ${{ needs.import-seed.outputs.key }}
+          fail-on-cache-miss: true
       - name: Verify assets, start the game, run the trials
         timeout-minutes: 50
-        run: python3 -I ci/godot_gate.py --only tests --import-cache fishing_3d/.godot --evidence ci-evidence
+        run: python3 -I ci/godot_gate.py --only tests --read-import-snapshot .gate-import-v2 --evidence ci-evidence
       - name: Preserve tests logs and receipt
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -59,6 +107,7 @@ jobs:
           retention-days: 14
 
   shader-check:
+    needs: import-seed
     if: github.event_name == 'workflow_dispatch' || github.event.pull_request.head.repo.full_name == github.repository
     runs-on: ubuntu-24.04
     timeout-minutes: 75
@@ -75,16 +124,13 @@ jobs:
           sparse-checkout: |
             fishing_3d
             ci
-      - name: Name the state of the project files
-        id: tree
-        run: echo "hash=$(git ls-tree -r HEAD -- fishing_3d | sha256sum | cut -c1-40)" >> "$GITHUB_OUTPUT"
-      - name: Reuse the imported assets
+      - name: Restore the completed exact-project import snapshot
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         timeout-minutes: 8
         with:
-          path: fishing_3d/.godot
-          key: godot-import-${{ runner.os }}-4.8-6b1d9928d-${{ steps.tree.outputs.hash }}
-          restore-keys: godot-import-${{ runner.os }}-4.8-6b1d9928d-
+          path: .gate-import-v2
+          key: ${{ needs.import-seed.outputs.key }}
+          fail-on-cache-miss: true
       - name: Reuse and keep the compiled shaders of the software GPU
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         timeout-minutes: 5
@@ -101,7 +147,7 @@ jobs:
           sudo apt-get install -y -q --no-install-recommends xvfb xauth mesa-vulkan-drivers libvulkan1 libgl1-mesa-dri libgl1 libegl1 libglx-mesa0
       - name: Compile and draw all shaders together on Forward+
         timeout-minutes: 65
-        run: python3 -I ci/godot_gate.py --only shader-check --shaders --import-cache fishing_3d/.godot --evidence ci-evidence
+        run: python3 -I ci/godot_gate.py --only shader-check --shaders --read-import-snapshot .gate-import-v2 --evidence ci-evidence
       - name: Preserve shader-check logs and receipt
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -112,6 +158,7 @@ jobs:
           retention-days: 14
 
   look:
+    needs: import-seed
     if: github.event_name == 'workflow_dispatch' || github.event.pull_request.head.repo.full_name == github.repository
     runs-on: ubuntu-24.04
     timeout-minutes: 75
@@ -128,16 +175,13 @@ jobs:
           sparse-checkout: |
             fishing_3d
             ci
-      - name: Name the state of the project files
-        id: tree
-        run: echo "hash=$(git ls-tree -r HEAD -- fishing_3d | sha256sum | cut -c1-40)" >> "$GITHUB_OUTPUT"
-      - name: Reuse the imported assets
+      - name: Restore the completed exact-project import snapshot
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         timeout-minutes: 8
         with:
-          path: fishing_3d/.godot
-          key: godot-import-${{ runner.os }}-4.8-6b1d9928d-${{ steps.tree.outputs.hash }}
-          restore-keys: godot-import-${{ runner.os }}-4.8-6b1d9928d-
+          path: .gate-import-v2
+          key: ${{ needs.import-seed.outputs.key }}
+          fail-on-cache-miss: true
       - name: Reuse and keep the compiled shaders of the software GPU
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         timeout-minutes: 5
@@ -154,7 +198,7 @@ jobs:
           sudo apt-get install -y -q --no-install-recommends xvfb xauth mesa-vulkan-drivers libvulkan1 libgl1-mesa-dri libgl1 libegl1 libglx-mesa0
       - name: Draw Forward+ review sheets
         timeout-minutes: 65
-        run: python3 -I ci/godot_gate.py --only look --shaders --look ci-look --import-cache fishing_3d/.godot --evidence ci-evidence
+        run: python3 -I ci/godot_gate.py --only look --shaders --look ci-look --read-import-snapshot .gate-import-v2 --evidence ci-evidence
       - name: Keep the fish, nature kit and placed kit sheets for review
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -173,6 +217,7 @@ jobs:
           retention-days: 14
 
   windows-export:
+    needs: import-seed
     if: github.event_name == 'workflow_dispatch' || github.event.pull_request.head.repo.full_name == github.repository
     runs-on: ubuntu-24.04
     timeout-minutes: 60
@@ -187,19 +232,16 @@ jobs:
           sparse-checkout: |
             fishing_3d
             ci
-      - name: Name the state of the project files
-        id: tree
-        run: echo "hash=$(git ls-tree -r HEAD -- fishing_3d | sha256sum | cut -c1-40)" >> "$GITHUB_OUTPUT"
-      - name: Reuse the imported assets
+      - name: Restore the completed exact-project import snapshot
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         timeout-minutes: 8
         with:
-          path: fishing_3d/.godot
-          key: godot-import-${{ runner.os }}-4.8-6b1d9928d-${{ steps.tree.outputs.hash }}
-          restore-keys: godot-import-${{ runner.os }}-4.8-6b1d9928d-
+          path: .gate-import-v2
+          key: ${{ needs.import-seed.outputs.key }}
+          fail-on-cache-miss: true
       - name: Export Windows and verify PE/PCK metadata
         timeout-minutes: 45
-        run: python3 -I ci/godot_gate.py --only export --import-cache fishing_3d/.godot --evidence ci-evidence
+        run: python3 -I ci/godot_gate.py --only export --read-import-snapshot .gate-import-v2 --evidence ci-evidence
       - name: Preserve export logs and receipt
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
