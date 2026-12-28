@@ -5,7 +5,7 @@ extends AudioStreamPlayer
 
 const SOUND := preload("res://assets/audio/reel_wind.ogg")
 ## How loud it is in the hand (dB), and unheard.
-const LOUD := -13.0
+const LOUD := -16.0
 const GONE := -60.0
 ## The line speed (m/s) at which the recording plays as it was made.
 const NATURAL := .8
