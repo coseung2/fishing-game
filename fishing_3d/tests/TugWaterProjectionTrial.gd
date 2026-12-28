@@ -464,6 +464,108 @@ func terminal_retry(baseline:bool,far_return:=false)->void:
 		" bank=",bank," gap=",gap," reachable=",reachable," landed=",landed," terminal_visible=",terminal_visible," terminal_water=",terminal_water," max_terminal_step=",max_terminal_step)
 	if not baseline:check(max_terminal_step<=WaterProjection.MAX_VISUAL_STEP+.001,"terminal return no large visible jump")
 
+## Independently calculate the old terminal center from the actual core
+## frame, not Angling.bob/hook or its saved canonical side channel.
+func terminal_reference(f,player,t)->Vector3:
+	var feet:Vector3=player.global_position
+	var forward:=planar(f.target-f.start).normalized()
+	var side:=forward.cross(Vector3.UP)
+	var moved:Vector3=feet-f.start
+	var out:float=t.fy-moved.dot(forward)
+	var raw:Vector3=forward*out+side*(t.fx-moved.dot(side))
+	var near:=maxf(f._tug_cast_m,4.0)
+	if out>near: raw*=minf(near+.35*(out-near),near*1.6)/out
+	if raw.length()<f._bank_m:raw=raw.normalized()*f._bank_m
+	return planar(feet+raw)
+
+## Independent geometric bank oracle: probe the actual map bed and raycast
+## with the physical bank distances. Do not call Angling._moor/_to_bank
+## or _water_along; the candidate must not supply its own expected bank.
+func reference_open_distance(f,player,world,origin:Vector3,dir:Vector3,maximum:float)->float:
+	var d:float=f.BANK_M
+	var eye:float=player.eye.global_position.y
+	var space:PhysicsDirectSpaceState3D=player.get_world_3d().direct_space_state
+	while d<maximum:
+		var at:=origin+dir*d
+		if world.height(at.x,at.z)<=-.08:
+			var query:=PhysicsRayQueryParameters3D.create(Vector3(at.x,eye+.4,at.z),Vector3(at.x,-.02,at.z))
+			if space.intersect_ray(query).is_empty():return d
+		d+=.15
+	return -1.0
+
+func reference_bank(f,player,world,anchor:Vector3)->Vector3:
+	var feet:Vector3=player.global_position
+	if f._bank_m>=f.BANK_SCAN_M:
+		return planar(f.start+planar(f.target-f.start).normalized()*f._bank_m)
+	var forward:=planar(anchor-feet).normalized()
+	if forward.is_zero_approx():forward=planar(f.target-f.start).normalized()
+	var dir:=forward
+	var distance:=reference_open_distance(f,player,world,feet,dir,f.BANK_SCAN_M)
+	if distance<0.0 or distance>f.NET_REACH:
+		for degrees in [-30.,30.,-60.,60.,-90.,90.]:
+			var aside:=forward.rotated(Vector3.UP,deg_to_rad(degrees))
+			var side_distance:=reference_open_distance(f,player,world,feet,aside,f.NET_REACH+.001)
+			if side_distance<0.0:continue
+			var edge:=feet+aside*side_distance
+			var toward:=planar(anchor-edge).normalized()
+			if reference_open_distance(f,player,world,edge,toward,f.BANK_M+.001)<0.0:continue
+			if distance<0.0 or side_distance<distance:
+				distance=side_distance
+				dir=aside
+	return planar(feet+dir*distance) if distance>=0.0 else Vector3.INF
+
+func direct_terminal_anchor()->void:
+	check(force_giant(.5,4,"crucian_carp",35),"canonical anchor: actual native small fish")
+	if not g.f.native_fight():return
+	var f=g.f
+	var t=f.tug
+	# Test-only seed of an independently wet, *held* visible cache on a
+	# different bearing. The native solver, cast and bank stay untouched.
+	# This makes the projected point demonstrably different from the old
+	# center at the exact terminal tick, rather than both paths coinciding.
+	var wet:=Vector3.INF
+	for side in [8.0,-8.0,12.0,-12.0]:
+		var at:=planar(f.target)+Vector3(side,0,0)
+		if WaterProjection.water_at(g.w,at):
+			wet=at
+			break
+	check(wet.is_finite(),"canonical anchor: held projection seed is actual wet map point")
+	if not wet.is_finite():f.cancel();return
+	var projected_before:=Vector3.INF
+	var projected_hook:=Vector3.INF
+	var divergence:=0.0
+	for i in 4800:
+		var visual=f._tug_visual
+		var seeded:bool=visual.completed and visual.has_surface
+		if seeded:visual._last_safe=wet
+		f.held=true
+		f.pulling=false
+		f.tick(DT,g.p,g.gear.tip.global_position,g.w)
+		if f.phase!="fight":break
+		if seeded and visual.has_surface:
+			projected_before=planar(f.bob)
+			projected_hook=planar(f.hook)
+			divergence=projected_before.distance_to(terminal_reference(f,g.p,t))
+		g.gear.update_gear(f,DT)
+	check(f.phase=="land" and t.result=="landed","canonical anchor: actual first native terminal transitions directly to land")
+	if f.phase!="land" or t.result!="landed":f.cancel();return
+	var canonical:=terminal_reference(f,g.p,t)
+	var expected_bank:=reference_bank(f,g.p,g.w,canonical)
+	var expected_gap:=canonical.distance_to(expected_bank)
+	var projected_bank:=reference_bank(f,g.p,g.w,projected_before) if projected_before.is_finite() else Vector3.INF
+	var projected_gap:=projected_before.distance_to(projected_bank) if projected_bank.is_finite() else INF
+	check(projected_before.is_finite() and projected_before.distance_to(projected_hook)<.0001 and divergence>1.0,
+		"canonical anchor: projection was ON and live bob/hook demonstrably differ from canonical center")
+	check(planar(f._tug_legacy_bob).distance_to(canonical)<.0001,"canonical anchor: stored legacy center equals independently derived final core frame")
+	check(expected_bank.is_finite() and projected_bank.is_finite() and expected_bank.distance_to(projected_bank)>.05 and absf(expected_gap-projected_gap)>1.0,
+		"canonical anchor: projected input would choose a different bank AND gap")
+	check(f.bank_at.distance_to(expected_bank)<.0001,"canonical anchor: actual bank_at is the canonical-reference bank")
+	check(absf(f.gap-expected_gap)<.0001,"canonical anchor: actual gap is from canonical center, not projected bob/hook")
+	print("CANONICAL_TERMINAL canonical=",canonical," legacy=",planar(f._tug_legacy_bob)," live_projected_bob=",projected_before,
+		" live_projected_hook=",projected_hook," expected_bank=",expected_bank," expected_gap=",expected_gap,
+		" projected_bank=",projected_bank," projected_gap=",projected_gap," actual_bank=",f.bank_at," actual_gap=",f.gap)
+	f.cancel()
+
 func ring_route()->void:
 	check(force_giant(),"actual Lake ring fixture has native fish")
 	if not g.f.native_fight(): return
@@ -500,8 +602,9 @@ func run():
 	for i in 20:await physics_frame
 	g.set_physics_process(false)
 	g._landed_once=true
-	if OS.get_cmdline_user_args().has("--ring-only") or OS.get_cmdline_user_args().has("--retry-only"):
-		if OS.get_cmdline_user_args().has("--retry-only"):terminal_retry(baseline,OS.get_cmdline_user_args().has("--far-return"))
+	if OS.get_cmdline_user_args().has("--ring-only") or OS.get_cmdline_user_args().has("--retry-only") or OS.get_cmdline_user_args().has("--anchor-only"):
+		if OS.get_cmdline_user_args().has("--anchor-only"):direct_terminal_anchor()
+		elif OS.get_cmdline_user_args().has("--retry-only"):terminal_retry(baseline,OS.get_cmdline_user_args().has("--far-return"))
 		else:ring_route()
 		print("TUG_WATER_FOCUSED_TRIAL checks=",checks," failures=",failures)
 		g.queue_free()
@@ -513,6 +616,7 @@ func run():
 		report_map("sanbit",g.w,planar(g.p.global_position),Vector3.FORWARD)
 	real_fight(baseline)
 	if not baseline:
+		direct_terminal_anchor()
 		check(g.travel("open_sea"),"actual open coast travel")
 		report_map("open sea",g.w,planar(g.p.global_position),planar(-g.p.global_basis.z).normalized())
 		check(g.travel("jeju_rocks"),"actual rocky coast travel")
