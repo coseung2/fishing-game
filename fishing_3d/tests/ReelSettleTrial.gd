@@ -1,0 +1,334 @@
+extends SceneTree
+## CI: (?m)^REEL_SETTLE: real Jeju release and Sanbit foot anchor, \d+ checks, 0 failures$
+## Actual Lake inputs and unchanged map collision/height. The bank fixture
+## installs a fish at a genuine open-water side of the pier, then supplies
+## the real Walker to the bank solver even when Angling has a different host.
+const LAKE := preload("res://Lake.tscn")
+const DT := 1.0/60.0
+const CENTER := Vector2(640,360)
+const TOUCH := InputEvent.DEVICE_ID_EMULATION
+class OtherHost:
+	extends Node
+	var p: Node3D
+var lake
+var f
+var checks:=0
+var failures:=0
+
+func _initialize()->void: run.call_deferred()
+
+func check(ok:bool,label:String)->bool:
+	checks+=1
+	if not ok:
+		failures+=1
+		printerr("REEL_SETTLE_FAIL ",label," phase=",f.phase," timer=",f.timer," bob=",f.bob)
+	return ok
+
+func key(code:Key)->void:
+	for down:bool in [true,false]:
+		var e:=InputEventKey.new()
+		e.physical_keycode=code
+		e.keycode=code
+		e.pressed=down
+		root.push_input(e,true)
+
+func mouse(down:bool,device:=0,pos:=CENTER)->void:
+	var e:=InputEventMouseButton.new()
+	e.device=device
+	e.button_index=MOUSE_BUTTON_LEFT
+	e.pressed=down
+	e.button_mask=MOUSE_BUTTON_MASK_LEFT if down else 0
+	e.position=pos
+	e.global_position=pos
+	root.push_input(e,true)
+
+func ticks(n:int)->void:
+	for i in n: await physics_frame
+
+func wet(at:Vector3)->bool:
+	return lake.w.height(at.x,at.z)<=-.12 and not lake.w.cast_blocked(at)
+
+func wait_phase(phase:String,limit:int)->bool:
+	for i in limit:
+		if f.phase==phase: return true
+		await physics_frame
+	return f.phase==phase
+
+func clock_snapshot()->Dictionary:
+	return {"timer":f.timer,"coming":f.coming,"story":f.story,"index":f.index,
+		"spent":f._spent,"cast_bait":f._cast_bait,"cast_rig":f._cast_rig,
+		"gathered":f.gathered,"chum_read":f.chum_read.duplicate(true),
+		"count":f.purse.left("chum"),"points":f.purse.points,"casts":f.casts_made}
+
+func cast(degrees:float,charge_ticks:int)->bool:
+	lake._reset_hand()
+	f.cancel()
+	lake._stand(lake.w.spawn())
+	lake.p.rotation.y=deg_to_rad(degrees)
+	lake.pointer.mode="locked"
+	await ticks(15)
+	if not check(lake.p.is_on_floor() and lake.w.shore(lake.p.position.x,lake.p.position.z)<=6.0,"legal supported Jeju stance"): return false
+	if not f.bail_open: key(KEY_V)
+	f.bait=f.baits.find("chum") # Actual paid krill/chum selection in the isolated purse.
+	var before:int=f.purse.left("chum")
+	seed(97)
+	mouse(true)
+	await ticks(charge_ticks)
+	mouse(false)
+	if not check(f.phase=="flight" and wet(f.target),"actual LMB legal cast"): return false
+	if not check(await wait_phase("wait",220),"actual splash"): return false
+	if not check(f.purse.left("chum")==before-1 and f._spent=="chum","one actual paid chum debit"): return false
+	mouse(true)
+	await ticks(2)
+	if not check(f.phase=="wait" and not f.held and not f.bail_open,"first left contact only closes bail"): return false
+	mouse(false)
+	return true
+
+func begin_wind()->Dictionary:
+	var before:=clock_snapshot()
+	mouse(true)
+	check(f.phase=="retrieve" and f.held and f.clung==null and f._can_settle,"fresh held manual retrieve from wait")
+	check(f._saved_story==before.story and f._saved_wait==before.timer and f._saved_coming==before.coming,"retrieve snapshots actual visit")
+	return before
+
+func dry_point(late:=false)->bool:
+	for i in 3000:
+		if f.phase!="retrieve": break
+		if not wet(f.bob) and (not late or f.brought_in()>.92): return true
+		await physics_frame
+	return false
+
+func assert_settled(before:Dictionary,label:String)->void:
+	check(f.phase=="wait" and not f.held and not f._manual_wind and not f._can_settle,label+" wait without held input")
+	check(wet(f.bob) and wet(f.target) and Vector2(f.target.x,f.target.z).is_equal_approx(Vector2(f.bob.x,f.bob.z)),label+" first legal point is target")
+	check(is_equal_approx(f.cast_depth_m,-lake.w.height(f.target.x,f.target.z)) and is_equal_approx(f._tug_cast_m,Vector2(f.target.x-f.start.x,f.target.z-f.start.z).length()),label+" depth and cast distance")
+	check(f.timer==before.timer and f.coming==before.coming and f.story==before.story and f.index==before.index,label+" exact fish clock, coming, story and species")
+	check(f._spent==before.spent and f._cast_bait==before.cast_bait and f._cast_rig==before.cast_rig and f.purse.left("chum")==before.count and f.purse.points==before.points and f.casts_made==before.casts,label+" same bait, no debit, no new cast")
+	check(f.gathered==before.gathered and f.chum_read==before.chum_read,label+" no new feed/read")
+
+func wet_release()->void:
+	if not await cast(0,49): return
+	var before:=begin_wind()
+	await ticks(8)
+	if not check(wet(f.bob),"ordinary held reel still over water"): return
+	mouse(false)
+	assert_settled(before,"ordinary wet release")
+
+func rock_release()->void:
+	if not await cast(40,49): return
+	key(KEY_BRACKETRIGHT)
+	key(KEY_BRACKETRIGHT)
+	var before:=begin_wind()
+	if not check(await dry_point(),"actual offshore blocked rock crossed while winding"): return
+	var release_at:Vector3=f.bob
+	var release_timer:float=f.timer
+	var rate:float=f.wind_scale
+	var duration:float=f.in_s
+	var origin:Vector3=f.in_from
+	var release_depth:float=lake.w.height(release_at.x,release_at.z)
+	var release_blocked:bool=lake.w.cast_blocked(release_at)
+	mouse(false)
+	check(f.phase=="retrieve" and not f.held and f.timer==release_timer,"dry release starts no new input or timer jump")
+	var previous:Vector3=release_at
+	var previous_timer:float=release_timer
+	var progressed:=0
+	var exact:=true
+	var skipped:=false
+	for i in 400:
+		await physics_frame
+		if f.phase!="retrieve": break
+		if wet(f.bob): skipped=true
+		if f.timer>previous_timer:
+			progressed+=1
+			exact=exact and absf(f.timer-previous_timer-DT*rate)<.0001 and f.in_from==origin and f.in_s==duration and not f.held
+		previous=f.bob
+		previous_timer=f.timer
+	check(progressed>0 and exact,"release continues same linear timer, same rate and same origin/duration")
+	check(not skipped and not wet(previous),"never skips an earlier legal water tick")
+	print("ROCK_RELEASE ",JSON.stringify({"from":str(release_at),"depth":release_depth,"blocked":release_blocked,"last_dry":str(previous),"end":str(f.bob),"rate":rate,"start_timer":release_timer,"dry_ticks":progressed,"phase":f.phase,"clock":f.timer,"saved_clock":before.timer,"bait_before":before.count,"bait_after":f.purse.left("chum"),"casts":f.casts_made}))
+	assert_settled(before,"rock release")
+	# No follow-up crank occurs on the next frame after settling, but the
+	# original fish clock advances as an ordinary wait.
+	if f.phase=="wait":
+		await ticks(3)
+		check(f.phase=="wait" and not f.held and f.timer>=before.timer and f.timer<before.timer+.1 and f.casts_made==before.casts,"ordinary wait continues next ticks without re-cast")
+
+func arrive_at_rod()->void:
+	# This heading's last several metres are real dry basalt. First replay
+	# the entire held crank to prove no later legal point exists; unlike
+	# the other heading it cannot return to wet water before the rod.
+	key(KEY_BRACKETLEFT)
+	key(KEY_BRACKETLEFT)
+	if not await cast(40,49): return
+	begin_wind()
+	if not check(await dry_point(true),"held control reaches true dry terminal segment"): return
+	var held_start:Vector3=f.bob
+	var held_timer:float=f.timer
+	var remaining:float=f.in_s-f.timer
+	var later_wet:=false
+	for i in 240:
+		if f.phase!="retrieve": break
+		await physics_frame
+		if f.phase=="retrieve" and wet(f.bob): later_wet=true
+	if not check(f.phase=="idle" and not later_wet,"held reference has no legal water before normal rod arrival"): return
+	var held_end:Vector3=f.bob
+	var held_tip_distance:float=held_end.distance_to(lake.gear.tip.global_position)
+	mouse(false)
+	if not await cast(40,49): return
+	var before:=begin_wind()
+	if not check(await dry_point(true),"fresh real matched dry terminal segment"): return
+	var at:Vector3=f.bob
+	var since:float=f.timer
+	var duration:float=f.in_s
+	check(at.distance_to(held_start)<.10 and absf((duration-since)-remaining)<.05 and is_equal_approx(f.wind_scale,1.0),"matched same held tail geometry, remaining duration and speed")
+	mouse(false)
+	var skipped:=false
+	for i in 240:
+		if f.phase!="retrieve": break
+		await physics_frame
+		if f.phase=="retrieve" and wet(f.bob): skipped=true
+	check(f.phase=="idle" and not skipped,"dry bank with no water completes normally at rod")
+	var tip_distance:float=f.bob.distance_to(lake.gear.tip.global_position)
+	check(f.phase=="idle" and f.bob.distance_to(held_end)<.10 and absf(tip_distance-held_tip_distance)<.10,"release and held reference same rod-arrival point")
+	print("ROD_RELEASE ",JSON.stringify({"from":str(at),"end":str(f.bob),"held_from":str(held_start),"held_end":str(held_end),"start_timer":since,"held_timer":held_timer,"remaining":duration-since,"held_remaining":remaining,"held_later_wet":later_wet,"tip_distance":tip_distance,"held_tip_distance":held_tip_distance,"phase":f.phase}))
+	check(not f.held and f.purse.left("chum")==before.count and f.purse.points==before.points and f.casts_made==before.casts and f._spent=="","rod arrival performs usual no-refund chum completion")
+
+func interrupt_controls()->void:
+	if not await cast(40,49): return
+	var before:=begin_wind()
+	if not check(await dry_point(),"actual blocked release point for controls"): return
+	await ticks(20)
+	if not check(f.phase=="retrieve" and not wet(f.bob),"well inside actual blocked patch before interruptions"): return
+	# A real focus-out reaches Lake.menu -> release_actions. Resuming play
+	# cannot resume an abandoned autonomous crank.
+	mouse(false)
+	await ticks(5)
+	lake.notification(NOTIFICATION_APPLICATION_FOCUS_OUT)
+	check(lake.screen=="pause" and not f.held,"focus loss enters pause")
+	lake.menu("play")
+	lake.pointer.mode="locked"
+	await ticks(3)
+	var timer:float=f.timer
+	var bob:Vector3=f.bob
+	await ticks(8)
+	check(f.phase=="retrieve" and f.timer==timer and f.bob==bob and not f.held,"focus/menu reset leaves paused dry retrieve")
+	# An unlocked pointer moving while down is a look, not a deliberate
+	# release; old dry pause semantics stay intact.
+	mouse(true,TOUCH)
+	var motion:=InputEventMouseMotion.new()
+	motion.device=TOUCH
+	motion.button_mask=MOUSE_BUTTON_MASK_LEFT
+	motion.position=CENTER+Vector2(16,0)
+	motion.relative=Vector2(16,0)
+	root.push_input(motion,true)
+	mouse(false,TOUCH,motion.position)
+	timer=f.timer
+	bob=f.bob
+	await ticks(8)
+	check(f.phase=="retrieve" and not f.held and f.timer==timer and f.bob==bob,"artificial look-drag release does not auto-wind")
+	# Fresh held press then dry release; opening bail cancels continuation.
+	mouse(true)
+	await ticks(2)
+	mouse(false)
+	key(KEY_V)
+	timer=f.timer
+	bob=f.bob
+	await ticks(8)
+	check(f.bail_open and f.phase=="retrieve" and f.timer==timer and f.bob==bob,"open bail interrupts continuation")
+	mouse(true)
+	await ticks(5)
+	check(not f.bail_open and not f.held and f.timer==timer,"first contact only latches, no autonomous rearm")
+	mouse(false)
+	await ticks(4)
+	check(f.timer==timer and f.bob==bob,"latch release alone cannot rearm")
+	mouse(true)
+	await ticks(4)
+	check(f.timer>timer and f.held,"fresh press genuinely resumes manual wind")
+	mouse(false)
+	key(KEY_Q)
+	check(f.phase=="retrieve" and not f._manual_wind,"Q takes over with normal gather-all")
+	check(await wait_phase("idle",420) and f.casts_made==before.casts and f.purse.left("chum")==before.count,"Q finishes same cast without new bait debit")
+
+func bank_fixture()->void:
+	lake._reset_hand()
+	f.cancel()
+	if not check(lake.travel("sanbit_reservoir"),"real Sanbit bank map"): return
+	lake.menu("play")
+	await ticks(30)
+	var feet:Vector3=lake.p.global_position
+	var far:float=f._water_along(feet,lake.p.eye.global_position.y,Vector3.RIGHT,lake.w,lake.p,f.NET_REACH+.001)
+	if not check(lake.p.is_on_floor() and far>0.0 and far<=f.NET_REACH,"actual open-water side within net reach"): return
+	# Set only a bank-arrival specimen fixture, not a synthetic successful catch.
+	f.index=5
+	f.hooked_cm=58.0
+	f.start=lake.p.eye.global_position
+	f.hook=feet+Vector3.RIGHT*far
+	f.hook.y=0.0
+	f.target=f.hook
+	f.bob=f.hook
+	f._bank_m=0.0
+	f._spot_place="sanbit_reservoir"
+	f.state={"fish":f.catalog[f.index],"distance":10.0,"tension":24.0,"stamina":100.0,"result":""}
+	f._to_bank(lake.p,lake.w)
+	if not check(f.phase=="land" and f.in_reach and f._within_hand(true),"normal bank solver and net agree at real feet"): return
+	lake.set_physics_process(false)
+	var other:=OtherHost.new()
+	var wrong:=Node3D.new()
+	other.add_child(wrong)
+	other.p=wrong
+	root.add_child(other)
+	wrong.global_position=feet+Vector3(30,7,0)
+	f.reparent(other)
+	f._at_bank(DT,lake.p,lake.w)
+	check(f.in_reach and f._within_hand(true),"offset host p cannot replace actual Walker feet")
+	f._moored_from=Vector3.INF # The existing lead-search sentinel, not feet.
+	other.p=null
+	check(f._within_hand(true) and f._within_hand(false),"detached parent and moor sentinel still use exact last bank feet")
+	f.use_net()
+	var net_started:bool=f.net_in==0.0
+	check(net_started,"net actually starts at verified in-reach water")
+	f.net_in=-1.0
+	# Negative control: the solver's own reach checks still reject distance,
+	# vertical reach and net-vs-rod reach. No new tolerance.
+	check(not f._reachable_at(feet,feet+Vector3(1.6,0,0),true) and not f._reachable_at(Vector3(0,3,0),Vector3(.9,0,0),true),"unchanged planar and vertical net guards")
+	print("BANK_FEET ",JSON.stringify({"actual":str(feet),"wrong_host":str(wrong.global_position),"bank":str(f.bank_at),"gap":f.gap,"net_started":net_started,"moored_sentinel":str(f._moored_from)}))
+	f.reparent(lake)
+	other.free()
+	f.cancel()
+	check(not f._within_hand(true),"cancel invalidates reach anchor")
+	lake.set_physics_process(true)
+
+func run()->void:
+	var home:=OS.get_environment("HOME")
+	var data:=OS.get_environment("XDG_DATA_HOME")
+	if DisplayServer.get_name()!="headless" or Engine.get_version_info().hex!=0x040800 or Engine.physics_ticks_per_second!=60 or not home.is_absolute_path() or data!=home.path_join("data") or not OS.get_user_data_dir().begins_with(data+"/") or ProjectSettings.globalize_path("res://project.godot")!=home.path_join("fishing_3d/project.godot"):
+		printerr("REEL_SETTLE_FAIL isolated Godot 4.8 profile required")
+		quit(2)
+		return
+	root.size=Vector2i(1280,720)
+	var folder:=DirAccess.create_temp("reel-settle-"+Crypto.new().generate_random_bytes(8).hex_encode(),true)
+	if folder==null or not folder.get_files().is_empty() or not folder.get_directories().is_empty():
+		quit(2)
+		return
+	lake=LAKE.instantiate()
+	lake.save_path=folder.get_current_dir().path_join("save.json")
+	lake.aquarium_save_path=folder.get_current_dir().path_join("decor.json")
+	lake._shop_profile_dir=folder.get_current_dir()
+	root.add_child(lake)
+	await process_frame
+	lake.set_audio(false)
+	f=lake.f
+	if not check(lake.travel("jeju_rocks"),"real Jeju map"):
+		quit(2)
+		return
+	lake.menu("play")
+	await ticks(30)
+	check(f.purse.earn(1000) and f.purse.buy_bag("chum")=="","isolated genuine paid bait purchase")
+	await wet_release()
+	await rock_release()
+	await arrive_at_rod()
+	await interrupt_controls()
+	await bank_fixture()
+	lake.free()
+	print("REEL_SETTLE: real Jeju release and Sanbit foot anchor, %d checks, %d failures"%[checks,failures])
+	quit(0 if failures==0 else 1)

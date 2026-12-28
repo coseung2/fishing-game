@@ -75,6 +75,8 @@ func run():
 	key(KEY_BRACKETLEFT)
 	key(KEY_BRACKETLEFT,false)
 	check(f.wind_percent==140,'left bracket slows')
+	# Sample the same actual feet the real bank transition would use.
+	f._to_bank(lake.p)
 	# Bank anchor is reachable, but the fish on the remaining line is not.
 	# The old replay stopped at 0.35 m and kept reaching at empty water.
 	f.phase='land'
