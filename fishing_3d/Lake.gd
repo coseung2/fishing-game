@@ -2348,6 +2348,14 @@ func _open_travel_picker() -> void:
 
 ## Esc: one step back. A panel over the menu closes first; the menu, the bag
 ## and the log go back to the water, and the water opens the menu.
+## Ends the game from the title or the menu. Everything kept is written as it
+## happens, so there is nothing to save here.
+var leaving:=false
+func leave() -> void:
+	leaving=true
+	set_audio(false)
+	get_tree().quit()
+
 func _step_back() -> void:
 	if screen=='play': menu('pause')
 	elif screen in ['intro','pause'] and chrome.settings_open and not _keys_from_play: chrome.close_settings()
