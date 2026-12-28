@@ -145,7 +145,7 @@ jobs:
         run: |
           sudo apt-get update -q
           sudo apt-get install -y -q --no-install-recommends xvfb xauth mesa-vulkan-drivers libvulkan1 libgl1-mesa-dri libgl1 libegl1 libglx-mesa0
-      - name: Compile and draw all shaders together on Forward+
+      - name: Compile and draw all shaders in four sequential Forward+ groups
         timeout-minutes: 65
         run: python3 -I ci/godot_gate.py --only shader-check --shaders --read-import-snapshot .gate-import-v2 --evidence ci-evidence
       - name: Preserve shader-check logs and receipt

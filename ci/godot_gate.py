@@ -505,7 +505,7 @@ def shader_process_sample(group):
 
 def stream_shader_check(command, *, cwd, env, limit, marker,
                         heartbeat=SHADER_HEARTBEAT_SECONDS, line_limit=SHADER_LINE_LIMIT,
-                        raw_path=None, guard_path=None, guarded=False):
+                        raw_path=None, guard_path=None, guarded=False, shard=False, absolute_deadline=None, group_scope=None):
     """Stream each child line once; keep only bounded line state and counters.
 
     Decode partial UTF-8 and CRLF like text-mode subprocess.run. A too-long
@@ -515,7 +515,7 @@ def stream_shader_check(command, *, cwd, env, limit, marker,
     final marker.
     """
     started = time.monotonic()
-    deadline = started + limit
+    deadline = min(started + limit, absolute_deadline) if absolute_deadline is not None else started + limit
     next_beat = started
     decoder = io.IncrementalNewlineDecoder(codecs.getincrementaldecoder("utf-8")("replace"), True)
     buffer = ""
@@ -529,7 +529,7 @@ def stream_shader_check(command, *, cwd, env, limit, marker,
         # Do not let an engine log line become a GitHub Actions command.
         print(clean.replace("::", ": :"), flush=True)
         errors += "ERROR:" in clean
-        if clean.lstrip().startswith("SHADER_CHECK "):
+        if combined_marker(clean) or clean.lstrip().startswith(GROUP_MARKERS):
             if re.fullmatch(marker, clean):
                 matches += 1
                 report = clean
@@ -569,10 +569,13 @@ def stream_shader_check(command, *, cwd, env, limit, marker,
     raw_file = guard_file = None
     raw_bytes = 0
     lingering = False
+    shard_group_empty = False
     next_sample = started
     eof = timed_out = False
 
     def guard_record(row):
+        if group_scope is not None:
+            row = {**row, "group_scope": group_scope}
         if guard_file is not None:
             guard_file.write(json.dumps(row) + "\n")
             guard_file.flush()
@@ -604,6 +607,8 @@ def stream_shader_check(command, *, cwd, env, limit, marker,
         if threading.current_thread() is threading.main_thread():
             previous_term = signal.getsignal(signal.SIGTERM)
             signal.signal(signal.SIGTERM, on_term)
+        if time.monotonic() >= deadline:
+            raise SystemExit("Shared shader wall budget exhausted before renderer launch")
         proc = subprocess.Popen(command, cwd=cwd, env=env, stdout=subprocess.PIPE,
                                 stderr=subprocess.STDOUT, start_new_session=True)
         with selectors.DefaultSelector() as selector:
@@ -649,6 +654,28 @@ def stream_shader_check(command, *, cwd, env, limit, marker,
             # A wrapper with a still-live child is not a completed check.
             lingering = True
             raise SystemExit("Shader wrapper left a live process group")
+        if shard and not timed_out and eof and proc.poll() is not None:
+            # A /proc sample is not proof that no group exists: check the
+            # kernel-owned process group, independently of sampler reads.
+            settle = min(deadline, time.monotonic() + 1)
+            while True:
+                try:
+                    os.killpg(proc.pid, 0)
+                except ProcessLookupError:
+                    shard_group_empty = True
+                    break
+                except OSError:
+                    lingering = True
+                    raise SystemExit("Cannot prove renderer process group exited")
+                if time.monotonic() >= settle:
+                    lingering = True
+                    raise SystemExit("Renderer process group still exists")
+                time.sleep(.025)
+            elapsed = time.monotonic() - started
+            if time.monotonic() > deadline:
+                raise SystemExit("Shader group exceeded remaining wall budget")
+            if proc.returncode == 0:
+                guard_record({"kind": "group_exit", "elapsed_s": elapsed, "exit": 0, "group_empty": True})
         if timed_out:
             if not eof:
                 # Retain the last partial child line even if it never emitted
@@ -666,7 +693,10 @@ def stream_shader_check(command, *, cwd, env, limit, marker,
         # or exception so a child holding the pipe cannot leave a renderer.
         try:
             if proc is not None:
-                if lingering or not eof or proc.poll() is None:
+                if lingering or not eof or proc.poll() is None or (shard and not shard_group_empty):
+                    # Even an already-exited, unsuccessful wrapper can leave
+                    # a descendant that closed its pipes. A missing sample
+                    # cannot prove the owned group is gone.
                     try:
                         os.killpg(proc.pid, signal.SIGKILL)
                     except ProcessLookupError:
@@ -729,25 +759,170 @@ def gate_identity():
 
 
 def step_plan(work, look, default_env, args, marker=None, limit=180, env=None,
-              display=False, show=None, stream_shader=False, guarded_shader=False):
+              display=False, show=None, stream_shader=False, guarded_shader=False, group=None):
     def canon(value):
         value = str(value)
         for root, token in ((look, "$LOOK"), (work, "$WORK")):
             if root is not None and (value == str(root) or value.startswith(str(root) + "/")):
                 return token + value[len(str(root)):]
         return value
-    return {"args": [canon(a) for a in args], "markers": [marker] if isinstance(marker, str) else marker or [],
+    result = {"args": [canon(a) for a in args], "markers": [marker] if isinstance(marker, str) else marker or [],
             "limit": limit, "display": display, "show": [show] if isinstance(show, str) else show or [],
             "stream_shader": stream_shader, "guarded_shader": guarded_shader,
             "data_home": canon((default_env if env is None else env)["XDG_DATA_HOME"])}
+    if group is not None:
+        result["group"] = group
+    return result
+
+
+# Authoritative inventory comes from ShaderCheck itself. The checked-out
+# files independently witness its completeness; they never select a different
+# shard or supply a fallback catalog.
+GROUPS = 4
+GROUP_BUDGET = 1648
+GROUP_MARKERS = ("SHADER_GROUP_PASS", "SHADER_DIAG_PASS")
+
+
+def combined_marker(line):
+    # A bare token or a wrong whitespace separator is also an ambiguous
+    # terminal claim. Do not confuse normal progress/time/inventory keys.
+    return bool(re.match(r"SHADER_CHECK(?:\s|$)", line.lstrip()))
+GROUP_MODES = {"spatial": 0, "canvas_item": 1, "particles": 2, "sky": 3, "fog": 4}
+
+
+def checked_shader_paths(project):
+    result = {}
+    for folder, dirs, files in os.walk(project):
+        dirs[:] = [d for d in dirs if not d.startswith(".") and d not in SHADER_SKIP_DIRS]
+        for name in files:
+            if name.endswith(".gdshader"):
+                f = Path(folder) / name
+                mode = re.search(r"(?m)^\s*shader_type\s+(\w+)\s*;", f.read_text(encoding="utf-8"))
+                if not mode or mode[1] not in GROUP_MODES:
+                    raise SystemExit(f"Unrecognized shader mode: {f}")
+                result["res://" + f.relative_to(project).as_posix()] = GROUP_MODES[mode[1]]
+    if len(result) < GROUPS:
+        raise SystemExit("Not enough shaders for four nonempty groups")
+    return dict(sorted(result.items()))
+
+
+def catalog_digest(paths):
+    return hashlib.sha256("\n".join(paths).encode("utf-8")).hexdigest()
+
+
+def catalog_paths(log, expected):
+    lines = [x for x in log.splitlines() if x.lstrip().startswith("SHADER_GROUP_CATALOG")]
+    try:
+        if len(lines) != 1 or not lines[0].startswith("SHADER_GROUP_CATALOG "):
+            raise ValueError("absent/duplicate/malformed catalog")
+        paths = json.loads(lines[0].split(" ", 1)[1])
+        if paths != list(expected):
+            raise ValueError("wrong catalog, order or path inventory")
+    except (ValueError, TypeError) as e:
+        raise SystemExit(f"Shader catalog invalid: {e}") from None
+    witness = f"catalog files={len(paths)} inventory_sha256={catalog_digest(paths)}"
+    if [x for x in progress_lines(log) if x.startswith("catalog ")] != [witness]:
+        raise SystemExit("Catalog progress digest mismatch")
+    if any(combined_marker(x) or x.lstrip().startswith(("SHADER_DIAG_", "SHADER_GROUP_SCOPE", "SHADER_GROUP_RENDERER", "SHADER_GROUP_PASS", "SHADER_GROUPS_"))
+           for x in log.splitlines()):
+        raise SystemExit("Catalog unexpectedly claimed draw acceptance")
+    return paths
+
+
+def group_plan(paths, modes, identity, group):
+    q, r = divmod(len(paths), GROUPS)
+    start = (group - 1) * q + min(group - 1, r)
+    end = group * q + min(group, r)
+    subset = paths[start:end]
+    ident = hashlib.sha256(json.dumps(identity, sort_keys=True).encode("utf-8")).hexdigest()
+    digest = catalog_digest(paths)
+    scope = (f"identity={ident} group={group} start={start} end={end} "
+             f"catalog={digest} subset={catalog_digest(subset)}")
+    return {"paths": subset, "modes": [modes[x] for x in subset], "number": group,
+            "identity": ident, "catalog": digest, "total": len(paths), "scope": scope}
+
+
+def group_summary(paths, seconds):
+    return {"files": len(paths), "groups": GROUPS, "catalog": catalog_digest(paths),
+            "simultaneous": False, "wall_s": seconds}
+
+
+def valid_group_aggregate(info, paths, seconds):
+    if (len(seconds) != GROUPS or set(info) != set(group_summary(paths, 0))
+            or info != group_summary(paths, info.get("wall_s")) or info["simultaneous"] is not False
+            or type(info["files"]) is not int or type(info["groups"]) is not int
+            or type(info["wall_s"]) not in (float, int)
+            or not 0 < sum(seconds) <= info["wall_s"] <= GROUP_BUDGET):
+        raise SystemExit("Invalid complete four-group aggregate or shared wall budget")
+
+
+def progress_lines(log):
+    result = []
+    for row in log.splitlines():
+        if row.lstrip().startswith("SHADER_CHECK_PROGRESS"):
+            match = re.fullmatch(r"SHADER_CHECK_PROGRESS elapsed_ms=\d+ (.*)", row)
+            if not match:
+                raise SystemExit("Malformed shader progress")
+            result.append(match[1])
+    return result
+
+
+def validate_group(log, group):
+    def require(ok, msg):
+        if not ok:
+            raise SystemExit("Invalid shader group: " + msg)
+    lines = log.splitlines()
+    require(not any(combined_marker(x) or x.lstrip().startswith(("SHADER_DIAG_PASS", "SHADER_GROUP_CATALOG", "SHADER_CHECK_INVENTORY")) for x in lines), "unexpected acceptance/inventory marker")
+    require([x for x in lines if x.lstrip().startswith("SHADER_GROUP_SCOPE")] ==
+            ["SHADER_GROUP_SCOPE " + group["scope"]], "scope")
+    renderer = [x for x in lines if x.lstrip().startswith("SHADER_GROUP_RENDERER")]
+    require(len(renderer) == 1 and re.fullmatch(r"SHADER_GROUP_RENDERER method=forward_plus driver=vulkan display=(?:x11|wayland) device=true adapter=.+", renderer[0])
+            and re.search(r"llvmpipe|lavapipe", renderer[0], re.I)
+            and any(re.search(r"Vulkan .+Forward\+.+llvmpipe|Vulkan .+Forward\+.+lavapipe", x, re.I) for x in lines), "real software Forward+ Vulkan")
+    progress = progress_lines(log)
+    n, modes = len(group["paths"]), group["modes"]
+    expected = [f"catalog files={group['total']} inventory_sha256={group['catalog']}", "scene_ready"]
+    for i, (path, mode) in enumerate(zip(group["paths"], modes, strict=True), 1):
+        expected += [f"shader_begin {i}/{n} path={path}", f"shader_setup {i}/{n} mode={mode} drawn={i} skipped=0"]
+    skies = modes.count(3)
+    expected += ["splash_setup_begin", "splash_setup_done",
+                 f"layout_ready drawn={n} skipped=0 skies={skies} spatial={modes.count(0)} fog={modes.count(4)} canvas={modes.count(1)}"]
+    frames = 12 + 2 * skies
+    for i in range(1, frames + 1):
+        expected.append(f"frame_enter frame={i}")
+        if 2 <= i < 2 + 2 * skies:
+            expected.append(f"sky_switch frame={i} index={i//2-1}")
+    starts = [x for x in progress if x.startswith("start ")]
+    require(len(starts) == 1 and progress[0] == starts[0] and
+            bool(re.fullmatch(r"start method=forward_plus display=(X11|Wayland) device=true", starts[0])), "renderer start")
+    require([x for x in progress if not x.startswith(("frame_post_draw ", "start "))] == expected, "ordered setup, path, layout or frame schedule")
+    draws = [x for x in progress if x.startswith("frame_post_draw")]
+    require(draws == [f"frame_post_draw event={i}" for i in range(1, len(draws)+1)], "callback order")
+    for i in range(1, frames):
+        a = progress.index(f"frame_enter frame={i}")
+        b = progress.index(f"frame_enter frame={i+1}")
+        require(any(x.startswith("frame_post_draw ") for x in progress[a+1:b]), "missing completed frame before next frame")
+    require(not any(x.startswith("frame_post_draw ") for x in progress[:progress.index("frame_enter frame=1")]), "premature draw callback")
+    marks = [(i, x) for i, x in enumerate(lines) if x.lstrip().startswith("SHADER_GROUP_PASS")]
+    require(len(marks) == 1, "absent/duplicate final marker")
+    index, marker = marks[0]
+    before = sum(bool(re.fullmatch(r"SHADER_CHECK_PROGRESS elapsed_ms=\d+ frame_post_draw event=\d+", x)) for x in lines[:index])
+    require(before >= frames - 1 and marker == f"SHADER_GROUP_PASS {group['scope']} count={n} frames={frames} post_draw={before}", "complete frame callback/marker")
+    require(lines.index("SHADER_GROUP_SCOPE " + group["scope"]) < lines.index(renderer[0]) < index, "scope order")
+    require(all(x.startswith(("SHADER_GROUP_SCOPE ", "SHADER_GROUP_RENDERER ", "SHADER_GROUP_PASS ")) for x in lines if x.lstrip().startswith("SHADER_GROUP")), "unknown or ambiguous group marker")
+    require(not any("SHADER_CHECK_PROGRESS " in x and "frame_post_draw " not in x for x in lines[index+1:]), "progress after terminal")
+    require(sum(x.startswith("SHADER_CHECK_TIME ") for x in lines[:index]) == 1 and sum(x.startswith("SHADER_CHECK_TIME ") for x in lines) == 1, "timing")
+    return log
 
 
 def strict_log(raw, plan):
     log = re.sub(r"\x1b\[[\d;]*m", "", raw)
-    if "ERROR:" in log or any(not re.search(m, log) for m in plan["markers"]):
+    if "ERROR:" in log or "\ufffd" in log or any(not re.search(m, log) for m in plan["markers"]):
         raise SystemExit("Evidence log has ERROR or missing required marker")
+    if "group" in plan:
+        return validate_group(log, plan["group"])
     if plan["stream_shader"]:
-        lines = [x for x in log.splitlines() if x.lstrip().startswith("SHADER_CHECK ")]
+        lines = [x for x in log.splitlines() if combined_marker(x)]
         if len(lines) != 1 or not re.fullmatch(plan["markers"][0], lines[0]):
             raise SystemExit("Evidence shader marker is absent, duplicate or malformed")
     return log
@@ -782,7 +957,7 @@ class Evidence:
         strict_log(path.read_text(encoding="utf-8", errors="replace"), plan)
         step = {"plan": plan, "log": path.name, "bytes": path.stat().st_size, "sha256": file_sha(path), "exit": 0}
         if heartbeat is not None:
-            verify_guard(heartbeat, plan["limit"])
+            verify_guard(heartbeat, plan["limit"], shard="group" in plan, scope=plan.get("group", {}).get("scope"))
             step["guard_sha256"] = file_sha(heartbeat)
         self.steps.append(step)
         self.journal({"state": "accepted", "index": len(self.steps), **step})
@@ -959,21 +1134,32 @@ def memory_headroom(proc=Path("/proc"), mount=Path("/sys/fs/cgroup"), diagnostic
         raise SystemExit(f"Shader memory headroom unavailable: {field} ({reason})") from None
 
 
-def verify_guard(path, limit=1648):
+def verify_guard(path, limit=1648, shard=False, scope=None):
     rows = [json.loads(x) for x in path.read_text().splitlines()]
+    if scope is not None and (not rows or any(row.get("group_scope") != scope for row in rows)):
+        raise SystemExit("Stale or wrong-scope shader resource log")
     def valid_headroom(row, minimum):
         host, cgroup, effective = (row.get(k) for k in ("host_available", "cgroup_available", "effective_available"))
         return (type(host) is int and host >= 0 and (cgroup is None or type(cgroup) is int) and
                 type(effective) is int and effective == min(host, cgroup if cgroup is not None else host) and effective >= minimum)
     if not rows or rows[0].get("kind") != "preflight" or not valid_headroom(rows[0], SHADER_RSS_LIMIT + SHADER_RESERVE) or rows[0].get("rss_limit") != SHADER_RSS_LIMIT or rows[0].get("reserve") != SHADER_RESERVE:
         raise SystemExit("Missing/insufficient shader preflight")
-    beats = rows[1:]
+    terminal = rows[-1] if shard else None
+    if shard and (set(terminal) != ({"kind", "elapsed_s", "exit", "group_empty"} | ({"group_scope"} if scope is not None else set())) or terminal["kind"] != "group_exit"
+                  or type(terminal["exit"]) is not int or terminal["exit"] != 0 or terminal["group_empty"] is not True
+                  or type(terminal["elapsed_s"]) not in (float, int) or not 0 < terminal["elapsed_s"] <= limit):
+        raise SystemExit("Missing/invalid shard exit receipt")
+    beats = rows[1:-1] if shard else rows[1:]
     if not beats or any(b.get("kind") != "sample" or type(b["rss_bytes_sum"]) is not int or not 0 <= b["rss_bytes_sum"] <= SHADER_RSS_LIMIT or
                         not valid_headroom(b, SHADER_RESERVE) or type(b["members"]) is not int or b["members"] <= 0 or not 0 <= b["cpu_live_s"] < float("inf") or
                         not 0 <= b["elapsed_s"] <= limit for b in beats):
         raise SystemExit("Missing/invalid shader resource samples")
     if any(a["elapsed_s"] > b["elapsed_s"] for a, b in zip(beats, beats[1:])):
         raise SystemExit("Shader resource sample order invalid")
+    if shard:
+        if beats[-1]["elapsed_s"] > terminal["elapsed_s"] or not any(b.get("godot_members", 0) > 0 for b in beats):
+            raise SystemExit("Shader group missing real process sample or invalid duration")
+        return terminal["elapsed_s"]
 
 
 def verify_evidence(directory, look):
@@ -996,24 +1182,29 @@ def verify_evidence(directory, look):
             raise SystemExit(f"Invalid receipt hashes: {mode}")
         plan = []
         verify(work, shaders=mode in ("shader-check", "look"), look=look if mode == "look" else None,
-               only=mode, plan=plan)
+               only=mode, plan=plan, identity=exact)
         steps = receipt["steps"]
         if [step["plan"] for step in steps] != plan:
             raise SystemExit(f"Incomplete or different required commands: {mode}")
         journal = []
+        group_seconds = []
         files = {"started.json", "steps.jsonl", "receipt.json"}
         for index, step in enumerate(steps, 1):
             name = f"{index:04d}.log"
             raw = phase / name
             if raw.is_symlink() or step["log"] != name or step["exit"] != 0 or raw.stat().st_size != step["bytes"] or step["bytes"] > LOG_LIMIT or file_sha(raw) != step["sha256"]:
                 raise SystemExit(f"Invalid command evidence: {mode} {index}")
-            strict_log(raw.read_text(encoding="utf-8", errors="replace"), step["plan"])
+            raw_log = strict_log(raw.read_text(encoding="utf-8", errors="replace"), step["plan"])
+            if mode == "shader-check" and index == 3:
+                catalog_paths(raw_log, checked_shader_paths(work / "fishing_3d"))
             files.add(name)
             if step["plan"]["guarded_shader"]:
                 guard = phase / (name + ".resource.jsonl")
                 if guard.is_symlink() or file_sha(guard) != step["guard_sha256"]:
                     raise SystemExit("Invalid resource receipt hash")
-                verify_guard(guard, step["plan"]["limit"])
+                seconds = verify_guard(guard, step["plan"]["limit"], shard="group" in step["plan"], scope=step["plan"].get("group", {}).get("scope"))
+                if seconds is not None:
+                    group_seconds.append(seconds)
                 files.add(guard.name)
             journal.extend([{"state": "started", "index": index, "plan": step["plan"]},
                             {"state": "accepted", "index": index, **step}])
@@ -1029,6 +1220,13 @@ def verify_evidence(directory, look):
                     not isinstance(v["bytes"], int) or v["bytes"] <= 20 or not re.fullmatch(r"[0-9a-f]{64}", v["sha256"])
                     for v in meta.values()) or meta["EveningAngler.exe"]["format"] != "PE32+ x86-64" or meta["EveningAngler.pck"]["format"] != "GDPC v4 4.8.0":
                 raise SystemExit("Invalid export metadata (binaries deliberately not uploaded)")
+        elif mode == "shader-check":
+            paths = checked_shader_paths(work / "fishing_3d")
+            group_info = extra.get("shader_groups", {})
+            valid_group_aggregate(group_info, list(paths), group_seconds)
+            if set(extra) != {"shader_groups"}:
+                raise SystemExit("Unexpected shader group metadata")
+            print(f"SHADER_GROUPS_VERIFIED files={len(paths)} groups=4 simultaneous=false: {len(paths)} shaders checked in four groups, NOT simultaneous full-layout render ({len(paths)}개를 네 그룹에서 검사; 전체 동시 렌더링 아님)", flush=True)
         elif extra:
             raise SystemExit("Unexpected phase metadata")
         print(f"Verified same-attempt {mode}: {len(steps)} strict command logs", flush=True)
@@ -1099,7 +1297,7 @@ def runner(work, default_env, evidence=None, look=None):
     without being required for the gate."""
     project = work / "fishing_3d"
 
-    def run(*args, marker=None, limit=180, env=None, display=False, show=None, stream_shader=False, guarded_shader=False):
+    def run(*args, marker=None, limit=180, env=None, display=False, show=None, stream_shader=False, guarded_shader=False, group=None, deadline=None):
         env = default_env if env is None else env
         print("Godot", *args, flush=True)
         # The trials run headless; the shader check needs a real renderer, so
@@ -1108,12 +1306,21 @@ def runner(work, default_env, evidence=None, look=None):
             "xvfb-run", "-a", "-s", f"-screen 0 {SCREEN}", work / ENGINE]
         command = [*engine, *([] if display else ["--headless"]), "--audio-driver", "Dummy", *args]
         plan = step_plan(work, look, default_env, args, marker=marker, limit=limit, env=env,
-                         display=display, show=show, stream_shader=stream_shader, guarded_shader=guarded_shader) if evidence is not None else None
+                         display=display, show=show, stream_shader=stream_shader, guarded_shader=guarded_shader, group=group) if evidence is not None or group is not None else None
         raw_path = evidence.begin(plan) if evidence is not None else None
         if stream_shader:
+            if group is not None and raw_path is None:
+                raw_path = work / f"group-{group['number']}.log"
             heartbeat = raw_path.with_name(raw_path.name + ".resource.jsonl") if raw_path and guarded_shader else None
             options = {"raw_path": raw_path, "guard_path": heartbeat, "guarded": guarded_shader} if raw_path or guarded_shader else {}
-            report = stream_shader_check(command, cwd=project, env=env, limit=limit, marker=marker, **options)
+            remaining = limit if deadline is None else min(limit, deadline - time.monotonic())
+            if remaining <= 0:
+                raise SystemExit("Combined renderer wall budget exhausted")
+            report = stream_shader_check(command, cwd=project, env=env, limit=remaining, marker=marker,
+                                         **options, **({"shard": True, "absolute_deadline": deadline, "group_scope": group["scope"]} if group is not None else {}))
+            if group is not None:
+                strict_log(raw_path.read_text(encoding="utf-8", errors="strict"), plan)
+                verify_guard(heartbeat, limit, shard=True, scope=group["scope"])
             if evidence is not None:
                 evidence.accept(raw_path, plan, heartbeat)
             return report
@@ -1159,7 +1366,7 @@ def runner(work, default_env, evidence=None, look=None):
     return run
 
 
-def verify(work, shaders=False, look=None, only=None, evidence=None, plan=None):
+def verify(work, shaders=False, look=None, only=None, evidence=None, plan=None, identity=None):
     """The gate. Keep the combined CLI and fight-video behavior; CI may run
     the four required phases in independent jobs. plan is an in-memory
     expected-command recorder only: it never launches or writes a project."""
@@ -1169,6 +1376,7 @@ def verify(work, shaders=False, look=None, only=None, evidence=None, plan=None):
 
     if plan is not None:
         def run(*args, **kw):
+            kw.pop("deadline", None)
             plan.append(step_plan(work, look, env, args, **kw))
     elif evidence is not None:
         run = runner(work, env, evidence=evidence, look=look)
@@ -1195,16 +1403,42 @@ def verify(work, shaders=False, look=None, only=None, evidence=None, plan=None):
         # This is only the temporary gate work copy, not the product setting.
         if plan is None:
             plain.write_text("[application]\nrun/flush_stdout_on_print=true\n" + visual_override, encoding="utf-8")
-        total = shader_files(project)
-        run("--rendering-method", "forward_plus", "--rendering-driver", "vulkan",
-            "--resolution", SHADER_RESOLUTION,
-            "--script", "tools/ShaderCheck.gd", display=True,
-            # About 7.4 s a shader on the runner (139 took 1027 s): the limit
-            # grows with them, so a new place does not run it out.
-            limit=120 + 8 * total,
-            marker=rf"(?m)^SHADER_CHECK forward_plus drawn={total} skipped=0 files={total}$",
-            # Timing and all progress lines are streamed, even on failure.
-            stream_shader=True, **({"guarded_shader": True} if only == "shader-check" else {}))
+        if only == "shader-check":
+            start = time.monotonic()
+            modes = checked_shader_paths(project)
+            log = run("--script", "tools/ShaderCheck.gd", "++", "--gate-catalog",
+                      marker=r"(?m)^SHADER_GROUP_CATALOG .+$")
+            paths = list(modes) if plan is not None else catalog_paths(log, modes)
+            identity = identity or (evidence.identity if evidence is not None else {"local": True})
+            groups = []
+            for number in range(1, GROUPS + 1):
+                group = group_plan(paths, modes, identity, number)
+                groups.append(group)
+                n = len(group["paths"])
+                marker = rf"(?m)^SHADER_GROUP_PASS {re.escape(group['scope'])} count={n} frames={12 + 2 * group['modes'].count(3)} post_draw=[1-9]\d*$"
+                run("--rendering-method", "forward_plus", "--rendering-driver", "vulkan",
+                    "--resolution", SHADER_RESOLUTION, "--script", "tools/ShaderCheck.gd", "++",
+                    f"--gate-group={number}", f"--gate-catalog-sha={group['catalog']}", f"--gate-scope={group['identity']}",
+                    display=True, limit=GROUP_BUDGET, deadline=start + GROUP_BUDGET,
+                    marker=marker, stream_shader=True, guarded_shader=True, group=group)
+            if plan is None:
+                duration = time.monotonic() - start
+                if [p for group in groups for p in group["paths"]] != paths or duration > GROUP_BUDGET:
+                    raise SystemExit("Shader union or shared wall budget invalid")
+                if evidence is not None:
+                    evidence.extra["shader_groups"] = group_summary(paths, duration)
+                print(f"SHADER_GROUPS_CHECKED files={len(paths)} groups=4 simultaneous=false: {len(paths)} shaders checked in four groups, NOT simultaneous full-layout render ({len(paths)}개를 네 그룹에서 검사; 전체 동시 렌더링 아님)", flush=True)
+        else:
+            total = shader_files(project)
+            run("--rendering-method", "forward_plus", "--rendering-driver", "vulkan",
+                "--resolution", SHADER_RESOLUTION,
+                "--script", "tools/ShaderCheck.gd", display=True,
+                # About 7.4 s a shader on the runner (139 took 1027 s): the limit
+                # grows with them, so a new place does not run it out.
+                limit=120 + 8 * total,
+                marker=rf"(?m)^SHADER_CHECK forward_plus drawn={total} skipped=0 files={total}$",
+                # Timing and all progress lines are streamed, even on failure.
+                stream_shader=True)
         if plan is None:
             plain.write_text(visual_override, encoding="utf-8")
     if draw_look:

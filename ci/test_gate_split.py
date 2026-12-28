@@ -34,14 +34,19 @@ class Plan(unittest.TestCase):
                          only=mode, plan=plan)
                 all_plans[mode] = plan
         shader = all_plans["shader-check"]
-        self.assertEqual(len(shader), 3)
-        self.assertEqual(shader[2]["limit"], 1648)
-        self.assertEqual(shader[2]["markers"], [MARK])
-        self.assertTrue(shader[2]["guarded_shader"])
-        self.assertEqual(shader[2]["args"], ["--rendering-method","forward_plus","--rendering-driver","vulkan","--resolution","640x360","--script","tools/ShaderCheck.gd"])
-        # Full combined visual legacy plan = exact shader + exact look + export
-        # (version/import is independently repeated for the split).
-        self.assertEqual([{**x,"guarded_shader":False} for x in shader] + all_plans["look"][2:] + all_plans["export"][2:], all_plans["shaders-export"])
+        self.assertEqual(len(shader), 7)
+        self.assertEqual(shader[2]["args"][-1],"--gate-catalog")
+        expected=list(g.checked_shader_paths(ROOT/"fishing_3d"))
+        q,r=divmod(len(expected),4)
+        self.assertEqual([len(x["group"]["paths"]) for x in shader[3:]], [q+(i<r) for i in range(4)])
+        paths=[p for step in shader[3:] for p in step["group"]["paths"]]
+        self.assertEqual(paths,expected)
+        self.assertTrue(all(x["limit"]==1648 and x["guarded_shader"] for x in shader[3:]))
+        self.assertTrue(all("SHADER_GROUP_PASS" in x["markers"][0] for x in shader[3:]))
+        combined=all_plans["shaders-export"]
+        self.assertEqual(combined[2]["markers"],[rf"(?m)^SHADER_CHECK forward_plus drawn={len(paths)} skipped=0 files={len(paths)}$"])
+        self.assertEqual(combined[2]["limit"],120+8*len(paths))
+        self.assertEqual(combined[3:],all_plans["look"][2:]+all_plans["export"][2:])
         self.assertEqual(len(all_plans["tests"]), 3 + len(g.select_checks(ROOT/"fishing_3d")) + 2)
         self.assertEqual(len(all_plans["export"]), 3)
 
@@ -329,6 +334,190 @@ m.logged_child([sys.executable,'-u','-c','import os,time;print(os.getpid());time
             self.assertTrue(not stat.exists() or stat.read_text().split(") ")[1][0]=="Z")
 
 
+def group_log(group):
+    n=len(group["paths"]); modes=group["modes"]; skies=modes.count(3)
+    seq=["start method=forward_plus display=X11 device=true",
+         f"catalog files={group['total']} inventory_sha256={group['catalog']}"]
+    rows=["Vulkan 1.4.318 - Forward+ - Using Device #0: Unknown - llvmpipe"]
+    def push(items):
+        rows.extend("SHADER_CHECK_PROGRESS elapsed_ms=1 "+x for x in items)
+    push(seq)
+    rows += ["SHADER_GROUP_SCOPE "+group["scope"], "SHADER_GROUP_RENDERER method=forward_plus driver=vulkan display=x11 device=true adapter=llvmpipe"]
+    push(["scene_ready"])
+    for i,(path,mode) in enumerate(zip(group["paths"],modes),1):
+        push([f"shader_begin {i}/{n} path={path}", f"shader_setup {i}/{n} mode={mode} drawn={i} skipped=0"])
+    push(["splash_setup_begin","splash_setup_done",f"layout_ready drawn={n} skipped=0 skies={skies} spatial={modes.count(0)} fog={modes.count(4)} canvas={modes.count(1)}"])
+    frames=12+2*skies
+    for i in range(1,frames+1):
+        push([f"frame_enter frame={i}"])
+        if 2<=i<2+2*skies:push([f"sky_switch frame={i} index={i//2-1}"])
+        if i<frames:push([f"frame_post_draw event={i}"])
+    rows += ["SHADER_CHECK_TIME to frame 4 1 s, the other 8 frames 1 s",
+             f"SHADER_GROUP_PASS {group['scope']} count={n} frames={frames} post_draw={frames-1}"]
+    return "\n".join(rows)+"\n"
+
+
+class SequentialGroups(unittest.TestCase):
+    def test_catalog_generated_content_and_balanced_growth(self):
+        with tempfile.TemporaryDirectory() as t:
+            project=Path(t)
+            for i in range(3):(project/f"{i}.gdshader").write_text("shader_type spatial;")
+            with self.assertRaises(SystemExit):g.checked_shader_paths(project)
+        for n in (4,5,6,7,191,192,193,257):
+            modes={f"res://{i:04d}.gdshader":i%5 for i in range(n)}
+            paths=list(modes)
+            groups=[g.group_plan(paths,modes,{"attempt":"1"},i) for i in range(1,5)]
+            self.assertEqual([p for r in groups for p in r["paths"]],paths)
+            sizes=[len(r["paths"]) for r in groups]
+            self.assertGreater(min(sizes),0);self.assertLessEqual(max(sizes)-min(sizes),1)
+            log=f"SHADER_CHECK_PROGRESS elapsed_ms=1 catalog files={n} inventory_sha256={g.catalog_digest(paths)}\nSHADER_GROUP_CATALOG "+json.dumps(paths)+"\n"
+            self.assertEqual(g.catalog_paths(log,modes),paths)
+            for raw in (log+log,log.replace(paths[0],"res://wrong.gdshader"),log.replace("CATALOG ","CATALOGX "),log+PASS+"\n",log.replace(g.catalog_digest(paths),"0"*64)):
+                with self.assertRaises(SystemExit):g.catalog_paths(raw,modes)
+
+    def test_group_strict_raw_mutations(self):
+        modes=g.checked_shader_paths(ROOT/"fishing_3d");paths=list(modes)
+        for i in range(1,5):
+            grp=g.group_plan(paths,modes,{"attempt":"2"},i)
+            raw=group_log(grp)
+            plan={"group":grp,"markers":[r"(?m)^SHADER_GROUP_PASS .+$"],"stream_shader":True}
+            g.strict_log(raw,plan)
+            lines=raw.splitlines()
+            begin=next(l for l in lines if "shader_begin " in l)
+            setup=next(l for l in lines if "shader_setup " in l)
+            draw=next(l for l in lines if "frame_post_draw " in l)
+            scope=next(l for l in lines if l.startswith("SHADER_GROUP_SCOPE "))
+            marker=lines[-1]
+            changes={
+                "duplicate_setup":raw.replace(setup,setup+"\n"+setup,1),"missing_setup":raw.replace(setup+"\n","",1),
+                "wrong_path":raw.replace(begin,begin+"x",1),"extra_path":raw.replace(begin,begin+"\n"+begin,1),
+                "error":raw+"ERROR: compile\n","utf8":raw+"\ufffd\n","duplicate_pass":raw+marker+"\n",
+                "absent_pass":raw.replace(marker,""),"ambiguous_pass":raw+PASS+"\n","bare_combined":raw+"SHADER_CHECK\n","tab_combined":raw+"SHADER_CHECK\tforward_plus\n","unknown_group":raw+"SHADER_GROUP_WAT x\n",
+                "no_frame":raw.replace(draw+"\n","",1),"wrong_device":raw.replace("device=true","device=false"),
+                "wrong_adapter":raw.replace("llvmpipe","fakeGPU"),"stale_scope":raw.replace(scope,scope.replace(grp["identity"],"f"*64)),
+                "short_draw":raw.replace(marker,marker.replace("post_draw=","post_draw=0")),
+                "reorder":raw.replace(begin+"\n"+setup,setup+"\n"+begin,1),
+                "skip":raw.replace("skipped=0","skipped=1",1),"missing_splash":raw.replace("splash_setup_done","no_splash"),
+                "late_setup":raw+setup+"\n","missing_frame":raw.replace("frame_enter frame=1\n","frame_enter frame=99\n",1),
+            }
+            for name,changed in changes.items():
+                with self.subTest(group=i,name=name),self.assertRaises(SystemExit):g.strict_log(changed,plan)
+
+    def test_global_budget_and_union_receipts(self):
+        paths=list(g.checked_shader_paths(ROOT/"fishing_3d"))
+        info=g.group_summary(paths,613)
+        g.valid_group_aggregate(info,paths,[140,151,106,215])
+        for x,times in [(dict(info,wall_s=611),[140,151,106,215]),(dict(info,wall_s=1649),[140,151,106,215]),
+                        (dict(info,simultaneous=True),[140,151,106,215]),(info,[140,151,106]),(dict(info,catalog="bad"),[140,151,106,215])]:
+            with self.assertRaises(SystemExit):g.valid_group_aggregate(x,paths,times)
+
+    def test_real_child_group_stop_paths(self):
+        marker=r"(?m)^SHADER_GROUP_PASS fixture$"; row="SHADER_GROUP_PASS fixture"
+        def available(**_):
+            return {"effective_available":14*1024*g.MIB,"host_available":14*1024*g.MIB,"cgroup_available":None}
+        good="import ctypes,time;ctypes.CDLL(None).prctl(15,b'Godot_fixture',0,0,0);time.sleep(1.2);print("+repr(row)+")"
+        cases=[
+            ("pass",good,True,3,None),
+            ("nonzero",f"print({row!r});raise SystemExit(7)",False,3,None),
+            ("error",f"print({row!r});print('ERROR: shader')",False,3,None),
+            ("duplicate",f"print({row!r});print({row!r})",False,3,None),
+            ("ambiguous",f"print({row!r});print({PASS!r})",False,3,None),
+            ("bare_combined",f"print({row!r});print('SHADER_CHECK')",False,3,None),
+            ("timeout","import time;time.sleep(2)",False,.12,None),
+            ("rss","import time;time.sleep(2)",False,3,{"members":1,"cpu_live_s":0,"rss_bytes_sum":g.SHADER_RSS_LIMIT+1,"godot_members":1}),
+            ("lingering",f"import subprocess,sys;subprocess.Popen([sys.executable,'-c','import time;time.sleep(10)'],stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL);print({row!r})",False,3,None),
+        ]
+        for name,code,ok,limit,stats in cases:
+            with self.subTest(name=name), tempfile.TemporaryDirectory() as t, contextlib.redirect_stdout(io.StringIO()):
+                d=Path(t); common={"cwd":d,"env":os.environ.copy(),"limit":limit,"marker":marker,"guarded":True,"shard":True,"raw_path":d/"raw.log","guard_path":d/"guard.jsonl"}
+                with patch.object(g,"memory_headroom",available):
+                    def perform():
+                        return g.stream_shader_check([sys.executable,"-c",code],**common)
+                    if stats:
+                        with patch.object(g,"shader_process_stats",return_value={**stats,"godot_cpu_live_s":0,"godot_rss_bytes_sum":stats["rss_bytes_sum"]}):
+                            with self.assertRaises(SystemExit):perform()
+                    elif ok:
+                        self.assertEqual(perform(),row)
+                        self.assertGreater(g.verify_guard(d/"guard.jsonl",3,shard=True),0)
+                    else:
+                        with self.assertRaises(SystemExit):perform()
+
+    def test_failed_wrapper_cleanup_when_sampler_cannot_see_descendant(self):
+        # The real isolated wrapper creates an ordinary long-lived child with
+        # no inherited pipes and exits 7. Hide only the post-wrapper sample,
+        # not the kernel process group, reproducing the blind-sampler case.
+        with tempfile.TemporaryDirectory() as t,contextlib.redirect_stdout(io.StringIO()):
+            w=Path(t);(w/"fishing_3d").mkdir()
+            marker=r"(?m)^SHADER_GROUP_PASS fixture$"
+            actual_stats=g.shader_process_stats
+            missed=[]; launched=[]
+            def blind_after_wrapper_exit(group):
+                if not (Path("/proc")/str(group)/"stat").exists():
+                    missed.append(group)
+                    return None
+                return actual_stats(group)
+            def available(**_):
+                return {"effective_available":14*1024*g.MIB,"host_available":14*1024*g.MIB,"cgroup_available":None}
+            modes=g.checked_shader_paths(ROOT/"fishing_3d")
+            paths=list(modes)
+            child_code="import time;time.sleep(60)"
+            code=("import subprocess,sys,pathlib;child=subprocess.Popen([sys.executable,'-c',"+repr(child_code)+
+                  "],stdin=subprocess.DEVNULL,stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL);"
+                  "pathlib.Path('owned-child.pid').write_text(str(child.pid));"
+                  "print('SHADER_GROUP_PASS fixture');raise SystemExit(7)")
+            def runner(*_,**__):
+                def run(*args,**kw):
+                    if args[-1]=="--gate-catalog":
+                        return f"SHADER_CHECK_PROGRESS elapsed_ms=1 catalog files={len(paths)} inventory_sha256={g.catalog_digest(paths)}\nSHADER_GROUP_CATALOG "+json.dumps(paths)
+                    if "group" in kw:
+                        launched.append(kw["group"]["number"])
+                        g.stream_shader_check([sys.executable,"-c",code],cwd=w,env=os.environ.copy(),limit=3,
+                            marker=marker,guarded=True,shard=True,raw_path=w/"raw.log",guard_path=w/"guard.jsonl")
+                return run
+            with patch.object(g,"runner",runner),patch.object(g,"checked_shader_paths",return_value=modes),patch.object(g,"select_checks",return_value={}),patch.object(g,"memory_headroom",available),patch.object(g,"shader_process_stats",blind_after_wrapper_exit):
+                with self.assertRaisesRegex(SystemExit,"Renderer process group still exists"):
+                    g.verify(w,shaders=True,only="shader-check")
+            self.assertEqual(launched,[1])
+            self.assertTrue(missed)
+            self.assertTrue((w/"owned-child.pid").exists())
+            child=int((w/"owned-child.pid").read_text())
+            stat=Path("/proc")/str(child)/"stat"
+            end=time.monotonic()+2
+            while time.monotonic()<end:
+                try:
+                    fields=stat.read_text().rsplit(") ",1)[1].split()
+                except FileNotFoundError:break
+                if fields[0]=="Z":break
+                time.sleep(.02)
+            else:self.fail("Owned descendant remained alive after failed group cleanup")
+            guard=[json.loads(x) for x in (w/"guard.jsonl").read_text().splitlines()]
+            self.assertFalse(any(x["kind"]=="group_exit" for x in guard))
+
+    def test_global_deadline_shared_and_stop_before_next(self):
+        def run_fixture(bad):
+            seen=[]
+            def runner(*_,**__):
+                def run(*args,**kw):
+                    if args[-1]=="--gate-catalog":
+                        m=g.checked_shader_paths(ROOT/"fishing_3d");p=list(m)
+                        return f"SHADER_CHECK_PROGRESS elapsed_ms=1 catalog files={len(p)} inventory_sha256={g.catalog_digest(p)}\nSHADER_GROUP_CATALOG "+json.dumps(p)
+                    if "group" in kw:
+                        seen.append(kw)
+                        if bad and len(seen)==2:raise SystemExit("fixture guard stop")
+                return run
+            with tempfile.TemporaryDirectory() as t:
+                w=Path(t); (w/"fishing_3d").mkdir()
+                modes=g.checked_shader_paths(ROOT/"fishing_3d")
+                with patch.object(g,"runner",runner),patch.object(g,"checked_shader_paths",return_value=modes),patch.object(g,"select_checks",return_value={}):
+                    if bad:
+                        with self.assertRaises(SystemExit):g.verify(w,shaders=True,only="shader-check")
+                    else:g.verify(w,shaders=True,only="shader-check")
+            return seen
+        done=run_fixture(False); failed=run_fixture(True)
+        self.assertEqual(len(done),4); self.assertEqual(len(failed),2)
+        self.assertTrue(all(x["deadline"]==done[0]["deadline"] and x["limit"]==1648 and x["guarded_shader"] for x in done))
+
+
 class Evidence(unittest.TestCase):
     identity={"head":"a"*40,"tree":"b"*40,"run":"123","attempt":"2","engine":g.BUILD}
     def make(self, out, look):
@@ -339,16 +528,30 @@ class Evidence(unittest.TestCase):
             p=out/f"gate-evidence-{mode}-2"
             with patch.object(g,"gate_identity",lambda:self.identity):
                 ev=g.Evidence(p,mode)
-            plan=g.step_plan(ROOT,look,{"XDG_DATA_HOME":str(ROOT/"data")},["--script","fixture"],marker=MARK if mode=="shader-check" else r"(?m)^OK$",stream_shader=mode=="shader-check",guarded_shader=mode=="shader-check")
-            if mode=="look":plan["args"].append("$LOOK/sample.png")
-            plans[mode]=[plan]
-            raw=ev.begin(plan);raw.write_text((PASS if mode=="shader-check" else "OK")+"\n")
-            guard=None
             if mode=="shader-check":
-                guard=p/(raw.name+".resource.jsonl")
-                guard.write_text(json.dumps({"kind":"preflight","effective_available":14*1024*g.MIB,"host_available":14*1024*g.MIB,"cgroup_available":None,"rss_limit":g.SHADER_RSS_LIMIT,"reserve":g.SHADER_RESERVE})+"\n"+
-                                 json.dumps({"kind":"sample","rss_bytes_sum":100,"effective_available":14*1024*g.MIB,"host_available":14*1024*g.MIB,"cgroup_available":None,"members":2,"cpu_live_s":0.1,"elapsed_s":0.1})+"\n")
-            ev.accept(raw,plan,guard)
+                plans[mode]=[]
+                g.verify(ROOT,shaders=True,only=mode,plan=plans[mode],identity=ev.identity)
+                paths=list(g.checked_shader_paths(ROOT/"fishing_3d"))
+                for i,plan in enumerate(plans[mode]):
+                    raw=ev.begin(plan);guard=None
+                    if i==0:raw.write_text(g.BUILD+"\n")
+                    elif i==1:raw.write_text("imported\n")
+                    elif i==2:raw.write_text(f"SHADER_CHECK_PROGRESS elapsed_ms=1 catalog files={len(paths)} inventory_sha256={g.catalog_digest(paths)}\nSHADER_GROUP_CATALOG "+json.dumps(paths)+"\n")
+                    else:
+                        raw.write_text(group_log(plan["group"]))
+                        guard=p/(raw.name+".resource.jsonl")
+                        rows=[{"kind":"preflight","effective_available":14*1024*g.MIB,"host_available":14*1024*g.MIB,"cgroup_available":None,"rss_limit":g.SHADER_RSS_LIMIT,"reserve":g.SHADER_RESERVE},
+                              {"kind":"sample","rss_bytes_sum":100,"effective_available":14*1024*g.MIB,"host_available":14*1024*g.MIB,"cgroup_available":None,"members":2,"godot_members":1,"cpu_live_s":0.1,"elapsed_s":0.1},
+                              {"kind":"group_exit","elapsed_s":1,"exit":0,"group_empty":True}]
+                        guard.write_text("".join(json.dumps({**x,"group_scope":plan["group"]["scope"]})+"\n" for x in rows))
+                    ev.accept(raw,plan,guard)
+                ev.extra["shader_groups"]=g.group_summary(paths,5)
+            else:
+                plan=g.step_plan(ROOT,look,{"XDG_DATA_HOME":str(ROOT/"data")},["--script","fixture"],marker=r"(?m)^OK$")
+                if mode=="look":plan["args"].append("$LOOK/sample.png")
+                plans[mode]=[plan]
+                raw=ev.begin(plan);raw.write_text("OK\n")
+                ev.accept(raw,plan)
             if mode=="look":ev.extra["look"]=g.look_files(look,ev.steps)
             if mode=="export":ev.extra["export"]={"EveningAngler.exe":{"bytes":100,"sha256":"a"*64,"format":"PE32+ x86-64"},"EveningAngler.pck":{"bytes":100,"sha256":"b"*64,"format":"GDPC v4 4.8.0"}}
             ev.finish(True)
@@ -370,14 +573,20 @@ class Evidence(unittest.TestCase):
             ("missing_journal",lambda out,look:(out/"gate-evidence-tests-2/steps.jsonl").unlink()),
             ("wrong_plan",lambda out,look:edit(out/"gate-evidence-tests-2/receipt.json",lambda x:x["steps"][0]["plan"].update(markers=[]))),
             ("extra_raw",lambda out,look:(out/"gate-evidence-tests-2/extra.log").touch()),
-            ("no_guard",lambda out,look:(out/"gate-evidence-shader-check-2/0001.log.resource.jsonl").unlink()),
+            ("no_guard",lambda out,look:(out/"gate-evidence-shader-check-2/0004.log.resource.jsonl").unlink()),
+            ("missing_group",lambda out,look:edit(out/"gate-evidence-shader-check-2/receipt.json",lambda x:x["steps"].pop())),
+            ("extra_group",lambda out,look:edit(out/"gate-evidence-shader-check-2/receipt.json",lambda x:x["steps"].append(x["steps"][-1]))),
+            ("duplicate_group",lambda out,look:edit(out/"gate-evidence-shader-check-2/receipt.json",lambda x:x["steps"].__setitem__(-1,x["steps"][-2]))),
+            ("wrong_scope",lambda out,look:edit(out/"gate-evidence-shader-check-2/receipt.json",lambda x:x["steps"][-1]["plan"]["group"].update(identity="c"*64))),
+            ("global_budget",lambda out,look:edit(out/"gate-evidence-shader-check-2/receipt.json",lambda x:x["extra"]["shader_groups"].update(wall_s=1649))),
+
             ("look_changed",lambda out,look:(look/"sample.png").write_bytes(b"\x89PNG\r\n\x1a\nchanged")),
             ("export_hash_missing",lambda out,look:edit(out/"gate-evidence-export-2/receipt.json",lambda x:x["extra"]["export"]["EveningAngler.pck"].update(sha256=""))),
         ]
         for name,mutate in [("valid",None),*mutations]:
             with self.subTest(name=name),tempfile.TemporaryDirectory() as td:
                 d=Path(td);out=d/"out";look=d/"look";out.mkdir();plans=self.make(out,look)
-                def planned(_work,shaders=False,look=None,only=None,evidence=None,plan=None):plan.extend(plans[only])
+                def planned(_work,shaders=False,look=None,only=None,evidence=None,plan=None,identity=None):plan.extend(plans[only])
                 if mutate:mutate(out,look)
                 with patch.object(g,"verify",planned),patch.object(g,"gate_identity",lambda:self.identity),contextlib.redirect_stdout(io.StringIO()):
                     if mutate:

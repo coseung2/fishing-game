@@ -13,6 +13,7 @@ extends SceneTree
 ## callbacks; the final line alone is the original pass marker:
 ## SHADER_CHECK <method> drawn=<n> skipped=<n> files=<n>
 
+const GATE_GROUPS := 4
 const FRAMES := 12
 const SWELL := 0.2
 const SPLASH := "res://maps/photoreal/Splash.gd"
@@ -27,6 +28,25 @@ func _initialize() -> void:
 	files.sort()
 	var inventory := "\n".join(files).sha256_text()
 	_progress("catalog files=%d inventory_sha256=%s" % [files.size(), inventory])
+	var args := OS.get_cmdline_user_args()
+	if args == PackedStringArray(["--gate-catalog"]):
+		print("SHADER_GROUP_CATALOG " + JSON.stringify(files))
+		quit(0)
+		return
+	var group_requested := false
+	for arg in args:
+		group_requested = group_requested or arg.begins_with("--gate-")
+	if group_requested:
+		if not _choose_group(args, files, inventory):
+			push_error("SHADER_GROUP invalid catalog or scope")
+			quit(2)
+			return
+		print("SHADER_GROUP_SCOPE " + _group_scope)
+		files = files.slice(_group_start, _group_end)
+		if method != "forward_plus" or RenderingServer.get_current_rendering_driver_name() != "vulkan":
+			push_error("SHADER_GROUP requires Forward+ Vulkan")
+			quit(2)
+			return
 	# A headless process may report Forward+/Vulkan yet have only the dummy
 	# renderer. Inventory-only is a diagnostic, never the shader pass marker.
 	if "--inventory-only" in OS.get_cmdline_user_args():
@@ -37,6 +57,10 @@ func _initialize() -> void:
 		push_error("SHADER_CHECK needs a real renderer, not the headless/dummy renderer")
 		quit(2)
 		return
+	if group_requested:
+		print("SHADER_GROUP_RENDERER method=%s driver=%s display=%s device=true adapter=%s" % [
+			method, RenderingServer.get_current_rendering_driver_name(), DisplayServer.get_name().to_lower(),
+			RenderingServer.get_video_adapter_name()])
 	RenderingServer.frame_post_draw.connect(_after_draw)
 	var root3d := Node3D.new()
 	root.add_child(root3d)
@@ -162,6 +186,35 @@ func _initialize() -> void:
 	_progress("layout_ready drawn=%d skipped=%d skies=%d spatial=%d fog=%d canvas=%d" % [drawn, skipped, _skies.size(), quads.size(), fogs.size(), canvas])
 
 
+# The authoritative sorted Godot catalog is used both for inventory output
+# and these balanced, contiguous ranges. No catalog or count is hard-coded.
+var _group_scope := ""
+var _group_start := 0
+var _group_end := 0
+
+func _choose_group(args: PackedStringArray, files: Array[String], inventory: String) -> bool:
+	var values := {}
+	for arg in args:
+		var pair := arg.split("=", true, 1)
+		if pair.size() != 2 or not pair[0] in ["--gate-group", "--gate-catalog-sha", "--gate-scope"] or values.has(pair[0]):
+			return false
+		values[pair[0]] = pair[1]
+	if values.size() != 3 or files.size() < GATE_GROUPS or values["--gate-catalog-sha"] != inventory:
+		return false
+	var group := int(values["--gate-group"])
+	var identity: String = values["--gate-scope"]
+	if str(group) != values["--gate-group"] or group < 1 or group > GATE_GROUPS or identity.length() != 64 or not identity.is_valid_hex_number():
+		return false
+	@warning_ignore("integer_division")
+	var base := files.size() / GATE_GROUPS
+	var extra := files.size() % GATE_GROUPS
+	_group_start = (group - 1) * base + mini(group - 1, extra)
+	_group_end = group * base + mini(group, extra)
+	var subset := "\n".join(files.slice(_group_start, _group_end)).sha256_text()
+	_group_scope = "identity=%s group=%d start=%d end=%d catalog=%s subset=%s" % [
+		identity, group, _group_start, _group_end, inventory, subset]
+	return true
+
 var _skies: Array[ShaderMaterial] = []
 var _sky: Sky
 var _report := ""
@@ -197,7 +250,15 @@ func _process(_delta: float) -> bool:
 	if _frame >= FRAMES + 2 * _skies.size():
 		print("SHADER_CHECK_TIME to frame 4 %.0f s, the other %d frames %.0f s" % [
 			(_compiled - _began) / 1000.0, _frame - 4, (Time.get_ticks_msec() - _compiled) / 1000.0])
-		print(_report)
+		if _group_scope.is_empty():
+			print(_report)
+		else:
+			if _draw_events <= 0:
+				push_error("SHADER_GROUP missing completed frame")
+				quit(2)
+				return true
+			print("SHADER_GROUP_PASS %s count=%d frames=%d post_draw=%d" % [
+				_group_scope, _group_end - _group_start, _frame, _draw_events])
 		quit(0)
 	return false
 
