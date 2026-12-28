@@ -491,9 +491,18 @@ def stream_shader_check(command, *, cwd, env, limit, marker,
         if guard_path is not None:
             guard_file = guard_path.open("x", encoding="utf-8")
         if guarded:
-            available = memory_headroom()
-            guard_record({"kind": "preflight", **available, "rss_limit": SHADER_RSS_LIMIT, "reserve": SHADER_RESERVE})
-            if available["effective_available"] < SHADER_RSS_LIMIT + SHADER_RESERVE:
+            diagnostics = {}
+            try:
+                available = memory_headroom(diagnostics=diagnostics)
+            except SystemExit:
+                guard_record({"kind": "preflight", **diagnostics, "status": "unavailable",
+                              "rss_limit": SHADER_RSS_LIMIT, "reserve": SHADER_RESERVE})
+                raise
+            insufficient = available["effective_available"] < SHADER_RSS_LIMIT + SHADER_RESERVE
+            guard_record({"kind": "preflight", **diagnostics, **available,
+                          "status": "insufficient" if insufficient else "sufficient",
+                          "rss_limit": SHADER_RSS_LIMIT, "reserve": SHADER_RESERVE})
+            if insufficient:
                 raise SystemExit("Shader memory preflight insufficient effective headroom")
         if threading.current_thread() is threading.main_thread():
             previous_term = signal.getsignal(signal.SIGTERM)
@@ -723,16 +732,50 @@ def export_metadata(directory):
             for p, fmt in ((exe, "PE32+ x86-64"), (pck, "GDPC v4 4.8.0"))}
 
 
-def memory_headroom(proc=Path("/proc"), mount=Path("/sys/fs/cgroup")):
+def memory_headroom(proc=Path("/proc"), mount=Path("/sys/fs/cgroup"), diagnostics=None):
     """Conservative effective Linux headroom. Fail closed if memory/cgroup-v2
-    accounting cannot be read; inspect all visible ancestor limits."""
+    accounting cannot be read; inspect all visible ancestor limits.
+
+    Optional preflight diagnostics contain only memory accounting, not the
+    raw proc file, environment or unstable container/user identifiers.
+    """
+    diag = diagnostics if diagnostics is not None else {}
+    diag.update(cgroup_version="unknown", cgroup_path=None, limits=[],
+                host_available=None, cgroup_available=None, effective_available=None)
+    field = "MemAvailable"
+
+    def scope_path(relative):
+        # The hierarchy is useful, but identifiers in user/container scopes
+        # are not. Keep the kernel memory file paths and scope depth visible.
+        parts = []
+        for segment in relative.split("/"):
+            if not segment:
+                continue
+            segment = re.sub(r"(?i)[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}|[0-9a-f]{12,}", "<id>", segment)
+            segment = re.sub(r"(?i)(user-|user@|session-)[0-9]+", r"\1<id>", segment)
+            parts.append(segment)
+        return "/" + "/".join(parts)
+
     try:
         text = (proc / "meminfo").read_text()
         match = re.search(r"(?m)^MemAvailable:\s+(\d+)\s+kB$", text)
         if not match:
             raise ValueError("MemAvailable is absent")
         host = int(match[1]) * 1024
-        relative = next(x.split(":", 2)[2] for x in (proc / "self/cgroup").read_text().splitlines() if x.startswith("0::"))
+        diag["host_available"] = host
+        field = "/proc/self/cgroup"
+        rows = (proc / "self/cgroup").read_text().splitlines()
+        v2 = next((x.split(":", 2)[2] for x in rows if x.startswith("0::")), None)
+        v1 = [x.split(":", 2) for x in rows if x.count(":") >= 2 and not x.startswith("0::")]
+        v1_memory = next((x[2] for x in v1 if "memory" in x[1].split(",")), None)
+        diag["cgroup_version"] = ("v2+v1-memory" if v1_memory is not None else "v2") if v2 is not None else ("v1" if v1 else "unknown")
+        if v2 is None:
+            if v1_memory is not None:
+                diag["cgroup_path"] = scope_path(v1_memory)
+            field = "cgroup-v2 membership"
+            raise ValueError("cgroup-v2 membership is absent")
+        relative = v2
+        diag["cgroup_path"] = scope_path(relative)
         leaf = mount / relative.lstrip("/")
         if not leaf.resolve().is_relative_to(mount.resolve()):
             raise ValueError("cgroup escaped the visible mount")
@@ -742,15 +785,30 @@ def memory_headroom(proc=Path("/proc"), mount=Path("/sys/fs/cgroup")):
                 break
             if not directory.is_relative_to(mount):
                 raise ValueError("unexpected cgroup path")
+            scope = scope_path("/" + str(directory.relative_to(mount))) if directory != mount else "/"
+            row = {"path": scope, "memory.max": None, "memory.current": None}
+            diag["limits"].append(row)
+            field = scope.rstrip("/") + "/memory.max"
             value = (directory / "memory.max").read_text().strip()
-            if value != "max":
+            if value == "max":
+                row["memory.max"] = "max"
+            else:
+                cap = int(value)
+                row["memory.max"] = str(cap)
+                field = scope.rstrip("/") + "/memory.current"
                 used = int((directory / "memory.current").read_text())
-                limits.append(int(value) - used)
+                row["memory.current"] = str(used)
+                limits.append(cap - used)
         effective = min([host, *limits])
-        return {"host_available": host, "cgroup_available": min(limits) if limits else None,
-                "effective_available": effective}
+        result = {"host_available": host, "cgroup_available": min(limits) if limits else None,
+                  "effective_available": effective}
+        diag.update(result)
+        return result
     except (OSError, ValueError, StopIteration, IndexError) as e:
-        raise SystemExit(f"Shader memory headroom unavailable: {e}") from None
+        reason = ("missing" if isinstance(e, FileNotFoundError) else "unreadable" if isinstance(e, OSError)
+                  else "v2_membership_absent" if field == "cgroup-v2 membership" else "invalid_or_absent")
+        diag["failure"] = {"field": field, "reason": reason}
+        raise SystemExit(f"Shader memory headroom unavailable: {field} ({reason})") from None
 
 
 def verify_guard(path, limit=1648):

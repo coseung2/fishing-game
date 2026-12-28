@@ -118,8 +118,63 @@ class Guard(unittest.TestCase):
             (mount/"team/memory.max").unlink()
             with self.assertRaises(SystemExit):g.memory_headroom(proc,mount)
 
+    def test_preflight_status_and_safe_diagnostics(self):
+        with tempfile.TemporaryDirectory() as td:
+            d=Path(td);proc=d/"proc";(proc/"self").mkdir(parents=True)
+            (proc/"meminfo").write_text("MemAvailable: 14680064 kB\n")
+            membership=proc/"self/cgroup"
+            membership.write_text("0::/user-12345.slice/abcdef0123456789.scope\n")
+            mount=d/"cg";leaf=mount/"user-12345.slice"/"abcdef0123456789.scope";leaf.mkdir(parents=True)
+            for folder in (mount,leaf.parent,leaf):
+                (folder/"memory.max").write_text("max")
+            diag={}
+            self.assertIsNone(g.memory_headroom(proc,mount,diag)["cgroup_available"])
+            self.assertEqual(diag["cgroup_version"],"v2")
+            self.assertEqual(diag["limits"][-1],{"path":"/","memory.max":"max","memory.current":None})
+            self.assertNotIn("12345",json.dumps(diag))
+            self.assertNotIn("abcdef0123456789",json.dumps(diag))
+            self.assertEqual(diag["effective_available"],14*1024*g.MIB)
+            original=g.memory_headroom
+            def read(**kw):
+                return original(proc,mount,**kw)
+            def failed(status, reason=None):
+                raw=d/(status+str(reason)+".raw");guard=d/(status+str(reason)+".jsonl")
+                with patch.object(g,"memory_headroom",read),contextlib.redirect_stdout(io.StringIO()) as stdout:
+                    with self.assertRaises(SystemExit):
+                        g.stream_shader_check([sys.executable,"-c","raise Exception('must not launch')"],cwd=d,env=dict(os.environ),limit=2,marker=MARK,raw_path=raw,guard_path=guard,guarded=True)
+                self.assertEqual(raw.stat().st_size,0)
+                row=json.loads(guard.read_text())
+                self.assertEqual(row["status"],status)
+                self.assertIn("SHADER_MEMORY_PREFLIGHT",stdout.getvalue())
+                if reason:self.assertEqual(row["failure"]["reason"],reason)
+                return row
+            (leaf/"memory.max").write_text(str(10*1024*g.MIB))
+            (leaf/"memory.current").write_text(str(g.MIB))
+            row=failed("insufficient")
+            self.assertEqual(row["limits"][0]["memory.max"],str(10*1024*g.MIB))
+            self.assertEqual(row["effective_available"],10*1024*g.MIB-g.MIB)
+            (leaf/"memory.current").unlink()
+            row=failed("unavailable","missing")
+            self.assertEqual(row["host_available"],14*1024*g.MIB)
+            self.assertTrue(row["failure"]["field"].endswith("/memory.current"))
+            self.assertIsNone(row["effective_available"])
+            (leaf/"memory.current").write_text("0")
+            read_text=Path.read_text
+            def denied(path,*args,**kwargs):
+                if path == leaf/"memory.max":
+                    raise PermissionError("private host detail")
+                return read_text(path,*args,**kwargs)
+            with patch.object(Path,"read_text",denied):
+                row=failed("unavailable","unreadable")
+                self.assertNotIn("private host detail",json.dumps(row))
+            membership.write_text("5:memory:/user-12345.slice\n")
+            row=failed("unavailable","v2_membership_absent")
+            self.assertEqual(row["cgroup_version"],"v1")
+            self.assertEqual(row["cgroup_path"],"/user-<id>.slice")
+            self.assertEqual(row["limits"],[])
+
     def test_real_subprocess_guard_and_strict_markers(self):
-        def available():
+        def available(**_):
             return {"effective_available":14*1024*g.MIB,"host_available":14*1024*g.MIB,"cgroup_available":None}
         variants=[
             ("true",f"print({PASS!r});import time;time.sleep(.15)",True),
@@ -134,6 +189,7 @@ class Guard(unittest.TestCase):
                 if ok:
                     self.assertEqual(g.stream_shader_check(cmd,cwd=d,env=dict(os.environ),limit=3,marker=MARK,raw_path=raw,guard_path=guards,guarded=True),PASS)
                     g.verify_guard(guards,3)
+                    self.assertEqual(json.loads(guards.read_text().splitlines()[0])["status"],"sufficient")
                 else:
                     with self.assertRaises(SystemExit):g.stream_shader_check(cmd,cwd=d,env=dict(os.environ),limit=3,marker=MARK,raw_path=raw,guard_path=guards,guarded=True)
                 self.assertTrue(raw.exists() and guards.exists())
@@ -141,7 +197,7 @@ class Guard(unittest.TestCase):
             with tempfile.TemporaryDirectory() as td,patch.object(g,"memory_headroom",available),patch.object(g,"shader_process_stats",lambda _:stats),contextlib.redirect_stdout(io.StringIO()):
                 d=Path(td)
                 with self.assertRaises(SystemExit):g.stream_shader_check([sys.executable,"-c","import time;time.sleep(5)"],cwd=d,env=dict(os.environ),limit=2,marker=MARK,raw_path=d/"raw",guard_path=d/"guard",guarded=True)
-        with tempfile.TemporaryDirectory() as td,patch.object(g,"memory_headroom",lambda:{"effective_available":g.SHADER_RSS_LIMIT,"host_available":g.SHADER_RSS_LIMIT,"cgroup_available":None}),contextlib.redirect_stdout(io.StringIO()):
+        with tempfile.TemporaryDirectory() as td,patch.object(g,"memory_headroom",lambda **_:{"effective_available":g.SHADER_RSS_LIMIT,"host_available":g.SHADER_RSS_LIMIT,"cgroup_available":None}),contextlib.redirect_stdout(io.StringIO()):
             d=Path(td)
             with self.assertRaisesRegex(SystemExit,"preflight"):
                 g.stream_shader_check([sys.executable,"-c","raise Exception('must not launch')"],cwd=d,env=dict(os.environ),limit=2,marker=MARK,raw_path=d/"raw",guard_path=d/"guard",guarded=True)
@@ -210,6 +266,8 @@ class Evidence(unittest.TestCase):
         mutations=[
             ("missing_phase",lambda out,look:(out/"gate-evidence-look-2").rename(out/"gate-evidence-look-1")),
             ("missing_receipt",lambda out,look:(out/"gate-evidence-tests-2/receipt.json").unlink()),
+            ("mixed_attempt",lambda out,look:(out/"gate-evidence-tests-1").mkdir()),
+            ("partial_rerun",lambda out,look:(out/"gate-evidence-shader-check-2").rename(out/"gate-evidence-shader-check-1")),
             ("failed",lambda out,look:edit(out/"gate-evidence-export-2/receipt.json",lambda x:x.update(state="failed"))),
             ("stale_attempt",lambda out,look:edit(out/"gate-evidence-tests-2/receipt.json",lambda x:x["identity"].update(attempt="1"))),
             ("different_head",lambda out,look:edit(out/"gate-evidence-tests-2/receipt.json",lambda x:x["identity"].update(head="c"*40))),
