@@ -30,7 +30,7 @@ func scan(folder: String, found: PackedStringArray, seen: Dictionary) -> void:
 	for name in dir.get_directories():
 		if folder.path_join(name) not in SKIP: scan(folder.path_join(name), found, seen)
 	for name in dir.get_files():
-		var kind := name.get_extension()
+		var kind := name.get_extension().to_lower()
 		if kind not in ["gd", "gdshader", "gdshaderinc", "tres", "tscn", "res"]: continue
 		seen[folder.path_join(name)] = true
 		if kind == "res":
@@ -61,5 +61,13 @@ func run() -> void:
 	check(not glove.subsurf_scatter_enabled and not glove.backlight_enabled, "the hands are plainly lit")
 	check(int(ProjectSettings.get_setting("rendering/anti_aliasing/quality/msaa_3d")) == Viewport.MSAA_4X, "materials are prepared for the 4x samples the game starts with")
 	check(int(ProjectSettings.get_setting("rendering/lights_and_shadows/directional_shadow/soft_shadow_filter_quality")) == RenderingServer.SHADOW_QUALITY_SOFT_HIGH, "and for its shadows")
+	# The loading screen says so until a start has finished on this card.
+	var boot := load("res://Boot.gd")
+	var kept := DirAccess.create_temp("first-start")
+	var note: String = kept.get_current_dir().path_join("prepared_for.txt")
+	check(boot.first_time("card A", note), "nothing noted is a first start")
+	boot.note_prepared("card A", note)
+	check(not boot.first_time("card A", note), "the same card is a later one")
+	check(boot.first_time("card B", note), "another card is a first start again")
 	print("FIRST_START_TRIAL: %d checks, %d failures" % [checks, failures])
 	quit(0 if failures == 0 else 1)

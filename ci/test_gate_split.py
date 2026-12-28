@@ -1,4 +1,5 @@
 """CPU/synthetic contract tests only. No Godot real renderer or CI invocation."""
+import collections
 import contextlib
 import importlib.util
 import io
@@ -29,7 +30,7 @@ class Plan(unittest.TestCase):
     def test_exact_split_plan(self):
         all_plans = {}
         with contextlib.redirect_stdout(io.StringIO()):
-            for mode in (*g.REQUIRED_PHASES, "shaders-export"):
+            for mode in (*g.INDEPENDENT_PHASES, "shaders-export"):
                 plan = []
                 g.verify(ROOT, shaders=mode in ("shader-check", "look", "shaders-export"),
                          look=ROOT / "fixture-look" if mode in ("look", "shaders-export") else None,
@@ -114,6 +115,50 @@ class Plan(unittest.TestCase):
         self.assertIn("--verify-evidence",verify["steps"][-1]["run"])
         self.assertEqual(len([x for x in verify["steps"] if x.get("uses","").startswith("actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093")]),2)
         self.assertNotIn("tee",now)
+
+
+class TrialShards(unittest.TestCase):
+    """Every gated trial runs in exactly one of the two CI halves."""
+    def plan(self, only):
+        steps = []
+        with contextlib.redirect_stdout(io.StringIO()):
+            g.verify(ROOT, only=only, plan=steps)
+        return steps
+
+    def test_each_trial_in_exactly_one_shard(self):
+        trials = g.select_checks(ROOT / "fishing_3d")
+        shards = [self.plan(only) for only in g.TEST_SHARDS]
+        gated = lambda steps: [x for x in steps if x["args"][0] == "--script" and x["args"][1] != g.DECOR_NOTICE]
+        ran = [x for steps in shards for x in gated(steps)]
+        self.assertEqual(collections.Counter(x["args"][1] for x in ran),
+                         collections.Counter(f"tests/{name}.gd" for name in trials))
+        for x in ran:
+            self.assertEqual(x["markers"], trials[Path(x["args"][1]).stem])
+            self.assertEqual(x["limit"], 180)
+        sizes = [len(gated(steps)) for steps in shards]
+        self.assertLessEqual(max(sizes) - min(sizes), 1)
+        print("TRIAL_SHARDS", " ".join(f"{only}={n}" for only, n in zip(g.TEST_SHARDS, sizes)), f"total={len(trials)}")
+        # The notice test's two phases run once, and each half boots the game.
+        full = self.plan("tests")
+        notice = lambda steps: [x for x in steps if x["args"][:2] == ["--script", g.DECOR_NOTICE]]
+        self.assertEqual(len(notice(full)), 2)
+        self.assertEqual([x for steps in shards for x in notice(steps)], notice(full))
+        for steps in shards:
+            self.assertEqual(steps[:3], full[:3])
+
+    def test_workflow_runs_both_shards_and_verify_waits(self):
+        import yaml
+        jobs = yaml.load((ROOT/".github/workflows/godot-desktop.yml").read_text(encoding="utf-8"), Loader=yaml.BaseLoader)["jobs"]
+        job = jobs["trials"]
+        self.assertEqual(job["strategy"]["fail-fast"], "false")
+        self.assertEqual([f"tests-{n}" for n in job["strategy"]["matrix"]["shard"]], list(g.TEST_SHARDS))
+        self.assertEqual(set(job["strategy"]["matrix"]), {"shard"})
+        run = next(s for s in job["steps"] if "godot_gate.py" in s.get("run", ""))
+        self.assertIn("--only tests-${{ matrix.shard }} ", run["run"])
+        upload = next(s for s in job["steps"] if s.get("uses", "").startswith("actions/upload-artifact"))
+        self.assertEqual(upload["with"]["name"], "gate-evidence-tests-${{ matrix.shard }}-${{ github.run_attempt }}")
+        self.assertIn("trials", jobs["verify"]["needs"])
+        self.assertIn('[ "$TRIALS" = success ]', jobs["verify"]["steps"][0]["run"])
 
 
 class ImportSnapshot(unittest.TestCase):
@@ -619,22 +664,23 @@ class Evidence(unittest.TestCase):
             ev.finish(True)
         return plans
 
-    def test_four_attempt_receipts_and_tampering(self):
+    def test_attempt_receipts_and_tampering(self):
         def edit(path,fn):
             x=json.loads(path.read_text());fn(x);path.write_text(json.dumps(x))
         mutations=[
             ("missing_phase",lambda out,look:(out/"gate-evidence-look-2").rename(out/"gate-evidence-look-1")),
-            ("missing_receipt",lambda out,look:(out/"gate-evidence-tests-2/receipt.json").unlink()),
-            ("mixed_attempt",lambda out,look:(out/"gate-evidence-tests-1").mkdir()),
+            ("missing_shard",lambda out,look:(out/"gate-evidence-tests-2-2").rename(out.parent/"gone")),
+            ("missing_receipt",lambda out,look:(out/"gate-evidence-tests-1-2/receipt.json").unlink()),
+            ("mixed_attempt",lambda out,look:(out/"gate-evidence-tests-1-1").mkdir()),
             ("partial_rerun",lambda out,look:(out/"gate-evidence-shader-check-2").rename(out/"gate-evidence-shader-check-1")),
             ("failed",lambda out,look:edit(out/"gate-evidence-export-2/receipt.json",lambda x:x.update(state="failed"))),
-            ("stale_attempt",lambda out,look:edit(out/"gate-evidence-tests-2/receipt.json",lambda x:x["identity"].update(attempt="1"))),
-            ("different_head",lambda out,look:edit(out/"gate-evidence-tests-2/receipt.json",lambda x:x["identity"].update(head="c"*40))),
-            ("missing_log",lambda out,look:(out/"gate-evidence-tests-2/0001.log").unlink()),
-            ("raw_corrupt",lambda out,look:(out/"gate-evidence-tests-2/0001.log").write_text("bad")),
-            ("missing_journal",lambda out,look:(out/"gate-evidence-tests-2/steps.jsonl").unlink()),
-            ("wrong_plan",lambda out,look:edit(out/"gate-evidence-tests-2/receipt.json",lambda x:x["steps"][0]["plan"].update(markers=[]))),
-            ("extra_raw",lambda out,look:(out/"gate-evidence-tests-2/extra.log").touch()),
+            ("stale_attempt",lambda out,look:edit(out/"gate-evidence-tests-1-2/receipt.json",lambda x:x["identity"].update(attempt="1"))),
+            ("different_head",lambda out,look:edit(out/"gate-evidence-tests-1-2/receipt.json",lambda x:x["identity"].update(head="c"*40))),
+            ("missing_log",lambda out,look:(out/"gate-evidence-tests-1-2/0001.log").unlink()),
+            ("raw_corrupt",lambda out,look:(out/"gate-evidence-tests-1-2/0001.log").write_text("bad")),
+            ("missing_journal",lambda out,look:(out/"gate-evidence-tests-1-2/steps.jsonl").unlink()),
+            ("wrong_plan",lambda out,look:edit(out/"gate-evidence-tests-1-2/receipt.json",lambda x:x["steps"][0]["plan"].update(markers=[]))),
+            ("extra_raw",lambda out,look:(out/"gate-evidence-tests-1-2/extra.log").touch()),
             ("no_guard",lambda out,look:(out/"gate-evidence-shader-check-2/0004.log.resource.jsonl").unlink()),
             ("missing_group",lambda out,look:edit(out/"gate-evidence-shader-check-2/receipt.json",lambda x:x["steps"].pop())),
             ("extra_group",lambda out,look:edit(out/"gate-evidence-shader-check-2/receipt.json",lambda x:x["steps"].append(x["steps"][-1]))),

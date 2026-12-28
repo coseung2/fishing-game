@@ -388,7 +388,8 @@ func run() -> void:
 	await process_frame
 	check(page._rows.size() == 1 and page._rows[0].id == "key_guide" and page._sheet != null, "the controls tab has the key guide switch and the key sheet")
 	page._switch_to("licenses")
-	for i in 240:
+	var give_up := Time.get_ticks_msec() + 20000
+	while Time.get_ticks_msec() < give_up:
 		await process_frame
 		if page._pages != null and page._pages.is_ready() and page._pages.get_v_scroll_bar().max_value > page._pages.size.y * 4.0: break
 	var licences: String = page._pages.get_parsed_text() if page._pages != null else ""
