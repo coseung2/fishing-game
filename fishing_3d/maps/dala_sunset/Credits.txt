@@ -1,0 +1,15 @@
+달아항 일몰 시범 / Dal-a sunset, Tongyeong — data credits
+
+Elevation and angular horizon: Copernicus DEM GLO-30, DSM (surface with vegetation and buildings).
+produced using Copernicus WorldDEM-30 © DLR e.V. 2010-2014 and © Airbus Defence and Space GmbH 2014-2018 provided under COPERNICUS by the European Union and ESA; all rights reserved.
+Dataset and license: https://dataspace.copernicus.eu/explore-data/data-collections/copernicus-contributing-missions/collections-description/COP-DEM
+AWS distribution: https://registry.opendata.aws/copernicus-dem/
+Resampled and processed by the pilot; synthetic seabed, nearshore coupling and colors are not surveyed data.
+
+Coast: © OpenStreetMap contributors, Open Database License 1.0 (ODbL).
+https://www.openstreetmap.org/copyright
+https://opendatacommons.org/licenses/odbl/1-0/
+https://www.openstreetmap.org/way/22784245
+Separate reusable local database: data/coast-source.json (ordered longitude, latitude, way ID, snapshot date, tags); signed distance: data/shore.json. Both ODbL 1.0. For clarity the source-combined data/height.json is also offered under ODbL to the extent of our database rights, subject to the Copernicus attribution and underlying terms above. Do not detach the attribution or license. Accompany any public use/distribution with the machine-readable database/transform offer and attribution; game code and independent Copernicus-only horizon are not OSM source. Original Overpass query and generator: fishing_3d/tools/dala_sunset/.
+No online tiles, imagery or reference photographs are embedded.
+Scene materials and existing game resources: see fishing_3d/Credits.txt and fishing_3d/assets/photoreal/SOURCES.md.
