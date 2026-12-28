@@ -1,0 +1,31 @@
+name: Xvfb group cleanup diagnostic (nonmerge)
+
+on:
+  push:
+    branches: ['diag/xvfb-group-cleanup']
+
+permissions:
+  contents: read
+
+jobs:
+  cleanup-diagnostic:
+    if: github.ref == 'refs/heads/diag/xvfb-group-cleanup'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - name: Check out exact diagnostic and parent CI source only
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        timeout-minutes: 2
+        with:
+          persist-credentials: false
+          fetch-depth: 2
+          lfs: false
+          sparse-checkout: ci
+      - name: Install system Xvfb and X11 utilities
+        timeout-minutes: 3
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -y -q --no-install-recommends xvfb xauth x11-utils
+      - name: Four real X11 draw/readback shutdowns and one intentional orphan (not desktop acceptance)
+        timeout-minutes: 7
+        run: python3 -I ci/xvfb_cleanup_diagnostic.py
