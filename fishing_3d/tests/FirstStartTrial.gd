@@ -44,7 +44,7 @@ func run() -> void:
 	check(seen[0] > 300, "the game's own files are read (%d)" % seen[0])
 	check(found.is_empty(), "no material scatters light under its surface: " + ", ".join(found))
 	var glove: StandardMaterial3D = load("res://assets/AnglerHand.gd")._finish("glove", 1.0)
-	check(not glove.subsurf_scatter_enabled and glove.backlight_enabled, "the hands take their glow from behind")
+	check(not glove.subsurf_scatter_enabled and not glove.backlight_enabled, "the hands are plainly lit")
 	check(int(ProjectSettings.get_setting("rendering/anti_aliasing/quality/msaa_3d")) == Viewport.MSAA_4X, "materials are prepared for the 4x samples the game starts with")
 	check(int(ProjectSettings.get_setting("rendering/lights_and_shadows/directional_shadow/soft_shadow_filter_quality")) == RenderingServer.SHADOW_QUALITY_SOFT_HIGH, "and for its shadows")
 	print("FIRST_START_TRIAL: %d checks, %d failures" % [checks, failures])

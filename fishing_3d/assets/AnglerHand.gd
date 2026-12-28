@@ -71,13 +71,9 @@ static func _finish(cloth: String, depth: float) -> StandardMaterial3D:
 	m.roughness_texture = arm
 	m.roughness_texture_channel = BaseMaterial3D.TEXTURE_CHANNEL_GREEN
 	m.metallic_specular = .35
-	if cloth == 'glove':
-		# A little light comes through the fingers, not the wool. Not real
-		# subsurface scattering: one such material makes Godot prepare every
-		# other one twice (tests/FirstStartTrial.gd).
-		m.backlight_enabled = true
-		m.backlight = Color(.10, .045, .03)
-		m.backlight_texture = load(CLOTH % 'glove_skin')
+	# No subsurface scattering for the fingers: one material with it makes Godot
+	# prepare every other one twice (tests/FirstStartTrial.gd). Backlight is no
+	# stand-in, it bleaches them.
 	if cloth == 'sleeve':
 		m.vertex_color_use_as_albedo = true
 		m.vertex_color_is_srgb = true
