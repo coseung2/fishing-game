@@ -848,9 +848,10 @@ func _headland_cover()->void:
 	# A fringe hanging over the lip of the rock.
 	for i in SCARP.size()-1:
 		var a:Vector2=SCARP[i]
-		var way:=(SCARP[i+1]-a).normalized()
+		var b:Vector2=SCARP[i+1]
+		var way:=(b-a).normalized()
 		var run:=0.0
-		while run<a.distance_to(SCARP[i+1]):
+		while run<a.distance_to(b):
 			var p:=a+way*run+Vector2(way.y,-way.x)*rng.randf_range(1.0,1.8)
 			var size:=rng.randf_range(.8,1.4)
 			var pick:String=['fern','weed_bushy','grass','weed_moss'][rng.randi()%4]
