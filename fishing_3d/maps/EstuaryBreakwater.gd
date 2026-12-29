@@ -1,4 +1,5 @@
 extends 'res://maps/MapBase.gd'
+const HarborTrace := preload('res://tools/HarborArrivalTrace.gd') # HARBOR_TRACE_ONLY
 ## 솔바람항 방파제: a small harbour on Korea's east coast where a stream meets
 ## the sea. The angler fishes from a long concrete breakwater with tetrapods
 ## on its sea side and a red lighthouse at its head; the harbour basin holds
@@ -363,13 +364,16 @@ func ambience()->Dictionary:
 		'birds_stream':'res://maps/audio/gulls.ogg','shore_stream':'res://maps/audio/lapping.ogg'}
 
 func build():
+	HarborTrace.mark("build.begin") # HARBOR_TRACE_ONLY
 	# Photoreal tier: the place's look.paint/surface already cover the quay,
 	# shed and boats; binding the place lets the shared props use its paint
 	# keys and the prop scans for the flat metal they add.
 	Props.bind_place(self)
 	_seed_construction(31337)
 	set_wind(Vector2(-.6,.8),.75)
+	HarborTrace.mark("build.bind_seed_wind.done") # HARBOR_TRACE_ONLY
 	terrain()
+	HarborTrace.mark("build.terrain.done") # HARBOR_TRACE_ONLY
 	if scanned and _land!=null and _land.material_override is ShaderMaterial:
 		_land.material_override.set_shader_parameter('sheen',.14)
 		# Keep the wooded slope and forest floor readable under the moon without
@@ -377,13 +381,21 @@ func build():
 		_land.material_override.set_shader_parameter('night_soil',1.0)
 		_land.material_override.set_shader_parameter('night_soil_w',1.0)
 		_land.material_override.set_shader_parameter('night_soil_far',1.0)
+	HarborTrace.mark("build.breakwater.begin") # HARBOR_TRACE_ONLY
 	breakwater()
+	HarborTrace.mark("build.breakwater.done") # HARBOR_TRACE_ONLY
 	tetrapods()
+	HarborTrace.mark("build.tetrapods.done") # HARBOR_TRACE_ONLY
 	lighthouse(Vector3(0,DECK,HEAD_Z),Color('c8352d'))
+	HarborTrace.mark("build.lighthouse.done") # HARBOR_TRACE_ONLY
 	east_breakwater()
+	HarborTrace.mark("build.east_breakwater.done") # HARBOR_TRACE_ONLY
 	quay()
+	HarborTrace.mark("build.quay.done") # HARBOR_TRACE_ONLY
 	village()
+	HarborTrace.mark("build.village.done") # HARBOR_TRACE_ONLY
 	beach()
+	HarborTrace.mark("build.beach.done") # HARBOR_TRACE_ONLY
 	weather({
 		'horizon':Vector3(.78,.86,.92),'zenith':Vector3(.27,.48,.75),
 		'cloud_light':Vector3(.98,.98,.97),'cloud_dark':Vector3(.66,.72,.8),'cover':Vector2(.32,.7),
@@ -397,6 +409,7 @@ func build():
 		'tonemap':Environment.TONE_MAPPER_FILMIC,'exposure':1.1,'white':6.0,'bloom':.18,
 		'mirror_far':2000.0,
 	})
+	HarborTrace.mark("build.weather.done") # HARBOR_TRACE_ONLY
 	if scanned and water!=null and water.material_override is ShaderMaterial:
 		# Coastal water loses its blue as well as its red: pale sand and stone
 		# under a metre of it go olive and dim, never turquoise.
@@ -423,6 +436,7 @@ func build():
 			# Keep the drowned-rock surf as open lace, not a solid white sheet,
 			# and hold its brightness down under the moon.
 			_water_mat.set_shader_parameter('foam_lace',1.0)
+	HarborTrace.mark("build.water_material.done") # HARBOR_TRACE_ONLY
 	if scanned:
 		# The coast range: long wooded spurs, bluer the further back.
 		var island:=preload('res://maps/photoreal/Columns.gd')
@@ -436,11 +450,17 @@ func build():
 	else:
 		ridges(Vector3(0,0,0),330,PI*.55,PI*1.45,70,'5d7064',.6,140,3.0)
 		ridges(Vector3(0,0,0),250,PI*.62,PI*1.3,38,'4f6355',.5,120,9.0)
+	HarborTrace.mark("build.ridges.done") # HARBOR_TRACE_ONLY
 	life()
+	HarborTrace.mark("build.life.done") # HARBOR_TRACE_ONLY
 	_night_lights()
+	HarborTrace.mark("build.night_lights.done") # HARBOR_TRACE_ONLY
 	waterside_kit()
+	HarborTrace.mark("build.waterside_kit.done") # HARBOR_TRACE_ONLY
 	_lay_beach_grass()
+	HarborTrace.mark("build.beach_grass.done") # HARBOR_TRACE_ONLY
 	Props.release()
+	HarborTrace.mark("build.end") # HARBOR_TRACE_ONLY
 
 ## The ground, on its own so the kit sheet (tools/scenery/place_kit_preview.gd)
 ## can lay it as the game does.
@@ -1852,6 +1872,7 @@ func _steps(tool:SurfaceTool,x:float,z:float,wide:float)->void:
 ## The village: three rows up the slope, most of them flat-roofed and two or
 ## three storeys, some old houses under coloured metal roofs.
 func _village_scan()->void:
+	HarborTrace.mark("village.scan.begin") # HARBOR_TRACE_ONLY
 	var rng:=RandomNumberGenerator.new()
 	rng.seed=9014
 	# Painted once and long since faded: cream, sea green, ochre, blue, and one
@@ -1865,6 +1886,7 @@ func _village_scan()->void:
 	# Only the uphill houses use this kit. A missing import retains the baseline.
 	var hillside: HarbourVillage = _hillside_kit()
 	var village_ok: bool = hillside.prepare()
+	HarborTrace.mark("village.assets.done") # HARBOR_TRACE_ONLY
 	hillside.extra_window_lights=true
 	# Optional trio of ordinary row-zero shops only; cooperative and hall remain
 	# on the original route. Never changes the village or lot RNG.
@@ -1880,6 +1902,7 @@ func _village_scan()->void:
 	var cooperative_done:=false
 	_lots.clear()
 	_life_houses.clear()
+	HarborTrace.mark("village.lots.begin") # HARBOR_TRACE_ONLY
 	for row in 5:
 		var x:=-7.0+row*3.0
 		var last_end:=INF
@@ -2003,9 +2026,11 @@ func _village_scan()->void:
 					'custom':custom_house,'gable':gable,'storeys':storeys,'roof_y':roof_y})
 			x+=w+rng.randf_range(1.2,3.4)
 			n+=1
+	HarborTrace.mark("village.lots.done") # HARBOR_TRACE_ONLY
 	if _row_window_proposals>0:
 		print("DEEP_WINDOWS kind 2 inserted ",_row_window_inserted," of ",_row_window_proposals)
 	if village_ok: print("HARBOUR_VILLAGE ",hillside.finish(self))
+	HarborTrace.mark("village.hillside_finish.done") # HARBOR_TRACE_ONLY
 	var yard_arrays:Array=masonry.commit_to_arrays()
 	if not yard_arrays.is_empty() and yard_arrays[Mesh.ARRAY_VERTEX]!=null and not yard_arrays[Mesh.ARRAY_VERTEX].is_empty():
 		Timber.put(self,masonry,RockKitScan.stone_material(Color("8b877c"),-60.0,.0,.0,'concrete_wall_007',.8)).name='VillageYards'
@@ -2029,7 +2054,9 @@ func _village_scan()->void:
 		solid(at+Vector3(0,2,0),Vector3(.35,4,.35))
 	Timber.put(self,posts,Harbour.wall(Color('5d5b56'),.6))
 	Timber.put(self,wires,paint('2d2f31',.5,.4))
+	HarborTrace.mark("village.shells_poles.done") # HARBOR_TRACE_ONLY
 	_place_village_life()
+	HarborTrace.mark("village.scan.end") # HARBOR_TRACE_ONLY
 
 func village():
 	if scanned:
@@ -2172,6 +2199,7 @@ func _built_on(x:float,z:float)->bool:
 	return false
 
 func _woods()->void:
+	HarborTrace.mark("woods.begin") # HARBOR_TRACE_ONLY
 	var rng:=RandomNumberGenerator.new()
 	rng.seed=9021
 	var poses:={'pine_a':[],'pine_b':[],'broad_a':[],'broad_b':[]}
@@ -2245,7 +2273,9 @@ func _woods()->void:
 		solid(Vector3(cx,drawn_height(cx,cz)+.55,cz),Vector3(3.8,1.1,3.8))
 		blocked_colonies+=1
 	set_meta('forest_path_report',{'low':low_n,'tall':tall_n,'tall_colonies':colonies.size(),'blocked_colonies':blocked_colonies,'trail_width':1.6})
+	HarborTrace.mark("woods.placement.done") # HARBOR_TRACE_ONLY
 	set_meta('forest_branch_clear',_turn_trees_off_path(poses))
+	HarborTrace.mark("woods.branch_clear.done") # HARBOR_TRACE_ONLY
 	# Sea wind and salt: a duller, darker green than the lake's trees. (The odd
 	# turning value keeps this place's leaves apart from the shared ones.)
 	var trees=load('res://maps/photoreal/ScanTrees.gd')
@@ -2294,6 +2324,7 @@ func _woods()->void:
 				m.set_shader_parameter('near_fade',1.35)
 				m.set_shader_parameter('backlight_gain',1.30)
 	# Trunks the walker can reach now have physical bodies; far forest is wild.
+	HarborTrace.mark("woods.tree_materials.done") # HARBOR_TRACE_ONLY
 	var trunk_count:=0
 	for id:String in poses:
 		for t:Transform3D in poses[id]:
@@ -2305,9 +2336,13 @@ func _woods()->void:
 			solid(Vector3(px,t.origin.y+tall_t*.42,pz),Vector3(.62,minf(tall_t*.8,4.2),.62))
 			trunk_count+=1
 	set_meta('forest_trunk_colliders',trunk_count)
+	HarborTrace.mark("woods.colliders.done") # HARBOR_TRACE_ONLY
 	preload('res://maps/photoreal/harbour/HarbourHinterland.gd').install(self,poses)
+	HarborTrace.mark("woods.hinterland.done") # HARBOR_TRACE_ONLY
 	preload('res://maps/photoreal/harbour/HarbourHinterland.gd').forest_floor(self,poses)
+	HarborTrace.mark("woods.forest_floor.done") # HARBOR_TRACE_ONLY
 	trees.plant(self,poses,{'broad_a':.01,'broad_b':.01,'pine_a':.01,'pine_b':.01})
+	HarborTrace.mark("woods.tree_batches.done") # HARBOR_TRACE_ONLY
 	# The tide's line on the sand: shingle, weed-dark pebbles, a few sticks.
 	var pebbles:=[[],[]]
 	for i in 9000:
@@ -2318,6 +2353,7 @@ func _woods()->void:
 		if rng.randf()>smoothstep(-.08,.30,noise.get_noise_2d(x*5.5+60.0,d*13.0)): continue
 		pebbles[i%2].append(Transform3D(Basis(Vector3(rng.randf()-.5,rng.randf(),rng.randf()-.5).normalized(),rng.randf()*TAU).scaled(Vector3(size*1.3,size*.7,size)),Vector3(x,drawn_height(x,zs(x)+d)+size*.1,zs(x)+d)))
 	for k in 2: batch(RockKit.rock(730+k,.10,.04,2,true),pebbles[k],Harbour.wall(Color('3a3733') if k else Color('6f675a'),.2)).visibility_range_end=45.0
+	HarborTrace.mark("woods.end") # HARBOR_TRACE_ONLY
 
 ## Roll the original grass transforms in beach() so other construction
 ## (rocks, boats, wildlife) retains exactly the same random sequence.

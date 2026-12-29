@@ -1,4 +1,5 @@
 extends Node3D
+const HarborTrace := preload('res://tools/HarborArrivalTrace.gd') # HARBOR_TRACE_ONLY
 const SanbitReservoir=preload('res://Reservoir.gd')
 var w=SanbitReservoir.new()
 const MapCatalog=preload('res://maps/MapCatalog.gd')
@@ -990,6 +991,7 @@ func refresh_picker() -> void:
 
 ## Leaves the title or pause screen for the water, at the chosen place.
 func start_from_title(capture_click:=false) -> void:
+	HarborTrace.mark("title.begin") # HARBOR_TRACE_ONLY
 	if _travel_to!='':
 		if _builds_ahead() and _travel_to!=map_id:
 			_start_when_ready=true
@@ -1000,6 +1002,7 @@ func start_from_title(capture_click:=false) -> void:
 			return
 		travel(_travel_to)
 	menu('play',capture_click)
+	HarborTrace.mark("title.play_menu.done") # HARBOR_TRACE_ONLY
 
 func _builds_ahead() -> bool:
 	# Godot 4.6.2 does not resolve imported resources from a worker-thread map
@@ -2538,10 +2541,13 @@ func worm_chip_note() -> String:
 	return WormDig.basket_text(worm_session.total())
 
 func _arrive() -> void:
+	HarborTrace.mark("arrive.begin") # HARBOR_TRACE_ONLY
 	_helm_up=false
 	p.eye_height=p.EYE_HEIGHT
 	w.build_travel_sign()
+	HarborTrace.mark("arrive.sign.done") # HARBOR_TRACE_ONLY
 	preload('res://maps/MirrorOnly.gd').part(w,w.mirror,p.eye)
+	HarborTrace.mark("arrive.mirror.done") # HARBOR_TRACE_ONLY
 	# A place may stand something far beyond the usual view (the photoreal
 	# tier's real mountains); the eye then sees that far. 0 keeps 420.
 	var view_far=w.get('view_far')
@@ -2550,19 +2556,24 @@ func _arrive() -> void:
 	# Rebind on every arrival so a trip home reads the rebuilt path.
 	if w.has_node('HeroApproach'): p.footsteps.bind_terrain(w)
 	_stand(w.spawn())
+	HarborTrace.mark("arrive.spawn.done") # HARBOR_TRACE_ONLY
 	p.bound=w.walk_radius
 	p.wade=w.wade
 	f.species_weights=_species_weights_here()
+	HarborTrace.mark("arrive.species_weights.done") # HARBOR_TRACE_ONLY
 	weather.arrive(map_id)
+	HarborTrace.mark("arrive.weather.done") # HARBOR_TRACE_ONLY
 	f.schools.forget(f._bite_traits)
 	if f.Schools.enabled(map_id):
 		f.schools.settle(w,f.catalog,f.species_weights,_day_out())
 	f.read_sea(f.Boils.new() if f.Boils.enabled(map_id) else null)
 	_tend_boils()
 	if f.schools.smelt!=null: w.add_child(SmeltShoals.of(w,f.schools))
+	HarborTrace.mark("arrive.fish_systems.done") # HARBOR_TRACE_ONLY
 	_sync_bite_conditions()
 	_ambience=w.ambience()
 	_apply_beds()
+	HarborTrace.mark("arrive.audio_beds.done") # HARBOR_TRACE_ONLY
 	w.set_audible(audible)
 	if w.has_method('bind_weir'): w.bind_weir(save_path,clock)
 	_hang_door_chime()
@@ -2576,6 +2587,7 @@ func _arrive() -> void:
 	if gear.world!=null: _attach_gyeonji()
 	_attach_yoyo()
 	_attach_worms()
+	HarborTrace.mark("arrive.end") # HARBOR_TRACE_ONLY
 
 ## 물안개 계곡의 여울 자리에서만 견지대를 고를 수 있다. 모델이 없으면 꺼진다.
 func _rig_allowed(id: String) -> bool:
@@ -2650,6 +2662,7 @@ func travel(id: String) -> bool:
 	if MapCatalog.find(id).is_empty() or not pending.is_empty() or screen in ['lift','release','result','haul']:
 		_travel_to=''
 		return false
+	HarborTrace.mark("travel.begin") # HARBOR_TRACE_ONLY
 	_travel_to=''
 	if id==map_id: return true
 	if map_id==WormDig.PLACE and worm_session!=null: worm_session.clear_basket()
@@ -2661,6 +2674,7 @@ func travel(id: String) -> bool:
 	haul.clear()
 	camp.gather()
 	camp.stand_up()
+	HarborTrace.mark("travel.clear_previous.done") # HARBOR_TRACE_ONLY
 	var shadows: bool=w.sun.shadow_enabled
 	# The old place goes before a new one is built here; one built ahead is
 	# ready to step into.
@@ -2669,22 +2683,33 @@ func travel(id: String) -> bool:
 		retired_sanbit.retire_sanbit_weather()
 	var old=w
 	_drop_gyeonji()
+	HarborTrace.mark("travel.remove_old.begin") # HARBOR_TRACE_ONLY
 	remove_child(old)
+	HarborTrace.mark("travel.remove_old.done") # HARBOR_TRACE_ONLY
 	old.free()
+	HarborTrace.mark("travel.free_old.done") # HARBOR_TRACE_ONLY
 	# The factory installs a private construction stream before _ready.
 	w=_ahead if _ahead!=null and _ahead_id==id and _ahead_work==null else MapCatalog.create(id)
+	HarborTrace.mark("travel.create.done") # HARBOR_TRACE_ONLY
 	_ahead=null if w==_ahead else _ahead
 	map_id=id
 	w.entry_shadow_filter = graphics.preferred_shadow_filter()
+	HarborTrace.mark("travel.add_child.begin") # HARBOR_TRACE_ONLY
 	add_child(w)
+	HarborTrace.mark("travel.add_child.done") # HARBOR_TRACE_ONLY
 	move_child(w,0)
 	w.sun.shadow_enabled=shadows
 	gear.world=w
 	graphics.apply(get_viewport(), w)
+	HarborTrace.mark("travel.graphics.done") # HARBOR_TRACE_ONLY
 	_arrive()
+	HarborTrace.mark("travel.arrive.done") # HARBOR_TRACE_ONLY
 	warmup.arrive()
+	HarborTrace.mark("travel.warmup.done") # HARBOR_TRACE_ONLY
 	chum_drift.arrive()
+	HarborTrace.mark("travel.chum.done") # HARBOR_TRACE_ONLY
 	if screen in ['intro','pause']: menu(screen)
+	HarborTrace.mark("travel.pause_menu.done") # HARBOR_TRACE_ONLY
 	return true
 
 # --- New-species history (v2) ---------------------------------------------------
