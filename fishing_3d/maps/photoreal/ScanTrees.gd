@@ -20,12 +20,13 @@ const KINDS := {
 ## Metres from the eye where the middle and the far mesh take over.
 const NEAR := 27.0
 const MIDDLE := 92.0
-## Where a tree with the finer pair (FINER) goes from its middle mesh to its far one.
+## The finer trees (FINER) go from their middle mesh to a lighter one here, and at
+## MIDDLE to their far one.
 const FINER_TO := 60.0
-## A kind's finer middle and far meshes and whose leaf pictures they wear
-## (tools/scenery/trees/lod_trees.py): many small sprays on the real boughs, where
-## the old ones cover the crown with few big ones that read as daubs of paint.
-const FINER := {'broad': ['l1s', 'l1s'], 'other': ['l1n', 'l0']}
+## Whose leaf pictures a kind's finer middle (l1p) and lighter (l1f) meshes wear
+## (tools/scenery/trees/lod_trees.py, lod_far.py): many small sprays on the real boughs,
+## where the old ones cover the crown with few big ones that read as daubs of paint.
+const FINER := {'broad': 'l1s', 'other': 'l0'}
 ## How far trees cast the sun's shadow (the shadow map ends at 72 m).
 const SHADE := 86.0
 const TILE := 20.0
@@ -54,7 +55,7 @@ static func _bark(id: String) -> ShaderMaterial:
 
 
 ## The four meshes of a tree in this world's wind, dressed; then its finer
-## middle and far ones, if it has them.
+## middle, lighter and far ones, if it has them.
 static func meshes(world, id: String, turning := 0.0) -> Array:
 	var key := '%s|%.2f' % [id, turning]
 	var out: Array = _meshes.get(key, [])
@@ -68,11 +69,11 @@ static func meshes(world, id: String, turning := 0.0) -> Array:
 			# Levels that share a mesh still each need their own to dress.
 			models.append(model.duplicate() if model in models else model)
 		var paints := ['l0', 'l1', 'l2', 'l3']
-		var finer: Array = FINER.get('broad' if id.begins_with('broad') else 'other')
-		var pair := [scene.find_child(finer[0], true, false), scene.find_child('l2s', true, false)]
-		if pair[0] != null and pair[1] != null:
-			models.append_array([pair[0].mesh, pair[1].mesh])
-			paints.append_array([finer[1], 'l1'])
+		var finer: String = FINER.get('broad' if id.begins_with('broad') else 'other')
+		var fine := ['l1p', 'l1f', 'l2s'].map(func(n: String) -> Node: return scene.find_child(n, true, false))
+		if not null in fine:
+			models.append_array(fine.map(func(n: Node) -> Mesh: return n.mesh))
+			paints.append_array([finer, finer, 'l1'])
 		for level in models.size():
 			var mesh: ArrayMesh = models[level]
 			var tall := mesh.get_aabb().end.y
@@ -83,7 +84,7 @@ static func meshes(world, id: String, turning := 0.0) -> Array:
 				var m: ShaderMaterial
 				if part.begins_with('bark'):
 					m = _bark(spec.bark[clampi(int(part.trim_prefix('bark')), 0, spec.bark.size() - 1)])
-					m.set_shader_parameter('flare', 1.0 if level in [0, 4] else 0.7)
+					m.set_shader_parameter('flare', 1.0 if level in [0, 4, 5] else 0.7)
 					if id.begins_with('pine') or id.begins_with('fir'):
 						m.set_shader_parameter('plated', 0.92)
 						m.set_shader_parameter('plate_colour', load('res://assets/photoreal/knotted_pine_bark_diff.webp'))
@@ -115,14 +116,14 @@ static func meshes(world, id: String, turning := 0.0) -> Array:
 	return out
 
 
-## What the eye is shown of a set of meshes(), near to far: near, middle, far, hills.
+## What the eye is shown of a set of meshes(), near to far.
 static func eye_tiers(set_: Array) -> Array:
-	return [set_[0], set_[4], set_[5], set_[3]] if set_.size() > 4 else set_
+	return [set_[0], set_[4], set_[5], set_[6]] if set_.size() > 4 else set_.slice(0, 3)
 
 
-## Where the middle one of eye_tiers() gives over to the far one.
-static func middle_to(set_: Array) -> float:
-	return FINER_TO if set_.size() > 4 else MIDDLE
+## How far off each of eye_tiers() takes over.
+static func eye_from(set_: Array) -> Array:
+	return [0.0, NEAR, FINER_TO, MIDDLE] if set_.size() > 4 else [0.0, NEAR, MIDDLE]
 
 
 static func height(id: String) -> float:
@@ -190,17 +191,17 @@ static func plant(world, poses: Dictionary, turning := {}) -> void:
 		if poses[id].is_empty(): continue
 		var set_: Array = meshes(world, id, turning.get(id, 0.0))
 		var eye := eye_tiers(set_)
-		var middle := middle_to(set_)
+		var from := eye_from(set_)
 		var unit := 1.0 / height(id)
 		var cells := _tiles(poses[id], TILE)
 		for c: Vector2i in cells:
 			var at := Vector3((c.x + .5) * TILE, cells[c][0].origin.y, (c.y + .5) * TILE)
-			for level in 3:
+			for level in eye.size():
 				var node := _batch(world, eye[level], cells[c], at, unit, 'ScanTree_%s_%d_%d_%d' % [id, level, c.x, c.y])
 				node.layers = EYE_LAYER
 				node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-				if level > 0: node.visibility_range_begin = NEAR if level == 1 else middle
-				if level < 2: node.visibility_range_end = NEAR if level == 0 else middle
+				node.visibility_range_begin = from[level]
+				if level + 1 < from.size(): node.visibility_range_end = from[level + 1]
 			var shade := _batch(world, set_[2], cells[c], at, unit, 'ScanTreeShade_%s_%d_%d' % [id, c.x, c.y])
 			shade.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY
 			shade.layers = EYE_LAYER
@@ -230,7 +231,13 @@ static func far_rows(poses: Dictionary) -> Array:
 	return rows
 
 
-## Draws far_rows(): the far mesh alone.
+## Where the woods beyond those planted tree by tree, but not yet the hills, change
+## for the eye: a tile's nearest trees stand half a tile and more before its middle.
+const WOODS := [0.0, 120.0, 160.0]
+
+## Draws far_rows(): the far mesh alone, and to the eye, short of the hills, the
+## finer ones by how far off they are. By the place's middle alone, trees a short
+## cast from the angler stood as if on the horizon.
 static func plant_far(world, rows: Array, turning := {}) -> void:
 	for row in rows:
 		var id: String = row[0]
@@ -251,3 +258,23 @@ static func plant_far(world, rows: Array, turning := {}) -> void:
 		if away > MIRRORED: node.layers = EYE_LAYER
 		node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		world.add_child(node)
+		if away >= HILL or set_.size() <= 4: continue
+		node.layers = MIRROR_LAYER
+		node.material_override = _mirrored(world, set_[2])
+		var seen := [set_[5], set_[6], set_[2]]
+		for level in 3:
+			var near := MultiMeshInstance3D.new()
+			var trees := MultiMesh.new()
+			trees.transform_format = MultiMesh.TRANSFORM_3D
+			trees.mesh = seen[level]
+			trees.instance_count = row[3]
+			trees.buffer = row[4]
+			near.multimesh = trees
+			near.position = at
+			near.name = 'ScanTreeWoods_%s_%d_%d_%d' % [id, level, row[1].x, row[1].y]
+			near.set_meta(&'laid_rows', row[4])
+			near.layers = EYE_LAYER
+			near.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			near.visibility_range_begin = WOODS[level]
+			if level < 2: near.visibility_range_end = WOODS[level + 1]
+			world.add_child(near)
