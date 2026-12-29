@@ -56,6 +56,7 @@ var _laundry_primed:=false
 func _hillside_kit() -> HarbourVillage:
 	if _hillside_instance==null:
 		_hillside_instance=HarbourVillage.new()
+		_hillside_instance.keeper=self
 		_hillside_instance.prepare()
 	return _hillside_instance
 

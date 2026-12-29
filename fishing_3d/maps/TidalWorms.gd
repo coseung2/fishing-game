@@ -129,8 +129,8 @@ const WALK_EYE := 1.59
 ##                                       확인 때마다 자리당 1회 world.height(자리 xz)
 ##   find_sites / _fit_plane / _clod_xfs 맵 준비 때만   visual_ground·scanned_drawn_height
 ##   _build_views                       맵 준비 때만   _worm_slot·_fragment_pose·
-##                                                     _colony_patch_mesh·_crab_ground_meshes·
-##                                                     _skipper_ground·_shadow_mesh의 visual_ground
+##                                                     _colony_patch_arrays·_crab_ground_arrays·
+##                                                     _skipper_ground_arrays·_shadow_mesh의 visual_ground
 ##   tick / _refresh_site / _refresh_worms / _show_fragment / _make_clods 실행 중 호출 없음
 ##     (지렁이 자리·토막 자리·흙덩이 그림자 메시를 view에 캐시해 둔다)
 ## 실행 중의 height 호출은 가까운 자리나 활성 자리의 수면 높이 확인뿐이다.
@@ -504,6 +504,71 @@ static func prime(map: Node3D) -> void:
 	_sites_cache = map.keep("worm_sites", find_sites.bind(map))
 	_sites_map_id = map.get_instance_id()
 	_sites_ready = true
+	_warm(map)
+
+
+## What setup() would otherwise load and work out on the screen's own thread as
+## the finished place is put up: done here, while the place is being built.
+static func _warm(map: Node3D) -> void:
+	if not models_ready():
+		return
+	# Held by the place, so attaching finds them loaded.
+	var paths: Array = [BOX_SCENE, WORM_WHOLE, WORM_FRAGMENT, WET_STAIN_SHADER,
+		GROUND_MUD_SHADER, PELLET_SHADER, CONTACT_SHADER, TRACE_SHADER]
+	paths.append_array(PIT_OPEN + PIT_FILL + SOIL_MATS)
+	for mark: String in WORM_TRACES + CRAB_MARKS + SKIPPER_MARKS:
+		paths.append(MARKS + mark + ".tscn")
+	var held: Array = []
+	for path: String in paths:
+		if ResourceLoader.exists(path):
+			held.append(load(path))
+	map.set_meta(&"worm_assets", held)
+	# Read off the models, so kept: bake the place again if they change.
+	var read := func() -> Array: return [_worm_metrics(WORM_WHOLE), _worm_metrics(WORM_FRAGMENT), _pit_metrics()]
+	var sizes: Array = map.keep("worm_sizes", read)
+	_worm_metrics_cache[WORM_WHOLE] = sizes[0]
+	_worm_metrics_cache[WORM_FRAGMENT] = sizes[1]
+	_pit_metrics_cache = sizes[2]
+	for style in WORM_TRACES.size():
+		_trace_mesh(style)
+	map.set_meta(&"worm_ground", map.keep("worm_ground", _all_ground.bind(_sites_cache)))
+
+
+## {site key: the surface arrays of the ground under it}.
+static func _all_ground(list: Array) -> Dictionary:
+	var out := {}
+	for one: Dictionary in list:
+		out[str(one.key)] = _ground_arrays(one, str(one.key))
+	return out
+
+
+static func _ground_arrays(site: Dictionary, key: String) -> Dictionary:
+	match str(site.kind):
+		"worm":
+			return {"patch": _colony_patch_arrays(site, key)}
+		"crab":
+			return _crab_ground_arrays(site, key)
+		"skipper":
+			return _skipper_ground_arrays(site, key)
+	return {}
+
+
+static func _arrays_of(verts: PackedVector3Array, normals: PackedVector3Array,
+		colors: PackedColorArray, indices: PackedInt32Array) -> Array:
+	var arrays := []
+	arrays.resize(Mesh.ARRAY_MAX)
+	arrays[Mesh.ARRAY_VERTEX] = verts
+	arrays[Mesh.ARRAY_NORMAL] = normals
+	if not colors.is_empty():
+		arrays[Mesh.ARRAY_COLOR] = colors
+	arrays[Mesh.ARRAY_INDEX] = indices
+	return arrays
+
+
+static func _surface(arrays: Array) -> ArrayMesh:
+	var mesh := ArrayMesh.new()
+	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
+	return mesh
 
 
 static func find_sites(map: Node3D) -> Array:
@@ -1041,18 +1106,6 @@ static func _mesh_of(verts: PackedVector3Array, normals: PackedVector3Array,
 	return mesh
 
 
-static func _mesh_from_arrays(verts: PackedVector3Array, normals: PackedVector3Array,
-		indices: PackedInt32Array) -> ArrayMesh:
-	var arrays := []
-	arrays.resize(Mesh.ARRAY_MAX)
-	arrays[Mesh.ARRAY_VERTEX] = verts
-	arrays[Mesh.ARRAY_NORMAL] = normals
-	arrays[Mesh.ARRAY_INDEX] = indices
-	var mesh := ArrayMesh.new()
-	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
-	return mesh
-
-
 func _mesh_instance(nm: String, mesh: Mesh, mat: Material, shadows := false) -> MeshInstance3D:
 	var mi := MeshInstance3D.new()
 	mi.name = nm
@@ -1065,7 +1118,7 @@ func _mesh_instance(nm: String, mesh: Mesh, mat: Material, shadows := false) -> 
 	return mi
 
 
-func _colony_patch_mesh(site: Dictionary, key: String) -> ArrayMesh:
+static func _colony_patch_arrays(site: Dictionary, key: String) -> Array:
 	var center: Vector2 = site.pos
 	var rng := RandomNumberGenerator.new()
 	rng.seed = int(WormDig.stable_hash("blotch|" + key)) & 0x7fffffff
@@ -1114,7 +1167,7 @@ func _colony_patch_mesh(site: Dictionary, key: String) -> ArrayMesh:
 			idx.append(a0 + i)
 			idx.append(a1 + nxt)
 			idx.append(a0 + nxt)
-	return _mesh_of(verts, norms, cols, idx)
+	return _arrays_of(verts, norms, cols, idx)
 
 
 static func _append_pellet(v: PackedVector3Array, n: PackedVector3Array, idx: PackedInt32Array,
@@ -1159,7 +1212,7 @@ static func _append_pellet(v: PackedVector3Array, n: PackedVector3Array, idx: Pa
 		idx.append(rows[lats.size() - 1] + j)
 
 
-func _crab_ground_meshes(site: Dictionary, key: String) -> Dictionary:
+static func _crab_ground_arrays(site: Dictionary, key: String) -> Dictionary:
 	var center: Vector2 = site.pos
 	var rng := RandomNumberGenerator.new()
 	rng.seed = int(WormDig.stable_hash("crabground|" + key)) & 0x7fffffff
@@ -1194,7 +1247,7 @@ func _crab_ground_meshes(site: Dictionary, key: String) -> Dictionary:
 			idx.append(a0)
 			idx.append(a1 + 1)
 			idx.append(a0 + 1)
-	var smear := _mesh_of(verts, norms, cols, idx)
+	var smear := _arrays_of(verts, norms, cols, idx)
 	var pv := PackedVector3Array()
 	var pn := PackedVector3Array()
 	var pi := PackedInt32Array()
@@ -1220,11 +1273,11 @@ func _crab_ground_meshes(site: Dictionary, key: String) -> Dictionary:
 		max_r = maxf(max_r, rr)
 		min_a = minf(min_a, a)
 		max_a = maxf(max_a, a)
-	return {"smear": smear, "pellets": _mesh_from_arrays(pv, pn, pi), "count": count,
+	return {"smear": smear, "pellets": _arrays_of(pv, pn, PackedColorArray(), pi), "count": count,
 		"min_r": min_r, "max_r": max_r, "span_deg": rad_to_deg(max_a - min_a)}
 
 
-func _skipper_ground(site: Dictionary, key: String) -> Dictionary:
+static func _skipper_ground_arrays(site: Dictionary, key: String) -> Dictionary:
 	var center: Vector2 = site.pos
 	var xf: Transform3D = site.xf
 	var ax := Vector2(xf.basis.x.x, xf.basis.x.z).normalized()
@@ -1278,7 +1331,7 @@ func _skipper_ground(site: Dictionary, key: String) -> Dictionary:
 			idx.append(a0 + i)
 			idx.append(a1 + nxt)
 			idx.append(a0 + nxt)
-	return {"mesh": _mesh_of(verts, norms, cols, idx), "outer_radius": maxf(rx, rz) * 1.12}
+	return {"mesh": _arrays_of(verts, norms, cols, idx), "outer_radius": maxf(rx, rz) * 1.12}
 
 
 func _shadow_mesh(ground_xf: Transform3D) -> ArrayMesh:
@@ -1333,25 +1386,27 @@ func _make_ground_feature(view: Dictionary, site: Dictionary, key: String) -> vo
 	node.set_meta("worm_role", "ground")
 	node.set_meta("worm_site", key)
 	var meta := {}
+	var all: Dictionary = world.get_meta(&"worm_ground", {}) if world != null else {}
+	var d: Dictionary = all.get(key, {})
+	if d.is_empty():
+		d = _ground_arrays(site, key)
 	match str(site.kind):
 		"worm":
-			var mi := _mesh_instance("ColonyBlotch", _colony_patch_mesh(site, key),
+			var mi := _mesh_instance("ColonyBlotch", _surface(d.patch),
 				_ground_material("colony"))
 			node.add_child(mi)
 			meta = {"kind": "colony_blotch", "dark_min": COLONY_DARK.x, "dark_max": COLONY_DARK.y,
 				"dark_tint": COLONY_TINT, "edge_bleed_cm": COLONY_EDGE_CM, "multiply_under": true}
 		"crab":
-			var d := _crab_ground_meshes(site, key)
-			var smear := _mesh_instance("CrabFanSmear", d.smear as Mesh, _ground_material("crab"))
+			var smear := _mesh_instance("CrabFanSmear", _surface(d.smear), _ground_material("crab"))
 			node.add_child(smear)
-			var pellets := _mesh_instance("CrabFanPellets", d.pellets as Mesh, _ground_material("pellet"), true)
+			var pellets := _mesh_instance("CrabFanPellets", _surface(d.pellets), _ground_material("pellet"), true)
 			node.add_child(pellets)
 			meta = {"kind": "crab_fan", "mud_linear": CRAB_MUD, "roughness": CRAB_ROUGH,
 				"pellet_count": int(d.count), "radius_min": float(d.min_r), "radius_max": float(d.max_r),
 				"fan_span_deg": float(d.span_deg)}
 		"skipper":
-			var d := _skipper_ground(site, key)
-			var pad := _mesh_instance("SkipperPressedRim", d.mesh as Mesh, _ground_material("skipper"))
+			var pad := _mesh_instance("SkipperPressedRim", _surface(d.mesh), _ground_material("skipper"))
 			node.add_child(pad)
 			meta = {"kind": "skipper_ring", "mud_linear": SKIPPER_MUD, "roughness": SKIPPER_ROUGH,
 				"smooth_roughness": SKIPPER_ROUGH, "pellet_count": 0,
@@ -1621,10 +1676,8 @@ static func _trace_mesh(style: int) -> ArrayMesh:
 	arrays[Mesh.ARRAY_VERTEX] = verts
 	arrays[Mesh.ARRAY_TEX_UV] = uvs
 	arrays[Mesh.ARRAY_INDEX] = idx
-	var tmp := ArrayMesh.new()
-	tmp.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
 	var tool := SurfaceTool.new()
-	tool.create_from(tmp, 0)
+	tool.create_from_arrays(arrays)
 	tool.generate_normals()
 	tool.generate_tangents()
 	var out := tool.commit()

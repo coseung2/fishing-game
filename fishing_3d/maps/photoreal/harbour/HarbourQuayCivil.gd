@@ -3,6 +3,8 @@ extends RefCounted
 ## The deck/collision/terrain remain closed. A thin, real metal grate assembly
 ## sits flush above a visually dark recess (no unsupported physical hole).
 const Fidelity=preload("res://maps/Fidelity.gd")
+const Timber=preload("res://maps/photoreal/Timber.gd")
+const Facade=preload("res://maps/photoreal/harbour/HarbourFacade.gd")
 const DRAIN_X:=Vector4(7.8,14.8,24.8,33.8)
 const DRAIN_Z:=35.30
 const SIZE:=Vector2(.94,.42)
@@ -13,8 +15,9 @@ const EDGE_HEIGHT:=.012
 const BAR_WIDTH:=.028
 
 static func _box(tool:SurfaceTool,p:Vector3,s:Vector3)->void:
-	var b:=BoxMesh.new()
-	b.size=s
+	var b:=Timber.Held.new()
+	b.arrays=Facade.unit(0).duplicate()
+	b.arrays[Mesh.ARRAY_VERTEX]=Transform3D(Basis.from_scale(s),Vector3.ZERO)*(b.arrays[Mesh.ARRAY_VERTEX] as PackedVector3Array)
 	tool.append_from(b,0,Transform3D(Basis(),p))
 
 static func _piece(tool:SurfaceTool,p:Vector2,y:float,width:float,depth:float,top:float)->void:
