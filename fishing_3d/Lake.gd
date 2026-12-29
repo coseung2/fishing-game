@@ -1,10 +1,20 @@
 extends Node3D
 const SanbitReservoir=preload('res://Reservoir.gd')
-var w=SanbitReservoir.new()
+## Tools and direct Lake.tscn starts still get the old default world. Boot
+## can assign the saved world before anyone asks for it.
+var w: Variant:
+	get:
+		if w == null: w = SanbitReservoir.new()
+		return w
 const MapCatalog=preload('res://maps/MapCatalog.gd')
 const Teeth=preload('res://scripts/fishing/Teeth.gd')
 const MapPicker=preload('res://maps/MapPicker.gd')
-## The place being fished. It is not saved: every visit starts at the reservoir.
+const FishingPosition := preload("res://scripts/save/FishingPosition.gd")
+## Resume is enabled only by the normal launcher, not isolated scenes/tools.
+var persist_position := false
+var _played := false
+var _resume_at := {}
+## The place being fished.
 var map_id:=MapCatalog.DEFAULT
 var picker=MapPicker.new()
 var _ambience:={}
@@ -273,6 +283,17 @@ func label(size,x,y,wide,high):
 	l.add_theme_constant_override('shadow_outline_size',4)
 	l.mouse_filter=Control.MOUSE_FILTER_IGNORE
 	return l
+## Called before construction or scene-tree attachment. The catalog ID is
+## already validated by Boot; a missing/unknown position keeps the default.
+func prepare_resume(id: String, at: Dictionary) -> void:
+	assert(not is_inside_tree())
+	persist_position = true
+	if id != MapCatalog.DEFAULT and not MapCatalog.find(id).is_empty():
+		w = MapCatalog.create(id)
+		map_id = id
+	if at.get("place", "") == map_id:
+		_resume_at = at.duplicate()
+
 func _ready():
 	_ground_rng.randomize()
 	_mobile_cue_rng.randomize()
@@ -296,12 +317,16 @@ func _ready():
 	add_child(chum_drift)
 	chum_drift.setup(self)
 	f.equipment.load_for(save_path)
+	# A direct saved-map start needs the same bait rules as a trip there;
+	# _arrive ran before Camp had its rods.
+	if persist_position and map_id!=MapCatalog.DEFAULT: camp.learn_baits(f.Baits.at_place(map_id))
 	add_child(landing)
 	add_child(haul)
 	landing.setup(self)
 	add_child(warmup)
 	warmup.setup(self)
 	warmup.arrive()
+	if persist_position and map_id!=MapCatalog.DEFAULT: chum_drift.arrive()
 	f.landed.connect(landed)
 	f.hauled.connect(_hauled)
 	f.notice.connect(_angling_notice)
@@ -390,6 +415,8 @@ func _ready():
 	odd_book=BycatchBook.new(BycatchBook.path_for(save_path))
 	if odd_book.notice!='': _later_notices.append(odd_book.notice)
 	yoyo_log=YoyoLog.new(YoyoLog.path_for(save_path))
+	# The initial _arrive ran before the log existed.
+	if map_id==Yoyo.PLACE: _attach_yoyo()
 	home=HomeWater.new(HomeWater.path_for(save_path))
 	_turn_home()
 	home.leave_kept(catch_view())
@@ -762,6 +789,7 @@ func _complete_catch(target, rec: Dictionary, replayed: bool) -> void:
 ## The fish on the card is kept now, in either collection, so it reaches the
 ## log too; one let go without a record never does.
 func _log_kept_catch() -> void:
+	_save_position()
 	if not pending.is_empty(): f.log_landed(int(pending.id),float(pending.cm))
 
 func release_unrecorded():
@@ -922,6 +950,7 @@ func _angling_notice(text: String) -> void:
 	else:
 		notify(text)
 func menu(next, capture_click=false):
+	if next=='play': _played=true
 	var was_visit: bool = screen in ['tank','shop']
 	var is_visit: bool = next in ['tank','shop']
 	var weather_tank_boundary: bool = (screen=='tank')!=(next=='tank')
@@ -1881,6 +1910,7 @@ func _try_sanbit_weather(key: InputEventKey) -> bool:
 	return true
 
 func _input(e):
+	if not _resume_at.is_empty(): return
 	# Own release even across menus and focus/pointer routes. No key echo
 	# or duplicate down may start a second hold on the same contact.
 	var fresh_q:=false
@@ -2130,6 +2160,7 @@ func _notification(what):
 		set_audio(true)
 
 func _exit_tree():
+	if persist_position and _played and is_instance_valid(p): _save_position()
 	if yoyo_log!=null: yoyo_log.keep()
 	if is_instance_valid(f):
 		f.save_wear()
@@ -2150,6 +2181,9 @@ func _stationary_crank(dt:float)->void:
 		f.click(true,p,w)
 
 func _physics_process(dt):
+	if not _resume_at.is_empty():
+		_restore_position()
+		_resume_at.clear()
 	if screen!='play' or not _poll_pointer(): return
 	_stationary_crank(dt)
 	if _aquarium_walk_guard and not _aquarium_movement_held():
@@ -2605,6 +2639,31 @@ func home_line()->String:
 
 func place_title() -> String:
 	return MapCatalog.find(map_id).get('title','산빛 저수지')
+
+func _save_position() -> void:
+	if not persist_position: return
+	if not FishingPosition.store(save_path,map_id,p.position,p.rotation.y,p.eye.rotation.x):
+		_later_notices.append('낚시 자리를 저장하지 못했어요.')
+
+
+## The first physics tick can query the attached world's actual colliders.
+## A changed shore, moved boat or occupied space keeps the new arrival point.
+func _restore_position() -> void:
+	# The arrival may already have moved with the first tide/boat update.
+	_stand(w.spawn())
+	var feet: Vector3 = _resume_at.position
+	if Vector2(feet.x,feet.z).length() > p.bound or not p._supported_at(feet,true): return
+	var capsule := CapsuleShape3D.new()
+	capsule.radius = .32
+	capsule.height = 1.76
+	var query := PhysicsShapeQueryParameters3D.new()
+	query.shape = capsule
+	query.transform.origin = feet + Vector3.UP*.94
+	query.collision_mask = p.collision_mask
+	query.exclude = [p.get_rid()]
+	if not p.get_world_3d().direct_space_state.intersect_shape(query,1).is_empty(): return
+	_stand(_resume_at)
+
 
 func _stand(at: Dictionary) -> void:
 	p.clear_walk_recovery()
