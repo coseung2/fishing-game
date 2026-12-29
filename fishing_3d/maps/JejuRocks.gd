@@ -20,11 +20,28 @@ const POINT_Z:=-8.0
 ## 동쪽 해안길을 꺾는 주상절리 등성이 둘과 그 사이 돌 골목의 벽.
 ## x: 가운데, from/to: z 범위(from -INF 는 물가부터, to INF 는 첫 밭담까지),
 ## half: 반폭. 가운데선은 _ridge_x()처럼 함께 굽어 골목 폭이 유지된다.
+## blocks: [이 z 까지, 높이] 4~7 m 덩어리. 낮은 덩어리와 높은 덩어리가 갈려
+## 멀리서 윗선이 들쭉날쭉하다. swell: [쪽, z, 더하는 반폭, 길이] 바깥쪽만
+## 불룩해진다(골목 안쪽 면은 그대로). steps: [쪽, z, 반길이] 두 단으로 무너져
+## 내린 자리. 높은 덩어리 한가운데에만 두어야 위로 올라타지 못한다.
 const RIDGES:=[
-	{'x':22.8,'from':-INF,'to':23.0,'half':1.2},
-	{'x':28.8,'from':13.0,'to':INF,'half':1.1},
-	{'x':52.0,'from':4.0,'to':INF,'half':1.2},
+	{'x':22.8,'from':-INF,'to':23.0,'half':1.2,
+		'blocks':[[6.0,2.0],[11.0,3.2],[15.5,2.2],[20.5,3.45],[INF,1.7]],
+		'swell':[[-1,8.5,1.2,3.0],[-1,13.0,-.3,2.5],[-1,18.0,1.4,3.5]],
+		'steps':[[-1,8.5,1.0],[-1,18.0,1.1]]},
+	{'x':28.8,'from':13.0,'to':INF,'half':1.1,
+		'blocks':[[18.0,3.3],[22.0,2.2],[27.0,3.1],[INF,1.9]],
+		'swell':[[1,15.5,1.3,3.0],[1,20.5,-.2,2.0],[1,24.5,1.5,3.0]],
+		'steps':[[1,15.5,1.0],[1,24.8,.7]]},
+	{'x':52.0,'from':4.0,'to':INF,'half':1.2,
+		'blocks':[[9.0,1.8],[15.0,3.4],[20.0,2.2],[26.0,3.0],[INF,2.0]],
+		'swell':[[-1,12.0,1.4,3.5],[1,12.0,.6,3.0],[1,23.0,1.4,3.5],[-1,17.5,-.3,2.0]],
+		'steps':[[-1,12.0,1.2],[1,23.3,.9]]},
 ]
+## 두 단의 높이(풀밭에서, 기둥 단차 전).
+const STEP_HIGH:=[.75,.4]
+## 곰솔 한 그루의 가까운 모델이 버티는 거리(m). 도착 자리에서 75 m.
+const LANDMARK_NEAR:=130.0
 ## 곰솔이 선 기둥 둔덕(동쪽 길의 목표): x, z, 반지름.
 const MOUND:=Vector3(74.0,8.0,2.2)
 ## 등성이에서 부러져 누운 기둥: 등성이 번호, 어느 쪽(-1 서, 1 동), z, 방향, 길이, 반지름.
@@ -291,7 +308,20 @@ func _ridge_x(r:Dictionary,z:float)->float:
 	var root:=smoothstep(0.0,4.0,_wall_z(0,r.x)-z)
 	return r.x+(.5*sin(z*.42)+.2*sin(z*1.1))*root
 
-## (x, z)가 등성이나 둔덕 발치에서 margin 안인가.
+## r 의 side(-1 서, 1 동)쪽 반폭.
+func _half_on(r:Dictionary,side:float,z:float)->float:
+	var wide:float=r.half
+	for w:Array in r.swell:
+		if w[0]==side: wide+=w[2]*(1.0-smoothstep(.45,1.0,absf(z-w[1])/w[3]))
+	return clampf(wide,.9,2.6)
+
+## side 쪽 (x, z)에 무너진 단이 있는가.
+func _stepped(r:Dictionary,side:float,z:float,margin:float)->bool:
+	for t:Array in r.steps:
+		if t[0]==side and absf(z-t[1])<=t[2]+margin: return true
+	return false
+
+## (x, z)가 등성이(무너진 돌 포함)나 둔덕 발치에서 margin 안인가.
 func _on_ridge(x:float,z:float,margin:float)->bool:
 	if Vector2(x-MOUND.x,z-MOUND.y).length()<MOUND.z+margin: return true
 	for r:Dictionary in RIDGES:
@@ -299,7 +329,11 @@ func _on_ridge(x:float,z:float,margin:float)->bool:
 			if coast(x,z)<-.4-margin: continue
 		elif z<r.from-margin: continue
 		var to:float=r.to if r.to!=INF else _wall_z(0,r.x)
-		if z<=to+margin and absf(x-_ridge_x(r,z))<=r.half+margin: return true
+		if z>to+margin: continue
+		var off:=x-_ridge_x(r,z)
+		var side:=1.0 if off>=0.0 else -1.0
+		var reach:=_half_on(r,side,z)+(2.4 if _stepped(r,side,z,.8) else 0.0)
+		if absf(off)<=reach+margin: return true
 	return false
 
 func _keep_out(x:float,z:float,margin:float)->bool:
@@ -311,29 +345,45 @@ func _keep_out(x:float,z:float,margin:float)->bool:
 static func _ridge_chance(cell:Vector2i,salt:int)->float:
 	return fposmod(sin(float(cell.x*127+cell.y*311+salt*74))*43758.5453,1.0)
 
-## 등성이 r 의 (x, z) 기둥이 부러진 높이. 밖이면 -INF. 바다 쪽이 낮고,
-## 1 m 남짓한 덩어리마다 높이가 다르며 열에 하나는 밑동만 남는다(1.2 m 이상).
+## 등성이 r 의 (x, z) 기둥이 부러진 높이. 밖이면 -INF. 큰 덩어리마다 높이가
+## 다르고 안에서는 1.1 m 칸마다 조금씩 흩는다. 높은 덩어리에는 깊게 빠진
+## 자리가 있고, steps 자리는 바깥으로 두 단 내려간다.
 func _ridge_top(x:float,z:float,r:Dictionary)->float:
 	if r.from==-INF:
 		if coast(x,z)<-.4: return -INF
 	elif z<r.from: return -INF
 	var to:float=r.to if r.to!=INF else _wall_z(0,r.x)
-	var edge:float=r.half-.25+.15*sin(z*2.7+x*1.3)
-	if z>to or absf(x-_ridge_x(r,z))>edge: return -INF
-	var high:=lerpf(1.8,3.1,smoothstep(1.0,18.0,coast(x,z)))
+	if z>to: return -INF
+	var off:=x-_ridge_x(r,z)
+	var side:=1.0 if off>=0.0 else -1.0
+	var beyond:=absf(off)-(_half_on(r,side,z)-.25+.15*sin(z*2.7+x*1.3))
+	if beyond>0.0:
+		if beyond>1.35 or not _stepped(r,side,z,.25*sin(x*4.1+z*1.7)): return -INF
+		# JejuColumns 가 머리마다 0~.25 m 단차를 더하므로 .1 낮춰 넘긴다.
+		return drawn_height(x,z)+STEP_HIGH[0 if beyond<=.65 else 1]-.1
+	# 덩어리 경계는 자로 긋지 않은 듯 어긋나게 한다.
+	var high:=0.0
+	var zz:=z+.45*sin(x*2.3+z*.4)
+	for b:Array in r.blocks:
+		high=b[1]
+		if zz<b[0]: break
 	var cell:=Vector2i(floori(x/1.1),floori(z/1.1))
-	high=clampf(high+(_ridge_chance(cell,1)-.5)*.9,1.7,3.15)
-	if _ridge_chance(cell,2)<.1: high=1.3+.25*_ridge_chance(cell,3)
-	# JejuColumns 가 머리마다 0~.25 m 단차를 더하므로 .1 낮춰 넘긴다.
+	# 깊게 빠진 자리는 단에서 멀리만(가까우면 딛고 올라탄다).
+	var notch:=high>=2.9 and not _stepped(r,-1.0,z,1.8) and not _stepped(r,1.0,z,1.8)
+	high+=(_ridge_chance(cell,1)-.5)*.4
+	if notch and _ridge_chance(cell,2)<.09: high=2.0+.2*_ridge_chance(cell,3)
 	return drawn_height(x,z)+high-.1
 
 ## 등성이 발치: 해안 기둥 바닥이 없는 풀밭 쪽에 낮은 돌머리를 깔아 잇는다.
 func _skirt_top(x:float,z:float,r:Dictionary)->float:
 	if r.from!=-INF and z<r.from-.6: return -INF
 	var to:float=r.to if r.to!=INF else _wall_z(0,r.x)
-	var off:=absf(x-_ridge_x(r,z))
-	if z>to+.6 or off<r.half-.25 or off>r.half+.45+.3*sin(z*3.3+x): return -INF
-	if _column_top(x,z)!=-INF: return -INF
+	var at:=x-_ridge_x(r,z)
+	var side:=1.0 if at>=0.0 else -1.0
+	var half:=_half_on(r,side,z)
+	var off:=absf(at)
+	if z>to+.6 or off<half-.25 or off>half+.45+.3*sin(z*3.3+x): return -INF
+	if _column_top(x,z)!=-INF or _ridge_top(x,z,r)!=-INF: return -INF
 	return drawn_height(x,z)+.03
 
 func _mound_top(x:float,z:float)->float:
@@ -345,12 +395,125 @@ func _mound_top(x:float,z:float)->float:
 func _ridge_foot(x:float,z:float)->float:
 	return _column_foot(x,z)-.2
 
-## 보이는 기둥 그대로가 충돌체다(투명 벽 없음).
-func _ridge_body(part:String,area:Rect2,top:Callable,seed_value:int,rock:Material)->void:
+## 보이는 기둥 그대로가 충돌체다(투명 벽 없음). 면은 만든 배열에서 바로 읽어
+## 렌더러에 되묻지 않는다. 만든 배열을 돌려준다.
+func _ridge_body(part:String,area:Rect2,top:Callable,seed_value:int,rock:Material)->Array:
 	var audit:Array=[]
-	var body:MeshInstance3D=Columns.put(self,keep(part,func()->Array: return JejuColumns.shape(area,.56,top,_ridge_foot,seed_value,Callable(),audit)),rock)
-	body.name='JejuRidge_'+part
-	body.create_trimesh_collision()
+	var arrays:Array=keep(part,func()->Array: return JejuColumns.shape(area,.56,top,_ridge_foot,seed_value,Callable(),audit))
+	var seen:MeshInstance3D=Columns.put(self,arrays,rock)
+	seen.name='JejuRidge_'+part
+	var points:PackedVector3Array=arrays[Mesh.ARRAY_VERTEX]
+	var faces:=PackedVector3Array()
+	for i:int in arrays[Mesh.ARRAY_INDEX]: faces.append(points[i])
+	var shape:=ConcavePolygonShape3D.new()
+	shape.set_faces(faces)
+	var face_shape:=CollisionShape3D.new()
+	face_shape.shape=shape
+	var body:=StaticBody3D.new()
+	body.add_child(face_shape)
+	seen.add_child(body)
+	return arrays
+
+## 만든 기둥의 윗면 높이를 25 cm 칸마다 적는다(풀을 얹을 자리).
+func _note_tops(tops:Dictionary,arrays:Array)->void:
+	for p:Vector3 in arrays[Mesh.ARRAY_VERTEX]:
+		var cell:=Vector2i(floori(p.x*4.0),floori(p.z*4.0))
+		tops[cell]=maxf(tops.get(cell,-INF),p.y)
+
+## 단 앞에 무너져 쌓인 기둥 토막. 큰 것은 단에, 작은 것은 풀밭까지 흩어진다.
+func _rockfall(rock:Material)->void:
+	var rng:=RandomNumberGenerator.new()
+	rng.seed=8121
+	var poses:=[[],[],[],[]]
+	for r:Dictionary in RIDGES:
+		for t:Array in r.steps:
+			var side:float=t[0]
+			for i in 18:
+				var z:float=t[1]+rng.randf_range(-t[2]-.8,t[2]+.8)
+				var beyond:=rng.randf_range(.25,2.4)
+				var radius:=lerpf(.31,.14,beyond/2.4)*rng.randf_range(.85,1.2)
+				var length:=rng.randf_range(.5,1.2)
+				var x:=_ridge_x(r,z)+side*(_half_on(r,side,z)-.25+beyond)
+				var step:=0.0
+				if _stepped(r,side,z,0.0):
+					if beyond<=.65: step=STEP_HIGH[0]
+					elif beyond<=1.35: step=STEP_HIGH[1]
+				var at:=Vector3(x,drawn_height(x,z)+step+radius*.55,z)
+				var yaw:=rng.randf()*TAU
+				var lie:=Basis(Vector3.UP,yaw)*Basis(Vector3.RIGHT,PI*.5+rng.randf_range(-.3,.3))
+				var wide:=radius/.25
+				var shaped:=lie*Basis.from_scale(Vector3(wide,length,wide))
+				poses[i%4].append(Transform3D(shaped,at-lie.y*length*.5))
+				# 단 위에 얹힌 토막은 그림만 둔다: 디딤돌이 되면 위로 올라탄다.
+				if radius>=.22 and step==0.0: solid_at(Transform3D(Basis(Vector3.UP,yaw),at),Vector3(radius*1.6,radius*1.5,length*.9))
+	for k in 4:
+		var block:=ArrayMesh.new()
+		block.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES,keep('rockfall_%d'%k,func()->Array: return JejuColumns.block_mesh(760+k,1.0,.25,5+k%3)))
+		batch(block,poses[k],rock)
+
+## 굵은 덩어리 위와 빠진 틈의 억새, 그리고 뭍 쪽 끝을 묻는 풀. 충돌은 없다.
+func _ridge_green(tops:Dictionary)->void:
+	var rng:=RandomNumberGenerator.new()
+	rng.seed=8122
+	var silver:=[]
+	var low:=[]
+	for r:Dictionary in RIDGES:
+		var from:float=r.from if r.from!=-INF else 4.0
+		var to:float=r.to if r.to!=INF else _wall_z(0,r.x)
+		# 윗면: 두세 군데씩 뭉쳐서.
+		var z:=from+1.0
+		while z<to-.5:
+			z+=rng.randf_range(.5,1.3)
+			var side:=-1.0 if rng.randf()<.5 else 1.0
+			var x:=_ridge_x(r,z)+side*rng.randf_range(0.0,maxf(0.0,_half_on(r,side,z)-.5))
+			if _half_on(r,side,z)<1.4 and rng.randf()<.5: continue
+			for k in rng.randi_range(2,5):
+				var px:=x+rng.randf_range(-.3,.3)
+				var pz:=z+rng.randf_range(-.3,.3)
+				var y:float=tops.get(Vector2i(floori(px*4.0),floori(pz*4.0)),-INF)
+				if y<drawn_height(px,pz)+.3: continue
+				# Only where the heads around stand as high: at a broken edge it would hang.
+				var firm:=true
+				for d:Vector2i in [Vector2i(1,0),Vector2i(-1,0),Vector2i(0,1),Vector2i(0,-1)]:
+					if absf(tops.get(Vector2i(floori(px*4.0),floori(pz*4.0))+d,-INF)-y)>.3: firm=false
+				if not firm: continue
+				if rng.randf()<.65: silver.append(_tuft(rng,Vector3(px,y-.05,pz),.45,.95))
+				else: low.append(_low_grass_pose_at(rng,Vector3(px,y-.05,pz)))
+		# 뭍 쪽 끝: 흙과 풀에 묻힌 듯 발치를 덮는다.
+		for i in 170:
+			var pz:=rng.randf_range(to-3.2,to+1.8)
+			var side:=-1.0 if rng.randf()<.5 else 1.0
+			var px:=_ridge_x(r,minf(pz,to))+side*(_half_on(r,side,minf(pz,to))+rng.randf_range(-.3,1.1))
+			if pz>to: px=_ridge_x(r,to)+rng.randf_range(-1.8,1.8)
+			# 밭담 너머와 밭담 돌 속에는 심지 않는다.
+			if pz>_wall_z(0,px)-.4: continue
+			var at:=Vector3(px,drawn_height(px,pz),pz)
+			if rng.randf()<.5: silver.append(_tuft(rng,at,.6,1.15))
+			else: low.append(_low_grass_pose_at(rng,at))
+		# 무너진 단 앞의 풀.
+		for t:Array in r.steps:
+			for i in 40:
+				var side:float=t[0]
+				var pz:float=t[1]+rng.randf_range(-t[2]-1.2,t[2]+1.2)
+				var px:=_ridge_x(r,pz)+side*(_half_on(r,side,pz)+rng.randf_range(1.1,2.6))
+				low.append(_low_grass_pose_at(rng,Vector3(px,drawn_height(px,pz),pz)))
+	# The same tufts as on the turf around: thin reed blades stand white against the rock.
+	var tufts=load('res://maps/photoreal/ScanCover.gd') if scanned else null
+	if tufts!=null and tufts.ready(): tufts.spread(self,'meadow',silver,24.0,80.0)
+	else: reeds(silver,'9c9a7a','e6e0c8',.02,.7)
+	var wetland=load('res://maps/photoreal/Wetland.gd') if scanned else null
+	if wetland!=null: wetland.batch_cover(self,'grass',low,114.0)
+	else: reeds(low,'5d6f34','9aa15a')
+
+## 마른 풀 한 포기. 발치가 원점이다.
+func _tuft(rng:RandomNumberGenerator,foot:Vector3,small:float,big:float)->Transform3D:
+	var size:=rng.randf_range(small,big)
+	return Transform3D(Basis(Vector3.UP,rng.randf()*TAU).scaled(Vector3.ONE*size),foot)
+
+func _low_grass_pose_at(rng:RandomNumberGenerator,foot:Vector3)->Transform3D:
+	var wide:=rng.randf_range(.9,1.5)
+	var b:=Basis(Vector3.UP,rng.randf()*TAU).scaled(Vector3(wide,rng.randf_range(.5,.9),wide))
+	return Transform3D(b,foot-Vector3.UP*.02)
 
 func _ridges()->void:
 	var rock:=_lava_mat(Color('363739'),.55,1.0,.04,'dark_rock',.55)
@@ -359,15 +522,18 @@ func _ridges()->void:
 	rock.set_shader_parameter('drums',1.0)
 	rock.set_shader_parameter('rust',.95)
 	rock.set_shader_parameter('column_tone',1.0)
+	var tops:={}
 	for i in RIDGES.size():
 		var r:Dictionary=RIDGES[i]
 		var from:float=r.from if r.from!=-INF else -4.0
 		var to:float=r.to if r.to!=INF else _wall_z(0,r.x)
-		var area:=Rect2(r.x-r.half-1.0,from-.7,2.0*(r.half+1.0),to-from+1.4)
-		_ridge_body('ridge_%d'%i,area,_ridge_top.bind(r),91+i,rock)
+		var area:=Rect2(r.x-4.6,from-.7,9.2,to-from+1.4)
+		_note_tops(tops,_ridge_body('ridge_%d'%i,area,_ridge_top.bind(r),91+i,rock))
 		var skirt:=keep('skirt_%d'%i,func()->Array: return JejuColumns.shape(area.grow(.6),.56,_skirt_top.bind(r),_ridge_foot,97+i)) as Array
 		# 빈 배열은 메시가 될 수 없다(해안 기둥이 다 덮은 곳).
 		if not (skirt[Mesh.ARRAY_VERTEX] as PackedVector3Array).is_empty(): Columns.put(self,skirt,rock)
+	_rockfall(rock)
+	_ridge_green(tops)
 	var seat:=Rect2(MOUND.x-MOUND.z-.6,MOUND.y-MOUND.z-.6,2.0*(MOUND.z+.6),2.0*(MOUND.z+.6))
 	_ridge_body('mound',seat,_mound_top,95,rock)
 	# 부러져 누운 기둥. 누운 모양대로 충돌 상자를 둔다.
@@ -376,7 +542,7 @@ func _ridges()->void:
 		var r:Dictionary=RIDGES[f[0]]
 		var length:float=f[4]
 		var radius:float=f[5]
-		var x:float=_ridge_x(r,f[2])+f[1]*(r.half+.95)
+		var x:float=_ridge_x(r,f[2])+f[1]*(_half_on(r,f[1],f[2])+.95)
 		var at:=Vector3(x,drawn_height(x,f[2])+radius*.7,f[2])
 		var lie:=Basis(Vector3.UP,f[3])*Basis(Vector3.RIGHT,PI*.5)
 		var block:=ArrayMesh.new()
@@ -791,10 +957,30 @@ func _green()->void:
 		poses[kind].append(pose)
 		if kind.begins_with('pine') and Vector2(x,z).length()<walk_radius+2.0: solid(Vector3(x,drawn_height(x,z)+1.6,z),Vector3(.34,5,.34))
 	for id:String in poses: load('res://maps/photoreal/TreeFeet.gd').seat(self,id,poses[id])
-	# 둔덕 위 곰솔: 발치 맞춤(seat) 뒤에 넣어야 둔덕 위에 남는다.
-	poses.pine_a.append(Transform3D(Basis(Vector3.RIGHT,.1)*Basis(Vector3.UP,2.3).scaled(Vector3(8.6,7.0,8.0)),Vector3(MOUND.x,drawn_height(MOUND.x,MOUND.y)+1.85,MOUND.y)))
 	load('res://maps/photoreal/ScanTrees.gd').plant(self,poses)
+	_landmark_pine()
 	dress.cover()
+
+## 둔덕 위 곰솔(동쪽 길의 목표). 보통 나무는 27 m 밖에서 가벼운 모델로 바뀌어
+## 줄기가 사라지므로, 이 한 그루만 따로 심어 가까운 모델을 멀리까지 둔다.
+## (발치 맞춤 seat 은 거치지 않는다. 둔덕 위에 선다.)
+func _landmark_pine()->void:
+	var before:=get_child_count()
+	var at:=Vector3(MOUND.x,drawn_height(MOUND.x,MOUND.y)+1.85,MOUND.y)
+	var pose:=Transform3D(Basis(Vector3.RIGHT,.1)*Basis(Vector3.UP,2.3).scaled(Vector3(8.6,7.0,8.0)),at)
+	load('res://maps/photoreal/ScanTrees.gd').plant(self,{'pine_a':[pose]})
+	var spare:Array[Node]=[]
+	for i in range(before,get_child_count()):
+		var node:=get_child(i) as GeometryInstance3D
+		if node==null or node.cast_shadow==GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY: continue
+		# 이름이 겹치면 '물거울용' 이름 검사에 안 걸리므로 여기서 숨긴다.
+		if node.layers==1: node.visible=false
+		elif node.visibility_range_begin<=0.0: node.visibility_range_end=LANDMARK_NEAR
+		elif node.visibility_range_end>0.0: spare.append(node)
+		else: node.visibility_range_begin=LANDMARK_NEAR
+	for node in spare:
+		remove_child(node)
+		node.free()
 
 ## Driftwood: scanned dry branches washed up and lodged along the grass edge
 ## and the top of the rock shelf, kept to the main view (not the water mirror).
