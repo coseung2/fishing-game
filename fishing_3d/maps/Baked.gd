@@ -48,6 +48,7 @@ const ALSO := {'amazon_blackwater': ['res://maps/photoreal/IgapoTrees.gd', 'res:
 		'res://maps/photoreal/harbour/HarbourDockGear.gd', 'res://maps/photoreal/harbour/HarbourFisheryModel.gd',
 		'res://maps/photoreal/harbour/HarbourVillage.gd', 'res://maps/photoreal/harbour/HarbourImportMemo.gd',
 		'res://assets/photoreal/harbour_village_facade_862/FacadeFit862.gd',
+		'res://assets/photoreal/harbour_shop_facade_887/ShopFit887.gd',
 		'res://maps/photoreal/harbour/HarbourBake.gd', 'res://maps/photoreal/harbour/HarbourRailWeld.gd',
 		'res://maps/photoreal/Timber.gd', 'res://maps/photoreal/harbour/HarbourConcreteWear.gd',
 		'res://maps/photoreal/harbour/HarbourFacade.gd', 'res://maps/photoreal/harbour/HarbourFishingHull.gd',

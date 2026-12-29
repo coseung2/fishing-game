@@ -10,6 +10,9 @@ const Harbour=preload("res://maps/photoreal/Harbour.gd")
 const Hull=preload("res://maps/photoreal/harbour/HarbourFishingHull.gd")
 const HarbourMap = preload('res://maps/EstuaryBreakwater.gd')
 const MapID := 'estuary_breakwater'
+const ShopPlan:=preload('res://assets/photoreal/harbour_shop_facade_887/ShopFit887.gd')
+const Memo:=preload('res://maps/photoreal/harbour/HarbourImportMemo.gd')
+const MemoTrial:=preload('res://tests/HarbourImportMemoTrial.gd')
 class Keeper extends Node3D:
 	var place_id:=MapID
 	var bake:=Baked.new()
@@ -89,6 +92,81 @@ func _groups()->void:
 	check(generated==first+10 and place.bake._counts.is_empty(),'other map uses procedural group without keeper')
 	place.free()
 
+# The official release uses a single checked preflight and complete local
+# mesh plan for all three placed shops. Verify the actual shipping records
+# against fresh importer output; no source-only CI bypass.
+func _shop_plan_matches(a:Dictionary,b:Dictionary)->bool:
+	if a.keys()!=b.keys():return false
+	for id:int in a:
+		if a[id].bounds!=b[id].bounds or a[id].rows.keys()!=b[id].rows.keys():return false
+		for tier:String in a[id].rows:
+			if a[id].rows[tier].keys()!=b[id].rows[tier].keys():return false
+			for tag:String in a[id].rows[tier]:
+				if not MemoTrial.same_entry({"slices":[{"arrays":a[id].rows[tier][tag]}]},{"slices":[{"arrays":b[id].rows[tier][tag]}]}):return false
+	return true
+
+func _shop_plan_place(parts:Dictionary,positions:Dictionary,entries:Dictionary)->Array:
+	var world:=Keeper.new()
+	world.bake.parts=parts
+	var shop:=ShopPlan.new()
+	if not shop.prepare(world):world.free();return []
+	shop.positions=positions.duplicate(true)
+	shop.entries=entries.duplicate(true)
+	var stats:=shop.finish(world)
+	var state:=[stats,shop._source_reads,shop._mesh_reads,shop._plan_hit,world.find_children("*","MeshInstance3D",true,false).size()]
+	world.free()
+	return state
+
+func _shop_plan()->void:
+	var parts:=Baked.read(MapID)
+	var preflight:Variant=parts.get("harbour_shop_preflight_0")
+	var record:Variant=parts.get("harbour_shop_plan_0")
+	check(preflight is Dictionary and record is Dictionary,"official shipping shop plan parts present")
+	if not preflight is Dictionary or not record is Dictionary:return
+	var world:=Keeper.new()
+	var fresh:=ShopPlan.new()
+	var paths:=fresh._paths()
+	check(paths.size()==27 and fresh._preflight_valid(world,preflight,paths) and fresh._proofs(world,paths)==preflight.get("proofs"),"all 27 shipping source proofs match actual source/imports")
+	world.free()
+	var input:Variant=record.get("input")
+	check(input is Array and input.size()==3 and input[0] is Dictionary and input[1] is Dictionary and input[0].size()==3 and input[1].size()==3,"all three actual lot and local-entry poses stored")
+	if not input is Array or input.size()!=3 or not input[0] is Dictionary or not input[1] is Dictionary:return
+	var sane:bool=record.get("size") is int and record["size"]>0 and record["size"]<=32*1024*1024 and record.get("blob") is PackedByteArray
+	var integrity:bool=sane and record.get("digest")==Memo.fingerprint({"input":input,"size":record["size"],"blob":record.blob})
+	check(integrity,"packed plan integrity")
+	if not integrity:return
+	var plain:PackedByteArray=record.blob.decompress(record["size"],FileAccess.COMPRESSION_ZSTD)
+	var packed:Variant=bytes_to_var(plain)
+	var ready:=fresh.prepare()
+	check(ready,"fresh original 27-source shop validation")
+	if not ready:return
+	fresh.positions=input[0].duplicate(true);fresh.entries=input[1].duplicate(true)
+	var live:=fresh._build_plan()
+	check(packed is Dictionary and fresh._plan_valid(packed) and _shop_plan_matches(live,packed),"every actual shop tier/finish/bounds matches fresh (normal/tangent ULP only)")
+	var shipping:=_shop_plan_place(parts,input[0],input[1])
+	check(shipping.size()==5 and shipping[0].active and shipping[0].shops==3 and shipping[1]==0 and shipping[2]==0 and shipping[3] and shipping[4]==9,"shipping plan: 3 shops/9 LOD nodes, 0 GLB reads, 0 mesh array reads")
+	if shipping.size()!=5:return
+	var broken:=parts.duplicate(true)
+	var proof:Dictionary=broken.harbour_shop_preflight_0
+	proof.proofs[paths[0]].source="0".repeat(64)
+	proof.digest=Memo.fingerprint(proof.proofs)
+	var redo:=_shop_plan_place(broken,input[0],input[1])
+	check(redo.size()==5 and redo[0]==shipping[0] and redo[1]==27 and redo[2]>0 and not redo[3] and redo[4]==9,"stale source proof restores full original validation/build")
+	broken=parts.duplicate(true)
+	var blob:PackedByteArray=broken.harbour_shop_plan_0.blob
+	blob[0]=blob[0]^1;broken.harbour_shop_plan_0.blob=blob
+	redo=_shop_plan_place(broken,input[0],input[1])
+	check(redo.size()==5 and redo[0]==shipping[0] and redo[1]==27 and redo[2]>0 and not redo[3] and redo[4]==9,"damaged plan restores whole original build")
+	broken=parts.duplicate(true);broken.erase("harbour_shop_plan_0")
+	redo=_shop_plan_place(broken,input[0],input[1])
+	check(redo.size()==5 and redo[0]==shipping[0] and redo[1]==27 and redo[2]>0 and not redo[3] and redo[4]==9,"missing plan restores whole original build")
+	var changed:Dictionary=input[1].duplicate(true)
+	var first:int=changed.keys()[0]
+	var entry:Transform3D=changed[first];entry.origin.x+=.025;changed[first]=entry
+	redo=_shop_plan_place(parts,input[0],changed)
+	check(redo.size()==5 and redo[0].active and redo[1]==27 and redo[2]>0 and not redo[3] and redo[4]==9,"changed actual entry invalidates entire plan")
+	print("HARBOUR_SHOP_PLAN_SHIPPING proof=",paths.size()," source=",shipping[1]," arrays=",shipping[2]," hit=",shipping[3]," nodes=",shipping[4])
+
 func _cast_report()->void:
 	var all:Dictionary={'blocks':[],'fillers':[]}
 	var only:Dictionary={'blocks':[]}
@@ -149,6 +227,7 @@ func _travel()->void:
 func run()->void:
 	_cache()
 	_groups()
+	_shop_plan()
 	_cast_report()
 	_hull()
 	_seats()

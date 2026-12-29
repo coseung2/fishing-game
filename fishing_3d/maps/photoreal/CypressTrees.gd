@@ -69,22 +69,62 @@ static func _bark(world,id:String,high:float,r:Vector4,mirror:bool,tone:=1.0,mod
 	mat.set_shader_parameter('orm_map',load(prefix+'_arm.webp'))
 	return world.windy(mat)
 
-static func _finish(world,src:ArrayMesh,id:String,level:int,high:float,r:Vector4,mirror:bool,tone:=1.0,modeled:=false,palette:Dictionary={})->ArrayMesh:
-	var m:=src.duplicate(false) as ArrayMesh
-	for s in m.get_surface_count():
-		var orig:=m.surface_get_material(s)
+## A modeled inland oak's old third (beard) surface is discarded by
+## _finish. Fetch only the two retained surfaces, as packed renderer data,
+## without unpacking/repacking attributes. L2 is also used by the mirror.
+## ArrayMesh's storage setter uses the same packet representation as
+## duplicate(false); translate the public RenderingServer packet's LOD list.
+static func _oak_packets(src:ArrayMesh)->Array:
+	if src.get_surface_count()!=3 or src.get_blend_shape_count()!=0 or src.get_script()!=null:return []
+	if not _book.has('moss_curtain') or not _book.moss_curtain.hosts.has('water_oak'):return []
+	var packets:=[]
+	for i in 2:
+		var p:Dictionary=RenderingServer.mesh_get_surface(src.get_rid(),i)
+		if not p.has('vertex_data') or not p.has('format') or p.format!=src.surface_get_format(i):return []
+		if p.has('blend_shape_data') or (int(p.format)&Mesh.ARRAY_FLAG_USE_2D_VERTICES)!=0:return []
+		if p.has('lods'):
+			var lods:=[]
+			for row:Dictionary in p.lods:lods.append_array([row.edge_length,row.index_data])
+			p.lods=lods
+		p.erase('material')
+		var material:=src.surface_get_material(i)
+		if material!=null:p.material=material
+		var label:=src.surface_get_name(i)
+		if not label.is_empty():p.name=label
+		packets.append(p)
+	return packets
+
+static func _oak_mesh(src:ArrayMesh,packets:Array)->ArrayMesh:
+	var mesh:=ArrayMesh.new()
+	mesh.resource_name=src.resource_name
+	mesh.resource_local_to_scene=src.resource_local_to_scene
+	mesh.lightmap_size_hint=src.lightmap_size_hint
+	mesh.blend_shape_mode=src.blend_shape_mode
+	for key:StringName in src.get_meta_list():mesh.set_meta(key,src.get_meta(key))
+	mesh.set('_surfaces',packets)
+	mesh.custom_aabb=src.custom_aabb
+	mesh.shadow_mesh=src.shadow_mesh
+	return mesh
+
+static func _finish(world,src:ArrayMesh,id:String,level:int,high:float,r:Vector4,mirror:bool,tone:=1.0,modeled:=false,palette:Dictionary={},oak_packets:Array=[])->ArrayMesh:
+	var packed:=not oak_packets.is_empty()
+	var m:=_oak_mesh(src,oak_packets) if packed else src.duplicate(false) as ArrayMesh
+	var beard:Material
+	for s in src.get_surface_count():
+		var orig:=src.surface_get_material(s) if packed else m.surface_get_material(s)
 		var key:=orig.resource_name.to_lower() if orig else 'bark'
 		# All three forms share the same leaf/wood finish for a given pass.
 		# Scope this pool to one stand so wind updates don't triple in number.
 		var slot:=[key,level,mirror,high]
 		if not palette.has(slot):
 			palette[slot]=_bark(world,id,high,r,mirror,tone,modeled) if key.begins_with('bark') else _leaf(world,id,key.begins_with('beard'),level,high,r,mirror,tone)
-		m.surface_set_material(s,palette[slot])
+		if packed and s==2:beard=palette[slot]
+		else:m.surface_set_material(s,palette[slot])
 	# Original bark and leaf surfaces are untouched. Replace only beard cards
 	# from the separate, compact moss anchor bake; the old GLB stays intact.
-	if m.get_surface_count()==3 and _book.has('moss_curtain') and _book.moss_curtain.hosts.has(id):
-		var material:=m.surface_get_material(2)
-		m.surface_remove(2)
+	if packed or (m.get_surface_count()==3 and _book.has('moss_curtain') and _book.moss_curtain.hosts.has(id)):
+		var material:=beard if packed else m.surface_get_material(2)
+		if not packed:m.surface_remove(2)
 		var hosts:Dictionary=_book.moss_curtain.hosts[id]
 		# All trunk variants (and the mirror pass) of one host use identical
 		# moss vertices at the same LOD, but retain their own material.
@@ -337,10 +377,14 @@ static func _emit_form(world,id:String,trees:Array,inland:bool,tone:float,form:i
 		if out==null or not out.mesh is ArrayMesh:scene.free();return
 		raw.append(_geometry(out.mesh,id,form))
 	var high:=raw[0].get_aabb().end.y
+	var modeled_oak:=inland and id=='water_oak' and form>=0
+	var mirror_packets:Array=[]
 	for lv in 4:
-		_batch(world,key+'_l'+str(lv),_finish(world,raw[lv],id,lv,high,LEVELS[lv],false,tone,form>=0,palette),trees,LEVELS[lv],[9.,11.,16.,24.][lv],EYE if lv<2 else BOTH,OFF,inland)
+		var packets:=_oak_packets(raw[lv]) if modeled_oak else []
+		if lv==2:mirror_packets=packets
+		_batch(world,key+'_l'+str(lv),_finish(world,raw[lv],id,lv,high,LEVELS[lv],false,tone,form>=0,palette,packets),trees,LEVELS[lv],[9.,11.,16.,24.][lv],EYE if lv<2 else BOTH,OFF,inland)
 	var near:=Vector4(-1,1,LEVELS[2].x,LEVELS[2].y)
-	_batch(world,key+'_mirror',_finish(world,raw[2],id,2,high,near,true,tone,form>=0,palette),trees,near,20.,BOTH,OFF,inland)
+	_batch(world,key+'_mirror',_finish(world,raw[2],id,2,high,near,true,tone,form>=0,palette,mirror_packets),trees,near,20.,BOTH,OFF,inland)
 	var caster:=_open(_geometry((scene.find_child('shade',true,false) as MeshInstance3D).mesh,id,form))
 	var shade_slot:=['shade',high]
 	if not palette.has(shade_slot):
