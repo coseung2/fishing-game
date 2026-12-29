@@ -1,11 +1,14 @@
 extends 'res://tests/MapCatalogTrial.gd'
-## CI: (?m)^Map catalog: 62 checks, 0 failures$
+## CI: (?m)^JEJU_WALKER_LANDING: 62 checks, 0 failures$
 ## The full MapCatalogTrial uses the recorded Jeju individual in its CI gate;
 ## this replay deliberately leaves Individual.new_seed() random.
 
 func _jeju_kick_seed() -> int:
 	# No override of the actual individual seeded by the game.
 	return 0
+
+func print_summary() -> void:
+	print("JEJU_WALKER_LANDING: %d checks, %d failures" % [checks, failures])
 
 func exercise(path: String) -> void:
 	var before := Node.get_orphan_node_ids()
