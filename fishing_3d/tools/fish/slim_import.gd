@@ -80,6 +80,7 @@ func _each(m: ArrayMesh, z: Callable, turn: bool) -> ArrayMesh:
 		var a := m.surface_get_arrays(s)
 		var v: PackedVector3Array = a[Mesh.ARRAY_VERTEX]
 		var n: PackedVector3Array = a[Mesh.ARRAY_NORMAL]
+		var along: PackedFloat32Array = a[Mesh.ARRAY_TANGENT] if a[Mesh.ARRAY_TANGENT] != null else PackedFloat32Array()
 		for i in v.size():
 			var p := v[i]
 			if turn:
@@ -88,9 +89,16 @@ func _each(m: ArrayMesh, z: Callable, turn: bool) -> ArrayMesh:
 				var fx := (f(p.x + .004, p.y) - f(p.x - .004, p.y)) / .008
 				var fy := (f(p.x, p.y + .004) - f(p.x, p.y - .004)) / .008
 				n[i] = Vector3(n[i].x - p.z * fx / k * n[i].z, n[i].y - p.z * fy / k * n[i].z, n[i].z / k).normalized()
+				if not along.is_empty():
+					# The scales' relief is lit along this: it turns with the skin.
+					var t := Vector3(along[i * 4], along[i * 4 + 1], 0)
+					t.z = p.z * (fx * t.x + fy * t.y) + k * along[i * 4 + 2]
+					t = (t - n[i] * n[i].dot(t)).normalized()
+					for axis in 3: along[i * 4 + axis] = t[axis]
 			v[i].z = z.call(p)
 		a[Mesh.ARRAY_VERTEX] = v
 		a[Mesh.ARRAY_NORMAL] = n
+		if not along.is_empty(): a[Mesh.ARRAY_TANGENT] = along
 		out.add_surface(Mesh.PRIMITIVE_TRIANGLES, a, [], {}, m.surface_get_material(s), m.surface_get_name(s), m.surface_get_format(s) & Mesh.ARRAY_FLAG_COMPRESS_ATTRIBUTES)
 	out.generate_lods(25.0, 60.0, [])
 	var made := out.get_mesh()
