@@ -878,7 +878,7 @@ func _headland_rocks()->void:
 				p=p.move_toward(mid,.2)
 			var bed:=drawn_height(p.x,p.y)
 			if bed<-.45: continue
-			wet.append(Transform3D(Basis(Vector3.UP,turn).scaled(Vector3(1.1,.8,1.0)*size),Vector3(p.x,minf(bed+size*.1,maxf(bed,.1)),p.y)))
+			wet.append(Transform3D(Basis(Vector3.UP,turn).scaled(Vector3(1.1,.8,1.0)*size),Vector3(p.x,bed,p.y)))
 	_mossed_rocks(wet,Color('55524b'),Color(.4,.4,.36))
 
 ## The way the drawn ground faces at (x, z).

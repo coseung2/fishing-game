@@ -110,7 +110,8 @@ func _check(map) -> Array:
 		var path := mesh.resource_path.get_slice('::', 0).get_file()
 		var label := String(node.name) + ' ' + path
 		var water: bool = node == map.water or water_words.search(shader + ' ' + String(node.name)) != null and not shader.ends_with('Stone') and not shader.ends_with('Granite')
-		var rock := not water and not_rock.search(label) == null and (files.search(path) != null
+		# 상자 모양은 받침돌 같은 구조물이다.
+		var rock := not water and not mesh is BoxMesh and not_rock.search(label) == null and (files.search(path) != null
 			or multi and shader in SCATTER_SHADERS or textures.search(texture) != null)
 		var kind := path.get_basename() if not path.is_empty() else (shader if not shader.is_empty() else texture.get_basename())
 		var count: int = node.multimesh.instance_count if multi else 1
