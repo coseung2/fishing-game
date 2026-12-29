@@ -295,6 +295,21 @@ func prepare_resume(id: String, at: Dictionary) -> void:
 	if at.get("place", "") == map_id:
 		_resume_at = at.duplicate()
 
+## Already built (Boot or travel-ahead) maps must not install a temporary
+## map-default AA before the saved Graphics choice. Suppress only the viewport
+## writes in MapBase._ready; its shadow and mirror setup still runs. A direct
+## start, standalone map or headless test keeps the original build/ready path.
+func _attach_map(manage_view: bool) -> void:
+	w.entry_shadow_filter = graphics.preferred_shadow_filter()
+	if not manage_view or not w._made or w._view_msaa < 0:
+		add_child(w)
+		return
+	var wanted_msaa: int = w._view_msaa
+	w._view_msaa = -1
+	add_child(w)
+	# Graphics.bind_map still gets the author's original AA capability/value.
+	w._view_msaa = wanted_msaa
+
 func _ready():
 	_ground_rng.randomize()
 	_mobile_cue_rng.randomize()
@@ -302,8 +317,7 @@ func _ready():
 	var first_visit:=(greets_aloud or (get_tree().get_script()==null and DisplayServer.get_name()!='headless')) and Preferences.first_visit(save_path)
 	graphics=Graphics.new(Graphics.path_for(save_path))
 	graphics.apply_display()
-	w.entry_shadow_filter = graphics.preferred_shadow_filter()
-	add_child(w)
+	_attach_map(DisplayServer.get_name() != 'headless')
 	graphics.apply(get_viewport(), w)
 	add_child(p)
 	worm_session=WormDig.Session.new()
@@ -2962,8 +2976,7 @@ func travel(id: String) -> bool:
 	_ahead=null if w==_ahead else _ahead
 	preload('res://maps/photoreal/ScanCover.gd').settle(w)
 	map_id=id
-	w.entry_shadow_filter = graphics.preferred_shadow_filter()
-	add_child(w)
+	_attach_map(DisplayServer.get_name() != 'headless')
 	move_child(w,0)
 	w.sun.shadow_enabled=shadows
 	gear.world=w
