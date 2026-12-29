@@ -16,11 +16,28 @@ const TINTS := [Color("b5c29e"),Color("c7b88c"),Color("aeb791")]
 const STIFFNESS := [1.60,1.45,1.40]
 const NAMES := ["PedralMoistTufts","PedralDryBankGrass","PedralGalleryFringe"]
 static var _forms: Array = []
+static var _read: Array = []
 
 ## Mesh coordinates normalized by the near patch height. Mid uses same nominal
 ## height to reduce silhouette pop; xz clump layout and original UVs retained.
-static func forms() -> Array:
+## With a `map` the arrays come from its baked file: reading them off the model
+## waits for the renderer.
+static func forms(map = null) -> Array:
+	var kept: Array = map.keep('grass_forms', _form_arrays) if map != null else []
 	if not _forms.is_empty(): return _forms
+	for rows: Array in (kept if map != null else _form_arrays()):
+		var info: Array = []
+		for row: Dictionary in rows:
+			var mesh := ArrayMesh.new()
+			for a: Array in row.surfaces:
+				mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, a)
+			info.append({"mesh":mesh,"root_samples":row.root_samples,"vertices":row.vertices,"triangles":row.triangles,"radius":row.radius})
+		_forms.append(info)
+	return _forms
+
+## [[near, mid] of each variant], each as its surface arrays and measures.
+static func _form_arrays() -> Array:
+	if not _read.is_empty(): return _read
 	var scene: Node = load(SCAN+"grass.glb").instantiate()
 	for variant in 3:
 		var info:Array = []
@@ -33,7 +50,7 @@ static func forms() -> Array:
 			# Mid meshes have slightly shorter extremes. Match the height, not
 			# the width: existing 11 roots remain in the same patch locations.
 			var y_scale := 1.0/maxf(aabb.end.y,.3)
-			var mesh := ArrayMesh.new()
+			var surfaces := []
 			var root_samples := PackedVector3Array()
 			var all_vertices := PackedVector3Array()
 			var tris := 0
@@ -62,12 +79,12 @@ static func forms() -> Array:
 				a[Mesh.ARRAY_VERTEX]=verts
 				a[Mesh.ARRAY_NORMAL]=normals
 				if not tangents.is_empty(): a[Mesh.ARRAY_TANGENT]=tangents
-				mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES,a)
+				surfaces.append(a)
 				tris+=(a[Mesh.ARRAY_INDEX].size() if a[Mesh.ARRAY_INDEX] is PackedInt32Array and not a[Mesh.ARRAY_INDEX].is_empty() else verts.size())/3
-			info.append({"mesh":mesh,"root_samples":root_samples,"vertices":all_vertices,"triangles":tris,"radius":max_radius})
-		_forms.append(info)
+			info.append({"surfaces":surfaces,"root_samples":root_samples,"vertices":all_vertices,"triangles":tris,"radius":max_radius})
+		_read.append(info)
 	scene.free()
-	return _forms
+	return _read
 
 static func _radial(v: Vector3) -> float:
 	return Vector2(v.x,v.z).length()
@@ -148,6 +165,7 @@ static func install(map, bands:Array) -> Dictionary:
 	var results:Dictionary={"source_counts":[],"placed_counts":[],"skipped":{}}
 	var construction_state:int=map._construction_rng.state if map._construction_rng!=null else 0
 	var motion_state:int=map.motion_rng.state
+	forms(map)
 	# Seating asks the ground under every root; it draws on no stream.
 	var seats:Array=map.keep('grass_seats',func()->Array: return _seat_all(map,bands))
 	for band in 3:

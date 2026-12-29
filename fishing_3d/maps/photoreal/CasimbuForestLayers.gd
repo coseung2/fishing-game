@@ -31,7 +31,16 @@ static func _leaf(st:SurfaceTool,at:Vector3,dir:Vector3,len:float,col:Color)->vo
 	var underside:=mid-n*len*.018
 	for f in [[at,l,crest],[l,tip,crest],[tip,r,crest],[r,at,crest],[l,at,underside],[tip,l,underside],[r,tip,underside],[at,r,underside]]:
 		_tri(st,f[0],f[1],f[2],col)
-static func _foliage(seed_value:int,tall:bool,shrub:bool)->ArrayMesh:
+static func _foliage(world,seed_value:int,tall:bool,shrub:bool)->ArrayMesh:
+	var done:Dictionary=world.get_meta(&'casimbu_far_foliage',{})
+	var key:=Vector3i(seed_value,int(tall),int(shrub))
+	if not done.has(key):
+		var mesh:=ArrayMesh.new()
+		mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES,world.keep('far_foliage_%d_%d_%d'%[key.x,key.y,key.z],_foliage_arrays.bind(seed_value,tall,shrub)))
+		done[key]=mesh
+		world.set_meta(&'casimbu_far_foliage',done)
+	return done[key]
+static func _foliage_arrays(seed_value:int,tall:bool,shrub:bool)->Array:
 	var rng:=RandomNumberGenerator.new()
 	rng.seed=510827+seed_value
 	var st:=SurfaceTool.new();st.begin(Mesh.PRIMITIVE_TRIANGLES)
@@ -44,7 +53,7 @@ static func _foliage(seed_value:int,tall:bool,shrub:bool)->ArrayMesh:
 			var from:Vector3=a.position-branch*rng.randf_range(.0,.055)+Vector3(rng.randf_range(-.018,.018),rng.randf_range(-.025,.025),rng.randf_range(-.018,.018))
 			_leaf(st,from,direction,rng.randf_range(.024,.052) if not shrub else rng.randf_range(.035,.068),green.lightened(rng.randf_range(.0,.10)))
 	st.index()
-	return st.commit()
+	return st.commit_to_arrays()
 static func _tree_batch(world,poses:Array,variant:int,tall:bool,shrub:bool,name_str:String)->void:
 	if poses.is_empty():return
 	var bark:Material=preload('res://maps/Fidelity.gd').scan_material('jolcham_oak_bark_01',.46,Color('b6a993'))
@@ -56,7 +65,7 @@ static func _tree_batch(world,poses:Array,variant:int,tall:bool,shrub:bool,name_
 	var stem:MultiMeshInstance3D=world.batch(Trees._wood(variant,tall,3,world),poses,bark)
 	stem.name=name_str+'_wood'
 	stem.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	var leaves:MultiMeshInstance3D=world.batch(_foliage(variant,tall,shrub),poses,Bank._foliage(world,1.0,Color.WHITE,'oak_leaf_color.webp'))
+	var leaves:MultiMeshInstance3D=world.batch(_foliage(world,variant,tall,shrub),poses,Bank._foliage(world,1.0,Color.WHITE,'oak_leaf_color.webp'))
 	leaves.name=name_str+'_leaf'
 	leaves.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	for node in [stem,leaves]:

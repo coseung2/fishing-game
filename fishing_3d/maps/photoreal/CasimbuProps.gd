@@ -180,6 +180,13 @@ static func _fabric_panel(parent:Node3D, corners:Array, mat:Material, hammock:bo
 	st.generate_normals();st.generate_tangents()
 	P.part(parent,st.commit(),Vector3.ZERO,mat)
 
+## Props.rounded(), its arrays kept in the place's baked file.
+static func _rounded(map:Node3D,parent:Node3D,pos:Vector3,size:Vector3,r:float,mat:Material)->void:
+	var mesh:=ArrayMesh.new()
+	var arrays:Array=map.keep('rounded',P.rounded_arrays.bind(size,r)) if map.has_method('keep') else P.rounded_arrays(size,r)
+	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES,arrays)
+	P.part(parent,mesh,pos,mat)
+
 static func camp(map:Node3D,canoe:Node3D,bx:float,y:float,z:float)->void:
 	var wood=_scan("rough_wood",Color(.82,.72,.56))
 	var engine=_scan("rusty_metal_02",Color("9c5346"),.48)
@@ -188,15 +195,15 @@ static func camp(map:Node3D,canoe:Node3D,bx:float,y:float,z:float)->void:
 	var tarp=_fabric(Color("325b76"),Color("36556a"),0.0,420.0)
 	var cloth=_fabric(Color("8f442c"),Color("bd9148"),1.0,330.0)
 	## A small exposed longtail engine mounted on the original stern.
-	P.rounded(canoe,Vector3(0,.32,2.35),Vector3(.28,.10,.30),.022,steel)
-	P.rounded(canoe,Vector3(0,.46,2.40),Vector3(.27,.23,.31),.045,engine)
-	P.rounded(canoe,Vector3(0,.59,2.33),Vector3(.28,.11,.22),.032,engine)
+	_rounded(map,canoe,Vector3(0,.32,2.35),Vector3(.28,.10,.30),.022,steel)
+	_rounded(map,canoe,Vector3(0,.46,2.40),Vector3(.27,.23,.31),.045,engine)
+	_rounded(map,canoe,Vector3(0,.59,2.33),Vector3(.28,.11,.22),.032,engine)
 	for i in 5:
-		P.rounded(canoe,Vector3(0,.375+i*.031,2.46),Vector3(.30,.016,.22),.006,steel)
+		_rounded(map,canoe,Vector3(0,.375+i*.031,2.46),Vector3(.30,.016,.22),.006,steel)
 	_tube(canoe,[Vector3(0,.44,2.53),Vector3(0,.26,3.35),Vector3(0,-.02,4.95)],[.034,.028,.019],steel,14)
 	for s in [-1.0,1.0]:
 		_tube(canoe,[Vector3(s*.06,.34,2.32),Vector3(s*.14,.34,2.25),Vector3(s*.18,.43,1.94)],[.018,.016,.012],steel)
-		P.rounded(canoe,Vector3(s*.14,.31,2.28),Vector3(.055,.055,.12),.012,steel)
+		_rounded(map,canoe,Vector3(s*.14,.31,2.28),Vector3(.055,.055,.12),.012,steel)
 	var corners:Array=[]
 	for p in [Vector3(-2,0,-1.6),Vector3(2,0,-1.6),Vector3(-2,0,1.6),Vector3(2,0,1.6)]:
 		var tall:float=2.3 if p.x<0 else 1.8

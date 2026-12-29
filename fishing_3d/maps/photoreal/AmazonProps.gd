@@ -55,13 +55,14 @@ func _finish(slot:String)->Material:
 
 func mesh(kind:String)->ArrayMesh:
 	if _meshes.has(kind):return _meshes[kind]
-	var src:=load(DIR+kind+'.obj') as ArrayMesh
-	assert(src!=null and src.get_surface_count()>0, 'Missing Rio Negro model: '+kind)
-	var out:=src.duplicate(false) as ArrayMesh
+	# Read afresh, ours to dress: a copy of the loaded mesh is read back from
+	# the renderer, which a build on a thread has to wait for.
+	var out:=ResourceLoader.load(DIR+kind+'.obj','',ResourceLoader.CACHE_MODE_IGNORE) as ArrayMesh
+	assert(out!=null and out.get_surface_count()>0, 'Missing Rio Negro model: '+kind)
 	for i in out.get_surface_count():
 		var name:String=out.surface_get_name(i).trim_prefix('negro_')
 		if not FINISHES.has(name) and not name in ['glass','palm','palm_old','rope','hammock']:
-			var im:=src.surface_get_material(i)
+			var im:=out.surface_get_material(i)
 			if im: name=im.resource_name.trim_prefix('negro_')
 		out.surface_set_material(i,_finish(name))
 	_meshes[kind]=out

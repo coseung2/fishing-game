@@ -349,9 +349,14 @@ func shelf():
 	else: box(Vector3(15.0,.4,7.6),Vector3(.1,1.2,.1),PLANKS[5])
 
 ## Broken water lying on the river; plain is what the headless tier draws.
+## One material to each kind: making one asks the renderer for the shader's
+## uniforms, and a place being built on a thread waits for each answer.
+var _whites:={}
 func _white(speed:float,cover:float,opacity:float,plain:Dictionary)->Material:
 	if not scanned: return shaded('res://maps/Stream.gdshader',plain)
-	return shaded('res://maps/photoreal/RiffleFoam.gdshader',{'speed':speed,'cover':cover,'opacity':opacity})
+	var key:=Vector3(speed,cover,opacity)
+	if not _whites.has(key): _whites[key]=shaded('res://maps/photoreal/RiffleFoam.gdshader',{'speed':speed,'cover':cover,'opacity':opacity})
+	return _whites[key]
 
 ## The river's own rocks are worn round; the shared kit's are split ones.
 func boulders(poses:Array,tint:=Color('897e70')):

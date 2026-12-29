@@ -393,7 +393,8 @@ static func castanheira(world) -> void:
 				var off := Vector3(rng.randfn(0, 2.3), rng.randfn(.3, 1.0), rng.randfn(0, 2.3))
 				sockets.append({'position': s.position + off, 'direction': (s.direction + off * .35 + Vector3.UP * .3).normalized()})
 		var reach := Vector4(-1, 1, -1, 1)
-		_hang(world, _crown(sockets, 'broad', 2, 1.5, 77), _skin(world, 'broad', true, 48.0, reach, ['e6f2d0', 'f0ecc0'], false, .02), [Transform3D.IDENTITY], node.position, 'CasimbuCastanheiraLeaves', reach, BOTH)
+		var crown := _kept(world, 'castanheira_leaves', func() -> Array: return _crown_arrays(sockets, 'broad', 2, 1.5, 77))
+		_hang(world, crown, _skin(world, 'broad', true, 48.0, reach, ['e6f2d0', 'f0ecc0'], false, .02), [Transform3D.IDENTITY], node.position, 'CasimbuCastanheiraLeaves', reach, BOTH)
 
 
 ## The wood's edge comes down to the ground: saplings and shrubs under the first
@@ -401,6 +402,14 @@ static func castanheira(world) -> void:
 static func thicket(world) -> void:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 440117
+	var laid: Array = world.keep('wood_edge', _edge_places.bind(world, rng))
+	var bins: Dictionary = laid[0]
+	# The sockets below draw on from where the places left off.
+	rng.state = laid[1]
+	_grow_edge(world, rng, bins)
+
+
+static func _edge_places(world, rng: RandomNumberGenerator) -> Array:
 	var bins := {}
 	for i in 11500:
 		# The last of them close the bend above the falls, where one looks
@@ -421,6 +430,10 @@ static func thicket(world) -> void:
 		if not bins.has(tile): bins[tile] = []
 		var pivot := Vector3((tile.x + .5) * 24.0, 0, (tile.z + .5) * 24.0)
 		bins[tile].append(Transform3D(Basis(Vector3.UP, rng.randf() * TAU).scaled(Vector3(rng.randf_range(.85, 1.25), 1, rng.randf_range(.85, 1.25)) * high), Vector3(x, world.height(x, z) - .08, z) - pivot))
+	return [bins, rng.state]
+
+
+static func _grow_edge(world, rng: RandomNumberGenerator, bins: Dictionary) -> void:
 	var meshes := []
 	for v in 3:
 		var sockets := []
@@ -431,7 +444,10 @@ static func thicket(world) -> void:
 			var at := Vector3(cos(a) * out, .10 + up * .86, sin(a) * out)
 			sockets.append({'position': at, 'direction': (Vector3(cos(a), .55 + up * .8, sin(a))).normalized()})
 		var plant: String = ['broad', 'pinnate', 'broad'][v]
-		meshes.append([_crown(sockets, plant, 1, .34, 300 + v), _crown(sockets, plant, 2, .34, 300 + v), plant])
+		var forms := []
+		for level in [1, 2]:
+			forms.append(_kept(world, 'edge_leaf_%d_%d' % [v, level], func() -> Array: return _crown_arrays(sockets, plant, level, .34, 300 + v)))
+		meshes.append([forms[0], forms[1], plant])
 	var near := Vector4(-1, 1, 30, 3)
 	var away := Vector4(30, 3, -1, 1)
 	var skins := []
@@ -448,6 +464,15 @@ static func thicket(world) -> void:
 static func floor_cover(world) -> void:
 	var cover := load('res://maps/photoreal/ScanCover.gd')
 	if not cover.ready(): return
+	var by: Dictionary = world.keep('wood_floor', _floor_places.bind(world))
+	var budget := preload('res://maps/photoreal/CasimbuFloorBudget.gd')
+	budget.spread(world, 'fern', by.fern, 13.0, 70.0)
+	budget.spread(world, 'shrub', by.shrub, 14.0, 90.0, true)
+	budget.spread(world, 'herb', by.herb, 11.0, 46.0)
+	cover.spread(world, 'branch', by.branch, 12.0, 40.0)
+
+
+static func _floor_places(world) -> Dictionary:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 440213
 	var by := {'fern': [], 'shrub': [], 'herb': [], 'branch': []}
@@ -463,8 +488,4 @@ static func floor_cover(world) -> void:
 			var at := Vector2(x + rng.randfn(0, .8), z + rng.randfn(0, .8))
 			var size := rng.randf_range(.55, 1.5) * float({'fern': 1.2, 'shrub': 1.0, 'herb': 1.1, 'branch': 1.0}[id])
 			by[id].append(Transform3D(Basis(Vector3.UP, rng.randf() * TAU).scaled(Vector3.ONE * size), Vector3(at.x, world.drawn_height(at.x, at.y) - .04, at.y)))
-	var budget := preload('res://maps/photoreal/CasimbuFloorBudget.gd')
-	budget.spread(world, 'fern', by.fern, 13.0, 70.0)
-	budget.spread(world, 'shrub', by.shrub, 14.0, 90.0, true)
-	budget.spread(world, 'herb', by.herb, 11.0, 46.0)
-	cover.spread(world, 'branch', by.branch, 12.0, 40.0)
+	return by

@@ -148,6 +148,13 @@ static func lathe(parent,pos,profile,mat,sides=32,rot=Vector3.ZERO):
 ## vertices are pushed out onto the rounded shell, so moulded plastic cases
 ## catch light along their edges instead of reading as sharp blocks.
 static func rounded(parent,pos,size,r,mat,rot=Vector3.ZERO,steps=6):
+	var mesh:=ArrayMesh.new()
+	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES,rounded_arrays(size,r,steps))
+	return part(parent,mesh,pos,mat,rot)
+
+## The arrays of rounded()'s box, for a place that keeps them: making them
+## reads a box back from the renderer.
+static func rounded_arrays(size,r,steps=6)->Array:
 	var src=BoxMesh.new()
 	src.size=size
 	src.subdivide_width=steps
@@ -171,7 +178,7 @@ static func rounded(parent,pos,size,r,mat,rot=Vector3.ZERO,steps=6):
 	var st=SurfaceTool.new()
 	st.create_from_arrays(arrays)
 	st.generate_tangents()
-	return part(parent,st.commit(),pos,mat,rot)
+	return st.commit_to_arrays()
 
 ## A round bar swept along points (handles, wire bails), radius r.
 static func bar(parent,points,r,mat,sides=10):
