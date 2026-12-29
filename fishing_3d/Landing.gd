@@ -427,6 +427,20 @@ var _carried:=Vector3.ZERO
 func _beside_bank(dt:float)->void:
 	var f=game.f
 	if _tug_surface!=null: _tug_surface.clear()
+	var at_sea:bool=game.map_id=='open_sea'
+	if at_sea and f.net_in<0.0 and f.netted<0.0 and f.reached<0.0:
+		var fish_at:Vector3=f.bank_at+f.bank_away*f.gap
+		if f._sea_hull_at(fish_at,game.p.eye.global_position.y,game.w,game.p):
+			# The dry terminal projection is under the deck until its
+			# logical fish has swum to open water. No surface fish or wake.
+			specimen.hide()
+			net.hide()
+			game.gear.bob.hide()
+			game.gear.line.hide()
+			game.gear._hide_leader()
+			_kicked=f.kicking
+			return
+	if at_sea: specimen.show()
 	var swell:float=game.w.swell_at(f.bob.x,f.bob.z)
 	var low:Vector3=f.bob+Vector3.UP*(swell-.045)
 	if f.kicking!=_kicked:
@@ -488,6 +502,16 @@ func _beside_bank(dt:float)->void:
 	else: game.gear.reach(at,0.0)
 	specimen.position=at
 	specimen.rotation=turn
+	if at_sea and f.netted<0.0 and f.reached<0.0 and f.raised<.05:
+		# The logical centre can be wet while the large animated body
+		# still overlaps a rail. Do not let its lip or tail poke through.
+		var eye_y:float=game.p.eye.global_position.y
+		for point in [Vector3.ZERO,Vector3(.47,0,0),Vector3(-.47,0,0),Vector3(0,0,.19),Vector3(0,0,-.19)]:
+			if f._sea_hull_at(specimen.to_global(point),eye_y,game.w,game.p):
+				specimen.hide()
+				game.gear.line.hide()
+				game.gear._hide_leader()
+				return
 	game.w.pass_water(&'fish',at,at.y-swell,real_size*.28,dt)
 	if f.raised<=.1: _stir(at,at.y-swell,dt)
 	if net.visible: game.w.pass_water(&'net',net.global_position,net.global_position.y-swell,.26,dt)

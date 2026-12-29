@@ -1,6 +1,6 @@
 extends "res://tools/CheckedTree.gd"
 ## CI: (?m)^BOAT_REMOOR: [1-9]\d* checks, 0 failures$
-## Terminal geometry only. The same fish stays in logical water as the real
+## Ordinary bank geometry only (not the native terminal route). The same fish stays in logical water as the real
 ## Walker walks to stern, port and starboard on the deck; no simulated fight
 ## outcome or visual lip is used to claim a catch.
 const DT:=1./60.
@@ -100,7 +100,7 @@ func fixture(label:String,goal:Vector3,fish:Vector3):
 	f.phase="fight"
 	f.state={"result":"caught","distance":f._bank_m,"tension":24.0,"fish":f.catalog[f.index],"stamina":0.0,"slack":0.0}
 	f.stance=p.global_position
-	f._native_to_bank(p,w)
+	f._to_bank(p,w)
 	check(f.phase=="land",label+" terminal fixture enters land")
 	log_point(label+" initial")
 	walk_m=0.0

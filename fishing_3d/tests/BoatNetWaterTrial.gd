@@ -82,8 +82,8 @@ func run():
 	f.state={"result":"caught","distance":f._bank_m,"tension":24.0,"fish":f.catalog[f.index],"stamina":0.0,"slack":0.0}
 	f.stance=p.global_position
 	print("BOAT_NET_WATER fixture native terminal geometry bank_m=",f._bank_m," hook=",f.hook)
-	f._native_to_bank(p,w)
-	check(f.phase=="land","existing native terminal enters land from ladder")
+	f._to_bank(p,w)
+	check(f.phase=="land","existing ordinary bank enters land from ladder")
 	log_point("ladder")
 	tap(KEY_SPACE)
 	check(f.net_in<0.0,"actual SPACE rejected at ladder")
@@ -137,6 +137,38 @@ func run():
 	check(f._bank_water_at(f.bank_at,p.eye.global_position.y,w,p.get_world_3d().direct_space_state),"actual ray-clear bank")
 	tap(KEY_SPACE)
 	check(f.net_in>=0.0,"actual SPACE accepted inside existing reach")
+	# Ordinary sea rod: an obstacle arrives after SPACE, without granting
+	# the native terminal route's hull crossing permission.
+	f._mood=60.
+	f.kicking=false
+	await ticks(10)
+	check(f.net_in>0.0 and f.netted<0.0 and not f._sea_net_terminal_route,"ordinary scoop underway")
+	var old:Vector3=f.bank_at+f.bank_away*f.gap
+	var blocker:=StaticBody3D.new()
+	var shape:=CollisionShape3D.new()
+	shape.shape=BoxShape3D.new()
+	shape.shape.size=Vector3(.4,.4,.4)
+	blocker.add_child(shape)
+	blocker.position=Vector3(old.x,2.55,old.z)
+	g.add_child(blocker)
+	await physics_frame
+	check(not f._bank_water_at(old,p.eye.global_position.y,w,p.get_world_3d().direct_space_state),"ordinary subsequent net ray obstructed")
+	await ticks(1)
+	check(f.net_in<0.0 and f.netted<0.0 and f.phase=="land","ordinary blocked scoop aborted")
+	check((f.bank_at+f.bank_away*f.gap).distance_to(old)<.0001 and not f._sea_terminal_guiding and not f._sea_terminal_active,"ordinary abort neither moves fish nor grants native crossing")
+	blocker.queue_free()
+	await process_frame
+	await physics_frame
+	await ticks(3)
+	check(f._within_hand(true) and f._bank_water_at(f.bank_at+f.bank_away*f.gap,p.eye.global_position.y,w,p.get_world_3d().direct_space_state),"ordinary retry wet and reachable")
+	tap(KEY_SPACE)
+	check(f.net_in>=0.0,"ordinary valid real SPACE retry")
+	var scoop:=0.0
+	while f.net_in>=0.0 and scoop<2.0:
+		await ticks(1)
+		scoop+=DT
+	print("BOAT_NET_WATER interrupted ordinary retry scoop=",scoop," netted=",f.netted)
+	check(f.netted>=0.0 and scoop>=f.NET_S and scoop<=f.NET_S+DT+.001,"ordinary valid scoop keeps original timing")
 	print("BOAT_NET_WATER: %d checks, %d failures" % [checks,fails])
 	g.queue_free()
 	await process_frame
