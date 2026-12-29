@@ -354,20 +354,7 @@ func shrine_island():
 	for i in 26:
 		var a=_build_randf()*TAU
 		rocks.append(Transform3D(Basis(Vector3.UP,_build_randf()*TAU).scaled(Vector3(1.3,.7,1.1)*_build_randf_range(.6,1.4)),Vector3(ISLAND.x+cos(a)*7.4,_build_randf_range(-.4,.3),ISLAND.y+sin(a)*7.4)))
-	for i in SCARP.size()-1:
-		var a:Vector2=SCARP[i]
-		var b:Vector2=SCARP[i+1]
-		var way:=(b-a).normalized()
-		var into:=Vector2(way.y,-way.x)
-		var run:=rng.randf_range(0.0,.4)
-		while run<a.distance_to(b):
-			var p:=a+way*run+into*rng.randf_range(-.6,.25)
-			var size:=rng.randf_range(.18,.5)
-			var turn:=rng.randf()*TAU
-			run+=rng.randf_range(.3,.8)
-			if _along(LEDGE,p.x,p.y).x<_ledge_half(p.x,p.y) or _along(STAIR,p.x,p.y).x<size+1.6 or float(height(p.x,p.y))<0.0: continue
-			rocks.append(Transform3D(Basis(Vector3.UP,turn).scaled(Vector3(1.2,.8,1.0)*size),Vector3(p.x,float(height(p.x,p.y))+size*.15,p.y)))
-	_mossed_rocks(rocks,Color('8b857a'))
+	boulders(rocks,Color('8b857a'))
 	var shrine=Vector3(36,height(36,-21),-21)
 	slab(Transform3D(Basis(),shrine+Vector3(0,.3,0)),Vector3(3.2,.6,2.8),stone(Color('aaa496'),false))
 	slab(Transform3D(Basis(),shrine+Vector3(0,1.6,0)),Vector3(2.2,2.0,1.8),material(PLANKS[9]))
@@ -837,6 +824,19 @@ func _headland_rocks()->void:
 				var rise:=rng.randf_range(-.15,.25)
 				if high-low<.8 or _along(STAIR,q.x,q.y).x<size+1.5: continue
 				rocks.append(Transform3D(Basis(Vector3.UP,turn).scaled(Vector3(.9,.62,1.6)*size),Vector3(q.x,maxf(low,0.0)+(high-low)*tier+size*.15+rise,q.y)))
+	for i in SCARP.size()-1:
+		var a:Vector2=SCARP[i]
+		var b:Vector2=SCARP[i+1]
+		var way:=(b-a).normalized()
+		var into:=Vector2(way.y,-way.x)
+		var run:=rng.randf_range(0.0,.4)
+		while run<a.distance_to(b):
+			var p:=a+way*run+into*rng.randf_range(-.6,.25)
+			var size:=rng.randf_range(.18,.5)
+			var turn:=rng.randf()*TAU
+			run+=rng.randf_range(.3,.8)
+			if _along(LEDGE,p.x,p.y).x<_ledge_half(p.x,p.y) or _along(STAIR,p.x,p.y).x<size+1.6 or float(height(p.x,p.y))<0.0: continue
+			rocks.append(Transform3D(Basis(Vector3.UP,turn).scaled(Vector3(1.2,.8,1.0)*size),Vector3(p.x,float(height(p.x,p.y))+size*.15,p.y)))
 	_mossed_rocks(rocks,Color('77736a'),Color(.62,.63,.55))
 	var wet:=[]
 	for i in range(1,LEDGE.size()-1):
