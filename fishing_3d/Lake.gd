@@ -405,6 +405,7 @@ func _ready():
 		market=FishMarket.new(FishMarket.path_for(save_path),f.purse)
 		market_stamps=MarketStamps.new(MarketStamps.path_for(save_path))
 		market.attach_stamps(market_stamps)
+		f.purse.reconcile_sale_stamps(market_stamps)
 		if f.purse.notice!='': _later_notices.append(f.purse.notice)
 		f.catch_log.purse=f.purse
 		f.purse.begin(_kept_fish())
@@ -575,7 +576,7 @@ func present():
 	if _can_offer_catch_reward():
 		card.show_shop_rewards(ShopCatalog.receipt_value('bag'),ShopCatalog.receipt_value('tank'))
 	elif f.purse!=null and not f.purse.locked:
-		card.show_shop_rewards(_worth('bag'),_worth('tank'),_worth('release'))
+		card.show_shop_rewards(_worth('bag'),0,_worth('release'))
 ## What the fish on the card brings when it is kept there.
 func _worth(place: String) -> int:
 	var sum:=0
@@ -586,14 +587,14 @@ func _worth(place: String) -> int:
 ## closing line goes on.
 func _paid_for(place: String) -> String:
 	if f.purse==null or pending.is_empty(): return ''
-	var sum:=_worth(place)
+	var sum:=_worth('release') if place=='release' else 0
 	var got: Dictionary=f.purse.settle(_kept_fish(),f.catalog)
-	if sum<=0: return ''
-	if got.is_empty(): return '  지갑 파일을 읽지 못해 돈은 그대로예요'
-	if not got.saved: return '  돈은 저장하지 못해서 나중에 다시 더할게요'
-	var told:='  +'+Purse.won(sum)
-	if got.points>sum: told+='  밀린 +'+Purse.won(got.points-sum)
-	told+='  모두 '+Purse.won(f.purse.points)
+	if got.is_empty() or not got.saved: return '' # no new fishing-HUD notice
+	var told: String = ''
+	if sum>0 and got.points>0:
+		told='  +'+Purse.won(mini(sum,int(got.points)))
+		if got.points>sum: told+='  밀린 +'+Purse.won(got.points-sum)
+		told+='  모두 '+Purse.won(f.purse.points)
 	if got.live>0: told+='  미끼통 %d마리' % f.purse.left(f.Baits.LIVE)
 	return told
 
@@ -711,7 +712,7 @@ func _complete_catch(target, rec: Dictionary, replayed: bool) -> void:
 	if adopted or (rec.place=='tank' and not replayed):
 		_sync_tank_from_journal(records.back() if rec.place=='tank' else null)
 	_log_kept_catch()
-	var notice: String = ({'tank':'수족관 입수','bag':'보관 완료','release':'방생 완료'})[rec.place]
+	var notice: String = ({'tank':'수족관 입수','bag':'어망에 담음','release':'방생 완료'})[rec.place]
 	if rec.has('receipt_id'):
 		var credit := _credit_committed_catch(rec)
 		if credit>0: notice+='  포인트 +%d점' % credit
@@ -794,6 +795,7 @@ func _day_out() -> int:
 func _tick_conditions(dt: float) -> void:
 	var minute_before: float=clock.minute
 	var passed: float=clock.advance(dt)
+	if f.purse!=null: f.purse.advance_keepnet(passed)
 	if clock.minute<minute_before:
 		# Midnight: other fish are about.
 		_midnights+=1
@@ -2863,7 +2865,7 @@ func _decide_extended(place: String) -> void:
 		_put.append(pending.merged({'place':place}))
 		pending=strung.pop_front()
 		if not _keep_extended(place): return
-	var words: String=({'tank':'수족관 입수','bag':'보관 완료','release':'방생 완료'})[place]
+	var words: String=({'tank':'수족관 입수','bag':'어망에 담음','release':'방생 완료'})[place]
 	if not _put.is_empty(): words+=' %d마리' % (_put.size()+1)
 	_finish_catch(place,words+_paid_for(place))
 

@@ -64,6 +64,16 @@ var paid: Array[String] = []
 ## The last haul that was paid for in bait (BycatchBook.owed): each once.
 var hauls_paid := 0
 var settled := {}
+# Optional purse-owned sale inventory, never reconstructed from already settled fish.
+# Same file atomically holds the money, marks, and keepnet. Keep version 1
+# readable; version 2 prevents an older build from stripping an issued inventory.
+var keepnet: Array[Dictionary] = []
+var keepnet_clock := 0.0 # monotonic game minutes, not the clock's time of day
+var keepnet_stamps: Array[Dictionary] = []
+var _keepnet_enabled := false
+var _saved_clock := 0.0
+var _digest := ""
+var _pending_ages := {}
 var notice := ""
 var path := ""
 ## True when the file could not be read: it is left as it is, and nothing new
@@ -85,7 +95,10 @@ func _init(at := "") -> void:
 		notice = "지갑 파일을 읽지 못해 원본은 그대로 두었어요"
 	elif main.is_empty():
 		main = _read(path + ".bak")
-	if not main.is_empty(): _take(main)
+	if not main.is_empty():
+		_take(main)
+		_saved_clock = keepnet_clock
+	_digest = _digest_of(path)
 
 
 ## An amount as it is shown: 86 is "8,600원".
@@ -130,12 +143,13 @@ func has_bait(id: String) -> bool:
 ## Whether the catalogue tells that this kind is protected.
 static func guarded(row: Dictionary) -> bool:
 	var told: Variant = row.get("conservation")
-	return told is Dictionary and str(told.get("notice", "")) != ""
+	return told is Dictionary and told.get("notice") is String and not String(told.notice).strip_edges().is_empty()
 
 
 ## What a fish of this row and length brings when it is kept or let go there.
 static func worth(row: Dictionary, cm: float, place: String) -> int:
-	var share: float = {"bag": 1.0, "tank": TANK, "release": FREED if guarded(row) else 0.0}.get(place, 0.0)
+	# Bag value is a sale quote, not a receipt. Only guarded releases pay at catch.
+	var share: float = {"bag": 1.0, "tank": 0.0, "release": FREED if guarded(row) else 0.0}.get(place, 0.0)
 	if share == 0.0: return 0
 	var grown := clampf(cm / maxf(1.0, float(row.get("nominal_cm", cm))), SMALLEST, LARGEST)
 	return maxi(1, roundi(float(row.get("value", 0)) * grown * share))
@@ -200,14 +214,110 @@ func settle(records: Dictionary, catalog: Array) -> Dictionary:
 			settled[kind] += marks[i]
 			var rec: Dictionary = records[kind][i]
 			if int(rec.id) < 0 or int(rec.id) >= catalog.size(): continue
-			out.points += worth(catalog[int(rec.id)], float(rec.cm), str(rec.place))
-			if rec.place == "bag" and float(rec.cm) <= LIVE_CM and left(Baits.LIVE) < BUCKET:
-				bait[Baits.LIVE] = left(Baits.LIVE) + 1
-				out.live += 1
+			var row: Dictionary = catalog[int(rec.id)]
+			var place := str(rec.place)
+			if place == "release":
+				out.points += worth(row, float(rec.cm), place)
+			elif place == "bag":
+				if float(rec.cm) <= LIVE_CM and left(Baits.LIVE) < BUCKET:
+					bait[Baits.LIVE] = left(Baits.LIVE) + 1
+					out.live += 1
+				else:
+					var key := kind + ":" + marks[i]
+					if not _pending_ages.has(key): _pending_ages[key] = keepnet_clock
+					keepnet.append({"key": key, "id": int(rec.id), "cm": float(rec.cm),
+						"grams": int(rec.get("grams", 0)), "appearance_seed": int(rec.get("appearance_seed", 0)),
+						"caught_min": float(_pending_ages[key])})
+					_keepnet_enabled = true
 	if not changed: return out
 	points = mini(MOST_POINTS, points + int(out.points))
 	out.saved = _settled(before)
+	if out.saved: _pending_ages.clear()
 	return out
+
+# --- Keepnet and atomic sale --------------------------------------------------
+
+## Called with GameClock.advance()'s elapsed minutes only, never a wall date or
+## a selected starting hour. A rewind cannot make catch age negative.
+func advance_keepnet(passed: float) -> void:
+	if locked or not is_finite(passed) or passed <= 0.0: return
+	if not keepnet.is_empty() or not _pending_ages.is_empty():
+		keepnet_clock += passed
+
+static func freshness(minutes: float) -> float:
+	return 1.0 - .6 * clampf((minutes - 120.0) / 600.0, 0.0, 1.0)
+
+func fresh_of(record: Dictionary) -> float:
+	return freshness(maxf(0.0, keepnet_clock - float(record.get("caught_min", keepnet_clock))))
+
+func sale_value(record: Dictionary, catalog: Array, multipliers: Dictionary = {}) -> int:
+	var id := int(record.get("id", -1))
+	if id < 0 or id >= catalog.size(): return 0
+	var row: Dictionary = catalog[id]
+	var multiplier := float(multipliers.get(str(row.get("species_id", "")), 1.0))
+	if not is_finite(multiplier) or multiplier < 1.0 or multiplier > 4.0: return 0
+	return maxi(1, roundi(worth(row, float(record.cm), "bag") * fresh_of(record) * multiplier))
+
+func sale_rows(catalog: Array, multipliers: Dictionary = {}) -> Array[Dictionary]:
+	var rows: Array[Dictionary] = []
+	if locked: return rows
+	for record in keepnet:
+		var value := sale_value(record, catalog, multipliers)
+		if value <= 0: continue
+		var rec := record.duplicate(true)
+		rec["freshness"] = fresh_of(record)
+		rec["value"] = value
+		rows.append(rec)
+	return rows
+
+## Stable keys, no journal deletion. Repeated keys and a second sell are no-ops.
+## Purse is the transaction boundary; optional stamp receipts are committed in
+## the same write and consumed idempotently after MarketStamps.record succeeds.
+func sell(keys: Array, catalog: Array, multipliers: Dictionary = {}, stamp_day := -1) -> Dictionary:
+	var out := {"count": 0, "points": 0, "why": "", "sold": []}
+	if locked:
+		out.why = "지갑 파일을 읽지 못해 팔 수 없어요"
+		return out
+	var chosen := {}
+	for key: Variant in keys:
+		if key is String: chosen[key] = true
+	var total := 0
+	var sold: Array[Dictionary] = []
+	for rec in sale_rows(catalog, multipliers):
+		if chosen.has(rec.key):
+			sold.append(rec)
+			total += int(rec.value)
+	if sold.is_empty(): return out
+	if total > MOST_POINTS - points:
+		out.why = "지갑에 돈을 더 담을 수 없어요"
+		return out
+	var before := _data()
+	var sold_keys := {}
+	for rec in sold:
+		sold_keys[rec.key] = true
+		var species := str(catalog[int(rec.id)].get("species_id", ""))
+		if stamp_day >= 0 and multipliers.has(species):
+			keepnet_stamps.append({"species": species, "cm": float(rec.cm), "day": stamp_day})
+	keepnet.assign(keepnet.filter(func(rec: Dictionary) -> bool: return not sold_keys.has(rec.key)))
+	points += total
+	if not _settled(before):
+		out.why = UNSAVED
+		return out
+	out.count = sold.size()
+	out.points = total
+	out.sold = sold
+	return out
+
+func sell_all(catalog: Array, multipliers: Dictionary = {}, stamp_day := -1) -> Dictionary:
+	return sell(keepnet.map(func(rec: Dictionary): return rec.key), catalog, multipliers, stamp_day)
+
+func reconcile_sale_stamps(book) -> bool:
+	if book == null or locked: return false
+	if keepnet_stamps.is_empty(): return true
+	if not book.record(0, keepnet_stamps): return false
+	var before := _data()
+	keepnet_stamps.clear()
+	return _settled(before)
 
 
 func _known(kind: String) -> Dictionary:
@@ -312,7 +422,10 @@ func pay_haul(serial: int, id: String, n: int) -> int:
 ## False while there is still something to write. It tries again after a while,
 ## or at once with `now`, when the game is about to close.
 func flush(now := false) -> bool:
-	if not _dirty: return true
+	# Age is saved at least every game minute while idle; exact elapsed is
+	# flushed on sale, other legitimate writes, and orderly exit.
+	var age_due := keepnet_clock > _saved_clock and (now or keepnet_clock - _saved_clock >= 1.0)
+	if not _dirty and not age_due: return true
 	if locked or not now and Time.get_ticks_msec() < _retry_at: return false
 	return _wrote()
 
@@ -321,6 +434,7 @@ func _wrote() -> bool:
 	trouble = not _save()
 	_dirty = trouble
 	if trouble: _retry_at = Time.get_ticks_msec() + RETRY_MS
+	else: _saved_clock = keepnet_clock
 	return not trouble
 
 
@@ -336,6 +450,11 @@ func _data() -> Dictionary:
 		out.wire_on = wire_on
 	# A purse that was never paid so is written as it always was.
 	if hauls_paid > 0: out.hauls_paid = hauls_paid
+	if _keepnet_enabled:
+		out.version = 2
+		out.keepnet = keepnet.duplicate(true)
+		out.keepnet_clock = keepnet_clock
+		if not keepnet_stamps.is_empty(): out.keepnet_stamps = keepnet_stamps.duplicate(true)
 	return out
 
 
@@ -349,6 +468,15 @@ func _take(from: Dictionary) -> void:
 	hauls_paid = int(from.get("hauls_paid", 0))
 	wire = bool(from.get("wire", false))
 	wire_on = bool(from.get("wire_on", false))
+	_keepnet_enabled = int(from.get("version", 1)) >= 2
+	keepnet.clear()
+	for rec: Dictionary in from.get("keepnet", []):
+		keepnet.append({"key": str(rec.key), "id": int(rec.id), "cm": float(rec.cm),
+			"grams": int(rec.grams), "appearance_seed": int(rec.appearance_seed), "caught_min": float(rec.caught_min)})
+	keepnet_clock = float(from.get("keepnet_clock", 0.0))
+	keepnet_stamps.clear()
+	for stamp: Dictionary in from.get("keepnet_stamps", []):
+		keepnet_stamps.append({"species": str(stamp.species), "cm": float(stamp.cm), "day": int(stamp.day)})
 
 
 ## Keeps the change if it could be written, else goes back to how it was.
@@ -358,9 +486,13 @@ func _settled(before: Dictionary) -> bool:
 	return false
 
 
+static func _digest_of(at: String) -> String:
+	return FileAccess.get_sha256(at) if not at.is_empty() and FileAccess.file_exists(at) else ""
+
+
 func _save() -> bool:
 	if path.is_empty(): return true
-	if locked: return false
+	if locked or _digest_of(path) != _digest: return false
 	var text := JSON.stringify(_data(), "", true, true)
 	var tmp := path + ".tmp"
 	var file := FileAccess.open(tmp, FileAccess.WRITE)
@@ -370,7 +502,9 @@ func _save() -> bool:
 	file.close()
 	if not wrote or FileAccess.get_file_as_string(tmp) != text: return false
 	if FileAccess.file_exists(path) and DirAccess.copy_absolute(path, path + ".bak") != OK: return false
-	return DirAccess.rename_absolute(tmp, path) == OK
+	if DirAccess.rename_absolute(tmp, path) != OK: return false
+	_digest = text.sha256_text()
+	return true
 
 
 static func _whole(x: Variant, top: int) -> bool:
@@ -383,7 +517,7 @@ static func _read(at: String) -> Dictionary:
 	var json := JSON.new()
 	if json.parse(FileAccess.get_file_as_string(at)) != OK or not json.data is Dictionary: return {}
 	var d: Dictionary = json.data
-	if d.get("version") != 1 or not _whole(d.get("points"), MOST_POINTS): return {}
+	if (d.get("version") != 1 and d.get("version") != 2) or not _whole(d.get("points"), MOST_POINTS): return {}
 	if not (d.get("bait") is Dictionary and d.get("hooks") is Array and d.get("paid") is Array): return {}
 	for id: Variant in d.bait:
 		if not (id is String and Baits.WORDS.has(id) and _whole(d.bait[id], MOST)): return {}
@@ -400,4 +534,26 @@ static func _read(at: String) -> Dictionary:
 	var wire_fitted: Variant = d.get("wire_on", false)
 	if typeof(wire_owned) != TYPE_BOOL or typeof(wire_fitted) != TYPE_BOOL: return {}
 	if wire_fitted and not wire_owned: return {}
+	if d.get("version") == 2:
+		if not d.get("keepnet") is Array or not _number(d.get("keepnet_clock"), 0.0, 1e12): return {}
+		var keys := {}
+		var history_keys := {}
+		for kind: String in d.get("settled", {}):
+			var history: String = d.settled[kind]
+			for at_index in range(0, history.length(), MARK):
+				history_keys[kind+":"+history.substr(at_index, MARK)] = true
+		for rec: Variant in d.keepnet:
+			if not rec is Dictionary or not rec.get("key") is String or rec.key.is_empty() or keys.has(rec.key): return {}
+			if not _whole(rec.get("id"), 1000000) or not _number(rec.get("cm"), .001, 1000.0): return {}
+			if not _whole(rec.get("grams"), 1000000000) or not _whole(rec.get("appearance_seed"), 4294967295): return {}
+			if not _number(rec.get("caught_min"), 0.0, float(d.keepnet_clock)): return {}
+			if not history_keys.has(rec.key): return {}
+			keys[rec.key] = true
+		if not d.get("keepnet_stamps", []) is Array: return {}
+		for stamp: Variant in d.get("keepnet_stamps", []):
+			if not stamp is Dictionary or not stamp.get("species") is String or stamp.species.is_empty(): return {}
+			if not _whole(stamp.get("day"), 10000000) or not _number(stamp.get("cm"), .001, 1000.0): return {}
 	return d
+
+static func _number(value: Variant, low: float, high: float) -> bool:
+	return typeof(value) in [TYPE_INT, TYPE_FLOAT] and is_finite(float(value)) and float(value) >= low and float(value) <= high

@@ -1,21 +1,9 @@
 extends RefCounted
-## The auction hall's board at Solbaram harbour. Each day it tells which fish
-## the boats brought in plenty and which three are scarce. The plentiful ones
-## bite better off the breakwater that day; a scarce one, weighed at the hall's
-## desk, counts for two to four times its worth in points. A kept fish has had
-## its worth already (Purse.settle), so the desk adds only what is over that,
-## and never takes any back. The fish stays in every record.
-##
-## This is a game: catches are sold for its own money, and no law on sizes,
-## seasons or selling is kept here.
-##
-## The board is worked out from the player's own date, so nothing has to be
-## saved for it to say the same all day. What has to be saved is beside
-## the save, in a small book of the day: how many fish had been paid for when
-## the day's first one was kept, and the marks of those weighed. A fish is
-## today's when its mark came into the purse after that. So an old fish is
-## never fresh, whatever the clock is turned to, and a fish weighed once lies
-## before the next day's start for good.
+## The auction hall at Solbaram harbour. Every fish in the purse's keepnet
+## can be sold. The daily board's same three species have premium prices;
+## freshness comes only from elapsed game minutes. Purse owns sale money
+## and inventory atomically. The old day book is retained for recovery of
+## old stamp receipts and for the daily board, never as sale inventory.
 
 const Purse := preload("res://scripts/shop/Purse.gd")
 const MapCatalog := preload("res://maps/MapCatalog.gd")
@@ -195,71 +183,56 @@ func mind_day(day: int, purse: Purse, records: Dictionary = {}) -> void:
 	_unwritten = not _write(_day)
 
 
-## The day's three with what of today's catch can be weighed, the largest
-## first: each one of board().scarce with done (how many were weighed already),
-## ready ([{cm, mark}]), small (how many are too short) and points.
-func lines(day: int, records: Dictionary, catalog: Array, purse: Purse) -> Array:
-	var fresh := _fresh(day, records, purse)
-	var gone := {}
-	var weighed: Array = _day.get("weighed", []) if int(_day.get("day", -1)) == day else []
-	for one: Dictionary in weighed: gone[one.mark] = true
+## The daily board still supplies the same three premium multipliers.
+## Every keepnet fish is eligible; the older size and quantity calls are no
+## longer sale gates. Fish held through midnight takes today's quote.
+static func multipliers(day: int, catalog: Array) -> Dictionary:
+	var prices := {}
+	for want: Dictionary in board(day, catalog).scarce:
+		prices[str(want.species)] = float(want.times)
+	return prices
+
+
+func sale_rows(day: int, catalog: Array, purse: Purse) -> Array[Dictionary]:
+	if locked or purse == null: return []
+	return purse.sale_rows(catalog, multipliers(day, catalog))
+
+
+## Keep the existing three board portraits and offer details as a read-only
+## premium summary. Neither catch history nor the day's book is inventory.
+func lines(day: int, _records: Dictionary, catalog: Array, purse: Purse) -> Array:
+	var rows := sale_rows(day, catalog, purse)
 	var out := []
 	for want: Dictionary in board(day, catalog).scarce:
-		want.done = weighed.filter(func(one: Dictionary) -> bool: return one.species == want.species).size()
-		var caught: Array = fresh.filter(func(one: Dictionary) -> bool: return one.row == want.row and not gone.has(one.mark))
-		var ready: Array = caught.filter(func(one: Dictionary) -> bool: return fits(want, one.cm))
-		want.small = caught.size() - ready.size()
-		ready.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return a.cm > b.cm or (a.cm == b.cm and a.mark < b.mark))
-		want.ready = ready.slice(0, maxi(0, want.most - want.done))
+		want.done = 0
+		want.small = 0
+		want.ready = rows.filter(func(one: Dictionary) -> bool: return int(one.id) == int(want.row))
 		want.points = 0
-		for one: Dictionary in want.ready: want.points += gain(catalog[want.row], one.cm, want.times)
+		for one: Dictionary in want.ready: want.points += int(one.value)
 		out.append(want)
 	return out
 
 
-## Weighs everything the desk takes today: {count, points, why}, why being
-## "" when it went well. Both files change or neither does. When a stamp book
-## is given, the stamp values are kept in the book's optional pending field
-## until the stamp book can take them; filling them later never adds points.
-func weigh(day: int, records: Dictionary, catalog: Array, purse: Purse, stamps = null) -> Dictionary:
-	var out := {"count": 0, "points": 0, "why": ""}
+## The old day book remains readable to recover pre-upgrade stamp receipts.
+## New sale money, removal and pending stamp receipts commit in *one* Purse
+## write. Retrying the optional separate stamp book cannot pay fish again.
+func sell(day: int, keys: Array, catalog: Array, purse: Purse, stamps = null) -> Dictionary:
 	if locked or purse == null or purse.locked:
-		out.why = UNREAD if locked else "지갑 파일을 읽지 못해 돈을 드릴 수 없어요"
-		return out
+		return {"count": 0, "points": 0, "why": UNREAD if locked else "지갑 파일을 읽지 못해 팔 수 없어요", "sold": []}
 	if stamps != null: _stamps = stamps
 	var book = stamps if stamps != null else _stamps
-	if book != null: _reconcile_stamps(book)
-	var before := _day
-	var next := _day.duplicate(true)
-	var sum := 0
-	var count := 0
-	for line: Dictionary in lines(day, records, catalog, purse):
-		sum += line.points
-		for one: Dictionary in line.ready:
-			next.weighed.append({"mark": one.mark, "species": line.species})
-			if book != null:
-				var pending: Array = next.get("pending_stamps", []) if next.get("pending_stamps") is Array else []
-				pending.append({"mark": one.mark, "species": line.species, "day": day, "cm": float(one.cm)})
-				next["pending_stamps"] = pending
-			count += 1
-	if count == 0: return out
-	next.open = {"purse": _digest_of(purse.path), "count": count}
-	if not _write(next):
-		out.why = UNSAVED
-		return out
-	if not purse.earn(sum):
-		# Should this not be written either, the next start sees that the purse
-		# never changed and takes the weighing back.
-		_write(before)
-		out.why = UNSAVED
-		return out
-	next.erase("open")
-	_day = next
-	_write(next)
-	if book != null: _reconcile_stamps(book)
-	out.count = count
-	out.points = sum
-	return out
+	if book != null:
+		_reconcile_stamps(book)
+		purse.reconcile_sale_stamps(book)
+	var result := purse.sell(keys, catalog, multipliers(day, catalog), day)
+	if int(result.count) > 0 and book != null:
+		purse.reconcile_sale_stamps(book)
+	return result
+
+
+func weigh(day: int, _records: Dictionary, catalog: Array, purse: Purse, stamps = null) -> Dictionary:
+	var keys := sale_rows(day, catalog, purse).map(func(rec: Dictionary): return rec.key)
+	return sell(day, keys, catalog, purse, stamps)
 
 
 ## Fills the stamp book from what the day's book kept when an earlier stamp
@@ -277,25 +250,6 @@ func _reconcile_stamps(stamps = null) -> bool:
 	if not _write(cleared): return false
 	_day = cleared
 	return true
-
-
-## Today's kept fish that lie in the bag: {row, cm, mark}.
-func _fresh(day: int, records: Dictionary, purse: Purse) -> Array:
-	var out := []
-	if locked or purse == null or int(_day.get("day", -1)) != day: return out
-	var already := {}
-	for mark: Variant in _day.get("already", []): already[str(mark)] = true
-	for kind: String in records:
-		if not _day.from.has(kind) or not purse.settled.has(kind): continue
-		var new := {}
-		var known: String = purse.settled[kind]
-		for at in range(int(_day.from[kind]) * Purse.MARK, known.length(), Purse.MARK): new[known.substr(at, Purse.MARK)] = true
-		if new.is_empty(): continue
-		var marks := Purse._marks(records[kind])
-		for i in marks.size():
-			var rec: Dictionary = records[kind][i]
-			if new.has(marks[i]) and not already.has(marks[i]) and rec.get("place", "") == "bag": out.append({"row": int(rec.id), "cm": float(rec.cm), "mark": marks[i]})
-	return out
 
 
 # --- The file ---------------------------------------------------------------------

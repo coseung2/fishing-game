@@ -2,6 +2,7 @@ extends "res://ui/Page.gd"
 ## The bag (I): every fish kept in it, the newest first, each with its own
 ## portrait, length and weight, and the picked one large beside them.
 
+const Purse := preload("res://scripts/shop/Purse.gd")
 const SizeClass := preload("res://scripts/data/SizeClass.gd")
 const Sheet := preload("res://ui/FishSheet.gd")
 const FishFacts := preload("res://scripts/aquarium/AquariumFishFacts.gd")
@@ -28,7 +29,7 @@ func setup(owner_game, pictures) -> void:
 	portraits = pictures
 	portraits.ready_for.connect(_portrait_ready)
 	name = &"BagPage"
-	frame("가방")
+	frame("어망")
 	var column := VBoxContainer.new()
 	column.add_theme_constant_override(&"separation", 16)
 	var spread := HBoxContainer.new()
@@ -45,7 +46,7 @@ func setup(owner_game, pictures) -> void:
 	_grid.add_theme_constant_override(&"h_separation", 14)
 	_grid.add_theme_constant_override(&"v_separation", 14)
 	column.add_child(_grid)
-	_empty = say("보관한 물고기가 없어요", 20, Kit.CREAM_SOFT)
+	_empty = say("어망에 물고기가 없어요", 20, Kit.CREAM_SOFT)
 	_empty.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_empty.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	_empty.size_flags_vertical = SIZE_EXPAND_FILL
@@ -63,11 +64,12 @@ func setup(owner_game, pictures) -> void:
 
 
 func open() -> void:
-	_kept = game.catch_view().filter(func(rec: Dictionary) -> bool: return rec.get("place", "tank") == "bag" and int(rec.id) < game.f.catalog.size())
+	_kept = game.f.purse.sale_rows(game.f.catalog) if game.f.purse!=null else game.catch_view().filter(func(rec: Dictionary) -> bool: return rec.get("place", "tank") == "bag" and int(rec.id) < game.f.catalog.size())
+	_empty.text = "지갑 파일을 읽지 못했어요" if game.f.purse!=null and game.f.purse.locked else "어망에 물고기가 없어요"
 	_kept.reverse()
 	page = 0
 	picked = 0
-	note.text = "보관한 물고기 %d마리" % _kept.size()
+	note.text = "어망 물고기 %d마리" % _kept.size()
 	show()
 	_fill()
 
@@ -173,6 +175,9 @@ func _show_picked() -> void:
 	if grams > 0.0: _sheet.add_row("무게", "%.2f kg" % (grams * .001) if grams >= 1000.0 else "%d g" % int(grams))
 	_sheet.add_row("크기", SizeClass.NAMES[SizeClass.of(id, cm)], Kit.GOLD if SizeClass.of(id, cm) == SizeClass.TROPHY else Kit.CREAM)
 	_sheet.add_row("희귀도", RARITY.get(str(species.get("rarity", "common")), "일반"))
+	if rec.has("freshness"):
+		_sheet.add_row("신선도", "%d%%" % roundi(float(rec.freshness)*100.0))
+		_sheet.add_row("지금 값", Purse.won(int(rec.value)))
 	# The log's best counts the fish let go as well, as its own page does.
 	var name_id := str(species.get("species_id", ""))
 	var best := cm
@@ -221,6 +226,10 @@ func _card(rec: Dictionary, at: int) -> Control:
 	row.add_child(figures)
 	row.add_child(say(grade, 14, Kit.GOLD if SizeClass.of(id, cm) == SizeClass.TROPHY else Kit.CREAM_SOFT))
 	card.accessibility_name = "%s     %s     %s" % [called.text, size_text, grade]
+	if rec.has("freshness"):
+		var price := "%d%% · %s" % [roundi(float(rec.freshness)*100.0),Purse.won(int(rec.value))]
+		column.add_child(say(price,14,Kit.GOLD))
+		card.accessibility_name += "     신선도 "+price
 	return card
 
 
