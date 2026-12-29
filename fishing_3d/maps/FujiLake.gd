@@ -910,12 +910,15 @@ func _headland_cover()->void:
 		if not _on_headland(x,z) and _along(STAIR,x,z).x>6.0: continue
 		if shore(x,z)<.6 or _near_path(x,z,1.5) or _on_scarp(x,z): continue
 		_lay(sets[pick],rng,Vector3(x,0,z),0.0,0.0,size)
+	for id:String in sets:
+		if id!='litter': Cover.spread(self,id,sets[id],10.0,34.0)
+	# The leaves go last, so that the new children are all theirs to re-skin.
 	var before:=get_child_count()
-	for id:String in sets: Cover.spread(self,id,sets[id],10.0,34.0 if id!='litter' else 42.0)
+	Cover.spread(self,'litter',sets.litter,10.0,42.0)
 	var leaf:=_leaf_skin()
 	for i in range(before,get_child_count()):
 		var node:=get_child(i) as GeometryInstance3D
-		if node!=null and node.has_meta('cover_litter'): node.material_override=leaf
+		if node!=null: node.material_override=leaf
 
 # --- The hill wood (photoreal tier) -----------------------------------------
 ## Scanned trees over the two side hills and the bare rim of the built ground:
