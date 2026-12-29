@@ -1,5 +1,5 @@
 extends 'res://tests/MapCatalogTrial.gd'
-## Independent randomized high-quay run for local headless diagnosis.
+## CI: (?m)^Map catalog: 62 checks, 0 failures$
 ## The full MapCatalogTrial uses the recorded Jeju individual in its CI gate;
 ## this replay deliberately leaves Individual.new_seed() random.
 
