@@ -696,8 +696,9 @@ func woods():
 ## Early summer has closed over the slopes: ferns, brambles and saplings in
 ## beds of three to seven, thick under the wood and thin on the steepest ground.
 func _slopes()->void:
-	var Cover:=load('res://maps/photoreal/mist/MistPlantSeat.gd')
-	var beds:Dictionary=keep('slope_beds',_slope_beds)
+	var Seat:=preload('res://maps/photoreal/mist/MistPlantSeat.gd')
+	var Cover:=preload('res://maps/photoreal/ScanCover.gd')
+	var beds:Dictionary=Seat.slope_layouts(self,_slope_beds)
 	Cover.spread(self,'fern',beds.fern,13.0,72.0)
 	Cover.spread(self,'shrub',beds.shrub,14.0,110.0,true)
 	Cover.spread(self,'grass',beds.grass,11.0,48.0)
