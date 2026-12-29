@@ -627,15 +627,11 @@ func _island_growth()->void:
 	# No GroundPatch lies here for the leaves and the moss to hug: they take
 	# skins of their own that lie where they are put, and names of their own.
 	var leaf:=_leaf_skin()
-	var moss_skin:=(Cover.skin(self,'weed_moss') as ShaderMaterial).duplicate() as ShaderMaterial
-	moss_skin.set_shader_parameter('bare',1.0)
-	moss_skin.set_shader_parameter('shade',Vector3(.55,.66,.7))
-	windy(moss_skin)
 	for i in range(before,get_child_count()):
 		var node:=get_child(i) as GeometryInstance3D
 		if node==null: continue
 		if str(node.name).begins_with('ScanCover_litter'): node.material_override=leaf
-		if str(node.name).begins_with('ScanCover_weed_moss'): node.material_override=moss_skin
+		if str(node.name).begins_with('ScanCover_weed_moss'): node.material_override=_moss_skin()
 		node.name='IslandCover_%d'%i
 
 ## A flat pad of moss laid with the slope where the ground under its four
@@ -1286,11 +1282,17 @@ func _headland_cover()->void:
 		if not _on_headland(x,z) and _along(STAIR,x,z).x>6.0: continue
 		if shore(x,z)<.6 or _near_path(x,z,1.5) or _on_scarp(x,z): continue
 		_lay(sets[pick],rng,Vector3(x,0,z),0.0,0.0,size)
-	_note_moss('lip',sets.weed_moss.slice(0,on_lip))
-	_note_moss('stair_banks',sets.weed_moss.slice(on_lip,on_banks))
-	_note_moss('headland',sets.weed_moss.slice(on_banks))
+	# Seated a heap at a time, each on a stream of its own.
+	var on_lip_pads:=_seated_moss(sets.weed_moss.slice(0,on_lip),3787)
+	var bank_pads:=_seated_moss(sets.weed_moss.slice(on_lip,on_banks),3788)
+	var head_pads:=_seated_moss(sets.weed_moss.slice(on_banks),3789)
+	_note_moss('lip',on_lip_pads)
+	_note_moss('stair_banks',bank_pads)
+	_note_moss('headland',head_pads)
+	sets.weed_moss=on_lip_pads+bank_pads+head_pads
 	for id:String in sets:
-		if id!='litter': Cover.spread(self,id,sets[id],10.0,34.0)
+		if id=='weed_moss': _spread_moss(sets[id],10.0,34.0)
+		elif id!='litter': Cover.spread(self,id,sets[id],10.0,34.0)
 	# The leaves go last, so that the new children are all theirs to re-skin.
 	var before:=get_child_count()
 	Cover.spread(self,'litter',sets.litter,10.0,42.0)
@@ -1304,6 +1306,10 @@ func _headland_cover()->void:
 ## the far meshes of Sanbit's trees (ScanTrees.plant_far), with no solids and
 ## no shadows. Placed by the lie of the land, not by where anyone looks, on a
 ## random stream of their own: nothing else in the place moves.
+## Of the spots rolled for moss round the headland and the wood, this share
+## gets a pad: all of them at once would litter the view.
+const MOSS_KEPT:=.35
+var _moss:ShaderMaterial
 const HillTrees:=preload('res://maps/photoreal/ScanTrees.gd')
 const Cover:=preload('res://maps/photoreal/ScanCover.gd')
 const TreeFeet:=preload('res://maps/photoreal/TreeFeet.gd')
@@ -1370,11 +1376,42 @@ func _dress_feet(woods:Array)->void:
 			if d<9.0+3.0*noise.get_noise_2d(at.x*2.0,at.z*2.0) or Vector2(at.x,at.z).length()>walk_radius+8.0: continue
 			if rng.randf()<.55: _lay(sets.litter,rng,at,0.0,0.0,rng.randf_range(.8,1.5))
 			elif rng.randf()<.22: _lay(sets['fern' if rng.randf()<.5 else 'weed_stems'],rng,at,0.0,0.0,rng.randf_range(.6,1.1))
+	sets.weed_moss=_seated_moss(sets.weed_moss,3792)
 	_note_moss('wood',sets.weed_moss)
-	for id:String in sets: Cover.spread(self,id,sets[id],10.0,34.0 if id!='litter' else 42.0)
+	for id:String in sets:
+		if id=='weed_moss': _spread_moss(sets[id],10.0,34.0)
+		else: Cover.spread(self,id,sets[id],10.0,34.0 if id!='litter' else 42.0)
 	var leaf:=_leaf_skin()
 	for node in get_children():
 		if str(node.name).begins_with('ScanCover_litter'): node.material_override=leaf
+
+## No GroundPatch lies under this place, so its moss wears a skin of its own
+## that lies where the pad is put, darker and less yellow than elsewhere.
+func _moss_skin()->ShaderMaterial:
+	if _moss==null:
+		_moss=(Cover.skin(self,'weed_moss') as ShaderMaterial).duplicate() as ShaderMaterial
+		_moss.set_shader_parameter('bare',1.0)
+		_moss.set_shader_parameter('shade',Vector3(.55,.66,.7))
+		windy(_moss)
+	return _moss
+
+## The spots `laid` for moss thinned to MOSS_KEPT of them, each a small pad
+## where one can lie (_lay_pad). The stream that laid them is not drawn on.
+func _seated_moss(laid:Array,from_seed:int)->Array:
+	var rng:=RandomNumberGenerator.new()
+	rng.seed=from_seed
+	var out:=[]
+	for t:Transform3D in laid:
+		var roll:=rng.randf()
+		var turn:=rng.randf()*TAU
+		var size:=rng.randf_range(.35,.8)
+		if roll<MOSS_KEPT: _lay_pad(out,Vector2(t.origin.x,t.origin.z),turn,size)
+	return out
+
+func _spread_moss(poses:Array,near:float,far:float)->void:
+	var before:=get_child_count()
+	Cover.spread(self,'weed_moss',poses,near,far)
+	for i in range(before,get_child_count()): (get_child(i) as GeometryInstance3D).material_override=_moss_skin()
 
 ## Where each heap of moss was laid, for tools/scenery/fuji_moss_check.gd.
 func _note_moss(where:String,poses:Array)->void:
