@@ -464,7 +464,7 @@ static func _foam(world,data:Dictionary)->Array:
 	return report
 
 static func add(world,poses:Array,tint:Color)->bool:
-	var data:=geometry(world,poses)
+	var data:Dictionary=world.keep('rapids_bed',func()->Dictionary: return geometry(world,poses)).duplicate()
 	if not data.valid:
 		world.set_meta("rapids_route_failure",data)
 		push_warning("Casimbu rapids bed: route validation failed, original rocks retained: "+str(data))

@@ -63,7 +63,14 @@ static func form(world,x:float,z:float)->float:
 func _index(i:int,j:int)->int:return j*WIDTH+i
 func _grid(x:float,z:float)->Vector2:return Vector2((x+GRID_HALF)/STEP,(z+GRID_HALF)/STEP)
 
+## The same every time, so kept in the place's baked file.
 func build_field(world)->void:
+	var made:Array=world.keep('ridge_field',_field.bind(world))
+	heights=made[0]
+	colours=made[1]
+	covered=made[2]
+
+func _field(world)->Array:
 	heights.resize(WIDTH*WIDTH)
 	colours.resize(WIDTH*WIDTH)
 	covered.resize((WIDTH-1)*(WIDTH-1))
@@ -80,6 +87,7 @@ func build_field(world)->void:
 			var center:=a+Vector2.ONE*STEP*.5
 			if center.length()>=INNER+STEP*.7071068 and center.length()<=OUTER:
 				covered[j*(WIDTH-1)+i]=1
+	return [heights,colours,covered]
 
 func has_surface(x:float,z:float)->bool:
 	var f:=_grid(x,z)
