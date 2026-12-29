@@ -5,6 +5,7 @@ on:
     branches: [main]
     paths:
       - 'fishing_3d/**'
+      - 'native/**'
       - '.gitattributes'
       - '.lfsconfig'
       - 'ci/**'
@@ -19,6 +20,24 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  native-core:
+    if: github.event_name == 'workflow_dispatch' || github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - name: Check out native core without LFS
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 1
+          lfs: false
+          sparse-checkout: native/fishing_core
+      - name: Install fingerprinted Rust version
+        run: rustup toolchain install 1.93.1 --profile minimal
+      - name: Release core tests
+        working-directory: native/fishing_core
+        run: cargo +1.93.1 test --release --locked
+
   # CPU-only contract tests of the gate itself: no LFS objects and no Godot.
   contracts:
     if: github.event_name == 'workflow_dispatch' || github.event.pull_request.head.repo.full_name == github.repository
@@ -282,22 +301,23 @@ jobs:
           retention-days: 14
 
   verify:
-    needs: [contracts, trials, shader-check, look, windows-export]
+    needs: [native-core, contracts, trials, shader-check, look, windows-export]
     # Failed, canceled, skipped or lost jobs must never read as acceptance.
     if: always() && (github.event_name == 'workflow_dispatch' || github.event.pull_request.head.repo.full_name == github.repository)
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     steps:
-      - name: The contract tests and all four required jobs completed
+      - name: The native core, contract tests and all four required jobs completed
         env:
+          NATIVE_CORE: ${{ needs['native-core'].result }}
           CONTRACTS: ${{ needs.contracts.result }}
           TRIALS: ${{ needs.trials.result }}
           SHADERS: ${{ needs['shader-check'].result }}
           LOOK: ${{ needs.look.result }}
           EXPORT: ${{ needs['windows-export'].result }}
         run: |
-          echo "contracts: $CONTRACTS, trials: $TRIALS, shader-check: $SHADERS, look: $LOOK, windows-export: $EXPORT"
-          [ "$CONTRACTS" = success ] && [ "$TRIALS" = success ] && [ "$SHADERS" = success ] && [ "$LOOK" = success ] && [ "$EXPORT" = success ]
+          echo "native-core: $NATIVE_CORE, contracts: $CONTRACTS, trials: $TRIALS, shader-check: $SHADERS, look: $LOOK, windows-export: $EXPORT"
+          [ "$NATIVE_CORE" = success ] && [ "$CONTRACTS" = success ] && [ "$TRIALS" = success ] && [ "$SHADERS" = success ] && [ "$LOOK" = success ] && [ "$EXPORT" = success ]
       - name: Check out the exact event source for receipt verification
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         timeout-minutes: 3

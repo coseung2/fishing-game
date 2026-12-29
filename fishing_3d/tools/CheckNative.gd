@@ -8,7 +8,7 @@ const RustTug := preload("res://scripts/fishing/RustTug.gd")
 
 
 func _init() -> void:
-	if RustTug.available():
+	if RustTug.rated_available():
 		print("CHECK_NATIVE ok abi=%d" % RustTug.ABI_VERSION)
 		quit(0)
 	else:

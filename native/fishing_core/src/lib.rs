@@ -1,6 +1,8 @@
 //! Fixed-step, engine-independent fishing simulation. SI units, Y up, -Z forward.
 #![forbid(unsafe_code)]
 mod damage;
+mod gear;
+pub use gear::{GearStages, GearRatings, rated_strain_kgf};
 mod wear;
 pub use wear::Wear;
 mod fish;
@@ -88,6 +90,8 @@ pub struct Config {
     pub rod_scale: f64,
     pub rod_limit_nm: f64,
     pub handle_torque: f64,
+    /// None keeps the legacy v1/v2 configuration and solver.
+    pub gear: Option<GearStages>,
     pub drag: u8,
     pub line_limit_n: f64,
     pub knot: f64,
@@ -117,6 +121,7 @@ impl Default for Config {
             rod_scale: 1.,
             rod_limit_nm: 42.,
             handle_torque: 4.,
+            gear: None,
             drag: 6,
             line_limit_n: 42.,
             knot: 0.9,
@@ -161,6 +166,7 @@ impl Config {
             && self.start.is_finite()
             && (0.00005..=0.003).contains(&self.diameter)
             && self.temperament.valid()
+            && self.gear.is_none_or(|g| g.ratings().is_some())
             && (0.0..=thrust_limit).contains(&self.thrust_n)
             && (1.0..=1000.).contains(&self.capacity)
             && self.drag <= 20
@@ -251,6 +257,7 @@ pub struct Fight {
 }
 impl Fight {
     pub fn new(config: Config, seed: u64) -> Result<Self, Error> {
+        let config = if let Some(stages) = config.gear { config.with_gear(stages)? } else { config };
         if !config.valid() {
             return Err(Error::InvalidConfig);
         }
@@ -360,6 +367,7 @@ impl Fight {
                 self.tick as f64 * DT + sub as f64 * H,
                 c.thrust_n,
                 self.line.loads[LINKS - 1] / c.strain_n,
+                c.gear.is_some(),
             );
             let u = water.current - self.line.v[LINKS];
             // Neutrally buoyant fish, implicit quadratic drag in water. A fish on a
