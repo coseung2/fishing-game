@@ -668,7 +668,6 @@ func _cedar_places()->Array:
 func headland()->void:
 	_stair_stones()
 	_headland_rocks()
-	_face_wall()
 	_stair_rail()
 	var trees:Array=keep('headland_wood',_cedar_places)
 	var foot:=Vector3(GREAT_CEDAR.x,drawn_height(GREAT_CEDAR.x,GREAT_CEDAR.y),GREAT_CEDAR.y)
@@ -707,33 +706,6 @@ func _great_cedar(foot:Vector3)->void:
 		remove_child(node)
 		node.free()
 
-## The face is too steep to climb but a ramp all the same; this stops anyone
-## working their way up it sideways.
-func _face_wall()->void:
-	var body:=StaticBody3D.new()
-	add_child(body)
-	for i in SCARP.size()-1:
-		var a:Vector2=SCARP[i]
-		var b:Vector2=SCARP[i+1]
-		var way:=(b-a).normalized()
-		var into:=Vector2(way.y,-way.x)
-		var run:=.5
-		while run<a.distance_to(b):
-			var p:=a+way*run
-			run+=1.0
-			# Where the face stands, and also where the stairs' bank has worn
-			# it down beside their foot.
-			var low:float=height(p.x-into.x*.2,p.y-into.y*.2)
-			var high:float=maxf(height(p.x+into.x*1.2,p.y+into.y*1.2),low+.8)
-			if _lip(p.x,p.y,_lie(p.x,p.y),_along(SCARP,p.x,p.y))<1.0 or _along(STAIR,p.x,p.y).x<2.2: continue
-			var piece:=CollisionShape3D.new()
-			var box:=BoxShape3D.new()
-			box.size=Vector3(.3,high-low+.9,1.15)
-			piece.shape=box
-			piece.position=Vector3(p.x+into.x*.35,(low+high+.9)*.5,p.y+into.y*.35)
-			piece.rotation.y=atan2(way.x,way.y)
-			body.add_child(piece)
-
 ## A wooden rail on the headland side of the stairs, from the rock face to the
 ## crest, so the climb is by the stairs.
 func _stair_rail()->void:
@@ -764,9 +736,9 @@ func _stair_rail()->void:
 			rails.append(Transform3D(turn*Basis.from_scale(Vector3(1,1,long)),(from+to)*.5+Vector3(0,up,0)))
 		var piece:=CollisionShape3D.new()
 		var box:=BoxShape3D.new()
-		box.size=Vector3(.12,1.7,long+.1)
+		box.size=Vector3(.12,1.35,long+.1)
 		piece.shape=box
-		piece.transform=Transform3D(turn,(from+to)*.5+Vector3(0,.65,0))
+		piece.transform=Transform3D(turn,(from+to)*.5+Vector3(0,.47,0))
 		body.add_child(piece)
 	var wood:Material=paint('6b4836',.9)
 	var stake:=BoxMesh.new()
