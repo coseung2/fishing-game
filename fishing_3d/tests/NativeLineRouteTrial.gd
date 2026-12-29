@@ -7,6 +7,7 @@ const Native=preload("res://scripts/fishing/RustTug.gd")
 const Catalog=preload("res://scripts/shop/ShopCatalog.gd")
 const Profile=preload("res://scripts/fishing/RustTemperament.gd")
 const Hooks=preload("res://scripts/fishing/Hooks.gd")
+const Grades=preload("res://scripts/fishing/GearStages.gd")
 var failures:=0
 var checks:=0
 
@@ -42,6 +43,13 @@ func check(ok:bool,label:String) -> void:
 		failures+=1
 		printerr("NATIVE_LINE_FAIL ",label)
 
+func set_fixture_drag(f, step:int) -> void:
+	if f.rust_enabled and f.RustTug.rated_available():
+		f._reset_rated_drag()
+		f._rated_drag=step
+	else:
+		f.tug_drag=step
+
 func _initialize(): run.call_deferred()
 func index_of(f,id:String)->int:
 	return f.catalog.find_custom(func(row):return row.get("species_id","")==id)
@@ -70,7 +78,8 @@ func bridge_frame(core)->Dictionary:
 
 func run():
 	var args:=OS.get_cmdline_user_args()
-	var old:=args.has("--expect-old-dll")
+	var old:=args.has("--expect-incompatible-dll") or args.has("--expect-old-dll")
+	var abi2:=args.has("--expect-abi2")
 	var missing:=args.has("--expect-no-native")
 	var host:=Host.new()
 	var p:=Player.new()
@@ -82,6 +91,7 @@ func run():
 	f.rust_enabled=true
 	var class_exists:=ClassDB.class_exists(&"RustFishingFight") and ClassDB.can_instantiate(&"RustFishingFight")
 	check(Native.available()==(not (old or missing)),"explicit ABI capability matches fixture")
+	if abi2: check(Native.native_version()==2 and not Native.rated_available(),"actual ABI2 remains legacy native")
 	if old or missing:
 		check(class_exists==old,"wrong/missing class tested separately")
 		accepted_cast(f,p,w,'float')
@@ -94,6 +104,32 @@ func run():
 		quit(0 if failures==0 else 1)
 		return
 
+	# Validate the public runtime-only grade API independently of shop ownership.
+	var grades_probe=Angler.new()
+	grades_probe.rust_enabled=true
+	for entry in [[3,Vector3i.ONE],[5,Vector3i.ONE],[7,Vector3i(2,2,1)],[9,Vector3i(3,2,2)],[12,Vector3i(4,3,2)]]:
+		check(grades_probe.set_hook(entry[0]) and grades_probe.effective_gear_stages()==entry[1],"pre-inventory equipped hook mapping "+str(entry[0]))
+	check(grades_probe.set_hook(5) and grades_probe.tug_drag==6,"starter default drag unchanged")
+	check(not grades_probe.set_gear_stages(0,1,1) and not grades_probe.set_gear_stages(1,4,1) and not grades_probe.set_gear_stages(1,1,3),"invalid independent grades rejected")
+	check(grades_probe.set_gear_stages(4,1,2) and grades_probe.effective_gear_stages()==Vector3i(4,1,2),"independent grades accepted")
+	check(grades_probe.set_hook(7) and grades_probe.effective_gear_stages()==Vector3i(4,1,2),"explicit grades override hook fallback")
+	grades_probe.phase='fight'
+	check(not grades_probe.set_gear_stages(1,1,1),"fight cannot change grades")
+	grades_probe.free()
+	if Native.rated_available():
+		var ratings_probe:Variant=ClassDB.instantiate(Native.NATIVE_CLASS)
+		for l in range(1,5):
+			for r in range(1,4):
+				for e in range(1,3):
+					var stages:=Vector3i(l,r,e)
+					var ratings:Dictionary=ratings_probe.gear_ratings(stages)
+					check(is_equal_approx(ratings.line_kgf,Grades.line_kgf(stages)) and is_equal_approx(ratings.rod_nm,Grades.ROD_NM[r-1]) and is_equal_approx(ratings.handle_nm,Grades.HANDLE_NM[e-1]) and is_equal_approx(ratings.brake_scale,Grades.brake_scale(stages)) and is_equal_approx(ratings.breakaway,1.18 if e==2 else 1.0),"native/host rating parity "+str(stages))
+		check(ratings_probe.gear_ratings(Vector3i.ZERO).is_empty(),"invalid native ratings rejected")
+		check(not ratings_probe.begin_v3('shiri',1,.5,1.,Vector3(3.8,3.06,1.75),Vector3(0,-.8,-14),3.,6,PackedFloat64Array([0,0,0,0,0,0,0]),0.,100.,Profile.neutral(),Vector3i(5,1,1)),"invalid native begin grade rejected")
+		check(is_equal_approx(Grades.strain_kgf(10.),7.65),"soft strain above 5kgf")
+		check(Grades.drag_kgf(6,Vector3i(1,1,2),100.,15.)>Grades.drag_kgf(6,Vector3i.ONE,100.,15.),"medium brake has more torque")
+		var safe:=Grades.safe_step(Vector3i(4,3,2),9.,100.,15.,.85)
+		check(Grades.drag_kgf(safe,Vector3i(4,3,2),100.,15.)<=9.*.85 and Grades.drag_kgf(safe+1,Vector3i(4,3,2),100.,15.)>9.*.85,"actual radius safety cap")
 	# Actual route selection in two distinct maps and both supported rig families.
 	accepted_cast(f,p,w,'bottom')
 	strike(f,p,w,'shiri',18.0)
@@ -112,6 +148,25 @@ func run():
 	strike(f,p,w,'gamseongdom',20.0)
 	check(f.native_fight(),"another spot single float native")
 	f.cancel()
+	if Native.rated_available():
+		# A worn leader starts looser for that fight only.
+		set_fixture_drag(f,6)
+		var slot:int=f.hand_slot()
+		var worn:PackedFloat64Array=f.equipment.rows[slot].duplicate()
+		var fresh:=worn.duplicate()
+		worn[2]=.4
+		f.equipment.rows[slot]=worn
+		accepted_cast(f,p,w,'float_deep')
+		strike(f,p,w,'shiri',18.0)
+		check(f.native_fight() and f.tug.drag_step<6,"a worn leader starts looser: %d" % f.tug.drag_step)
+		f._tug_tick(1.0/60.0,p,w)
+		check(f._rated_drag==6,"the angler's own clicks are kept: %d" % f._rated_drag)
+		f.cancel()
+		f.equipment.rows[slot]=fresh
+		accepted_cast(f,p,w,'float_deep')
+		strike(f,p,w,'shiri',18.0)
+		check(f.native_fight() and f.tug.drag_step==6,"a new leader has them back: %d" % f.tug.drag_step)
+		f.cancel()
 
 	# A lesson remains Classic for newly eligible species, but preserves the old
 	# Sanbit three-species native route and old single deep-float interpretation.
@@ -132,6 +187,19 @@ func run():
 		accepted_cast(f,p,w,rig)
 		f.index=index_of(f,'shiri');f.hooked_cm=18.0
 		check(not f._native_target(w),"excluded rig "+rig)
+	# Rated hook defaults may not affect the old experimental tug solver or
+	# the ordinary lure route. Change actual hook/rig, cast and strike each.
+	for size in [3,7,12]:
+		f.cancel()
+		check(f.set_hook(size) and f.set_rig('lure'),"actual hook to lure "+str(size))
+		check(f.tug_drag==mini(f.TugFight.DRAG_DEFAULT,Hooks.safe_drag(size)),"legacy drag unchanged before lure "+str(size))
+		f.tug_mode=true
+		accepted_cast(f,p,w,'lure')
+		strike(f,p,w,'largemouth_bass',30.0)
+		check(f.tug!=null and not f.native_fight() and f.tug.drag_step==mini(f.TugFight.DRAG_DEFAULT,Hooks.safe_drag(size)),"old tug first frame lure click "+str(size))
+		f.cancel()
+		f.tug_mode=false
+		f.set_hook(5)
 	# Taking up a cast calls cancel before restoring OF_THE_ROD; the flag is
 	# deliberately outside that snapshot and may not accidentally carry over.
 	accepted_cast(f,p,w,'float')
@@ -163,7 +231,7 @@ func run():
 	f.cancel()
 
 	# The authoritative catalog row from a real accepted Angling strike must
-	# reach begin_v2, not just exist in the pure mapping helper. Compare the
+	# reach the compatible native begin API, not just exist in the pure mapping helper. Compare the
 	# actual initialized core to independent explicit mapped and neutral cores.
 	w.place_id='solgae_bend'
 	accepted_cast(f,p,w,'float')
@@ -175,11 +243,11 @@ func run():
 		var profile:=Profile.preferences(str(row.species_id),row,t.weight)
 		var mapped:Variant=ClassDB.instantiate(Native.NATIVE_CLASS)
 		var neutral:Variant=ClassDB.instantiate(Native.NATIVE_CLASS)
-		var ratings:=Vector3(t.line_limit*Native.LINE_OVER,t.line_limit,t.strain_load())
+		var ratings:=Vector3(t.main_limit_kgf,t.line_limit,t.strain_load())
 		var at:=Vector3(-t._origin.x,-t.fz,t._origin.y-t.fy)
 		var fray:=Hooks.fray(f.hook_size,t.weight)
-		var ready_mapped:bool=mapped.begin_v2(row.species_id,123,t.weight,t.force,ratings,at,t.depth_max,t.drag_step,t.wear,fray,t.capacity_m,profile)
-		var ready_neutral:bool=neutral.begin_v2(row.species_id,123,t.weight,t.force,ratings,at,t.depth_max,t.drag_step,t.wear,fray,t.capacity_m,Profile.neutral())
+		var ready_mapped:bool=mapped.begin_v3(row.species_id,123,t.weight,t.force,ratings,at,t.depth_max,t.drag_step,t.wear,fray,t.capacity_m,profile,t.gear_stages) if Native.rated_available() else mapped.begin_v2(row.species_id,123,t.weight,t.force,ratings,at,t.depth_max,t.drag_step,t.wear,fray,t.capacity_m,profile)
+		var ready_neutral:bool=neutral.begin_v3(row.species_id,123,t.weight,t.force,ratings,at,t.depth_max,t.drag_step,t.wear,fray,t.capacity_m,Profile.neutral(),t.gear_stages) if Native.rated_available() else neutral.begin_v2(row.species_id,123,t.weight,t.force,ratings,at,t.depth_max,t.drag_step,t.wear,fray,t.capacity_m,Profile.neutral())
 		check(ready_mapped and ready_neutral and profile!=Profile.neutral(),"explicit mapped/neutral controls")
 		var equal:=true
 		var diverged:=false
@@ -204,7 +272,7 @@ func run():
 	w.place_id='amazon_blackwater'
 	w.cover_distance=20.0
 	accepted_cast(f,p,w,'bottom')
-	f.tug_drag=2
+	set_fixture_drag(f,2)
 	var giant:Dictionary=f.catalog[index_of(f,'pirarucu')]
 	var giant_cm:float=pow(15000.0/float(giant.grams_per_cm3),1.0/3.0)
 	strike(f,p,w,'pirarucu',giant_cm)

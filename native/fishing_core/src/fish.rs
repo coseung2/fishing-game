@@ -125,7 +125,7 @@ impl Fish {
             self.direction = if self.random() < 0.5 { -1. } else { 1. };
         }
     }
-    pub fn thrust(&mut self, relative: Vec3, seconds: f64, force: f64, ratio: f64) -> Vec3 {
+    pub fn thrust(&mut self, relative: Vec3, seconds: f64, force: f64, ratio: f64, rated: bool) -> Vec3 {
         let away = (relative * Vec3::new(1., 0., 1.)).normalize_or_zero();
         let side = away.cross(Vec3::Y) * self.direction;
         let (dir, effort) = match self.action {
@@ -140,9 +140,19 @@ impl Fish {
         } else {
             0.
         };
-        self.stamina = (self.stamina
-            + H * (recovery - 0.003 - 0.025 * effort - 0.045 * ratio.min(1.)) / self.endurance)
-        .clamp(0., 1.);
+        if rated {
+            // Low actual hook load retains the fish's energy. Further payout
+            // and a possible SpoolOut still come only from the real solver.
+            let x = ((ratio - 0.35) / (0.85 - 0.35)).clamp(0., 1.);
+            let work = x*x*(3.-2.*x);
+            let drain = (0.003 + 0.025*effort)*(0.30+0.70*work)+0.065*work;
+            let recovery = if self.action == Action::Rest {0.020*(1.-work)} else {0.};
+            self.stamina=(self.stamina+H*(recovery-drain)/self.endurance).clamp(0.,1.);
+        } else {
+            self.stamina = (self.stamina
+                + H * (recovery - 0.003 - 0.025 * effort - 0.045 * ratio.min(1.)) / self.endurance)
+            .clamp(0., 1.);
+        }
         dir.clamp_length_max(1.) * force * (0.25 + 0.75 * self.stamina) * effort
     }
 }
