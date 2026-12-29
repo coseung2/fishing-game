@@ -12,6 +12,11 @@ uniform float creeping = 0.0;
 uniform float stiffness = 1.6;
 // 1: it grows on the lake's bed, held up by the water and led by it.
 uniform float sunk = 0.0;
+// 1: no GroundPatch lies under this place: a creeping plant lies where it is
+// put. (Unfed, ground_base() would set it at the water's level.)
+uniform float bare = 0.0;
+// The plant's pigment times this, for a place that wants it darker or greener.
+uniform vec3 shade = vec3(1.0);
 varying float deep;
 varying vec3 own;
 varying flat float age;
@@ -39,7 +44,7 @@ void vertex() {
 		at.y = min(at.y, -0.02);
 		deep = -at.y;
 	} else if (creeping > 0.0) {
-		at.y = ground_base(at.xz) + ground_lift(at.xz, 3.5) + VERTEX.y * size - 0.006;
+		if (bare < 0.5) at.y = ground_base(at.xz) + ground_lift(at.xz, 3.5) + VERTEX.y * size - 0.006;
 	} else {
 		at.y += ground_lift(root.xz, 4.0);
 		float up = max(VERTEX.y, 0.0) * size;
@@ -81,5 +86,7 @@ void fragment() {
 		ALBEDO *= mix(1.0, 0.72, rain_wet);
 		ROUGHNESS = mix(ROUGHNESS, 0.28, rain_wet);
 	}
+	ALBEDO *= shade;
+	BACKLIGHT *= shade;
 	if (!FRONT_FACING) NORMAL = -NORMAL;
 }

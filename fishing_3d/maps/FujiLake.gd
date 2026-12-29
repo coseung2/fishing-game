@@ -600,7 +600,7 @@ func _island_growth()->void:
 	rng.seed=3797
 	var sets:={}
 	# [piece, how many, from and to the island's middle, size, room to the path]
-	for row:Array in [['weed_moss',110,0.0,5.6,.9,1.7,0.0],['litter',34,0.0,4.6,.4,.75,.35],['weed_clover',26,.5,5.2,.6,1.1,.05],
+	for row:Array in [['litter',34,0.0,4.6,.4,.75,.35],['weed_clover',26,.5,5.2,.6,1.1,.05],
 			['grass',34,2.5,5.9,.26,.48,.45],['fern',18,1.8,5.3,.4,.7,.5],['weed_bushy',14,2.0,5.6,.5,.9,.45]]:
 		var poses:=[]
 		for i in int(row[1]):
@@ -608,6 +608,13 @@ func _island_growth()->void:
 			var size:=rng.randf_range(row[4],row[5])
 			if p!=Vector2.INF: _lay(poses,rng,Vector3(p.x,0,p.y),0.0,0.0,size)
 		sets[row[0]]=poses
+	var moss:=[]
+	for i in 170:
+		var p:=_island_spot(rng,0.0,5.6,0.0)
+		var turn:=rng.randf()*TAU
+		var size:=rng.randf_range(.35,.8)
+		if p!=Vector2.INF: _lay_pad(moss,p,turn,size)
+	sets['weed_moss']=moss
 	# Low shrubs behind the shrine and under the pines, none toward the bridge.
 	var shrubs:=[]
 	for at:Vector2 in [Vector2(38.3,-21.6),Vector2(37.4,-23.3),Vector2(35.9,-23.9),Vector2(39.0,-18.2),Vector2(38.9,-16.4),
@@ -616,14 +623,38 @@ func _island_growth()->void:
 	var before:=get_child_count()
 	for id:String in sets: Cover.spread(self,id,sets[id],24.0,90.0)
 	Cover.spread(self,'shrub',shrubs,24.0,100.0,true)
-	# No GroundPatch lies here for the leaves to hug: they take the flat skin,
-	# and names of their own.
+	# No GroundPatch lies here for the leaves and the moss to hug: they take
+	# skins of their own that lie where they are put, and names of their own.
 	var leaf:=_leaf_skin()
+	var moss_skin:=(Cover.skin(self,'weed_moss') as ShaderMaterial).duplicate() as ShaderMaterial
+	moss_skin.set_shader_parameter('bare',1.0)
+	moss_skin.set_shader_parameter('shade',Vector3(.55,.66,.7))
+	windy(moss_skin)
 	for i in range(before,get_child_count()):
 		var node:=get_child(i) as GeometryInstance3D
 		if node==null: continue
 		if str(node.name).begins_with('ScanCover_litter'): node.material_override=leaf
+		if str(node.name).begins_with('ScanCover_weed_moss'): node.material_override=moss_skin
 		node.name='IslandCover_%d'%i
+
+## A flat pad of moss laid with the slope where the ground under its four
+## corners is dry and near a plane, then let down until no corner hangs.
+func _lay_pad(into:Array,p:Vector2,turn:float,size:float)->void:
+	var reach:=Vector2(.27,.2)*size
+	var spots:Array[Vector2]=[]
+	for c:Vector2 in [Vector2(-1,-1),Vector2(1,-1),Vector2(1,1),Vector2(-1,1)]: spots.append((c*reach).rotated(-turn))
+	var heights:Array[float]=[]
+	for q:Vector2 in spots: heights.append(drawn_height(p.x+q.x,p.y+q.y))
+	var lowest:float=heights.min()
+	var highest:float=heights.max()
+	if lowest<.03 or highest-lowest>.16: return
+	var up:=Vector3(drawn_height(p.x-.2,p.y)-drawn_height(p.x+.2,p.y),.4,drawn_height(p.x,p.y-.2)-drawn_height(p.x,p.y+.2)).normalized()
+	var y:=drawn_height(p.x,p.y)
+	var hangs:=0.0
+	for i in spots.size(): hangs=maxf(hangs,y-(up.x*spots[i].x+up.z*spots[i].y)/up.y-heights[i])
+	if hangs>.06: return
+	var lie:=Basis(Quaternion(Vector3.UP,up))*Basis(Vector3.UP,turn)
+	into.append(Transform3D(lie.scaled_local(Vector3.ONE*size),Vector3(p.x,y-hangs-.008,p.y)))
 
 ## A pine `tall` metres high, turned and leaning a little out over the water.
 func _pine(at:Vector2,tall:float,yaw:float,lean:float)->Transform3D:
