@@ -265,7 +265,8 @@ func run() -> void:
 		and not FileAccess.file_exists(path + ".tmp") and not FileAccess.file_exists(path + ".bak"), "journal untouched")
 	var purse: String = path.get_basename() + ".purse-v1.json"
 	lake.free()
-	if FileAccess.file_exists(purse): DirAccess.remove_absolute(purse)
+	for suffix in ["", ".bak", ".tmp"]:
+		if FileAccess.file_exists(purse+suffix): DirAccess.remove_absolute(purse+suffix)
 	check(DirAccess.remove_absolute(path) == OK and DirAccess.remove_absolute(folder) == OK, "fixture cleanup")
 	if checks != 449:
 		failures += 1

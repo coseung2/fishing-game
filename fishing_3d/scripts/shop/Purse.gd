@@ -777,7 +777,7 @@ static func _read(at: String) -> Dictionary:
 
 static func _valid_gear(d:Dictionary)->bool:
 	var gear:Variant=d.get("gear")
-	if not gear is Dictionary or gear.get("migration")!=1: return false
+	if not gear is Dictionary or not _whole(gear.get("migration"),1) or int(gear.migration)!=1: return false
 	var owned:Variant=gear.get("owned")
 	var equipped:Variant=gear.get("equipped")
 	if not owned is Dictionary or owned.size()!=3 or not equipped is Dictionary or equipped.size()!=3: return false

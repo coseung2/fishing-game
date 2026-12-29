@@ -66,6 +66,9 @@ func run():
 	invalid.gear.equipped.line=4
 	write(home.path_join("invalid.json"),invalid)
 	check(Purse.new(home.path_join("invalid.json")).locked,"invalid equipped grade fails closed")
+	invalid=v2._data();invalid.gear.migration="1"
+	write(home.path_join("invalid-marker.json"),invalid)
+	check(Purse.new(home.path_join("invalid-marker.json")).locked,"invalid migration marker fails closed")
 	var failed:=home.path_join("failed.json")
 	var legacy2:=Purse.new(failed)
 	legacy2.earn(500);legacy2.buy_hook(9)
