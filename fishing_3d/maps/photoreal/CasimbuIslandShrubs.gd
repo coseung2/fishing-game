@@ -171,9 +171,28 @@ static func _leaf_face(st:SurfaceTool,a:Vector3,b:Vector3,c:Vector3,center:Vecto
 		var d:Vector3=p-origin
 		_put(st,p,n,Vector2(d.dot(side)/width+.5,d.dot(along)/size),col)
 
+## Smooth only the two triangles of one side of one leaf skin. The
+## shared diagonal is softened, but the central vein, outer contour and
+## upper/lower volumes stay separate, without smoothing across them.
+static func _leaf_sector(st:SurfaceTool,faces:Array,center:Vector3,col:Color,origin:Vector3,along:Vector3,side:Vector3,size:float,width:float)->void:
+	var oriented:Array=[]
+	var normals:Array[Vector3]=[]
+	for f:Array in faces:
+		var a:Vector3=f[0];var b:Vector3=f[1];var c:Vector3=f[2]
+		var n:Vector3=(c-a).cross(b-a)
+		if n.dot((a+b+c)/3.-center)<0.:
+			var t:=b;b=c;c=t;n=-n
+		oriented.append([a,b,c]);normals.append(n)
+	var shared_normal:Vector3=(normals[0]+normals[1]).normalized()
+	for i in 2:
+		for p:Vector3 in oriented[i]:
+			var d:Vector3=p-origin
+			var n:Vector3=shared_normal if oriented[1-i].has(p) else normals[i].normalized()
+			_put(st,p,n,Vector2(d.dot(side)/width+.5,d.dot(along)/size),col)
+
 ## A closed eight-face leaf volume, with a real raised midrib and
 ## curved tip. Per-leaf size and orientation, no quads/imposters.
-static func _leaf(st:SurfaceTool,at:Vector3,dir:Vector3,length_m:float,width_ratio:float,col:Color)->void:
+static func _leaf(st:SurfaceTool,at:Vector3,dir:Vector3,length_m:float,width_ratio:float,col:Color,smooth:=true)->void:
 	var d:=dir.normalized()
 	var s:=d.cross(Vector3.UP).normalized()
 	if s.length_squared()<.1:s=d.cross(Vector3.RIGHT).normalized()
@@ -186,14 +205,23 @@ static func _leaf(st:SurfaceTool,at:Vector3,dir:Vector3,length_m:float,width_rat
 	var crest:=mid+n*length_m*.057
 	var lower:=mid-n*length_m*.022
 	var center:=(at+left+right+tip+crest+lower)/6.
-	for f in [[at,left,crest],[left,tip,crest],[tip,right,crest],[right,at,crest]]:
-		_leaf_face(st,f[0],f[1],f[2],center,col,at,d,s, length_m,half_width*2.)
-	for f in [[left,at,lower],[tip,left,lower],[right,tip,lower],[at,right,lower]]:
-		_leaf_face(st,f[0],f[1],f[2],center,col.lerp(Color("768258"),.17),at,d,s,length_m,half_width*2.)
+	var upper_faces:=[[at,left,crest],[left,tip,crest],[tip,right,crest],[right,at,crest]]
+	var lower_faces:=[[left,at,lower],[tip,left,lower],[right,tip,lower],[at,right,lower]]
+	var lower_col:=col.lerp(Color("768258"),.17)
+	if smooth:
+		for pair in [upper_faces.slice(0,2),upper_faces.slice(2,4)]:
+			_leaf_sector(st,pair,center,col,at,d,s,length_m,half_width*2.)
+		for pair in [lower_faces.slice(0,2),lower_faces.slice(2,4)]:
+			_leaf_sector(st,pair,center,lower_col,at,d,s,length_m,half_width*2.)
+	else:
+		for f in upper_faces:
+			_leaf_face(st,f[0],f[1],f[2],center,col,at,d,s,length_m,half_width*2.)
+		for f in lower_faces:
+			_leaf_face(st,f[0],f[1],f[2],center,lower_col,at,d,s,length_m,half_width*2.)
 
 static func _mid(a:Vector3,b:Vector3,f:float)->Vector3:return a.lerp(b,f)
 
-static func plant(wood:SurfaceTool,leaves:SurfaceTool,rec:Dictionary,offset:Vector3)->Dictionary:
+static func plant(wood:SurfaceTool,leaves:SurfaceTool,rec:Dictionary,offset:Vector3,smooth:=true)->Dictionary:
 	var rng:=RandomNumberGenerator.new();rng.seed=881347+int(rec.id)*7937
 	var h:float=rec.height;var k:int=rec.species
 	var root:Vector3=rec.origin-offset
@@ -253,7 +281,7 @@ static func plant(wood:SurfaceTool,leaves:SurfaceTool,rec:Dictionary,offset:Vect
 					var width_ratio:float=rng.randf_range([.29,.36,.39][k],[.37,.47,.49][k])
 					var way:=(td*rng.randf_range(.23,.62)+lateral*sign_value*rng.randf_range(.66,1.0)+Vector3.UP*rng.randf_range(-.32,.40)).normalized()
 					var tone:=color.lerp(Color("73834c"),rng.randf_range(.0,.28)).darkened(rng.randf_range(0.,.12))
-					_leaf(leaves,pt,way,length_m,width_ratio,tone)
+					_leaf(leaves,pt,way,length_m,width_ratio,tone,smooth)
 					leaf_count+=1;min_leaf=minf(min_leaf,length_m);max_leaf=maxf(max_leaf,length_m)
 					top_y=maxf(top_y,pt.y+maxf(0.,way.y)*length_m+.008)
 					footprint=maxf(footprint,Vector2(pt.x-root.x,pt.z-root.z).length()+length_m)
@@ -261,7 +289,7 @@ static func plant(wood:SurfaceTool,leaves:SurfaceTool,rec:Dictionary,offset:Vect
 
 ## Each island's wood and leaf surfaces and what was measured of its shrubs.
 ## Draws on no shared stream: every shrub has its own seed.
-static func _shapes(world,rocks:Array,shrubs:Array)->Array:
+static func _shapes(world,rocks:Array,shrubs:Array,smooth:=true)->Array:
 	var records:Array=placements(world,rocks,shrubs).records
 	var made:=[]
 	for island in 4:
@@ -271,7 +299,7 @@ static func _shapes(world,rocks:Array,shrubs:Array)->Array:
 		var offset:=Vector3(records_here[0].origin.x,0.,records_here[0].origin.z)
 		var measured:=[]
 		for rec in records_here:
-			var stats:=plant(wood,leaves,rec,offset)
+			var stats:=plant(wood,leaves,rec,offset,smooth)
 			stats["origin"]=rec.origin;stats["island"]=rec.island;stats["source_origin"]=rec.source_origin
 			stats["root_paths"]=rec.root_paths;stats["recipe"]=rec.duplicate(true)
 			measured.append(stats)
