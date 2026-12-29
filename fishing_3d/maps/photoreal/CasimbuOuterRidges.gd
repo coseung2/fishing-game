@@ -129,6 +129,16 @@ func _normal(i:int,j:int)->Vector3:
 	return Vector3(-dx,1.,-dz).normalized()
 
 func _tile(tx:int,tz:int,mat:Material)->MeshInstance3D:
+	return _tile_node(tx,tz,_tile_arrays(tx,tz),mat)
+
+## Every tile's arrays, row by row; empty for a tile with nothing to draw.
+func _all_tiles()->Array:
+	var out:=[]
+	for tz in TILES:
+		for tx in TILES:out.append(_tile_arrays(tx,tz))
+	return out
+
+func _tile_arrays(tx:int,tz:int)->Array:
 	var ix:=tx*TILE_CELLS
 	var iz:=tz*TILE_CELLS
 	var inds:=PackedInt32Array()
@@ -144,13 +154,17 @@ func _tile(tx:int,tz:int,mat:Material)->MeshInstance3D:
 			if i==TILE_CELLS or j==TILE_CELLS or covered[(iz+j)*(WIDTH-1)+ix+i]==0:continue
 			var a:=j*width+i
 			inds.append_array([a,a+1,a+width+1,a,a+width+1,a+width])
-	if inds.is_empty():return null
+	if inds.is_empty():return []
 	var arrays:=[]
 	arrays.resize(Mesh.ARRAY_MAX)
 	arrays[Mesh.ARRAY_VERTEX]=points
 	arrays[Mesh.ARRAY_NORMAL]=normals
 	arrays[Mesh.ARRAY_COLOR]=tint
 	arrays[Mesh.ARRAY_INDEX]=inds
+	return arrays
+
+func _tile_node(tx:int,tz:int,arrays:Array,mat:Material)->MeshInstance3D:
+	if arrays.is_empty():return null
 	var mesh:=ArrayMesh.new()
 	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES,arrays)
 	var node:=MeshInstance3D.new()
@@ -158,7 +172,7 @@ func _tile(tx:int,tz:int,mat:Material)->MeshInstance3D:
 	node.mesh=mesh
 	node.material_override=mat
 	node.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	terrain_triangles+=floori(inds.size()/3.0)
+	terrain_triangles+=floori((arrays[Mesh.ARRAY_INDEX] as PackedInt32Array).size()/3.0)
 	return node
 
 static func add(world):
@@ -169,9 +183,10 @@ static func add(world):
 	shape.build_field(world)
 	var root:=Node3D.new()
 	root.name='CasimbuOuterShield'
+	var tiles:Array=world.keep('ridge_tiles',shape._all_tiles)
 	for tz in TILES:
 		for tx in TILES:
-			var node:MeshInstance3D=shape._tile(tx,tz,mat)
+			var node:MeshInstance3D=shape._tile_node(tx,tz,tiles[tz*TILES+tx],mat)
 			if node!=null:root.add_child(node)
 	shape.holder=root
 	root.set_meta('outer_triangles',shape.terrain_triangles)

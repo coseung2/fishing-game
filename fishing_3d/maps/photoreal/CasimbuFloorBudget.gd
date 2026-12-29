@@ -13,7 +13,14 @@ static var _tri_counts:Dictionary={}
 static func triangles(mesh:Mesh)->int:
 	if _tri_counts.has(mesh):return int(_tri_counts[mesh])
 	var n:=0
+	# The lengths the mesh knows itself: its arrays would have to be read back
+	# from the renderer.
+	var own:=mesh as ArrayMesh
 	for surface in mesh.get_surface_count():
+		if own!=null:
+			var index_count:=own.surface_get_array_index_len(surface)
+			n+=int((index_count if index_count>0 else own.surface_get_array_len(surface))/3)
+			continue
 		var a:=mesh.surface_get_arrays(surface)
 		var index=a[Mesh.ARRAY_INDEX]
 		n+=int((index.size() if index is PackedInt32Array and not index.is_empty() else a[Mesh.ARRAY_VERTEX].size())/3)

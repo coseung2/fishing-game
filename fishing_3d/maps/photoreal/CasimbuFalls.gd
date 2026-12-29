@@ -146,6 +146,21 @@ static func flows(g: Dictionary) -> Array[Dictionary]:
 	return result
 
 static func mesh(data: Dictionary) -> ArrayMesh:
+	return _tool(data).commit()
+
+## The ledge's arrays, then each chute's water.
+static func _all_arrays(world: Node3D, fall_z:float, center:float, half_width:float) -> Array:
+	var g:=geometry(center,fall_z,half_width,Callable(world,"height"))
+	var out:=[_tool(g).commit_to_arrays()]
+	for data in flows(g): out.append(_tool(data).commit_to_arrays())
+	return out
+
+static func _surface(arrays: Array) -> ArrayMesh:
+	var out:=ArrayMesh.new()
+	out.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES,arrays)
+	return out
+
+static func _tool(data: Dictionary) -> SurfaceTool:
 	var st:=SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
 	st.set_smooth_group(-1 if not data.has("uv") else 0)
@@ -157,10 +172,11 @@ static func mesh(data: Dictionary) -> ArrayMesh:
 			st.set_uv2(data.uv2[id])
 		st.add_vertex(points[id])
 	st.generate_normals()
-	return st.commit()
+	return st
 
 static func add(world: Node3D, fall_z:float, center:float, half_width:float, original: Material) -> void:
-	var g:=geometry(center,fall_z,half_width,Callable(world,"height"))
+	# The falls trial stands this on a bare height field, with nothing to keep.
+	var made:Array=world.keep('pedral',_all_arrays.bind(world,fall_z,center,half_width)) if world.has_method('keep') else _all_arrays(world,fall_z,center,half_width)
 	var material:=original.duplicate() as Material
 	if material is ShaderMaterial:
 		# The existing dark_rock scan's albedo/normal/ARM is used verbatim.
@@ -171,16 +187,16 @@ static func add(world: Node3D, fall_z:float, center:float, half_width:float, ori
 		material.set_shader_parameter("lap",.02)
 	var body:=MeshInstance3D.new()
 	body.name="CasimbuPedralContinuous"
-	body.mesh=mesh(g)
+	body.mesh=_surface(made[0])
 	body.material_override=material
 	world.add_child(body)
 	var mat:=ShaderMaterial.new()
 	mat.shader=FLOW
 	mat.render_priority=1
-	for data in flows(g):
+	for i in range(1,made.size()):
 		var stream:=MeshInstance3D.new()
 		stream.name="CasimbuPedralWater"
-		stream.mesh=mesh(data)
+		stream.mesh=_surface(made[i])
 		stream.material_override=mat
 		stream.layers=2
 		stream.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF

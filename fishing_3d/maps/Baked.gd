@@ -17,7 +17,7 @@ const SHARED := ['res://maps/MapBase.gd', 'res://maps/photoreal/GroundPatch.gd',
 
 ## And what one place alone is worked out from, beside its own script and look.
 ## Text only: bake a place again by hand when a model its parts stand on changes.
-const ALSO := {'amazon_blackwater': ['res://maps/photoreal/IgapoTrees.gd'],
+const ALSO := {'amazon_blackwater': ['res://maps/photoreal/IgapoTrees.gd', 'res://maps/photoreal/AmazonRidges.gd'],
 	'tidal_flat': ['res://maps/photoreal/TidalShape.gd', 'res://maps/photoreal/TidalPlants.gd',
 		'res://maps/photoreal/TidalWorks.gd', 'res://maps/photoreal/TidalNetMotor.gd', 'res://maps/photoreal/TidalNear.gd',
 		'res://maps/photoreal/TidalOuter.gd', 'res://maps/photoreal/Ecotope.gd', 'res://maps/TidalWeir.gd', 'res://maps/photoreal/weir_wall.json',
@@ -34,6 +34,8 @@ const ALSO := {'amazon_blackwater': ['res://maps/photoreal/IgapoTrees.gd'],
 		'res://maps/photoreal/CasimbuTrees.gd', 'res://maps/photoreal/CasimbuRootBase.gd', 'res://maps/photoreal/CasimbuLeaves.gd',
 		'res://maps/photoreal/CasimbuLeafBlades.gd', 'res://maps/photoreal/CasimbuOuterRidges.gd', 'res://maps/photoreal/CasimbuRapidsBed.gd',
 		'res://maps/photoreal/CasimbuTurtleBody.gd', 'res://maps/photoreal/WornStone.gd', 'res://assets/AquariumMeshes.gd',
+		'res://maps/photoreal/CasimbuCanoe.gd', 'res://maps/photoreal/CasimbuFalls.gd', 'res://maps/photoreal/CasimbuForestLayers.gd',
+		'res://maps/photoreal/CasimbuProps.gd', 'res://assets/Props.gd', 'res://maps/CasimbuSightView.gd',
 		'res://assets/photoreal/tropical/casimbu_mid.json', 'res://assets/photoreal/tropical/sprays.json'],
 	'cypress_bayou': ['res://maps/YoyoBayou.gd', 'res://scripts/fishing/Spots.gd', 'res://maps/photoreal/CypressGround.gd',
 		'res://maps/photoreal/CypressTrees.gd', 'res://maps/photoreal/CypressRootShapes.gd',

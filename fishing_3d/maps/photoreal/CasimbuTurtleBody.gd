@@ -125,6 +125,10 @@ static func _leg(rear:bool,sign_value:float,delta:float,tuck:=0.)->ArrayMesh:
 # Exact render geometry of the map's existing two basking boulders.
 # Reuse same RockKit seed, variety transform and seated() branch; no RNG.
 static func support_triangles(world,poses:Array)->PackedVector3Array:
+	# Kept: reading the rocks' meshes waits for the renderer.
+	return world.keep('turtle_support',_support_triangles.bind(world,poses))
+
+static func _support_triangles(world,poses:Array)->PackedVector3Array:
 	var out:=PackedVector3Array()
 	if world.scanned and world.stone_scan!="":
 		# The rock CasimbuRiffle.boulders draws for them.

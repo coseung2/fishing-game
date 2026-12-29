@@ -375,6 +375,18 @@ static func _clip_polygon(poly:Array,xf:Transform3D,limit:float,above:bool)->Arr
 	return out
 
 static func keep_outer_foam(world,plane:Mesh,pos:Vector3,turn:float,mat:Material)->void:
+	# Kept: reading the plane's own mesh waits for the renderer.
+	var arrays:Array=world.keep('outer_foam',_outer_foam.bind(plane,pos,turn))
+	if arrays.is_empty():return
+	var mesh:=ArrayMesh.new()
+	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES,arrays)
+	var node:MeshInstance3D=world.draw_mesh(world,mesh,pos,mat)
+	node.name="CasimbuRapidsOutsideFoam"
+	node.rotation=Vector3(-PI/2,turn,0)
+	node.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+
+## The part of a foam plane outside the sculpted bed, as surface arrays.
+static func _outer_foam(plane:Mesh,pos:Vector3,turn:float)->Array:
 	var rot:=Vector3(-PI/2,turn,0)
 	var xf:=Transform3D(Basis.from_euler(rot),pos)
 	var a:=plane.surface_get_arrays(0)
@@ -400,11 +412,8 @@ static func keep_outer_foam(world,plane:Mesh,pos:Vector3,turn:float,mat:Material
 					st.set_normal(row[2])
 					st.add_vertex(row[0])
 				count+=1
-	if count==0:return
-	var node:MeshInstance3D=world.draw_mesh(world,st.commit(),pos,mat)
-	node.name="CasimbuRapidsOutsideFoam"
-	node.rotation=rot
-	node.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	if count==0:return []
+	return st.commit_to_arrays()
 
 ## Foam follows actual wet lane sections at a drop or in the lee of
 ## an exposed retained rock. It is never a wide rectangle over the bed.

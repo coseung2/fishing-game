@@ -5,9 +5,15 @@ extends RefCounted
 const Fidelity := preload('res://maps/Fidelity.gd')
 
 
+static var _of := {}
+
+
 ## One of the six a place's boulders are drawn from; small for the bed's litter.
+## Made once and shared: dress it with material_override, never on the mesh.
 static func of(k: int, small := false) -> ArrayMesh:
-	return mesh(300 + k, 4.0 + k * .8, 14 if small else 24, 8 if small else 14)
+	var key := Vector2i(k, int(small))
+	if not _of.has(key): _of[key] = mesh(300 + k, 4.0 + k * .8, 14 if small else 24, 8 if small else 14)
+	return _of[key]
 
 
 ## How a stone lies: no two of a size, some of them half buried slabs and some
