@@ -78,6 +78,16 @@ func run() -> void:
 				test(p.length() > 60 and p.length() < 100 and Shape.cut(p.x,p.y) <= .018, "no inner-ring, waterway or outside placements")
 	map.preview_tide_minute(20000.0 * 1440 + 1010)
 	test(low == snap(map), "low-high-low exact")
+	var salt: int = count_by_kind.suaeda + count_by_kind.glasswort
+	test(salt >= 2000 and salt <= 4000, "salt plants 2000..4000, got %d" % salt)
+	var beds: Array = Outer.clumps()
+	test(beds.size() >= 15 and beds.size() <= 25, "15..25 clumps, got %d" % beds.size())
+	for c: Dictionary in beds: test(c.r >= 2.25 and c.r <= 5.5, "clump 4..12 m across with its ragged rim")
+	for t: Transform3D in planned.get("suaeda", []):
+		var v := Vector2(t.origin.x, t.origin.z)
+		var held := false
+		for c: Dictionary in beds: held = held or v.distance_to(c.at) <= c.r * 1.1 + .01
+		test(held, "suaeda inside a clump")
 	var timings := []
 	var generated: Dictionary
 	for i in 7:
