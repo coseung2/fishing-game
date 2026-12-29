@@ -295,8 +295,8 @@ static func apply(world,land:MeshInstance3D) -> Node3D:
 	var models:=forms()
 	# Only aquatic form meshes are replaced. Keep the exact old plan,
 	# tiling/LOD placement, mirror layers, physics and emergent vegetation.
-	var floating=preload("res://maps/photoreal/CypressFloatingPlants.gd").forms()
-	models["lily"]=floating.lily
+	# The duckweed here uses _duck_cards(), never the old shell meshes.
+	models["lily"]=preload("res://maps/photoreal/CypressFloatingPlants.gd").lilies()
 	models["duckweed"]=_duck_cards()
 	var duck:=ShaderMaterial.new()
 	duck.shader=preload("res://assets/photoreal/cypress/ground/CypressFloatingScatter.gdshader")
@@ -337,6 +337,87 @@ static func apply(world,land:MeshInstance3D) -> Node3D:
 static func understory(world,skin=null,outer_feet:Dictionary={},outer:=Outer.new()) -> void:
 	var cover := load("res://maps/photoreal/ScanCover.gd")
 	if not cover.ready(): return
+	# Outer.dress appends to these lists. Never mutate the recorded part.
+	var by: Dictionary = world.keep('cypress_forest_floor', _forest_floor.bind(world)).duplicate(true) if world._construction_rng != null else _forest_floor(world)
+	var litter_poses: Array = by.litter
+	outer.dress(world, by, outer_feet, false, _channel, _leaf_pose)
+	outer.draw_wood(world)
+	if not litter_poses.is_empty() and skin!=null:
+		cover.spread(world,"litter",litter_poses,9.0,30.0,true)
+		# Its own copy: the scan's material outlives the place, and the reservoir's
+		# leaves would lie flat and shadeless too after a visit here.
+		var shared:ShaderMaterial=cover.skin(world,"litter")
+		if shared!=null:
+			var lm:ShaderMaterial=shared.duplicate()
+			var col:Variant=lm.get_shader_parameter("colour")
+			var rel:Variant=lm.get_shader_parameter("relief")
+			lm.shader=load("res://maps/photoreal/CypressLitter.gdshader")
+			if col!=null: lm.set_shader_parameter("colour",col)
+			if rel!=null: lm.set_shader_parameter("relief",rel)
+			skin.dress(lm)
+			# No LeafShade pass: it throws the shade of leaves standing as the scan
+			# has them, inches up, and of the third this shader leaves out. These
+			# lie flat, and black leaf shapes lay about with nothing over them.
+			lm.next_pass=null
+			for node in world.get_children():
+				if node is MultiMeshInstance3D and str(node.name).begins_with("ScanCover_litter_"): node.material_override=lm
+	load("res://maps/photoreal/CypressDebris.gd").lay(world,skin)
+	var before:int = world.get_child_count()
+	cover.spread(world,"fern",by.fern,14.,100.)
+	# Willows by the water and up the damp of the slope; the scanned sapling
+	# only here and there among them.
+	var willows := []
+	var saplings := []
+	for i in by.shrub.size():
+		var dry := smoothstep(1.2,4.5,by.shrub[i].origin.y)
+		var lot := fposmod(i*.618034,1.0)
+		if lot<.30+.35*dry: saplings.append(by.shrub[i])
+		elif lot<.86: willows.append(by.shrub[i]*Transform3D(Basis.from_scale(Vector3(.86,.70,.86)),Vector3.ZERO))
+	cover.spread(world,"shrub",saplings,15.,120.,true)
+	cover.spread(world,"willow",willows,11.,120.,true)
+	cover.spread(world,"herb",by.herb,12.,84.)
+	cover.spread(world,"grass",by.grass,11.,70.)
+	cover.spread(world,"branch",by.branch,14.,50.)
+	cover.spread(world,"roots",by.roots,13.,62.)
+	# Root clusters and dead branches keep their scanned colour/normal maps,
+	# only tinted toward weathered grey-brown.
+	var dead_mats := {}
+	for i in range(before,world.get_child_count()):
+		var node := world.get_child(i) as GeometryInstance3D
+		if node==null: continue
+		var id := str(node.name).get_slice("_",1)
+		if id!="roots" and id!="branch": continue
+		if not dead_mats.has(id):
+			var sm := cover.skin(world,id) as StandardMaterial3D
+			if sm==null: continue
+			var dm:=sm.duplicate() as StandardMaterial3D
+			dm.albedo_color=Color(.80,.74,.66)
+			dm.roughness=.94
+			dead_mats[id]=dm
+		if dead_mats.has(id): node.material_override=dead_mats[id]
+	# The same scans in midsummer: the reservoir wears them turning in October.
+	var summer := {}
+	for i in range(before,world.get_child_count()):
+		var node := world.get_child(i) as GeometryInstance3D
+		var id := str(node.name).get_slice("_",1)
+		if not id in ["fern","shrub","willow","herb","grass"]: continue
+		if not summer.has(id):
+			var m:ShaderMaterial = cover.skin(world,id).duplicate()
+			m.set_shader_parameter("season",0.)
+			m.set_shader_parameter("tint_a",Color("dcecc0"))
+			m.set_shader_parameter("tint_b",Color("a8c890"))
+			m.set_shader_parameter("gain",.62 if id in ["shrub","willow"] else .74)
+			if id=="willow":
+				# Leaf by leaf from deep green to a worn yellow, on dark stems.
+				m.set_shader_parameter("tint_b",Color("d2c878"))
+				m.set_shader_parameter("season",.14)
+				m.set_shader_parameter("stem",.42)
+			summer[id]=world.windy(m)
+		node.material_override=summer[id]
+
+## Placements only: all streams here are local to the floor. Keep materials,
+## near-bank state, mutable outer-bed lists and nodes out of the baked file.
+static func _forest_floor(world) -> Dictionary:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = SEED + 211
 	var by := {"fern":[],"shrub":[],"herb":[],"grass":[],"branch":[],"roots":[]}
@@ -546,80 +627,7 @@ static func understory(world,skin=null,outer_feet:Dictionary={},outer:=Outer.new
 		var size:float = {"fern":lerpf(.65,1.30,heart),"shrub":lerpf(.6,1.7,heart*beds.randf()),"herb":lerpf(.8,1.5,heart),"grass":lerpf(.6,1.1,heart)}[kind]*beds.randf_range(.8,1.2)
 		by[kind].append(_pose(p,y-.03,size,beds.randf()*TAU,beds.randf_range(.85,1.15)))
 	by["litter"] = litter_poses
-	outer.dress(world, by, outer_feet, false, _channel, _leaf_pose)
-	outer.draw_wood(world)
-	if not litter_poses.is_empty() and skin!=null:
-		cover.spread(world,"litter",litter_poses,9.0,30.0,true)
-		# Its own copy: the scan's material outlives the place, and the reservoir's
-		# leaves would lie flat and shadeless too after a visit here.
-		var shared:ShaderMaterial=cover.skin(world,"litter")
-		if shared!=null:
-			var lm:ShaderMaterial=shared.duplicate()
-			var col:Variant=lm.get_shader_parameter("colour")
-			var rel:Variant=lm.get_shader_parameter("relief")
-			lm.shader=load("res://maps/photoreal/CypressLitter.gdshader")
-			if col!=null: lm.set_shader_parameter("colour",col)
-			if rel!=null: lm.set_shader_parameter("relief",rel)
-			skin.dress(lm)
-			# No LeafShade pass: it throws the shade of leaves standing as the scan
-			# has them, inches up, and of the third this shader leaves out. These
-			# lie flat, and black leaf shapes lay about with nothing over them.
-			lm.next_pass=null
-			for node in world.get_children():
-				if node is MultiMeshInstance3D and str(node.name).begins_with("ScanCover_litter_"): node.material_override=lm
-	load("res://maps/photoreal/CypressDebris.gd").lay(world,skin)
-	var before:int = world.get_child_count()
-	cover.spread(world,"fern",by.fern,14.,100.)
-	# Willows by the water and up the damp of the slope; the scanned sapling
-	# only here and there among them.
-	var willows := []
-	var saplings := []
-	for i in by.shrub.size():
-		var dry := smoothstep(1.2,4.5,by.shrub[i].origin.y)
-		var lot := fposmod(i*.618034,1.0)
-		if lot<.30+.35*dry: saplings.append(by.shrub[i])
-		elif lot<.86: willows.append(by.shrub[i]*Transform3D(Basis.from_scale(Vector3(.86,.70,.86)),Vector3.ZERO))
-	cover.spread(world,"shrub",saplings,15.,120.,true)
-	cover.spread(world,"willow",willows,11.,120.,true)
-	cover.spread(world,"herb",by.herb,12.,84.)
-	cover.spread(world,"grass",by.grass,11.,70.)
-	cover.spread(world,"branch",by.branch,14.,50.)
-	cover.spread(world,"roots",by.roots,13.,62.)
-	# Root clusters and dead branches keep their scanned colour/normal maps,
-	# only tinted toward weathered grey-brown.
-	var dead_mats := {}
-	for i in range(before,world.get_child_count()):
-		var node := world.get_child(i) as GeometryInstance3D
-		if node==null: continue
-		var id := str(node.name).get_slice("_",1)
-		if id!="roots" and id!="branch": continue
-		if not dead_mats.has(id):
-			var sm := cover.skin(world,id) as StandardMaterial3D
-			if sm==null: continue
-			var dm:=sm.duplicate() as StandardMaterial3D
-			dm.albedo_color=Color(.80,.74,.66)
-			dm.roughness=.94
-			dead_mats[id]=dm
-		if dead_mats.has(id): node.material_override=dead_mats[id]
-	# The same scans in midsummer: the reservoir wears them turning in October.
-	var summer := {}
-	for i in range(before,world.get_child_count()):
-		var node := world.get_child(i) as GeometryInstance3D
-		var id := str(node.name).get_slice("_",1)
-		if not id in ["fern","shrub","willow","herb","grass"]: continue
-		if not summer.has(id):
-			var m:ShaderMaterial = cover.skin(world,id).duplicate()
-			m.set_shader_parameter("season",0.)
-			m.set_shader_parameter("tint_a",Color("dcecc0"))
-			m.set_shader_parameter("tint_b",Color("a8c890"))
-			m.set_shader_parameter("gain",.62 if id in ["shrub","willow"] else .74)
-			if id=="willow":
-				# Leaf by leaf from deep green to a worn yellow, on dark stems.
-				m.set_shader_parameter("tint_b",Color("d2c878"))
-				m.set_shader_parameter("season",.14)
-				m.set_shader_parameter("stem",.42)
-			summer[id]=world.windy(m)
-		node.material_override=summer[id]
+	return by
 
 ## Duckweed grain cards: 3-5 real 4-8 mm round fronds per card, scattered over
 ## each patch with individual cards drifting out past its edge (about 30 cm at

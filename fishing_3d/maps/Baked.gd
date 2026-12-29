@@ -17,6 +17,12 @@ const SHARED := ['res://maps/MapBase.gd', 'res://maps/photoreal/GroundPatch.gd',
 
 ## And what one place alone is worked out from, beside its own script and look.
 const ALSO := {'tidal_flat': ['res://maps/photoreal/TidalShape.gd'],
+	'cypress_bayou': ['res://maps/YoyoBayou.gd', 'res://scripts/fishing/Spots.gd', 'res://maps/photoreal/CypressGround.gd',
+		'res://maps/photoreal/CypressTrees.gd', 'res://maps/photoreal/CypressRootShapes.gd',
+		'res://maps/photoreal/CypressMossCurtain.gd', 'res://maps/photoreal/CypressProps.gd',
+		'res://maps/photoreal/CypressLooseRoots.gd', 'res://assets/photoreal/cypress/trees/sprays.json',
+		'res://assets/photoreal/cypress/yoyo/bough.glb', 'res://assets/photoreal/cypress/trees/bald_fluted.glb',
+		'res://assets/photoreal/cypress/trees/bald_fork.glb'],
 	'estuary_breakwater': ['res://maps/photoreal/harbour/HarbourChannelLetters.gd',
 		'res://maps/photoreal/harbour/HarbourHinterland.gd', 'res://maps/photoreal/ScanCover.gd',
 		'res://assets/AquariumMeshes.gd']} # The letter masks, forest placement and salt.
@@ -37,7 +43,9 @@ static func path_of(id: String) -> String:
 static func key_of(id: String, script_path: String) -> String:
 	var all := ''
 	for path: String in SHARED + [script_path, 'res://maps/photoreal/%s.json' % id] + ALSO.get(id, []):
-		if FileAccess.file_exists(path): all += FileAccess.get_file_as_string(path).replace('\r\n', '\n')
+		if not FileAccess.file_exists(path): continue
+		if path.ends_with('.glb'): all += FileAccess.get_sha256(path)
+		else: all += FileAccess.get_file_as_string(path).replace('\r\n', '\n')
 	return all.sha256_text()
 
 
