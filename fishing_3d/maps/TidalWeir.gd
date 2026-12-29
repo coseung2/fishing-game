@@ -406,22 +406,27 @@ func _kind_readings() -> Array:
 
 func _make_wall_mat() -> ShaderMaterial:
 	var m := ShaderMaterial.new()
+	_refl_mat = ShaderMaterial.new()
 	m.shader = WALL_SHADER
+	_refl_mat.shader = WALL_SHADER
 	for pair in [["dry_color", "A_albedo.jpg"], ["dry_normal", "A_normal.png"], ["dry_orm", "A_ORM.png"],
 			["wet_color", "B_albedo.jpg"], ["wet_normal", "B_normal.png"], ["wet_orm", "B_ORM.png"]]:
-		m.set_shader_parameter(pair[0], load(DOKSAL + "atlas/" + pair[1]))
+		var tex := load(DOKSAL + "atlas/" + pair[1])
+		m.set_shader_parameter(pair[0], tex)
+		_refl_mat.set_shader_parameter(pair[0], tex)
 	_tide_y = _ground(Weir.SITE.x, Weir.SITE.y) + WET_ABOVE_SITE
 	# _tide_y is 0.36 m above the footing: at high water that is 8 cm above
 	# the surface, on the ebb it stays higher, and at low it is the damp foot.
-	m.set_shader_parameter("tide_y", _tide_y)
-	m.set_shader_parameter("transition_m", 0.03)
-	m.set_shader_parameter("water_y", 0.0)
-	m.set_shader_parameter("inner_lag", _inner_lag)
-	m.set_shader_parameter("wet_above", _wet_above)
-	_refl_mat = m.duplicate() as ShaderMaterial
+	# ShaderMaterial.duplicate() enumerates native uniforms and waits; these
+	# are all the parameters assigned before that old copy.
+	for mat: ShaderMaterial in [m, _refl_mat]:
+		mat.set_shader_parameter("tide_y", _tide_y)
+		mat.set_shader_parameter("transition_m", 0.03)
+		mat.set_shader_parameter("water_y", 0.0)
+		mat.set_shader_parameter("inner_lag", _inner_lag)
+		mat.set_shader_parameter("wet_above", _wet_above)
 	_refl_mat.set_shader_parameter("mirror_only", 1.0)
 	return m
-
 
 func _wobble_for(i: int) -> float:
 	var x := sin(float(i) * 12.9898 + 4.1) * 43758.5453

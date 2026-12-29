@@ -146,6 +146,10 @@ func build():
 			var gi:=get_child(i) as GeometryInstance3D
 			gi.set_instance_shader_parameter('season',.9)
 			gi.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			# The scanned MultiMesh tufts are replaced by own_tufts below, in
+			# this same detached build; its new skin never reads this material.
+			# Do not enumerate shader properties to duplicate an unused skin.
+			if scanned and gi is MultiMeshInstance3D and _shipped_bake(): continue
 			var gm:Material=gi.material_override
 			if gm==null and gi is MultiMeshInstance3D and (gi as MultiMeshInstance3D).multimesh.mesh!=null:
 				gm=(gi as MultiMeshInstance3D).multimesh.mesh.surface_get_material(0)
@@ -162,6 +166,45 @@ func build():
 	wade=.48
 	if scanned: load('res://maps/TidalWorms.gd').prime(self)
 	_tide_bind()
+
+## The shipped shader graph is known for these inherited builders. A source or
+## modified/include-mismatched shader still uses MapBase's actual uniform list.
+## Hashing Shader.code and ShaderInclude.code is CPU-only; it must not ask the
+## renderer to enumerate the uniform list just to find swell_time.
+const SHADED_PROOFS:={
+	'res://maps/Ground.gdshader':['182728c88d192ef4448108a5158ff19e29d818eb6cd4ec30dac6514c405013b1',true,['res://maps/photoreal/GroundRelief.gdshaderinc','res://maps/Swell.gdshaderinc','res://maps/Swash.gdshaderinc']],
+	'res://maps/Blade.gdshader':['89b2429de005c457cdd604e80f7e975fa4b651f8a7dc54508b193a61e5feca29',false,['res://maps/Wind.gdshaderinc']],
+	'res://maps/Gull.gdshader':['6f49952e9c43bfab95d8cc4856e25c5f1eb4e81a31e303051f97dad9679e829a',false,[]],
+	'res://maps/Flag.gdshader':['0774128bdf8ad96a0a404091fe326df5b2128f6b8931c836af5f8e84474f9053',false,['res://maps/Wind.gdshaderinc']],
+	'res://maps/Ripple.gdshader':['65ad18ff5c2660f0b70e49a86850a4a2a8806327b8c9cee65fc5e62952a5134f',false,[]],
+	'res://maps/Leaf.gdshader':['647434f6e06e97973b0d677bc3426cf9c947b9e3860b51020aab39eaa572fde1',false,['res://maps/Wind.gdshaderinc']],
+	'res://maps/Glow.gdshader':['15dae7c61f630e4b82476662ed3290533aea5078668baeec75f0273a131ceef0',false,[]]}
+const SHADED_INCLUDES:={
+	'res://maps/photoreal/GroundRelief.gdshaderinc':'7d41edb63df3100eabea8452523a32ec8f37b5d6b5e3d5b5df6d8a783da7a120',
+	'res://maps/Swell.gdshaderinc':'de6f1fd338b13b47b30f83857c952fe3a494988b15315d55f67e625436c73c36',
+	'res://maps/Swash.gdshaderinc':'ea442bd38f6792313b595986a8a83c08e4706a0ec7329aa89b2a1437c0c3e15f',
+	'res://maps/Wind.gdshaderinc':'8c99ae72fd2ce88066abef0562ab3570722fdbdefd1d4817cdd7b5a05e77700f'}
+
+func _shipped_bake()->bool:
+	return bake!=null and not bake.parts.is_empty() and not FileAccess.file_exists((get_script() as Script).resource_path)
+
+func shaded(path:String,params:={})->ShaderMaterial:
+	if not _shipped_bake() or not SHADED_PROOFS.has(path):
+		return super.shaded(path,params)
+	var proof:Array=SHADED_PROOFS[path]
+	var shader:=load(path) as Shader
+	if shader==null or shader.code.replace('\r\n','\n').sha256_text()!=proof[0]: return super.shaded(path,params)
+	for inc_path:String in proof[2]:
+		if not ResourceLoader.exists(inc_path): return super.shaded(path,params)
+		var inc:=load(inc_path) as ShaderInclude
+		if inc==null or inc.code.replace('\r\n','\n').sha256_text()!=SHADED_INCLUDES[inc_path]: return super.shaded(path,params)
+	var m:=ShaderMaterial.new()
+	m.shader=shader
+	for k in params: m.set_shader_parameter(k,params[k])
+	if proof[1]:
+		m.set_shader_parameter('swell_time',_clock)
+		_swell_mats.append(m)
+	return m
 
 ## The ground, on its own so the kit sheet (tools/scenery/place_kit_preview.gd)
 ## can lay it as the game does.
