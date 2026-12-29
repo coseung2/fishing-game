@@ -30,7 +30,7 @@ const ALSO := {'amazon_blackwater': ['res://maps/photoreal/IgapoTrees.gd', 'res:
 		'res://maps/photoreal/mist/MistLedgeRoots.gd', 'res://maps/photoreal/mist/MistWaterfallCliff.gd'],
 	'jeju_rocks': ['res://maps/photoreal/JejuOffshoreIslands.gd'],
 	'solgae_bend': ['res://maps/photoreal/BankFace.gd', 'res://maps/photoreal/SolgaeBankRoots.gd'],
-	'casimbu_riffle': ['res://maps/photoreal/CasimbuIslandShrubs.gd', 'res://maps/photoreal/CasimbuGrass.gd', 'res://maps/photoreal/CasimbuGround.gd',
+	'casimbu_riffle': ['res://maps/photoreal/CasimbuIslandShrubs.gd', 'res://maps/photoreal/ScanCover.gd', 'res://maps/photoreal/CasimbuGrass.gd', 'res://maps/photoreal/CasimbuGround.gd',
 		'res://maps/photoreal/CasimbuTrees.gd', 'res://maps/photoreal/CasimbuRootBase.gd', 'res://maps/photoreal/CasimbuLeaves.gd',
 		'res://maps/photoreal/CasimbuLeafBlades.gd', 'res://maps/photoreal/CasimbuOuterRidges.gd', 'res://maps/photoreal/CasimbuRapidsBed.gd',
 		'res://maps/photoreal/CasimbuTurtleBody.gd', 'res://maps/photoreal/WornStone.gd', 'res://assets/AquariumMeshes.gd',
