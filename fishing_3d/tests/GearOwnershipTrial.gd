@@ -117,7 +117,7 @@ func run():
 		lower_shelf.buy("gear:line:3")
 		check(lower.has_gear(&"line",3) and lower.gear_equipped==Vector3i(4,1,1) and lower_shelf._said.text=="5호 원줄을 샀어요","weaker shop purchase only owns and says so")
 		lower_shelf.buy("gear:reel:2")
-		check(lower.gear_equipped==Vector3i(4,2,1) and lower_shelf._said.text=="중형 스피닝 릴을 사고 장착했어요","stronger shop purchase still equips")
+		check(lower.gear_equipped==Vector3i(4,1,2) and lower_shelf._said.text=="중형 스피닝 릴을 사고 장착했어요","stronger shop purchase still equips")
 	lower_shelf.queue_free()
 	await process_frame
 	check(lower.set_gear(Vector3i(2,1,1)) and Purse.new(lower_path).gear_equipped==Vector3i(2,1,1),"owned weaker grade can still be worn by hand")
