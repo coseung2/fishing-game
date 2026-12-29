@@ -110,8 +110,8 @@ func run():
 	for entry in [[3,Vector3i.ONE],[5,Vector3i.ONE],[7,Vector3i(2,2,1)],[9,Vector3i(3,2,2)],[12,Vector3i(4,3,2)]]:
 		check(grades_probe.set_hook(entry[0]) and grades_probe.effective_gear_stages()==entry[1],"pre-inventory equipped hook mapping "+str(entry[0]))
 	check(grades_probe.set_hook(5) and grades_probe.tug_drag==6,"starter default drag unchanged")
-	check(not grades_probe.set_gear_stages(0,1,1) and not grades_probe.set_gear_stages(1,4,1) and not grades_probe.set_gear_stages(1,1,3),"invalid independent grades rejected")
-	check(grades_probe.set_gear_stages(4,1,2) and grades_probe.effective_gear_stages()==Vector3i(4,1,2),"independent grades accepted")
+	check(not grades_probe.set_gear_stages(0,1,1) and not grades_probe.set_gear_stages(1,5,1) and not grades_probe.set_gear_stages(1,1,4) and not grades_probe.set_gear_stages(6,1,1),"invalid independent grades rejected")
+	check(grades_probe.set_gear_stages(5,4,3) and grades_probe.set_gear_stages(4,1,2) and grades_probe.effective_gear_stages()==Vector3i(4,1,2),"independent grades accepted")
 	check(grades_probe.set_hook(7) and grades_probe.effective_gear_stages()==Vector3i(4,1,2),"explicit grades override hook fallback")
 	grades_probe.phase='fight'
 	check(not grades_probe.set_gear_stages(1,1,1),"fight cannot change grades")
@@ -125,7 +125,7 @@ func run():
 					var ratings:Dictionary=ratings_probe.gear_ratings(stages)
 					check(is_equal_approx(ratings.line_kgf,Grades.line_kgf(stages)) and is_equal_approx(ratings.rod_nm,Grades.ROD_NM[r-1]) and is_equal_approx(ratings.handle_nm,Grades.HANDLE_NM[e-1]) and is_equal_approx(ratings.brake_scale,Grades.brake_scale(stages)) and is_equal_approx(ratings.breakaway,1.18 if e==2 else 1.0),"native/host rating parity "+str(stages))
 		check(ratings_probe.gear_ratings(Vector3i.ZERO).is_empty(),"invalid native ratings rejected")
-		check(not ratings_probe.begin_v3('shiri',1,.5,1.,Vector3(3.8,3.06,1.75),Vector3(0,-.8,-14),3.,6,PackedFloat64Array([0,0,0,0,0,0,0]),0.,100.,Profile.neutral(),Vector3i(5,1,1)),"invalid native begin grade rejected")
+		check(not ratings_probe.begin_v3('shiri',1,.5,1.,Vector3(3.8,3.06,1.75),Vector3(0,-.8,-14),3.,6,PackedFloat64Array([0,0,0,0,0,0,0]),0.,100.,Profile.neutral(),Vector3i(6,1,1)),"invalid native begin grade rejected")
 		check(is_equal_approx(Grades.strain_kgf(10.),7.65),"soft strain above 5kgf")
 		check(Grades.drag_kgf(6,Vector3i(1,1,2),100.,15.)>Grades.drag_kgf(6,Vector3i.ONE,100.,15.),"medium brake has more torque")
 		var safe:=Grades.safe_step(Vector3i(4,3,2),9.,100.,15.,.85)
