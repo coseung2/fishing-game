@@ -700,6 +700,7 @@ func headland()->void:
 		HillTrees.plant(self,poses,HILL_TURNING)
 		_great_cedar(foot)
 		_headland_cover()
+		_face_growth()
 	else:
 		var crown:=[]
 		for row:Array in trees: crown.append(row[0])
@@ -825,39 +826,15 @@ func _stair_stones()->void:
 	for k in 3:
 		if not poses[k].is_empty(): batch(Timber.outcrop(Vector3(2.3,.17,.5),41+k,.9),poses[k],mat)
 
+## Where the rock of the face breaks out, in metres along SCARP from its south
+## end. Between these the face is earth, grass and roots.
+const OUTCROPS:=[13.0,31.0,45.0]
+
 ## Bare rock along the face, and wet stones where the shore path meets the lake.
 func _headland_rocks()->void:
+	_outcrop_stones(_outcrops())
 	var rng:=RandomNumberGenerator.new()
-	rng.seed=3783
-	var rocks:=[]
-	# Clusters of one big block with two or three small ones round it, and
-	# bare face between them.
-	var due:=rng.randf_range(0.0,1.5)
-	for i in SCARP.size()-1:
-		var a:Vector2=SCARP[i]
-		var b:Vector2=SCARP[i+1]
-		var way:=(b-a).normalized()
-		var into:=Vector2(way.y,-way.x)
-		var long:=a.distance_to(b)
-		while due<long:
-			var mid:=a+way*due
-			due+=rng.randf_range(2.8,4.6)
-			# [along from the cluster's middle, up the face, size]
-			var pieces:=[Vector3(0.0,rng.randf_range(.25,.55),rng.randf_range(.85,1.15))]
-			for k in rng.randi_range(2,3):
-				var side:=1.0 if rng.randf()<.5 else -1.0
-				pieces.append(Vector3(side*rng.randf_range(.7,1.3),rng.randf_range(0.0,.65),rng.randf_range(.3,.55)))
-			for piece:Vector3 in pieces:
-				var p:=mid+way*piece.x
-				var size:=piece.z
-				var turn:=atan2(way.x,way.y)+PI*.5+rng.randf_range(-.5,.5)
-				var q:=p+into*(piece.y*.9)
-				var low:float=height(p.x-into.x*.3,p.y-into.y*.3)
-				var high:float=height(p.x+into.x*1.1,p.y+into.y*1.1)
-				if high-low<.8 or _along(STAIR,q.x,q.y).x<size+1.5 or _along(LEDGE,q.x,q.y).x<_ledge_half(q.x,q.y)+size*.4: continue
-				rocks.append(_set_in_slope(q,size,turn,Vector3(1.0,.8,1.2)))
-		due-=long
-	_mossed_rocks(rocks,Color('77736a'),Color(.62,.63,.55))
+	rng.seed=3785
 	var wet:=[]
 	for i in range(1,LEDGE.size()-1):
 		var a:Vector2=LEDGE[i]
@@ -892,7 +869,7 @@ func _set_in_slope(q:Vector2,size:float,turn:float,stretch:Vector3)->Transform3D
 	var up:=_face_normal(q.x,q.y)
 	var lean:=Basis(Quaternion(Vector3.UP,up)) if up.y<cos(deg_to_rad(35.0)) else Basis()
 	var t:=Transform3D((lean*Basis(Vector3.UP,turn)).scaled_local(stretch*size),Vector3(q.x,drawn_height(q.x,q.y),q.y))
-	t.origin-=up*size*.08
+	t.origin-=up*size*.11
 	var out:=0.0
 	for v:Vector3 in [Vector3(0,-.38,0),Vector3(.35,-.22,0),Vector3(-.35,-.22,0),Vector3(0,-.22,.35),Vector3(0,-.22,-.35),
 			Vector3(.25,-.22,.25),Vector3(-.25,-.22,.25),Vector3(.25,-.22,-.25),Vector3(-.25,-.22,-.25)]:
@@ -900,6 +877,76 @@ func _set_in_slope(q:Vector2,size:float,turn:float,stretch:Vector3)->Transform3D
 		out=maxf(out,(w.y-drawn_height(w.x,w.z))*_face_normal(w.x,w.z).y)
 	t.origin-=up*maxf(0.0,out-.1)
 	return t
+
+## The point `run` metres along SCARP and the way it goes there.
+func _scarp_at(run:float)->Array:
+	for i in SCARP.size()-1:
+		var a:Vector2=SCARP[i]
+		var b:Vector2=SCARP[i+1]
+		if run<=a.distance_to(b) or i==SCARP.size()-2: return [a.move_toward(b,maxf(run,0.0)),(b-a).normalized()]
+		run-=a.distance_to(b)
+	return [SCARP[0],Vector2.RIGHT]
+
+## A few large blocks standing together at each outcrop, with smaller ones
+## broken off round them.
+func _outcrops()->Array:
+	var rng:=RandomNumberGenerator.new()
+	rng.seed=3783
+	var rocks:=[]
+	for centre:float in OUTCROPS:
+		# [along from the middle, up the face, size]
+		var pieces:=[Vector3(0.0,.5,rng.randf_range(1.5,1.8))]
+		for side:float in [-1.0,1.0]: pieces.append(Vector3(side*rng.randf_range(.9,1.4),rng.randf_range(.2,.55),rng.randf_range(1.0,1.35)))
+		for k in 4: pieces.append(Vector3(rng.randf_range(-2.4,2.4),rng.randf_range(0.0,.75),rng.randf_range(.55,.85)))
+		for piece:Vector3 in pieces:
+			var at:=_scarp_at(centre+piece.x)
+			var p:Vector2=at[0]
+			var way:Vector2=at[1]
+			var into:=Vector2(way.y,-way.x)
+			var size:=piece.z
+			var turn:=atan2(way.x,way.y)+PI*.5+rng.randf_range(-.35,.35)
+			var q:=p+into*(piece.y*.9)
+			var low:float=height(p.x-into.x*.3,p.y-into.y*.3)
+			var high:float=height(p.x+into.x*1.1,p.y+into.y*1.1)
+			if high-low<.8 or _along(STAIR,q.x,q.y).x<size+1.2 or _along(LEDGE,q.x,q.y).x<_ledge_half(q.x,q.y)+size*.3: continue
+			rocks.append(_set_in_slope(q,size,turn,Vector3(1.0,.8,1.2)))
+	return rocks
+
+## Dark, dull stone for the face, its foot stained with the earth it sits in.
+func _outcrop_stones(poses:Array)->void:
+	var mat:StandardMaterial3D=Fidelity.scan_material('dark_rock',.7,Color(.82,.78,.72)) if scanned else null
+	if mat==null:
+		boulders(poses,Color('5c584e'))
+		return
+	mat.vertex_color_use_as_albedo=true
+	mat.vertex_color_is_srgb=true
+	for k in 5:
+		var some:=[]
+		for i in range(k,poses.size(),5): some.append(poses[i])
+		if not some.is_empty(): batch(RockKitScan.rock(900+k,.12,.14,4,true,Color(.66,.52,.34)),some,mat)
+
+## Grass, fern and old roots on the bare face between the outcrops.
+func _face_growth()->void:
+	var rng:=RandomNumberGenerator.new()
+	rng.seed=3786
+	var sets:={'grass':[],'fern':[],'weed_bushy':[],'roots':[]}
+	var long:=0.0
+	for i in SCARP.size()-1: long+=(SCARP[i] as Vector2).distance_to(SCARP[i+1])
+	var run:=0.0
+	while run<long:
+		var at:=_scarp_at(run)
+		var here:=run
+		run+=rng.randf_range(.3,.6)
+		var way:Vector2=at[1]
+		var q:Vector2=at[0]+Vector2(way.y,-way.x)*rng.randf_range(.1,.9)
+		var pick:String=['grass','grass','fern','weed_bushy','roots'][rng.randi()%5]
+		var size:=rng.randf_range(.55,1.0)
+		var turn:=rng.randf()*TAU
+		if OUTCROPS.any(func(c:float)->bool: return absf(c-here)<2.6): continue
+		if _along(STAIR,q.x,q.y).x<2.0 or _along(LEDGE,q.x,q.y).x<_ledge_half(q.x,q.y) or height(q.x,q.y)<.3: continue
+		var lean:=Basis(Quaternion(Vector3.UP,Vector3.UP.slerp(_face_normal(q.x,q.y),.6).normalized()))
+		sets[pick].append(Transform3D((lean*Basis(Vector3.UP,turn)).scaled_local(Vector3.ONE*size),Vector3(q.x,drawn_height(q.x,q.y)-.06,q.y)))
+	for id:String in sets: Cover.spread(self,id,sets[id],20.0,120.0)
 
 ## The same pale mossed stone as the stairs: the place's own stone reads black
 ## on a face turned from the sun.

@@ -13,7 +13,7 @@ extends RefCounted
 ## of the top is cut flat (0 none .. 0.5 table rock).
 ## smooth: shared, averaged normals (weathered stone for the photoreal tier)
 ## instead of flat fractured faces.
-static func rock(seed:int,jag:=.32,bench:=.2,detail:=3,smooth:=false)->ArrayMesh:
+static func rock(seed:int,jag:=.32,bench:=.2,detail:=3,smooth:=false,foot:=Color(1,1,1,0))->ArrayMesh:
 	var noise:=FastNoiseLite.new()
 	noise.seed=seed
 	noise.noise_type=FastNoiseLite.TYPE_SIMPLEX_SMOOTH
@@ -50,6 +50,8 @@ static func rock(seed:int,jag:=.32,bench:=.2,detail:=3,smooth:=false)->ArrayMesh
 			for k in [0,1,2]:
 				var p:=verts[indices[t+k]]
 				sm.set_uv(Vector2(p.x+p.z,p.y))
+				# A smooth rock set in earth can carry its colour up its foot.
+				if foot.a>0.0: sm.set_color(foot.lerp(Color.WHITE,smoothstep(0.0,.26,p.y+noise.get_noise_3dv(p*5.0)*.08)))
 				sm.add_vertex(p)
 		sm.index()
 		sm.generate_normals()
