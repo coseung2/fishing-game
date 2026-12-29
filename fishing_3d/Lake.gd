@@ -1044,16 +1044,27 @@ func start_from_title(capture_click:=false) -> void:
 			_start_when_ready=true
 			_start_click=capture_click
 			_travel_at=0
-			var there:String=MapCatalog.find(_travel_to).title
-			status.text='%s%s 가는 중' % [there,preload('res://scripts/fishing/RigGuide.gd').way_particle(there)]
+			_travel_cover().open(_travel_to,MapCatalog.find(_travel_to).title)
+			# The old place is out of sight and about to go: it stands still, so
+			# that the frames the builder waits on come quicker.
+			w.process_mode=Node.PROCESS_MODE_DISABLED
+			for view: SubViewport in w.find_children('*','SubViewport',true,false): view.render_target_update_mode=SubViewport.UPDATE_DISABLED
 			return
 		travel(_travel_to)
 	menu('play',capture_click)
 
+## Whether a place is built on a thread of its own behind the travel picture.
+## (Godot 4.6 could not load models and shaders there; 4.8 can.) Headless
+## trials go at once.
 func _builds_ahead() -> bool:
-	# Godot 4.6.2 does not resolve imported resources from a worker-thread map
-	# build (GLBs, shaders, sounds): build on the main thread once a place is chosen.
-	return false
+	return preload('res://maps/Fidelity.gd').photoreal()
+
+var _cover_node:CanvasLayer
+func _travel_cover() -> CanvasLayer:
+	if _cover_node==null:
+		_cover_node=preload('res://ui/TravelCover.gd').new()
+		add_child(_cover_node)
+	return _cover_node
 
 ## Each frame: starts on the chosen place, and moves there once it is built.
 func _tend_travel() -> void:
@@ -1067,16 +1078,18 @@ func _tend_travel() -> void:
 			_ahead.free()
 			_ahead=null
 	if _travel_to=='' or screen not in ['intro','pause'] or Time.get_ticks_msec()<_travel_at: return
-	# Resting on a card only builds it ahead; Enter or its button goes there.
+	# Looking at a card builds nothing: the places share leaf and water
+	# materials, and a place only looked at would leave its wind in them.
+	if not _start_when_ready: return
 	if _ahead==null and _builds_ahead() and _travel_to!=map_id:
 		_ahead_id=_travel_to
 		_ahead=MapCatalog.create(_ahead_id)
 		_ahead_work=Thread.new()
 		_ahead_work.start(_ahead.make)
 		return
-	if not _start_when_ready: return
 	_start_when_ready=false
 	if travel(_travel_to): menu('play',_start_click)
+	if _cover_node!=null and _cover_node.covers(): _cover_node.lift()
 
 func _drop_ahead() -> void:
 	if _ahead_work!=null: _ahead_work.wait_to_finish()
