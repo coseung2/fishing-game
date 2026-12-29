@@ -6,8 +6,8 @@ const Purse := preload("res://scripts/shop/Purse.gd")
 const SizeClass := preload("res://scripts/data/SizeClass.gd")
 const Sheet := preload("res://ui/FishSheet.gd")
 const FishFacts := preload("res://scripts/aquarium/AquariumFishFacts.gd")
-const COLUMNS := 4
-const PAGE := 12
+const COLUMNS := 5
+const PAGE := COLUMNS * 5
 const RARITY := {"common": "일반", "uncommon": "고급", "rare": "희귀"}
 
 var game
@@ -31,9 +31,9 @@ func setup(owner_game, pictures) -> void:
 	name = &"BagPage"
 	frame("어망")
 	var column := VBoxContainer.new()
-	column.add_theme_constant_override(&"separation", 16)
+	column.add_theme_constant_override(&"separation", 8)
 	var spread := HBoxContainer.new()
-	spread.add_theme_constant_override(&"separation", 24)
+	spread.add_theme_constant_override(&"separation", 16)
 	body.add_child(spread)
 	column.size_flags_horizontal = SIZE_EXPAND_FILL
 	spread.add_child(column)
@@ -43,8 +43,8 @@ func setup(owner_game, pictures) -> void:
 	spread.add_child(_sheet)
 	_grid.columns = COLUMNS
 	_grid.size_flags_vertical = SIZE_EXPAND_FILL
-	_grid.add_theme_constant_override(&"h_separation", 14)
-	_grid.add_theme_constant_override(&"v_separation", 14)
+	_grid.add_theme_constant_override(&"h_separation", 6)
+	_grid.add_theme_constant_override(&"v_separation", 6)
 	column.add_child(_grid)
 	_empty = say("어망에 물고기가 없어요", 20, Kit.CREAM_SOFT)
 	_empty.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
@@ -69,7 +69,7 @@ func open() -> void:
 	_kept.reverse()
 	page = 0
 	picked = 0
-	note.text = "어망 물고기 %d마리" % _kept.size()
+	note.text = "%d / %d" % [game.f.purse.keepnet.size(), Purse.KEEPNET_CAPACITY] if game.f.purse!=null else "어망 물고기 %d마리" % _kept.size()
 	show()
 	_fill()
 
@@ -142,6 +142,7 @@ func _fill() -> void:
 	# A short page keeps its cards the size of a full one's.
 	for i in PAGE - shown.size() if not shown.is_empty() else 0:
 		var gap := Control.new()
+		gap.custom_minimum_size.y = 84
 		gap.size_flags_horizontal = SIZE_EXPAND_FILL
 		gap.size_flags_vertical = SIZE_EXPAND_FILL
 		_grid.add_child(gap)
@@ -160,7 +161,7 @@ func _show_picked() -> void:
 	if _kept.is_empty(): return
 	for card in _grid.get_children():
 		if card.has_meta(&"at"):
-			card.add_theme_stylebox_override(&"panel", Kit.roomy("leather" if card.get_meta(&"at") == picked else "hide", Vector2(12, 10)))
+			card.add_theme_stylebox_override(&"panel", Kit.roomy("leather" if card.get_meta(&"at") == picked else "hide", Vector2(5, 4)))
 	var rec: Dictionary = _kept[picked]
 	var id := int(rec.id)
 	var cm := float(rec.cm)
@@ -193,7 +194,7 @@ func _card(rec: Dictionary, at: int) -> Control:
 	var id := int(rec.id)
 	var cm := float(rec.cm)
 	var card := PanelContainer.new()
-	card.add_theme_stylebox_override(&"panel", Kit.roomy("hide", Vector2(12, 10)))
+	card.add_theme_stylebox_override(&"panel", Kit.roomy("hide", Vector2(5, 4)))
 	card.size_flags_horizontal = SIZE_EXPAND_FILL
 	card.size_flags_vertical = SIZE_EXPAND_FILL
 	var column := VBoxContainer.new()
@@ -204,6 +205,7 @@ func _card(rec: Dictionary, at: int) -> Control:
 	picture.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	picture.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 	picture.texture_filter = TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
+	picture.custom_minimum_size.y=24
 	picture.size_flags_vertical = SIZE_EXPAND_FILL
 	picture.mouse_filter = MOUSE_FILTER_IGNORE
 	card.set_meta(&"key", _key_of(rec))
@@ -213,23 +215,27 @@ func _card(rec: Dictionary, at: int) -> Control:
 	picture.texture = portraits.picture(_key_of(rec))
 	portraits.want(_key_of(rec), rec)
 	column.add_child(picture)
-	var grade: String = SizeClass.NAMES[SizeClass.of(id, cm)]
-	var called := say(str(game.f.catalog[id].name), 17, Kit.CREAM, true)
+	var called := say(str(game.f.catalog[id].name), 14, Kit.CREAM, true)
+	called.clip_text=true
+	called.text_overrun_behavior=TextServer.OVERRUN_TRIM_ELLIPSIS
+	called.tooltip_text=called.text
 	column.add_child(called)
-	var grams := float(rec.get("grams", 0))
-	var size_text := "%.1f cm" % cm
-	if grams > 0.0: size_text += "    %.2f kg" % (grams * .001) if grams >= 1000.0 else "    %d g" % int(grams)
-	var row := HBoxContainer.new()
-	column.add_child(row)
-	var figures := say(size_text, 14, Kit.CREAM_SOFT)
-	figures.size_flags_horizontal = SIZE_EXPAND_FILL
-	row.add_child(figures)
-	row.add_child(say(grade, 14, Kit.GOLD if SizeClass.of(id, cm) == SizeClass.TROPHY else Kit.CREAM_SOFT))
-	card.accessibility_name = "%s     %s     %s" % [called.text, size_text, grade]
+	var size_text:="%.1f cm" % cm
 	if rec.has("freshness"):
-		var price := "%d%% · %s" % [roundi(float(rec.freshness)*100.0),Purse.won(int(rec.value))]
-		column.add_child(say(price,14,Kit.GOLD))
-		card.accessibility_name += "     신선도 "+price
+		size_text+=" · %d%%"%roundi(float(rec.freshness)*100.0)
+	var figures:=say(size_text,12,Kit.CREAM_SOFT)
+	figures.clip_text=true
+	column.add_child(figures)
+	card.accessibility_name="%s     %s"%[called.text,size_text]
+	if rec.has("freshness"):
+		var price:=Purse.won(int(rec.value))
+		var label:=say(price,13,Kit.GOLD)
+		label.clip_text=true
+		label.text_overrun_behavior=TextServer.OVERRUN_TRIM_ELLIPSIS
+		label.tooltip_text=price
+		column.add_child(label)
+		card.accessibility_name+="     신선도 %d%%     %s"%[roundi(float(rec.freshness)*100.0),price]
+
 	return card
 
 

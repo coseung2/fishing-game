@@ -27,6 +27,7 @@ const WIRE_PRICE := Teeth.WIRE_PRICE
 ## A kept fish up to this long can go on the hook again, alive.
 const LIVE_CM := 13.0
 const BUCKET := 20
+const KEEPNET_CAPACITY := 100
 ## What a kept fish brings: its kind's worth (the catalogue) by how it has
 ## grown for its kind. In the aquarium it stays the angler's own, for less.
 const TANK := .6
@@ -238,6 +239,34 @@ func settle(records: Dictionary, catalog: Array) -> Dictionary:
 	out.saved = _settled(before)
 	if out.saved: _pending_ages.clear()
 	return out
+
+## Admission only: committed-but-unsettled records reserve room, just like
+## already settled inventory. Recovery itself is never capacity-limited:
+## the journal is authoritative and even a recovered >100 inventory is valid.
+func bag_preview(proposed: Array, records: Dictionary, catalog: Array) -> Dictionary:
+	var slots := maxi(0,KEEPNET_CAPACITY-keepnet.size())
+	var bait_room := maxi(0,BUCKET-left(Baits.LIVE))
+	for kind: String in records:
+		if not settled.has(kind): continue
+		var known := _known(kind)
+		var marks := _marks(records[kind])
+		for i in marks.size():
+			var rec:Dictionary=records[kind][i]
+			if known.has(marks[i]) or rec.get("place")!="bag": continue
+			if int(rec.id)<0 or int(rec.id)>=catalog.size(): continue
+			if float(rec.cm)<=LIVE_CM and bait_room>0: bait_room-=1
+			else: slots=maxi(0,slots-1)
+	var count:=0
+	var value:=0
+	for rec:Dictionary in proposed:
+		if int(rec.id)<0 or int(rec.id)>=catalog.size(): break
+		if float(rec.cm)<=LIVE_CM and bait_room>0: bait_room-=1
+		elif slots>0:
+			slots-=1
+			value+=worth(catalog[int(rec.id)],float(rec.cm),"bag")
+		else: break
+		count+=1
+	return {"count":count,"value":value}
 
 # --- Keepnet and atomic sale --------------------------------------------------
 

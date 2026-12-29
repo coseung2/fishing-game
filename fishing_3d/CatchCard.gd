@@ -57,13 +57,13 @@ func rect(i): return Rect2(size.x*.5-374+i*190,size.y-104,178,62)
 func unrecorded_rect(): return Rect2(size.x*.5-119,size.y-36,238,29)
 func confirmation_rect(i): return Rect2(size.x*.5-232+i*240,size.y-104,224,62)
 ## A button: its word, and under it in the accent its key and what it brings.
-func option(bounds, text, key, active, extra:=''):
+func option(bounds, text, key, active, extra:='', enabled:=true):
 	# On a dark ground of its own: whatever lies behind, the words stay clear.
 	draw_rect(bounds,Color(Kit.DARK,.82))
-	draw_style_box(Kit.skin('leather' if active else 'wood',Color(1.2,1.2,1.2) if active else Color.WHITE),bounds)
+	draw_style_box(Kit.skin('leather' if active else 'wood',Color(1.2,1.2,1.2) if active else Color.WHITE if enabled else Color(.55,.55,.55)),bounds)
 	var pos=bounds.get_center()
-	label_at(pos.x,pos.y-3,text,19,Kit.CREAM)
-	label_at(pos.x,pos.y+20,'[ %s ]'%key+extra,14,Kit.GOLD)
+	label_at(pos.x,pos.y-3,text,19,Kit.CREAM if enabled else Kit.CREAM_SOFT)
+	label_at(pos.x,pos.y+20,'[ %s ]'%key+extra,14,Kit.GOLD if enabled else Kit.CREAM_SOFT)
 ## A figure on a pane of its own: the value large, what it is under it.
 func tile(i, count, value, called, bright:=false):
 	var wide:=164.0
@@ -106,11 +106,12 @@ func _draw():
 	if note!='': label_at(x,size.y-114,note,16,Kit.INK_WARM)
 	var gains:=[_shop_rewards.x,_freed_reward,_shop_rewards.y,0]
 	for i in 4:
-		if not offers(i): continue
+		var enabled:=offers(i)
 		var ordinary: bool = game.f.purse != null
 		var extra := '  +'+Purse.won(gains[i]) if gains[i]>0 else ''
-		if ordinary and i==0 and gains[i]>0: extra='  '+Purse.won(gains[i])
-		option(rect(i),['어망에 담기' if ordinary else '보관하기','풀어주기','수족관에 넣기','사진 찍기'][i],['1','2','3','P'][i],hover==i,extra)
+		if ordinary and i==0:
+			extra='  가득 참' if not enabled else '  '+Purse.won(gains[i]) if gains[i]>0 else ''
+		option(rect(i),['어망에 담기' if ordinary else '보관하기','풀어주기','수족관에 넣기','사진 찍기'][i],['1','2','3','P'][i],hover==i and enabled,extra,enabled)
 	if can_release_unrecorded:
 		draw_style_box(Kit.skin('leather' if hover==4 else 'wood'),unrecorded_rect())
 		label_at(x,size.y-16,'기록 없이 방생  [ X ]',14,Kit.CREAM)
@@ -174,7 +175,7 @@ func handle(e):
 	if choice==3: photo()
 	elif offers(choice): game.decide(['bag','release','tank'][choice])
 func offers(i: int) -> bool:
-	return i>=0
+	return i>=0 and i<4 and (i!=0 or game==null or game.can_bag_current())
 func photo():
 	busy=true
 	dragging=false

@@ -119,12 +119,14 @@ func set_catalog_size(count: int) -> void:
 	lake.f.catalog = expanded
 
 func mount(path: String, species: int = 0) -> void:
+	navigation_inventory=false
 	lake = LAKE.instantiate()
 	if species > 0:
 		set_catalog_size(species)
 	lake.save_path = path
 	root.add_child(lake)
 	lake.ext_records = extended_rows.get(path, []).duplicate(true)
+	lake.f.purse.begin(lake._kept_fish())
 	lake.set_process(false)
 	lake.set_physics_process(false)
 	lake.landing.set_process(false)
@@ -180,8 +182,11 @@ func expected_book_row(i: int, count: int, longest: float) -> String:
 	return row
 
 ## The bag's cards: the fish kept, the newest first.
+var navigation_inventory:=false
+
 func expected_bag(rows: Array) -> Array[String]:
 	var out: Array[String] = []
+	if not navigation_inventory: return out
 	for rec in lake.catch_view():
 		if rec.get("place", "tank") == "bag":
 			out.push_front("%s     %.1f cm" % [lake.f.catalog[int(rec.id)].name, float(rec.cm)])
@@ -191,13 +196,13 @@ func bag_lines() -> Array[String]:
 	var out: Array[String] = []
 	for line in lake.bag_page.page_text().split("\n", false):
 		var said: PackedStringArray = line.split("     ")
-		out.append("%s     %s" % [said[0], said[1].split("    ")[0]])
+		out.append("%s     %s" % [said[0], said[1].split(" · ")[0].split("    ")[0]])
 	return out
 
 func check_bag(rows: Array, page: int, pages: int) -> void:
 	var bag = lake.bag_page
 	check(lake.screen == "bag" and bag.visible and not lake.title.visible and not lake.hint.visible and not lake.fish_book.visible, "the bag draws its own page")
-	check(bag.note.text == "보관한 물고기 %d마리" % expected_bag(rows).size(), "and says how many it holds: %s" % bag.note.text)
+	check(bag.note.text == "%d / %d" % [expected_bag(rows).size(),lake.f.purse.KEEPNET_CAPACITY], "and says how many it holds: %s" % bag.note.text)
 	check(bag.page == page and bag.pages() == pages and bag._next.visible == (pages > 1), "bag page %d of %d" % [page + 1, pages])
 	check(bag_lines() == Array(expected_bag(rows).slice(page * bag.PAGE, (page + 1) * bag.PAGE), TYPE_STRING, &"", null), "each kept fish once, the newest first")
 
@@ -340,6 +345,16 @@ func test_twenty_species() -> void:
 	check(lake.fish_book.page == 0 and lake.fish_book.picked == 0 and lake.fish_book.filter == &"all", "reopening starts from the first page")
 	tap(KEY_ENTER)
 	check(lake.screen == "play", "Enter closes the book")
+	# Old journal fixtures alone do not grant saleable fish. Seed independent
+	# newly admitted test catches for the existing card navigation assertions.
+	check(lake.f.purse.keepnet.is_empty(),"old history not imported to the keepnet")
+	var fresh:={"navigation-fixture":[]}
+	lake.f.purse.begin(fresh)
+	lake.f.purse.bait["minnow"]=lake.f.purse.BUCKET
+	for rec:Dictionary in lake.catch_view():
+		if rec.place=="bag": fresh["navigation-fixture"].append(rec.duplicate())
+	check(lake.f.purse.settle(fresh,lake.f.catalog).saved,"fresh inventory fixture")
+	navigation_inventory=true
 	tap(KEY_I)
 	check_bag(rows, 0, 1)
 	tap(KEY_RIGHT)
