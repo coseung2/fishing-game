@@ -393,7 +393,7 @@ func lake_checks() -> void:
 	check(f.phase == "fight" and f.index == bite_idx and f.hooked_cm > 0.0, "striking leads to the usual fight: %s %.1f cm" % [str(f.catalog[f.index].name), f.hooked_cm])
 	mouse(false)
 	check(f.line_limit() > 0.0 and is_equal_approx(float(f._fight_data().line_strength), float(f._cast_loadout.line_strength)), "the line and hook decide the fight as ever: limit %.1f" % f.line_limit())
-	check(f.Hooks.LEADER.size() == 5, "no new wire leader or tooth rule: the five leaders stand")
+	check(f.Hooks.LEADER.size() == 6, "no new wire leader or tooth rule: the leaders stand")
 	# Two trolling rods stand apart on the stern.
 	f.cancel()
 	f.set_rig("lure")

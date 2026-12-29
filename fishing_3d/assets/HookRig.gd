@@ -5,7 +5,7 @@ extends RefCounted
 
 const Props := preload("res://assets/Props.gd")
 ## Length of the shank, width of the gape and thickness of the wire (mm).
-const SHAPE := {3: [8.5, 4.6, .42], 5: [11.5, 6.4, .55], 7: [15.0, 8.6, .70], 9: [19.5, 11.5, .90], 12: [26.0, 15.5, 1.15]}
+const SHAPE := {3: [8.5, 4.6, .42], 5: [11.5, 6.4, .55], 7: [15.0, 8.6, .70], 9: [19.5, 11.5, .90], 12: [26.0, 15.5, 1.15], 16: [38.0, 23.0, 1.80]}
 
 
 static func build(size: int) -> Node3D:
