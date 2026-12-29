@@ -121,7 +121,7 @@ func step(dt, can_walk, stance = null, landing_support := false):
 	velocity.y -= dt*14
 	var old: Vector3 = position
 	move_and_slide()
-	if can_walk and not planted and dir.length_squared()>.5 and position.distance_to(_wedged_at)<WEDGE_LIFT:
+	if can_walk and not planted and is_on_floor() and dir.length_squared()>.5 and position.distance_to(_wedged_at)<WEDGE_LIFT:
 		_wedged_for += dt
 		if _wedged_for>=WEDGED_TIME:
 			_wedged_for = 0.0
