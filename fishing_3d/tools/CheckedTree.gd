@@ -39,6 +39,15 @@ func _stop_if_running() -> void:
 	quit(1)
 
 
+## 소리를 낸 시험은 끝내기 전에 이것을 기다린다. 멈춘 소리는 오디오 스레드가
+## 한 번 더 섞은 뒤에야 놓이는데, 창 없는 시험의 프레임은 그보다 빨리 지나가
+## 느린 컴퓨터에서 "아직 쓰는 자원"으로 남을 때가 있다.
+func let_sounds_go() -> void:
+	for i in 10:
+		await process_frame
+		OS.delay_msec(25)
+
+
 func _finalize() -> void:
 	OS.remove_logger(_script_errors)
 	if _script_errors.failed(): quit(1)
