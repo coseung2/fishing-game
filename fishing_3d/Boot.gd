@@ -46,6 +46,10 @@ func _ready() -> void:
 	await _frames(2)
 	# Read on a thread, so the line keeps moving (Godot 4.8 can: 4.6 could not
 	# resolve the scripts' imported files there).
+	var cap := Engine.max_fps
+	var pace := DisplayServer.window_get_vsync_mode()
+	# The reader and the frames want the same locks: few frames, a quicker read.
+	Engine.max_fps = 60
 	ResourceLoader.load_threaded_request(GAME)
 	var read := []
 	while ResourceLoader.load_threaded_get_status(GAME, read) == ResourceLoader.THREAD_LOAD_IN_PROGRESS:
@@ -61,7 +65,17 @@ func _ready() -> void:
 	await _frames(1)
 	# Its own stream of chance, so the shared global RNG keeps its own state.
 	game.w.enable_private_construction_rng()
-	game.w.make()
+	# One after the other, never beside the reading: two builders at once came to
+	# a standstill now and then. This one waits for a frame each time it asks the
+	# renderer for something, so the frames come as quickly as they can.
+	Engine.max_fps = 0
+	DisplayServer.window_set_vsync_mode(DisplayServer.VSYNC_DISABLED)
+	var builder := Thread.new()
+	builder.start(game.w.make)
+	while builder.is_alive(): await get_tree().process_frame
+	builder.wait_to_finish()
+	Engine.max_fps = cap
+	DisplayServer.window_set_vsync_mode(pace)
 	_building = -1.0
 	_stage("물고기를 풀어놓는 중", BUILT)
 	await _frames(1)
