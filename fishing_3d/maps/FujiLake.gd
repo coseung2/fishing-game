@@ -88,7 +88,7 @@ func height(x,z):
 		var up:=maxf(h,_back(x,z))
 		# The rock face: a short step up from the path or the ground before it.
 		var foot:=maxf(h,LEDGE_TOP)
-		up=maxf(up,foot+SCARP_HIGH*(1.0-smoothstep(2.5,6.0,face.x)))
+		up=maxf(up,foot+_lip(x,z,h,face))
 		h=lerpf(maxf(h,minf(up,foot)),up,smoothstep(0.0,.9,face.x))
 	else: h=_ledge(x,z,h,face)
 	return _stairs(x,z,h)
@@ -545,6 +545,14 @@ func _along(line:Array,x:float,z:float)->Vector3:
 func _inland(x:float,z:float,face:Vector3)->bool:
 	var i:=int(face.y)
 	return (SCARP[i+1]-SCARP[i]).cross(Vector2(x,z)-SCARP[i])<0.0
+
+## How high the rock face stands over its foot: a shelf as wide as the back of
+## the headland, dying away at both ends and where the hill is already high.
+func _lip(x:float,z:float,under:float,face:Vector3)->float:
+	var ends:=1.0
+	if int(face.y)==0: ends=smoothstep(0.0,1.0,face.z)
+	elif int(face.y)==SCARP.size()-2: ends=smoothstep(0.0,1.0,1.0-face.z)
+	return SCARP_HIGH*ends*(1.0-smoothstep(3.0,7.0,under))*(1.0-smoothstep(14.0,19.0,_along(CREST,x,z).x))
 
 ## The back of the headland: a rounded top coming down to the lake, even flanks
 ## and nothing on them bigger than half a metre.
