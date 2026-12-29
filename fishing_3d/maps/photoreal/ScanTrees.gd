@@ -233,7 +233,7 @@ static func far_rows(poses: Dictionary) -> Array:
 
 ## Where the woods beyond those planted tree by tree, but not yet the hills, change
 ## for the eye: a tile's nearest trees stand half a tile and more before its middle.
-const WOODS := [0.0, 120.0, 215.0]
+const WOODS := [0.0, 120.0, 160.0]
 
 ## Draws far_rows(): the far mesh alone, and to the eye, short of the hills, the
 ## finer ones by how far off they are. By the place's middle alone, trees a short
@@ -261,7 +261,7 @@ static func plant_far(world, rows: Array, turning := {}) -> void:
 		if away >= HILL or set_.size() <= 4: continue
 		node.layers = MIRROR_LAYER
 		node.material_override = _mirrored(world, set_[2])
-		var seen := [set_[5], set_[6], set_[3]]
+		var seen := [set_[5], set_[6], set_[2]]
 		for level in 3:
 			var near := MultiMeshInstance3D.new()
 			var trees := MultiMesh.new()
