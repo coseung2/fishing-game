@@ -22,11 +22,11 @@ const MOST := 200
 const BAG_PRICES := {"paste": 15, "maggot": 15, "corn": 20, "shrimp": 35, "chum": 15}
 ## User-approved independent upgrade prices, in points (100 won each).
 ## Size 3 is the smaller-mouth side step.
-const HOOK_PRICES := {3: 60, 7: 120, 9: 180, 12: 220}
+const HOOK_PRICES := {3: 60, 7: 120, 9: 180, 12: 220, 16: 400}
 const GEAR_KINDS := [&"line", &"rod", &"reel"]
-const GEAR_PRICES := {&"line": [0,60,90,130], &"rod": [0,120,300], &"reel": [0,180]}
-const GEAR_NAMES := {&"line": ["2호 원줄","3호 원줄","5호 원줄","8호 원줄"],
-	&"rod": ["연질 낚싯대","중경질 낚싯대","경질 낚싯대"], &"reel": ["소형 스피닝 릴","중형 스피닝 릴"]}
+const GEAR_PRICES := {&"line": [0,60,90,130,400], &"rod": [0,120,300,500], &"reel": [0,180,700]}
+const GEAR_NAMES := {&"line": ["2호 원줄","3호 원줄","5호 원줄","8호 원줄","대물 원줄"],
+	&"rod": ["연질 낚싯대","중경질 낚싯대","경질 낚싯대","대물 낚싯대"], &"reel": ["소형 스피닝 릴","중형 스피닝 릴","대형 스피닝 릴"]}
 ## The wire leader, bought once and shared by the rods (TACKLE_GROWTH).
 const WIRE_PRICE := Teeth.WIRE_PRICE
 ## A kept fish up to this long can go on the hook again, alive.

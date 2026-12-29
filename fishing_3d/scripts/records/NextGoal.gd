@@ -6,7 +6,7 @@ extends RefCounted
 const Purse := preload("res://scripts/shop/Purse.gd")
 const Requests := preload("res://scripts/records/Requests.gd")
 const ROUTE := [[&"line", 2], [&"rod", 2], [&"hook", 7], [&"line", 3], [&"reel", 2], [&"hook", 9], [&"line", 4],
-	[&"rod", 3], [&"hook", 12]]
+	[&"rod", 3], [&"hook", 12], [&"line", 5], [&"reel", 3], [&"rod", 4], [&"hook", 16]]
 
 
 ## The next purchase as the shop names it: a hook's size, "gear:<kind>:<grade>",

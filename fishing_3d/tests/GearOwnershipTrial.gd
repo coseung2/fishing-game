@@ -41,7 +41,7 @@ func run():
 	check(p.set_gear(Vector3i.ONE) and not p.set_gear(Vector3i(2,1,1)),"only owned grades can equip")
 	var before:=p.points
 	check(p.buy_gear(&"line",2)=="" and p.points==before-60 and p.gear_equipped==Vector3i(2,1,1),"purchase and equip one transaction")
-	check(p.buy_gear(&"line",2)!="" and p.buy_gear(&"line",5)!="" and p.buy_gear(&"other",2)!="" and p.points==before-60,"duplicates, range and kind rejected")
+	check(p.buy_gear(&"line",2)!="" and p.buy_gear(&"line",6)!="" and p.buy_gear(&"other",2)!="" and p.points==before-60,"duplicates, range and kind rejected")
 	var snap:=p._data()
 	check(DirAccess.make_dir_absolute(legacy+".tmp")==OK,"inject save failure")
 	check(p.buy_gear(&"rod",2)==Purse.UNSAVED and p._data()==snap and Purse.new(legacy)._data()==snap,"failed buy leaves money, ownership, equipment and disk unchanged")
@@ -54,7 +54,7 @@ func run():
 	check(p.enable_gear() and p._data().version==3 and p.gear_equipped==Vector3i.ONE and not FileAccess.file_exists(modern),"new marker even without grants, no startup write")
 	check(p.earn(1000) and Purse._read(modern).version==3 and p.buy_hook(12)=="" and not p.has_gear(&"line",4) and not p.has_gear(&"rod",3) and not p.has_gear(&"reel",2),"new hook never grants stages")
 	check(Purse.new(modern).enable_gear(12) and Purse.new(modern).gear_equipped==Vector3i.ONE,"reload still never grants stages")
-	check(Purse.HOOK_PRICES=={3:60,7:120,9:180,12:220} and Purse.GEAR_PRICES[&"line"]==[0,60,90,130] and Purse.GEAR_PRICES[&"rod"]==[0,120,300] and Purse.GEAR_PRICES[&"reel"]==[0,180],"all approved exact won prices")
+	check(Purse.HOOK_PRICES=={3:60,7:120,9:180,12:220,16:400} and Purse.GEAR_PRICES[&"line"]==[0,60,90,130,400] and Purse.GEAR_PRICES[&"rod"]==[0,120,300,500] and Purse.GEAR_PRICES[&"reel"]==[0,180,700],"all approved exact won prices")
 	var v2path:=home.path_join("v2.json")
 	var v2:=Purse.new(v2path)
 	var rows:={"journal":[]}
@@ -174,7 +174,7 @@ func run():
 		g.menu("gear")
 		var bench=g.tackle_bench
 		bench.pick(2)
-		check(bench.options().size()==4 and bench.options()[0].selectable and not bench.options()[2].selectable,"actual line picker shows owned and locked grades")
+		check(bench.options().size()==5 and bench.options()[0].selectable and not bench.options()[2].selectable,"actual line picker shows owned and locked grades")
 		check(bench.choose_index(0) and f.effective_gear_stages().x==1 and bench.choose_index(1) and f.effective_gear_stages().x==2,"actual picker changes persisted equipment")
 		g.menu("play")
 	f.cancel()
