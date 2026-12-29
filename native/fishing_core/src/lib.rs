@@ -252,9 +252,17 @@ pub struct Fight {
     fish: fish::Fish,
     damage: damage::Damage,
     clicks_m: f64,
+    /// Seconds in all the fish has pulled at a bare spool, since it was last turned.
+    bare_s: f64,
     finished: bool,
     event_id: u64,
 }
+/// With every metre out nothing gives any more: the leader stands this long
+/// before it parts. A tuna turned by the wheel stays there some twenty seconds;
+/// one left alone hangs about the last metres for as long as it is let.
+const BARE_SPOOL_S: f64 = 30.;
+/// Metres won back that count as having turned it.
+const TURNED_M: f64 = 25.;
 impl Fight {
     pub fn new(config: Config, seed: u64) -> Result<Self, Error> {
         let config = if let Some(stages) = config.gear { config.with_gear(stages)? } else { config };
@@ -284,6 +292,7 @@ impl Fight {
             fish: fish::Fish::new(seed, &config),
             damage: damage::Damage::default(),
             clicks_m: 0.,
+            bare_s: 0.,
             finished: false,
             event_id: 0,
         })
@@ -416,6 +425,11 @@ impl Fight {
             // while actual requested payout was constrained.
             self.config.parts.finish(outcome, leader > main);
             if outcome == Some(Outcome::LineBreak) && constrained {
+                outcome = Some(Outcome::SpoolOut);
+            }
+            if constrained { self.bare_s += H } else if c.capacity - self.reel.length >= TURNED_M { self.bare_s = 0. }
+            if outcome.is_none() && c.gear.is_some() && self.bare_s >= BARE_SPOOL_S {
+                self.config.parts.finish(Some(Outcome::LineBreak), true);
                 outcome = Some(Outcome::SpoolOut);
             }
             if outcome.is_none() && self.config.parts.values().contains(&1.) {

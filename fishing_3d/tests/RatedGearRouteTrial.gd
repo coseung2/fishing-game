@@ -118,7 +118,7 @@ func run():
 		if reached and not complete: failures+=1
 		if i in [0,1,3,4,6,8] and not complete: failures+=1
 		if i in [2,5,7,9,10] and complete: failures+=1
-		if i==5 and result!='timeout': failures+=1
+		if i==5 and result!='spool_out': failures+=1
 		if i in [2,7,9] and result!='leader_break': failures+=1
 		if i==10 and result!='spool_out': failures+=1
 		print('GEAR_BRIDGE ',JSON.stringify({'candidate':'hybrid_C_floor30','case':i,'map':c[0],'species':c[1],'cm':c[2],'mass_kg':mass,'hook':c[3],'drag':first_drag,'target':c[8],'cast_m':cast,'core':result,'ticks':ticks,'bank':reached,'net_or_hand':netted,'land_signal':got[0],'screen':lake.screen,'result_card':complete}))
