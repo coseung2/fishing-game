@@ -21,6 +21,12 @@ var _work_was := false
 ## How deep the place lets the angler wade (m); water drags at the legs.
 var wade := .04
 const SUBMERGED_STALL_TIME := .15
+## Pushing this long and getting less than WEDGE_LIFT away: perhaps wedged.
+const WEDGED_TIME := .15
+const WEDGE_LIFT := .03
+const WEDGE_STEP := .12
+var _wedged_for := 0.0
+var _wedged_at := Vector3.INF
 var wait_for_keys := false
 ## On the camp stool: the eye is low and the feet stay put.
 var seated := false
@@ -57,6 +63,17 @@ func _supported_at(at: Vector3, walking_layers_only := false) -> bool:
 	query.exclude = [get_rid()]
 	var hit := get_world_3d().direct_space_state.intersect_ray(query)
 	return not hit.is_empty() and hit.position.y >= minf(0.0, .04 - wade) and hit.normal.y >= cos(floor_max_angle)
+
+## Touching a stone's corner while standing on the ground, the capsule can be
+## refused ways that are open a finger's breadth higher, a hop too. It is then
+## carried that little over. A wall is as shut higher up: nothing happens there.
+func _unwedge(dir: Vector3) -> void:
+	var lifted := global_transform.translated(Vector3.UP*WEDGE_LIFT)
+	for turn: float in [0.0, .6, -.6, 1.1, -1.1]:
+		var step := dir.rotated(Vector3.UP, turn)*WEDGE_STEP
+		if test_move(lifted, step): continue
+		global_position = lifted.origin + step
+		return
 
 func _ready():
 	var col = CollisionShape3D.new()
@@ -104,6 +121,14 @@ func step(dt, can_walk, stance = null, landing_support := false):
 	velocity.y -= dt*14
 	var old: Vector3 = position
 	move_and_slide()
+	if can_walk and not planted and dir.length_squared()>.5 and position.distance_to(_wedged_at)<WEDGE_LIFT:
+		_wedged_for += dt
+		if _wedged_for>=WEDGED_TIME:
+			_wedged_for = 0.0
+			_unwedge(dir)
+	else:
+		_wedged_for = 0.0
+		_wedged_at = position
 	var limit := minf(WALK_WATER_LIMIT, -wade)
 	var below_limit := position.y < limit
 	# A few submerged ledges still report a floor. Recover only if the
