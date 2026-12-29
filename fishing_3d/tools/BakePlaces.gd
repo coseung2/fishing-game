@@ -29,6 +29,11 @@ func _run() -> void:
 		var t1 := Time.get_ticks_msec()
 		Baked.recording = false
 		var size := Baked.write(place.id, place.script, live.bake.parts)
+		if size <= 0 or Baked.stored_key(place.id) != Baked.key_of(place.id, place.script):
+			failed += 1
+			printerr('BAKE could not write binary/key for ' + place.id)
+			live.free()
+			continue
 		var before := _print_of(live)
 		var parts: Array = live.bake.parts.keys()
 		live.free()

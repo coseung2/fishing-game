@@ -168,6 +168,6 @@ python tools/scenery/look/compare.py tone <사진> 0,.1,1,.42 <캡처> 0,.1,1,.4
 - 브랜치 `scenery/solgae-commercial`을 #232의 **CI가 통과한 커밋 하나**에서 따고, PR의 대상 브랜치도 #232로 둔다. 커밋 번호를 PR 본문에 적는다.
 - 처음에는 #232와 겹치지 않는 일부터 한다. 레퍼런스, 시점 JSON, 변경 전 캡처, 차이 목록, 산줄기, 잔교 모델이다.
 - 고치는 파일은 `maps/SolgaeBend.gd`, `maps/photoreal/solgae_bend.json`, 새 자산으로 한정한다. 공용 파일을 바꿔야 하면 #232 쪽에 먼저 알린다.
-- `maps/baked/keys.json`은 공용 파일이 바뀔 때마다 충돌한다. 손으로 합치지 말고 다시 굽는다.
+- 베이크 지문은 `maps/baked/<장소 id>.key`에 따로 둔다. 장소를 고치면 그 장소의 `.bin`과 `.key`만 다시 굽는다. 예전 `keys.json`을 되살리거나 다른 장소의 키를 덮어쓰지 않는다.
 - #232가 스쿼시로 머지되면 `git rebase --onto main <시작 커밋>`으로 옮긴다.
 - #232는 Draft이고 머지 보류다. 솔개 PR도 #232보다 먼저 머지할 수 없다. 머지는 사용자가 정한다.
