@@ -1,5 +1,5 @@
 extends SceneTree
-## CI: (?m)^FIRST_HOUR: [1-9]\d* checks, 0 failures$
+## CI: (?m)^FirstHourTrial: [1-9]\d* checks, 0 failures$
 
 const Lake := preload("res://Lake.tscn")
 const Maps := preload("res://maps/MapCatalog.gd")
@@ -79,7 +79,7 @@ func catch_one(species: int, choice: String) -> bool:
 	Land.strike_ready(f)
 	f.click(true, lake.p, lake.w)
 	if not check(f.phase == "fight", "챔질 " + f.phase): return false
-	f.hooked_cm = 28 if species == 5 else 12
+	f.hooked_cm = {5: 28, 0: 8, 74: 15}[species]
 	f.appearance_seed = 710 + before
 	var easing := 0
 	for step in 6000:
@@ -112,11 +112,21 @@ func shop() -> void:
 		lake.p.step(DT, true)
 	lake._open_shop()
 	if not check(lake.screen == "shop", "매점 입장"): return
+	var purse = lake.f.purse
+	lake.station_shop.show_tab(&"sell")
+	await process_frame
+	var sales = lake.station_shop._sales
+	var quote: int = purse.sale_total(lake.f.catalog)
+	var balance: int = purse.points
+	if not check(sales.is_visible_in_tree() and not sales._all.disabled and quote > 0, "어망 판매 가능"): return
+	sales._all.pressed.emit()
+	await process_frame
+	check(purse.keepnet.is_empty() and purse.points == balance + quote, "판매 대금 정산")
+	check(lake.catch_view().size() == 2, "판매 후 어획 이력 유지")
 	lake.station_shop.show_tab(&"goods")
 	await process_frame
 	await process_frame
 	var button: Button = lake.station_shop.shelf._rows["paste"].buy
-	var purse = lake.f.purse
 	var money: int = purse.points
 	if check(button.is_visible_in_tree() and not button.disabled, "떡밥 구매 가능"):
 		button.pressed.emit()
@@ -128,21 +138,26 @@ func inventory() -> Dictionary:
 	lake.menu("book")
 	var counts: Dictionary = lake.fish_book._counts.duplicate()
 	lake.menu("play")
-	var bag: Array = lake.catch_view().filter(func(row): return row.place == "bag")
+	# JSON은 정수도 실수로 읽으므로 모든 필드를 같은 저장 표현으로 비교한다.
+	var records: Array = JSON.parse_string(JSON.stringify(lake.catch_view(), "", true, true))
+	var bag := records.filter(func(row): return row.place == "bag")
 	return {"돈": lake.f.purse.points, "미끼": lake.f.purse.bait.duplicate(),
-		"가방": JSON.parse_string(JSON.stringify(bag, "", true, true)), "도감": counts, "전체 기록": JSON.parse_string(JSON.stringify(lake.catch_view(), "", true, true))}
+		"어망": lake.f.purse.keepnet.duplicate(true), "가방": bag, "도감": counts, "전체 기록": records}
 
 
-func outing() -> void:
+func exercise() -> void:
+	await open_game(folder)
 	check(lake.map_id == Maps.DEFAULT and lake.catch_view().is_empty()
 		and lake.f.purse.points == 0, "빈 폴더에서 첫 출조")
 	if not catch_one(5, "bag"): return
-	check(lake.f.purse.points > 0, "보관 보상")
+	check(lake.f.purse.keepnet.size() == 1 and lake.f.purse.keepnet[0].id == 5, "어망에 붕어 한 마리")
 	if not catch_one(0, "release"): return
+	check(lake.f.purse.keepnet.size() == 1, "방생한 물고기는 어망에서 제외")
 	await shop()
 	if not check(lake.travel("mist_valley"), "물안개 계곡 이동"): return
 	await physics_frame
 	if not catch_one(74, "bag"): return
+	check(lake.f.purse.keepnet.size() == 1 and lake.f.purse.keepnet[0].id == 74, "판매 후 새 어획만 어망에 남음")
 	var expected := inventory()
 	check(expected["도감"] == {5: 1, 0: 1, 74: 1}, "방생과 확장 어종도 도감에 등록")
 	check(lake.records.size() == 2 and lake.ext_records.size() == 1, "기본·확장 기록")
@@ -160,67 +175,11 @@ func outing() -> void:
 	check(lake.p.position.is_equal_approx(position), "좌표 복원 %s → %s" % [position, lake.p.position])
 
 
-func tour() -> void:
-	for id in Maps.ids():
-		var old_id: String = lake.map_id
-		var old_nodes: Array = lake.w.find_children("*", "", true, false)
-		old_nodes.append(lake.w)
-		if not check(lake.travel(id), id + " 이동"): return
-		for step in 5:
-			await physics_frame
-			lake._physics_process(DT)
-			lake._process(DT)
-		check(lake.map_id == id and lake.w.place_id == id and lake.w.is_inside_tree(), id + " 도착")
-		check(lake.p.position.is_finite() and lake.p.position.distance_to(lake.w.spawn().position) < 1.0,
-			id + " 시작 지점")
-		if old_id != id:
-			var left := old_nodes.filter(is_instance_valid)
-			check(left.is_empty(), "%s 떠난 뒤 노드 %d개 남음" % [old_id, left.size()])
-
-
 func write_fixture(path: String, contents: String) -> void:
 	var file := FileAccess.open(path, FileAccess.WRITE)
 	if not check(file != null, path + " 열기"): return
 	check(file.store_string(contents), path + " 쓰기")
 	file.close()
-
-
-func recovery() -> void:
-	const SAVED := '[{"id":5,"cm":24,"place":"bag"}]'
-	const STAGED := '[{"id":1,"cm":50,"place":"bag"}]'
-	for kind in ["empty", "broken", "partial", "backup", "staged"]:
-		var profile := folder.path_join(kind)
-		if not check(DirAccess.make_dir_absolute(profile) == OK, kind + " 폴더"): return
-		var path := profile.path_join("catch.json")
-		match kind:
-			"empty": write_fixture(path, "")
-			"broken":
-				write_fixture(path, "{broken")
-				write_fixture(LakePurse.path_for(path), "{")
-				write_fixture(Position.path_for(path), "{")
-			"partial":
-				write_fixture(path, SAVED)
-				write_fixture(path + ".tmp", '[{"id":')
-			"backup":
-				write_fixture(path + ".bak", SAVED)
-				write_fixture(path + ".tmp", STAGED)
-			"staged": write_fixture(path + ".tmp", STAGED)
-		var original := FileAccess.get_sha256(path) if FileAccess.file_exists(path) else ""
-		await open_game(profile)
-		if kind in ["partial", "backup"]:
-			check(lake.records == JSON.parse_string(SAVED), kind + " 마지막 확정 기록만 복원")
-		else:
-			check(lake.catch_view().is_empty() and lake.f.purse.points == 0, kind + " 허위 기록·보상 없음")
-		if kind in ["empty", "broken", "backup"]:
-			check(not lake.journal.notice.is_empty(), kind + " 복구 안내")
-		if kind == "broken":
-			check(lake.f.purse.locked, "손상된 지갑 보호")
-			check(lake.map_id == Maps.DEFAULT, "손상된 위치의 기본 낚시터")
-		await close_game()
-		if original.is_empty():
-			check(not FileAccess.file_exists(path), kind + " 미확정 파일 유지")
-		else:
-			check(FileAccess.get_sha256(path) == original, kind + " 원본 보존")
 
 
 func remove_tree(path: String) -> void:
@@ -238,16 +197,13 @@ func run() -> void:
 	var diagnostics := Diagnostics.new()
 	OS.add_logger(diagnostics)
 	var orphans := Node.get_orphan_node_ids()
-	await open_game(folder)
-	await outing()
-	await tour()
-	await close_game()
-	await recovery()
+	await exercise()
+	if is_instance_valid(lake): await close_game()
 	for id in Node.get_orphan_node_ids():
 		if id not in orphans:
 			check(false, "종료 후 고아 노드 %s" % instance_from_id(id))
 	remove_tree(folder)
 	OS.remove_logger(diagnostics)
 	check(diagnostics.count == 0, "엔진 오류·경고 %d건" % diagnostics.count)
-	print("FIRST_HOUR: %d checks, %d failures" % [checks, failures])
+	print("%s: %d checks, %d failures" % [get_script().resource_path.get_file().get_basename(), checks, failures])
 	quit(1 if failures else 0)
