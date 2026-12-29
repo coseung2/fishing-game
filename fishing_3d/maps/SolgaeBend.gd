@@ -326,22 +326,15 @@ func _log(id: String, at: Vector3, span: float, thick: float, turned: Vector3) -
 	made.position = at
 	return made
 
-## A dead pine: the big scanned trunk stood on its butt, the nest in its head.
+## A dead pine with its top snapped off, the kites' nest in the fork of one limb
+## and a kite beside it (photoreal/KiteSnag.gd).
 func _kite_snag() -> void:
 	var foot: float = drawn_height(SNAG.x, SNAG.y)
-	var snag := _log('dead_tree_trunk_02', Vector3(SNAG.x, foot, SNAG.y), 20.0, 2.4, Vector3(0, 0, PI * .5))
-	# Lying, its middle is its origin; stood up, half of it is below that.
-	snag.position.y = foot + 9.2
-	for mesh in snag.find_children('*', 'MeshInstance3D', true, false): mesh.visibility_range_end = 400.0
+	var snag: Node3D = load('res://maps/photoreal/KiteSnag.gd').new()
+	snag.name = 'KiteSnag'
+	snag.position = Vector3(SNAG.x - 1.2, foot, SNAG.y)
+	add_child(snag)
 	solid(Vector3(SNAG.x - 1.2, foot + 1.5, SNAG.y), Vector3(1.6, 3.0, 1.6))
-	if dress == null: return
-	var rng := RandomNumberGenerator.new()
-	rng.seed = 77
-	var nest := []
-	for i in 14:
-		var turned := Basis(Vector3.UP, rng.randf() * TAU) * Basis(Vector3.RIGHT, rng.randfn(0.0, .15))
-		nest.append(Transform3D(turned.scaled(Vector3.ONE * rng.randf_range(.9, 1.5)), Vector3(SNAG.x - 1.8 + rng.randfn(0.0, .3), foot + 18.4 + rng.randfn(0.0, .2), SNAG.y + rng.randfn(0.0, .3))))
-	load('res://maps/photoreal/ScanCover.gd').spread(self, 'branch', nest, 60.0, 400.0)
 
 ## What has come down off the hollow bank and lies at its foot: stones washed
 ## out of the soil and broken branches.
