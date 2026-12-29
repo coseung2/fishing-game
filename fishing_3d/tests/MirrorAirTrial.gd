@@ -54,6 +54,21 @@ func run() -> void:
 	var bare := Node3D.new()
 	check(MirrorAir.give(bare, eye) == null and eye.environment == seen, "a place without air changes nothing")
 	bare.free()
+	air.fog_density = .05
+	eye.environment = Environment.new()
+	kept.bring_up()
+	check(is_equal_approx(seen.fog_density, .02), "카메라가 교체한 환경은 갱신하지 않는다")
+	eye.environment = seen
+	world.environment = Environment.new()
+	kept.bring_up()
+	check(is_equal_approx(seen.fog_density, .02), "이전 장소의 안개가 따라오지 않는다")
+	world.environment = air
+	world.queue_free()
+	kept.bring_up()
+	check(is_equal_approx(seen.fog_density, .02), "삭제 대기 중인 환경 동기화를 멈춘다")
+	await process_frame
+	kept.bring_up()
+	check(is_equal_approx(seen.fog_density, .02), "장소 환경이 사라져도 안전하다")
 	place.free()
 	print("MIRROR_AIR_TRIAL: %d checks, %d failures" % [checks, failures])
 	quit(0 if failures == 0 else 1)
