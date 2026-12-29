@@ -374,11 +374,12 @@ func _toro(stone:SurfaceTool,panes:SurfaceTool,at:Vector3,seed_value:float)->voi
 	for k in 6:
 		var corner:=k*TAU/6.0
 		Timber.piece(stone,Transform3D(Basis(Vector3.UP,PI/2-corner),at+Vector3(cos(corner)*.222,1.335,sin(corner)*.222)),Vector3(.06,.29,.055),.012)
-		# Its windows look up and down the path and aslant; two sides are solid.
+		# The two solid sides face the water and the hill: walking the path
+		# one sees the bars.
 		var face:=corner+TAU/12.0
 		var out:=Vector3(cos(face),0,sin(face))
 		var turn:=Basis(Vector3.UP,PI/2-face)
-		if k==0 or k==3:
+		if k==1 or k==4:
 			Timber.piece(stone,Transform3D(turn,at+out*.185+Vector3(0,1.335,0)),Vector3(.2,.29,.035),.008)
 		else:
 			for x:float in [-.04,.04]: Timber.piece(stone,Transform3D(turn,at+out*.197+turn.x*x+Vector3(0,1.335,0)),Vector3(.018,.29,.022),.004)
