@@ -498,6 +498,14 @@ static func _pit_yaw(key: String) -> float:
 
 ## 맵 전체의 지렁이 무리와 헛자리(게·짱뚱어 구멍). 같은 맵이면 늘 같다.
 ## 원소: {key, kind, pos(Vector2), xf, radius, traces[...]} / {key, kind, pos, xf, variant, mark}
+## The search takes six seconds and always ends the same: the place keeps what
+## it found, so that find_sites() for it only hands that out.
+static func prime(map: Node3D) -> void:
+	_sites_cache = map.keep("worm_sites", find_sites.bind(map))
+	_sites_map_id = map.get_instance_id()
+	_sites_ready = true
+
+
 static func find_sites(map: Node3D) -> Array:
 	var mid := map.get_instance_id()
 	if _sites_ready and _sites_map_id == mid:
@@ -1686,10 +1694,6 @@ func _build_views() -> void:
 		if one.kind == "worm":
 			view.worm_slots = [_worm_slot(one, 0), _worm_slot(one, 1)]
 			view.fragment_pose = _fragment_pose(one)
-			var shadow_meshes: Array = []
-			for c: Dictionary in one.get("clods", []):
-				shadow_meshes.append(_shadow_mesh(c.get("ground_xf", c.xf)))
-			view.clod_shadow_meshes = shadow_meshes
 			for t: Dictionary in one.traces:
 				var m := _add_worm_trace(view, t, key)
 				if m != null:
@@ -1757,9 +1761,12 @@ func _clear_clods(view: Dictionary) -> void:
 
 
 func _make_clods(view: Dictionary, site: Dictionary, key: String) -> void:
-	var cached_shadows: Array = view.get("clod_shadow_meshes", [])
-	var k := 0
-	for c: Dictionary in site.get("clods", []):
+	# These decals never appear until digging. Keep each mesh after its first use.
+	var cached_shadows: Array = view.clod_shadow_meshes
+	var clods: Array = site.get("clods", [])
+	cached_shadows.resize(clods.size())
+	for k in clods.size():
+		var c: Dictionary = clods[k]
 		if not ResourceLoader.exists(str(c.scene), "PackedScene"):
 			continue
 		var node := _make_pit_node(view, str(c.scene), c.xf, "clod", key)
@@ -1768,18 +1775,16 @@ func _make_clods(view: Dictionary, site: Dictionary, key: String) -> void:
 			node.set_meta("worm_scale_y", float(c.get("scale_y", 1.0)))
 			node.set_meta("clod_cut_forward", true)
 			view.clods.append(node)
-			var shadow_mesh: Mesh = null
-			if k < cached_shadows.size():
-				shadow_mesh = cached_shadows[k] as Mesh
-			else:
+			var shadow_mesh := cached_shadows[k] as Mesh
+			if shadow_mesh == null:
 				shadow_mesh = _shadow_mesh(c.get("ground_xf", c.xf))
+				cached_shadows[k] = shadow_mesh
 			var shadow := _mesh_instance("ClodShadow_%d" % view.clods.size(),
 				shadow_mesh, _ground_material("shadow"))
 			shadow.set_meta("worm_role", "clod_shadow")
 			shadow.set_meta("worm_site", key)
 			_ground_root.add_child(shadow)
 			view.clod_shadows.append(shadow)
-		k += 1
 
 
 func _free_node(node: Variant) -> void:

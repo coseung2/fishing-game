@@ -18,6 +18,8 @@ const BayouLife := preload('res://maps/photoreal/CypressLife.gd')
 var weeds_part:=1.7
 var _marina := preload('res://maps/photoreal/CypressProps.gd').new()
 var _habitat:BayouLife
+## Only populated by a matching Forward+ bake. Setup still owns live items/logs.
+var baked_yoyo:Dictionary = {}
 
 func radius_at(a:float)->float:
 	return 58.0+9.0*sin(a*3.0+.6)+5.0*sin(a*7.0+2.1)
@@ -281,6 +283,11 @@ func build():
 		for x in [-2.6,0.0,2.6]: _lamp_light(Vector3(x,DECK+2.3,.85),2.0,5.5)
 		_lamp_light(Vector3(11,height(11,43)+3.3,40.6),2.6,7.0)
 	life()
+	if has_meta(&'_cypress_moss_surfaces'): remove_meta(&'_cypress_moss_surfaces')
+	# No gameplay nodes, per-visit state or saves belong in BakePlaces. For an
+	# unbaked working copy keep the original arrival-time finder as fallback.
+	if bake != null and (preload('res://maps/Baked.gd').recording or bake.parts.has('cypress_yoyo_0')):
+		baked_yoyo = keep('cypress_yoyo',preload('res://maps/YoyoBayou.gd').bake_sites.bind(self))
 	Props.release()
 	# The weather hour can be heard before build() makes the lamps and the
 	# weather materials; apply that state now so night starts lit/matte.

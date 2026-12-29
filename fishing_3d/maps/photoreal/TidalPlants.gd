@@ -4,6 +4,7 @@ extends RefCounted
 ## broken patches with bare mud between the plants; and islands of dry reed
 ## and salt grass among them. Every leaf is a solid shape.
 
+const Outer := preload('res://maps/photoreal/TidalOuter.gd')
 const Shape := preload('res://maps/photoreal/TidalShape.gd')
 const Weir := preload('res://scripts/fishing/Weir.gd')
 const Wetland := preload('res://maps/photoreal/Wetland.gd')
@@ -26,6 +27,7 @@ const REEDS := [[-15.5, 18.6, 2.6, 60], [-27.0, 12.5, 4.0, 110], [-43.0, 17.5, 5
 static func build(w) -> void:
 	_seepweed(w)
 	_reeds(w)
+	if w.has_meta(&'tidal_outer_layout'): w.remove_meta(&'tidal_outer_layout')
 
 
 static func _skin(w, tall: float, back: Color, stiff: float, tint := Color.WHITE) -> ShaderMaterial:
@@ -153,7 +155,9 @@ static func _seepweed(w) -> void:
 			if int(spots[i + 5]) != k: continue
 			var s := spots[i + 4]
 			poses.append(Transform3D(Basis(Vector3.UP, spots[i + 3]).scaled(Vector3(s * 1.15, s, s * 1.15)), Vector3(spots[i], spots[i + 1], spots[i + 2])))
-		Works.field(w, levels, [7.0, 18.0, 120.0], poses, _skin(w, .40, Color(.10, .025, .03), 1.8, Color('b4aab0')), 8.0, false)
+		var skin := _skin(w, .40, Color(.10, .025, .03), 1.8, Color('b4aab0'))
+		Works.field(w, levels, [7.0, 18.0, 120.0], poses, skin, 8.0, false)
+		if k in [1, 3]: Outer.field(w, "suaeda" if k == 1 else "glasswort", levels, [7.0, 18.0, 110.0], skin)
 
 
 static func _root(x: float, z: float) -> bool:
@@ -364,7 +368,11 @@ static func _reeds(w) -> void:
 	for b: PackedFloat32Array in sets:
 		for i in range(0, b.size(), 5): Mud.stand(b[i], b[i + 2], .30 * b[i + 4] + .10, .55)
 	for k in 3: Works.field(w, [_reed(60 + k, false), _reed(60 + k, true)], [11.0, 170.0], posed.call(sets[0], k, 3), cane, 12.0, false)
-	for k in 4: Works.field(w, [_hay(k, false), _hay(k, true)], [10.0, 90.0], posed.call(sets[1], k, 4), _skin(w, .55, Color(.14, .125, .07), 1.4), 14.0, false)
+	for k in 4:
+		var levels := [_hay(k, false), _hay(k, true)]
+		var skin := _skin(w, .55, Color(.14, .125, .07), 1.4)
+		Works.field(w, levels, [10.0, 90.0], posed.call(sets[1], k, 4), skin, 14.0, false)
+		if k == 1: Outer.field(w, "grass", levels, [10.0, 90.0], skin)
 
 
 # --- The windbreak ------------------------------------------------------------------
@@ -438,5 +446,13 @@ static func _pad(st: SurfaceTool, rng: RandomNumberGenerator, at: Vector3, reach
 
 
 static func windbreak(w, sets: Array) -> void:
+	Outer.prepare(w, sets)
 	for k in sets.size():
-		Works.field(w, [_pine(80 + k * 7, false), _pine(80 + k * 7, true)], [48.0, 420.0], sets[k], _skin(w, 8.0, Color(.05, .06, .03), 5.0), 24.0, false)
+		var levels := []
+		for light: bool in [false, true]:
+			var mesh := ArrayMesh.new()
+			mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, w.keep('pine', func() -> Array: return _pine(80 + k * 7, light).surface_get_arrays(0)))
+			levels.append(mesh)
+		var skin := _skin(w, 8.0, Color(.05, .06, .03), 5.0)
+		Works.field(w, levels, [48.0, 420.0], sets[k], skin, 24.0, false)
+		if k == 0: Outer.field(w, "pine", levels, [37.0, 280.0], skin)

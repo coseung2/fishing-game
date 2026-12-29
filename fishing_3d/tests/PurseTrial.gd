@@ -109,9 +109,9 @@ func income(bait: String, rig: String, hook: int) -> float:
 func alone(at: String) -> void:
 	var p := Purse.new(at)
 	check(p.points == 0 and p.has_bait("worm") and p.has_hook(5) and not p.has_bait("paste") and not p.has_hook(7), "a new purse has a worm and the first hook")
-	check(p.buy_bag("paste") == "1,500원이 모자라요" and p.buy_hook(7) == "30,000원이 모자라요" and p.points == 0 and p.left("paste") == 0, "nothing is had for nothing")
+	check(p.buy_bag("paste") == "1,500원이 모자라요" and p.buy_hook(7) == "12,000원이 모자라요" and p.points == 0 and p.left("paste") == 0, "nothing is had for nothing")
 	check(p.buy_bag("worm") != "" and p.buy_hook(5) != "" and not FileAccess.file_exists(at), "what is free is not sold")
-	check(p.earn(340) and p.buy_bag("paste") == "" and p.buy_hook(7) == "", "a bag and a hook")
+	check(p.earn(160) and p.buy_bag("paste") == "" and p.buy_hook(7) == "", "a bag and a hook")
 	check(p.points == 25 and p.left("paste") == 10 and p.has_hook(7), "paid for: %d" % p.points)
 	check(p.buy_hook(7) == "이미 있어요" and p.points == 25, "a hook is bought once")
 	p.use("paste")
@@ -123,8 +123,8 @@ func alone(at: String) -> void:
 	p.begin(log)
 	check(p.settle(log, kinds) == {"points": 0, "live": 0, "saved": true}, "fish from before the purse are not paid for")
 	log.journal.append_array([{"id": 1, "cm": 10.0, "place": "bag"}, {"id": 0, "cm": 50.0, "place": "bag"}, {"id": 1, "cm": 10.0, "place": "release"}])
-	check(p.settle(log, kinds) == {"points": 21, "live": 1, "saved": true} and p.points == 106 and p.left("minnow") == 1, "two kept fish pay, and the small one goes into the bucket: %d" % p.points)
-	check(p.settle(log, kinds).points == 0 and p.points == 106, "each once")
+	check(p.settle(log, kinds) == {"points": 0, "live": 1, "saved": true} and p.points == 85 and p.left("minnow") == 1 and p.keepnet.size() == 1, "no money on catch, one fish enters keepnet and the small one goes into the bucket: %d" % p.points)
+	check(p.settle(log, kinds).points == 0 and p.points == 85 and p.keepnet.size() == 1, "each once")
 	var again := Purse.new(at)
 	check(again._data() == p._data() and not again.locked, "all of it is there the next day")
 	check(again.pay_requests(["kinds_5"]) == 0 and again.settle(log, kinds).points == 0, "the paid ones too")
@@ -149,7 +149,7 @@ func alone(at: String) -> void:
 	check(Purse.new(gone.path).left("paste") == 0, "so the used bait does not come back")
 	var next := Purse.new(gone.path)
 	next.begin(caught)
-	check(next.settle(caught, kinds) == {"points": 5, "live": 1, "saved": true}, "and the next day pays for the fish")
+	check(next.settle(caught, kinds) == {"points": 0, "live": 1, "saved": true}, "and the next day pays for the fish")
 	check(next.settle(caught, kinds).points == 0 and Purse.new(gone.path).settle(caught, kinds).points == 0, "once")
 	# The record is cut short, goes on, and is mended later.
 	var fish: Array = [1, 2, 3, 4, 5].map(func(n: int) -> Dictionary: return {"id": 1, "cm": 10.0, "place": "tank", "appearance_seed": n})
@@ -160,7 +160,7 @@ func alone(at: String) -> void:
 	next.begin(short)
 	check(next.settle(short, kinds).points == 0 and next.points == had, "a record cut short pays nothing")
 	short.journal.append(fish[4])
-	check(next.settle(short, kinds).points == 3, "and goes on from there")
+	check(next.settle(short, kinds).points == 0 and next.settled.journal.length() >= Purse.MARK * 3, "and goes on from there")
 	next = Purse.new(gone.path)
 	next.begin({"journal": fish})
 	check(next.settle({"journal": fish}, kinds).points == 0, "nor does it pay twice for the fish that come back")
@@ -169,14 +169,14 @@ func alone(at: String) -> void:
 	next.begin(other)
 	check(next.settle(other, kinds).points == 0, "another angler's fish are not paid for")
 	other.journal.append({"id": 0, "cm": 50.0, "place": "bag"})
-	check(next.settle(other, kinds).points == 16 and next.settle(other, kinds).points == 0, "the next one is, though it is just like them")
+	check(next.settle(other, kinds).points == 0 and next.keepnet.size() == 1 and next.settle(other, kinds).points == 0 and next.keepnet.size() == 1, "the next one is, though it is just like them")
 	# The very first fish, and the game is gone before it was paid for.
 	var first := Purse.new(nowhere.path_join("first.json"))
 	first.begin({"journal": []})
 	check(first.ready_for_catch() and FileAccess.file_exists(first.path), "there is a purse before the first fish is written down")
 	first = Purse.new(first.path)
 	first.begin({"journal": [fish[0]]})
-	check(first.settle({"journal": [fish[0]]}, kinds).points == 3, "so that fish is paid for the next day")
+	check(first.settle({"journal": [fish[0]]}, kinds).points == 0 and first.settled.journal.length() == Purse.MARK, "so that fish is paid for the next day")
 	for left in DirAccess.get_files_at(nowhere): DirAccess.remove_absolute(nowhere.path_join(left))
 	DirAccess.remove_absolute(nowhere)
 
@@ -197,10 +197,10 @@ func alone(at: String) -> void:
 
 	var carp := {"nominal_cm": 50.0, "value": 16}
 	check(Purse.worth(carp, 50, "bag") == 16 and Purse.worth(carp, 75, "bag") == 24 and Purse.worth(carp, 500, "bag") == 32, "a bigger one brings more, up to twice")
-	check(Purse.worth(carp, 50, "tank") == 10 and Purse.worth(carp, 50, "release") == 0, "less in the aquarium, nothing let go")
+	check(Purse.worth(carp, 50, "tank") == 0 and Purse.worth(carp, 50, "release") == 0, "less in the aquarium, nothing let go")
 	check(Purse.won(0) == "0원" and Purse.won(9) == "900원" and Purse.won(1234567) == "123,456,700원", "money is shown in won")
 	var rare := carp.merged({"conservation": {"notice": "보호종"}})
-	check(Purse.worth(rare, 50, "bag") == 16 and Purse.worth(rare, 50, "tank") == 10 and Purse.worth(rare, 50, "release") == 24, "a protected kind may be kept, and brings more let go")
+	check(Purse.worth(rare, 50, "bag") == 16 and Purse.worth(rare, 50, "tank") == 0 and Purse.worth(rare, 50, "release") == 24, "a protected kind may be kept, and brings more let go")
 	check(Requests.LIST.all(func(one: Dictionary) -> bool: return Purse.REQUESTS.has(one.id)) and Purse.REQUESTS.size() == Requests.LIST.size(), "every request has its pay")
 
 
@@ -250,43 +250,43 @@ func run() -> void:
 
 	# Fish kept bring points, and the log's requests theirs.
 	keep("crucian_carp", 24.0, "bag")
-	check(purse.points == 12 + 20, "a crucian carp and the first request: %d" % purse.points)
-	check(g.message.text == "보관 완료  +1,200원  모두 3,200원", "and the line says so: " + g.message.text)
+	check(purse.points == 20 and purse.keepnet.size() == 1, "a crucian carp and the first request: %d" % purse.points)
+	check(g.message.text == "어망에 담음", "and the line says so: " + g.message.text)
 	check(g._later_notices.has("의뢰 완료: 붕어 한 마리 낚기  +2,000원"), "the request's too: %s" % [g._later_notices])
 	keep("bingeo", 10.0, "bag")
-	check(purse.points == 41 and purse.left("minnow") == 1, "a smelt also goes into the bucket: %d, %d" % [purse.points, purse.left("minnow")])
+	check(purse.points == 20 and purse.left("minnow") == 1 and purse.keepnet.size() == 1, "a smelt also goes into the bucket: %d, %d" % [purse.points, purse.left("minnow")])
 	keep("bingeo", 10.0, "tank")
-	check(purse.points == 46 and purse.left("minnow") == 1, "one in the aquarium does not")
+	check(purse.points == 20 and purse.left("minnow") == 1, "one in the aquarium does not")
 	keep("crucian_carp", 24.0, "release")
-	check(purse.points == 46, "one let go brings nothing")
+	check(purse.points == 20, "one let go brings nothing")
 	# 어름치: 86 points at its usual length, half as much again let go.
 	var eoreumchi: Dictionary = f.catalog[f.catalog.find_custom(func(one: Dictionary) -> bool: return one.species_id == "eoreumchi")]
 	keep("eoreumchi", float(eoreumchi.nominal_cm), "release")
-	check(purse.points == 46 + roundi(eoreumchi.value * 1.5) and "방생 완료  +12,900원" in g.message.text, "a protected one let go does: %d, %s" % [purse.points, g.message.text])
+	check(purse.points == 20 + roundi(eoreumchi.value * 1.5) and "방생 완료  +12,900원" in g.message.text, "a protected one let go does: %d, %s" % [purse.points, g.message.text])
 	check(g.card._freed_reward == 129 and g.card._shop_rewards.x == 86, "and the card showed both")
-	purse.points = 46
+	purse.points = 20
 	# A purse that could not be written for a while.
 	var home: String = purse.path
 	purse.path = here.path_join("away/purse.json")
 	g._later_notices.clear()
 	keep("bingeo", 10.0, "bag")
-	check(purse.points == 46 and purse.left("minnow") == 1 and g.message.text.contains("나중에 다시"), "not saved, and it says so: " + g.message.text)
+	check(purse.points == 20 and purse.left("minnow") == 1 and purse.trouble, "not saved, and it says so: " + g.message.text)
 	g._mind_purse()
 	purse.path = home
 	purse._retry_at = 0
 	g._mind_purse()
-	check(purse.points == 55 and purse.left("minnow") == 2 and g._later_notices.has("밀린 돈 +900원  모두 5,500원"), "paid as soon as it can be: %d %s" % [purse.points, g._later_notices])
+	check(purse.points == 20 and purse.left("minnow") == 2, "paid as soon as it can be: %d %s" % [purse.points, g._later_notices])
 	g._mind_purse()
-	check(purse.points == 55 and Purse.new(home).points == 55, "once")
+	check(purse.points == 20 and Purse.new(home).points == 20 and Purse.new(home).left("minnow") == 2, "once")
 	# A request done before there was a purse is told at the lodge, not beside another.
 	purse.paid.erase("crucian_first")
 	g._later_notices.clear()
 	keep("crucian_carp", 24.0, "bag")
-	check(purse.points == 67 and "crucian_first" not in purse.paid, "it does not slip in with a catch: %d" % purse.points)
+	check(purse.points == 20 and purse.keepnet.size() == 2 and "crucian_first" not in purse.paid, "it does not slip in with a catch: %d" % purse.points)
 
 	# The lodge's shelf, by the pointer.
 	purse.earn(1000)
-	g.station_shop.set_purse(purse)
+	g.station_shop.set_purse(purse, f.hook_size, f.catalog, g.fish_portraits)
 	g.menu("shop")
 	g.station_shop.show_tab(&"goods")
 	await process_frame
@@ -297,9 +297,35 @@ func run() -> void:
 	var before: int = purse.points
 	click(shelf._rows["paste"].buy.get_global_rect().get_center())
 	check(purse.left("paste") == 10 and purse.points == before - 15, "a click buys a bag")
+	var gear_scroll:ScrollContainer=shelf._rows[9].buy.get_parent().get_parent().get_parent().get_parent()
+	gear_scroll.ensure_control_visible(shelf._rows[9].buy)
+	await process_frame
 	click(shelf._rows[9].buy.get_global_rect().get_center())
 	check(purse.has_hook(9) and not shelf._rows[9].buy.visible and shelf._rows[9].had.text == "가지고 있음", "and a hook, once")
 	check(shelf._points.text == Purse.won(purse.points) and shelf._rows["paste"].had.text == "10번 남음", "the shelf says what is left")
+	var history_count:int=g.records.size()+g.ext_records.size()
+	g.station_shop.show_tab(&"sell")
+	await process_frame
+	var sales=g.station_shop._sales
+	check(sales.is_visible_in_tree() and sales._rows.get_child_count()==2 and not sales._all.disabled,"real station sale page shows both fish")
+	check(sales._balance_head.visible and sales._balance_text.text==Purse.won(purse.points),"station sale header shows money")
+	check(sales._rows.get_global_rect().size.x<=900 and sales._rows.get_child(0).get_node("SalePortrait").has_meta("key"),"compact station rows with existing portrait key")
+	check(sales._rows.get_child(0).get_children().any(func(c):return c is Label and c.text.begins_with("신선도 ")) and sales._sum.text.begins_with("합계 "),"plain labeled freshness and aggregate")
+	var all_value:int=purse.sale_total(f.catalog)
+	var balance:int=purse.points
+	var first_button:Button=sales._rows.get_child(0).get_node("SellOne")
+	click(first_button.get_global_rect().get_center())
+	await process_frame
+	check(purse.keepnet.size()==1 and purse.points>balance,"one clicked sale")
+	click(sales._all.get_global_rect().get_center())
+	await process_frame
+	check(purse.keepnet.is_empty() and purse.points==balance+all_value and sales._all.disabled,"all clicked sale and exact total")
+	check(g.records.size()+g.ext_records.size()==history_count,"station sales do not remove catch records")
+	g.menu("play")
+	g.menu("bag")
+	await process_frame
+	check(g.bag_page._kept.is_empty(),"bag no longer shows sold fish")
+
 	g.menu("play")
 	check(f.set_hook(9) and not f.set_hook(12), "the hook can be put on")
 
@@ -338,12 +364,13 @@ func run() -> void:
 	purse.bait["minnow"] = 0
 	check(pick_bait("worm") and f.chosen_bait() == "worm", "and the free worm still goes on from there: " + f.chosen_bait())
 
-	# A stage is some twenty fish of the one before.
+	# Hook prices are now a user-approved independent equipment budget. Record the
+	# actual fish quotient, but do not retain the old 15–25 fish pricing rule.
 	for step: Array in [["worm", "bottom", 5, 7], ["shrimp", "bottom", 7, 9], ["shrimp", "bottom", 9, 12]]:
 		var each: float = income(step[0], step[1], step[2])
 		var fish: float = Purse.HOOK_PRICES[step[3]] / each
 		print("PURSE hook %d, %s: %.1f a bite, %.0f fish to hook %d" % [step[2], step[0], each, fish, step[3]])
-		check(fish >= 15.0 and fish <= 25.0, "hook %d is %.0f fish away" % [step[3], fish])
+		check(each>0.0 and Purse.HOOK_PRICES[step[3]]=={7:120,9:180,12:220}[step[3]], "approved hook price %d" % step[3])
 
 	# Where baits are not told apart they are free, as before.
 	f.schools.forget(f._bite_traits)

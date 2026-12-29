@@ -85,17 +85,24 @@ static func _masonry(st:SurfaceTool,base:Vector3,size:Vector3,course:float,seed_
 	return group
 
 static func mesh_for(c:Vector3)->ArrayMesh:
+	var m:=ArrayMesh.new()
+	m.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES,arrays_for(c))
+	return m
+
+static func arrays_for(c:Vector3)->Array:
 	var st:=SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
 	var group:=_masonry(st,c+Vector3(0,-.25,0),Vector3(5,.95,5),.32,91,1)
 	for i in 3:group=_masonry(st,Vector3(c.x-2.66-i*.34,c.y-.30,c.z),Vector3(.60,1.0-i*.23,1.8),.5,95+i,group)
 	st.generate_normals()
-	return st.commit()
+	return st.commit_to_arrays()
 
 static func build(world:Node3D,c:Vector3,material:Material)->MeshInstance3D:
 	var node:=MeshInstance3D.new()
 	node.name='MistPavilionStone'
-	node.mesh=mesh_for(c)
+	var made:=ArrayMesh.new()
+	made.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES,world.keep('pavilion_stone',func()->Array: return arrays_for(c)))
+	node.mesh=made
 	node.material_override=material
 	node.gi_mode=GeometryInstance3D.GI_MODE_STATIC
 	world.add_child(node)

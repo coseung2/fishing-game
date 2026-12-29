@@ -172,5 +172,6 @@ static func _dress(mesh: Mesh, id: String) -> void:
 		f.set_shader_parameter('piece_height', maxf(height_of(id), 0.1))
 		f.set_shader_parameter('stiffness', sway[0])
 		f.set_shader_parameter('flutter', sway[1] if leaf else 0.0)
+		if id == 'log': f.set_shader_parameter('moss_patches', 1.0)
 		mesh.surface_set_material(s, f)
 		_foliage.append(f)

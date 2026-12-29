@@ -247,14 +247,13 @@ static func _seat_leg(rear:bool,sign_value:float,home:Vector3,basis:Basis,grid:D
 				if candidate.score<best.score:best=candidate
 	return best
 
-static func build(world,root:Node3D,home:Vector3,yaw:float,support:PackedVector3Array)->void:
-	var visual:=Node3D.new();visual.name="CasimbuTracajaBody"
-	root.add_child(visual)
+## How one turtle rests on the rock: found by trying many poses, the same
+## every time, and drawn on no random stream.
+static func _rest(home:Vector3,yaw:float,support:PackedVector3Array)->Dictionary:
 	var tri:=_local_triangles(support,home)
 	var surface:=height_at(tri,home.x,home.z)
-	var meshes:=geometry()
 	var belly:=PackedVector3Array()
-	for v:Vector3 in meshes["plastron"].surface_get_arrays(0)[Mesh.ARRAY_VERTEX]:
+	for v:Vector3 in geometry()["plastron"].surface_get_arrays(0)[Mesh.ARRAY_VERTEX]:
 		if v.y<=.011:belly.append(v)
 	# A resting tracaja is a side-on silhouette from the bank, not a
 	# round rock. Choose the nearest anatomical 3/4 orientation to
@@ -281,19 +280,37 @@ static func build(world,root:Node3D,home:Vector3,yaw:float,support:PackedVector3
 			visual_rot=alternate_rot
 			fit=alternate_fit
 	var fitted:=fit.has("local")
+	var basis:=Basis.IDENTITY
+	var lift:=0.
 	if fitted:
-		visual.basis=visual_rot*fit.local
-		visual.position.y=fit.offset
-	elif is_finite(surface):visual.position.y=surface-home.y+.001
-	var leg_report:={}
+		basis=visual_rot*fit.local
+		lift=fit.offset
+	elif is_finite(surface):lift=surface-home.y+.001
+	var legs:={}
 	if fitted:
 		for rear:bool in [false,true]:
 			for sign_value:float in [-1.,1.]:
 				var name:=('hind' if rear else 'fore')+('_left' if sign_value<0 else '_right')
-				var leg:=_seat_leg(rear,sign_value,home+visual.position,rot*visual.basis,grid)
+				var leg:=_seat_leg(rear,sign_value,home+Vector3(0,lift,0),rot*basis,grid)
 				if leg.has("mesh"):
-					meshes[name]=leg.mesh
-					leg_report[name]={"delta":leg.delta,"tuck":leg.tuck,"foot_gap":leg.foot_gap,"max_penetration":leg.max_penetration}
+					legs[name]={"rear":rear,"sign":sign_value,"delta":leg.delta,"tuck":leg.tuck,"foot_gap":leg.foot_gap,"max_penetration":leg.max_penetration}
+	return {"surface":surface,"yaw_delta":yaw_delta,"basis":basis,"lift":lift,"legs":legs,
+		"fit":{"pitch":fit.get("pitch",0.),"roll":fit.get("roll",0.),"median_gap":fit.get("median_gap",-1.),"max_gap":fit.get("max_gap",-1.)}}
+
+static func build(world,root:Node3D,home:Vector3,yaw:float,support:PackedVector3Array)->void:
+	var visual:=Node3D.new();visual.name="CasimbuTracajaBody"
+	root.add_child(visual)
+	var rest:Dictionary=world.keep('turtle_rest',func()->Dictionary: return _rest(home,yaw,support))
+	var surface:float=rest.surface
+	var yaw_delta:float=rest.yaw_delta
+	visual.basis=rest.basis
+	visual.position.y=rest.lift
+	var meshes:=geometry()
+	var leg_report:={}
+	for name:String in rest.legs:
+		var leg:Dictionary=rest.legs[name]
+		meshes[name]=_leg(leg.rear,leg.sign,leg.delta,leg.tuck)
+		leg_report[name]={"delta":leg.delta,"tuck":leg.tuck,"foot_gap":leg.foot_gap,"max_penetration":leg.max_penetration}
 	var finishes:Array[ShaderMaterial]=[]
 	for role in 4:
 		var mat:=ShaderMaterial.new()
@@ -309,4 +326,6 @@ static func build(world,root:Node3D,home:Vector3,yaw:float,support:PackedVector3
 	visual.set_meta("belly_offset",visual.position.y)
 	visual.set_meta("shell_length_m",SHELL_LENGTH)
 	visual.set_meta("shell_height_m",SHELL_HEIGHT)
-	visual.set_meta("rock_fit",{"pitch":fit.get("pitch",0.),"roll":fit.get("roll",0.),"median_gap":fit.get("median_gap",-1.),"max_gap":fit.get("max_gap",-1.),"legs":leg_report})
+	var rock_fit:Dictionary=rest.fit.duplicate()
+	rock_fit["legs"]=leg_report
+	visual.set_meta("rock_fit",rock_fit)

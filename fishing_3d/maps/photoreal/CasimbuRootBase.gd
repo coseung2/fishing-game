@@ -110,15 +110,21 @@ static func append(st:SurfaceTool,variant:int,tall:bool,lod:int) -> void:
 	for i in total:_root(st,variant,tall,lod,i,total)
 
 static var _cache:Dictionary={}
-static func mesh(variant:int,tall:bool,lod:int)->ArrayMesh:
+## With a `world`, the arrays come from its baked file.
+static func mesh(variant:int,tall:bool,lod:int,world=null)->ArrayMesh:
 	var key:=Vector3i(variant,int(tall),lod)
 	if _cache.has(key):return _cache[key]
 	if count(variant,tall)==0:return null
+	var arrays:Array=_arrays(variant,tall,lod) if world==null else world.keep('root_%d_%d_%d'%[variant,int(tall),lod],func()->Array: return _arrays(variant,tall,lod))
+	var m:=ArrayMesh.new()
+	m.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES,arrays)
+	_cache[key]=m
+	return m
+
+static func _arrays(variant:int,tall:bool,lod:int)->Array:
 	var st:=SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
 	append(st,variant,tall,lod)
 	st.index()
 	st.generate_tangents()
-	var m:=st.commit()
-	_cache[key]=m
-	return m
+	return st.commit_to_arrays()

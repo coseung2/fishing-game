@@ -894,6 +894,11 @@ static func _inland(w) -> void:
 	# Not on the water mirror's layer: its camera draws layer 1, so the wires
 	# stay in the sky without being mirrored as bright threads on the mud.
 	cables.layers = 2
+	load('res://maps/photoreal/TidalPlants.gd').windbreak(w, windbreak_poses())
+
+
+## CPU placements shared by the windbreak and its headless layout trial.
+static func windbreak_poses() -> Array:
 	var pines := [[], [], []]
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 5220
@@ -908,7 +913,7 @@ static func _inland(w) -> void:
 		if crowded: continue
 		var tall := rng.randf_range(.78, 1.35)
 		pines[rng.randi() % 3].append(Transform3D(Basis(Vector3.UP, rng.randf_range(-.7, .7)).scaled(Vector3(tall * rng.randf_range(.9, 1.15), tall, tall * rng.randf_range(.9, 1.15))), Vector3(x, Shape.height(x, z) - .15, z)))
-	load('res://maps/photoreal/TidalPlants.gd').windbreak(w, pines)
+	return pines
 
 
 ## A far ridge, `long` metres across the view and `high` at its best: worn old

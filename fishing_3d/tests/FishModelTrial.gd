@@ -27,6 +27,12 @@ func _run() -> void:
 			_check_fish(id, catalog[id], size)
 			models += 1
 	_check(models == catalog.size() * 4, "every species and size was checked")
+	# Without its import step a model is a balloon seen from the front.
+	for file in DirAccess.get_files_at("res://catch/models"):
+		if file.ends_with(".glb.import"):
+			_check("slim_import.gd" in FileAccess.get_file_as_string("res://catch/models/" + file), file + " is not shaped as it is imported")
+	_check(_shoulder("crucian_carp") < .64, "a crucian carp's back does not draw in: %.2f" % _shoulder("crucian_carp"))
+	_check(_shoulder("catfish") < 1.0, "a catfish has a back")
 	print("Fish models: %d species, %d checks, %d failures" % [catalog.size(), checks, failures])
 	quit(0 if failures == 0 else 1)
 
@@ -63,6 +69,25 @@ func _check_fish(id: int, species: Dictionary, size: int) -> void:
 			_check(lip.distance_to(Specimen.HOOK) < .001, label + " line leaves the mouth")
 		_check(high - low > (.05 if move[1] > .05 else .01), label + " tail does not sweep")
 	fish.free()
+
+
+## How wide the body is near its back, against its flank.
+func _shoulder(model: String) -> float:
+	var scene: Node = load("res://catch/models/" + model + ".glb").instantiate()
+	var points: PackedVector3Array = scene.find_child("Body", true, false).mesh.surface_get_arrays(0)[Mesh.ARRAY_VERTEX]
+	scene.free()
+	var ring := Array(points).filter(func(v: Vector3) -> bool: return absf(v.x - .1) < .03)
+	var top := -1.0
+	var bottom := 1.0
+	var flank := 0.0
+	for v: Vector3 in ring:
+		top = maxf(top, v.y)
+		bottom = minf(bottom, v.y)
+		flank = maxf(flank, absf(v.z))
+	var high := 0.0
+	for v: Vector3 in ring:
+		if v.y > lerpf(bottom, top, .82): high = maxf(high, absf(v.z))
+	return high / flank
 
 
 func _open_edges(mesh: Mesh) -> int:

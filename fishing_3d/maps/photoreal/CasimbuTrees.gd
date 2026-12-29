@@ -126,9 +126,17 @@ static func attachments(variant: int, tall:=false) -> Array:
 
 static var _wood_cache := {}
 
-static func _wood(variant: int, tall: bool, lod: int) -> ArrayMesh:
+## With a `world`, the arrays come from its baked file.
+static func _wood(variant: int, tall: bool, lod: int, world = null) -> ArrayMesh:
 	var key := Vector3i(variant,int(tall),lod)
 	if _wood_cache.has(key): return _wood_cache[key]
+	var arrays: Array = _wood_arrays(variant,tall,lod) if world==null else world.keep('wood_%d_%d_%d'%[variant,int(tall),lod], func() -> Array: return _wood_arrays(variant,tall,lod))
+	var mesh := ArrayMesh.new()
+	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES,arrays)
+	_wood_cache[key] = mesh
+	return mesh
+
+static func _wood_arrays(variant: int, tall: bool, lod: int) -> Array:
 	var st := _new_surface()
 	var pattern := _pattern(variant,tall)
 	var source: PackedVector3Array = pattern.spine
@@ -160,9 +168,9 @@ static func _wood(variant: int, tall: bool, lod: int) -> ArrayMesh:
 		if lod==3 and floori(float(n)/5.0)%2!=0: continue
 		var branch_sides: int = 4 if lod==1 and b.detail==1 else maxi(4, floori(sides*.5))
 		_tube(st,b.path,b.radii,branch_sides,variant+b.path.size())
-	var mesh := _finish(st)
-	_wood_cache[key] = mesh
-	return mesh
+	st.index()
+	st.generate_tangents()
+	return st.commit_to_arrays()
 
 static func _tile(world, poses: Array, variant: int, tall: bool, tile: Vector2i, mat: Material) -> void:
 	var pivot := Vector3((tile.x+.5)*TILE,0,(tile.y+.5)*TILE)
@@ -170,7 +178,7 @@ static func _tile(world, poses: Array, variant: int, tall: bool, tile: Vector2i,
 		var local_poses: Array = []
 		for pose: Transform3D in poses:
 			local_poses.append(Transform3D(pose.basis,pose.origin-pivot))
-		var batch: MultiMeshInstance3D = world.batch(_wood(variant,tall,lod),local_poses,mat)
+		var batch: MultiMeshInstance3D = world.batch(_wood(variant,tall,lod,world),local_poses,mat)
 		batch.position = pivot
 		batch.name = 'CasimbuGallery_%s_v%d_%d_%d_l%d'%['emergent' if tall else 'gallery',variant,tile.x,tile.y,lod]
 		batch.visibility_range_begin = DISTANCES[lod]
@@ -190,12 +198,10 @@ static func _tile(world, poses: Array, variant: int, tall: bool, tile: Vector2i,
 	var rooted:Array=[]
 	var contacts:=RootBase.support_samples(variant,tall)
 	if not contacts.is_empty():
-		for pose:Transform3D in poses:
-			if RootBase.eligible(world,pose,contacts):
-				rooted.append(Transform3D(pose.basis,pose.origin-pivot))
+		rooted=world.keep('rooted',func()->Array: return _rooted(world,poses,contacts,pivot))
 	if not rooted.is_empty():
 		for lod in 4:
-			var roots:MultiMeshInstance3D=world.batch(RootBase.mesh(variant,tall,lod),rooted,mat)
+			var roots:MultiMeshInstance3D=world.batch(RootBase.mesh(variant,tall,lod,world),rooted,mat)
 			roots.position=pivot
 			roots.name='CasimbuButtress_%s_v%d_%d_%d_l%d'%['emergent' if tall else 'gallery',variant,tile.x,tile.y,lod]
 			roots.visibility_range_begin=DISTANCES[lod]
@@ -205,6 +211,13 @@ static func _tile(world, poses: Array, variant: int, tall: bool, tile: Vector2i,
 			roots.set_meta('root_tall',tall)
 			roots.set_meta('root_lod',lod)
 			if lod==0:roots.set_meta('root_poses',rooted.duplicate())
+
+static func _rooted(world, poses: Array, contacts: PackedVector3Array, pivot: Vector3) -> Array:
+	var out:Array=[]
+	for pose:Transform3D in poses:
+		if RootBase.eligible(world,pose,contacts):
+			out.append(Transform3D(pose.basis,pose.origin-pivot))
+	return out
 
 static func gallery(world, crowns_at: Array, tall: Array) -> void:
 	var mat := _material(world)

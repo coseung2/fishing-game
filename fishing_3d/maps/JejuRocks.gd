@@ -887,7 +887,9 @@ func _gap_mat()->ShaderMaterial:
 ## be drawn separately; without it the lowered terrain showed as a brown trench
 ## where the columns stop at the lawn.
 func _gap_floor_scanned()->void:
-	var gap_mesh:=RockKit.skin(func(x,z): return _gap_floor(x,z),_gap_keep,Vector2(-82,POINT_Z-15),Vector2(88,36),.5,0.0)
+	var gap_mesh:=ArrayMesh.new()
+	gap_mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES,keep('gap_floor',func()->Array:
+		return RockKit.skin(func(x,z): return _gap_floor(x,z),_gap_keep,Vector2(-82,POINT_Z-15),Vector2(88,36),.5,0.0).surface_get_arrays(0)))
 	draw_mesh(self,gap_mesh,Vector3.ZERO,_gap_mat())
 
 ## Jagged black rocks crowding the waterline both ways from the point, some

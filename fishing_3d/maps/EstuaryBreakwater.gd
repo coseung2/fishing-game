@@ -10,6 +10,7 @@ const DECK:=2.0
 const ROOT_Z:=34.0
 const HEAD_Z:=-56.0
 const EAST_X:=40.0
+const HarbourBake:=preload('res://maps/photoreal/harbour/HarbourBake.gd')
 const RockKit:=preload('res://maps/RockKit.gd')
 const Harbour:=preload('res://maps/photoreal/Harbour.gd')
 const HarbourVillage:=preload('res://maps/photoreal/harbour/HarbourVillage.gd')
@@ -186,26 +187,71 @@ func _turn_trees_off_path(poses:Dictionary)->Dictionary:
 		var meshes:Array=trees.meshes(self,id,.01)
 		heights[id]=trees.height(id)
 		bark[id]=_bark_path_points(trees,id)
+	# Store the decisions, not mesh Resources or rounded copies of world transforms.
+	# Guard against asset/import and lot changes not covered by the script key.
+	var inputs:=[]
+	for id:String in poses:
+		var grounds:=PackedFloat64Array()
+		for xf:Transform3D in poses[id]:
+			if _path_candidate(xf): grounds.append(drawn_height(xf.origin.x,xf.origin.z))
+		inputs.append([id,poses[id],grounds])
+	var stamp:=HashingContext.new()
+	stamp.start(HashingContext.HASH_SHA256)
+	stamp.update(var_to_bytes([inputs,bark,heights]))
+	var key:=stamp.finish()
+	var make:=func()->Dictionary: return {'key':key,'turns':_path_turns(poses,bark,heights)}
+	var part:Variant=keep('harbour_path_turns',make)
+	if not (part is Dictionary and part.get('key')==key and _turns_fit(part.get('turns'),poses)):
+		part=make.call()
 	var turned:=0;var dropped:=0
 	for id:String in poses:
-		if not bark.has(id): continue
 		var stay:Array=[]
-		for xf:Transform3D in poses[id]:
-			var x:=xf.origin.x;var z:=xf.origin.z
-			if x<-58.0 or x>50.0 or z<40.0 or z>100.0 or _trail_distance(x,z)>7.0:
-				stay.append(xf);continue
-			var pts:PackedVector3Array=bark[id]
-			if _tree_clears_path(pts,float(heights[id]),1.50,1.50,xf):
-				stay.append(xf);continue
-			var placed:=false
-			for k in [1,-1,2,-2,3,-3]:
-				var nb:=Basis(Vector3.UP,float(k)*PI*.25)*xf.basis
-				var nxf:=Transform3D(nb,xf.origin)
-				if _tree_clears_path(pts,float(heights[id]),1.50,1.50,nxf):
-					stay.append(nxf);turned+=1;placed=true;break
-			if not placed: dropped+=1
+		var choices:PackedByteArray=part.turns[id]
+		for i in choices.size():
+			var k:=int(choices[i])
+			var xf:Transform3D=poses[id][i]
+			if k==7: dropped+=1
+			elif k==0: stay.append(xf)
+			else:
+				var step:int=[0,1,-1,2,-2,3,-3][k]
+				stay.append(Transform3D(Basis(Vector3.UP,float(step)*PI*.25)*xf.basis,xf.origin))
+				turned+=1
 		poses[id]=stay
 	return {"rotated":turned,"removed":dropped}
+
+func _path_candidate(xf:Transform3D)->bool:
+	var x:=xf.origin.x;var z:=xf.origin.z
+	return x>=-58.0 and x<=50.0 and z>=40.0 and z<=100.0 and _trail_distance(x,z)<=7.0
+
+static func _turns_fit(turns:Variant,poses:Dictionary)->bool:
+	if not turns is Dictionary or turns.size()!=poses.size(): return false
+	for id:String in poses:
+		var row:Variant=turns.get(id)
+		if not row is PackedByteArray or row.size()!=poses[id].size(): return false
+		for k in row:
+			if k>7: return false
+	return true
+
+func _path_turns(poses:Dictionary,bark:Dictionary,heights:Dictionary)->Dictionary:
+	var order:=[1,-1,2,-2,3,-3]
+	var turns:={}
+	for id:String in poses:
+		var codes:=PackedByteArray()
+		for xf:Transform3D in poses[id]:
+			var code:=0
+			if bark.has(id) and _path_candidate(xf):
+				var pts:PackedVector3Array=bark[id]
+				var h:=float(heights[id])
+				if not _tree_clears_path(pts,h,1.50,1.50,xf):
+					code=7
+					for i in order.size():
+						var tf:=Transform3D(Basis(Vector3.UP,float(order[i])*PI*.25)*xf.basis,xf.origin)
+						if _tree_clears_path(pts,h,1.50,1.50,tf):
+							code=i+1
+							break
+			codes.append(code)
+		turns[id]=codes
+	return turns
 ## The intertidal bed is not the high-water trace used to plant the dunes.
 ## These compact lobes are actual low sand tongues and return channels.
 ## At a fixed x the wet/dry cross-section remains monotone: even the
@@ -547,38 +593,54 @@ func _breakwater_scan()->void:
 	var cap:=Harbour.cast_concrete(Color('6a6862'),.38)
 	var deck:=Harbour.cast_concrete(Color('625f59'),.34)
 	var far:=ROOT_Z+.6
-	var tool:=Mesher.surface()
-	Harbour.cast(tool,Vector3(0,-8.0,0),5.4,9.72,HEAD_Z-2.0,far,7.5,11,.05)
-	var wall:=Timber.put(self,tool,body)
+	var wall:=_cast_skin(Vector3(0,-8.0,0),5.4,9.72,HEAD_Z-2.0,far,7.5,11,.05,body)
 	wall.name="SolbaramCastSeawall"
 	wall.layers|=8
 	if scanned:preload("res://maps/photoreal/harbour/HarbourConcreteWear.gd").encrust(self,[[wall.mesh,[wall.transform]]])
-	tool=Mesher.surface()
-	Harbour.cast(tool,Vector3(.42,DECK-.30,0),4.62,.312,HEAD_Z-2.0,far,3.75,12,.018,true,{},DECK)
 	deck.set_shader_parameter('traces',1.0)
 	for k in PITCHES.size(): deck.set_shader_parameter('pitch_%d'%k,Vector4(PITCHES[k].x,PITCHES[k].y,PITCHES[k].z,k*7.3))
-	var deck_node:=Timber.put(self,tool,deck)
+	var deck_node:=_cast_skin(Vector3(.42,DECK-.30,0),4.62,.312,HEAD_Z-2.0,far,3.75,12,.018,deck,Transform3D.IDENTITY,DECK)
 	deck_node.name='SolbaramWalkDeck'
 	deck_node.layers|=8
-	tool=Mesher.surface()
-	# Exact old rounded-cast report retains every block pose, jitter and gap.
-	# The unmodified original mesh remains the atomic fallback if import fails.
-	var parapet_report:Dictionary={'blocks':[],'fillers':[]}
-	Harbour.cast(tool,Vector3(-2.25,DECK-.30,0),.92,1.52,HEAD_Z-2.0,far,7.5,13,.06,true,parapet_report)
-	if HarbourParapet.place(self,parapet_report.blocks,cap):
-		# Only the imported visible skin is levelled. Back every true 18mm
-		# joint 50mm inside the rendered top/side; body, toe and colliders stay.
-		tool=Mesher.surface()
-		var wear:=preload('res://maps/photoreal/harbour/HarbourConcreteWear.gd')
-		for i in range(1,parapet_report.blocks.size()):
-			var before:Dictionary=parapet_report.blocks[i-1]
-			var next:Dictionary=parapet_report.blocks[i]
-			wear.joint_fill(tool,Vector3(-2.25,DECK-.30+1.52*.5,float(next.start)),HarbourParapet.BACKER_WIDTH,HarbourParapet.BACKER_HEIGHT,HarbourParapet.render_pose(before),HarbourParapet.render_pose(next))
-	Harbour.cast(tool,Vector3(-1.62,DECK-.02,0),.42,.40,HEAD_Z-2.0,far,7.5,14,.04)
+	# The imported parapet consumes only the original structural blocks.
+	var parapet_report:Dictionary={'blocks':[]}
+	Harbour.cast(null,Vector3(-2.25,DECK-.30,0),.92,1.52,HEAD_Z-2.0,far,7.5,13,.06,true,parapet_report)
+	var imported:=HarbourParapet.place(self,parapet_report.blocks,cap)
+	var make_cap:=func()->SurfaceTool:
+		var tool:=Mesher.surface()
+		if imported:
+			var wear:=preload('res://maps/photoreal/harbour/HarbourConcreteWear.gd')
+			for i in range(1,parapet_report.blocks.size()):
+				var before:Dictionary=parapet_report.blocks[i-1]
+				var next:Dictionary=parapet_report.blocks[i]
+				wear.joint_fill(tool,Vector3(-2.25,DECK-.30+1.52*.5,float(next.start)),HarbourParapet.BACKER_WIDTH,HarbourParapet.BACKER_HEIGHT,HarbourParapet.render_pose(before),HarbourParapet.render_pose(next))
+		else:
+			Harbour.cast(tool,Vector3(-2.25,DECK-.30,0),.92,1.52,HEAD_Z-2.0,far,7.5,13,.06)
+		Harbour.cast(tool,Vector3(-1.62,DECK-.02,0),.42,.40,HEAD_Z-2.0,far,7.5,14,.04)
+		return tool
 	cap.set_shader_parameter('forms',1.0)
-	var cap_node:=Timber.put(self,tool,cap)
+	var cap_node:=HarbourBake.put(self,'harbour_parapet_cap',[imported,parapet_report.blocks],make_cap,cap)
 	cap_node.name='SolbaramParapetCap'
 	cap_node.layers|=8
+	var rail_material:=Harbour.rail_wear(self,DECK,ROOT_Z-2.0)
+	HarbourBake.put(self,'harbour_main_rail',[DECK,ROOT_Z,HEAD_Z],_main_rail,rail_material).name='HarbourMainRail'
+	preload('res://maps/photoreal/harbour/HarbourRailWeld.gd').add(self,rail_material,DECK,ROOT_Z-2.0,HEAD_Z+4.0)
+	var hang:=[]
+	var tz:=ROOT_Z-5.0
+	while tz>HEAD_Z+6.0:
+		hang.append(Transform3D(Basis(Vector3.UP,PI*.5),Vector3(2.72,DECK,tz)))
+		tz-=4.6+1.4*sin(tz)
+	Harbour.tyres(self,hang,paint('6f6a58',.95))
+
+
+func _cast_skin(at:Vector3,across:float,tall:float,start:float,end:float,span:float,seed_value:int,bevel:float,mat:Material,pose:=Transform3D.IDENTITY,level_top:=INF)->MeshInstance3D:
+	var make:=func()->SurfaceTool:
+		var t:=Mesher.surface()
+		Harbour.cast(t,at,across,tall,start,end,span,seed_value,bevel,true,{},level_top)
+		return t
+	return HarbourBake.put(self,'harbour_cast',[at,across,tall,start,end,span,seed_value,bevel,level_top],make,mat,pose)
+
+func _main_rail()->SurfaceTool:
 	var rail:=Mesher.surface()
 	var z:=ROOT_Z-2.0
 	var k:=0
@@ -595,15 +657,7 @@ func _breakwater_scan()->void:
 			path.append(Vector3(2.55+.02*sin(at*3.1)*(y/1.02),DECK+y,at))
 			at-=1.25
 		Timber.pole(rail,path,.024,.024,3,10,.0)
-	var rail_material:=Harbour.rail_wear(self,DECK,ROOT_Z-2.0)
-	Timber.put(self,rail,rail_material).name='HarbourMainRail'
-	preload('res://maps/photoreal/harbour/HarbourRailWeld.gd').add(self,rail_material,DECK,ROOT_Z-2.0,HEAD_Z+4.0)
-	var hang:=[]
-	var tz:=ROOT_Z-5.0
-	while tz>HEAD_Z+6.0:
-		hang.append(Transform3D(Basis(Vector3.UP,PI*.5),Vector3(2.72,DECK,tz)))
-		tz-=4.6+1.4*sin(tz)
-	Harbour.tyres(self,hang,paint('6f6a58',.95))
+	return rail
 
 func breakwater():
 	var concrete=surface('concrete_wall_004',.35,Color('d5d2ca'))
@@ -1403,17 +1457,18 @@ func _life_net(at:Vector3,yaw:float,seed_val:int)->void:
 	var rng:=RandomNumberGenerator.new();rng.seed=seed_val
 	var net:=MeshInstance3D.new()
 	net.name='SolbaramLifeNet'
-	net.mesh=DockGear.net_body(size,noise)
+	net.mesh=DockGear.net_body(size,noise,self)
 	net.material_override=DockGear.net_material(Color('4c5e55'))
 	net.position=at+Vector3(0,.03,0);net.rotation.y=yaw
 	net.visibility_range_end=LIFE_FAR
 	add_child(net)
-	DockGear.add_twine(net,size,noise,Color('515d55'))
+	DockGear.add_twine(net,size,noise,Color('515d55'),20,20,self)
 	var xf:=Transform3D(Basis(Vector3.UP,yaw),at+Vector3(0,.03,0))
+	var float_seats:=DockGear.float_samples(size,noise)
 	var floats:=Mesher.surface();var ties:=Mesher.surface()
 	for k in 10:
 		var way:=Vector2.from_angle(rng.randf()*TAU)*rng.randf_range(.2,.42)
-		var contact:=DockGear.seat_float(size,noise,Vector2(way.x,way.y*.6))
+		var contact:=DockGear.seat_from_samples(float_seats,Vector2(way.x,way.y*.6))
 		var a:=xf*(contact-Vector3(0,0,.02))+Vector3(0,.04,0)
 		var b:=xf*(contact+Vector3(0,0,.02))+Vector3(0,.04,0)
 		Timber.pole(floats,PackedVector3Array([a,b]),.052,.048,k,8,.0)
@@ -1657,10 +1712,8 @@ func _place_village_life() -> void:
 	print('SOLBARAM_LIFE meters=%d signs=%d laundry=%d existing=11'%[meters_done,signs_done,laundry_done])
 
 func _quay_scan()->void:
-	var wall:=Mesher.surface()
 	# Cast along x: built along z and turned.
-	Harbour.cast(wall,Vector3(0,-6.0,0),1.3,7.2,-2.4,EAST_X+2.4,6.0,31,.05)
-	Timber.put(self,wall,Harbour.cast_concrete(Color('5c5a55')),Transform3D(Basis(Vector3.UP,PI*.5),Vector3(0,0,ROOT_Z+.62)))
+	_cast_skin(Vector3(0,-6.0,0),1.3,7.2,-2.4,EAST_X+2.4,6.0,31,.05,Harbour.cast_concrete(Color('5c5a55')),Transform3D(Basis(Vector3.UP,PI*.5),Vector3(0,0,ROOT_Z+.62)))
 	Harbour.kerbs(self,Vector3(3.4,1.27,ROOT_Z+.22),Vector3(1,0,0),EAST_X-6.0,32,paint('e3c329',.5,.2),paint('2d2f31',.5,.4))
 	var hang:=[]
 	for i in 15: hang.append(Transform3D(Basis(Vector3.UP,PI),Vector3(4.2+i*2.35+.3*sin(i*2.0),1.24,ROOT_Z-.03)))
@@ -2122,14 +2175,17 @@ func beach():
 		var bank=z-zs(x)
 		if bank<11: continue
 		var h=_build_randf_range(7,13)
-		pines.append(Transform3D(Basis(Vector3.UP,_build_randf()*TAU).scaled(Vector3.ONE*h),Vector3(x,height(x,z)-.3,z)))
+		var yaw:=_build_randf()*TAU
+		if not scanned:pines.append(Transform3D(Basis(Vector3.UP,yaw).scaled(Vector3.ONE*h),Vector3(x,height(x,z)-.3,z)))
 	if not scanned: crowns(pines,Vector3(.62,.74,.66),[1,2])
 	var hill=[]
 	for i in 2400:
 		var x=_build_randf_range(-20,148)
 		var z=_build_randf_range(74,148)
 		if absf(x-54)<10 and z<118: continue
-		hill.append(Transform3D(Basis(Vector3.UP,_build_randf()*TAU).scaled(Vector3.ONE*_build_randf_range(8,14)),Vector3(x,height(x,z)-.3,z)))
+		var yaw:=_build_randf()*TAU
+		var h:=_build_randf_range(8,14)
+		if not scanned:hill.append(Transform3D(Basis(Vector3.UP,yaw).scaled(Vector3.ONE*h),Vector3(x,height(x,z)-.3,z)))
 	if scanned: _woods()
 	else: crowns(hill,Vector3(.6,.74,.62))
 	var grass=[]
@@ -2137,7 +2193,10 @@ func beach():
 		var x=_build_randf_range(-115,-8)
 		var bank=_build_randf_range(5,14)
 		var z=zs(x)+bank
-		grass.append(Transform3D(Basis(Vector3.UP,_build_randf()*TAU)*Basis(Vector3.RIGHT,_build_randf()*.6).scaled(Vector3.ONE*_build_randf_range(.25,.6)),Vector3(x,height(x,z)+.1,z)))
+		var yaw:=_build_randf()*TAU
+		var lean:=_build_randf()*.6
+		var h:=_build_randf_range(.25,.6)
+		if not scanned:grass.append(Transform3D(Basis(Vector3.UP,yaw)*Basis(Vector3.RIGHT,lean).scaled(Vector3.ONE*h),Vector3(x,height(x,z)+.1,z)))
 	_beach_grass(grass,['8d9455','cfc98a',.02,1.3])
 	var stone_occupied:Array=[]
 	for i in 10:
@@ -2159,7 +2218,10 @@ func beach():
 		var z=_build_randf_range(36,110)
 		var side=-1.0 if i%2 else 1.0
 		var x=54+side*(5.5+1.5*sin(z*.05)+_build_randf_range(-.3,1.8))
-		mouth.append(Transform3D(Basis(Vector3.UP,_build_randf()*TAU)*Basis(Vector3.RIGHT,_build_randf()*.4).scaled(Vector3.ONE*_build_randf_range(.6,1.4)),Vector3(x,height(x,z)+.4,z)))
+		var yaw:=_build_randf()*TAU
+		var lean:=_build_randf()*.4
+		var h:=_build_randf_range(.6,1.4)
+		if not scanned:mouth.append(Transform3D(Basis(Vector3.UP,yaw)*Basis(Vector3.RIGHT,lean).scaled(Vector3.ONE*h),Vector3(x,height(x,z)+.4,z)))
 	_beach_grass(mouth,['7b8a4a','c2bd7c',.026,1.0])
 
 ## The coast pines behind the dunes and the mixed wood on the hill, thinner and

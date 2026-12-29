@@ -76,7 +76,7 @@ class SurfaceBatch:
 			indices.append(first+ix[i+2])
 		return true
 
-	func as_mesh()->ArrayMesh:
+	func as_arrays()->Array:
 		var arrays: Array=[]
 		arrays.resize(Mesh.ARRAY_MAX)
 		arrays[Mesh.ARRAY_VERTEX]=vertices
@@ -84,8 +84,11 @@ class SurfaceBatch:
 		arrays[Mesh.ARRAY_TEX_UV]=uvs
 		arrays[Mesh.ARRAY_COLOR]=colors
 		arrays[Mesh.ARRAY_INDEX]=indices
+		return arrays
+
+	func as_mesh()->ArrayMesh:
 		var mesh:=ArrayMesh.new()
-		mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES,arrays)
+		mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES,as_arrays())
 		return mesh
 
 
@@ -213,6 +216,59 @@ static func _material(tag:String,shader:Shader)->Material:
 	return material
 
 
+## Include the actual imported geometry and per-surface tags in the key: the
+## same GLB path can be reimported with other vertices or node transforms.
+## Resource IDs and material instances aren't stable between boots.
+static func _hash_geometry(node:Node,h:HashingContext)->void:
+	var desc:Array=[node.get_child_count()]
+	if node is Node3D:desc.append(node.transform)
+	if node is MeshInstance3D:
+		var mesh:=node.mesh as ArrayMesh
+		if mesh!=null:
+			for i in mesh.get_surface_count():
+				var m:=mesh.surface_get_material(i)
+				desc.append([mesh.surface_get_primitive_type(i),mesh.surface_get_name(i),m.resource_name.to_lower() if m!=null else '',mesh.surface_get_arrays(i)])
+	h.update(var_to_bytes(desc))
+	for child in node.get_children():_hash_geometry(child,h)
+
+static func _part_valid(part:Variant,key:PackedByteArray)->bool:
+	if not part is Dictionary or part.get('key')!=key or not part.get('surfaces') is Dictionary:return false
+	for tag:String in TAGS:
+		var a:Variant=part.surfaces.get(tag)
+		if not a is Array or a.size()!=Mesh.ARRAY_MAX:return false
+		var v:Variant=a[Mesh.ARRAY_VERTEX]
+		if not v is PackedVector3Array or v.is_empty():return false
+		for pair in [[Mesh.ARRAY_NORMAL,TYPE_PACKED_VECTOR3_ARRAY],[Mesh.ARRAY_TEX_UV,TYPE_PACKED_VECTOR2_ARRAY],[Mesh.ARRAY_COLOR,TYPE_PACKED_COLOR_ARRAY]]:
+			var data:Variant=a[pair[0]]
+			if typeof(data)!=pair[1] or data.size()!=v.size():return false
+		var ix:Variant=a[Mesh.ARRAY_INDEX]
+		if not ix is PackedInt32Array or ix.is_empty() or ix.size()%3!=0:return false
+		for index:int in ix:
+			if index<0 or index>=v.size():return false
+	return true
+
+static func _baked_surfaces(world:Node3D,kind:String,at:Transform3D,size:Vector2,floors:int,storey:float,strip:Array)->Dictionary:
+	var build:=func()->Dictionary:
+		var batches:=geometry(kind,at,size,floors,storey,strip_filter(strip) if not strip.is_empty() else Callable())
+		var all:={}
+		for tag:String in batches: all[tag]=batches[tag].as_arrays()
+		return all
+	if not preload('res://maps/photoreal/harbour/HarbourBake.gd').available(world):return build.call()
+	if not can_place(kind,size,floors,storey):return {}
+	var scene:=load(ROOT+str(SPECS[kind].file)) as PackedScene
+	if scene==null:return {}
+	var source:=scene.instantiate()
+	var h:=HashingContext.new()
+	h.start(HashingContext.HASH_SHA256)
+	h.update(var_to_bytes([kind,at,size,floors,storey,strip]))
+	_hash_geometry(source,h)
+	var key:=h.finish()
+	source.free()
+	var make:=func()->Dictionary:return {'key':key,'surfaces':build.call()}
+	var part:Variant=world.keep('harbour_fishery_'+kind,make)
+	if not _part_valid(part,key):return build.call()
+	return part.surfaces
+
 ## Add exactly one visible mesh per finish, no new physics/RNG. Legacy names
 ## still start Fishery_ and vertices remain world-baked for QA ray probes.
 ## strip: optional openings (from openings()) whose old panes/backs to omit.
@@ -222,21 +278,19 @@ static func place(world:Node3D,kind:String,at:Transform3D,size:Vector2,floors:in
 	var shader:=load(FINISH_SHADER) as Shader
 	if shader==null:
 		return false
-	var skip:=strip_filter(strip) if not strip.is_empty() else Callable()
-	var batches:=geometry(kind,at,size,floors,storey,skip)
-	if batches.is_empty():
+	var surfaces:=_baked_surfaces(world,kind,at,size,floors,storey,strip)
+	if surfaces.is_empty():
 		return false
 	# Check all resources before adding the first visible node.
 	var meshes:Dictionary={}
 	for tag:String in TAGS:
-		var b:SurfaceBatch=batches[tag]
-		var mesh:=b.as_mesh()
+		var mesh:=ArrayMesh.new()
+		mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES,surfaces[tag])
 		if mesh.get_surface_count()!=1:
 			return false
 		meshes[tag]=mesh
 	var tris:=0
 	for tag:String in TAGS:
-		var b:SurfaceBatch=batches[tag]
 		var node:=MeshInstance3D.new()
 		node.name="Fishery_"+kind+"_"+tag
 		node.mesh=meshes[tag]
@@ -244,7 +298,7 @@ static func place(world:Node3D,kind:String,at:Transform3D,size:Vector2,floors:in
 		node.gi_mode=GeometryInstance3D.GI_MODE_STATIC
 		node.visibility_range_end=260.0
 		world.add_child(node)
-		tris+=floori(float(b.indices.size())/3.0)
+		tris+=floori(float(surfaces[tag][Mesh.ARRAY_INDEX].size())/3.0)
 	world.set_meta("fishery_model_"+kind,{"triangles":tris,"materials":TAGS.size(),"surfaces":TAGS.size()})
 	return true
 

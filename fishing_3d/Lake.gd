@@ -411,6 +411,8 @@ func _ready():
 		if f.purse.notice!='': _later_notices.append(f.purse.notice)
 		f.catch_log.purse=f.purse
 		f.purse.begin(_kept_fish())
+		if not f.purse.locked and not f.purse.enable_gear(f.hook_size):
+			_later_notices.append(Purse.UNSAVED)
 		_pay_what_is_owed()
 	_aquarium_order=AquariumResidentOrder.new(AquariumResidentOrder.path_for(save_path),
 		_aquarium_order_revision(),records,ext_records)
@@ -579,25 +581,44 @@ func present():
 	if _can_offer_catch_reward():
 		card.show_shop_rewards(ShopCatalog.receipt_value('bag'),ShopCatalog.receipt_value('tank'))
 	elif f.purse!=null and not f.purse.locked:
-		card.show_shop_rewards(_worth('bag'),_worth('tank'),_worth('release'))
+		card.show_shop_rewards(_worth('bag'),0,_worth('release'))
+## A choice may keep only the fish that fit. This is an
+## admission check; already committed journal fish are reserved even when
+## their purse settlement failed, and recovery is never capped.
+func _bag_preview() -> Dictionary:
+	if pending.is_empty(): return {"count":0,"value":0}
+	if f.purse==null: return {"count":1+strung.size(),"value":0}
+	return f.purse.bag_preview([pending]+strung if ExtendedCollectionStore.is_extended(int(pending.id)) else [pending],_kept_fish(),f.catalog)
+
+func can_bag_current() -> bool:
+	return int(_bag_preview().count)>0
+
 ## What the fish on the card brings when it is kept there.
 func _worth(place: String) -> int:
+	if place=='bag' and f.purse!=null: return int(_bag_preview().value)
 	var sum:=0
-	for one: Dictionary in _put+[pending]+strung: sum+=Purse.worth(f.catalog[int(one.id)],float(one.cm),str(one.get('place',place)))
+	var bait_room:int=maxi(0,Purse.BUCKET-f.purse.left(f.Baits.LIVE)) if f.purse!=null else 0
+	for one: Dictionary in _put+[pending]+strung:
+		var choice:=str(one.get('place',place))
+		if choice!=place: continue
+		if choice=='bag' and float(one.cm)<=Purse.LIVE_CM and bait_room>0:
+			bait_room-=1
+			continue
+		sum+=Purse.worth(f.catalog[int(one.id)],float(one.cm),choice)
 	return sum
 
 ## Pays for the fish just kept, once its record is safe; how the card's own
 ## closing line goes on.
 func _paid_for(place: String) -> String:
 	if f.purse==null or pending.is_empty(): return ''
-	var sum:=_worth(place)
+	var sum:=_worth('release') if place=='release' else 0
 	var got: Dictionary=f.purse.settle(_kept_fish(),f.catalog)
-	if sum<=0: return ''
-	if got.is_empty(): return '  지갑 파일을 읽지 못해 돈은 그대로예요'
-	if not got.saved: return '  돈은 저장하지 못해서 나중에 다시 더할게요'
-	var told:='  +'+Purse.won(sum)
-	if got.points>sum: told+='  밀린 +'+Purse.won(got.points-sum)
-	told+='  모두 '+Purse.won(f.purse.points)
+	if got.is_empty() or not got.saved: return '' # no new fishing-HUD notice
+	var told: String = ''
+	if sum>0 and got.points>0:
+		told='  +'+Purse.won(mini(sum,int(got.points)))
+		if got.points>sum: told+='  밀린 +'+Purse.won(got.points-sum)
+		told+='  모두 '+Purse.won(f.purse.points)
 	if got.live>0: told+='  미끼통 %d마리' % f.purse.left(f.Baits.LIVE)
 	return told
 
@@ -625,6 +646,8 @@ func _pay_what_is_owed() -> void:
 ## Between casts: writes down the bait that was used, and tries again what the
 ## disk refused. Tells of trouble once.
 func _mind_purse() -> void:
+	if not f.purse.gear_enabled and not f.purse.locked and Time.get_ticks_msec()>=f.purse._retry_at:
+		f.purse.enable_gear(f.hook_size)
 	var was: bool=f.purse.trouble
 	var wrote: bool=f.purse.flush()
 	if was and wrote: _pay_what_is_owed()
@@ -680,6 +703,7 @@ func decide(place):
 		if _retry_from_disk and not target.continues_history(records):
 			card.save_failed('이전 기록을 확인할 수 없어요. 기록 파일은 그대로 둘게요.')
 			return
+	if place=='bag' and not can_bag_current(): return
 	var rec=pending.duplicate()
 	rec.place=place
 	var existing_tag := _pending_receipt
@@ -715,7 +739,7 @@ func _complete_catch(target, rec: Dictionary, replayed: bool) -> void:
 	if adopted or (rec.place=='tank' and not replayed):
 		_sync_tank_from_journal(records.back() if rec.place=='tank' else null)
 	_log_kept_catch()
-	var notice: String = ({'tank':'수족관 입수','bag':'보관 완료','release':'방생 완료'})[rec.place]
+	var notice: String = ({'tank':'수족관 입수','bag':'어망에 담음' if f.purse!=null else '보관 완료','release':'방생 완료'})[rec.place]
 	if rec.has('receipt_id'):
 		var credit := _credit_committed_catch(rec)
 		if credit>0: notice+='  포인트 +%d점' % credit
@@ -800,6 +824,7 @@ func _day_out() -> int:
 func _tick_conditions(dt: float) -> void:
 	var minute_before: float=clock.minute
 	var passed: float=clock.advance(dt)
+	if f.purse!=null: f.purse.advance_keepnet(passed)
 	if clock.minute<minute_before:
 		# Midnight: other fish are about.
 		_midnights+=1
@@ -1671,7 +1696,7 @@ func _open_shop() -> void:
 			display_bait=f.chosen_bait()
 		station_shop.set_legacy_bait_display(display_bait)
 		if f.purse!=null:
-			station_shop.set_purse(f.purse,f.hook_size)
+			station_shop.set_purse(f.purse,f.hook_size,f.catalog,fish_portraits,f.rust_enabled and f.RustTug.rated_available())
 			# Requests done before there was a purse, or while it could not be saved.
 			var owed: int=0 if f.catch_log==null else f.purse.pay_requests(Requests.done_ids(f.catch_log,f.catalog))
 			if owed>0: station_shop.shelf.say('끝낸 의뢰의 몫 +'+Purse.won(owed))
@@ -2878,16 +2903,57 @@ func _decide_extended(place: String) -> void:
 	if not collection.readable():
 		card.save_failed('신규 어종 기록 파일을 읽지 못했어요. 파일은 그대로 둘게요.')
 		return
+	if place=='bag' and f.purse!=null:
+		_decide_extended_bag()
+		return
+	var admitted:int=1+strung.size()
 	_ready_to_keep()
 	# Off the line one by one; each is safe in the file before the next.
-	if not _keep_extended(place): return
-	while not strung.is_empty():
+	for n in range(admitted):
+		if not _keep_extended(place): return
+		if strung.is_empty(): break
 		_put.append(pending.merged({'place':place}))
 		pending=strung.pop_front()
-		if not _keep_extended(place): return
-	var words: String=({'tank':'수족관 입수','bag':'보관 완료','release':'방생 완료'})[place]
-	if not _put.is_empty(): words+=' %d마리' % (_put.size()+1)
+	var words: String=({'tank':'수족관 입수','bag':'어망에 담음' if f.purse!=null else '보관 완료','release':'방생 완료'})[place]
+	var count:int=1+_put.filter(func(rec:Dictionary)->bool:return rec.get('place')==place).size()
+	if count>1: words+=' %d마리' % count
 	_finish_catch(place,words+_paid_for(place))
+
+## Only admitted fish are written, in their original order. The original
+## remaining card is retained until each individual append succeeds.
+func _decide_extended_bag() -> void:
+	var indices:Array = _bag_preview().indices
+	if indices.is_empty(): return
+	var remaining:Array = [pending]+strung
+	var removed:=0
+	for original:int in indices:
+		var index:=original-removed
+		pending=remaining[index]
+		strung=remaining.duplicate()
+		strung.remove_at(index)
+		if not _keep_extended('bag'):
+			# The store only returns OK for the verified canonical append.
+			# Keep this fish and all skipped fish on the card on failure.
+			pending=remaining[0]
+			strung=remaining.slice(1)
+			f.purse.settle(_kept_fish(),f.catalog)
+			card.show_shop_rewards(_worth('bag'),0,_worth('release'))
+			return
+		remaining.remove_at(index)
+		removed+=1
+		if remaining.is_empty():
+			var count:int=1+_put.filter(func(rec:Dictionary)->bool:return rec.get('place')=='bag').size()
+			var words:="어망에 담음"
+			if count>1: words+=" %d마리"%count
+			_finish_catch('bag',words+_paid_for('bag'))
+			return
+		_put.append(pending.merged({'place':'bag'}))
+		landing.remove_kept(index)
+		pending=remaining[0]
+		strung=remaining.slice(1)
+	f.purse.settle(_kept_fish(),f.catalog)
+	card.show_shop_rewards(_worth('bag'),0,_worth('release'))
+	card.queue_redraw()
 
 ## Writes down the fish on the card. False, with the card saying why, when it
 ## could not be; those already written stay, and the next choice goes for the

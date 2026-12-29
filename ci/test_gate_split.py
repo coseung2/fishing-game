@@ -87,18 +87,22 @@ class Plan(unittest.TestCase):
         a,b=[yaml.load(x,Loader=yaml.BaseLoader) for x in (now,before)]
         paths=b["on"]["pull_request"]["paths"]
         paths[paths.index("ci/godot_gate.py")]="ci/**"
+        paths.insert(paths.index("fishing_3d/**")+1,"native/**")
         self.assertEqual(a["on"],b["on"])
         self.assertEqual(a["permissions"],b["permissions"])
         self.assertEqual(a["concurrency"],b["concurrency"])
         self.assertEqual(now.split("  # The tug fight experiment",1)[1],before.split("  # The tug fight experiment",1)[1])
         required=["trials","shader-check","look","windows-export"]
-        self.assertEqual(a["jobs"]["verify"]["needs"],["contracts",*required])
+        self.assertEqual(a["jobs"]["verify"]["needs"],["native-core","contracts",*required])
         contracts=a["jobs"]["contracts"]
         self.assertEqual(contracts["if"],b["jobs"]["trials"]["if"])
         self.assertEqual(contracts["runs-on"],"ubuntu-24.04")
         self.assertEqual(contracts["steps"][0]["with"]["lfs"],"false")
         self.assertIn("ci/test_gate_split.py",contracts["steps"][-1]["run"])
         self.assertIn('[ "$CONTRACTS" = success ]',a["jobs"]["verify"]["steps"][0]["run"])
+        self.assertIn("native-core", a["jobs"]["verify"]["needs"])
+        self.assertIn('[ "$NATIVE_CORE" = success ]', a["jobs"]["verify"]["steps"][0]["run"])
+        self.assertIn("cargo +1.93.1 test --release --locked", a["jobs"]["native-core"]["steps"][-1]["run"])
         for name in required:
             job=a["jobs"][name]
             self.assertEqual(job["if"],b["jobs"]["trials"]["if"])
@@ -235,7 +239,7 @@ class ImportSnapshot(unittest.TestCase):
         self.assertIn("HEAD:fishing_3d", steps[1]["run"])
         self.assertEqual(steps[-1]["if"], "steps.probe.outputs.cache-hit != 'true'")
         self.assertIn("actions/cache/save@", steps[-1]["uses"])
-        for name in (n for n in jobs["verify"]["needs"] if n != "contracts"):
+        for name in (n for n in jobs["verify"]["needs"] if n not in ("contracts", "native-core")):
             self.assertEqual(jobs[name]["needs"], "import-seed")
             uses = [s for s in jobs[name]["steps"] if s.get("with",{}).get("path") == ".gate-import-v2"]
             self.assertEqual(len(uses),1); entry=uses[0]

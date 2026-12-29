@@ -1,4 +1,5 @@
 extends RefCounted
+const Bake=preload('res://maps/photoreal/harbour/HarbourBake.gd')
 const Mesher=preload('res://assets/AquariumMeshes.gd')
 const Timber=preload('res://maps/photoreal/Timber.gd')
 const F=preload('res://maps/photoreal/harbour/HarbourFacade.gd')
@@ -79,7 +80,10 @@ static func _surface_tri(tool:SurfaceTool,a:Vector3,b:Vector3,c:Vector3,expect:V
 	for p:Vector3 in [a,b,c]:Mesher._vert(tool,p,n,Vector2(p.x,p.z))
 
 ## Closed packed lower layers support visible individually modelled cords.
-static func net_body(size:Vector3,noise:FastNoiseLite)->ArrayMesh:
+static func net_body(size:Vector3,noise:FastNoiseLite,place:Node=null)->ArrayMesh:
+	return Bake.surface(place,'harbour_net_body',[size,noise.seed,noise.frequency],func()->SurfaceTool:return _net_tool(size,noise))
+
+static func _net_tool(size:Vector3,noise:FastNoiseLite)->SurfaceTool:
 	var tool:=Mesher.surface();var prev:=PackedVector3Array()
 	for i in 64:prev.append(net_point(size,noise,TAU*i/64.,.0625))
 	var center:=net_point(size,noise,0.,0.)
@@ -101,7 +105,7 @@ static func net_body(size:Vector3,noise:FastNoiseLite)->ArrayMesh:
 		_surface_tri(tool,prev[i],bottom[i],bottom[q],outward)
 		_surface_tri(tool,prev[i],bottom[q],prev[q],outward)
 		_surface_tri(tool,Vector3.ZERO,bottom[q],bottom[i],Vector3.DOWN)
-	return Mesher.finish(tool)
+	return tool
 
 ## Actual 5-sided thin tubes, following each exact curved surface sample.
 static func _tube(tool:SurfaceTool,path:PackedVector3Array,r:float,sides:=5)->void:
@@ -130,13 +134,27 @@ static func _tube(tool:SurfaceTool,path:PackedVector3Array,r:float,sides:=5)->vo
 		for k in sides:
 			_surface_tri(tool,path[end],rows[end][k][0],rows[end][(k+1)%sides][0],toward)
 
-static func add_twine(root:Node3D,size:Vector3,noise:FastNoiseLite,colour:Color, cords:=20, steps:=20)->void:
+static func add_twine(root:Node3D,size:Vector3,noise:FastNoiseLite,colour:Color, cords:=20, steps:=20, place:Node=null)->void:
 	# Two genuine layers: coarse cutout strands over a lower packed layer.
 	var under:=MeshInstance3D.new()
 	under.name='NetPackedLayers'
-	under.mesh=net_body(Vector3(size.x*.91,size.y*.60,size.z*.91),noise)
+	under.mesh=net_body(Vector3(size.x*.91,size.y*.60,size.z*.91),noise,place)
 	under.material_override=finish(colour.darkened(.45),.95,1.)
 	root.add_child(under)
+	var twine:=MeshInstance3D.new()
+	twine.mesh=Bake.surface(place,'harbour_net_twine',[size,noise.seed,noise.frequency,cords,steps],func()->SurfaceTool:return _twine_tool(size,noise,cords,steps))
+	twine.material_override=finish(colour,.83,1.)
+	twine.gi_mode=GeometryInstance3D.GI_MODE_STATIC
+	twine.visibility_range_end=65.
+	root.add_child(twine)
+	twine.name='NetTwine';twine.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	var rope:=Mesher.surface();var hem:=PackedVector3Array()
+	for j in 65:
+		var p:=net_point(size,noise,TAU*j/64.,1.);p.y+=.014;hem.append(p)
+	_tube(rope,hem,.014,7)
+	Timber.put(root,rope,finish(colour.darkened(.15),.87,1.),Transform3D.IDENTITY,85.).name='NetHem'
+
+static func _twine_tool(size:Vector3,noise:FastNoiseLite,cords:int,steps:int)->SurfaceTool:
 	var tool:=Mesher.surface()
 	for sign_value:float in [-1.,1.]:
 		for j in cords:
@@ -149,22 +167,27 @@ static func add_twine(root:Node3D,size:Vector3,noise:FastNoiseLite,colour:Color,
 				if not n.is_finite() or n.length_squared()<.01:n=Vector3.UP
 				p+=n*(.007+.0018*sin(j*.7+k*PI*.5+sign_value*PI*.5));p.y=maxf(p.y,.006);path.append(p)
 			_tube(tool,path,.0052 if j%5==0 else .0038,5)
-	var twine:=Timber.put(root,tool,finish(colour,.83,1.),Transform3D.IDENTITY,65.)
-	twine.name='NetTwine';twine.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	var rope:=Mesher.surface();var hem:=PackedVector3Array()
-	for j in 65:
-		var p:=net_point(size,noise,TAU*j/64.,1.);p.y+=.014;hem.append(p)
-	_tube(rope,hem,.014,7)
-	Timber.put(root,rope,finish(colour.darkened(.15),.87,1.),Transform3D.IDENTITY,85.).name='NetHem'
+	return tool
 
 ## Float centre seated at actual draped net surface, not guessed mound height.
 static func seat_float(size:Vector3,noise:FastNoiseLite,target:Vector2)->Vector3:
-	var near:=INF;var best:=Vector3.ZERO
+	return seat_from_samples(float_samples(size,noise),target)
+
+## Each float on this heap searches exactly the same fixed lattice. Preserve
+## enumeration order (including ties), but generate its noisy surface only once.
+static func float_samples(size:Vector3,noise:FastNoiseLite)->PackedVector3Array:
+	var samples:=PackedVector3Array()
+	samples.resize(17*64)
 	for u in 17:
 		for a in 64:
-			var p:=net_point(size,noise,TAU*a/64.,u/16.)
-			var d:=Vector2(p.x,p.z).distance_squared_to(target)
-			if d<near:near=d;best=p
+			samples[u*64+a]=net_point(size,noise,TAU*a/64.,u/16.)
+	return samples
+
+static func seat_from_samples(samples:PackedVector3Array,target:Vector2)->Vector3:
+	var near:=INF;var best:=Vector3.ZERO
+	for p in samples:
+		var d:=Vector2(p.x,p.z).distance_squared_to(target)
+		if d<near:near=d;best=p
 	return best
 
 ## Cart-local closed engineering shapes. They use actual metre-profile
