@@ -234,7 +234,8 @@ static func field(w, kind: String, meshes: Array, ends: Array, skin: Material) -
 ## Three upright diamonds in the plant's own mean colour and height: six
 ## triangles where the lightest plant mesh has several hundred.
 static func _stand_in(from: Mesh) -> ArrayMesh:
-	var tones: PackedColorArray = from.surface_get_arrays(0)[Mesh.ARRAY_COLOR]
+	var painted: Variant = from.surface_get_arrays(0)[Mesh.ARRAY_COLOR]
+	var tones: PackedColorArray = painted if painted != null else PackedColorArray([Color.WHITE])
 	var tone := Color(0, 0, 0)
 	for c in tones: tone += c
 	tone /= float(maxi(1, tones.size()))

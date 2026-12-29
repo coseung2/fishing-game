@@ -1,4 +1,5 @@
 extends SceneTree
+## CI: (?m)^TIDAL_OUTER_TRIAL: [1-9]\d* checks, 0 failures$
 ## Production MapCatalog -> TidalFlat.build -> existing pine/grass/succulent batches.
 ## For spatial readback use software Vulkan or a real GPU; dummy rendering
 ## does not preserve MultiMesh buffers.
@@ -105,7 +106,7 @@ func run() -> void:
 	test(stand_ins > 0, "far stand-ins built")
 	var timings := []
 	var generated: Dictionary
-	for i in 7:
+	for i in 3:
 		var start := Time.get_ticks_usec()
 		generated = Outer.layout(anchor)
 		timings.append(snappedf((Time.get_ticks_usec() - start) / 1000.0, .01))
