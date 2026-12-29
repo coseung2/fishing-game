@@ -1,0 +1,4134 @@
+{
+  "version": 1,
+  "maps": {
+    "sanbit_reservoir": [
+      {
+        "path": "res://assets/photoreal/forest_leaves_03_diff.webp",
+        "gpu_bytes": 5592432
+      },
+      {
+        "path": "res://assets/photoreal/forest_leaves_03_nor.webp",
+        "gpu_bytes": 5592432
+      },
+      {
+        "path": "res://assets/photoreal/forest_leaves_03_arm.webp",
+        "gpu_bytes": 5592432
+      },
+      {
+        "path": "res://assets/photoreal/forest_ground_04_diff.webp",
+        "gpu_bytes": 5592432
+      },
+      {
+        "path": "res://assets/photoreal/forest_ground_04_nor.webp",
+        "gpu_bytes": 5592432
+      },
+      {
+        "path": "res://assets/photoreal/forest_ground_04_arm.webp",
+        "gpu_bytes": 5592432
+      },
+      {
+        "path": "res://assets/photoreal/forest_leaves_03_height.webp",
+        "gpu_bytes": 1398128
+      },
+      {
+        "path": "res://assets/photoreal/forest_ground_04_height.webp",
+        "gpu_bytes": 1398128
+      },
+      {
+        "path": "res://assets/photoreal/weathered_brown_planks_diff.webp",
+        "gpu_bytes": 5592432
+      },
+      {
+        "path": "res://assets/photoreal/weathered_brown_planks_nor.webp",
+        "gpu_bytes": 5592432
+      },
+      {
+        "path": "res://assets/photoreal/weathered_brown_planks_arm.webp",
+        "gpu_bytes": 5592432
+      },
+      {
+        "path": "res://assets/photoreal/jolcham_oak_bark_01_diff.webp",
+        "gpu_bytes": 11184848
+      },
+      {
+        "path": "res://assets/photoreal/jolcham_oak_bark_01_nor.webp",
+        "gpu_bytes": 11184848
+      },
+      {
+        "path": "res://assets/photoreal/jolcham_oak_bark_01_arm.webp",
+        "gpu_bytes": 11184848
+      },
+      {
+        "path": "res://assets/photoreal/rust_coarse_01_diff.webp",
+        "gpu_bytes": 5592432
+      },
+      {
+        "path": "res://assets/photoreal/rust_coarse_01_nor.webp",
+        "gpu_bytes": 5592432
+      },
+      {
+        "path": "res://assets/photoreal/rust_coarse_01_arm.webp",
+        "gpu_bytes": 5592432
+      },
+      {
+        "path": "res://assets/photoreal/mossy_rock_diff.webp",
+        "gpu_bytes": 5592432
+      },
+      {
+        "path": "res://assets/photoreal/mossy_rock_nor.webp",
+        "gpu_bytes": 5592432
+      },
+      {
+        "path": "res://assets/photoreal/mossy_rock_arm.webp",
+        "gpu_bytes": 5592432
+      },
+      {
+        "path": "res://assets/photoreal/grey_roof_01_diff.webp",
+        "gpu_bytes": 5592432
+      },
+      {
+        "path": "res://assets/photoreal/grey_roof_01_nor.webp",
+        "gpu_bytes": 5592432
+      },
+      {
+        "path": "res://assets/photoreal/grey_roof_01_arm.webp",
+        "gpu_bytes": 5592432
+      },
+      {
+        "path": "res://assets/photoreal/weathered_plank_siding_diff.webp",
+        "gpu_bytes": 5592432
+      },
+      {
+        "path": "res://assets/photoreal/weathered_plank_siding_nor.webp",
+        "gpu_bytes": 5592432
+      },
+      {
+        "path": "res://assets/photoreal/weathered_plank_siding_arm.webp",
+        "gpu_bytes": 5592432
+      },
+      {
+        "path": "res://assets/photoreal/dark_wooden_planks_diff.webp",
+        "gpu_bytes": 5592432
+      },
+      {
+        "path": "res://assets/photoreal/dark_wooden_planks_nor.webp",
+        "gpu_bytes": 5592432
+      },
+      {
+        "path": "res://assets/photoreal/dark_wooden_planks_arm.webp",
+        "gpu_bytes": 5592432
+      },
+      {
+        "path": "res://assets/photoreal/old_wood_floor_diff.webp",
+        "gpu_bytes": 5592432
+      },
+      {
+        "path": "res://assets/photoreal/old_wood_floor_nor.webp",
+        "gpu_bytes": 5592432
+      },
+      {
+        "path": "res://assets/photoreal/old_wood_floor_arm.webp",
+        "gpu_bytes": 5592432
+      },
+      {
+        "path": "res://assets/photoreal/rough_wood_diff.webp",
+        "gpu_bytes": 5592432
+      },
+      {
+        "path": "res://assets/photoreal/rough_wood_nor.webp",
+        "gpu_bytes": 5592432
+      },
+      {
+        "path": "res://assets/photoreal/rough_wood_arm.webp",
+        "gpu_bytes": 5592432
+      },
+      {
+        "path": "res://assets/photoreal/trees/bark_pine_color.webp",
+        "gpu_bytes": 1398128
+      },
+      {
+        "path": "res://assets/photoreal/trees/bark_pine_normal.webp",
+        "gpu_bytes": 1398128
+      },
+      {
+        "path": "res://assets/photoreal/knotted_pine_bark_diff.webp",
+        "gpu_bytes": 5592432
+      },
+      {
+        "path": "res://assets/photoreal/knotted_pine_bark_nor.webp",
+        "gpu_bytes": 5592432
+      },
+      {
+        "path": "res://assets/photoreal/trees/pine_a_l0_color.webp",
+        "gpu_bytes": 5592432
+      },
+      {
+        "path": "res://assets/photoreal/trees/pine_a_l0_normal.webp",
+        "gpu_bytes": 5592432
+      },
+      {
+        "path": "res://assets/photoreal/trees/pine_a_l1_color.webp",
+        "gpu_bytes": 4893424
+      },
+      {
+        "path": "res://assets/photoreal/trees/pine_a_l1_normal.webp",
+        "gpu_bytes": 4893424
+      },
+      {
+        "path": "res://assets/photoreal/trees/pine_a_l2_color.webp",
+        "gpu_bytes": 4194352
+      },
+      {
+        "path": "res://assets/photoreal/trees/pine_a_l2_normal.webp",
+        "gpu_bytes": 4194352
+      },
+      {
+        "path": "res://assets/photoreal/trees/pine_a_l3_color.webp",
+        "gpu_bytes": 699088
+      },
+      {
+        "path": "res://assets/photoreal/trees/pine_a_l3_normal.webp",
+        "gpu_bytes": 699088
+      },
+      {
+        "path": "res://assets/photoreal/trees/pine_b_l0_color.webp",
+        "gpu_bytes": 5592432
+      },
+      {
+        "path": "res://assets/photoreal/trees/pine_b_l0_normal.webp",
+        "gpu_bytes": 5592432
+      },
+      {
+        "path": "res://assets/photoreal/trees/pine_b_l1_color.webp",
+        "gpu_bytes": 4893424
+      },
+      {
+        "path": "res://assets/photoreal/trees/pine_b_l1_normal.webp",
+        "gpu_bytes": 4893424
+      },
+      {
+        "path": "res://assets/photoreal/trees/pine_b_l2_color.webp",
+        "gpu_bytes": 4194352
+      },
+      {
+        "path": "res://assets/photoreal/trees/pine_b_l2_normal.webp",
+        "gpu_bytes": 4194352
+      },
+      {
+        "path": "res://assets/photoreal/trees/pine_b_l3_color.webp",
+        "gpu_bytes": 699088
+      },
+      {
+        "path": "res://assets/photoreal/trees/pine_b_l3_normal.webp",
+        "gpu_bytes": 699088
+      },
+      {
+        "path": "res://assets/photoreal/trees/bark_fir_color.webp",
+        "gpu_bytes": 1398128
+      },
+      {
+        "path": "res://assets/photoreal/trees/bark_fir_normal.webp",
+        "gpu_bytes": 1398128
+      },
+      {
+        "path": "res://assets/photoreal/trees/trunk_fir_a_color.webp",
+        "gpu_bytes": 1398128
+      },
+      {
+        "path": "res://assets/photoreal/trees/trunk_fir_a_normal.webp",
+        "gpu_bytes": 1398128
+      },
+      {
+        "path": "res://assets/photoreal/trees/fir_a_l0_color.webp",
+        "gpu_bytes": 2796240
+      },
+      {
+        "path": "res://assets/photoreal/trees/fir_a_l0_normal.webp",
+        "gpu_bytes": 2796240
+      },
+      {
+        "path": "res://assets/photoreal/trees/fir_a_l1_color.webp",
+        "gpu_bytes": 4893424
+      },
+      {
+        "path": "res://assets/photoreal/trees/fir_a_l1_normal.webp",
+        "gpu_bytes": 4893424
+      },
+      {
+        "path": "res://assets/photoreal/trees/fir_a_l2_color.webp",
+        "gpu_bytes": 4194352
+      },
+      {
+        "path": "res://assets/photoreal/trees/fir_a_l2_normal.webp",
+        "gpu_bytes": 4194352
+      },
+      {
+        "path": "res://assets/photoreal/trees/fir_a_l3_color.webp",
+        "gpu_bytes": 699088
+      },
+      {
+        "path": "res://assets/photoreal/trees/fir_a_l3_normal.webp",
+        "gpu_bytes": 699088
+      },
+      {
+        "path": "res://assets/photoreal/trees/trunk_fir_b_color.webp",
+        "gpu_bytes": 1398128
+      },
+      {
+        "path": "res://assets/photoreal/trees/trunk_fir_b_normal.webp",
+        "gpu_bytes": 1398128
+      },
+      {
+        "path": "res://assets/photoreal/trees/fir_b_l0_color.webp",
+        "gpu_bytes": 2796240
+      },
+      {
+        "path": "res://assets/photoreal/trees/fir_b_l0_normal.webp",
+        "gpu_bytes": 2796240
+      },
+      {
+        "path": "res://assets/photoreal/trees/fir_b_l1_color.webp",
+        "gpu_bytes": 4893424
+      },
+      {
+        "path": "res://assets/photoreal/trees/fir_b_l1_normal.webp",
+        "gpu_bytes": 4893424
+      },
+      {
+        "path": "res://assets/photoreal/trees/fir_b_l2_color.webp",
+        "gpu_bytes": 4194352
+      },
+      {
+        "path": "res://assets/photoreal/trees/fir_b_l2_normal.webp",
+        "gpu_bytes": 4194352
+      },
+      {
+        "path": "res://assets/photoreal/trees/fir_b_l3_color.webp",
+        "gpu_bytes": 699088
+      },
+      {
+        "path": "res://assets/photoreal/trees/fir_b_l3_normal.webp",
+        "gpu_bytes": 699088
+      },
+      {
+        "path": "res://assets/photoreal/trees/twig_broad_a_color.webp",
+        "gpu_bytes": 1398128
+      },
+      {
+        "path": "res://assets/photoreal/trees/twig_broad_a_normal.webp",
+        "gpu_bytes": 1398128
+      },
+      {
+        "path": "res://assets/photoreal/trees/bark_broad_a_color.webp",
+        "gpu_bytes": 1398128
+      },
+      {
+        "path": "res://assets/photoreal/trees/bark_broad_a_normal.webp",
+        "gpu_bytes": 1398128
+      },
+      {
+        "path": "res://assets/photoreal/trees/broad_a_l0_color.webp",
+        "gpu_bytes": 11184848
+      },
+      {
+        "path": "res://assets/photoreal/trees/broad_a_l0_normal.webp",
+        "gpu_bytes": 11184848
+      },
+      {
+        "path": "res://assets/photoreal/trees/broad_a_l1_color.webp",
+        "gpu_bytes": 4893424
+      },
+      {
+        "path": "res://assets/photoreal/trees/broad_a_l1_normal.webp",
+        "gpu_bytes": 4893424
+      },
+      {
+        "path": "res://assets/photoreal/trees/broad_a_l2_color.webp",
+        "gpu_bytes": 4194352
+      },
+      {
+        "path": "res://assets/photoreal/trees/broad_a_l2_normal.webp",
+        "gpu_bytes": 4194352
+      },
+      {
+        "path": "res://assets/photoreal/trees/broad_a_l3_color.webp",
+        "gpu_bytes": 699088
+      },
+      {
+        "path": "res://assets/photoreal/trees/broad_a_l3_normal.webp",
+        "gpu_bytes": 699088
+      },
+      {
+        "path": "res://assets/photoreal/trees/broad_a_l1s_color.webp",
+        "gpu_bytes": 5592432
+      },
+      {
+        "path": "res://assets/photoreal/trees/broad_a_l1s_normal.webp",
+        "gpu_bytes": 5592432
+      },
+      {
+        "path": "res://assets/photoreal/trees/bark_broad_b_color.webp",
+        "gpu_bytes": 1398128
+      },
+      {
+        "path": "res://assets/photoreal/trees/bark_broad_b_normal.webp",
+        "gpu_bytes": 1398128
+      },
+      {
+        "path": "res://assets/photoreal/trees/broad_b_l0_color.webp",
+        "gpu_bytes": 11184848
+      },
+      {
+        "path": "res://assets/photoreal/trees/broad_b_l0_normal.webp",
+        "gpu_bytes": 11184848
+      },
+      {
+        "path": "res://assets/photoreal/trees/broad_b_l1_color.webp",
+        "gpu_bytes": 4893424
+      },
+      {
+        "path": "res://assets/photoreal/trees/broad_b_l1_normal.webp",
+        "gpu_bytes": 4893424
+      },
+      {
+        "path": "res://assets/photoreal/trees/broad_b_l2_color.webp",
+        "gpu_bytes": 4194352
+      },
+      {
+        "path": "res://assets/photoreal/trees/broad_b_l2_normal.webp",
+        "gpu_bytes": 4194352
+      },
+      {
+        "path": "res://assets/photoreal/trees/broad_b_l3_color.webp",
+        "gpu_bytes": 699088
+      },
+      {
+        "path": "res://assets/photoreal/trees/broad_b_l3_normal.webp",
+        "gpu_bytes": 699088
+      },
+      {
+        "path": "res://assets/photoreal/trees/broad_b_l1s_color.webp",
+        "gpu_bytes": 5592432
+      },
+      {
+        "path": "res://assets/photoreal/trees/broad_b_l1s_normal.webp",
+        "gpu_bytes": 5592432
+      },
+      {
+        "path": "res://assets/photoreal/understory/grass_medium_02_color.webp",
+        "gpu_bytes": 1398128
+      },
+      {
+        "path": "res://assets/photoreal/understory/grass_medium_02_normal.webp",
+        "gpu_bytes": 1398128
+      },
+      {
+        "path": "res://assets/photoreal/understory/fern_02_color.webp",
+        "gpu_bytes": 1398128
+      },
+      {
+        "path": "res://assets/photoreal/understory/fern_02_normal.webp",
+        "gpu_bytes": 1398128
+      },
+      {
+        "path": "res://assets/photoreal/understory/shrub_02_color.webp",
+        "gpu_bytes": 1398128
+      },
+      {
+        "path": "res://assets/photoreal/understory/shrub_02_normal.webp",
+        "gpu_bytes": 1398128
+      },
+      {
+        "path": "res://assets/photoreal/understory/shrub_03_color.webp",
+        "gpu_bytes": 1398128
+      },
+      {
+        "path": "res://assets/photoreal/understory/shrub_03_normal.webp",
+        "gpu_bytes": 1398128
+      },
+      {
+        "path": "res://assets/photoreal/understory/weed_plant_02_color.webp",
+        "gpu_bytes": 1398128
+      },
+      {
+        "path": "res://assets/photoreal/understory/weed_plant_02_normal.webp",
+        "gpu_bytes": 1398128
+      },
+      {
+        "path": "res://assets/photoreal/understory/fallen_color.webp",
+        "gpu_bytes": 1572928
+      },
+      {
+        "path": "res://assets/photoreal/understory/fallen_normal.webp",
+        "gpu_bytes": 1572928
+      },
+      {
+        "path": "res://assets/photoreal/forest_leaves_02_diff.webp",
+        "gpu_bytes": 5592432
+      },
+      {
+        "path": "res://assets/photoreal/forest_leaves_02_nor.webp",
+        "gpu_bytes": 5592432
+      },
+      {
+        "path": "res://assets/photoreal/forest_leaves_02_arm.webp",
+        "gpu_bytes": 5592432
+      }
+    ],
+    "mist_valley": [
+      {
+        "path": "res://assets/photoreal/forest_leaves_03_diff.webp",
+        "gpu_bytes": 5592432
+      },
+      {
+        "path": "res://assets/photoreal/forest_leaves_03_nor.webp",
+        "gpu_bytes": 5592432
+      },
+      {
+        "path": "res://assets/photoreal/forest_leaves_03_arm.webp",
+        "gpu_bytes": 5592432
+      },
+      {
+        "path": "res://assets/photoreal/dry_river_pebbles_diff.webp",
+        "gpu_bytes": 5592432
+      },
+      {
+        "path": "res://assets/photoreal/dry_river_pebbles_nor.webp",
+        "gpu_bytes": 5592432
+      },
+      {
+        "path": "res://assets/photoreal/dry_river_pebbles_arm.webp",
+        "gpu_bytes": 5592432
+      },
+      {
+        "path": "res://assets/photoreal/forest_leaves_02_diff.webp",
+        "gpu_bytes": 5592432
+      },
+      {
+        "path": "res://assets/photoreal/forest_leaves_02_nor.webp",
+        "gpu_bytes": 5592432
+      },
+      {
+        "path": "res://assets/photoreal/forest_leaves_02_arm.webp",
+        "gpu_bytes": 5592432
+      },
+      {
+        "path": "res://assets/photoreal/forest_leaves_03_height.webp",
+        "gpu_bytes": 1398128
+      },
+      {
+        "path": "res://assets/photoreal/dry_river_pebbles_height.webp",
+        "gpu_bytes": 1398128
+      },
+      {
+        "path": "res://assets/photoreal/mossy_rock_diff.webp",
+        "gpu_bytes": 5592432
+      },
+      {
+        "path": "res://assets/photoreal/mossy_rock_nor.webp",
+        "gpu_bytes": 5592432
+      },
+      {
+        "path": "res://assets/photoreal/mossy_rock_arm.webp",
+        "gpu_bytes": 5592432
+      },
+      {
+        "path": "res://assets/photoreal/seaside_rock_diff.webp",
+        "gpu_bytes": 5592432
+      },
+      {
+        "path": "res://assets/photoreal/seaside_rock_nor.webp",
+        "gpu_bytes": 5592432
+      },
+      {
+        "path": "res://assets/photoreal/seaside_rock_arm.webp",
+        "gpu_bytes": 5592432
+      },
+      {
+        "path": "res://assets/photoreal/roof_09_diff.webp",
+        "gpu_bytes": 5592432
+      },
+      {
+        "path": "res://assets/photoreal/roof_09_nor.webp",
+        "gpu_bytes": 5592432
+      },
+      {
+        "path": "res://assets/photoreal/roof_09_arm.webp",
+        "gpu_bytes": 5592432
+      },
+      {
+        "path": "res://assets/photoreal/wood_peeling_paint_weathered_diff.webp",
+        "gpu_bytes": 5592432
+      },
+      {
+        "path": "res://assets/photoreal/wood_peeling_paint_weathered_nor.webp",
+        "gpu_bytes": 5592432
+      },
+      {
+        "path": "res://assets/photoreal/wood_peeling_paint_weathered_arm.webp",
+        "gpu_bytes": 5592432
+      },
+      {
+        "path": "res://assets/photoreal/trees/bark_pine_color.webp",
+        "gpu_bytes": 1398128
+      },
+      {
+        "path": "res://assets/photoreal/trees/bark_pine_normal.webp",
+        "gpu_bytes": 1398128
+      },
+      {
+        "path": "res://assets/photoreal/knotted_pine_bark_diff.webp",
+        "gpu_bytes": 5592432
+      },
+      {
+        "path": "res://assets/photoreal/knotted_pine_bark_nor.webp",
+        "gpu_bytes": 5592432
+      },
+      {
+        "path": "res://assets/photoreal/trees/pine_a_l0_color.webp",
+        "gpu_bytes": 5592432
+      },
+      {
+        "path": "res://assets/photoreal/trees/pine_a_l0_normal.webp",
+        "gpu_bytes": 5592432
+      },
+      {
+        "path": "res://assets/photoreal/trees/pine_a_l1_color.webp",
+        "gpu_bytes": 4893424
+      },
+      {
+        "path": "res://assets/photoreal/trees/pine_a_l1_normal.webp",
+        "gpu_bytes": 4893424
+      },
+      {
+        "path": "res://assets/photoreal/trees/pine_a_l2_color.webp",
+        "gpu_bytes": 4194352
+      },
+      {
+        "path": "res://assets/photoreal/trees/pine_a_l2_normal.webp",
+        "gpu_bytes": 4194352
+      },
+      {
+        "path": "res://assets/photoreal/trees/pine_a_l3_color.webp",
+        "gpu_bytes": 699088
+      },
+      {
+        "path": "res://assets/photoreal/trees/pine_a_l3_normal.webp",
+        "gpu_bytes": 699088
+      },
+      {
+        "path": "res://assets/photoreal/trees/pine_b_l0_color.webp",
+        "gpu_bytes": 5592432
+      },
+      {
+        "path": "res://assets/photoreal/trees/pine_b_l0_normal.webp",
+        "gpu_bytes": 5592432
+      },
+      {
+        "path": "res://assets/photoreal/trees/pine_b_l1_color.webp",
+        "gpu_bytes": 4893424
+      },
+      {
+        "path": "res://assets/photoreal/trees/pine_b_l1_normal.webp",
+        "gpu_bytes": 4893424
+      },
+      {
+        "path": "res://assets/photoreal/trees/pine_b_l2_color.webp",
+        "gpu_bytes": 4194352
+      },
+      {
+        "path": "res://assets/photoreal/trees/pine_b_l2_normal.webp",
+        "gpu_bytes": 4194352
+      },
+      {
+        "path": "res://assets/photoreal/trees/pine_b_l3_color.webp",
+        "gpu_bytes": 699088
+      },
+      {
+        "path": "res://assets/photoreal/trees/pine_b_l3_normal.webp",
+        "gpu_bytes": 699088
+      },
+      {
+        "path": "res://assets/photoreal/trees/bark_fir_color.webp",
+        "gpu_bytes": 1398128
+      },
+      {
+        "path": "res://assets/photoreal/trees/bark_fir_normal.webp",
+        "gpu_bytes": 1398128
+      },
+      {
+        "path": "res://assets/photoreal/trees/trunk_fir_a_color.webp",
+        "gpu_bytes": 1398128
+      },
+      {
+        "path": "res://assets/photoreal/trees/trunk_fir_a_normal.webp",
+        "gpu_bytes": 1398128
+      },
+      {
+        "path": "res://assets/photoreal/trees/fir_a_l0_color.webp",
+        "gpu_bytes": 2796240
+      },
+      {
+        "path": "res://assets/photoreal/trees/fir_a_l0_normal.webp",
+        "gpu_bytes": 2796240
+      },
+      {
+        "path": "res://assets/photoreal/trees/fir_a_l1_color.webp",
+        "gpu_bytes": 4893424
+      },
+      {
+        "path": "res://assets/photoreal/trees/fir_a_l1_normal.webp",
+        "gpu_bytes": 4893424
+      },
+      {
+        "path": "res://assets/photoreal/trees/fir_a_l2_color.webp",
+        "gpu_bytes": 4194352
+      },
+      {
+        "path": "res://assets/photoreal/trees/fir_a_l2_normal.webp",
+        "gpu_bytes": 4194352
+      },
+      {
+        "path": "res://assets/photoreal/trees/fir_a_l3_color.webp",
+        "gpu_bytes": 699088
+      },
+      {
+        "path": "res://assets/photoreal/trees/fir_a_l3_normal.webp",
+        "gpu_bytes": 699088
+      },
+      {
+        "path": "res://assets/photoreal/trees/trunk_fir_b_color.webp",
+        "gpu_bytes": 1398128
+      },
+      {
+        "path": "res://assets/photoreal/trees/trunk_fir_b_normal.webp",
+        "gpu_bytes": 1398128
+      },
+      {
+        "path": "res://assets/photoreal/trees/fir_b_l0_color.webp",
+        "gpu_bytes": 2796240
+      },
+      {
+        "path": "res://assets/photoreal/trees/fir_b_l0_normal.webp",
+        "gpu_bytes": 2796240
+      },
+      {
+        "path": "res://assets/photoreal/trees/fir_b_l1_color.webp",
+        "gpu_bytes": 4893424
+      },
+      {
+        "path": "res://assets/photoreal/trees/fir_b_l1_normal.webp",
+        "gpu_bytes": 4893424
+      },
+      {
+        "path": "res://assets/photoreal/trees/fir_b_l2_color.webp",
+        "gpu_bytes": 4194352
+      },
+      {
+        "path": "res://assets/photoreal/trees/fir_b_l2_normal.webp",
+        "gpu_bytes": 4194352
+      },
+      {
+        "path": "res://assets/photoreal/trees/fir_b_l3_color.webp",
+        "gpu_bytes": 699088
+      },
+      {
+        "path": "res://assets/photoreal/trees/fir_b_l3_normal.webp",
+        "gpu_bytes": 699088
+      },
+      {
+        "path": "res://assets/photoreal/trees/twig_broad_a_color.webp",
+        "gpu_bytes": 1398128
+      },
+      {
+        "path": "res://assets/photoreal/trees/twig_broad_a_normal.webp",
+        "gpu_bytes": 1398128
+      },
+      {
+        "path": "res://assets/photoreal/trees/bark_broad_a_color.webp",
+        "gpu_bytes": 1398128
+      },
+      {
+        "path": "res://assets/photoreal/trees/bark_broad_a_normal.webp",
+        "gpu_bytes": 1398128
+      },
+      {
+        "path": "res://assets/photoreal/trees/broad_a_l0_color.webp",
+        "gpu_bytes": 11184848
+      },
+      {
+        "path": "res://assets/photoreal/trees/broad_a_l0_normal.webp",
+        "gpu_bytes": 11184848
+      },
+      {
+        "path": "res://assets/photoreal/trees/broad_a_l1_color.webp",
+        "gpu_bytes": 4893424
+      },
+      {
+        "path": "res://assets/photoreal/trees/broad_a_l1_normal.webp",
+        "gpu_bytes": 4893424
+      },
+      {
+        "path": "res://assets/photoreal/trees/broad_a_l2_color.webp",
+        "gpu_bytes": 4194352
+      },
+      {
+        "path": "res://assets/photoreal/trees/broad_a_l2_normal.webp",
+        "gpu_bytes": 4194352
+      },
+      {
+        "path": "res://assets/photoreal/trees/broad_a_l3_color.webp",
+        "gpu_bytes": 699088
+      },
+      {
+        "path": "res://assets/photoreal/trees/broad_a_l3_normal.webp",
+        "gpu_bytes": 699088
+      },
+      {
+        "path": "res://assets/photoreal/trees/broad_a_l1s_color.webp",
+        "gpu_bytes": 5592432
+      },
+      {
+        "path": "res://assets/photoreal/trees/broad_a_l1s_normal.webp",
+        "gpu_bytes": 5592432
+      },
+      {
+        "path": "res://assets/photoreal/trees/bark_broad_b_color.webp",
+        "gpu_bytes": 1398128
+      },
+      {
+        "path": "res://assets/photoreal/trees/bark_broad_b_normal.webp",
+        "gpu_bytes": 1398128
+      },
+      {
+        "path": "res://assets/photoreal/trees/broad_b_l0_color.webp",
+        "gpu_bytes": 11184848
+      },
+      {
+        "path": "res://assets/photoreal/trees/broad_b_l0_normal.webp",
+        "gpu_bytes": 11184848
+      },
+      {
+        "path": "res://assets/photoreal/trees/broad_b_l1_color.webp",
+        "gpu_bytes": 4893424
+      },
+      {
+        "path": "res://assets/photoreal/trees/broad_b_l1_normal.webp",
+        "gpu_bytes": 4893424
+      },
+      {
+        "path": "res://assets/photoreal/trees/broad_b_l2_color.webp",
+        "gpu_bytes": 4194352
+      },
+      {
+        "path": "res://assets/photoreal/trees/broad_b_l2_normal.webp",
+        "gpu_bytes": 4194352
+      },
+      {
+        "path": "res://assets/photoreal/trees/broad_b_l3_color.webp",
+        "gpu_bytes": 699088
+      },
+      {
+        "path": "res://assets/photoreal/trees/broad_b_l3_normal.webp",
+        "gpu_bytes": 699088
+      },
+      {
+        "path": "res://assets/photoreal/trees/broad_b_l1s_color.webp",
+        "gpu_bytes": 5592432
+      },
+      {
+        "path": "res://assets/photoreal/trees/broad_b_l1s_normal.webp",
+        "gpu_bytes": 5592432
+      },
+      {
+        "path": "res://assets/photoreal/understory/grass_medium_02_color.webp",
+        "gpu_bytes": 1398128
+      },
+      {
+        "path": "res://assets/photoreal/understory/grass_medium_02_normal.webp",
+        "gpu_bytes": 1398128
+      },
+      {
+        "path": "res://assets/photoreal/understory/fern_02_color.webp",
+        "gpu_bytes": 1398128
+      },
+      {
+        "path": "res://assets/photoreal/understory/fern_02_normal.webp",
+        "gpu_bytes": 1398128
+      },
+      {
+        "path": "res://assets/photoreal/understory/shrub_02_color.webp",
+        "gpu_bytes": 1398128
+      },
+      {
+        "path": "res://assets/photoreal/understory/shrub_02_normal.webp",
+        "gpu_bytes": 1398128
+      },
+      {
+        "path": "res://assets/photoreal/understory/shrub_03_color.webp",
+        "gpu_bytes": 1398128
+      },
+      {
+        "path": "res://assets/photoreal/understory/shrub_03_normal.webp",
+        "gpu_bytes": 1398128
+      },
+      {
+        "path": "res://assets/photoreal/understory/weed_plant_02_color.webp",
+        "gpu_bytes": 1398128
+      },
+      {
+        "path": "res://assets/photoreal/understory/weed_plant_02_normal.webp",
+        "gpu_bytes": 1398128
+      },
+      {
+        "path": "res://assets/photoreal/understory/fallen_color.webp",
+        "gpu_bytes": 1572928
+      },
+      {
+        "path": "res://assets/photoreal/understory/fallen_normal.webp",
+        "gpu_bytes": 1572928
+      }
+    ],
+    "solgae_bend": [
+      {
+        "path": "res://assets/photoreal/forest_leaves_02_diff.webp",
+        "gpu_bytes": 5592432
+      },
+      {
+        "path": "res://assets/photoreal/forest_leaves_02_nor.webp",
+        "gpu_bytes": 5592432
+      },
+      {
+        "path": "res://assets/photoreal/forest_leaves_02_arm.webp",
+        "gpu_bytes": 5592432
+      },
+      {
+        "path": "res://assets/photoreal/dry_river_pebbles_diff.webp",
+        "gpu_bytes": 5592432
+      },
+      {
+        "path": "res://assets/photoreal/dry_river_pebbles_nor.webp",
+        "gpu_bytes": 5592432
+      },
+      {
+        "path": "res://assets/photoreal/dry_river_pebbles_arm.webp",
+        "gpu_bytes": 5592432
+      },
+      {
+        "path": "res://assets/photoreal/forest_leaves_02_height.webp",
+        "gpu_bytes": 1398128
+      },
+      {
+        "path": "res://assets/photoreal/dry_river_pebbles_height.webp",
+        "gpu_bytes": 1398128
+      },
+      {
+        "path": "res://assets/photoreal/trees/bark_pine_color.webp",
+        "gpu_bytes": 1398128
+      },
+      {
+        "path": "res://assets/photoreal/trees/bark_pine_normal.webp",
+        "gpu_bytes": 1398128
+      },
+      {
+        "path": "res://assets/photoreal/knotted_pine_bark_diff.webp",
+        "gpu_bytes": 5592432
+      },
+      {
+        "path": "res://assets/photoreal/knotted_pine_bark_nor.webp",
+        "gpu_bytes": 5592432
+      },
+      {
+        "path": "res://assets/photoreal/trees/pine_a_l0_color.webp",
+        "gpu_bytes": 5592432
+      },
+      {
+        "path": "res://assets/photoreal/trees/pine_a_l0_normal.webp",
+        "gpu_bytes": 5592432
+      },
+      {
+        "path": "res://assets/photoreal/trees/pine_a_l1_color.webp",
+        "gpu_bytes": 4893424
+      },
+      {
+        "path": "res://assets/photoreal/trees/pine_a_l1_normal.webp",
+        "gpu_bytes": 4893424
+      },
+      {
+        "path": "res://assets/photoreal/trees/pine_a_l2_color.webp",
+        "gpu_bytes": 4194352
+      },
+      {
+        "path": "res://assets/photoreal/trees/pine_a_l2_normal.webp",
+        "gpu_bytes": 4194352
+      },
+      {
+        "path": "res://assets/photoreal/trees/pine_a_l3_color.webp",
+        "gpu_bytes": 699088
+      },
+      {
+        "path": "res://assets/photoreal/trees/pine_a_l3_normal.webp",
+        "gpu_bytes": 699088
+      },
+      {
+        "path": "res://assets/photoreal/trees/pine_b_l0_color.webp",
+        "gpu_bytes": 5592432
+      },
+      {
+        "path": "res://assets/photoreal/trees/pine_b_l0_normal.webp",
+        "gpu_bytes": 5592432
+      },
+      {
+        "path": "res://assets/photoreal/trees/pine_b_l1_color.webp",
+        "gpu_bytes": 4893424
+      },
+      {
+        "path": "res://assets/photoreal/trees/pine_b_l1_normal.webp",
+        "gpu_bytes": 4893424
+      },
+      {
+        "path": "res://assets/photoreal/trees/pine_b_l2_color.webp",
+        "gpu_bytes": 4194352
+      },
+      {
+        "path": "res://assets/photoreal/trees/pine_b_l2_normal.webp",
+        "gpu_bytes": 4194352
+      },
+      {
+        "path": "res://assets/photoreal/trees/pine_b_l3_color.webp",
+        "gpu_bytes": 699088
+      },
+      {
+        "path": "res://assets/photoreal/trees/pine_b_l3_normal.webp",
+        "gpu_bytes": 699088
+      },
+      {
+        "path": "res://assets/photoreal/trees/bark_fir_color.webp",
+        "gpu_bytes": 1398128
+      },
+      {
+        "path": "res://assets/photoreal/trees/bark_fir_normal.webp",
+        "gpu_bytes": 1398128
+      },
+      {
+        "path": "res://assets/photoreal/trees/trunk_fir_a_color.webp",
+        "gpu_bytes": 1398128
+      },
+      {
+        "path": "res://assets/photoreal/trees/trunk_fir_a_normal.webp",
+        "gpu_bytes": 1398128
+      },
+      {
+        "path": "res://assets/photoreal/trees/fir_a_l0_color.webp",
+        "gpu_bytes": 2796240
+      },
+      {
+        "path": "res://assets/photoreal/trees/fir_a_l0_normal.webp",
+        "gpu_bytes": 2796240
+      },
+      {
+        "path": "res://assets/photoreal/trees/fir_a_l1_color.webp",
+        "gpu_bytes": 4893424
+      },
+      {
+        "path": "res://assets/photoreal/trees/fir_a_l1_normal.webp",
+        "gpu_bytes": 4893424
+      },
+      {
+        "path": "res://assets/photoreal/trees/fir_a_l2_color.webp",
+        "gpu_bytes": 4194352
+      },
+      {
+        "path": "res://assets/photoreal/trees/fir_a_l2_normal.webp",
+        "gpu_bytes": 4194352
+      },
+      {
+        "path": "res://assets/photoreal/trees/fir_a_l3_color.webp",
+        "gpu_bytes": 699088
+      },
+      {
+        "path": "res://assets/photoreal/trees/fir_a_l3_normal.webp",
+        "gpu_bytes": 699088
+      },
+      {
+        "path": "res://assets/photoreal/trees/trunk_fir_b_color.webp",
+        "gpu_bytes": 1398128
+      },
+      {
+        "path": "res://assets/photoreal/trees/trunk_fir_b_normal.webp",
+        "gpu_bytes": 1398128
+      },
+      {
+        "path": "res://assets/photoreal/trees/fir_b_l0_color.webp",
+        "gpu_bytes": 2796240
+      },
+      {
+        "path": "res://assets/photoreal/trees/fir_b_l0_normal.webp",
+        "gpu_bytes": 2796240
+      },
+      {
+        "path": "res://assets/photoreal/trees/fir_b_l1_color.webp",
+        "gpu_bytes": 4893424
+      },
+      {
+        "path": "res://assets/photoreal/trees/fir_b_l1_normal.webp",
+        "gpu_bytes": 4893424
+      },
+      {
+        "path": "res://assets/photoreal/trees/fir_b_l2_color.webp",
+        "gpu_bytes": 4194352
+      },
+      {
+        "path": "res://assets/photoreal/trees/fir_b_l2_normal.webp",
+        "gpu_bytes": 4194352
+      },
+      {
+        "path": "res://assets/photoreal/trees/fir_b_l3_color.webp",
+        "gpu_bytes": 699088
+      },
+      {
+        "path": "res://assets/photoreal/trees/fir_b_l3_normal.webp",
+        "gpu_bytes": 699088
+      },
+      {
+        "path": "res://assets/photoreal/trees/twig_broad_a_color.webp",
+        "gpu_bytes": 1398128
+      },
+      {
+        "path": "res://assets/photoreal/trees/twig_broad_a_normal.webp",
+        "gpu_bytes": 1398128
+      },
+      {
+        "path": "res://assets/photoreal/trees/bark_broad_a_color.webp",
+        "gpu_bytes": 1398128
+      },
+      {
+        "path": "res://assets/photoreal/trees/bark_broad_a_normal.webp",
+        "gpu_bytes": 1398128
+      },
+      {
+        "path": "res://assets/photoreal/trees/broad_a_l0_color.webp",
+        "gpu_bytes": 11184848
+      },
+      {
+        "path": "res://assets/photoreal/trees/broad_a_l0_normal.webp",
+        "gpu_bytes": 11184848
+      },
+      {
+        "path": "res://assets/photoreal/trees/broad_a_l1_color.webp",
+        "gpu_bytes": 4893424
+      },
+      {
+        "path": "res://assets/photoreal/trees/broad_a_l1_normal.webp",
+        "gpu_bytes": 4893424
+      },
+      {
+        "path": "res://assets/photoreal/trees/broad_a_l2_color.webp",
+        "gpu_bytes": 4194352
+      },
+      {
+        "path": "res://assets/photoreal/trees/broad_a_l2_normal.webp",
+        "gpu_bytes": 4194352
+      },
+      {
+        "path": "res://assets/photoreal/trees/broad_a_l3_color.webp",
+        "gpu_bytes": 699088
+      },
+      {
+        "path": "res://assets/photoreal/trees/broad_a_l3_normal.webp",
+        "gpu_bytes": 699088
+      },
+      {
+        "path": "res://assets/photoreal/trees/broad_a_l1s_color.webp",
+        "gpu_bytes": 5592432
+      },
+      {
+        "path": "res://assets/photoreal/trees/broad_a_l1s_normal.webp",
+        "gpu_bytes": 5592432
+      },
+      {
+        "path": "res://assets/photoreal/trees/bark_broad_b_color.webp",
+        "gpu_bytes": 1398128
+      },
+      {
+        "path": "res://assets/photoreal/trees/bark_broad_b_normal.webp",
+        "gpu_bytes": 1398128
+      },
+      {
+        "path": "res://assets/photoreal/trees/broad_b_l0_color.webp",
+        "gpu_bytes": 11184848
+      },
+      {
+        "path": "res://assets/photoreal/trees/broad_b_l0_normal.webp",
+        "gpu_bytes": 11184848
+      },
+      {
+        "path": "res://assets/photoreal/trees/broad_b_l1_color.webp",
+        "gpu_bytes": 4893424
+      },
+      {
+        "path": "res://assets/photoreal/trees/broad_b_l1_normal.webp",
+        "gpu_bytes": 4893424
+      },
+      {
+        "path": "res://assets/photoreal/trees/broad_b_l2_color.webp",
+        "gpu_bytes": 4194352
+      },
+      {
+        "path": "res://assets/photoreal/trees/broad_b_l2_normal.webp",
+        "gpu_bytes": 4194352
+      },
+      {
+        "path": "res://assets/photoreal/trees/broad_b_l3_color.webp",
+        "gpu_bytes": 699088
+      },
+      {
+        "path": "res://assets/photoreal/trees/broad_b_l3_normal.webp",
+        "gpu_bytes": 699088
+      },
+      {
+        "path": "res://assets/photoreal/trees/broad_b_l1s_color.webp",
+        "gpu_bytes": 5592432
+      },
+      {
+        "path": "res://assets/photoreal/trees/broad_b_l1s_normal.webp",
+        "gpu_bytes": 5592432
+      },
+      {
+        "path": "res://assets/photoreal/understory/grass_medium_02_color.webp",
+        "gpu_bytes": 1398128
+      },
+      {
+        "path": "res://assets/photoreal/understory/grass_medium_02_normal.webp",
+        "gpu_bytes": 1398128
+      },
+      {
+        "path": "res://assets/photoreal/understory/fern_02_color.webp",
+        "gpu_bytes": 1398128
+      },
+      {
+        "path": "res://assets/photoreal/understory/fern_02_normal.webp",
+        "gpu_bytes": 1398128
+      },
+      {
+        "path": "res://assets/photoreal/understory/shrub_02_color.webp",
+        "gpu_bytes": 1398128
+      },
+      {
+        "path": "res://assets/photoreal/understory/shrub_02_normal.webp",
+        "gpu_bytes": 1398128
+      },
+      {
+        "path": "res://assets/photoreal/understory/shrub_03_color.webp",
+        "gpu_bytes": 1398128
+      },
+      {
+        "path": "res://assets/photoreal/understory/shrub_03_normal.webp",
+        "gpu_bytes": 1398128
+      },
+      {
+        "path": "res://assets/photoreal/understory/weed_plant_02_color.webp",
+        "gpu_bytes": 1398128
+      },
+      {
+        "path": "res://assets/photoreal/understory/weed_plant_02_normal.webp",
+        "gpu_bytes": 1398128
+      },
+      {
+        "path": "res://assets/photoreal/understory/fallen_color.webp",
+        "gpu_bytes": 1572928
+      },
+      {
+        "path": "res://assets/photoreal/understory/fallen_normal.webp",
+        "gpu_bytes": 1572928
+      }
+    ],
+    "estuary_breakwater": [
+      {
+        "path": "res://assets/photoreal/forest_ground_04_diff.webp",
+        "gpu_bytes": 5592432
+      },
+      {
+        "path": "res://assets/photoreal/forest_ground_04_nor.webp",
+        "gpu_bytes": 5592432
+      },
+      {
+        "path": "res://assets/photoreal/forest_ground_04_arm.webp",
+        "gpu_bytes": 5592432
+      },
+      {
+        "path": "res://assets/photoreal/coast_sand_01_diff.webp",
+        "gpu_bytes": 5592432
+      },
+      {
+        "path": "res://assets/photoreal/coast_sand_01_nor.webp",
+        "gpu_bytes": 5592432
+      },
+      {
+        "path": "res://assets/photoreal/coast_sand_01_arm.webp",
+        "gpu_bytes": 5592432
+      },
+      {
+        "path": "res://assets/photoreal/concrete_wall_007_diff.webp",
+        "gpu_bytes": 5592432
+      },
+      {
+        "path": "res://assets/photoreal/concrete_wall_007_nor.webp",
+        "gpu_bytes": 5592432
+      },
+      {
+        "path": "res://assets/photoreal/concrete_wall_007_arm.webp",
+        "gpu_bytes": 5592432
+      },
+      {
+        "path": "res://assets/photoreal/concrete_floor_02_diff.webp",
+        "gpu_bytes": 5592432
+      },
+      {
+        "path": "res://assets/photoreal/concrete_floor_02_nor.webp",
+        "gpu_bytes": 5592432
+      },
+      {
+        "path": "res://assets/photoreal/concrete_floor_02_arm.webp",
+        "gpu_bytes": 5592432
+      },
+      {
+        "path": "res://assets/photoreal/worn_corrugated_iron_diff.webp",
+        "gpu_bytes": 5592432
+      },
+      {
+        "path": "res://assets/photoreal/worn_corrugated_iron_nor.webp",
+        "gpu_bytes": 5592432
+      },
+      {
+        "path": "res://assets/photoreal/worn_corrugated_iron_arm.webp",
+        "gpu_bytes": 5592432
+      },
+      {
+        "path": "res://assets/photoreal/rusty_metal_02_diff.webp",
+        "gpu_bytes": 5592432
+      },
+      {
+        "path": "res://assets/photoreal/rusty_metal_02_nor.webp",
+        "gpu_bytes": 5592432
+      },
+      {
+        "path": "res://assets/photoreal/rusty_metal_02_arm.webp",
+        "gpu_bytes": 5592432
+      },
+      {
+        "path": "res://assets/photoreal/green_metal_rust_diff.webp",
+        "gpu_bytes": 5592432
+      },
+      {
+        "path": "res://assets/photoreal/green_metal_rust_nor.webp",
+        "gpu_bytes": 5592432
+      },
+      {
+        "path": "res://assets/photoreal/green_metal_rust_arm.webp",
+        "gpu_bytes": 5592432
+      },
+      {
+        "path": "res://assets/photoreal/trees/bark_pine_color.webp",
+        "gpu_bytes": 1398128
+      },
+      {
+        "path": "res://assets/photoreal/trees/bark_pine_normal.webp",
+        "gpu_bytes": 1398128
+      },
+      {
+        "path": "res://assets/photoreal/knotted_pine_bark_diff.webp",
+        "gpu_bytes": 5592432
+      },
+      {
+        "path": "res://assets/photoreal/knotted_pine_bark_nor.webp",
+        "gpu_bytes": 5592432
+      },
+      {
+        "path": "res://assets/photoreal/trees/pine_a_l0_color.webp",
+        "gpu_bytes": 5592432
+      },
+      {
+        "path": "res://assets/photoreal/trees/pine_a_l0_normal.webp",
+        "gpu_bytes": 5592432
+      },
+      {
+        "path": "res://assets/photoreal/trees/pine_a_l1_color.webp",
+        "gpu_bytes": 4893424
+      },
+      {
+        "path": "res://assets/photoreal/trees/pine_a_l1_normal.webp",
+        "gpu_bytes": 4893424
+      },
+      {
+        "path": "res://assets/photoreal/trees/pine_a_l2_color.webp",
+        "gpu_bytes": 4194352
+      },
+      {
+        "path": "res://assets/photoreal/trees/pine_a_l2_normal.webp",
+        "gpu_bytes": 4194352
+      },
+      {
+        "path": "res://assets/photoreal/trees/pine_a_l3_color.webp",
+        "gpu_bytes": 699088
+      },
+      {
+        "path": "res://assets/photoreal/trees/pine_a_l3_normal.webp",
+        "gpu_bytes": 699088
+      },
+      {
+        "path": "res://assets/photoreal/trees/pine_b_l0_color.webp",
+        "gpu_bytes": 5592432
+      },
+      {
+        "path": "res://assets/photoreal/trees/pine_b_l0_normal.webp",
+        "gpu_bytes": 5592432
+      },
+      {
+        "path": "res://assets/photoreal/trees/pine_b_l1_color.webp",
+        "gpu_bytes": 4893424
+      },
+      {
+        "path": "res://assets/photoreal/trees/pine_b_l1_normal.webp",
+        "gpu_bytes": 4893424
+      },
+      {
+        "path": "res://assets/photoreal/trees/pine_b_l2_color.webp",
+        "gpu_bytes": 4194352
+      },
+      {
+        "path": "res://assets/photoreal/trees/pine_b_l2_normal.webp",
+        "gpu_bytes": 4194352
+      },
+      {
+        "path": "res://assets/photoreal/trees/pine_b_l3_color.webp",
+        "gpu_bytes": 699088
+      },
+      {
+        "path": "res://assets/photoreal/trees/pine_b_l3_normal.webp",
+        "gpu_bytes": 699088
+      },
+      {
+        "path": "res://assets/photoreal/trees/twig_broad_a_color.webp",
+        "gpu_bytes": 1398128
+      },
+      {
+        "path": "res://assets/photoreal/trees/twig_broad_a_normal.webp",
+        "gpu_bytes": 1398128
+      },
+      {
+        "path": "res://assets/photoreal/trees/bark_broad_a_color.webp",
+        "gpu_bytes": 1398128
+      },
+      {
+        "path": "res://assets/photoreal/trees/bark_broad_a_normal.webp",
+        "gpu_bytes": 1398128
+      },
+      {
+        "path": "res://assets/photoreal/trees/broad_a_l0_color.webp",
+        "gpu_bytes": 11184848
+      },
+      {
+        "path": "res://assets/photoreal/trees/broad_a_l0_normal.webp",
+        "gpu_bytes": 11184848
+      },
+      {
+        "path": "res://assets/photoreal/trees/broad_a_l1_color.webp",
+        "gpu_bytes": 4893424
+      },
+      {
+        "path": "res://assets/photoreal/trees/broad_a_l1_normal.webp",
+        "gpu_bytes": 4893424
+      },
+      {
+        "path": "res://assets/photoreal/trees/broad_a_l2_color.webp",
+        "gpu_bytes": 4194352
+      },
+      {
+        "path": "res://assets/photoreal/trees/broad_a_l2_normal.webp",
+        "gpu_bytes": 4194352
+      },
+      {
+        "path": "res://assets/photoreal/trees/broad_a_l3_color.webp",
+        "gpu_bytes": 699088
+      },
+      {
+        "path": "res://assets/photoreal/trees/broad_a_l3_normal.webp",
+        "gpu_bytes": 699088
+      },
+      {
+        "path": "res://assets/photoreal/trees/broad_a_l1s_color.webp",
+        "gpu_bytes": 5592432
+      },
+      {
+        "path": "res://assets/photoreal/trees/broad_a_l1s_normal.webp",
+        "gpu_bytes": 5592432
+      },
+      {
+        "path": "res://assets/photoreal/trees/bark_broad_b_color.webp",
+        "gpu_bytes": 1398128
+      },
+      {
+        "path": "res://assets/photoreal/trees/bark_broad_b_normal.webp",
+        "gpu_bytes": 1398128
+      },
+      {
+        "path": "res://assets/photoreal/trees/broad_b_l0_color.webp",
+        "gpu_bytes": 11184848
+      },
+      {
+        "path": "res://assets/photoreal/trees/broad_b_l0_normal.webp",
+        "gpu_bytes": 11184848
+      },
+      {
+        "path": "res://assets/photoreal/trees/broad_b_l1_color.webp",
+        "gpu_bytes": 4893424
+      },
+      {
+        "path": "res://assets/photoreal/trees/broad_b_l1_normal.webp",
+        "gpu_bytes": 4893424
+      },
+      {
+        "path": "res://assets/photoreal/trees/broad_b_l2_color.webp",
+        "gpu_bytes": 4194352
+      },
+      {
+        "path": "res://assets/photoreal/trees/broad_b_l2_normal.webp",
+        "gpu_bytes": 4194352
+      },
+      {
+        "path": "res://assets/photoreal/trees/broad_b_l3_color.webp",
+        "gpu_bytes": 699088
+      },
+      {
+        "path": "res://assets/photoreal/trees/broad_b_l3_normal.webp",
+        "gpu_bytes": 699088
+      },
+      {
+        "path": "res://assets/photoreal/trees/broad_b_l1s_color.webp",
+        "gpu_bytes": 5592432
+      },
+      {
+        "path": "res://assets/photoreal/trees/broad_b_l1s_normal.webp",
+        "gpu_bytes": 5592432
+      }
+    ],
+    "cypress_bayou": [
+      {
+        "path": "res://assets/photoreal/forest_leaves_03_diff.webp",
+        "gpu_bytes": 5592432
+      },
+      {
+        "path": "res://assets/photoreal/forest_leaves_03_nor.webp",
+        "gpu_bytes": 5592432
+      },
+      {
+        "path": "res://assets/photoreal/forest_leaves_03_arm.webp",
+        "gpu_bytes": 5592432
+      },
+      {
+        "path": "res://assets/photoreal/brown_mud_02_diff.webp",
+        "gpu_bytes": 5592432
+      },
+      {
+        "path": "res://assets/photoreal/brown_mud_02_nor.webp",
+        "gpu_bytes": 5592432
+      },
+      {
+        "path": "res://assets/photoreal/brown_mud_02_arm.webp",
+        "gpu_bytes": 5592432
+      },
+      {
+        "path": "res://assets/photoreal/old_wood_floor_diff.webp",
+        "gpu_bytes": 5592432
+      },
+      {
+        "path": "res://assets/photoreal/old_wood_floor_nor.webp",
+        "gpu_bytes": 5592432
+      },
+      {
+        "path": "res://assets/photoreal/old_wood_floor_arm.webp",
+        "gpu_bytes": 5592432
+      },
+      {
+        "path": "res://assets/photoreal/trees/bark_pine_color.webp",
+        "gpu_bytes": 1398128
+      },
+      {
+        "path": "res://assets/photoreal/trees/bark_pine_normal.webp",
+        "gpu_bytes": 1398128
+      },
+      {
+        "path": "res://assets/photoreal/knotted_pine_bark_diff.webp",
+        "gpu_bytes": 5592432
+      },
+      {
+        "path": "res://assets/photoreal/knotted_pine_bark_nor.webp",
+        "gpu_bytes": 5592432
+      },
+      {
+        "path": "res://assets/photoreal/trees/pine_a_l0_color.webp",
+        "gpu_bytes": 5592432
+      },
+      {
+        "path": "res://assets/photoreal/trees/pine_a_l0_normal.webp",
+        "gpu_bytes": 5592432
+      },
+      {
+        "path": "res://assets/photoreal/trees/pine_a_l1_color.webp",
+        "gpu_bytes": 4893424
+      },
+      {
+        "path": "res://assets/photoreal/trees/pine_a_l1_normal.webp",
+        "gpu_bytes": 4893424
+      },
+      {
+        "path": "res://assets/photoreal/trees/pine_a_l2_color.webp",
+        "gpu_bytes": 4194352
+      },
+      {
+        "path": "res://assets/photoreal/trees/pine_a_l2_normal.webp",
+        "gpu_bytes": 4194352
+      },
+      {
+        "path": "res://assets/photoreal/trees/pine_a_l3_color.webp",
+        "gpu_bytes": 699088
+      },
+      {
+        "path": "res://assets/photoreal/trees/pine_a_l3_normal.webp",
+        "gpu_bytes": 699088
+      },
+      {
+        "path": "res://assets/photoreal/trees/pine_b_l0_color.webp",
+        "gpu_bytes": 5592432
+      },
+      {
+        "path": "res://assets/photoreal/trees/pine_b_l0_normal.webp",
+        "gpu_bytes": 5592432
+      },
+      {
+        "path": "res://assets/photoreal/trees/pine_b_l1_color.webp",
+        "gpu_bytes": 4893424
+      },
+      {
+        "path": "res://assets/photoreal/trees/pine_b_l1_normal.webp",
+        "gpu_bytes": 4893424
+      },
+      {
+        "path": "res://assets/photoreal/trees/pine_b_l2_color.webp",
+        "gpu_bytes": 4194352
+      },
+      {
+        "path": "res://assets/photoreal/trees/pine_b_l2_normal.webp",
+        "gpu_bytes": 4194352
+      },
+      {
+        "path": "res://assets/photoreal/trees/pine_b_l3_color.webp",
+        "gpu_bytes": 699088
+      },
+      {
+        "path": "res://assets/photoreal/trees/pine_b_l3_normal.webp",
+        "gpu_bytes": 699088
+      },
+      {
+        "path": "res://assets/photoreal/understory/fallen_color.webp",
+        "gpu_bytes": 1572928
+      },
+      {
+        "path": "res://assets/photoreal/understory/fallen_normal.webp",
+        "gpu_bytes": 1572928
+      },
+      {
+        "path": "res://assets/photoreal/understory/fern_02_color.webp",
+        "gpu_bytes": 1398128
+      },
+      {
+        "path": "res://assets/photoreal/understory/fern_02_normal.webp",
+        "gpu_bytes": 1398128
+      },
+      {
+        "path": "res://assets/photoreal/understory/shrub_02_color.webp",
+        "gpu_bytes": 1398128
+      },
+      {
+        "path": "res://assets/photoreal/understory/shrub_02_normal.webp",
+        "gpu_bytes": 1398128
+      },
+      {
+        "path": "res://assets/photoreal/cypress/shore_796/willow/willow_color.png",
+        "gpu_bytes": 349552
+      },
+      {
+        "path": "res://assets/photoreal/cypress/shore_796/willow/willow_normal.png",
+        "gpu_bytes": 349552
+      },
+      {
+        "path": "res://assets/photoreal/understory/shrub_03_color.webp",
+        "gpu_bytes": 1398128
+      },
+      {
+        "path": "res://assets/photoreal/understory/shrub_03_normal.webp",
+        "gpu_bytes": 1398128
+      },
+      {
+        "path": "res://assets/photoreal/understory/grass_medium_02_color.webp",
+        "gpu_bytes": 1398128
+      },
+      {
+        "path": "res://assets/photoreal/understory/grass_medium_02_normal.webp",
+        "gpu_bytes": 1398128
+      },
+      {
+        "path": "res://assets/photoreal/understory/dry_branches_medium_01_color.webp",
+        "gpu_bytes": 1398128
+      },
+      {
+        "path": "res://assets/photoreal/understory/dry_branches_medium_01_normal.webp",
+        "gpu_bytes": 1398128
+      },
+      {
+        "path": "res://assets/photoreal/understory/root_cluster_01_color.webp",
+        "gpu_bytes": 1398128
+      },
+      {
+        "path": "res://assets/photoreal/understory/root_cluster_01_normal.webp",
+        "gpu_bytes": 1398128
+      }
+    ],
+    "fuji_lake": [
+      {
+        "path": "res://assets/photoreal/forest_leaves_02_diff.webp",
+        "gpu_bytes": 5592432
+      },
+      {
+        "path": "res://assets/photoreal/forest_leaves_02_nor.webp",
+        "gpu_bytes": 5592432
+      },
+      {
+        "path": "res://assets/photoreal/forest_leaves_02_arm.webp",
+        "gpu_bytes": 5592432
+      },
+      {
+        "path": "res://assets/photoreal/bicolour_gravel_diff.webp",
+        "gpu_bytes": 5592432
+      },
+      {
+        "path": "res://assets/photoreal/bicolour_gravel_nor.webp",
+        "gpu_bytes": 5592432
+      },
+      {
+        "path": "res://assets/photoreal/bicolour_gravel_arm.webp",
+        "gpu_bytes": 5592432
+      },
+      {
+        "path": "res://assets/photoreal/mossy_rock_diff.webp",
+        "gpu_bytes": 5592432
+      },
+      {
+        "path": "res://assets/photoreal/mossy_rock_nor.webp",
+        "gpu_bytes": 5592432
+      },
+      {
+        "path": "res://assets/photoreal/mossy_rock_arm.webp",
+        "gpu_bytes": 5592432
+      },
+      {
+        "path": "res://assets/photoreal/dark_rock_diff.webp",
+        "gpu_bytes": 5592432
+      },
+      {
+        "path": "res://assets/photoreal/dark_rock_nor.webp",
+        "gpu_bytes": 5592432
+      },
+      {
+        "path": "res://assets/photoreal/dark_rock_arm.webp",
+        "gpu_bytes": 5592432
+      },
+      {
+        "path": "res://assets/photoreal/trees/bark_pine_color.webp",
+        "gpu_bytes": 1398128
+      },
+      {
+        "path": "res://assets/photoreal/trees/bark_pine_normal.webp",
+        "gpu_bytes": 1398128
+      },
+      {
+        "path": "res://assets/photoreal/knotted_pine_bark_diff.webp",
+        "gpu_bytes": 5592432
+      },
+      {
+        "path": "res://assets/photoreal/knotted_pine_bark_nor.webp",
+        "gpu_bytes": 5592432
+      },
+      {
+        "path": "res://assets/photoreal/trees/pine_a_l0_color.webp",
+        "gpu_bytes": 5592432
+      },
+      {
+        "path": "res://assets/photoreal/trees/pine_a_l0_normal.webp",
+        "gpu_bytes": 5592432
+      },
+      {
+        "path": "res://assets/photoreal/trees/pine_a_l1_color.webp",
+        "gpu_bytes": 4893424
+      },
+      {
+        "path": "res://assets/photoreal/trees/pine_a_l1_normal.webp",
+        "gpu_bytes": 4893424
+      },
+      {
+        "path": "res://assets/photoreal/trees/pine_a_l2_color.webp",
+        "gpu_bytes": 4194352
+      },
+      {
+        "path": "res://assets/photoreal/trees/pine_a_l2_normal.webp",
+        "gpu_bytes": 4194352
+      },
+      {
+        "path": "res://assets/photoreal/trees/pine_a_l3_color.webp",
+        "gpu_bytes": 699088
+      },
+      {
+        "path": "res://assets/photoreal/trees/pine_a_l3_normal.webp",
+        "gpu_bytes": 699088
+      },
+      {
+        "path": "res://assets/photoreal/trees/pine_b_l0_color.webp",
+        "gpu_bytes": 5592432
+      },
+      {
+        "path": "res://assets/photoreal/trees/pine_b_l0_normal.webp",
+        "gpu_bytes": 5592432
+      },
+      {
+        "path": "res://assets/photoreal/trees/pine_b_l1_color.webp",
+        "gpu_bytes": 4893424
+      },
+      {
+        "path": "res://assets/photoreal/trees/pine_b_l1_normal.webp",
+        "gpu_bytes": 4893424
+      },
+      {
+        "path": "res://assets/photoreal/trees/pine_b_l2_color.webp",
+        "gpu_bytes": 4194352
+      },
+      {
+        "path": "res://assets/photoreal/trees/pine_b_l2_normal.webp",
+        "gpu_bytes": 4194352
+      },
+      {
+        "path": "res://assets/photoreal/trees/pine_b_l3_color.webp",
+        "gpu_bytes": 699088
+      },
+      {
+        "path": "res://assets/photoreal/trees/pine_b_l3_normal.webp",
+        "gpu_bytes": 699088
+      },
+      {
+        "path": "res://assets/photoreal/trees/bark_fir_color.webp",
+        "gpu_bytes": 1398128
+      },
+      {
+        "path": "res://assets/photoreal/trees/bark_fir_normal.webp",
+        "gpu_bytes": 1398128
+      },
+      {
+        "path": "res://assets/photoreal/trees/trunk_fir_a_color.webp",
+        "gpu_bytes": 1398128
+      },
+      {
+        "path": "res://assets/photoreal/trees/trunk_fir_a_normal.webp",
+        "gpu_bytes": 1398128
+      },
+      {
+        "path": "res://assets/photoreal/trees/fir_a_l0_color.webp",
+        "gpu_bytes": 2796240
+      },
+      {
+        "path": "res://assets/photoreal/trees/fir_a_l0_normal.webp",
+        "gpu_bytes": 2796240
+      },
+      {
+        "path": "res://assets/photoreal/trees/fir_a_l1_color.webp",
+        "gpu_bytes": 4893424
+      },
+      {
+        "path": "res://assets/photoreal/trees/fir_a_l1_normal.webp",
+        "gpu_bytes": 4893424
+      },
+      {
+        "path": "res://assets/photoreal/trees/fir_a_l2_color.webp",
+        "gpu_bytes": 4194352
+      },
+      {
+        "path": "res://assets/photoreal/trees/fir_a_l2_normal.webp",
+        "gpu_bytes": 4194352
+      },
+      {
+        "path": "res://assets/photoreal/trees/fir_a_l3_color.webp",
+        "gpu_bytes": 699088
+      },
+      {
+        "path": "res://assets/photoreal/trees/fir_a_l3_normal.webp",
+        "gpu_bytes": 699088
+      },
+      {
+        "path": "res://assets/photoreal/trees/trunk_fir_b_color.webp",
+        "gpu_bytes": 1398128
+      },
+      {
+        "path": "res://assets/photoreal/trees/trunk_fir_b_normal.webp",
+        "gpu_bytes": 1398128
+      },
+      {
+        "path": "res://assets/photoreal/trees/fir_b_l0_color.webp",
+        "gpu_bytes": 2796240
+      },
+      {
+        "path": "res://assets/photoreal/trees/fir_b_l0_normal.webp",
+        "gpu_bytes": 2796240
+      },
+      {
+        "path": "res://assets/photoreal/trees/fir_b_l1_color.webp",
+        "gpu_bytes": 4893424
+      },
+      {
+        "path": "res://assets/photoreal/trees/fir_b_l1_normal.webp",
+        "gpu_bytes": 4893424
+      },
+      {
+        "path": "res://assets/photoreal/trees/fir_b_l2_color.webp",
+        "gpu_bytes": 4194352
+      },
+      {
+        "path": "res://assets/photoreal/trees/fir_b_l2_normal.webp",
+        "gpu_bytes": 4194352
+      },
+      {
+        "path": "res://assets/photoreal/trees/fir_b_l3_color.webp",
+        "gpu_bytes": 699088
+      },
+      {
+        "path": "res://assets/photoreal/trees/fir_b_l3_normal.webp",
+        "gpu_bytes": 699088
+      },
+      {
+        "path": "res://assets/photoreal/trees/twig_broad_a_color.webp",
+        "gpu_bytes": 1398128
+      },
+      {
+        "path": "res://assets/photoreal/trees/twig_broad_a_normal.webp",
+        "gpu_bytes": 1398128
+      },
+      {
+        "path": "res://assets/photoreal/trees/bark_broad_a_color.webp",
+        "gpu_bytes": 1398128
+      },
+      {
+        "path": "res://assets/photoreal/trees/bark_broad_a_normal.webp",
+        "gpu_bytes": 1398128
+      },
+      {
+        "path": "res://assets/photoreal/trees/broad_a_l0_color.webp",
+        "gpu_bytes": 11184848
+      },
+      {
+        "path": "res://assets/photoreal/trees/broad_a_l0_normal.webp",
+        "gpu_bytes": 11184848
+      },
+      {
+        "path": "res://assets/photoreal/trees/broad_a_l1_color.webp",
+        "gpu_bytes": 4893424
+      },
+      {
+        "path": "res://assets/photoreal/trees/broad_a_l1_normal.webp",
+        "gpu_bytes": 4893424
+      },
+      {
+        "path": "res://assets/photoreal/trees/broad_a_l2_color.webp",
+        "gpu_bytes": 4194352
+      },
+      {
+        "path": "res://assets/photoreal/trees/broad_a_l2_normal.webp",
+        "gpu_bytes": 4194352
+      },
+      {
+        "path": "res://assets/photoreal/trees/broad_a_l3_color.webp",
+        "gpu_bytes": 699088
+      },
+      {
+        "path": "res://assets/photoreal/trees/broad_a_l3_normal.webp",
+        "gpu_bytes": 699088
+      },
+      {
+        "path": "res://assets/photoreal/trees/broad_a_l1s_color.webp",
+        "gpu_bytes": 5592432
+      },
+      {
+        "path": "res://assets/photoreal/trees/broad_a_l1s_normal.webp",
+        "gpu_bytes": 5592432
+      },
+      {
+        "path": "res://assets/photoreal/trees/bark_broad_b_color.webp",
+        "gpu_bytes": 1398128
+      },
+      {
+        "path": "res://assets/photoreal/trees/bark_broad_b_normal.webp",
+        "gpu_bytes": 1398128
+      },
+      {
+        "path": "res://assets/photoreal/trees/broad_b_l0_color.webp",
+        "gpu_bytes": 11184848
+      },
+      {
+        "path": "res://assets/photoreal/trees/broad_b_l0_normal.webp",
+        "gpu_bytes": 11184848
+      },
+      {
+        "path": "res://assets/photoreal/trees/broad_b_l1_color.webp",
+        "gpu_bytes": 4893424
+      },
+      {
+        "path": "res://assets/photoreal/trees/broad_b_l1_normal.webp",
+        "gpu_bytes": 4893424
+      },
+      {
+        "path": "res://assets/photoreal/trees/broad_b_l2_color.webp",
+        "gpu_bytes": 4194352
+      },
+      {
+        "path": "res://assets/photoreal/trees/broad_b_l2_normal.webp",
+        "gpu_bytes": 4194352
+      },
+      {
+        "path": "res://assets/photoreal/trees/broad_b_l3_color.webp",
+        "gpu_bytes": 699088
+      },
+      {
+        "path": "res://assets/photoreal/trees/broad_b_l3_normal.webp",
+        "gpu_bytes": 699088
+      },
+      {
+        "path": "res://assets/photoreal/trees/broad_b_l1s_color.webp",
+        "gpu_bytes": 5592432
+      },
+      {
+        "path": "res://assets/photoreal/trees/broad_b_l1s_normal.webp",
+        "gpu_bytes": 5592432
+      },
+      {
+        "path": "res://assets/photoreal/understory/shrub_02_color.webp",
+        "gpu_bytes": 1398128
+      },
+      {
+        "path": "res://assets/photoreal/understory/shrub_02_normal.webp",
+        "gpu_bytes": 1398128
+      },
+      {
+        "path": "res://assets/photoreal/understory/fallen_color.webp",
+        "gpu_bytes": 1572928
+      },
+      {
+        "path": "res://assets/photoreal/understory/fallen_normal.webp",
+        "gpu_bytes": 1572928
+      },
+      {
+        "path": "res://assets/photoreal/understory/fern_02_color.webp",
+        "gpu_bytes": 1398128
+      },
+      {
+        "path": "res://assets/photoreal/understory/fern_02_normal.webp",
+        "gpu_bytes": 1398128
+      }
+    ],
+    "amazon_blackwater": [
+      {
+        "path": "res://assets/photoreal/forest_leaves_03_diff.webp",
+        "gpu_bytes": 5592432
+      },
+      {
+        "path": "res://assets/photoreal/forest_leaves_03_nor.webp",
+        "gpu_bytes": 5592432
+      },
+      {
+        "path": "res://assets/photoreal/forest_leaves_03_arm.webp",
+        "gpu_bytes": 5592432
+      },
+      {
+        "path": "res://assets/photoreal/sandy_gravel_diff.webp",
+        "gpu_bytes": 5592432
+      },
+      {
+        "path": "res://assets/photoreal/sandy_gravel_nor.webp",
+        "gpu_bytes": 5592432
+      },
+      {
+        "path": "res://assets/photoreal/sandy_gravel_arm.webp",
+        "gpu_bytes": 5592432
+      },
+      {
+        "path": "res://assets/photoreal/jolcham_oak_bark_01_diff.webp",
+        "gpu_bytes": 11184848
+      },
+      {
+        "path": "res://assets/photoreal/jolcham_oak_bark_01_nor.webp",
+        "gpu_bytes": 11184848
+      },
+      {
+        "path": "res://assets/photoreal/jolcham_oak_bark_01_arm.webp",
+        "gpu_bytes": 11184848
+      }
+    ],
+    "casimbu_riffle": [
+      {
+        "path": "res://assets/photoreal/forest_leaves_03_diff.webp",
+        "gpu_bytes": 5592432
+      },
+      {
+        "path": "res://assets/photoreal/forest_leaves_03_nor.webp",
+        "gpu_bytes": 5592432
+      },
+      {
+        "path": "res://assets/photoreal/forest_leaves_03_arm.webp",
+        "gpu_bytes": 5592432
+      },
+      {
+        "path": "res://assets/photoreal/sandy_gravel_diff.webp",
+        "gpu_bytes": 5592432
+      },
+      {
+        "path": "res://assets/photoreal/sandy_gravel_nor.webp",
+        "gpu_bytes": 5592432
+      },
+      {
+        "path": "res://assets/photoreal/sandy_gravel_arm.webp",
+        "gpu_bytes": 5592432
+      }
+    ],
+    "tidal_flat": [
+      {
+        "path": "res://assets/photoreal/sparse_grass_diff.webp",
+        "gpu_bytes": 5592432
+      },
+      {
+        "path": "res://assets/photoreal/sparse_grass_nor.webp",
+        "gpu_bytes": 5592432
+      },
+      {
+        "path": "res://assets/photoreal/sparse_grass_arm.webp",
+        "gpu_bytes": 5592432
+      },
+      {
+        "path": "res://assets/photoreal/brown_mud_03_diff.webp",
+        "gpu_bytes": 5592432
+      },
+      {
+        "path": "res://assets/photoreal/brown_mud_03_nor.webp",
+        "gpu_bytes": 5592432
+      },
+      {
+        "path": "res://assets/photoreal/brown_mud_03_arm.webp",
+        "gpu_bytes": 5592432
+      },
+      {
+        "path": "res://assets/photoreal/understory/namaqualand_boulder_04_color.webp",
+        "gpu_bytes": 5592432
+      },
+      {
+        "path": "res://assets/photoreal/understory/namaqualand_boulder_04_normal.webp",
+        "gpu_bytes": 5592432
+      },
+      {
+        "path": "res://assets/photoreal/understory/namaqualand_boulder_04_arm.webp",
+        "gpu_bytes": 5592432
+      }
+    ],
+    "open_sea": [
+      {
+        "path": "res://assets/photoreal/coast_sand_04_diff.webp",
+        "gpu_bytes": 5592432
+      },
+      {
+        "path": "res://assets/photoreal/coast_sand_04_nor.webp",
+        "gpu_bytes": 5592432
+      },
+      {
+        "path": "res://assets/photoreal/coast_sand_04_arm.webp",
+        "gpu_bytes": 5592432
+      },
+      {
+        "path": "res://assets/photoreal/seaside_rock_diff.webp",
+        "gpu_bytes": 5592432
+      },
+      {
+        "path": "res://assets/photoreal/seaside_rock_nor.webp",
+        "gpu_bytes": 5592432
+      },
+      {
+        "path": "res://assets/photoreal/seaside_rock_arm.webp",
+        "gpu_bytes": 5592432
+      },
+      {
+        "path": "res://assets/photoreal/dark_rock_diff.webp",
+        "gpu_bytes": 5592432
+      },
+      {
+        "path": "res://assets/photoreal/dark_rock_nor.webp",
+        "gpu_bytes": 5592432
+      },
+      {
+        "path": "res://assets/photoreal/dark_rock_arm.webp",
+        "gpu_bytes": 5592432
+      },
+      {
+        "path": "res://assets/photoreal/mossy_rock_diff.webp",
+        "gpu_bytes": 5592432
+      },
+      {
+        "path": "res://assets/photoreal/mossy_rock_nor.webp",
+        "gpu_bytes": 5592432
+      },
+      {
+        "path": "res://assets/photoreal/mossy_rock_arm.webp",
+        "gpu_bytes": 5592432
+      }
+    ],
+    "jeju_rocks": [
+      {
+        "path": "res://assets/photoreal/sparse_grass_diff.webp",
+        "gpu_bytes": 5592432
+      },
+      {
+        "path": "res://assets/photoreal/sparse_grass_nor.webp",
+        "gpu_bytes": 5592432
+      },
+      {
+        "path": "res://assets/photoreal/sparse_grass_arm.webp",
+        "gpu_bytes": 5592432
+      },
+      {
+        "path": "res://assets/photoreal/dark_rock_diff.webp",
+        "gpu_bytes": 5592432
+      },
+      {
+        "path": "res://assets/photoreal/dark_rock_nor.webp",
+        "gpu_bytes": 5592432
+      },
+      {
+        "path": "res://assets/photoreal/dark_rock_arm.webp",
+        "gpu_bytes": 5592432
+      },
+      {
+        "path": "res://assets/photoreal/seaside_rock_diff.webp",
+        "gpu_bytes": 5592432
+      },
+      {
+        "path": "res://assets/photoreal/seaside_rock_nor.webp",
+        "gpu_bytes": 5592432
+      },
+      {
+        "path": "res://assets/photoreal/seaside_rock_arm.webp",
+        "gpu_bytes": 5592432
+      },
+      {
+        "path": "res://assets/photoreal/brown_mud_02_diff.webp",
+        "gpu_bytes": 5592432
+      },
+      {
+        "path": "res://assets/photoreal/brown_mud_02_nor.webp",
+        "gpu_bytes": 5592432
+      },
+      {
+        "path": "res://assets/photoreal/brown_mud_02_arm.webp",
+        "gpu_bytes": 5592432
+      },
+      {
+        "path": "res://assets/photoreal/dry_river_pebbles_diff.webp",
+        "gpu_bytes": 5592432
+      },
+      {
+        "path": "res://assets/photoreal/dry_river_pebbles_nor.webp",
+        "gpu_bytes": 5592432
+      },
+      {
+        "path": "res://assets/photoreal/dry_river_pebbles_arm.webp",
+        "gpu_bytes": 5592432
+      },
+      {
+        "path": "res://assets/photoreal/concrete_wall_007_diff.webp",
+        "gpu_bytes": 5592432
+      },
+      {
+        "path": "res://assets/photoreal/concrete_wall_007_nor.webp",
+        "gpu_bytes": 5592432
+      },
+      {
+        "path": "res://assets/photoreal/concrete_wall_007_arm.webp",
+        "gpu_bytes": 5592432
+      },
+      {
+        "path": "res://assets/photoreal/trees/bark_pine_color.webp",
+        "gpu_bytes": 1398128
+      },
+      {
+        "path": "res://assets/photoreal/trees/bark_pine_normal.webp",
+        "gpu_bytes": 1398128
+      },
+      {
+        "path": "res://assets/photoreal/knotted_pine_bark_diff.webp",
+        "gpu_bytes": 5592432
+      },
+      {
+        "path": "res://assets/photoreal/knotted_pine_bark_nor.webp",
+        "gpu_bytes": 5592432
+      },
+      {
+        "path": "res://assets/photoreal/trees/pine_a_l0_color.webp",
+        "gpu_bytes": 5592432
+      },
+      {
+        "path": "res://assets/photoreal/trees/pine_a_l0_normal.webp",
+        "gpu_bytes": 5592432
+      },
+      {
+        "path": "res://assets/photoreal/trees/pine_a_l1_color.webp",
+        "gpu_bytes": 4893424
+      },
+      {
+        "path": "res://assets/photoreal/trees/pine_a_l1_normal.webp",
+        "gpu_bytes": 4893424
+      },
+      {
+        "path": "res://assets/photoreal/trees/pine_a_l2_color.webp",
+        "gpu_bytes": 4194352
+      },
+      {
+        "path": "res://assets/photoreal/trees/pine_a_l2_normal.webp",
+        "gpu_bytes": 4194352
+      },
+      {
+        "path": "res://assets/photoreal/trees/pine_a_l3_color.webp",
+        "gpu_bytes": 699088
+      },
+      {
+        "path": "res://assets/photoreal/trees/pine_a_l3_normal.webp",
+        "gpu_bytes": 699088
+      },
+      {
+        "path": "res://assets/photoreal/trees/pine_b_l0_color.webp",
+        "gpu_bytes": 5592432
+      },
+      {
+        "path": "res://assets/photoreal/trees/pine_b_l0_normal.webp",
+        "gpu_bytes": 5592432
+      },
+      {
+        "path": "res://assets/photoreal/trees/pine_b_l1_color.webp",
+        "gpu_bytes": 4893424
+      },
+      {
+        "path": "res://assets/photoreal/trees/pine_b_l1_normal.webp",
+        "gpu_bytes": 4893424
+      },
+      {
+        "path": "res://assets/photoreal/trees/pine_b_l2_color.webp",
+        "gpu_bytes": 4194352
+      },
+      {
+        "path": "res://assets/photoreal/trees/pine_b_l2_normal.webp",
+        "gpu_bytes": 4194352
+      },
+      {
+        "path": "res://assets/photoreal/trees/pine_b_l3_color.webp",
+        "gpu_bytes": 699088
+      },
+      {
+        "path": "res://assets/photoreal/trees/pine_b_l3_normal.webp",
+        "gpu_bytes": 699088
+      },
+      {
+        "path": "res://assets/photoreal/trees/twig_broad_a_color.webp",
+        "gpu_bytes": 1398128
+      },
+      {
+        "path": "res://assets/photoreal/trees/twig_broad_a_normal.webp",
+        "gpu_bytes": 1398128
+      },
+      {
+        "path": "res://assets/photoreal/trees/bark_broad_a_color.webp",
+        "gpu_bytes": 1398128
+      },
+      {
+        "path": "res://assets/photoreal/trees/bark_broad_a_normal.webp",
+        "gpu_bytes": 1398128
+      },
+      {
+        "path": "res://assets/photoreal/trees/broad_a_l0_color.webp",
+        "gpu_bytes": 11184848
+      },
+      {
+        "path": "res://assets/photoreal/trees/broad_a_l0_normal.webp",
+        "gpu_bytes": 11184848
+      },
+      {
+        "path": "res://assets/photoreal/trees/broad_a_l1_color.webp",
+        "gpu_bytes": 4893424
+      },
+      {
+        "path": "res://assets/photoreal/trees/broad_a_l1_normal.webp",
+        "gpu_bytes": 4893424
+      },
+      {
+        "path": "res://assets/photoreal/trees/broad_a_l2_color.webp",
+        "gpu_bytes": 4194352
+      },
+      {
+        "path": "res://assets/photoreal/trees/broad_a_l2_normal.webp",
+        "gpu_bytes": 4194352
+      },
+      {
+        "path": "res://assets/photoreal/trees/broad_a_l3_color.webp",
+        "gpu_bytes": 699088
+      },
+      {
+        "path": "res://assets/photoreal/trees/broad_a_l3_normal.webp",
+        "gpu_bytes": 699088
+      },
+      {
+        "path": "res://assets/photoreal/trees/broad_a_l1s_color.webp",
+        "gpu_bytes": 5592432
+      },
+      {
+        "path": "res://assets/photoreal/trees/broad_a_l1s_normal.webp",
+        "gpu_bytes": 5592432
+      },
+      {
+        "path": "res://assets/photoreal/trees/bark_broad_b_color.webp",
+        "gpu_bytes": 1398128
+      },
+      {
+        "path": "res://assets/photoreal/trees/bark_broad_b_normal.webp",
+        "gpu_bytes": 1398128
+      },
+      {
+        "path": "res://assets/photoreal/trees/broad_b_l0_color.webp",
+        "gpu_bytes": 11184848
+      },
+      {
+        "path": "res://assets/photoreal/trees/broad_b_l0_normal.webp",
+        "gpu_bytes": 11184848
+      },
+      {
+        "path": "res://assets/photoreal/trees/broad_b_l1_color.webp",
+        "gpu_bytes": 4893424
+      },
+      {
+        "path": "res://assets/photoreal/trees/broad_b_l1_normal.webp",
+        "gpu_bytes": 4893424
+      },
+      {
+        "path": "res://assets/photoreal/trees/broad_b_l2_color.webp",
+        "gpu_bytes": 4194352
+      },
+      {
+        "path": "res://assets/photoreal/trees/broad_b_l2_normal.webp",
+        "gpu_bytes": 4194352
+      },
+      {
+        "path": "res://assets/photoreal/trees/broad_b_l3_color.webp",
+        "gpu_bytes": 699088
+      },
+      {
+        "path": "res://assets/photoreal/trees/broad_b_l3_normal.webp",
+        "gpu_bytes": 699088
+      },
+      {
+        "path": "res://assets/photoreal/trees/broad_b_l1s_color.webp",
+        "gpu_bytes": 5592432
+      },
+      {
+        "path": "res://assets/photoreal/trees/broad_b_l1s_normal.webp",
+        "gpu_bytes": 5592432
+      },
+      {
+        "path": "res://assets/photoreal/understory/grass_medium_02_color.webp",
+        "gpu_bytes": 1398128
+      },
+      {
+        "path": "res://assets/photoreal/understory/grass_medium_02_normal.webp",
+        "gpu_bytes": 1398128
+      },
+      {
+        "path": "res://assets/photoreal/understory/fern_02_color.webp",
+        "gpu_bytes": 1398128
+      },
+      {
+        "path": "res://assets/photoreal/understory/fern_02_normal.webp",
+        "gpu_bytes": 1398128
+      },
+      {
+        "path": "res://assets/photoreal/understory/shrub_02_color.webp",
+        "gpu_bytes": 1398128
+      },
+      {
+        "path": "res://assets/photoreal/understory/shrub_02_normal.webp",
+        "gpu_bytes": 1398128
+      },
+      {
+        "path": "res://assets/photoreal/understory/shrub_03_color.webp",
+        "gpu_bytes": 1398128
+      },
+      {
+        "path": "res://assets/photoreal/understory/shrub_03_normal.webp",
+        "gpu_bytes": 1398128
+      },
+      {
+        "path": "res://assets/photoreal/understory/weed_plant_02_color.webp",
+        "gpu_bytes": 1398128
+      },
+      {
+        "path": "res://assets/photoreal/understory/weed_plant_02_normal.webp",
+        "gpu_bytes": 1398128
+      },
+      {
+        "path": "res://assets/photoreal/understory/dry_branches_medium_01_color.webp",
+        "gpu_bytes": 1398128
+      },
+      {
+        "path": "res://assets/photoreal/understory/dry_branches_medium_01_normal.webp",
+        "gpu_bytes": 1398128
+      }
+    ]
+  },
+  "assets": {
+    "res://assets/photoreal/bicolour_gravel_arm.webp": {
+      "sha256": "b9b30a170f30a8e491750a1acfd68ee124db990a80ea665ca0c32a02abc3d215",
+      "size": 1481260,
+      "width": 2048,
+      "height": 2048,
+      "import_sha256": "ac9d302a312e7d5c4cab7df2b6a0201f12c003a9530abb0b31b313bfaff01b29",
+      "mipmaps": true,
+      "allocation": "bc16"
+    },
+    "res://assets/photoreal/bicolour_gravel_diff.webp": {
+      "sha256": "43d07565437bffa7b9ba12429b9eec858e48ca88255acec9f72750e602676138",
+      "size": 1779126,
+      "width": 2048,
+      "height": 2048,
+      "import_sha256": "3ba34305d9e3f38c9e6ae239ae3ccd89d7d0d8a05f7e998763db84562f5dc747",
+      "mipmaps": true,
+      "allocation": "bc16"
+    },
+    "res://assets/photoreal/bicolour_gravel_nor.webp": {
+      "sha256": "c284e3ea3e6a51ab0d4c5c8968013d851c2e9e5e7ac8be5d01c11206d2705d91",
+      "size": 2657190,
+      "width": 2048,
+      "height": 2048,
+      "import_sha256": "3c27d74b951af6694fdf166ec1b3ebb96e279fa33ec4d0698b082fa532b1ce34",
+      "mipmaps": true,
+      "allocation": "bc16"
+    },
+    "res://assets/photoreal/brown_mud_02_arm.webp": {
+      "sha256": "d115fcc319a20f75393ba2eebf0b0da1b172eee079eb5640fc2e6b0a88172a5c",
+      "size": 902288,
+      "width": 2048,
+      "height": 2048,
+      "import_sha256": "46d0d3b2a732102f963b892e1db8e0170a6c01afccb25b3c8f19de70e59e51b0",
+      "mipmaps": true,
+      "allocation": "bc16"
+    },
+    "res://assets/photoreal/brown_mud_02_diff.webp": {
+      "sha256": "6aae2f014943dfd01a4dd9448bd191f023bf3fe4a6aa17b6f1a4856c26785b49",
+      "size": 1116158,
+      "width": 2048,
+      "height": 2048,
+      "import_sha256": "64dd9103fc62cfe14d61dca09a72487cb6fbd54a04a1d864f93f5032691ba7cc",
+      "mipmaps": true,
+      "allocation": "bc16"
+    },
+    "res://assets/photoreal/brown_mud_02_nor.webp": {
+      "sha256": "7d13e2cf72d0f01ba1a89333ea5321484eefeb3fc28b7f9425584423871b3353",
+      "size": 1935982,
+      "width": 2048,
+      "height": 2048,
+      "import_sha256": "076e2590c6c3e86286eaebc4ba47b597f04b9ba04a6a596015ef5e3490395b38",
+      "mipmaps": true,
+      "allocation": "bc16"
+    },
+    "res://assets/photoreal/brown_mud_03_arm.webp": {
+      "sha256": "ac6ffba2cda3a31aab3e0b18075b5cc8a9d105078cd34ed50600ed2b6a9f5d7b",
+      "size": 1015202,
+      "width": 2048,
+      "height": 2048,
+      "import_sha256": "3c3b99a55c792ab12534c1a827903874fd60aed2f1ae1398bb7f246f212323a7",
+      "mipmaps": true,
+      "allocation": "bc16"
+    },
+    "res://assets/photoreal/brown_mud_03_diff.webp": {
+      "sha256": "7043cf1eddab7ebfac6c5753826dea45b8dc72562549bf3961d9a9e0c539aa37",
+      "size": 1056914,
+      "width": 2048,
+      "height": 2048,
+      "import_sha256": "e811fbfd3553d1d4174993e5539ebddee8d02a9a87f5777186ad100d83ba01f1",
+      "mipmaps": true,
+      "allocation": "bc16"
+    },
+    "res://assets/photoreal/brown_mud_03_nor.webp": {
+      "sha256": "aa8d451bc7ff1ceff42b196768c0b5b708fe6b2f2f7accf13aa285ba4de196c1",
+      "size": 1652550,
+      "width": 2048,
+      "height": 2048,
+      "import_sha256": "c85f4b2662f2d44f287173b8b897a4e57847ffa42da891033bd149831eee4ee9",
+      "mipmaps": true,
+      "allocation": "bc16"
+    },
+    "res://assets/photoreal/coast_sand_01_arm.webp": {
+      "sha256": "f269a86a7f5e8027cd7728ebfdb633c124ab2659d0e0d0f996dbfb5464b1707b",
+      "size": 395422,
+      "width": 2048,
+      "height": 2048,
+      "import_sha256": "470f8d91a0358b868069ded933a62cee5b51c7b968a2e5da396eb7d7a43318ac",
+      "mipmaps": true,
+      "allocation": "bc16"
+    },
+    "res://assets/photoreal/coast_sand_01_diff.webp": {
+      "sha256": "88f22b7e673acfe2a3245a1cda74200cf68c6e7c7b6a29b22ed5cdde7954e82d",
+      "size": 1226612,
+      "width": 2048,
+      "height": 2048,
+      "import_sha256": "82ca53aaf2aa2b65ef0b6ee4cb66e7d04a52527c81017d0271cda155d913f9e2",
+      "mipmaps": true,
+      "allocation": "bc16"
+    },
+    "res://assets/photoreal/coast_sand_01_nor.webp": {
+      "sha256": "cf116a600a0626b3812a7594dd1b7084cee11453f3f97655d325733b8999ca77",
+      "size": 1917184,
+      "width": 2048,
+      "height": 2048,
+      "import_sha256": "0014f16dcc7b42f5884fe210ebcf4aad06fd94aac402cc5e21cc7d0cf4b6faef",
+      "mipmaps": true,
+      "allocation": "bc16"
+    },
+    "res://assets/photoreal/coast_sand_04_arm.webp": {
+      "sha256": "fd2c9f2f5735252d04d7ef4f61fe13fbfef71a02fc47ba58eb6e836d76383c8e",
+      "size": 930146,
+      "width": 2048,
+      "height": 2048,
+      "import_sha256": "d52ce2a5fb16e29229546d834a45f7cdaabbd82b4e58c7d89ab5de79530f3cfd",
+      "mipmaps": true,
+      "allocation": "bc16"
+    },
+    "res://assets/photoreal/coast_sand_04_diff.webp": {
+      "sha256": "72d6d9bd52e3b66bdd9f4e71ae67b61655525eceb7918666bc96c1b1d570f3a1",
+      "size": 1560992,
+      "width": 2048,
+      "height": 2048,
+      "import_sha256": "0e00e1dc21707f193c3ec9328f3369403dfb2f2124c6c70a2b9bbfd941ab207d",
+      "mipmaps": true,
+      "allocation": "bc16"
+    },
+    "res://assets/photoreal/coast_sand_04_nor.webp": {
+      "sha256": "5dcde0cb00d9bac6373492c02356b690994981d6e50404cf69a2992dc2050cbb",
+      "size": 2321972,
+      "width": 2048,
+      "height": 2048,
+      "import_sha256": "0d0b4c513d56cda62c376c9f964ebd034a13df762c890c591e72616a7c441377",
+      "mipmaps": true,
+      "allocation": "bc16"
+    },
+    "res://assets/photoreal/concrete_floor_02_arm.webp": {
+      "sha256": "01677dc033bca758e1a8e20396aa5891cd34794e8b885d2abfa2174c6cf6d767",
+      "size": 551836,
+      "width": 2048,
+      "height": 2048,
+      "import_sha256": "04e2711803b693d25e89db2b66f3be51bc4ebcc1dd966a7209a9cba286aac905",
+      "mipmaps": true,
+      "allocation": "bc16"
+    },
+    "res://assets/photoreal/concrete_floor_02_diff.webp": {
+      "sha256": "1501745ac1b38db3b6a52539d04951df901a314dc62d8585155e7132f3ae33df",
+      "size": 1979322,
+      "width": 2048,
+      "height": 2048,
+      "import_sha256": "a132cff619d3fd405438566687661915b67fb504e66c91c2e4a504f18099558b",
+      "mipmaps": true,
+      "allocation": "bc16"
+    },
+    "res://assets/photoreal/concrete_floor_02_nor.webp": {
+      "sha256": "6ed34aee1b0c3e4a64832230b9edcd4f5414ee12a0b77c7ab8ff923d524b69a3",
+      "size": 1265000,
+      "width": 2048,
+      "height": 2048,
+      "import_sha256": "ba563dfc1819c3d7018befcc49812dc7511c410519ba7c739737dd1b7744f2fa",
+      "mipmaps": true,
+      "allocation": "bc16"
+    },
+    "res://assets/photoreal/concrete_wall_007_arm.webp": {
+      "sha256": "6690ee250a9c587506d373e0059d63ff3c861f79424d95661632360bf5340739",
+      "size": 386682,
+      "width": 2048,
+      "height": 2048,
+      "import_sha256": "1c252ba49a1be14b73a14f516215e48374ddcfdbdbe670209e5ec6beb0772fe6",
+      "mipmaps": true,
+      "allocation": "bc16"
+    },
+    "res://assets/photoreal/concrete_wall_007_diff.webp": {
+      "sha256": "ba1758b5e21c81cf0ff553c8338ed2178d2974b3e28315d6dd8cad73ebc790ce",
+      "size": 865454,
+      "width": 2048,
+      "height": 2048,
+      "import_sha256": "669935ed255761d1ed72a5a509f921a3a5b7fb2b33706f3bca022313081810f4",
+      "mipmaps": true,
+      "allocation": "bc16"
+    },
+    "res://assets/photoreal/concrete_wall_007_nor.webp": {
+      "sha256": "7934cd40d7c544051e5de76e60859c706a232604ff0ea291c998e63b4dd6c98b",
+      "size": 583968,
+      "width": 2048,
+      "height": 2048,
+      "import_sha256": "c17042162613a5a474959f3259f0a6b58ca6e95585f2c370c465425e4a21aaa5",
+      "mipmaps": true,
+      "allocation": "bc16"
+    },
+    "res://assets/photoreal/cypress/shore_796/willow/willow_color.png": {
+      "sha256": "3dd983f05c4dacda68420e9577f5e50a2d5822fda5ffdcd93ca7e649fb6a3817",
+      "size": 299189,
+      "width": 512,
+      "height": 512,
+      "import_sha256": "efd7994e49398c8a5b922df0cfad1644986e34eb961de7a19d1e868f7ca6355b",
+      "mipmaps": true,
+      "allocation": "bc16"
+    },
+    "res://assets/photoreal/cypress/shore_796/willow/willow_normal.png": {
+      "sha256": "6bf170f4b18a4a5781a4b3ca51212bde721b28e78bedcbded146a1b78b5607cc",
+      "size": 349856,
+      "width": 512,
+      "height": 512,
+      "import_sha256": "2fe897991596b36d78a0dda914e8c8716cf7bfeae3c90fdf9198c6de0c2b7abd",
+      "mipmaps": true,
+      "allocation": "bc16"
+    },
+    "res://assets/photoreal/dark_rock_arm.webp": {
+      "sha256": "379bec68fbbdd96bf956e3c37e69795174b3bbb08d412fed8fd19bd4f6eb6919",
+      "size": 403034,
+      "width": 2048,
+      "height": 2048,
+      "import_sha256": "cf76feb32de8868a9f607feab2f33e0ce99cb36d3cd720dd524b87d6d7b0a3d4",
+      "mipmaps": true,
+      "allocation": "bc16"
+    },
+    "res://assets/photoreal/dark_rock_diff.webp": {
+      "sha256": "8c4d7d8e04dd8c46248f0a01f5626e05b06880e136331b22e37b820d714e2062",
+      "size": 293436,
+      "width": 2048,
+      "height": 2048,
+      "import_sha256": "d137905af54bf5636afa80fce4f257d999e83f7f7f51de3a0464afa5b3b81632",
+      "mipmaps": true,
+      "allocation": "bc16"
+    },
+    "res://assets/photoreal/dark_rock_nor.webp": {
+      "sha256": "4f0ec67c15a28964323034a8e2dc6f6474b6b36b40a5f259da499a9ff9f8f50f",
+      "size": 1379440,
+      "width": 2048,
+      "height": 2048,
+      "import_sha256": "c54b77933145bc4ec23d5e7e748ad11bcc7c19ab6e31c5d7a8c8a1a096366435",
+      "mipmaps": true,
+      "allocation": "bc16"
+    },
+    "res://assets/photoreal/dark_wooden_planks_arm.webp": {
+      "sha256": "b1acff43ada5e4bcd337cb4c62682df8189583822b9a1a7766569a2af4ea549d",
+      "size": 637726,
+      "width": 2048,
+      "height": 2048,
+      "import_sha256": "a9d7fde412a7f55adc5231d3ad6e857f34d0a5d07a5fc1e995179a0d17bb9ab2",
+      "mipmaps": true,
+      "allocation": "bc16"
+    },
+    "res://assets/photoreal/dark_wooden_planks_diff.webp": {
+      "sha256": "686e28d3927bd5620f5e9ac1c02426418eff32c09aad71d97498ae626bfd8aee",
+      "size": 794870,
+      "width": 2048,
+      "height": 2048,
+      "import_sha256": "7c6b41555d5e2bd5b27a9c8354dfe50c8171f650ccc2e9ec4d6da9596e0a91c7",
+      "mipmaps": true,
+      "allocation": "bc16"
+    },
+    "res://assets/photoreal/dark_wooden_planks_nor.webp": {
+      "sha256": "157fffbf9636d1643b2d1794b6560609b5e50a4a6d255e4aac531434ccd38b22",
+      "size": 831770,
+      "width": 2048,
+      "height": 2048,
+      "import_sha256": "f200e8184f601deba272d489dfe36715a956b7a371ad7104166eac7f50caeeb0",
+      "mipmaps": true,
+      "allocation": "bc16"
+    },
+    "res://assets/photoreal/dry_river_pebbles_arm.webp": {
+      "sha256": "91628ba6f2190afd0007a4c8af095c41e0a0b4d108ee15682edc92a28fa220ab",
+      "size": 524700,
+      "width": 2048,
+      "height": 2048,
+      "import_sha256": "aceba8e7001abac495b5b6ba5585cced3c34e142bd92f602de608fe0b3fadf62",
+      "mipmaps": true,
+      "allocation": "bc16"
+    },
+    "res://assets/photoreal/dry_river_pebbles_diff.webp": {
+      "sha256": "28caf325ad123c369f5e17e344ce11ca6fea7c22f5a42b4a51e686693680b545",
+      "size": 932992,
+      "width": 2048,
+      "height": 2048,
+      "import_sha256": "543e7bd1256c7f788b7c9b65a468d810fd4dffa61063c28664bb7c95196fe0e4",
+      "mipmaps": true,
+      "allocation": "bc16"
+    },
+    "res://assets/photoreal/dry_river_pebbles_height.webp": {
+      "sha256": "8b1b8484f036a6d0d847210404ebbac430227c4493b1d56caa5c29a0fae28224",
+      "size": 94808,
+      "width": 1024,
+      "height": 1024,
+      "import_sha256": "86f96c6aadd63e58cfdbbb4ebcf43e9c7eba9ed92c1b54187b9b44635945e7ed",
+      "mipmaps": true,
+      "allocation": "bc16"
+    },
+    "res://assets/photoreal/dry_river_pebbles_nor.webp": {
+      "sha256": "e316bea44c2700912492acfbab88b485347215db5aca92098a992efaa5c8fa16",
+      "size": 1454844,
+      "width": 2048,
+      "height": 2048,
+      "import_sha256": "b8d90f14b745f1a948ec2831928d1c78ade5ba64901c80c36d877fead304073b",
+      "mipmaps": true,
+      "allocation": "bc16"
+    },
+    "res://assets/photoreal/forest_ground_04_arm.webp": {
+      "sha256": "0e62722bde108c0f53f41ed01bb5896add99fb24ad43755f2a07af146cdeb786",
+      "size": 916554,
+      "width": 2048,
+      "height": 2048,
+      "import_sha256": "6d45491cfd8dcdf6e80dd681221d9f8a4d7e99f200c5811c8ae107d664f088a3",
+      "mipmaps": true,
+      "allocation": "bc16"
+    },
+    "res://assets/photoreal/forest_ground_04_diff.webp": {
+      "sha256": "df3d3d86d2b2dfff6e8d76bb1d2261c37f396028f0976470eac487d054d9942d",
+      "size": 1862020,
+      "width": 2048,
+      "height": 2048,
+      "import_sha256": "cf54973fe19746580c74fabde5680ce432f3185f8cb3d0048acbd1792c4b12f8",
+      "mipmaps": true,
+      "allocation": "bc16"
+    },
+    "res://assets/photoreal/forest_ground_04_height.webp": {
+      "sha256": "111e93c14e0107ede868ea1224f006d51e299a9233f18fc48b183eb16f678f27",
+      "size": 153442,
+      "width": 1024,
+      "height": 1024,
+      "import_sha256": "f8d08105bd7a193e3c2a4823361bea45e1cc706557cab5df1deb170a1811a595",
+      "mipmaps": true,
+      "allocation": "bc16"
+    },
+    "res://assets/photoreal/forest_ground_04_nor.webp": {
+      "sha256": "6a5907d1fc64f293bfbe4b708801530ac8fdba6643a8ccf1f45b358af92d9046",
+      "size": 2061302,
+      "width": 2048,
+      "height": 2048,
+      "import_sha256": "f6767194f920bed80c9ff0091e2be7e1ec60c3702f3b90f94acfac65ebcb4023",
+      "mipmaps": true,
+      "allocation": "bc16"
+    },
+    "res://assets/photoreal/forest_leaves_02_arm.webp": {
+      "sha256": "f5fa5929ffb6a49e175609d2674ccb494897fc238b02bdb1f8def7ea244e2a08",
+      "size": 904594,
+      "width": 2048,
+      "height": 2048,
+      "import_sha256": "fc326226f3d679dc823748281179b6b2a2e22feff9869a4a3f7d6b26c25ab255",
+      "mipmaps": true,
+      "allocation": "bc16"
+    },
+    "res://assets/photoreal/forest_leaves_02_diff.webp": {
+      "sha256": "80d62c2a0b1a486fec26381bb268c8689cbf62e8d650d67a416d9942138888b4",
+      "size": 1794710,
+      "width": 2048,
+      "height": 2048,
+      "import_sha256": "97642a3836805bbbd5c399a0b621033b23910d61adb910a5e2c53de72416f9c4",
+      "mipmaps": true,
+      "allocation": "bc16"
+    },
+    "res://assets/photoreal/forest_leaves_02_height.webp": {
+      "sha256": "4708602da4e1f9cf998ec7740c8cab353d8d9c019e1f4014d9670ddb7f507cd9",
+      "size": 217072,
+      "width": 1024,
+      "height": 1024,
+      "import_sha256": "3e2549f7e36730546e983ecc59fb4255ca4e0ea78b619db55005de7001f27a3e",
+      "mipmaps": true,
+      "allocation": "bc16"
+    },
+    "res://assets/photoreal/forest_leaves_02_nor.webp": {
+      "sha256": "9a74c5dc367cfe942cd03f22b10ddff51634d5bdbd3c6dd56141d12df80bbf09",
+      "size": 2704746,
+      "width": 2048,
+      "height": 2048,
+      "import_sha256": "4d083457792610e11c22e10dfdf54d7bcd54081037e9e785b9f65593b3f0b5c0",
+      "mipmaps": true,
+      "allocation": "bc16"
+    },
+    "res://assets/photoreal/forest_leaves_03_arm.webp": {
+      "sha256": "ae83a93f0225f809171b406354347f055a4f41dde8159f00fd3c47f26e975f5b",
+      "size": 868092,
+      "width": 2048,
+      "height": 2048,
+      "import_sha256": "2795e90ef55404ab03a93618ba5f393f0ea350c462db80a9abd46e9eb4a06d8c",
+      "mipmaps": true,
+      "allocation": "bc16"
+    },
+    "res://assets/photoreal/forest_leaves_03_diff.webp": {
+      "sha256": "d87c1d0167bcac5b3a13e411f48351746196590c020ebb54d264683a3f2e6f20",
+      "size": 882788,
+      "width": 2048,
+      "height": 2048,
+      "import_sha256": "da122eac61d7fb87a3675c265b4228fd709405c683a4a77a2512d40a22e507f6",
+      "mipmaps": true,
+      "allocation": "bc16"
+    },
+    "res://assets/photoreal/forest_leaves_03_height.webp": {
+      "sha256": "729eaa6c369baff9715f0ce7330d3f01f9573d8473f31f84ca3a4c4a1f2926d0",
+      "size": 190796,
+      "width": 1024,
+      "height": 1024,
+      "import_sha256": "c864eef0b351f792432a2be3a380e97d8c74dc8fc1840bc7294c77ac4c02d2f7",
+      "mipmaps": true,
+      "allocation": "bc16"
+    },
+    "res://assets/photoreal/forest_leaves_03_nor.webp": {
+      "sha256": "6ced22e43db9322435a4242b17b631bdf24be8e537f733812b66dfde7a4d5c3e",
+      "size": 2200662,
+      "width": 2048,
+      "height": 2048,
+      "import_sha256": "d7146cb0e8d20452317e8ca74b351be20b4810a56073daf99f72270bff5f2ebf",
+      "mipmaps": true,
+      "allocation": "bc16"
+    },
+    "res://assets/photoreal/green_metal_rust_arm.webp": {
+      "sha256": "88f905931360c6283f3e6b92ef566301340e30cce599a7fb94d8b90749b61efe",
+      "size": 299538,
+      "width": 2048,
+      "height": 2048,
+      "import_sha256": "9a5a81aaabbe88c8b1b8e618bf0d2849a67550d5d77d562046cc78c53361c718",
+      "mipmaps": true,
+      "allocation": "bc16"
+    },
+    "res://assets/photoreal/green_metal_rust_diff.webp": {
+      "sha256": "2cb3d1574f7882455127c3ff6cf6583dd632e0dde9d6f7b6a6e34ee6ef3365ca",
+      "size": 146400,
+      "width": 2048,
+      "height": 2048,
+      "import_sha256": "eb39de51a1f8d355db5fe7035ef017cff74f54169c1d1c6c04f78682a78d50ba",
+      "mipmaps": true,
+      "allocation": "bc16"
+    },
+    "res://assets/photoreal/green_metal_rust_nor.webp": {
+      "sha256": "4b41e7f8db0d11639d871347648bd2b68d0af21c662ee8bcf28a6d9628bdea5a",
+      "size": 68960,
+      "width": 2048,
+      "height": 2048,
+      "import_sha256": "4065d816472a66c88216466ef35a9a2f7cf46c8d0b60c675c7ab178388d5c2de",
+      "mipmaps": true,
+      "allocation": "bc16"
+    },
+    "res://assets/photoreal/grey_roof_01_arm.webp": {
+      "sha256": "c0ab23ee078d6f4e6035516ba3e8b1a042325c19326c9b8436a3cb90df35324a",
+      "size": 615286,
+      "width": 2048,
+      "height": 2048,
+      "import_sha256": "38a88e56a9687b7973701f4664011b3cb7d4f3a7e8bff6e350e89608ebbb193e",
+      "mipmaps": true,
+      "allocation": "bc16"
+    },
+    "res://assets/photoreal/grey_roof_01_diff.webp": {
+      "sha256": "8fe6911b3df3793ca59fc95a2e200a0cb3535d49c1657c9a618de7af4a648ab3",
+      "size": 497632,
+      "width": 2048,
+      "height": 2048,
+      "import_sha256": "35a2d50c712748b31c3201bfebf2da70ba2d8e5583630f3062583ba5afb1c18a",
+      "mipmaps": true,
+      "allocation": "bc16"
+    },
+    "res://assets/photoreal/grey_roof_01_nor.webp": {
+      "sha256": "0951a6b0d415265e4c6590e2d89d891d7da4bf45e163494a2685711d450f0dc9",
+      "size": 616814,
+      "width": 2048,
+      "height": 2048,
+      "import_sha256": "6787f1c82ad9451a7a5b247c4d8cfc8541864eb1eb83362fe59184aad8dd6f99",
+      "mipmaps": true,
+      "allocation": "bc16"
+    },
+    "res://assets/photoreal/jolcham_oak_bark_01_arm.webp": {
+      "sha256": "a828bdd7ee6b095f917427d3c534b2489b980afae9dffeb0f1b855a3ec5c3f69",
+      "size": 1746596,
+      "width": 2048,
+      "height": 4096,
+      "import_sha256": "20b5a8486456d7068c980a6617d3262991e90cea3eccf6520cc02a7c46190f70",
+      "mipmaps": true,
+      "allocation": "bc16"
+    },
+    "res://assets/photoreal/jolcham_oak_bark_01_diff.webp": {
+      "sha256": "22b4e454132349b67b1692ef827c9ce7b217e2be556533b43dea785f0dc2353a",
+      "size": 2540582,
+      "width": 2048,
+      "height": 4096,
+      "import_sha256": "1bbe74682561e4caaf7d6c5099a567dbf6096218f984f753937f1753351cbaed",
+      "mipmaps": true,
+      "allocation": "bc16"
+    },
+    "res://assets/photoreal/jolcham_oak_bark_01_nor.webp": {
+      "sha256": "4e80c305251b58bf20d6f773effe6dd8e2e274ba4cf12148f3a65fe72e0f7c14",
+      "size": 4430698,
+      "width": 2048,
+      "height": 4096,
+      "import_sha256": "ee8f2f01c2f7e55de7bba60f0b88d8ac1c642605f73c5a1a92567985f143f4dc",
+      "mipmaps": true,
+      "allocation": "bc16"
+    },
+    "res://assets/photoreal/knotted_pine_bark_diff.webp": {
+      "sha256": "da626172b6d5793c9b800764f0135e155f2b08e79367c4b8b6a4d504d2972e0d",
+      "size": 875288,
+      "width": 2048,
+      "height": 2048,
+      "import_sha256": "33add7b84d7eb5d3f44d217c391ef49d7d252243a7a3452a83320d3203e0ccba",
+      "mipmaps": true,
+      "allocation": "bc16"
+    },
+    "res://assets/photoreal/knotted_pine_bark_nor.webp": {
+      "sha256": "412441dbe1b5cd710452210ea68a4f579ef6623a68f5d9308c8fe850f45706e6",
+      "size": 2361014,
+      "width": 2048,
+      "height": 2048,
+      "import_sha256": "a945a5a0a6eaf101a80d472e7d0c42c6b1f27884d6b2988ec5aa4b9242babfe8",
+      "mipmaps": true,
+      "allocation": "bc16"
+    },
+    "res://assets/photoreal/mossy_rock_arm.webp": {
+      "sha256": "b78cff5f98ac1c57fe676ac2598cb0f6ab83308fad1c2f704cc51602800df2ee",
+      "size": 1087046,
+      "width": 2048,
+      "height": 2048,
+      "import_sha256": "18be4d97a8a6eac542ca0b56caf16728cf43db4a597e5c161e03665bf43b32de",
+      "mipmaps": true,
+      "allocation": "bc16"
+    },
+    "res://assets/photoreal/mossy_rock_diff.webp": {
+      "sha256": "295a519d92d971679d7a13219854b0da2367e9a95cb1c22305aec3fc96e2f095",
+      "size": 1732768,
+      "width": 2048,
+      "height": 2048,
+      "import_sha256": "39740ded0e6c5aa7e62b873d4702a2434cbee2c9feb663d6d5fb00d2caa254ff",
+      "mipmaps": true,
+      "allocation": "bc16"
+    },
+    "res://assets/photoreal/mossy_rock_nor.webp": {
+      "sha256": "6cc1197d6e064b0b49ddce8185a3993872f150a3db1582a995c26db0f726fe95",
+      "size": 1607070,
+      "width": 2048,
+      "height": 2048,
+      "import_sha256": "2c3190dd9b4b060e406c94a10d94fe13da71a8d4b50cfc1092fbd08e2da89aaf",
+      "mipmaps": true,
+      "allocation": "bc16"
+    },
+    "res://assets/photoreal/old_wood_floor_arm.webp": {
+      "sha256": "4a70e9ad1b195fd058309cbaf0092be6c8ecf8ccd116658ec1ed0fb8a1fbb510",
+      "size": 455452,
+      "width": 2048,
+      "height": 2048,
+      "import_sha256": "dad8805f25a5dff3b6a8ed2cbd9e0c312d9fd8e045e55f3a8a9852b233830bfa",
+      "mipmaps": true,
+      "allocation": "bc16"
+    },
+    "res://assets/photoreal/old_wood_floor_diff.webp": {
+      "sha256": "e39393c6c9fffc65b91ce7dfdfcab430197e02c56e521b92ffa963432b089259",
+      "size": 859790,
+      "width": 2048,
+      "height": 2048,
+      "import_sha256": "18f709c1a11999d78f1e909dd37bc8f79bb71242a0cd763abb751351f8ecde62",
+      "mipmaps": true,
+      "allocation": "bc16"
+    },
+    "res://assets/photoreal/old_wood_floor_nor.webp": {
+      "sha256": "d3fb4eb1acbac01b577e48e823f75ab7309a1ed96e14a667063503789c6da6c7",
+      "size": 795102,
+      "width": 2048,
+      "height": 2048,
+      "import_sha256": "c785654f587ae884e40fc2f6a8703cf9aae04a269b58a278d36febbda8a147f5",
+      "mipmaps": true,
+      "allocation": "bc16"
+    },
+    "res://assets/photoreal/roof_09_arm.webp": {
+      "sha256": "59998a50308e0d84e7f7dea72865c6dbb8fba13296ab60337b13212d95460679",
+      "size": 975288,
+      "width": 2048,
+      "height": 2048,
+      "import_sha256": "7648802b2616bfd3ff75e6d4b64f1caf2b1584c431c09862872562685fd63d3e",
+      "mipmaps": true,
+      "allocation": "bc16"
+    },
+    "res://assets/photoreal/roof_09_diff.webp": {
+      "sha256": "2e77c8a58b4447ed5831e464b33581a89f66915d95be86e6a12de0c3373ac54f",
+      "size": 906732,
+      "width": 2048,
+      "height": 2048,
+      "import_sha256": "748e24033f282d7ac4cdd382d79b1fe6c92a9bde0aadf34131f51ca5f1cee2f8",
+      "mipmaps": true,
+      "allocation": "bc16"
+    },
+    "res://assets/photoreal/roof_09_nor.webp": {
+      "sha256": "8f905587b4ada1ba6d19856e7a58fff8c2ded94ec46ebf8b024589957421dcf3",
+      "size": 270616,
+      "width": 2048,
+      "height": 2048,
+      "import_sha256": "2115f9f9dd1529a31aae61b31d1d6666f5fd32d23eddd488f10808710d9b3f20",
+      "mipmaps": true,
+      "allocation": "bc16"
+    },
+    "res://assets/photoreal/rough_wood_arm.webp": {
+      "sha256": "9740bb01ce59865f9494ab84aace31f1d6c2355cbbcd1d7d56cb7b445e5228cd",
+      "size": 393716,
+      "width": 2048,
+      "height": 2048,
+      "import_sha256": "5ce78fe94184e6eab7f0adefd2ed9f3a06dfbd40a7785207bec49a6f3a8f5c6c",
+      "mipmaps": true,
+      "allocation": "bc16"
+    },
+    "res://assets/photoreal/rough_wood_diff.webp": {
+      "sha256": "3bb9350bc7137278d71a749d76a043ee37a3fa427ec1b32eb394ae0c3f35a500",
+      "size": 1084446,
+      "width": 2048,
+      "height": 2048,
+      "import_sha256": "27b1da4ff1124a9fb36a7d4e71786dbea0bf030078c70ea82d5a03d78ad4d4d2",
+      "mipmaps": true,
+      "allocation": "bc16"
+    },
+    "res://assets/photoreal/rough_wood_nor.webp": {
+      "sha256": "dbf73dd33eb35fcb3ac95cda35e3b3573695fc9ab3883a665923ccf4983cae02",
+      "size": 1136412,
+      "width": 2048,
+      "height": 2048,
+      "import_sha256": "1ebd4f05b903b3def891e2247cf1d3fade922a7bab5f1efd5a630a7961aa17cb",
+      "mipmaps": true,
+      "allocation": "bc16"
+    },
+    "res://assets/photoreal/rust_coarse_01_arm.webp": {
+      "sha256": "710f432e3772e5eec0aa636ce9b00cf5f3192d98c9c11159c50472b63cecef2c",
+      "size": 892534,
+      "width": 2048,
+      "height": 2048,
+      "import_sha256": "76f3b57e8ea08272c3d0b7ee1079059ee4ecd9b668cae2d5bc70023d4fe0d3dd",
+      "mipmaps": true,
+      "allocation": "bc16"
+    },
+    "res://assets/photoreal/rust_coarse_01_diff.webp": {
+      "sha256": "f55cae81e3119484250d644232e83fd262a331d7242a29bb08def384b1449a94",
+      "size": 1006676,
+      "width": 2048,
+      "height": 2048,
+      "import_sha256": "05a51f843cc1f354dd5134af3e7ef375eafbb76d8c771941e08a4a869b0855fa",
+      "mipmaps": true,
+      "allocation": "bc16"
+    },
+    "res://assets/photoreal/rust_coarse_01_nor.webp": {
+      "sha256": "89ea14454461f50e4cf3b22ebf867f24df7081edf81821b921892b7d85350025",
+      "size": 1479674,
+      "width": 2048,
+      "height": 2048,
+      "import_sha256": "b0c19a4f8375b56adb0af6ee1b8f37938e835b7bc847027d79588f0a9633e8d4",
+      "mipmaps": true,
+      "allocation": "bc16"
+    },
+    "res://assets/photoreal/rusty_metal_02_arm.webp": {
+      "sha256": "6c4d007bbe764cc6cdd238e35ff08a09d5a46a60853572927e3f9ba3a27b2f6b",
+      "size": 548826,
+      "width": 2048,
+      "height": 2048,
+      "import_sha256": "674b5bc5659baa659556485f1b929e5df4f295d86096437788d0cd5e931d00a7",
+      "mipmaps": true,
+      "allocation": "bc16"
+    },
+    "res://assets/photoreal/rusty_metal_02_diff.webp": {
+      "sha256": "b7a48dc20d5d93e778e7ee44670d8ab2751142b7e1dc4a14a269a2e6162aaa8c",
+      "size": 698280,
+      "width": 2048,
+      "height": 2048,
+      "import_sha256": "17541690358d52223e838c7bab9ff38ea98e9690fd79e6e842ed4c7d7cac0940",
+      "mipmaps": true,
+      "allocation": "bc16"
+    },
+    "res://assets/photoreal/rusty_metal_02_nor.webp": {
+      "sha256": "1d0523847224cf66c4559bc7bcc183699d915379627f5e68ee301b736f44b6aa",
+      "size": 509246,
+      "width": 2048,
+      "height": 2048,
+      "import_sha256": "917523ecd603152eca902c1f3167584daa9e85377eb751515e0a39ab65401c96",
+      "mipmaps": true,
+      "allocation": "bc16"
+    },
+    "res://assets/photoreal/sandy_gravel_arm.webp": {
+      "sha256": "a1f1ccadeeb134d36d09f31821dfdd7ffe3d810012d3b7654e8985a1803ba807",
+      "size": 685122,
+      "width": 2048,
+      "height": 2048,
+      "import_sha256": "9fe5b014bae10c083cf0122a7fa0fd4fa78039fed81f25d510fe6a203adbda70",
+      "mipmaps": true,
+      "allocation": "bc16"
+    },
+    "res://assets/photoreal/sandy_gravel_diff.webp": {
+      "sha256": "7e13f6a44f2e64046edba059ff7740aea4458e55046b3fb74b7434770b2a95db",
+      "size": 1328746,
+      "width": 2048,
+      "height": 2048,
+      "import_sha256": "7ee3bdb38fb2a56bf4a9ee394a2c1ee008a53ceeefb8f5dcd6ca4a6a5bd97e09",
+      "mipmaps": true,
+      "allocation": "bc16"
+    },
+    "res://assets/photoreal/sandy_gravel_nor.webp": {
+      "sha256": "00cef6ff515332d89fbb60b6938b7b36ac601477f94b7cc514137543f08b29bf",
+      "size": 2224442,
+      "width": 2048,
+      "height": 2048,
+      "import_sha256": "61e30c50fe61b64759a911f06b36f525e9152fef9e5947698c8ba3e2eaca79a9",
+      "mipmaps": true,
+      "allocation": "bc16"
+    },
+    "res://assets/photoreal/seaside_rock_arm.webp": {
+      "sha256": "863b0d31956c90d3e71f0636d37d25732e9af54e716c6eae60516238307ade04",
+      "size": 326416,
+      "width": 2048,
+      "height": 2048,
+      "import_sha256": "654855e4416fed6105905dedcf0cb1f52c7b3bebfd7e5687443d89a82794d8a9",
+      "mipmaps": true,
+      "allocation": "bc16"
+    },
+    "res://assets/photoreal/seaside_rock_diff.webp": {
+      "sha256": "c55c0bd5407cb7515ec74c742ccc3bdf7d91ede5228fb73559fe1f556579f185",
+      "size": 1358864,
+      "width": 2048,
+      "height": 2048,
+      "import_sha256": "378cfdff60faaf7c75a0dc03facf9ca83e49081f30ce39f588d0bb6057bf93fb",
+      "mipmaps": true,
+      "allocation": "bc16"
+    },
+    "res://assets/photoreal/seaside_rock_nor.webp": {
+      "sha256": "241e593c9554f193038c1ad6951dcd1768d530087894b22ec035ff8c5cfc5fe0",
+      "size": 1811988,
+      "width": 2048,
+      "height": 2048,
+      "import_sha256": "bae96f43b39caaf90217285a4991ee4235cb6123abdb93dc8afd1203ccdce125",
+      "mipmaps": true,
+      "allocation": "bc16"
+    },
+    "res://assets/photoreal/sparse_grass_arm.webp": {
+      "sha256": "022c2e4c229bc59a4eaece2eea99a11286be445d9cbcb19c2b4228827efaf8ed",
+      "size": 1031294,
+      "width": 2048,
+      "height": 2048,
+      "import_sha256": "37ffff9b74791e2a7bd62a981ac288de32111a19315738047b556d7bb55477bc",
+      "mipmaps": true,
+      "allocation": "bc16"
+    },
+    "res://assets/photoreal/sparse_grass_diff.webp": {
+      "sha256": "fe4791d4d27fa0c175bff804d7068f20dcd6d7ad5c41058c9f00dbdf24f86b31",
+      "size": 1140572,
+      "width": 2048,
+      "height": 2048,
+      "import_sha256": "7a2868be58426bfb64ee330737fc89b868ec7eb2238c41cd4124eb92f8066767",
+      "mipmaps": true,
+      "allocation": "bc16"
+    },
+    "res://assets/photoreal/sparse_grass_nor.webp": {
+      "sha256": "eef075daa0f072f1c499cfaadc26ecc2849b3889fbed6eb239e4f846b4d7b11a",
+      "size": 2632612,
+      "width": 2048,
+      "height": 2048,
+      "import_sha256": "93a99b5fd97ca1197df07a27bf018a4eb280785a19985bf995cb64ef2258bee7",
+      "mipmaps": true,
+      "allocation": "bc16"
+    },
+    "res://assets/photoreal/trees/bark_broad_a_color.webp": {
+      "sha256": "4995e664f09bcaab485247b7072bc0cc53d80056f63d765ab647e2d889d9de18",
+      "size": 323860,
+      "width": 1024,
+      "height": 1024,
+      "import_sha256": "58d1b3213d3d1458a48347e428d5704c62ec1123bb0f5c4b07cd4ecae8451a85",
+      "mipmaps": true,
+      "allocation": "bc16"
+    },
+    "res://assets/photoreal/trees/bark_broad_a_normal.webp": {
+      "sha256": "d8c9394278ebeacc12a15da1daeb4cae2a1a35c1133c4c170bc6aa66f5eb841d",
+      "size": 471280,
+      "width": 1024,
+      "height": 1024,
+      "import_sha256": "0469c1ec3f743ee1a9179e6fa144d3651b9b4d490d7e2c9c0e5e306718d2df1e",
+      "mipmaps": true,
+      "allocation": "bc16"
+    },
+    "res://assets/photoreal/trees/bark_broad_b_color.webp": {
+      "sha256": "e8a35fc63273eec10b6d0b9b29662c11594beb4b53610a15994a518747a41262",
+      "size": 295588,
+      "width": 1024,
+      "height": 1024,
+      "import_sha256": "b8a7b1086e76289249037262eb72c4380c9f646b9f4203f415e786702fb368bf",
+      "mipmaps": true,
+      "allocation": "bc16"
+    },
+    "res://assets/photoreal/trees/bark_broad_b_normal.webp": {
+      "sha256": "00c868a0cae110e8ee2bb80850ff2598961fbc7d9ee46a5fb9ab71ac8842f110",
+      "size": 462198,
+      "width": 1024,
+      "height": 1024,
+      "import_sha256": "df7edaa164551de6ec8984eb5ec7fbf88e1968b394d74b4f71bbe798ff80a336",
+      "mipmaps": true,
+      "allocation": "bc16"
+    },
+    "res://assets/photoreal/trees/bark_fir_color.webp": {
+      "sha256": "23574b5499d32bd0b6e1bb6541ca0f7077f08f93da510f60862099d4a0d00613",
+      "size": 308330,
+      "width": 1024,
+      "height": 1024,
+      "import_sha256": "798d73e56fdd959449e7910fec096fb730fc159fd89eca79ca71963434f5a420",
+      "mipmaps": true,
+      "allocation": "bc16"
+    },
+    "res://assets/photoreal/trees/bark_fir_normal.webp": {
+      "sha256": "a0ed379af199e57eb3503a472681a07bf7861f13539ae675e3adfbffab529b63",
+      "size": 413584,
+      "width": 1024,
+      "height": 1024,
+      "import_sha256": "4ec1874bf1edc9e7c4ad531b3d61f1d4ba973887838c70b76a5d5b709b2d83fd",
+      "mipmaps": true,
+      "allocation": "bc16"
+    },
+    "res://assets/photoreal/trees/bark_pine_color.webp": {
+      "sha256": "11671e77578d6855102ed8f2bf0a197aae667328e8563da768dd575391eb7b22",
+      "size": 272512,
+      "width": 1024,
+      "height": 1024,
+      "import_sha256": "4cc9000b78ac72c2b687ab078091778f5d91024aca163788eac612fb3db43dc1",
+      "mipmaps": true,
+      "allocation": "bc16"
+    },
+    "res://assets/photoreal/trees/bark_pine_normal.webp": {
+      "sha256": "477c56a6a125f4dc2d859eb06c39432bfb643137c8a226bc9f6fcda96f3bd407",
+      "size": 343722,
+      "width": 1024,
+      "height": 1024,
+      "import_sha256": "b4f4c7b8965dd757f399613a23905d063352ebe6b7570a6445d882065433a976",
+      "mipmaps": true,
+      "allocation": "bc16"
+    },
+    "res://assets/photoreal/trees/broad_a_l0_color.webp": {
+      "sha256": "9e0111c5ca3c96f5451878d81a3dcafb240d174ce117f9380a4cd26bc2c26726",
+      "size": 2027832,
+      "width": 4096,
+      "height": 2048,
+      "import_sha256": "af7ea9d8855b655ef6744367e36c8b8c54c61598293a4946da26792c4ca1d543",
+      "mipmaps": true,
+      "allocation": "bc16"
+    },
+    "res://assets/photoreal/trees/broad_a_l0_normal.webp": {
+      "sha256": "3fbfdaffb7a3f7ad2dd96eb06c4e6883a6a310773672fedd3db2d3a3403afd96",
+      "size": 1378170,
+      "width": 4096,
+      "height": 2048,
+      "import_sha256": "8d278f01401f431b6ddf43f9d8f1c925da2a87e4b0bc8532f2a5141f6481b352",
+      "mipmaps": true,
+      "allocation": "bc16"
+    },
+    "res://assets/photoreal/trees/broad_a_l1_color.webp": {
+      "sha256": "f8dce20ed3de9f22c57c8fb81442b6d243f5b9df9c20670ac31a798bb52884c2",
+      "size": 1527424,
+      "width": 2048,
+      "height": 1792,
+      "import_sha256": "0cf79abbb85461502ebd8d80a92d29a75a68e397879fb85d256057f9edff0daf",
+      "mipmaps": true,
+      "allocation": "bc16"
+    },
+    "res://assets/photoreal/trees/broad_a_l1_normal.webp": {
+      "sha256": "16188c36259e929e07c08ab4f8d10b4159612af24e2a1ce0d22059a25d70dd59",
+      "size": 1269518,
+      "width": 2048,
+      "height": 1792,
+      "import_sha256": "f8064291086a36e5a5aa53609a5fa915b4ffdeee46724efb827fdc0b68adb244",
+      "mipmaps": true,
+      "allocation": "bc16"
+    },
+    "res://assets/photoreal/trees/broad_a_l1s_color.webp": {
+      "sha256": "1970095c461ef91738aeb4ae4050c585f4083da48ef38580cfa3f08c8eef88b1",
+      "size": 1320126,
+      "width": 2048,
+      "height": 2048,
+      "import_sha256": "5fa6dcad008028f047dd7aca1ad51cf031c638b1f5a2cc0f83e3d12521af1646",
+      "mipmaps": true,
+      "allocation": "bc16"
+    },
+    "res://assets/photoreal/trees/broad_a_l1s_normal.webp": {
+      "sha256": "ff97f22b9dab7b5aa50998498161d7f2001e4673a410025d83b7ac177baf1930",
+      "size": 943856,
+      "width": 2048,
+      "height": 2048,
+      "import_sha256": "e34b0059c7af87c3987578669d1efb76d8f272dca25de612c70600b21fd85a8e",
+      "mipmaps": true,
+      "allocation": "bc16"
+    },
+    "res://assets/photoreal/trees/broad_a_l2_color.webp": {
+      "sha256": "403ea447ac1612c1c41ccbd12d31fd4681977c05ed9e528ecc8d57d8e75941e3",
+      "size": 1520406,
+      "width": 2048,
+      "height": 1536,
+      "import_sha256": "cba7200bb8fb1f1e7021cd2a725ff62b2848c11e2a1eccdc0a7ea9cf4cdc8543",
+      "mipmaps": true,
+      "allocation": "bc16"
+    },
+    "res://assets/photoreal/trees/broad_a_l2_normal.webp": {
+      "sha256": "8e5a71277fb28c25f29996a7bd3651c310fe9db42dc6c9b5597db13748c6b8eb",
+      "size": 1290008,
+      "width": 2048,
+      "height": 1536,
+      "import_sha256": "943fa662df911d9010f339e7b875f68f2faabfec7823b2f7043a17c739593de3",
+      "mipmaps": true,
+      "allocation": "bc16"
+    },
+    "res://assets/photoreal/trees/broad_a_l3_color.webp": {
+      "sha256": "cb5c3226f4112fa0e294e6ecb82d43d70a92a287cd8d83cb314e5585e97d2956",
+      "size": 312890,
+      "width": 1024,
+      "height": 512,
+      "import_sha256": "3c21fc790ad2d624a8bcf5c9cb05fd58fdd50020e19406e619cb2d7cdf9fbda9",
+      "mipmaps": true,
+      "allocation": "bc16"
+    },
+    "res://assets/photoreal/trees/broad_a_l3_normal.webp": {
+      "sha256": "61a9c4b593753fe0dda0fc3ef6fd476e44d01e75617852d01f7ac709309eb4ae",
+      "size": 270640,
+      "width": 1024,
+      "height": 512,
+      "import_sha256": "6ae84c2b7408df96e28d537d407d2de7873bdc3c1c35d0c8bafbc6b596631355",
+      "mipmaps": true,
+      "allocation": "bc16"
+    },
+    "res://assets/photoreal/trees/broad_b_l0_color.webp": {
+      "sha256": "bbc450ddc0e55126fa65f5ef5775203997a39949270c099794be45e22336ac9f",
+      "size": 2118652,
+      "width": 4096,
+      "height": 2048,
+      "import_sha256": "803c23dab096b251fa737ee4f272d28a3e1ca58dc7dac9c16c98cb86527c396a",
+      "mipmaps": true,
+      "allocation": "bc16"
+    },
+    "res://assets/photoreal/trees/broad_b_l0_normal.webp": {
+      "sha256": "e1fad935ae1b88e7610659390a88da49198a377d43d1bca3d2b5303cdfd74ba0",
+      "size": 1604144,
+      "width": 4096,
+      "height": 2048,
+      "import_sha256": "818f5d4988036e9c8098c88003fad44cecc0a994050313e7ee7d76332a085462",
+      "mipmaps": true,
+      "allocation": "bc16"
+    },
+    "res://assets/photoreal/trees/broad_b_l1_color.webp": {
+      "sha256": "ebc77361b7e8484ebf39398e71cfd6b08db039777242a2e9da750cc48d98f0e3",
+      "size": 1490204,
+      "width": 2048,
+      "height": 1792,
+      "import_sha256": "71858d5ed6a875b6e0920ed23569944dd8c66a4a84a90f50ba0df43602adf7b1",
+      "mipmaps": true,
+      "allocation": "bc16"
+    },
+    "res://assets/photoreal/trees/broad_b_l1_normal.webp": {
+      "sha256": "9ff5c6760a52127e68c96866f369baf68ccac71cada847787ea72aa97c5ed27c",
+      "size": 1393430,
+      "width": 2048,
+      "height": 1792,
+      "import_sha256": "414fdbd25e2d396bd9d712398384eca20523e2ea04d29254c15428dd5af9cc14",
+      "mipmaps": true,
+      "allocation": "bc16"
+    },
+    "res://assets/photoreal/trees/broad_b_l1s_color.webp": {
+      "sha256": "b3ed6ffcdc552e92d72a3520c4e132043da538c9c5f8ebd8be725fc6f6ef2474",
+      "size": 1293454,
+      "width": 2048,
+      "height": 2048,
+      "import_sha256": "493fcf4b553da958d308ff24c2d4d79ad0bd6dda17f2212557d797aa2a87a0db",
+      "mipmaps": true,
+      "allocation": "bc16"
+    },
+    "res://assets/photoreal/trees/broad_b_l1s_normal.webp": {
+      "sha256": "7c01b7e8baf70a564b532de77d41f28664162be2ea124ef0bac97f6229393f36",
+      "size": 1045198,
+      "width": 2048,
+      "height": 2048,
+      "import_sha256": "b13e588d9dafb5b342d3ed9ba92babbf1478d0f4ebd4eee5acddce2206982360",
+      "mipmaps": true,
+      "allocation": "bc16"
+    },
+    "res://assets/photoreal/trees/broad_b_l2_color.webp": {
+      "sha256": "b611ad29d22a3adc3e6ae9687d151a270cf52e7e6b9243c7a88b30a42e6904dc",
+      "size": 1580932,
+      "width": 2048,
+      "height": 1536,
+      "import_sha256": "1eca0ad1afa5f8d13e937dabd80f65458497312983b51df2a14bf6ef8d1875c0",
+      "mipmaps": true,
+      "allocation": "bc16"
+    },
+    "res://assets/photoreal/trees/broad_b_l2_normal.webp": {
+      "sha256": "781888410326547e9baadb1c9108020c7b8eaa1e5585bdb44a41788056d4d125",
+      "size": 1444630,
+      "width": 2048,
+      "height": 1536,
+      "import_sha256": "b47c9a0083b3ebced9deec6077e3e9111368daa3d571221aa6246248b87393ea",
+      "mipmaps": true,
+      "allocation": "bc16"
+    },
+    "res://assets/photoreal/trees/broad_b_l3_color.webp": {
+      "sha256": "1123f8ec71739fdb9407f0c87caf8990580b45882b5fc82ba2a071f1c93da0c7",
+      "size": 321138,
+      "width": 1024,
+      "height": 512,
+      "import_sha256": "152b0b6b3f107d5628d12ae3118d1747f02dcd7dc47d93643d99184f9632f8c0",
+      "mipmaps": true,
+      "allocation": "bc16"
+    },
+    "res://assets/photoreal/trees/broad_b_l3_normal.webp": {
+      "sha256": "b9dc1badd29941db78ef569d74c2f3eb28322fa0447085786fc6c10f73367228",
+      "size": 311478,
+      "width": 1024,
+      "height": 512,
+      "import_sha256": "457444e5ce2c9531d3493d3e73c4bbb95038f331c02f623347076899f1299763",
+      "mipmaps": true,
+      "allocation": "bc16"
+    },
+    "res://assets/photoreal/trees/fir_a_l0_color.webp": {
+      "sha256": "4ed55351f7f76b30583231b7d9b35e06c2c4965abc9cf328e57cb9d077048885",
+      "size": 937146,
+      "width": 2048,
+      "height": 1024,
+      "import_sha256": "1e5fa9a442f32112831b11c8443ff948d7ae760a26247d07a4d3b21675565499",
+      "mipmaps": true,
+      "allocation": "bc16"
+    },
+    "res://assets/photoreal/trees/fir_a_l0_normal.webp": {
+      "sha256": "e391be2378ad72434d12a77eb1c48d6a133d4f68c4bbf8824cccbb151b4ffa0a",
+      "size": 508148,
+      "width": 2048,
+      "height": 1024,
+      "import_sha256": "4a4a2383e52deeef90529a43b0787511f38c6ffa1a78b8d3a2ea46a80110b997",
+      "mipmaps": true,
+      "allocation": "bc16"
+    },
+    "res://assets/photoreal/trees/fir_a_l1_color.webp": {
+      "sha256": "c6b3682a611c69ee8b15705c37f0e7645f1f5273a143519c5e433a7bb8a78503",
+      "size": 2046920,
+      "width": 2048,
+      "height": 1792,
+      "import_sha256": "930a6413792a452c7a2a3a0c8261222e35333d27e0346058ed5b567baaa7da30",
+      "mipmaps": true,
+      "allocation": "bc16"
+    },
+    "res://assets/photoreal/trees/fir_a_l1_normal.webp": {
+      "sha256": "fa1b5b94a46204aab11f2986b5fb2517494bb208ba301bb02e99a9a1044f5e58",
+      "size": 1675912,
+      "width": 2048,
+      "height": 1792,
+      "import_sha256": "f686db6dafc309b294d1e3bdddca66158ce6dc0a00ae7677a993e4c00f37017e",
+      "mipmaps": true,
+      "allocation": "bc16"
+    },
+    "res://assets/photoreal/trees/fir_a_l2_color.webp": {
+      "sha256": "0a4af221cabc9a3e393643fea56633075ae4a48baaf2b5fe96e1c9e338528466",
+      "size": 1900544,
+      "width": 2048,
+      "height": 1536,
+      "import_sha256": "11465e70cf38100aedc4c228bbc7fdab6f490b853729f91e989e7330d242cef7",
+      "mipmaps": true,
+      "allocation": "bc16"
+    },
+    "res://assets/photoreal/trees/fir_a_l2_normal.webp": {
+      "sha256": "a7defd743dbf9b1f336ea1620d0e0398414b870a8c294f172545115e3415ad38",
+      "size": 1560432,
+      "width": 2048,
+      "height": 1536,
+      "import_sha256": "a1e474e5b892978c124b831da4313a68a0eb7a6cf828d0b64a23ed4b59c78f58",
+      "mipmaps": true,
+      "allocation": "bc16"
+    },
+    "res://assets/photoreal/trees/fir_a_l3_color.webp": {
+      "sha256": "d922e4b634ab02ea26630f731a37e88071d3bfef8de544ef1cf9c3193aa22b78",
+      "size": 316602,
+      "width": 1024,
+      "height": 512,
+      "import_sha256": "b7742aae4797ddb83ea7386fffd54190c768d033f0414d6ad00bedc92069ed69",
+      "mipmaps": true,
+      "allocation": "bc16"
+    },
+    "res://assets/photoreal/trees/fir_a_l3_normal.webp": {
+      "sha256": "33d2881857ee55bab8ec7b7cf31a7184ada4d7e2a30364d402494e6d6490b5e8",
+      "size": 278030,
+      "width": 1024,
+      "height": 512,
+      "import_sha256": "d325caf27c724c4dc778bb7eaa7e7c626dfbb7da85edd8145530f32d52a49a1a",
+      "mipmaps": true,
+      "allocation": "bc16"
+    },
+    "res://assets/photoreal/trees/fir_b_l0_color.webp": {
+      "sha256": "6f86297a97fa39c0abb930d436938cb7eb023f78797ecba4a6ec81dfea01e14a",
+      "size": 860698,
+      "width": 2048,
+      "height": 1024,
+      "import_sha256": "c4210c500aaf5318bdd8e6f113834abc8afc34c00aa251bf26bc28abd12c521b",
+      "mipmaps": true,
+      "allocation": "bc16"
+    },
+    "res://assets/photoreal/trees/fir_b_l0_normal.webp": {
+      "sha256": "ee54e0bc92693da0e3b1a0a68632dac1728c382f8b9d77aab568bcb049b19029",
+      "size": 489032,
+      "width": 2048,
+      "height": 1024,
+      "import_sha256": "4bc497f9fe0d8240ee483b4d51af161b508a64472af0ac18831b518125a40b49",
+      "mipmaps": true,
+      "allocation": "bc16"
+    },
+    "res://assets/photoreal/trees/fir_b_l1_color.webp": {
+      "sha256": "2fe7aa1c655949ae5a2533fbcad5411c0dcebaa72bb457b3eef1171cb39334e7",
+      "size": 1956486,
+      "width": 2048,
+      "height": 1792,
+      "import_sha256": "9cb8038a79836a0b38de1cf7aae67397fccd57b34a4ac6e5e4b9f7c45a4cd30f",
+      "mipmaps": true,
+      "allocation": "bc16"
+    },
+    "res://assets/photoreal/trees/fir_b_l1_normal.webp": {
+      "sha256": "c67ee109e91131bb86ff17f7308a682261d24155fa3c7ce1e93e2d090cf2f3fb",
+      "size": 1594454,
+      "width": 2048,
+      "height": 1792,
+      "import_sha256": "3a90b9c9ee0b291e6167204ee133eb618ee68cc3e0e2df89c472d487dd136ec6",
+      "mipmaps": true,
+      "allocation": "bc16"
+    },
+    "res://assets/photoreal/trees/fir_b_l2_color.webp": {
+      "sha256": "02b4ff3a442b255cc6dcf57db514b9cd0e4487ef1d4750b8815313771ea8dd0c",
+      "size": 1777584,
+      "width": 2048,
+      "height": 1536,
+      "import_sha256": "7e87abb235a6729449bb68351b3b080545f3bc05293c12787b35ba40c0fbbeb9",
+      "mipmaps": true,
+      "allocation": "bc16"
+    },
+    "res://assets/photoreal/trees/fir_b_l2_normal.webp": {
+      "sha256": "2ecd07878dbbcfcb20572a2e62b23ab9304417809ae07cc96574976113827694",
+      "size": 1515500,
+      "width": 2048,
+      "height": 1536,
+      "import_sha256": "21486091760b9013c05e32e16cb18f59b76529d36f3e994ffc8dd3e5f78a648c",
+      "mipmaps": true,
+      "allocation": "bc16"
+    },
+    "res://assets/photoreal/trees/fir_b_l3_color.webp": {
+      "sha256": "98c661432bff964b39dfa7875152b32939786e01447375e252e7dcf5df83c3d4",
+      "size": 302222,
+      "width": 1024,
+      "height": 512,
+      "import_sha256": "5e545c6faf5edf82cb7e78fadaee46752c88100fa28f0eed0c28bce934242521",
+      "mipmaps": true,
+      "allocation": "bc16"
+    },
+    "res://assets/photoreal/trees/fir_b_l3_normal.webp": {
+      "sha256": "0034752665e6e128a8658e09aa7e6073ec38f9f8e37d3da51df7a9a7e2f3e38c",
+      "size": 271450,
+      "width": 1024,
+      "height": 512,
+      "import_sha256": "de5d023f1198712d11c9ce57b3ccc9aa749014ab0a31271cbb3bfd25fe792cff",
+      "mipmaps": true,
+      "allocation": "bc16"
+    },
+    "res://assets/photoreal/trees/pine_a_l0_color.webp": {
+      "sha256": "d7abc6d81e863717c688608ae2a388ba50cb2349eaa36fb7a1ffdca7f55317c4",
+      "size": 1522136,
+      "width": 2048,
+      "height": 2048,
+      "import_sha256": "53b04d3c5cdbf32dcd6bcc7e30a5c352230ad0fe8a0abe3b9d11b9671a1ebaf3",
+      "mipmaps": true,
+      "allocation": "bc16"
+    },
+    "res://assets/photoreal/trees/pine_a_l0_normal.webp": {
+      "sha256": "0a0d7ca8f2c8b142066d60fbdb36736220e306c3713f70413917fc4f20935801",
+      "size": 793924,
+      "width": 2048,
+      "height": 2048,
+      "import_sha256": "6b0f2aac0eb9e673ab121200537cf1ed64f5be8d846acebe65f745c6792f2b57",
+      "mipmaps": true,
+      "allocation": "bc16"
+    },
+    "res://assets/photoreal/trees/pine_a_l1_color.webp": {
+      "sha256": "35d4e6a994ce88be53f27a7e5bda315ac2821066106851c566e990df7f2c5948",
+      "size": 1754246,
+      "width": 2048,
+      "height": 1792,
+      "import_sha256": "bf6b6ba7265bef1b04aaced64bd8b816e5da2b0ea6ea2e022d263efd3767aa1d",
+      "mipmaps": true,
+      "allocation": "bc16"
+    },
+    "res://assets/photoreal/trees/pine_a_l1_normal.webp": {
+      "sha256": "afabe2554191b9a5f0f232e5f4a3612f3d3bb658b28b9867e9d42ee4886210e3",
+      "size": 1430754,
+      "width": 2048,
+      "height": 1792,
+      "import_sha256": "802b30956d433138bd0f3d9151b0f038cc48cdde8325813b8901178432b7f58a",
+      "mipmaps": true,
+      "allocation": "bc16"
+    },
+    "res://assets/photoreal/trees/pine_a_l2_color.webp": {
+      "sha256": "90b3c03c996508e1132aa1697afc249d44ed5ce0c4d84078b5873a40d4f1ea51",
+      "size": 1639986,
+      "width": 2048,
+      "height": 1536,
+      "import_sha256": "a7ba4ee7b1ba1f42bea8c3575eb1ca89dcabee2370c7b6ea3920f367284aed8a",
+      "mipmaps": true,
+      "allocation": "bc16"
+    },
+    "res://assets/photoreal/trees/pine_a_l2_normal.webp": {
+      "sha256": "80f3050b02e61f5dc7ef6ee1625fa47ca2479b646d02bd9916ede29724efff3e",
+      "size": 1386502,
+      "width": 2048,
+      "height": 1536,
+      "import_sha256": "0285ecbe82ad345a173964a039b328c547669ca4c7a452072857cfd2681ad6bc",
+      "mipmaps": true,
+      "allocation": "bc16"
+    },
+    "res://assets/photoreal/trees/pine_a_l3_color.webp": {
+      "sha256": "bdd6b3634ff0d86469126cb67dfe6f0e9f47d83961d29242e1ba3a4146f56d98",
+      "size": 268466,
+      "width": 1024,
+      "height": 512,
+      "import_sha256": "7322969235349adb65c01a6ae6736120c5442e9eb21df27c62ff0eb73962a0e7",
+      "mipmaps": true,
+      "allocation": "bc16"
+    },
+    "res://assets/photoreal/trees/pine_a_l3_normal.webp": {
+      "sha256": "166668e5a0e15e7cdb117cabfaa7ad93fe9fe33895cf20760917ce5bad457665",
+      "size": 268052,
+      "width": 1024,
+      "height": 512,
+      "import_sha256": "6ccbdb8e9ace14c34dbc7ddcbb0d5719d1b9646599f5f5bec59b2cc6037d8a5c",
+      "mipmaps": true,
+      "allocation": "bc16"
+    },
+    "res://assets/photoreal/trees/pine_b_l0_color.webp": {
+      "sha256": "fc804ca25f1c0d2db39132bbe2771018791729ccb11ee97ca1ee99f469929ee2",
+      "size": 1523066,
+      "width": 2048,
+      "height": 2048,
+      "import_sha256": "b801310e5253a35c3a14f07ebb7c5d4828ca0fa97cfd4a730b0703db86c420ea",
+      "mipmaps": true,
+      "allocation": "bc16"
+    },
+    "res://assets/photoreal/trees/pine_b_l0_normal.webp": {
+      "sha256": "5bc611217820494fa98b0fa4bad90e03ca5ea8ad688f29909af993c48812ff66",
+      "size": 789522,
+      "width": 2048,
+      "height": 2048,
+      "import_sha256": "93b80bbd2ed8e9e626cb897398d26fb35bef2ec0410447eab82a024043aacae1",
+      "mipmaps": true,
+      "allocation": "bc16"
+    },
+    "res://assets/photoreal/trees/pine_b_l1_color.webp": {
+      "sha256": "4deeccf7752dc7bd6cd936c38c867d0961cfcac2e3741edfbb0bdeae93dc9a78",
+      "size": 1682834,
+      "width": 2048,
+      "height": 1792,
+      "import_sha256": "c38318a1ae0c888828631da4ea8696135d89460c66679fc7242609c59ffc45c4",
+      "mipmaps": true,
+      "allocation": "bc16"
+    },
+    "res://assets/photoreal/trees/pine_b_l1_normal.webp": {
+      "sha256": "a5654c8adc7eac1a4c17b4023d0fba669a3afa312b41249aaaff6d2eb3c4fcd3",
+      "size": 1358362,
+      "width": 2048,
+      "height": 1792,
+      "import_sha256": "d6f029600b6d4c28052da4a0374a8fdec940cdc997000e6cac1e2b58db8b6c74",
+      "mipmaps": true,
+      "allocation": "bc16"
+    },
+    "res://assets/photoreal/trees/pine_b_l2_color.webp": {
+      "sha256": "401609f85d16b6a560b8fde2385cc172aa6d852f06e529c2a965cf118e955562",
+      "size": 1615280,
+      "width": 2048,
+      "height": 1536,
+      "import_sha256": "e7a8963f896cc2ebf1c705bde2566988dce5f47e69c7e625f9f3416837de710d",
+      "mipmaps": true,
+      "allocation": "bc16"
+    },
+    "res://assets/photoreal/trees/pine_b_l2_normal.webp": {
+      "sha256": "719bdb4666e984549b457342a1d78b15c0bf61fed8692b8d9779828190f1a76e",
+      "size": 1355588,
+      "width": 2048,
+      "height": 1536,
+      "import_sha256": "1b6106364880536d669f304b07198ca0339f6a51c4f68c5578424b21cfbbd81d",
+      "mipmaps": true,
+      "allocation": "bc16"
+    },
+    "res://assets/photoreal/trees/pine_b_l3_color.webp": {
+      "sha256": "dcbf9b3fc4f9c6fb488b26db06fe28038b127ff464419cb1aeafaa1224f8c850",
+      "size": 271128,
+      "width": 1024,
+      "height": 512,
+      "import_sha256": "1b30c643c02eb984b91fd738f025bb3e897e6f4263c454dccb1d4846bacad77a",
+      "mipmaps": true,
+      "allocation": "bc16"
+    },
+    "res://assets/photoreal/trees/pine_b_l3_normal.webp": {
+      "sha256": "f8a4903c940056d93d808fc720de0b78af9457ea280bab0dc433b2e8eba3b546",
+      "size": 267548,
+      "width": 1024,
+      "height": 512,
+      "import_sha256": "f8345f20ff63f86e8f1ce2c34a8b4590c614cf4b408b2b38702ee307cc690b2b",
+      "mipmaps": true,
+      "allocation": "bc16"
+    },
+    "res://assets/photoreal/trees/trunk_fir_a_color.webp": {
+      "sha256": "3f25e4862ac1c33cd6102983b7d421fd3880c9c52c23248151ac2397c4dbb688",
+      "size": 295176,
+      "width": 1024,
+      "height": 1024,
+      "import_sha256": "7893000027ee26bdc484f81ae9ba7759f30b610f0dd0a85f53ed57c78060f34d",
+      "mipmaps": true,
+      "allocation": "bc16"
+    },
+    "res://assets/photoreal/trees/trunk_fir_a_normal.webp": {
+      "sha256": "c27f066d3dd87203a80228bdd3b4619579426213a2790ddf6b073e51aa3b0450",
+      "size": 358070,
+      "width": 1024,
+      "height": 1024,
+      "import_sha256": "8881e843e671918118bdbca931bc6a4a9656dff882fa27fb100df6f694841e6b",
+      "mipmaps": true,
+      "allocation": "bc16"
+    },
+    "res://assets/photoreal/trees/trunk_fir_b_color.webp": {
+      "sha256": "1d94ca277765040cd47f4e5a8b0d4127c1a99f7d6c6f9294e78d2609ccb8a2a8",
+      "size": 225568,
+      "width": 1024,
+      "height": 1024,
+      "import_sha256": "086a7ee77d71bd2227063206406a94640fcdc00cb61f38435f39019786a7c0a5",
+      "mipmaps": true,
+      "allocation": "bc16"
+    },
+    "res://assets/photoreal/trees/trunk_fir_b_normal.webp": {
+      "sha256": "c51c7b2465fff7ba08913fbaa97ef16d24df65c21ad105734e5421e0f0d9beb9",
+      "size": 327682,
+      "width": 1024,
+      "height": 1024,
+      "import_sha256": "3364e5a58e395017c8d105b11cbd4dc21ba018993e677296ccee92ef290421d6",
+      "mipmaps": true,
+      "allocation": "bc16"
+    },
+    "res://assets/photoreal/trees/twig_broad_a_color.webp": {
+      "sha256": "696d73fbb0053df59db94b0e0d0ed22f94c579eb6f0013e4fc57fed361dc2d78",
+      "size": 110594,
+      "width": 1024,
+      "height": 1024,
+      "import_sha256": "c53987debbb15f63cf6260357a750dd2cd5f691795bad7d8828d3774da57622a",
+      "mipmaps": true,
+      "allocation": "bc16"
+    },
+    "res://assets/photoreal/trees/twig_broad_a_normal.webp": {
+      "sha256": "b172d345e520dbfb1f058b90c94ab344aa4ce49aae3ef0106853bb029ab6b0b7",
+      "size": 155980,
+      "width": 1024,
+      "height": 1024,
+      "import_sha256": "fa6a3e6445397ccb51fe6f9d36e2c23a186d374a2aa6cb7cf81e2f95fc5122c4",
+      "mipmaps": true,
+      "allocation": "bc16"
+    },
+    "res://assets/photoreal/understory/dry_branches_medium_01_color.webp": {
+      "sha256": "f5ec30f4c07b67666adcf203bcc290948a41855dbcc63378301fe29aac032024",
+      "size": 314416,
+      "width": 1024,
+      "height": 1024,
+      "import_sha256": "5071f82851e149db8ded078b0daa842ca584e5cfbc7c99ebb713d635d2bc3c49",
+      "mipmaps": true,
+      "allocation": "bc16"
+    },
+    "res://assets/photoreal/understory/dry_branches_medium_01_normal.webp": {
+      "sha256": "0363c44c52a494907d68ca57dfa72fb3656a1ea2e86da4d75b4694617557b2cc",
+      "size": 478396,
+      "width": 1024,
+      "height": 1024,
+      "import_sha256": "696b0be5d76e8bd78945387a5c143c6ef57603817ec3a9bfe2a12ab1b73b0487",
+      "mipmaps": true,
+      "allocation": "bc16"
+    },
+    "res://assets/photoreal/understory/fallen_color.webp": {
+      "sha256": "264549a6cde42d1eeb0e32bdd059a02d9f14a79532ec9ec090ec9ff1c4226917",
+      "size": 170922,
+      "width": 1536,
+      "height": 768,
+      "import_sha256": "e01c2c99aed058ffef21a33a62eec3682b8acf06e5f73d1d08d79413729251f1",
+      "mipmaps": true,
+      "allocation": "bc16"
+    },
+    "res://assets/photoreal/understory/fallen_normal.webp": {
+      "sha256": "bf69b288602ab07f2d9c1f1a466ac29907079e8d3481cfac39908453128bebb4",
+      "size": 114238,
+      "width": 1536,
+      "height": 768,
+      "import_sha256": "16222a4ea3e8255c0ecab6575df508c5bcf2f5b39479dfb582b4e4ce76864f82",
+      "mipmaps": true,
+      "allocation": "bc16"
+    },
+    "res://assets/photoreal/understory/fern_02_color.webp": {
+      "sha256": "cef99d25f59fe9aa8b110ea6426004a99921fdc7bfa59dc544321cb09acff2a7",
+      "size": 150946,
+      "width": 1024,
+      "height": 1024,
+      "import_sha256": "10e7fd937e95020301d8179681a0b9aabd319cc783d26bce43f939f8303d96c5",
+      "mipmaps": true,
+      "allocation": "bc16"
+    },
+    "res://assets/photoreal/understory/fern_02_normal.webp": {
+      "sha256": "00a4b61d7ee59fa70ebffd098e013ff3d191f247a52374f66fdaf43b45267226",
+      "size": 103088,
+      "width": 1024,
+      "height": 1024,
+      "import_sha256": "32c5f598c1a53df8c56cda949d44b0066d5174f967f6f28d5c72841130dbafcc",
+      "mipmaps": true,
+      "allocation": "bc16"
+    },
+    "res://assets/photoreal/understory/grass_medium_02_color.webp": {
+      "sha256": "1a311c4602ae49ddbf8e7b7674f9d4808faf9763ad5fb6d48890ec911288c2ff",
+      "size": 213546,
+      "width": 1024,
+      "height": 1024,
+      "import_sha256": "bd016d75b44a9c0fbcbc4faa33b0ff33ec13310cdda39baf17553e6c62285335",
+      "mipmaps": true,
+      "allocation": "bc16"
+    },
+    "res://assets/photoreal/understory/grass_medium_02_normal.webp": {
+      "sha256": "c530df8d719b4453653969d0a4c8528f8d19b79c927ff6db6294ebf987d181e3",
+      "size": 27856,
+      "width": 1024,
+      "height": 1024,
+      "import_sha256": "bef175c40cfab573de84424aff8239501021876c73427cc0a5840f6a07f265bf",
+      "mipmaps": true,
+      "allocation": "bc16"
+    },
+    "res://assets/photoreal/understory/namaqualand_boulder_04_arm.webp": {
+      "sha256": "8e4a1d01f82444f8d122ed03e5d5361ba74636471677dae9e6050995cc16af68",
+      "size": 525014,
+      "width": 2048,
+      "height": 2048,
+      "import_sha256": "bd34d2cba947b1d5648821538b373a36599bc8e7b298c5768879fdadd5786f43",
+      "mipmaps": true,
+      "allocation": "bc16"
+    },
+    "res://assets/photoreal/understory/namaqualand_boulder_04_color.webp": {
+      "sha256": "645608a595b32a571164d7255eaf36112fcc0136d13d1e1025d5c35f9c89b779",
+      "size": 1227850,
+      "width": 2048,
+      "height": 2048,
+      "import_sha256": "7a0ea04d9848663a0163dde96a3c11c449a4bc8e79d51818d92b95271fdee083",
+      "mipmaps": true,
+      "allocation": "bc16"
+    },
+    "res://assets/photoreal/understory/namaqualand_boulder_04_normal.webp": {
+      "sha256": "0376f01b0fd2f7b189b49bba7936d1d8f5e092122ca9f91fa32e79e8a1aead4f",
+      "size": 970736,
+      "width": 2048,
+      "height": 2048,
+      "import_sha256": "9613ba0c4b7944e260112663d9a34eb03c09f35b61d21ba7b59af7b3dac7b4e0",
+      "mipmaps": true,
+      "allocation": "bc16"
+    },
+    "res://assets/photoreal/understory/root_cluster_01_color.webp": {
+      "sha256": "f9dc605296d99c023a6fae534f42d2cd231151c748c5352ba53f6fee1403d9f0",
+      "size": 296768,
+      "width": 1024,
+      "height": 1024,
+      "import_sha256": "28d6ade8b9a428142317220326a591dfbee3fa48cea8d32e3afe554b93b1bfa0",
+      "mipmaps": true,
+      "allocation": "bc16"
+    },
+    "res://assets/photoreal/understory/root_cluster_01_normal.webp": {
+      "sha256": "87efc30c5e3dca257d66acd0e06d77ca81d096c3886e2d8a45f5d23125df3484",
+      "size": 576750,
+      "width": 1024,
+      "height": 1024,
+      "import_sha256": "53d9112726087cc4dcf4316c6bdfad88d60c79a71f26a755dd9ccf62d19dcf12",
+      "mipmaps": true,
+      "allocation": "bc16"
+    },
+    "res://assets/photoreal/understory/shrub_02_color.webp": {
+      "sha256": "c33bb1df143666321a1ff1e5aca3b77bfa8179ff16dbc857f2839536b838f045",
+      "size": 178286,
+      "width": 1024,
+      "height": 1024,
+      "import_sha256": "cbe8d92e6f999e1ba28839619443c14f544a9ecb23c65df0a716da6708ea2022",
+      "mipmaps": true,
+      "allocation": "bc16"
+    },
+    "res://assets/photoreal/understory/shrub_02_normal.webp": {
+      "sha256": "6e1ac8ecd45671d7b60f13e34ca72edfde8e1639ccb4a2ef08491e7924ca73ea",
+      "size": 143126,
+      "width": 1024,
+      "height": 1024,
+      "import_sha256": "3654010ba63a548bf3bbf20f414e0e32acccfa86640216287417bcf42ab97646",
+      "mipmaps": true,
+      "allocation": "bc16"
+    },
+    "res://assets/photoreal/understory/shrub_03_color.webp": {
+      "sha256": "4704f5c51e5bdc9b8707c92562febba7f966517491383ccd0ec31ee07e220c9b",
+      "size": 222906,
+      "width": 1024,
+      "height": 1024,
+      "import_sha256": "c61e9ce4e6df9106a7de93b09e26c1749fd5f2f312b5796a13e9c6c13e79b6c7",
+      "mipmaps": true,
+      "allocation": "bc16"
+    },
+    "res://assets/photoreal/understory/shrub_03_normal.webp": {
+      "sha256": "e7794f77736657a04a877f186d8548bc2c908df92188484ce93c596101d055c6",
+      "size": 152292,
+      "width": 1024,
+      "height": 1024,
+      "import_sha256": "7c951d9324c547a77581170e50c9bef4461f061b6b379d6596cd48829a9bd035",
+      "mipmaps": true,
+      "allocation": "bc16"
+    },
+    "res://assets/photoreal/understory/weed_plant_02_color.webp": {
+      "sha256": "aa3311bcf6001ea8ad3b671bf1a5c66479904394dc0492dd84bf7d95cee0dcc5",
+      "size": 235418,
+      "width": 1024,
+      "height": 1024,
+      "import_sha256": "27636a09baddeaafa88f1969480976c13cffb0178adc88a807e0f1b3214240f6",
+      "mipmaps": true,
+      "allocation": "bc16"
+    },
+    "res://assets/photoreal/understory/weed_plant_02_normal.webp": {
+      "sha256": "3c897271b75898ace92b5a3b02a78e2259b7aec2a0a00f82f9f524ee96673d40",
+      "size": 221408,
+      "width": 1024,
+      "height": 1024,
+      "import_sha256": "80b9c8198c055544f39ba43b86a961de91c2a1aa634fd0f61141d32d5d3b9381",
+      "mipmaps": true,
+      "allocation": "bc16"
+    },
+    "res://assets/photoreal/weathered_brown_planks_arm.webp": {
+      "sha256": "226851b17645bc1d8bce7d9d0188109b5fd17f00c9d2bb31076f5ec94011ab7c",
+      "size": 684208,
+      "width": 2048,
+      "height": 2048,
+      "import_sha256": "0a964a365a7155c7b3803c89c38ee59b37648ae9352012ff121ec46f9f1f2c72",
+      "mipmaps": true,
+      "allocation": "bc16"
+    },
+    "res://assets/photoreal/weathered_brown_planks_diff.webp": {
+      "sha256": "85946452cc89eaf9dc96055e6411f7c4ba10a1106e828e025fd3c33f8f91c0f7",
+      "size": 865644,
+      "width": 2048,
+      "height": 2048,
+      "import_sha256": "9db6a29771d401ea46c592c5ea8eb58666f37044532a4775349942598df678c7",
+      "mipmaps": true,
+      "allocation": "bc16"
+    },
+    "res://assets/photoreal/weathered_brown_planks_nor.webp": {
+      "sha256": "b6b861ce47021c45be2f482708cd881a397d54ec47a78db0f2c86a07293789c9",
+      "size": 1274910,
+      "width": 2048,
+      "height": 2048,
+      "import_sha256": "6174da586bd54b94c6d003f64abe88b36cd920d8fd5cce3ceb49b526c430afb2",
+      "mipmaps": true,
+      "allocation": "bc16"
+    },
+    "res://assets/photoreal/weathered_plank_siding_arm.webp": {
+      "sha256": "563ff4614820278ed12e1ab19e8720887622c5f3baafae25dc41fdbb53148b03",
+      "size": 173496,
+      "width": 2048,
+      "height": 2048,
+      "import_sha256": "a85045ce9f939d3157e691ccf48b96b39c39c21a337d6758579e62a0fa146634",
+      "mipmaps": true,
+      "allocation": "bc16"
+    },
+    "res://assets/photoreal/weathered_plank_siding_diff.webp": {
+      "sha256": "e3dd2094bbdb4fec543c2eb013aded3848034991b4fa207a9d3322aa31f01282",
+      "size": 458792,
+      "width": 2048,
+      "height": 2048,
+      "import_sha256": "076855be77eff604bd04d72723e59d2994c020401c22ac3fa8b1a47d2cca6937",
+      "mipmaps": true,
+      "allocation": "bc16"
+    },
+    "res://assets/photoreal/weathered_plank_siding_nor.webp": {
+      "sha256": "4c7103043757fed6a0d850ae4349c2ca5bd93c108fff98755bb8ab224e46800a",
+      "size": 587324,
+      "width": 2048,
+      "height": 2048,
+      "import_sha256": "50a0bd15040f2e7bd060ff21c937099a801256c3e3e138c22c1cf3173e2897ad",
+      "mipmaps": true,
+      "allocation": "bc16"
+    },
+    "res://assets/photoreal/wood_peeling_paint_weathered_arm.webp": {
+      "sha256": "bae4aafc7306013b3a4611f3e80dcf93112fb2c280ca781ae9ab09f5724e10ee",
+      "size": 223440,
+      "width": 2048,
+      "height": 2048,
+      "import_sha256": "e74620bbf2bdb884a8e320aa67497016ce69e30d82c9df8e41489f7530b7c3ca",
+      "mipmaps": true,
+      "allocation": "bc16"
+    },
+    "res://assets/photoreal/wood_peeling_paint_weathered_diff.webp": {
+      "sha256": "c2466e76f5241e0e259403d5ea463c64c675202285c4a099a65904bd07c57684",
+      "size": 893360,
+      "width": 2048,
+      "height": 2048,
+      "import_sha256": "69a2531f50f7a501c3a89f5786d651c43ee59265282122f8c79b1315499d6459",
+      "mipmaps": true,
+      "allocation": "bc16"
+    },
+    "res://assets/photoreal/wood_peeling_paint_weathered_nor.webp": {
+      "sha256": "94251517e5f406b6ed1adce989d90422eb522c89823b6a37034fb560d77edb99",
+      "size": 1435400,
+      "width": 2048,
+      "height": 2048,
+      "import_sha256": "1f37a2970cec16e4d4f38646828ccd1eb4023a97e8e158c16bd5323b9edb0cb9",
+      "mipmaps": true,
+      "allocation": "bc16"
+    },
+    "res://assets/photoreal/worn_corrugated_iron_arm.webp": {
+      "sha256": "bac0850d2bb91b4a7fe56611b7fc746d02b5d1b37d465f022ba91cedc1f4428e",
+      "size": 494352,
+      "width": 2048,
+      "height": 2048,
+      "import_sha256": "449ed9d9772ba6fe8c7747173140aa9cd4e3283445f8b966dc596fe667d70fc2",
+      "mipmaps": true,
+      "allocation": "bc16"
+    },
+    "res://assets/photoreal/worn_corrugated_iron_diff.webp": {
+      "sha256": "281a6aec9d55a53224c4d422c6fd7986aea2c8cf0eee0f058ea1409613472896",
+      "size": 847272,
+      "width": 2048,
+      "height": 2048,
+      "import_sha256": "54a75e92ecafd2471889bf97352b7fe15e8fd3637b1b4988ed1d6a31dd5b5453",
+      "mipmaps": true,
+      "allocation": "bc16"
+    },
+    "res://assets/photoreal/worn_corrugated_iron_nor.webp": {
+      "sha256": "2136e277af657361be8b07acafda68ecc5c5cd21c2c3504480fff57ced7a97c3",
+      "size": 1717556,
+      "width": 2048,
+      "height": 2048,
+      "import_sha256": "9d8a07cd4f5ec40a0eb2d63abe4a345adb0e5ff5099072a13297293a215de6f7",
+      "mipmaps": true,
+      "allocation": "bc16"
+    }
+  },
+  "loader_contract": {
+    "maps/Fidelity.gd": "7771631a3ed94f8cdbf9b6d87cf9ea617858da1d1dd8ad9e79252f1f59f828c1",
+    "maps/MapBase.gd": "3020c9b0ec2c1dfd7d84f80be8530cf6004ea237b85668d565f9897188518a73",
+    "maps/photoreal/ScanTrees.gd": "5421ebc0988b68430008c038cdf6b31318d7bed329e23ec6a8bff8da02d290bd",
+    "maps/photoreal/ScanCover.gd": "89673005d52c49097223e145289823e88ddd1409a7ac74a18e8fe626ef445abd",
+    "maps/photoreal/ScanDress.gd": "7c5a7c37addd3d1cd452ec01960352d491ec09205216fdbd5875ca80a1073211",
+    "maps/photoreal/GroundPatch.gd": "51f5611d1c3b30cadbc0823b46289fd7feb8158090b6208dbd7cfab923c774c6",
+    "maps/photoreal/ScanHills.gd": "f8397ad5f528f111d9c88aebc4c5ca6a632aca77cfc91df96b179de3c87f0a41"
+  }
+}

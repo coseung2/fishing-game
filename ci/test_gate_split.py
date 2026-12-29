@@ -1120,5 +1120,13 @@ class Evidence(unittest.TestCase):
             self.assertLess(res["effective_available"], g.SHADER_RSS_LIMIT + g.SHADER_RESERVE)
 
 
+class CardTextureManifest(unittest.TestCase):
+    def test_source_manifest_drift(self):
+        result = subprocess.run([sys.executable, "-I", str(ROOT/"ci/card_textures.py"), "check"],
+                                cwd=ROOT, text=True, capture_output=True, timeout=60)
+        self.assertEqual(result.returncode, 0, result.stdout+result.stderr)
+        self.assertRegex(result.stdout, r"CARD_TEXTURE_MANIFEST maps=\d+ assets=\d+ PASS")
+
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)
