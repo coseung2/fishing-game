@@ -1,5 +1,5 @@
 extends "res://tools/CheckedTree.gd"
-## CI: ^BUILDER DEFERRED PASS$
+## CI: (?m)^BUILDER DEFERRED PASS$
 ## MapBase.later: direct builds run immediately; builders keep an instance-local
 ## FIFO until the main thread has joined and attached the world. A discarded
 ## world neither executes its queued work nor retains its captured resources.
