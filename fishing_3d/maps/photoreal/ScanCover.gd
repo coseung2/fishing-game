@@ -102,6 +102,14 @@ static func _material(id: String, tall: float) -> Material:
 	return s
 
 
+## Puts a worn material back to how `fresh` is, in place: others hold it too.
+static func _renew(worn: Material, fresh: Material) -> void:
+	if worn is not ShaderMaterial: return
+	for p: Dictionary in worn.shader.get_shader_uniform_list():
+		worn.set_shader_parameter(p.name, fresh.get_shader_parameter(p.name))
+	if worn.next_pass != null and fresh.next_pass != null: _renew(worn.next_pass, fresh.next_pass)
+
+
 ## A model read afresh from its file, so its meshes are the caller's to dress.
 ## Copying a loaded mesh instead reads it back from the renderer, which waits.
 static func own_scene(path: String) -> Node:
@@ -126,9 +134,14 @@ static func forms(world, id: String) -> Array:
 			if pair.size() < 2: break
 			out.append(pair)
 		scene.free()
-		_made[id] = [out, mat]
+		_made[id] = [out, mat, world.get_instance_id()]
+	elif _made[id][2] != world.get_instance_id():
+		# The meshes outlive the place, and so does what they wear. The last place
+		# may have fed it its own ground, wind and greens.
+		_renew(_made[id][1], _material(id, maxf(_made[id][0][0][0].get_aabb().end.y, .1)))
+		_made[id][2] = world.get_instance_id()
 	if PIECES[id].has('wind') or PIECES[id].has('weed'): world.windy(_made[id][1])
-	# The material outlives the place: each place says anew how far round the
+	# Each place says for itself how far round the
 	# player its weeds lean aside (0: they stand).
 	if PIECES[id].has('wind'): _made[id][1].set_shader_parameter('parting', float(world.get('weeds_part') if world.get('weeds_part') != null else 0.0) if id in ['shrub', 'herb', 'willow'] else 0.0)
 	return _made[id][0]
