@@ -4,10 +4,7 @@ var w=SanbitReservoir.new()
 const MapCatalog=preload('res://maps/MapCatalog.gd')
 const Teeth=preload('res://scripts/fishing/Teeth.gd')
 const MapPicker=preload('res://maps/MapPicker.gd')
-const FishingPosition := preload("res://scripts/save/FishingPosition.gd")
-## The launcher enables this for the active game profile.
-var persist_position := false
-var _played := false
+## The place being fished. It is not saved: every visit starts at the reservoir.
 var map_id:=MapCatalog.DEFAULT
 var picker=MapPicker.new()
 var _ambience:={}
@@ -484,7 +481,6 @@ func _ready():
 	if prefs.sound: set_audio(true)
 	_attach_gyeonji()
 	menu('intro')
-	_restore_position()
 	if journal!=null and not journal.notice.is_empty(): status.text=journal.notice
 	elif collection!=null and not collection.notice.is_empty(): status.text=collection.notice
 func _aquarium_order_revision() -> Array:
@@ -750,7 +746,6 @@ func _complete_catch(target, rec: Dictionary, replayed: bool) -> void:
 ## The fish on the card is kept now, in either collection, so it reaches the
 ## log too; one let go without a record never does.
 func _log_kept_catch() -> void:
-	_save_position()
 	if not pending.is_empty(): f.log_landed(int(pending.id),float(pending.cm))
 
 func release_unrecorded():
@@ -909,7 +904,6 @@ func _angling_notice(text: String) -> void:
 	else:
 		notify(text)
 func menu(next, capture_click=false):
-	if next=='play': _played=true
 	var was_visit: bool = screen in ['tank','shop']
 	var is_visit: bool = next in ['tank','shop']
 	var weather_tank_boundary: bool = (screen=='tank')!=(next=='tank')
@@ -2083,7 +2077,6 @@ func _notification(what):
 		set_audio(true)
 
 func _exit_tree():
-	if persist_position and _played and is_instance_valid(p): _save_position()
 	if yoyo_log!=null: yoyo_log.keep()
 	if is_instance_valid(f):
 		f.save_wear()
@@ -2559,20 +2552,6 @@ func home_line()->String:
 
 func place_title() -> String:
 	return MapCatalog.find(map_id).get('title','산빛 저수지')
-
-func _save_position() -> void:
-	if not persist_position: return
-	if not FishingPosition.store(save_path,map_id,p.position,p.rotation.y,p.eye.rotation.x):
-		_later_notices.append('낚시 자리를 저장하지 못했어요.')
-
-func _restore_position() -> void:
-	if not persist_position: return
-	var at := FishingPosition.read(save_path)
-	if at.is_empty() or not travel(at.place): return
-	# 지형이 바뀌었거나 배가 이동했으면 도착 지점에서 다시 시작한다.
-	var feet: Vector3 = at.position
-	if Vector2(feet.x,feet.z).length() <= p.bound and p._supported_at(feet,true):
-		_stand(at)
 
 func _stand(at: Dictionary) -> void:
 	p.clear_walk_recovery()

@@ -14,7 +14,6 @@ func exercise() -> void:
 			"broken":
 				write_fixture(path, "{broken")
 				write_fixture(LakePurse.path_for(path), "{")
-				write_fixture(Position.path_for(path), "{")
 			"partial":
 				write_fixture(path, SAVED)
 				write_fixture(path + ".tmp", '[{"id":')
@@ -32,7 +31,6 @@ func exercise() -> void:
 			check(not lake.journal.notice.is_empty(), kind + " 복구 안내")
 		if kind == "broken":
 			check(lake.f.purse.locked, "손상된 지갑 보호")
-			check(lake.map_id == Maps.DEFAULT, "손상된 위치의 기본 낚시터")
 		await close_game()
 		if original.is_empty():
 			check(not FileAccess.file_exists(path), kind + " 미확정 파일 유지")

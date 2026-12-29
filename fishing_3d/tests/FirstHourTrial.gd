@@ -3,7 +3,6 @@ extends SceneTree
 
 const Lake := preload("res://Lake.tscn")
 const Maps := preload("res://maps/MapCatalog.gd")
-const Position := preload("res://scripts/save/FishingPosition.gd")
 const LakePurse := preload("res://scripts/shop/Purse.gd")
 const Land := preload("res://tests/Land.gd")
 const DT := 1.0 / 60.0
@@ -40,7 +39,6 @@ func open_game(profile: String) -> void:
 	lake.save_path = profile.path_join("catch.json")
 	lake.aquarium_save_path = profile.path_join("decor.json")
 	lake._shop_profile_dir = profile
-	lake.persist_position = true
 	lake.calendar_day = func() -> int: return 20500
 	root.add_child(lake)
 	lake.set_process(false)
@@ -161,18 +159,11 @@ func exercise() -> void:
 	var expected := inventory()
 	check(expected["도감"] == {5: 1, 0: 1, 74: 1}, "방생과 확장 어종도 도감에 등록")
 	check(lake.records.size() == 2 and lake.ext_records.size() == 1, "기본·확장 기록")
-	var position: Vector3 = lake.p.position
-	var position_path := Position.path_for(lake.save_path)
-	check(FileAccess.file_exists(position_path), "어획 결정과 함께 위치 저장")
-	check(position.distance_to(lake.w.spawn().position) > .1, "이동한 자리에서 저장")
 	await close_game()
-	write_fixture(position_path + ".tmp", '{"place":"sanbit_reservoir","x":0,"y":0,"z":0,"yaw":0,"pitch":0}')
 	await open_game(folder)
 	var actual := inventory()
 	for key in expected:
 		check(actual[key] == expected[key], "%s 복원 %s → %s" % [key, expected[key], actual[key]])
-	check(lake.map_id == "mist_valley" and lake.w.place_id == "mist_valley", "낚시터 복원 " + lake.map_id)
-	check(lake.p.position.is_equal_approx(position), "좌표 복원 %s → %s" % [position, lake.p.position])
 
 
 func write_fixture(path: String, contents: String) -> void:
