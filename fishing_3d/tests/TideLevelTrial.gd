@@ -1,4 +1,4 @@
-extends SceneTree
+extends "res://tools/CheckedTree.gd"
 ## CI: (?m)^TIDE_TRIAL: [1-9]\d* checks, 0 failures$
 ## The tidal flat's tide-driven water level: the rise follows the tide's low
 ## water (0) and high water (0.45 m) on a cosine, the ground and everything

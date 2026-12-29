@@ -1,4 +1,4 @@
-extends SceneTree
+extends "res://tools/CheckedTree.gd"
 ## CI: (?m)^PLACE_REQUESTS_TRIAL: [1-9]\d* checks, 0 failures$
 ## Requests for the place reasons (A): each new request is done only by a
 ## catch that meets every condition written on it, at the right place, spot,

@@ -1,4 +1,4 @@
-extends SceneTree
+extends "res://tools/CheckedTree.gd"
 ## CI: (?m)^Fish faces: 34 species, \d+ checks, 0 failures$
 ## A fish with a jaw breathes, fights and gasps in its own way, leaves the
 ## line where it is tied, and never touches the random numbers.

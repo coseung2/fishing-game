@@ -1,4 +1,4 @@
-extends SceneTree
+extends "res://tools/CheckedTree.gd"
 ## CI: (?m)^AQUARIUM_TANKS_TRIAL: 76 checks, 0 failures$
 ## The row of tanks: which fish lives where, what is written, and moving
 ## through them with keys, wheel, drag and buttons. Real Lake, throwaway saves.

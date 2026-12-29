@@ -1,4 +1,4 @@
-extends SceneTree
+extends "res://tools/CheckedTree.gd"
 ## CI: (?m)^CATCH_LOG_TRIAL: [1-9]\d* checks, 0 failures$
 ## The catch log keeps each catch with where and how it was caught, the
 ## longest of each fish overall and at each place, and the conditions each

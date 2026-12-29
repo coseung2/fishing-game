@@ -1,4 +1,4 @@
-extends SceneTree
+extends "res://tools/CheckedTree.gd"
 ## CI: (?m)^NEGRO_WIRE_TRIAL: [1-9]\d* checks, 0 failures$
 ## Blackwater teeth and the wire leader: purchase with existing points and
 ## shelf, old purse files unchanged, the wire condition on the blackwater's

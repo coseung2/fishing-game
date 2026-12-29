@@ -1,4 +1,4 @@
-extends SceneTree
+extends "res://tools/CheckedTree.gd"
 ## CI: (?m)^SEA_BOIL_TRIAL: [1-9]\d* checks, 0 failures$
 ## The open sea is read by its birds: a boil comes, feeds, moves on and sinks,
 ## laid out by the day alone; a cast before it meets the wanderers far oftener

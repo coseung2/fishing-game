@@ -1,4 +1,4 @@
-extends SceneTree
+extends "res://tools/CheckedTree.gd"
 ## Actual Lake and Camp entry points with a disposable profile. The bite and
 ## species are deterministic fixture inputs; cast, native fight, bank and
 ## emitted landing use the game code.

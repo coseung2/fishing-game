@@ -1,4 +1,4 @@
-extends SceneTree
+extends "res://tools/CheckedTree.gd"
 ## Godot (4.6.2) gives a function's local or argument the value of a uniform
 ## of the same name, without a word. ground_lift()'s `far` became a fade
 ## distance of 20 that way and lifted fallen bark off the ground, and

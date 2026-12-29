@@ -1,4 +1,4 @@
-extends SceneTree
+extends "res://tools/CheckedTree.gd"
 ## CI: (?m)^RIG_GUIDE_TRIAL: [1-9]\d* checks, 0 failures$
 ## The rig's card on the tackle page (Z) names the fish of this place that the
 ## rig suits on the bait the player has chosen: only fish that live here, only fish the rig makes bite

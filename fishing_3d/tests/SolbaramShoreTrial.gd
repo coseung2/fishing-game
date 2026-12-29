@@ -1,4 +1,4 @@
-extends SceneTree
+extends "res://tools/CheckedTree.gd"
 ## CI: (?m)^SOLBARAM_STRAND [1-9]\d* checks / 0 fail;
 ## Numeric/contract coverage only; a render and blind visual review are independent.
 const Place := preload("res://maps/EstuaryBreakwater.gd")

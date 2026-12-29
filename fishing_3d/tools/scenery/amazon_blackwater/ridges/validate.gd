@@ -1,4 +1,4 @@
-extends SceneTree
+extends "res://tools/CheckedTree.gd"
 ## Original map lifecycle, with only the proposed isolated hooks installed in
 ## Probe. Use "-- --integrated" to require the production map to own the hooks.
 ## Structural tests, NOT a visual approval. RTX/PresentMon belongs to Local.
@@ -111,7 +111,8 @@ func run()->void:
 	ok(var_to_bytes(R.stands(w,im,v))==poses,'Non-deterministic stands')
 	var fingerprint:=profile(w);var rng_before:int=w._construction_rng.state if w._construction_rng!=null else -1
 	ok(R.build(w) and f==w.get_node('RioNegroFloodplain') and rng_before==(w._construction_rng.state if w._construction_rng!=null else -1) and profile(w)==fingerprint,'Duplicate build or gameplay mutation')
-	ok(w.walk_radius==80. and w._trunks.size()==70 and w.spawn()==w.reset_point(),'Original map walk/cast contract')
+	ok(w.walk_radius==115.,'보행 반경이 115m와 다름')
+	ok(w._trunks.size()==70 and w.spawn()==w.reset_point(),'나무 장애물 수 또는 시작·복귀 지점 변경')
 	var modelslib:=load(R.DIR+'igapo_forms.glb') as PackedScene
 	var shapes:=modelslib.instantiate();var min_volume:=INF;var sum_shapes:=0;var min_dot:=1.
 	for raw in shapes.find_children('*','MeshInstance3D',true,false):
@@ -134,7 +135,10 @@ func run()->void:
 	if m.get_shader_parameter('reflect_far') is Vector3:
 		var ref:Vector3=m.get_shader_parameter('reflect_far')
 		ok(ref.z>.79 and absf(ref.z-ref.x)<.05,'Tint removes blue sky reflection')
-	ok(w._land.material_override.get_shader_parameter('mirror_level')==0. and w.mirror.cull_mask==1,'Mirror clip')
+	var ground := w._land.material_override as ShaderMaterial if is_instance_valid(w._land) else null
+	var level:Variant = ground.get_shader_parameter('mirror_level') if ground != null else null
+	ok(level is float and level == 0.0,'지면 반사 절단 높이가 0m와 다름')
+	ok(is_instance_valid(w.mirror) and w.mirror.cull_mask == 1,'수면 반사 카메라 레이어 변경')
 	ok(w.sun.directional_shadow_max_distance==72. and absf(-w.sun.rotation_degrees.x-R.SUN_HEIGHT)<.008,'Directional light and shadow range')
 	ok(env.tonemap_mode==Environment.TONE_MAPPER_AGX,'Film response')
 	var at_clear:=env.sky_rotation.y

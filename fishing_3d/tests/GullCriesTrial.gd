@@ -1,4 +1,4 @@
-extends SceneTree
+extends "res://tools/CheckedTree.gd"
 ## CI: (?m)^GULL_CRIES_TRIAL: [1-9]\d* checks, 0 failures$
 ## The gulls are one real bird's cries: near ones come from a place at uneven
 ## times, never at night, and the far bed runs on without a seam.

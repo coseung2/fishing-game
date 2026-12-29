@@ -1,4 +1,4 @@
-extends SceneTree
+extends "res://tools/CheckedTree.gd"
 ## CI: Fishing pointer: [1-9]\d* checks, 0 failures
 
 const Pointer = preload("res://scripts/input/FishingPointer.gd")

@@ -1,4 +1,4 @@
-extends SceneTree
+extends "res://tools/CheckedTree.gd"
 ## Actual Lake/Angling/Camp with synthetic physical-key injection (not OS
 ## device input). The cut clock is real elapsed time even under fixed-step
 ## physics; only the bite/species/seeds are fixtures.

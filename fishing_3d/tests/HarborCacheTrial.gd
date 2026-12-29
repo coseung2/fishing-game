@@ -1,4 +1,4 @@
-extends SceneTree
+extends "res://tools/CheckedTree.gd"
 ## CI: (?m)^HARBOR_CACHE_TRIAL: [1-9]\d* checks, 0 failures$
 ## The two new parts are plain Variant data. Exercise the same glyph builder,
 ## imported scan AABBs, fallback and cache shape guards without Forward+.

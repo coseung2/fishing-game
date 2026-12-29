@@ -1,4 +1,4 @@
-extends SceneTree
+extends "res://tools/CheckedTree.gd"
 ## CI: Hook strain: 12 checks, 0 failures
 ## A fish too heavy for the leader its hook is tied on fights and then breaks
 ## off, in the ordinary fight in the real lake (CatchPressure, Angling._fray);

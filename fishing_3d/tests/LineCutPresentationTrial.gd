@@ -1,4 +1,4 @@
-extends SceneTree
+extends "res://tools/CheckedTree.gd"
 ## CI: (?m)^LINE_CUT_PRESENTATION_TRIAL: [1-9]\d* checks, 0 failures$
 ## Actual Hud CanvasItem calls with a narrow fake host; real RustTug inheritance,
 ## real TugGauge and real TackleSounds/PcmClip. No solver/hardware/pixel claim.

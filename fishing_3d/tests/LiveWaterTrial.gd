@@ -1,4 +1,4 @@
-extends SceneTree
+extends "res://tools/CheckedTree.gd"
 ## CI: LIVE WATER PASS
 ## The answering water (maps/photoreal/LiveWater.gd) without a graphics card:
 ## what is asked of the grid, where it lies, and what it takes to be standing

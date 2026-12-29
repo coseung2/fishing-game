@@ -1,4 +1,4 @@
-extends SceneTree
+extends "res://tools/CheckedTree.gd"
 ## CI: (?m)^Baits: \d+ checks, 0 failures$
 ## Seven baits at Sanbit: every kind has one it mostly comes to, none is shut
 ## out by any, and each bait draws its own company at the school it lands on

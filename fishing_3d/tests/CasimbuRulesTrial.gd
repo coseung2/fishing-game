@@ -1,4 +1,4 @@
-extends SceneTree
+extends "res://tools/CheckedTree.gd"
 ## CI: (?m)^CASIMBU_RULES_TRIAL: [1-9]\d* checks, 0 failures$
 ## Casimbu riffle's place rules (B): the visible fish from the Xingu weigh in
 ## as the place table says and a drawn sample follows those shares; the three

@@ -1,4 +1,4 @@
-extends SceneTree
+extends "res://tools/CheckedTree.gd"
 ## CI: (?m)^AQUARIUM_FEATURE_TRIAL [1-9]\d* checks / 0 failures$
 ## Synthetic Godot events reach the actual game input and real fishing rules.
 ## No existing save data is opened. A separate browser QA uses trusted input.

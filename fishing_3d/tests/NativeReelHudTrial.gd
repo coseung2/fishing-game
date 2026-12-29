@@ -1,4 +1,4 @@
-extends SceneTree
+extends "res://tools/CheckedTree.gd"
 ## CI: (?m)^NATIVE_REEL_HUD_TRIAL: [1-9]\d* checks, 0 failures$
 ## Exercise actual Hud._draw via CanvasItem redraws, retaining its drawing calls.
 ## The former payout label is deliberately gone; drag notice keeps its only text slot.

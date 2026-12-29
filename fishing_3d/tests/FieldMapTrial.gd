@@ -1,4 +1,4 @@
-extends SceneTree
+extends "res://tools/CheckedTree.gd"
 ## CI: FIELD_MAP_TRIAL [1-9]\d* checks, 0 failures
 ## Coordinates, grid codes, pins, when the small strip shows, and the map's
 ## keys, pan, zoom and layout in the 1280x720 base (1.5x at 1920x1080).

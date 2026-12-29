@@ -1,4 +1,4 @@
-extends SceneTree
+extends "res://tools/CheckedTree.gd"
 ## CI: (?m)^FIRST_LEAP: \d+ checks, 0 failures$
 ## The fish that leaps is made before its first leap, once, and stays unseen;
 ## and plants made for the water's mirror leave the player's view alone.

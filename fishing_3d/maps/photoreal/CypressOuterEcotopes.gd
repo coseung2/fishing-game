@@ -35,6 +35,35 @@ var auditing := false
 
 
 func dress(world, by: Dictionary, feet: Dictionary, wet: bool, channel: Callable, leaf_pose: Callable) -> void:
+	# Audits still run the original planner; ordinary construction reuses the
+	# private-RNG plan, preserving shared list identities and wet->dry state.
+	if world._construction_rng == null or world.has_meta(&"cypress_outer_audit"):
+		_dress_live(world,by,feet,wet,channel,leaf_pose)
+		return
+	var ran := [false]
+	var make := func()->Dictionary:
+		ran[0]=true
+		var sizes:Dictionary={}
+		for key in by: sizes[key]=by[key].size()
+		_dress_live(world,by,feet,wet,channel,leaf_pose)
+		var delta:Dictionary={}
+		for key in by:
+			var first:int=sizes.get(key,0)
+			if not sizes.has(key) or by[key].size()!=first: delta[key]=by[key].slice(first)
+		return {"delta":delta,"feet":feet,"beds":beds,"wood":wood,"occupied":occupied}
+	var saved:Dictionary=world.keep("cypress_outer_%s"%("wet" if wet else "dry"),make)
+	if ran[0]: return
+	for key in saved.delta:
+		if not by.has(key): by[key]=[]
+		by[key].append_array(saved.delta[key])
+	var saved_feet:Dictionary=saved.feet.duplicate(true)
+	feet.clear()
+	feet.merge(saved_feet)
+	beds.assign(saved.beds.duplicate(true))
+	wood=saved.wood.duplicate(true)
+	occupied=saved.occupied.duplicate(true)
+
+func _dress_live(world, by: Dictionary, feet: Dictionary, wet: bool, channel: Callable, leaf_pose: Callable) -> void:
 	auditing = world.has_meta(&"cypress_outer_audit")
 	var before := by.duplicate(true) if auditing else {}
 	var state: int = world._construction_rng.state if auditing else 0

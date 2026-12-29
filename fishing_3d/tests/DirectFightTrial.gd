@@ -1,4 +1,4 @@
-extends SceneTree
+extends "res://tools/CheckedTree.gd"
 ## CI: (?m)^Direct fight replay: 7 casts, movement and aim paired, pull and reel, break and catch, no writes$
 ## CI: (?m)^Shop to rod: B and N, refused owner, 1 minnow cast, footwork and reel, no writes$
 ## Stock Lake, native 4.8, 60 Hz. Injected events, not OS/GPU/latency proof.

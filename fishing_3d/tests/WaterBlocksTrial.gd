@@ -1,4 +1,4 @@
-extends SceneTree
+extends "res://tools/CheckedTree.gd"
 ## CI: (?m)^WATER_BLOCKS_TRIAL: [1-9]\d* checks, 0 failures$
 ## What is drawn through the water meets what stands in it (WaterBlocks): the
 ## line lies over a stone or round it and never through, a lure climbs one and

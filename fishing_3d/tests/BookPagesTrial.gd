@@ -1,4 +1,4 @@
-extends SceneTree
+extends "res://tools/CheckedTree.gd"
 ## CI: (?m)^Book pages: \d+ checks, 0 failures$
 ## Run after importing: godot --headless --audio-driver Dummy --path fishing_3d --script tests/BookPagesTrial.gd
 ## The catalog and journals are disposable: species are extended only in memory

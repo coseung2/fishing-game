@@ -1,4 +1,4 @@
-extends SceneTree
+extends "res://tools/CheckedTree.gd"
 ## CI: (?m)^JejuChum: [1-9]\d* checks, 0 failures$
 ## The Jeju rocks' own way (Chum): chum goes in with the float and runs with the
 ## tide, the next float meets it down the tide and half a minute on, the
