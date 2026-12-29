@@ -625,11 +625,7 @@ func reflect_lake(cam):
 		super.reflect_lake(cam)
 		return
 	var view:Vector2=get_viewport().get_visible_rect().size
-	var resolution:=Vector2i(1280,maxi(288,roundi(1280*view.y/view.x)))
-	if reflection.size!=resolution: reflection.size=resolution
-	mirror.fov=cam.fov
-	var point:Vector3=cam.global_position*Vector3(1,-1,1)
-	mirror.look_at_from_position(point,point+(-cam.global_basis.z).bounce(Vector3.UP),Vector3.UP)
+	water_picture.aim(self,cam,Vector2i(1280,maxi(288,roundi(1280*view.y/view.x))))
 
 ## Photoreal tier: a clear autumn morning over the reservoir. The place's own
 ## values are the "air" rows of maps/photoreal/sanbit_reservoir.json, which win

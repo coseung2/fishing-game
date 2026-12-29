@@ -135,6 +135,7 @@ vec3 lin(vec3 c) {
 }
 
 #include "res://maps/Swell.gdshaderinc"
+#include "res://maps/Mirror.gdshaderinc"
 #include "res://maps/photoreal/LiveWater.gdshaderinc"
 
 vec2 cell_chance(vec2 p) {
@@ -407,10 +408,16 @@ void fragment() {
 	// reflection is not smeared down the wave into moss-like vertical streaks.
 	float near_mirror = 1.0 - smoothstep(0.0, 70.0, reach);
 	float turned = reach / (reach + eye_distance * mix(0.55, 0.05, near_mirror));
-	vec4 straight_v = VIEW_MATRIX * vec4(view_dir, 0.0);
-	vec4 straight_c = PROJECTION_MATRIX * vec4(straight_v.xy, min(straight_v.z, -0.12), 1.0);
-	vec2 straight = straight_c.xy / straight_c.w * 0.5 + 0.5;
-	straight.y = 1.0 - straight.y;
+	float flip = sign(PROJECTION_MATRIX[1][1]);
+	vec2 straight;
+	if (mirror_given) {
+		straight = mirror_way_uv(vec3(view_dir.x, -view_dir.y, view_dir.z), flip);
+	} else {
+		vec4 straight_v = VIEW_MATRIX * vec4(view_dir, 0.0);
+		vec4 straight_c = PROJECTION_MATRIX * vec4(straight_v.xy, min(straight_v.z, -0.12), 1.0);
+		straight = straight_c.xy / straight_c.w * 0.5 + 0.5;
+		straight.y = 1.0 - straight.y;
+	}
 	vec2 back = -normalize(view_dir.xz + vec2(1e-5));
 	vec3 thrown = vec3(0.0);
 	float share = 0.0;
@@ -427,10 +434,16 @@ void fragment() {
 		// A ray thrown down meets another wave, and from there the sky.
 		out_way.y = abs(out_way.y);
 		// The mirror was taken from under the water: find that ray in it.
-		vec4 v = VIEW_MATRIX * vec4(out_way.x, -out_way.y, out_way.z, 0.0);
-		vec4 clip = PROJECTION_MATRIX * vec4(v.xy, min(v.z, -0.12), 1.0);
-		vec2 uv = clip.xy / clip.w * 0.5 + 0.5;
-		uv = mix(straight, vec2(uv.x, 1.0 - uv.y), turned);
+		vec2 uv;
+		if (mirror_given) {
+			uv = mirror_way_uv(out_way, flip);
+		} else {
+			vec4 v = VIEW_MATRIX * vec4(out_way.x, -out_way.y, out_way.z, 0.0);
+			vec4 clip = PROJECTION_MATRIX * vec4(v.xy, min(v.z, -0.12), 1.0);
+			uv = clip.xy / clip.w * 0.5 + 0.5;
+			uv.y = 1.0 - uv.y;
+		}
+		uv = mix(straight, uv, turned);
 		vec3 mir = lin(texture(surface, clamp(uv, vec2(0.003), vec2(0.997))).rgb);
 		// Keep the sky's own picture; the sun's road is made below on the wave
 		// faces themselves, not taken from a blown-out mirror highlight.

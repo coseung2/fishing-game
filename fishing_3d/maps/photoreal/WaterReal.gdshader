@@ -143,6 +143,7 @@ vec3 lin(vec3 c) {
 
 #include "res://maps/Swell.gdshaderinc"
 #include "res://maps/Swash.gdshaderinc"
+#include "res://maps/Mirror.gdshaderinc"
 #include "res://maps/photoreal/LiveWater.gdshaderinc"
 
 // The caustic net: the edges of a drifting Voronoi pattern (where the two
@@ -582,7 +583,8 @@ void fragment() {
 
 	// The mirror image, bent by the ripples; the near water keeps its own
 	// reflection tint, as Water.gdshader's colours were tuned.
-	vec2 uv_m = vec2(SCREEN_UV.x, 1.0 - SCREEN_UV.y) + tilt * mirror_wobble / (1.0 + eye_distance * 0.015);
+	float flip = sign(PROJECTION_MATRIX[1][1]);
+	vec2 uv_m = mirror_uv(CAMERA_POSITION_WORLD, wp, SCREEN_UV, flip) + tilt * mirror_wobble / (1.0 + eye_distance * 0.015);
 	if (live > 0.0) {
 		// A ring's flanks are broad enough to be seen turning the picture: twice
 		// their own tilt up and down, and much less from side to side.
@@ -668,10 +670,16 @@ void fragment() {
 			float f = WATER_F0 + (1.0 - WATER_F0) * pow(1.0 - clamp(seen, 0.0, 1.0), 5.0);
 			vec3 out_way = reflect(view_dir, face);
 			out_way.y = abs(out_way.y);
-			vec4 v = VIEW_MATRIX * vec4(out_way.x, -out_way.y, out_way.z, 0.0);
-			vec4 clip = PROJECTION_MATRIX * vec4(v.xy, min(v.z, -0.12), 1.0);
-			vec2 uv = clip.xy / clip.w * 0.5 + 0.5;
-			thrown += lin(texture(surface, clamp(vec2(uv.x, 1.0 - uv.y), vec2(0.003), vec2(0.997))).rgb) * w * f;
+			vec2 uv;
+			if (mirror_given) {
+				uv = mirror_way_uv(out_way, flip);
+			} else {
+				vec4 v = VIEW_MATRIX * vec4(out_way.x, -out_way.y, out_way.z, 0.0);
+				vec4 clip = PROJECTION_MATRIX * vec4(v.xy, min(v.z, -0.12), 1.0);
+				uv = clip.xy / clip.w * 0.5 + 0.5;
+				uv.y = 1.0 - uv.y;
+			}
+			thrown += lin(texture(surface, clamp(uv, vec2(0.003), vec2(0.997))).rgb) * w * f;
 			share += w * f;
 			weight += w;
 		}

@@ -1,0 +1,113 @@
+extends "res://tools/CheckedTree.gd"
+## CI: Mirror projection: [1-9]\d* checks, 0 failures
+## The water reads its mirror picture through the camera that drew it
+## (maps/PlanarMirror.gd, maps/Mirror.gdshaderinc). For a picture drawn this
+## frame that must be the very place reading it by the screen found, and for a
+## view turned or moved since, the place the old view saw.
+const PlanarMirror := preload('res://maps/PlanarMirror.gd')
+const SCREEN := Vector2i(1280, 720)
+const PICTURE := Vector2i(640, 360)
+## A quarter of a screen pixel.
+const NEAR := 2e-4
+## The renderers that draw downward (Forward+) and upward (web).
+const FLIPS: Array[float] = [-1.0, 1.0]
+var checks := 0
+var failures := 0
+
+
+class Place extends Node3D:
+	var reflection := SubViewport.new()
+	var mirror := Camera3D.new()
+	var water := MeshInstance3D.new()
+
+
+func _initialize() -> void:
+	run.call_deferred()
+
+
+func check(ok: bool, what: String) -> void:
+	checks += 1
+	if not ok:
+		failures += 1
+		if failures <= 20: printerr("MIRROR_PROJECTION_FAIL: ", what)
+
+
+## Where reading by the screen looks for what stands at pixel `at`.
+static func by_screen(at: Vector2, flip: float) -> Vector2:
+	var u := at.x / SCREEN.x
+	var v := at.y / SCREEN.y
+	# `v` counts from the top, as SCREEN_UV does where flip is -1.
+	return Vector2(u, 1.0 - v) if flip < 0.0 else Vector2(u, v)
+
+
+func run() -> void:
+	var screen := SubViewport.new()
+	screen.size = SCREEN
+	root.add_child(screen)
+	var cam := Camera3D.new()
+	screen.add_child(cam)
+	var place := Place.new()
+	root.add_child(place)
+	place.add_child(place.reflection)
+	place.reflection.add_child(place.mirror)
+	place.add_child(place.water)
+	var material := ShaderMaterial.new()
+	material.shader = load('res://Water.gdshader')
+	place.water.material_override = material
+	var picture := PlanarMirror.new()
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 5
+	var turned_apart := 0
+	var turned := 0
+	for pose in 24:
+		cam.fov = rng.randf_range(40.0, 75.0)
+		cam.global_position = Vector3(rng.randf_range(-30, 30), rng.randf_range(.8, 6.0), rng.randf_range(-30, 30))
+		cam.global_rotation = Vector3(rng.randf_range(-.9, .05), rng.randf_range(-PI, PI), 0)
+		var eye := cam.global_position
+		picture.aim(place, cam, PICTURE)
+		check(place.mirror.global_position.distance_to(eye * Vector3(1, -1, 1)) < 1e-4, "mirror stands under the eye")
+		check((-place.mirror.global_basis.z).dot((-cam.global_basis.z).bounce(Vector3.UP)) > .9999, "mirror looks back up")
+		check(place.reflection.size == PICTURE, "picture size")
+		check(material.get_shader_parameter('mirror_given') == true, "the water is given the camera")
+		var vp: Projection = material.get_shader_parameter('mirror_vp')
+		var floor_points: Array[Vector3] = []
+		var seen_at: Array[Vector2] = []
+		for i in 40:
+			var pixel := Vector2(rng.randf_range(0, SCREEN.x), rng.randf_range(0, SCREEN.y))
+			var ray := cam.project_ray_normal(pixel)
+			if ray.y > -.03: continue
+			var on_plane := eye + ray * (eye.y / -ray.y)
+			if on_plane.distance_to(eye) > 120.0: continue
+			# The water as drawn, a little up or down with the swell.
+			var high := rng.randf_range(-.2, .3)
+			var at := eye + ray * ((eye.y - high) / -ray.y)
+			for flip in FLIPS:
+				check(PlanarMirror.uv(vp, eye, at, flip).distance_to(by_screen(pixel, flip)) < NEAR, "the drawn frame reads as before (pose %d)" % pose)
+				# Flat water throws the view ray straight back up.
+				check(PlanarMirror.way_uv(vp, ray * Vector3(1, -1, 1), flip).distance_to(by_screen(pixel, flip)) < NEAR, "a thrown ray reads as before (pose %d)" % pose)
+			floor_points.append(on_plane)
+			seen_at.append(pixel)
+		# Any way off the water, as the sea's waves throw it.
+		for i in 12:
+			var way := Vector3(rng.randf_range(-1, 1), rng.randf_range(.02, 1), rng.randf_range(-1, 1)).normalized()
+			var mirrored := way * Vector3(1, -1, 1)
+			if (-cam.global_basis.z).dot(mirrored) < .2: continue
+			var pixel := cam.unproject_position(eye + mirrored * 10.0)
+			for flip in FLIPS:
+				check(PlanarMirror.way_uv(vp, way, flip).distance_to(by_screen(pixel, flip)) < 5e-4, "a sea wave's ray (pose %d)" % pose)
+		# The view turns and steps before the next picture: the water still
+		# finds each point where the picture holds it.
+		cam.global_rotation += Vector3(rng.randf_range(-.05, .05), rng.randf_range(.05, .15), 0)
+		cam.global_position += Vector3(rng.randf_range(-.3, .3), 0, rng.randf_range(-.3, .3))
+		for i in floor_points.size():
+			if cam.is_position_behind(floor_points[i]): continue
+			var read := PlanarMirror.uv(vp, cam.global_position, floor_points[i], -1.0)
+			check(read.distance_to(by_screen(seen_at[i], -1.0)) < NEAR, "a turned view reads the old picture (pose %d)" % pose)
+			turned += 1
+			if read.distance_to(by_screen(cam.unproject_position(floor_points[i]), -1.0)) > .02: turned_apart += 1
+	# Reading by the screen would have been far off: the trial can tell.
+	check(turned > 100 and turned_apart > turned / 2, "turned views were tried (%d of %d apart)" % [turned_apart, turned])
+	place.free()
+	screen.free()
+	print("Mirror projection: %d checks, %d failures" % [checks, failures])
+	quit(0 if failures == 0 else 1)

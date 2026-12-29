@@ -40,6 +40,7 @@ vec3 lin(vec3 c) {
 // h(), n(), swell_time and the swell itself (swell_shape), shared with the
 // shore foam and the photoreal water so they all ride the same waves.
 #include "res://maps/Swell.gdshaderinc"
+#include "res://maps/Mirror.gdshaderinc"
 
 // A sum of wave trains in different directions and lengths, each bent by
 // noise. One train alone draws straight parallel crests (the old look: the
@@ -119,7 +120,7 @@ void fragment() {
 	float ripple = sin(dist * 21.0) * exp(-abs(dist) * 3.0) * (1.0 - smoothstep(0.0, 3.0, ring.z));
 	vec2 legacy_offset = vec2(g * 0.009 * wav, 0.043 * (wav * (f + 0.55 * g + 0.7 * l) + 0.59 * ripple));
 	vec2 wind_offset = vec2(wind_slope * 0.004, 0.014 * wind_slope + 0.043 * 0.59 * ripple);
-	vec2 uv = vec2(SCREEN_UV.x, 1.0 - SCREEN_UV.y)
+	vec2 uv = mirror_uv(CAMERA_POSITION_WORLD, wp, SCREEN_UV, sign(PROJECTION_MATRIX[1][1]))
 		+ mix(legacy_offset * mix(1.0, 0.35, photoreal), wind_offset * mix(1.0, 0.3, photoreal), near_water) * smoothstep(0.0, 0.16, downward);
 #if CURRENT_RENDERER != RENDERER_COMPATIBILITY
 	if (photoreal > 0.0) {

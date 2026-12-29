@@ -83,19 +83,14 @@ static func water_finish(node:MeshInstance3D)->void:
 
 ## Called after the map's scanned branch selects this path INSTEAD OF
 ## super.reflect_lake. Resizing after super would reallocate twice per frame.
-## Same mirror transform as the pinned MapBase. Width is an opt-in of THIS map.
+## The mirror stands as MapBase's does (PlanarMirror). Width is an opt-in of THIS map.
 static func reflect(world,cam:Camera3D)->void:
 	var viewport:Viewport=world.get_viewport()
 	var size:=viewport.get_visible_rect().size
 	var air:Dictionary=world.look.get('air',{})
 	# As in MapBase: without the sun's shadows nobody looks at the picture.
 	var width:=clampi(int(air.get('mirror_width',1280)),384,1920) if world.sun.shadow_enabled else 384
-	var resolution:=Vector2i(width,maxi(144,roundi(float(width)*size.y/maxf(1.,size.x))))
-	if world.reflection.size!=resolution: world.reflection.size=resolution
-	world.mirror.fov=cam.fov
-	var direction:=(-cam.global_basis.z).bounce(Vector3.UP)
-	var point:=cam.global_position*Vector3(1,-1,1)
-	world.mirror.look_at_from_position(point,point+direction,Vector3.UP)
+	world.water_picture.aim(world,cam,Vector2i(width,maxi(144,roundi(float(width)*size.y/maxf(1.,size.x)))))
 
 static func _image()->Image:
 	return load(DIR+'riparian_envelope.png') as Image

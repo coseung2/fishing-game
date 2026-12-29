@@ -10,6 +10,7 @@ extends Node3D
 ##   spawn / reset    where the angler stands and looks on arrival and on R
 ##   species_weights  relative odds per catalog row, from MapCatalog; [] keeps the old pool
 const WaterBlocks := preload('res://maps/WaterBlocks.gd')
+const PlanarMirror := preload('res://maps/PlanarMirror.gd')
 const Props=preload('res://assets/Props.gd')
 const MapCatalog=preload('res://maps/MapCatalog.gd')
 const Spots=preload('res://scripts/fishing/Spots.gd')
@@ -25,6 +26,8 @@ var water
 var _land:MeshInstance3D
 var reflection=SubViewport.new()
 var mirror=Camera3D.new()
+## Keeps the water's picture and the camera that drew it together.
+var water_picture=PlanarMirror.new()
 ## The angler may not walk further than this from the origin.
 var walk_radius:=71.0
 ## How deep the angler may wade, in metres.
@@ -369,12 +372,7 @@ func reflect_lake(cam):
 	# The outlines of trees and ridges show in it, so it is two thirds as wide
 	# as a full picture: at 640 they came apart in steps ("mirror_width").
 	var width=int(look.get('mirror_width',1280 if scanned else 640)) if sun.shadow_enabled else 384
-	var resolution=Vector2i(width,maxi(144,roundi(width*size.y/size.x)))
-	if reflection.size!=resolution: reflection.size=resolution
-	mirror.fov=cam.fov
-	var direction=(-cam.global_basis.z).bounce(Vector3.UP)
-	var point=cam.global_position*Vector3(1,-1,1)
-	mirror.look_at_from_position(point,point+direction,Vector3.UP)
+	water_picture.aim(self,cam,Vector2i(width,maxi(144,roundi(width*size.y/size.x))))
 
 # --- Building blocks for the newer places ----------------------------------
 
