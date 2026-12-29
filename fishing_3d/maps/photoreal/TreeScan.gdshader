@@ -68,6 +68,11 @@ varying flat vec2 own;
 uniform float far_from = 27.0;
 uniform float far_full = 40.0;
 varying flat float far_look;
+// Middle distance, 1: each spray stands in tiers, lit above and shaded below
+// (0: flat, as the crown's one round normal leaves it). The atlas holds square
+// pictures, spray_columns across (ScanTrees).
+uniform float far_layers = 1.0;
+uniform float spray_columns = 8.0;
 // 1 for trees that stand in a wood.
 uniform float wooded = 0.0;
 varying float rise;
@@ -127,6 +132,8 @@ void fragment() {
 	vec2 size = vec2(textureSize(colour, 0));
 	vec2 dx = dFdx(UV * size);
 	vec2 dy = dFdy(UV * size);
+	vec3 step_x = dFdx(VERTEX);
+	vec3 step_y = dFdy(VERTEX);
 	float mip = max(0.0, 0.5 * log2(max(dot(dx, dx), dot(dy, dy))) - 0.8);
 	ALPHA = c.a * (1.0 + mip * 0.2);
 	if (near_fade > 0.0) {
@@ -161,6 +168,20 @@ void fragment() {
 	// The palest leaves would burn out to pink and mint in the sun.
 	base = mix(vec3(dot(base, vec3(0.3, 0.59, 0.11))), base, 0.90);
 	base /= 1.0 + 1.2 * max(dot(base, vec3(0.3, 0.59, 0.11)) - 0.13, 0.0);
+	// The crown's normal is one for a whole spray, so at a distance, where the
+	// leaves' own relief has averaged away, each is one flat dab of colour.
+	float tiers = far_look * far_layers;
+	float higher = 0.0; // -0.5 the spray's foot to 0.5 its top
+	if (tiers > 0.0) {
+		// Which way the picture's v runs on this spray, from the screen's steps.
+		vec3 run = (step_y * dx.x - step_x * dy.x) * sign(dx.x * dy.y - dy.x * dx.y);
+		float up = dot(run, sky_up) / max(length(run), 1e-8);
+		higher = (fract(UV.y * size.y * spray_columns / size.x) - 0.5) * up * tiers;
+		vec3 face = normalize(cross(step_x, step_y));
+		face *= sign(dot(face, VIEW));
+		float under = smoothstep(0.1, 0.7, -dot(face, sky_up)) * tiers;
+		base *= (1.0 + 0.6 * higher) * mix(1.0, 0.72, under);
+	}
 	BACKLIGHT = base * vec3(1.05, 1.1, 0.45) * green * mix(0.45, 1.0, open) * backlight_gain;
 	ROUGHNESS = 0.74;
 	// At a low sun even a little sheen veils whole crowns in pink and mint.
@@ -170,6 +191,8 @@ void fragment() {
 	if (!FRONT_FACING) NORMAL = -NORMAL;
 	// Leaves are thin: one seen from below still glows with the sky above it.
 	NORMAL = normalize(mix(NORMAL, sky_up, 0.55 * smoothstep(0.35, -0.5, dot(NORMAL, sky_up))));
+	// The upper half turns to the sky and the lower from it, for the sun too.
+	NORMAL = normalize(NORMAL + sky_up * higher * 1.2);
 	NORMAL_MAP = texture(relief, UV).rgb;
 	float night_lift_mix = 1.0 - smoothstep(0.22, 0.70, dot(day_light, vec3(0.333333)));
 	float far_k = night_lift_mix * night_far

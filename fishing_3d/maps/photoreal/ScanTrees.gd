@@ -85,6 +85,8 @@ static func meshes(world, id: String, turning := 0.0) -> Array:
 					m.set_shader_parameter('gain', spec.gain)
 					m.set_shader_parameter('turning', turning)
 					m.set_shader_parameter('wooded', 1.0)
+					# The conifers' nearest sprays are photographed four across.
+					m.set_shader_parameter('spray_columns', 4.0 if level == 0 and not id.begins_with('broad') else 8.0)
 					# Where few trees have turned, the rest are greener too.
 					m.set_shader_parameter('season', (.62 if turning >= .5 else .22 + turning * .8) if id.begins_with('broad') else .42)
 					m.set_shader_parameter('pruned', spec.get('pruned', 0.0))
