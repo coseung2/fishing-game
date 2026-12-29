@@ -82,10 +82,11 @@ static func _ring_i(i:int)->int:
 ## Reconstruct the altered strips from paired +/- ellipse sides (same u).
 ## Offset only the z centrelines, not x,y or front/back distance. Slope-limited
 ## forward travel and actual wall clearance apply only inside the shelf window.
-static func apply(main:MeshInstance3D,r:Dictionary,face:Mesh,feet:Mesh,fz:float,result:Dictionary={},grid:Dictionary={})->Dictionary:
+static func apply(main:MeshInstance3D,r:Dictionary,face:Mesh,feet:Mesh,fz:float,result:Dictionary={},grid:Dictionary={},world:Node3D=null)->Dictionary:
 	if main==null or main.mesh==null:return {"ok":false}
 	var walls:Array=[face.generate_triangle_mesh(),feet.generate_triangle_mesh()]
-	var c:=_contacts(r,walls,fz)
+	# Thousands of rays; with a `world`, read from its baked file.
+	var c:Dictionary=_contacts(r,walls,fz) if world==null else world.keep('falls_contacts',func()->Dictionary: return _contacts(r,walls,fz))
 	var a:=main.mesh.surface_get_arrays(0)
 	var old:PackedVector3Array=a[Mesh.ARRAY_VERTEX]
 	var oldn:PackedVector3Array=a[Mesh.ARRAY_NORMAL]

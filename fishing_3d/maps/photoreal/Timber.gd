@@ -140,6 +140,10 @@ static func outcrop(size: Vector3, seed_value: int, flat := .72) -> ArrayMesh:
 
 ## One smooth sheet over a grid of points; `closed` when its columns meet.
 static func skin(rows: Array, closed := false, turned := false) -> ArrayMesh:
+	return _mesh(_skin_arrays(rows, closed, turned))
+
+
+static func _skin_arrays(rows: Array, closed := false, turned := false) -> Array:
 	var wide: int = rows[0].size()
 	var points := PackedVector3Array()
 	var normals := PackedVector3Array()
@@ -171,9 +175,31 @@ static func skin(rows: Array, closed := false, turned := false) -> ArrayMesh:
 	arrays[Mesh.ARRAY_NORMAL] = normals
 	arrays[Mesh.ARRAY_TEX_UV] = uvs
 	arrays[Mesh.ARRAY_INDEX] = indices
+	return arrays
+
+
+static func _mesh(arrays: Array) -> ArrayMesh:
 	var mesh := ArrayMesh.new()
 	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
 	return mesh
+
+
+## What Mesher.finish() draws, as arrays to keep.
+static func done(tool: SurfaceTool) -> Array:
+	tool.index()
+	tool.generate_tangents()
+	return tool.commit_to_arrays()
+
+
+## A kept mesh stood in the place, as put() stands a new one.
+static func stand(world: Node3D, arrays: Array, mat: Material, at := Transform3D.IDENTITY) -> MeshInstance3D:
+	var o := MeshInstance3D.new()
+	o.mesh = _mesh(arrays)
+	o.material_override = mat
+	o.transform = at
+	o.gi_mode = GeometryInstance3D.GI_MODE_STATIC
+	world.add_child(o)
+	return o
 
 
 ## A low wall or step of dressed stone: courses of blocks, each its own length,
@@ -228,8 +254,17 @@ static func pavilion(world: Node3D, at: Vector3, floor_y: float, half: float, ea
 	var boards := finish('weathered_brown_planks', .5, Color('b29a84'), .85)
 	var clay: Material = Fidelity.scan_material('seaside_rock', .8, Color('b9c4d0'))
 	var stone: Material = Fidelity.scan_material('seaside_rock', .5, Color('ffffff'))
-	var y := floor_y - at.y
+	var lining: Material = Fidelity.scan_material('weathered_brown_planks', .5, Color('8d7762'))
+	var skins := {'wood': wood, 'boards': boards, 'clay': clay, 'stone': stone, 'lining': lining}
 	var pose := Transform3D(Basis(), at)
+	var y := floor_y - at.y
+	for one: Array in world.keep('pavilion', func() -> Array: return _pavilion_shapes(y, half, eave)):
+		stand(world, one[1], skins[one[0]], pose)
+
+
+## Every mesh of the pavilion as [finish, arrays], in the order they stand.
+static func _pavilion_shapes(y: float, half: float, eave: float) -> Array:
+	var made := []
 	var frame := Mesher.surface()
 	var footing := Mesher.surface()
 	const POST := 2.45
@@ -282,10 +317,10 @@ static func pavilion(world: Node3D, at: Vector3, floor_y: float, half: float, ea
 			var z := lerpf(.12, 1.0, step / 6.0) * eave
 			hip_beam.append(b * Vector3(z, base + _roof(1.0, z / eave, RISE) - .17, z))
 		Mesher.rod(rafters, hip_beam, .075, 12)
-	put(world, frame, wood, pose)
-	put(world, rafters, wood, pose)
-	put(world, floor_tool, boards, pose)
-	put(world, footing, stone, pose)
+	made.append(['wood', done(frame)])
+	made.append(['wood', done(rafters)])
+	made.append(['boards', done(floor_tool)])
+	made.append(['stone', done(footing)])
 	# The roof: rows of round tiles running down between hollow ones, in courses.
 	for turn in 4:
 		var b := Basis(Vector3.UP, turn * PI * .5)
@@ -311,16 +346,8 @@ static func pavilion(world: Node3D, at: Vector3, floor_y: float, half: float, ea
 				var u := i / 32.0 * 2.0 - 1.0
 				row.append(b * Vector3(u * v * eave, base + _roof(u, v, RISE) - .085, v * eave))
 			under.append(row)
-		var hide := MeshInstance3D.new()
-		hide.mesh = skin(top)
-		hide.material_override = clay
-		hide.transform = pose
-		world.add_child(hide)
-		var boarding := MeshInstance3D.new()
-		boarding.mesh = skin(under, false, true)
-		boarding.material_override = Fidelity.scan_material('weathered_brown_planks', .5, Color('8d7762'))
-		boarding.transform = pose
-		world.add_child(boarding)
+		made.append(['clay', _skin_arrays(top)])
+		made.append(['lining', _skin_arrays(under, false, true)])
 	# Ends of the tiles along the eaves, the edge board, hips and finial.
 	var clay_tool := Mesher.surface()
 	var edge := Mesher.surface()
@@ -347,13 +374,10 @@ static func pavilion(world: Node3D, at: Vector3, floor_y: float, half: float, ea
 			for q: Vector2 in [Vector2(-.12, -.03), Vector2(-.115, .05), Vector2(-.09, .055), Vector2(-.088, .10), Vector2(-.066, .105), Vector2(-.055, .15), Vector2(0, .172), Vector2(.055, .15), Vector2(.066, .105), Vector2(.088, .10), Vector2(.09, .055), Vector2(.115, .05), Vector2(.12, -.03)]:
 				profile.append(p + way * q.x + Vector3.UP * q.y)
 			ridge.append(profile)
-		var o := MeshInstance3D.new()
-		o.mesh = skin(ridge)
-		o.material_override = clay
-		o.transform = pose
-		world.add_child(o)
+		made.append(['clay', _skin_arrays(ridge)])
 		# Its end is closed with an upright tile.
 		piece(clay_tool, Transform3D(b * Basis(Vector3.UP, PI * .25), hip[24] + Vector3.UP * .06), Vector3(.24, .24, .035), .015)
 	Mesher.lathe(clay_tool, Vector3(0, base + RISE - .06, 0), PackedVector2Array([Vector2(.34, 0), Vector2(.33, .10), Vector2(.22, .16), Vector2(.15, .22), Vector2(.20, .30), Vector2(.235, .40), Vector2(.20, .50), Vector2(.10, .57), Vector2(.085, .62), Vector2(.12, .68), Vector2(.105, .76), Vector2(.03, .84), Vector2(.001, .86)]), 28)
-	put(world, clay_tool, clay, pose)
-	put(world, edge, wood, pose)
+	made.append(['clay', done(clay_tool)])
+	made.append(['wood', done(edge)])
+	return made
