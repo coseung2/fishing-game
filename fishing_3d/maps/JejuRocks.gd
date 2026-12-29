@@ -1825,6 +1825,11 @@ func _lamp_stubs(at:Vector3)->void:
 	rock.set_shader_parameter('column_tone',1.0)
 	var local:=RandomNumberGenerator.new()
 	local.seed=30817
+	# All of them in one mesh: one draw.
+	var points:=PackedVector3Array()
+	var normals:=PackedVector3Array()
+	var colours:=PackedColorArray()
+	var indices:=PackedInt32Array()
 	for i in 26:
 		var a:=i*TAU/26.0+local.randf_range(-.08,.08)
 		var p:=at+_lamp_out(a)*local.randf_range(1.98,2.55)
@@ -1834,7 +1839,21 @@ func _lamp_stubs(at:Vector3)->void:
 		var radius:=local.randf_range(.24,.42)
 		var sides:=local.randi_range(5,7)
 		if top-ground_at<.02: continue
-		Columns.put(self,JejuColumns.block_mesh(900+i,top-foot,radius,sides),rock).position=Vector3(p.x,foot,p.z)
+		var stub:=JejuColumns.block_mesh(900+i,top-foot,radius,sides)
+		var first:=points.size()
+		var place:=Vector3(p.x,foot,p.z)
+		for v:Vector3 in stub[Mesh.ARRAY_VERTEX]: points.append(v+place)
+		normals.append_array(stub[Mesh.ARRAY_NORMAL])
+		colours.append_array(stub[Mesh.ARRAY_COLOR])
+		for j:int in stub[Mesh.ARRAY_INDEX]: indices.append(first+j)
+	if points.is_empty(): return
+	var all:=[]
+	all.resize(Mesh.ARRAY_MAX)
+	all[Mesh.ARRAY_VERTEX]=points
+	all[Mesh.ARRAY_NORMAL]=normals
+	all[Mesh.ARRAY_COLOR]=colours
+	all[Mesh.ARRAY_INDEX]=indices
+	Columns.put(self,all,rock)
 
 ## Haenyeo's orange floats (tewak) riding the swell off the point.
 func diver_floats():
