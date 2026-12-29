@@ -9,6 +9,7 @@ const Mesher = preload('res://assets/AquariumMeshes.gd')
 const Harbour=preload("res://maps/photoreal/Harbour.gd")
 const Hull=preload("res://maps/photoreal/harbour/HarbourFishingHull.gd")
 const HarbourMap = preload('res://maps/EstuaryBreakwater.gd')
+const Marks=preload('res://maps/photoreal/harbour/HarbourQuayMarks.gd')
 const MapID := 'estuary_breakwater'
 class Keeper extends Node3D:
 	var place_id:=MapID
@@ -130,6 +131,23 @@ func _seats()->void:
 				if d<near:near=d;best=p
 		check(best==Dock.seat_from_samples(samples,target),'same float contact '+str(target))
 
+func _quay_marks()->void:
+	var baked:=Marks._cached(Marks.BAKE_ANCHOR)
+	var has_file:=FileAccess.file_exists(Baked.path_of(Marks.BAKE_ID))
+	var strict:bool='require_quay_cache' in OS.get_cmdline_user_args()
+	# A source-only checkout still draws every original mark; a file that is
+	# present but corrupt, or missing in strict mode, must fail this evidence.
+	check(not baked.is_empty() if has_file or strict else baked.is_empty(),'default mask matches file state')
+	if baked.is_empty():
+		baked=Marks._ready_image(Marks.BAKE_ANCHOR)
+	var live:=Marks.raster(Marks.BAKE_ANCHOR)
+	live.image.generate_mipmaps()
+	var img:Image=baked.image
+	check(img.get_size()==Marks.PIXELS and img.get_format()==Image.FORMAT_RGB8 and img.has_mipmaps(),'original texture format and mips')
+	check(img.get_data()==live.image.get_data(),'all mip and base pixels byte-identical')
+	check(baked.records==live.records and baked.oil_anchor==live.oil_anchor,'every work mark and anchor preserved')
+	check(Marks._cached(Vector2.ZERO).is_empty(),'non-default apron cannot use fixed mask')
+
 func _travel()->void:
 	var lake=load('res://Lake.tscn').instantiate()
 	lake.save_path='user://harbour-arrival-trial/journal.json'
@@ -147,6 +165,7 @@ func _travel()->void:
 	await process_frame
 
 func run()->void:
+	_quay_marks()
 	_cache()
 	_groups()
 	_cast_report()
