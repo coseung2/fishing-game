@@ -2053,6 +2053,7 @@ func waterside_kit()->void:
 			wetland.batch_cover(self,row[0],poses,float(spec.get('cover_range',140.0)))
 			continue
 		var node=batch(m[0],poses,null)
+		node.set_meta(&'laid_poses',poses) # Asking the renderer for them waits.
 		node.visibility_range_end=float(spec.get('cover_range',140.0))
 		node.visibility_range_end_margin=10.0
 		if row[0]=='grass': node.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF

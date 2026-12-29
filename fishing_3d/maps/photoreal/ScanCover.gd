@@ -99,10 +99,16 @@ static func _material(id: String, tall: float) -> Material:
 	return s
 
 
+## A model read afresh from its file, so its meshes are the caller's to dress.
+## Copying a loaded mesh instead reads it back from the renderer, which waits.
+static func own_scene(path: String) -> Node:
+	return (ResourceLoader.load(path, '', ResourceLoader.CACHE_MODE_IGNORE) as PackedScene).instantiate()
+
+
 ## [[near, middle], ...] for every form the piece comes in.
 static func forms(world, id: String) -> Array:
 	if not _made.has(id):
-		var scene: Node = load(PIECES[id].get('dir', DIR) + str(PIECES[id].get('glb', id)) + '.glb').instantiate()
+		var scene := own_scene(PIECES[id].get('dir', DIR) + str(PIECES[id].get('glb', id)) + '.glb')
 		var out := []
 		var mat: Material
 		while true:
@@ -110,7 +116,7 @@ static func forms(world, id: String) -> Array:
 			for level in 2:
 				var o := scene.find_child('%d_l%d' % [out.size(), level], true, false) as MeshInstance3D
 				if o == null: break
-				var mesh: ArrayMesh = o.mesh.duplicate()
+				var mesh: ArrayMesh = o.mesh
 				if mat == null: mat = _material(id, maxf(mesh.get_aabb().end.y, .1))
 				for s in mesh.get_surface_count(): mesh.surface_set_material(s, mat)
 				pair.append(mesh)

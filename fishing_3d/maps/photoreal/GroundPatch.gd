@@ -177,7 +177,8 @@ func level(x: float, z: float) -> float:
 
 ## The loose stones' scanned forms, [near, middle, far] each.
 func _cobbles() -> Array:
-	var scene: Node = load(COBBLES).instantiate()
+	# Read afresh, not copied: a copy reads each mesh back from the renderer.
+	var scene: Node = (ResourceLoader.load(COBBLES, '', ResourceLoader.CACHE_MODE_IGNORE) as PackedScene).instantiate()
 	var wear := []
 	for id in ['namaqualand_stones_01', 'namaqualand_rocks_01']:
 		var m := ShaderMaterial.new()
@@ -192,8 +193,11 @@ func _cobbles() -> Array:
 		for l in 3:
 			var o := scene.find_child('%d_l%d' % [kinds.size(), l], true, false) as MeshInstance3D
 			if o == null: break
-			var mesh: ArrayMesh = o.mesh.duplicate()
-			mesh.surface_set_material(0, wear[0 if kinds.size() < 5 else 1])
+			var mesh: ArrayMesh = o.mesh
+			var stone: Material = wear[0 if kinds.size() < 5 else 1]
+			# A mesh that both stones use is copied for the second.
+			if mesh.surface_get_material(0) in wear and mesh.surface_get_material(0) != stone: mesh = mesh.duplicate()
+			mesh.surface_set_material(0, stone)
 			set_.append(mesh)
 		if set_.size() < 3: break
 		kinds.append(set_)
