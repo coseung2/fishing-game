@@ -6,8 +6,6 @@ extends RefCounted
 
 const Macaws := preload('res://assets/photoreal/amazon_blackwater/life/NegroBirds.gd')
 const MacawFeather := preload('res://assets/photoreal/amazon_blackwater/life/RiverFeather.gdshader')
-## Tip to tip 1.8 m, bill to tail 0.71; -z is ahead.
-const KITE_HALF := .9
 
 static var _kite: ArrayMesh
 
@@ -38,7 +36,8 @@ static func macaws(world, node: MultiMeshInstance3D) -> void:
 	wear(world, node, Macaws.make_macaw(), mat, 1.15)
 
 
-## The black kite: long broad wings ending in five spread fingers, a long tail
+## The black kite, 1.8 m tip to tip (KiteSoar.gdshader counts on it) and 0.71
+## from bill to tail, -z ahead: long broad wings ending in five spread fingers, a long tail
 ## shallowly forked. COLOR.r says what a point belongs to (0 body, .5 wing,
 ## 1 tail); the plumage is KiteSoar.gdshader's.
 static func kite() -> ArrayMesh:
@@ -110,6 +109,9 @@ static func _section(lead: Vector3, trail: Vector3, thick: float) -> Array:
 
 
 ## Loops of points joined in order into one closed skin, its two ends capped.
+## Every triangle is wound the way its neighbours are, and which side is out is
+## asked once, of the whole skin's volume: a quill is bent more than it is
+## thick, and asked face by face some of its faces turn in.
 static func _skin(points: PackedVector3Array, colours: PackedColorArray, indices: PackedInt32Array, loops: Array, part: float) -> void:
 	var first := points.size()
 	var around: int = loops[0].size()
@@ -117,34 +119,24 @@ static func _skin(points: PackedVector3Array, colours: PackedColorArray, indices
 		for p: Vector3 in loop:
 			points.append(p)
 			colours.append(Color(part, 0, 0))
+	var tris := PackedInt32Array()
 	for j in loops.size() - 1:
 		for i in around:
-			# Inside is halfway to the other face right here: a quill is bent more
-			# than it is thick, and its middle as a whole lies outside it.
-			var mid := Vector3.ZERO
-			for loop: Array in [loops[j], loops[j + 1]]:
-				for k: int in [i, i + 1, around - i, around - i - 1]: mid += loop[k % around] / 8.0
 			var a := first + j * around + i
 			var b := first + j * around + (i + 1) % around
-			_face(points, indices, a, b, b + around, mid)
-			_face(points, indices, a, b + around, a + around, mid)
+			tris.append_array(PackedInt32Array([a, b, b + around, a, b + around, a + around]))
 	for end: int in [0, loops.size() - 1]:
+		var hub := points.size()
 		var centre := Vector3.ZERO
 		for p: Vector3 in loops[end]: centre += p / around
-		var inner := Vector3.ZERO
-		for p: Vector3 in loops[1 if end == 0 else end - 1]: inner += p / around
-		var hub := points.size()
 		points.append(centre)
 		colours.append(Color(part, 0, 0))
 		for i in around:
-			_face(points, indices, hub, first + end * around + i, first + end * around + (i + 1) % around, inner)
-
-
-## A triangle wound to face away from `inside`.
-static func _face(points: PackedVector3Array, indices: PackedInt32Array, a: int, b: int, c: int, inside: Vector3) -> void:
-	var front: Vector3 = (points[c] - points[a]).cross(points[b] - points[a])
-	var out: Vector3 = (points[a] + points[b] + points[c]) / 3.0 - inside
-	if front.dot(out) < 0.0:
-		indices.append_array(PackedInt32Array([a, c, b]))
-	else:
-		indices.append_array(PackedInt32Array([a, b, c]))
+			var a := first + end * around + i
+			var b := first + end * around + (i + 1) % around
+			tris.append_array(PackedInt32Array([hub, b, a] if end == 0 else [hub, a, b]))
+	var volume := 0.0
+	for i in range(0, tris.size(), 3): volume += points[tris[i]].dot(points[tris[i + 1]].cross(points[tris[i + 2]]))
+	# Godot's front faces run clockwise, which makes the volume negative.
+	if volume > 0.0: tris.reverse()
+	indices.append_array(tris)
