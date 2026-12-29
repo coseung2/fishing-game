@@ -650,6 +650,7 @@ func _cedar_places()->Array:
 func headland()->void:
 	_stair_stones()
 	_headland_rocks()
+	_face_wall()
 	var trees:Array=keep('headland_wood',_cedar_places)
 	var foot:=Vector3(GREAT_CEDAR.x,drawn_height(GREAT_CEDAR.x,GREAT_CEDAR.y),GREAT_CEDAR.y)
 	for row:Array in trees:
@@ -686,6 +687,31 @@ func _great_cedar(foot:Vector3)->void:
 	for node in spare:
 		remove_child(node)
 		node.free()
+
+## The face is too steep to climb but a ramp all the same; this stops anyone
+## working their way up it sideways.
+func _face_wall()->void:
+	var body:=StaticBody3D.new()
+	add_child(body)
+	for i in SCARP.size()-1:
+		var a:Vector2=SCARP[i]
+		var b:Vector2=SCARP[i+1]
+		var way:=(b-a).normalized()
+		var into:=Vector2(way.y,-way.x)
+		var run:=.5
+		while run<a.distance_to(b):
+			var p:=a+way*run
+			run+=1.0
+			var low:float=height(p.x-into.x*.2,p.y-into.y*.2)
+			var high:float=height(p.x+into.x*1.2,p.y+into.y*1.2)
+			if high-low<1.0 or _along(STAIR,p.x,p.y).x<2.2: continue
+			var piece:=CollisionShape3D.new()
+			var box:=BoxShape3D.new()
+			box.size=Vector3(.3,high-low,1.15)
+			piece.shape=box
+			piece.position=Vector3(p.x+into.x*.35,(low+high)*.5,p.y+into.y*.35)
+			piece.rotation.y=atan2(way.x,way.y)
+			body.add_child(piece)
 
 ## Mossed flat stones laid up the stairs; one walks on the slope under them.
 func _stair_stones()->void:
