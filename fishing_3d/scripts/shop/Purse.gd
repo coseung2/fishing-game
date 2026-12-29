@@ -256,17 +256,18 @@ func bag_preview(proposed: Array, records: Dictionary, catalog: Array) -> Dictio
 			if int(rec.id)<0 or int(rec.id)>=catalog.size(): continue
 			if float(rec.cm)<=LIVE_CM and bait_room>0: bait_room-=1
 			else: slots=maxi(0,slots-1)
-	var count:=0
+	var admitted:Array[int]=[]
 	var value:=0
-	for rec:Dictionary in proposed:
+	for i in proposed.size():
+		var rec:Dictionary=proposed[i]
 		if int(rec.id)<0 or int(rec.id)>=catalog.size(): break
 		if float(rec.cm)<=LIVE_CM and bait_room>0: bait_room-=1
 		elif slots>0:
 			slots-=1
 			value+=worth(catalog[int(rec.id)],float(rec.cm),"bag")
-		else: break
-		count+=1
-	return {"count":count,"value":value}
+		else: continue
+		admitted.append(i)
+	return {"count":admitted.size(),"value":value,"indices":admitted}
 
 # --- Keepnet and atomic sale --------------------------------------------------
 
@@ -279,6 +280,10 @@ func advance_keepnet(passed: float) -> void:
 
 static func freshness(minutes: float) -> float:
 	return 1.0 - .6 * clampf((minutes - 120.0) / 600.0, 0.0, 1.0)
+
+# Use the same tiny tolerance as premium eligibility; never round 79.6 to 80.
+static func freshness_percent(fresh: float) -> int:
+	return floori(clampf(fresh + 1e-12,0.0,1.0)*100.0)
 
 func fresh_of(record: Dictionary) -> float:
 	return freshness(maxf(0.0, keepnet_clock - float(record.get("caught_min", keepnet_clock))))
