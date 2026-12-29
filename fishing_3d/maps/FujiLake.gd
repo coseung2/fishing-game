@@ -815,6 +815,49 @@ func _taiko_bridge()->void:
 	Timber.put(self,caps,dark)
 	for x:float in [-1.25,1.25]:
 		solid(Vector3(BRIDGE_X+x,WALK+1.4,-1),Vector3(.15,1.6,20))
+	_island_steps(red,wood,dark)
+
+## Wooden steps from the deck's island end down to dry ground: the bank there
+## lies under the walker's water limit, and the deck stands a metre over it.
+## The walker goes on a plain ramp through the treads' middles, too gentle to
+## need a hop; unseen walls keep the sides of it.
+func _island_steps(red:Material,wood:Material,dark:Material)->void:
+	var high:=Vector3(BRIDGE_X,_deck_y(-11.0)+.07,-11.0)
+	var foot:=Vector3(BRIDGE_X,.1,-13.3)
+	var rise:=Basis(Vector3.RIGHT,-atan2(high.y-foot.y,high.z-foot.z))
+	var run:=foot.distance_to(high)
+	var mid:=(high+foot)*.5
+	# Thick downwards, so there is nothing to crawl under.
+	solid_at(Transform3D(rise,mid-rise.y*.35),Vector3(2.4,.7,run))
+	var guard:=StaticBody3D.new()
+	guard.name='BridgeStepsGuard'
+	guard.collision_layer=Walker.BODY_ONLY
+	guard.collision_mask=0
+	add_child(guard)
+	var boards:=Mesher.surface()
+	var frame:=Mesher.surface()
+	var caps:=Mesher.surface()
+	var tread:=(high.z-foot.z)/5.0
+	for i in 5:
+		var z:=high.z-(i+.5)*tread
+		var top:=lerpf(foot.y,high.y,(z-foot.z)/(high.z-foot.z))
+		for j in 2:
+			Timber.piece(boards,Transform3D(Basis(),Vector3(BRIDGE_X,top-.035,z+(.5-j)*tread*.5)),Vector3(2.34,.07,snappedf(tread*.5-.008,.01)),.01)
+	for x:float in [-1.21,1.21]:
+		_guard(guard,Transform3D(rise,mid+Vector3(x*1.033,.5,0)),Vector3(.15,1.6,run))
+		_beam(frame,high+Vector3(x,-.07,0),foot+Vector3(x,-.07,0),.1,.34)
+		var end:=Vector3(BRIDGE_X+x*1.017,lerpf(foot.y,high.y,.08),lerpf(foot.z,high.z,.08))
+		var head:=high+Vector3(x*1.017,0,0)
+		_beam(frame,head+Vector3(0,.89,0),end+Vector3(0,.89,0),.11,.09)
+		_beam(frame,head+Vector3(0,.48,0),end+Vector3(0,.48,0),.06,.08)
+		Timber.piece(frame,Transform3D(Basis(),end+Vector3(0,.4,0)),Vector3(.13,1.3,.13),.018)
+		Mesher.lathe(caps,end+Vector3(0,1.05,0),PackedVector2Array([Vector2(.085,0),Vector2(.085,.035),Vector2(.052,.06),Vector2(.052,.085),Vector2(.078,.13),Vector2(.06,.17),Vector2(.012,.215),Vector2(0,.22)]),14)
+	var under:=lerpf(foot.y,high.y,(-12.0-foot.z)/(high.z-foot.z))-.3
+	Timber.piece(frame,Transform3D(Basis(),Vector3(BRIDGE_X,under,-12.0)),Vector3(2.4,.14,.16),.018)
+	for x:float in [-.92,.92]: _pile(BRIDGE_X+x,-12.0,under,.11,red)
+	Timber.put(self,boards,wood)
+	Timber.put(self,frame,red)
+	Timber.put(self,caps,dark)
 
 ## The jetty: boards with gaps and ragged ends on two stringers and piles, and
 ## a gangway from the promenade. Its own collision is the old slab; the
