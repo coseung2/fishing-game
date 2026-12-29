@@ -1,4 +1,4 @@
-extends SceneTree
+extends "res://tools/CheckedTree.gd"
 ## CI: (?m)^BYCATCH_TRIAL: [1-9]\d* checks, 0 failures$
 ## What comes up that is no fish (Bycatch): how often it does, that the fish's
 ## own dice are left alone, that the fish kept waiting is there on the next

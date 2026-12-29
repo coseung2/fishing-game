@@ -1,4 +1,4 @@
-extends SceneTree
+extends "res://tools/CheckedTree.gd"
 ## CI: (?m)^RIGS_TRIAL: [1-9]\d* checks, 0 failures$
 ## Rigs change which species bite and where the bait sits in a fight, the
 ## default float rig keeps the original draw, Z opens the tackle page on the

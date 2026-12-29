@@ -1,4 +1,4 @@
-extends SceneTree
+extends "res://tools/CheckedTree.gd"
 ## CI: (?m)^StreamFishing: [1-9]\d* checks, 0 failures$
 ## The two mountain waters' own ways: at Mist Valley trout rise at the ends of
 ## the day and take a float laid on the rise, a shallow one over a deep one; at

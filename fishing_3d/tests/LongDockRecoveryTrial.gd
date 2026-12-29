@@ -1,4 +1,4 @@
-extends SceneTree
+extends "res://tools/CheckedTree.gd"
 ## CI: (?m)^LONG_DOCK_RECOVERY: real cast, strike, supported walk, close landing and Q OK$
 ## Exercise the whole 13 m approach at Sanbit's R reset, not the usual pier-head
 ## cast. Only the fish's visit is seeded/shortened. Feet, fight, distance, net

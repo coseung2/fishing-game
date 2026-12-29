@@ -1,4 +1,4 @@
-extends SceneTree
+extends "res://tools/CheckedTree.gd"
 ## CI: (?m)^NEGRO_WALK_TRIAL checks=\d+, failures=0$
 ## A real Walker goes from the dock to the veranda, down the steps to the sand,
 ## to the great kapok and all the way back without one jump. The gangway's treads

@@ -1,4 +1,4 @@
-extends SceneTree
+extends "res://tools/CheckedTree.gd"
 ## CI: (?m)^STRIKE_TRIAL: [1-9]\d* checks, 0 failures$
 ## The strike and retrieve rules on a real Lake: the ways a float bite ends,
 ## left and right buttons, Q, the screen staying quiet at a bite, and lifting

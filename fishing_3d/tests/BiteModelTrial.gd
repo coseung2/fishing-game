@@ -1,4 +1,4 @@
-extends SceneTree
+extends "res://tools/CheckedTree.gd"
 ## CI: (?m)^BITE_MODEL_TRIAL: [1-9]\d* checks, 0 failures$
 ## BiteModel must repeat the original Angling draw exactly while no condition
 ## is set, read species_id weights the same as row weights, and apply

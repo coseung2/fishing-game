@@ -1,4 +1,4 @@
-extends SceneTree
+extends "res://tools/CheckedTree.gd"
 ## Renders the asset gallery from four angles, muted, and saves the pictures for review.
 func _initialize(): run.call_deferred()
 func save(tag):

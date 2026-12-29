@@ -1,4 +1,4 @@
-extends SceneTree
+extends "res://tools/CheckedTree.gd"
 ## Run after native/fishing_godot/build.ps1 and import, with ++ --rust-fight [output dir].
 var failures:=0
 var captures:=0

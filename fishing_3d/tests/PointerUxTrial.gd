@@ -1,4 +1,4 @@
-extends SceneTree
+extends "res://tools/CheckedTree.gd"
 ## CI: (?m)^Pointer UX: 17 checks, 0 failures$
 ## Lake-level pointer regression for captured and unlocked (drag) play.
 var checks := 0

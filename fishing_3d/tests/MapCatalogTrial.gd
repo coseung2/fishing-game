@@ -1,4 +1,4 @@
-extends SceneTree
+extends "res://tools/CheckedTree.gd"
 ## CI: Map catalog: 375 checks, 0 failures
 ## CI: Fuji eligibility: 4 checks, 0 failures
 ## Source-checkout regression, after importing the project:

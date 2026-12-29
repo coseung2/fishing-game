@@ -1,4 +1,4 @@
-extends SceneTree
+extends "res://tools/CheckedTree.gd"
 ## CI: (?m)^QUIT_BUTTON_TRIAL: [1-9]\d* checks, 0 failures$
 ## The title and the menu both carry a way out of the game. It asks once, forgets
 ## the question after a moment, and never shows over the water.
@@ -93,6 +93,7 @@ func _still_running() -> void:
 
 
 func _finalize() -> void:
+	super()
 	check(confirmed, "두 번째 클릭으로 종료 경로에 들어갔다")
 	print("QUIT_BUTTON_TRIAL: %d checks, %d failures" % [checks, failures])
 	if failures > 0: quit(1)

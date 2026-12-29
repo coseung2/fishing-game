@@ -1,4 +1,4 @@
-extends SceneTree
+extends "res://tools/CheckedTree.gd"
 ## CI: (?m)^LAKE_LIFE_TRIAL [1-9]\d* checks, 0 failures$
 ## The reservoir's animals (maps/LakeLife.gd): who sings at which hour and in
 ## which weather, that sound waits for the game's own switch, and that the

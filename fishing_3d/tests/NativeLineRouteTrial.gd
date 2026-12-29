@@ -1,4 +1,4 @@
-extends SceneTree
+extends "res://tools/CheckedTree.gd"
 ## Actual Angling route and native class bridge; lightweight player/water fixtures
 ## avoid creating a visual map. Run with --rust-fight, or --expect-old-dll /
 ## --expect-no-native to prove the pre-strike compatibility branch.

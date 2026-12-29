@@ -1,4 +1,4 @@
-extends SceneTree
+extends "res://tools/CheckedTree.gd"
 ## CI: (?m)^SIGHT_FISH_TRIAL: [1-9]\d* checks, 0 failures$
 ## The pure state behind Casimbu's sight casting (rules 2, 3, 4 and 7): the
 ## visible fish and their counts, alarm distance and recovery, the forward

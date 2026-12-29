@@ -1,4 +1,4 @@
-extends SceneTree
+extends "res://tools/CheckedTree.gd"
 ## CI: (?m)^TEETH_TRIAL: [1-9]\d* checks, 0 failures$
 ## Pure tooth and wire-leader rules (docs/place-purpose/amazon_blackwater.md
 ## 4.2, 4.3): which species and places, the starting over 1.4 and cap 3.4,

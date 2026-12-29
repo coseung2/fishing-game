@@ -1,4 +1,4 @@
-extends SceneTree
+extends "res://tools/CheckedTree.gd"
 ## CI: (?m)^Extended collection: 22 checks, 0 failures$
 ## Run after importing: godot --headless --audio-driver Dummy --path fishing_3d --script tests/ExtendedCollectionTrial.gd
 ## New species (catalog row 9+) are saved to the separate v2 file, never to the

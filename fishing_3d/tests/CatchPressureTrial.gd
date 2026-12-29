@@ -1,4 +1,4 @@
-extends SceneTree
+extends "res://tools/CheckedTree.gd"
 ## CI: (?m)^CATCH_PRESSURE_OK$
 const Size := preload('res://scripts/data/SizeClass.gd')
 func _initialize():

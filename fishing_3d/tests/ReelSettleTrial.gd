@@ -1,4 +1,4 @@
-extends SceneTree
+extends "res://tools/CheckedTree.gd"
 ## CI: (?m)^REEL_SETTLE: real Jeju release and Sanbit foot anchor, \d+ checks, 0 failures$
 ## Actual Lake inputs and unchanged map collision/height. The bank fixture
 ## installs a fish at a genuine open-water side of the pier, then supplies

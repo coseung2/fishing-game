@@ -1,4 +1,4 @@
-extends SceneTree
+extends "res://tools/CheckedTree.gd"
 ## CI: (?m)^Minnow bait: 449 checks, 0 failures$
 ## Run after importing: godot --headless --audio-driver Dummy --path fishing_3d --script tests/MinnowBaitTrial.gd
 ## Real viewport events, stock accepted casts and fishing code. No injected catch or species.

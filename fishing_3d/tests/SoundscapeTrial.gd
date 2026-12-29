@@ -1,4 +1,4 @@
-extends SceneTree
+extends "res://tools/CheckedTree.gd"
 ## CI: (?m)^SOUNDSCAPE_TRIAL: [1-9]\d* checks, 0 failures$
 ## How the hour and the weather shift the birds, wind and shore beds
 ## (Soundscape): nothing at the default day in clear weather, birds near

@@ -1,4 +1,4 @@
-extends SceneTree
+extends "res://tools/CheckedTree.gd"
 func _initialize(): shot.call_deferred()
 func save(tag):
 	await RenderingServer.frame_post_draw

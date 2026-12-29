@@ -1,4 +1,4 @@
-extends SceneTree
+extends "res://tools/CheckedTree.gd"
 ## CI: (?m)^CASIMBU_SIGHT_MAP_TRIAL: [1-9]\d* checks, 0 failures$
 ## The map end of sight casting: the real Casimbu riffle exposes the pure
 ## fish state through its feature, the visible counts and places follow the

@@ -1,4 +1,4 @@
-extends SceneTree
+extends "res://tools/CheckedTree.gd"
 ## CI: (?m)^MIRROR_AIR_TRIAL: [1-9]\d* checks, 0 failures$
 ## The picture in the water has the place's own air, brought up to it as the
 ## hour changes, without what is never seen in rippled water.

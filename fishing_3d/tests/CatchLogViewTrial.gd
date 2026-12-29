@@ -1,4 +1,4 @@
-extends SceneTree
+extends "res://tools/CheckedTree.gd"
 ## CI: (?m)^CATCH_LOG_VIEW_TRIAL: [1-9]\d* checks, 0 failures$
 ## The catch log page speaks of places, spots, rigs and baits by their names,
 ## lists fish with records in catalog order, and shows one fish's records and

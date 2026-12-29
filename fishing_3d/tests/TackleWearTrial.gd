@@ -1,4 +1,4 @@
-extends SceneTree
+extends "res://tools/CheckedTree.gd"
 ## CI: TACKLE_WEAR_OK
 const Store=preload('res://scripts/fishing/TackleWear.gd')
 var fails:=0

@@ -1,4 +1,4 @@
-extends SceneTree
+extends "res://tools/CheckedTree.gd"
 ## CI: (?m)^CATCH_LOG_LAKE_TRIAL: [1-9]\d* checks, 0 failures$
 ## The lake keeps a catch log named after its save, writes a landed fish to it
 ## only once the fish's record is kept, shows the log's news after the card's

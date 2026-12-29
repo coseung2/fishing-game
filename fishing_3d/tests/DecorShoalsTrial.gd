@@ -1,4 +1,4 @@
-extends SceneTree
+extends "res://tools/CheckedTree.gd"
 ## CI: (?m)^DECOR_SHOALS_TRIAL: [1-9]\d* checks, 0 failures$
 ## Real map geometry and life setup code, using Dummy rendering for exact
 ## state comparisons. The optional actual mode exercises full scanned map

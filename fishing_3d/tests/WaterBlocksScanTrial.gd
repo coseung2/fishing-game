@@ -1,4 +1,4 @@
-extends SceneTree
+extends "res://tools/CheckedTree.gd"
 ## CI: (?m)^WATER_BLOCKS_SCAN: [1-9]\d* checks, 0 failures$
 ## Synthetic deliberately interrupted scan plus optional real baked Mist
 ## graph (when Forward+ construction is active). No renderer pose reads.

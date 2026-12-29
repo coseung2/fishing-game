@@ -1,4 +1,4 @@
-extends SceneTree
+extends "res://tools/CheckedTree.gd"
 ## CI: (?m)^Bait notebook: [1-9]\d* checks, 0 failures$
 ## After importing: godot --headless --audio-driver Dummy --path fishing_3d --script tests/BaitNotebookTrial.gd
 ## Inject key/mouse events at the root viewport, known catch sizes at the landed signal,

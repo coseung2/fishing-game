@@ -1,4 +1,4 @@
-extends SceneTree
+extends "res://tools/CheckedTree.gd"
 ## CI: (?m)^SMELT_TRIAL: [1-9]\d* checks, 0 failures$
 ## Why one goes to the lake under Fuji: shoals of smelt go about in the deep
 ## water, a float let down among them is taken almost at once, and the branched
