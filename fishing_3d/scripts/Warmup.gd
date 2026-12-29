@@ -39,7 +39,8 @@ func setup(lake) -> void:
 	if not Fidelity.photoreal(): return
 	for folder in SHEETS:
 		for file in ResourceLoader.list_directory(folder):
-			if file.get_extension() in ["webp", "png"]: _ask(folder + file)
+			# The large views of the way to a place are read one at a time (TravelCover).
+			if file.get_extension() in ["webp", "png"] and not file.begins_with("arrival_"): _ask(folder + file)
 
 
 ## A place has just been built round the player.

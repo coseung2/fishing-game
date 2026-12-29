@@ -44,25 +44,20 @@ func _ready() -> void:
 	graphics.new(graphics.path_for(SAVE)).apply_display()
 	_show_cover()
 	await _frames(2)
-	# Parse the scene scripts and their imported preloads on the main thread
-	# under the cover. The worker-thread GDScript parser cannot resolve them.
-	if load("res://Lake.gd") == null or load("res://scripts/fishing/CatchPressure.gd") == null:
-		var fallback := load(GAME) as PackedScene
-		if fallback == null:
-			_stage("물가를 불러오지 못했어요", 0.0)
-			return
-		_layer.queue_free()
-		set_process(false)
-		_begin.call_deferred(fallback.instantiate())
-		return
+	# Read on a thread, so the line keeps moving (Godot 4.8 can: 4.6 could not
+	# resolve the scripts' imported files there).
 	ResourceLoader.load_threaded_request(GAME)
 	var read := []
 	while ResourceLoader.load_threaded_get_status(GAME, read) == ResourceLoader.THREAD_LOAD_IN_PROGRESS:
 		_goal = READ * float(read[0])
 		await get_tree().process_frame
+	var scene := ResourceLoader.load_threaded_get(GAME) as PackedScene
+	if scene == null:
+		_stage("물가를 불러오지 못했어요", 0.0)
+		return
 	_stage("물가를 만드는 중", READ)
 	_building = 0.0
-	var game: Node = (ResourceLoader.load_threaded_get(GAME) as PackedScene).instantiate()
+	var game: Node = scene.instantiate()
 	await _frames(1)
 	# Its own stream of chance, so the shared global RNG keeps its own state.
 	game.w.enable_private_construction_rng()
