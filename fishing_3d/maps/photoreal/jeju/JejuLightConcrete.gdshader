@@ -11,7 +11,7 @@ uniform sampler2D grain_scan : source_color, filter_linear_mipmap_anisotropic, r
 uniform sampler2D grain_normal : hint_normal, filter_linear_mipmap_anisotropic, repeat_enable;
 uniform vec3 foot = vec3(0.);
 uniform float footing = 0.;
-uniform vec3 footing_tone : source_color = vec3(.39, .39, .38);
+uniform vec3 footing_tone : source_color = vec3(.25, .25, .24);
 uniform float door = 0.;
 // The leaf's middle and the way across it.
 uniform vec3 door_mid = vec3(0.);
