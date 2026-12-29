@@ -6,7 +6,8 @@ extends RefCounted
 ##
 ## No migration or merge: v1 rows are never copied here and this file is
 ## never folded into v1. An unreadable or noncanonical file is left alone and
-## blocks new writes; it is never repaired or overwritten.
+## blocks new writes; it is never repaired or overwritten. A missing primary
+## alone may be restored from a separately verified canonical backup.
 ## Rows carry no receipt, so keeping a new species earns no shop reward yet.
 
 const Codec := preload("res://scripts/save/ExtendedCollectionCodec.gd")
@@ -45,18 +46,52 @@ func _init(path: String, keys: PackedStringArray) -> void:
 	if DirAccess.dir_exists_absolute(path):
 		_block()
 		return
-	if not FileAccess.file_exists(path):
-		return
-	var bytes := FileAccess.get_file_as_bytes(path)
+	var source := path
+	var recovering := not FileAccess.file_exists(path)
+	if recovering:
+		source = path + ".bak"
+		if DirAccess.dir_exists_absolute(source):
+			_block()
+			return
+		if not FileAccess.file_exists(source):
+			return
+	var bytes := FileAccess.get_file_as_bytes(source)
 	if bytes.is_empty() and FileAccess.get_open_error() != OK:
 		_block()
 		return
-	_digest = _sha(bytes)
-	var out := Codec.decode(bytes.get_string_from_utf8(), keys)
-	if not out.ok or bytes.get_string_from_utf8().to_utf8_buffer() != bytes:
+	var digest := _sha(bytes)
+	var text := bytes.get_string_from_utf8()
+	var out := Codec.decode(text, keys)
+	if not out.ok or text.to_utf8_buffer() != bytes:
 		_block()
 		return
+	if recovering:
+		if not _restore_missing(source, text, digest):
+			_block()
+			return
+		notice = "백업에서 신규 어종 기록 %d건을 복구했어요." % out.rows.size()
+	_digest = digest
 	rows = out.rows
+
+
+## A .tmp from an interrupted append is not a committed catch. Stage the
+## verified backup separately, leaving both it and any old .tmp alone.
+func _restore_missing(backup: String, payload: String, digest: String) -> bool:
+	var staging := _path + ".restore.tmp"
+	if _stage(staging, payload, digest) != OK:
+		return false
+	# A different writer may have restored or changed the file meanwhile.
+	# As in append(), refuse a stale snapshot before attempting promotion.
+	if _check_current() != OK or not FileAccess.file_exists(backup) or FileAccess.get_sha256(backup) != digest:
+		DirAccess.remove_absolute(staging)
+		return false
+	DirAccess.rename_absolute(staging, _path)
+	if FileAccess.file_exists(staging):
+		DirAccess.remove_absolute(staging)
+	# Publish only verified bytes at the primary path, even if rename reported
+	# an error. Never delete a mismatching primary: it may belong to another
+	# writer. The backup remains available for deliberate recovery.
+	return FileAccess.file_exists(_path) and FileAccess.get_sha256(_path) == digest
 
 
 func readable() -> bool:

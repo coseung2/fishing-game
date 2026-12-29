@@ -296,6 +296,10 @@ func prepare_resume(id: String, at: Dictionary) -> void:
 		_resume_at = at.duplicate()
 
 func _ready():
+	# Unlike the loading scene, an attached Lake owns the orderly close.
+	_auto_accept_quit_before=get_tree().auto_accept_quit
+	get_tree().auto_accept_quit=false
+	_owns_quit_policy=true
 	_ground_rng.randomize()
 	_mobile_cue_rng.randomize()
 	# Asked before anything is written beside the save.
@@ -1919,6 +1923,10 @@ func _try_sanbit_weather(key: InputEventKey) -> bool:
 	return true
 
 func _input(e):
+	# No new game or UI actions between the close request and tree teardown.
+	if leaving:
+		get_viewport().set_input_as_handled()
+		return
 	if not _resume_at.is_empty(): return
 	# Own release even across menus and focus/pointer routes. No key echo
 	# or duplicate down may start a second hold on the same contact.
@@ -2156,6 +2164,10 @@ func _input(e):
 		_turn_view(delta)
 
 func _notification(what):
+	if what==NOTIFICATION_WM_CLOSE_REQUEST:
+		leave()
+		return
+	if leaving: return
 	if what==NOTIFICATION_PAUSED: _clear_line_cut()
 	if what in [NOTIFICATION_APPLICATION_FOCUS_OUT,NOTIFICATION_WM_WINDOW_FOCUS_OUT]:
 		_clear_line_cut()
@@ -2168,17 +2180,42 @@ func _notification(what):
 	elif what in [NOTIFICATION_APPLICATION_FOCUS_IN,NOTIFICATION_WM_WINDOW_FOCUS_IN] and _hushed:
 		set_audio(true)
 
-func _exit_tree():
-	if persist_position and _played and is_instance_valid(p): _save_position()
-	if yoyo_log!=null: yoyo_log.keep()
+# The stores are synchronous: finish the same saves that used to run only
+# during tree teardown, while the angler and equipment still exist.
+var _exit_saved:=false
+var _auto_accept_quit_before:=true
+var _owns_quit_policy:=false
+func _save_before_exit() -> void:
+	if _exit_saved: return
+	# Guard even failed writes: an orderly close should not repeat the whole
+	# sequence during _exit_tree, nor on a second WM/menu close notification.
+	_exit_saved=true
+	if persist_position and _played and is_instance_valid(p) and not _save_position(false):
+		push_warning('Exit save: fishing position was not written')
+	if yoyo_log!=null:
+		# keep() is void and only writes when a hung reel has elapsed time.
+		var due:bool=not yoyo_log.hung.is_empty() and yoyo_log.clock>yoyo_log._kept
+		var wanted:float=yoyo_log.clock
+		yoyo_log.keep()
+		if due and not yoyo_log.path.is_empty() and (yoyo_log.reread or YoyoLog._read(yoyo_log.path).get('clock',-1.0)!=wanted):
+			push_warning('Exit save: yoyo clock was not written')
 	if is_instance_valid(f):
+		# save_wear may already have flushed; the following call is then a
+		# no-op, or the existing final retry if that first write failed.
 		f.save_wear()
-		f.equipment.flush()
-		if f.purse!=null: f.purse.flush(true)
-		home.flush(true)
-		odd_book.flush(true)
+		if not f.equipment.flush(): push_warning('Exit save: tackle wear was not written')
+		if f.purse!=null and not f.purse.flush(true): push_warning('Exit save: purse was not written')
+		if not home.flush(true): push_warning('Exit save: home water was not written')
+		if not odd_book.flush(true): push_warning('Exit save: bycatch book was not written')
+
+func _exit_tree():
+	# Safety net for an externally removed scene or a direct tree quit.
+	_save_before_exit()
 	_drop_ahead()
 	pointer.stop()
+	if _owns_quit_policy:
+		get_tree().auto_accept_quit=_auto_accept_quit_before
+		_owns_quit_policy=false
 
 # In unlocked-look mode a stationary hold is a crank. A drag remains a look;
 # a tap still sets the hook when a fish bites.
@@ -2190,6 +2227,7 @@ func _stationary_crank(dt:float)->void:
 		f.click(true,p,w)
 
 func _physics_process(dt):
+	if leaving: return
 	if not _resume_at.is_empty():
 		_restore_position()
 		_resume_at.clear()
@@ -2458,6 +2496,7 @@ func press_slot(slot:int) -> void:
 func play_tackle(kind:StringName) -> void: _play_tackle(kind)
 
 func _process(_dt):
+	if leaving: return
 	_tend_travel()
 	if screen in ['intro','shop','pause'] and (_shop_recovery_due or not _shop_recovery.is_empty()) and Time.get_ticks_msec()>=_shop_next_replay_msec:
 		_shop_next_replay_msec=Time.get_ticks_msec()+120
@@ -2649,10 +2688,12 @@ func home_line()->String:
 func place_title() -> String:
 	return MapCatalog.find(map_id).get('title','산빛 저수지')
 
-func _save_position() -> void:
-	if not persist_position: return
-	if not FishingPosition.store(save_path,map_id,p.position,p.rotation.y,p.eye.rotation.x):
+func _save_position(notice:=true) -> bool:
+	if not persist_position: return true
+	var saved:=FishingPosition.store(save_path,map_id,p.position,p.rotation.y,p.eye.rotation.x)
+	if not saved and notice:
 		_later_notices.append('낚시 자리를 저장하지 못했어요.')
+	return saved
 
 
 ## The first physics tick can query the attached world's actual colliders.
@@ -2699,12 +2740,17 @@ func _open_travel_picker() -> void:
 
 ## Esc: one step back. A panel over the menu closes first; the menu, the bag
 ## and the log go back to the water, and the water opens the menu.
-## Ends the game from the title or the menu. Everything kept is written as it
-## happens, so there is nothing to save here.
+## The menu and window close request share one orderly exit. Keep the last
+## position, equipment and record clocks before we ask the engine to quit.
 var leaving:=false
 func leave() -> void:
+	if leaving: return
 	leaving=true
+	_save_before_exit()
 	set_audio(false)
+	_quit_game()
+
+func _quit_game() -> void:
 	get_tree().quit()
 
 func _step_back() -> void:
