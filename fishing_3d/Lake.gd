@@ -1044,7 +1044,7 @@ func start_from_title(capture_click:=false) -> void:
 			_start_when_ready=true
 			_start_click=capture_click
 			_travel_at=0
-			_travel_cover().open(_travel_to,MapCatalog.find(_travel_to).title)
+			_travel_cover().open(_travel_to,MapCatalog.find(_travel_to).title,f.catalog)
 			# The old place is out of sight and about to go: it stands still, so
 			# that the frames the builder waits on come quicker.
 			w.process_mode=Node.PROCESS_MODE_DISABLED

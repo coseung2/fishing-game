@@ -1,9 +1,10 @@
 extends CanvasLayer
-## On the way to another place: the view that waits there, its name and how far
-## along the building of it is, while the place is built behind the picture.
+## On the way to another place: above, the view that waits there; below, its
+## name, something to read (TravelTips) and how far along the building of it is.
 ## The world is not drawn meanwhile, which also leaves the builder more frames.
 
 const Kit := preload("res://ui/Kit.gd")
+const Tips := preload("res://ui/TravelTips.gd")
 const FADE := 0.45
 ## Frames the new place is drawn under the picture first: its materials are
 ## made ready then, and would hold up the first steps there.
@@ -12,10 +13,17 @@ const SETTLE := 6
 ## count of its own, so the line slows towards it instead of stopping.
 const BUILT := 0.92
 const USUAL := 3.0 # Seconds.
+## On a longer way the next tip comes after this long, time enough to read one.
+const READ := 6.0
 
 var _whole := Control.new()
 var _picture := TextureRect.new()
 var _called: Label
+var _heading: Label
+var _tip: Label
+var _place := ""
+var _catalog := []
+var _turned := 0.0
 var _line: Control
 var _going := -1.0
 var _shown := 0.0
@@ -40,30 +48,17 @@ func _init() -> void:
 	_picture.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_whole.add_child(_picture)
 	_picture.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	# Darker at the foot, where the words stand, as on the loading screen.
-	var fall := Gradient.new()
-	fall.set_color(0, Color(Kit.DARK, .0))
-	fall.set_color(1, Color(Kit.DARK, .88))
-	var sheet := GradientTexture2D.new()
-	sheet.gradient = fall
-	sheet.fill_from = Vector2.ZERO
-	sheet.fill_to = Vector2(0, 1)
-	var shade := TextureRect.new()
-	shade.texture = sheet
-	shade.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-	shade.stretch_mode = TextureRect.STRETCH_SCALE
-	shade.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_whole.add_child(shade)
-	shade.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	shade.anchor_top = .40
-	_called = Kit.words(Label.new(), 66, Kit.CREAM)
-	_called.add_theme_font_override("font", Kit.FONT)
-	_whole.add_child(_called)
-	_called.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_WIDE)
-	_called.offset_left = 64
-	_called.offset_right = -64
-	_called.offset_top = -165
-	_called.offset_bottom = -80
+	_picture.anchor_bottom = .5
+	var foot := ColorRect.new()
+	foot.color = Kit.DARK
+	foot.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_whole.add_child(foot)
+	foot.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	foot.anchor_top = .5
+	_called = _word(66, Kit.CREAM, 28, 113)
+	_heading = _word(17, Kit.GOLD, 146, 172)
+	_tip = _word(22, Kit.CREAM, 176, 250)
+	_tip.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_line = Kit.bar(3.0)
 	_whole.add_child(_line)
 	_line.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_WIDE)
@@ -74,12 +69,37 @@ func _init() -> void:
 	set_process(false)
 
 
+## A line of words in the lower half, from `top` to `bottom` under the picture.
+func _word(size: int, color: Color, top: float, bottom: float) -> Label:
+	var one := Kit.words(Label.new(), size, color)
+	one.add_theme_font_override("font", Kit.FONT)
+	_whole.add_child(one)
+	one.anchor_top = .5
+	one.anchor_bottom = .5
+	one.anchor_right = 1.0
+	one.offset_left = 64
+	one.offset_right = -64
+	one.offset_top = top
+	one.offset_bottom = bottom
+	return one
+
+
+func _turn_tip() -> void:
+	_turned = 0.0
+	var said := Tips.next(_place, _catalog)
+	_heading.text = said[0]
+	_tip.text = said[1]
+
+
 ## Whether it still hides the world. While it fades the player is there already.
 func covers() -> bool:
 	return _going >= 0.0
 
 
-func open(id: String, title: String) -> void:
+func open(id: String, title: String, catalog: Array) -> void:
+	_place = id
+	_catalog = catalog
+	_turn_tip()
 	_picture.texture = picture_of(id)
 	_called.text = title
 	_going = 0.0
@@ -120,6 +140,8 @@ func _give_back() -> void:
 
 func _process(delta: float) -> void:
 	_going += delta
+	_turned += delta
+	if _turned > READ: _turn_tip()
 	_whole.mouse_filter = Control.MOUSE_FILTER_STOP
 	_shown = maxf(_shown, BUILT * (1.0 - exp(-_going / USUAL)))
 	_draw_line(_shown)
