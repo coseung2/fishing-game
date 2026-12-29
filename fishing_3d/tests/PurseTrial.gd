@@ -198,6 +198,8 @@ func alone(at: String) -> void:
 	var carp := {"nominal_cm": 50.0, "value": 16}
 	check(Purse.worth(carp, 50, "bag") == 16 and Purse.worth(carp, 75, "bag") == 24 and Purse.worth(carp, 500, "bag") == 32, "a bigger one brings more, up to twice")
 	check(Purse.worth(carp, 50, "tank") == 10 and Purse.worth(carp, 50, "release") == 0, "less in the aquarium, nothing let go")
+	var rare := carp.merged({"conservation": {"notice": "보호종"}})
+	check(Purse.worth(rare, 50, "bag") == 16 and Purse.worth(rare, 50, "tank") == 10 and Purse.worth(rare, 50, "release") == 24, "a protected kind may be kept, and brings more let go")
 	check(Requests.LIST.all(func(one: Dictionary) -> bool: return Purse.REQUESTS.has(one.id)) and Purse.REQUESTS.size() == Requests.LIST.size(), "every request has its pay")
 
 
@@ -256,6 +258,12 @@ func run() -> void:
 	check(purse.points == 46 and purse.left("minnow") == 1, "one in the aquarium does not")
 	keep("crucian_carp", 24.0, "release")
 	check(purse.points == 46, "one let go brings nothing")
+	# 어름치: 86 points at its usual length, half as much again let go.
+	var eoreumchi: Dictionary = f.catalog[f.catalog.find_custom(func(one: Dictionary) -> bool: return one.species_id == "eoreumchi")]
+	keep("eoreumchi", float(eoreumchi.nominal_cm), "release")
+	check(purse.points == 46 + roundi(eoreumchi.value * 1.5) and "방생 완료  +129점" in g.message.text, "a protected one let go does: %d, %s" % [purse.points, g.message.text])
+	check(g.card._freed_reward == 129 and g.card._shop_rewards.x == 86, "and the card showed both")
+	purse.points = 46
 	# A purse that could not be written for a while.
 	var home: String = purse.path
 	purse.path = here.path_join("away/purse.json")

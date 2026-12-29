@@ -29,6 +29,9 @@ const BUCKET := 20
 ## What a kept fish brings: its kind's worth (the catalogue) by how it has
 ## grown for its kind. In the aquarium it stays the angler's own, for less.
 const TANK := .6
+## A protected kind (its row's "conservation") may be kept like any other
+## (FISH_GUIDE 7), but let go it brings more. Other kinds let go bring nothing.
+const FREED := 1.5
 const SMALLEST := .6
 const LARGEST := 2.0
 ## Requests of the log (Requests.LIST), paid once each.
@@ -111,11 +114,12 @@ func has_bait(id: String) -> bool:
 
 # --- Earning --------------------------------------------------------------------
 
-## What a fish of this row and length brings when it is kept there.
+## What a fish of this row and length brings when it is kept or let go there.
 static func worth(row: Dictionary, cm: float, place: String) -> int:
-	if place not in ["bag", "tank"]: return 0
+	var share: float = {"bag": 1.0, "tank": TANK, "release": FREED if row.has("conservation") else 0.0}.get(place, 0.0)
+	if share == 0.0: return 0
 	var grown := clampf(cm / maxf(1.0, float(row.get("nominal_cm", cm))), SMALLEST, LARGEST)
-	return maxi(1, roundi(float(row.get("value", 0)) * grown * (TANK if place == "tank" else 1.0)))
+	return maxi(1, roundi(float(row.get("value", 0)) * grown * share))
 
 
 func earn(amount: int) -> bool:

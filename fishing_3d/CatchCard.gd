@@ -20,6 +20,7 @@ var again:={}
 var snap_name=''
 var previous_save_uncertain := false
 var _shop_rewards := Vector2i.ZERO
+var _freed_reward := 0
 func _ready():
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	mouse_filter=MOUSE_FILTER_IGNORE
@@ -31,14 +32,16 @@ func open(best,first:=false,known:={}):
 	dragging=false
 	note=''
 	_shop_rewards=Vector2i.ZERO
+	_freed_reward=0
 	previous_save_uncertain=false
 	can_release_unrecorded=false
 	confirming_unrecorded=false
 	hover=-1
 	show()
 	queue_redraw()
-func show_shop_rewards(bag: int, tank: int) -> void:
+func show_shop_rewards(bag: int, tank: int, freed := 0) -> void:
 	_shop_rewards=Vector2i(bag,tank)
+	_freed_reward=freed
 	queue_redraw()
 
 func save_failed(text):
@@ -102,7 +105,7 @@ func _draw():
 		return
 	if note!='': label_at(x,size.y-114,note,16,Kit.INK_WARM)
 	elif _must_go(): label_at(x,size.y-114,_why_to_go(),16,Kit.CREAM)
-	var gains:=[_shop_rewards.x,0,_shop_rewards.y,0]
+	var gains:=[_shop_rewards.x,_freed_reward,_shop_rewards.y,0]
 	for i in 4:
 		if not offers(i): continue
 		option(rect(i),['보관하기','풀어주기','수족관에 넣기','사진 찍기'][i],['1','2','3','P'][i],hover==i,'  +%d점'%gains[i] if gains[i]>0 else '')

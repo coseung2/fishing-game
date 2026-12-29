@@ -575,7 +575,7 @@ func present():
 	if _can_offer_catch_reward():
 		card.show_shop_rewards(ShopCatalog.receipt_value('bag'),ShopCatalog.receipt_value('tank'))
 	elif f.purse!=null and not f.purse.locked:
-		card.show_shop_rewards(_worth('bag'),_worth('tank'))
+		card.show_shop_rewards(_worth('bag'),_worth('tank'),_worth('release'))
 ## What the fish on the card brings when it is kept there.
 func _worth(place: String) -> int:
 	var sum:=0
