@@ -505,7 +505,9 @@ func _stepping_stones()->void:
 			var p:=a.move_toward(b,run)+Vector2(rng.randf_range(-.09,.09),rng.randf_range(-.09,.09))
 			var top:=maxf(drawn_height(p.x,p.y),-.02)+rng.randf_range(.04,.065)
 			var size:=Vector3(rng.randf_range(.26,.36),.09,rng.randf_range(.22,.31))
-			poses[k%3].append(Transform3D(Basis(Vector3.UP,rng.randf()*TAU)*Basis.from_scale(size),Vector3(p.x,top-.085,p.y)))
+			var yaw:=rng.randf()*TAU
+			# The first few would lie buried under the bridge's steps.
+			if p.y<STEPS_FOOT.z-.2: poses[k%3].append(Transform3D(Basis(Vector3.UP,yaw)*Basis.from_scale(size),Vector3(p.x,top-.085,p.y)))
 			run+=rng.randf_range(.66,.78)
 			k+=1
 	var mat:Material=Fidelity.scan_material('mossy_rock',.9,Color('c2bcae')) if scanned else null
@@ -975,6 +977,8 @@ const BRIDGE_STEPS:=18
 ## beam under the girders and, over water, a tie.
 const BRIDGE_BENTS:=[4.6,1.2,-2.3,-5.8,-8.9,-10.75]
 const JETTY_X:=-24.0
+## Where the steps at the island end reach dry ground.
+const STEPS_FOOT:=Vector3(BRIDGE_X,.1,-13.3)
 
 func _deck_y(z:float)->float:
 	return WALK-.1+sin((9.0-z)/20.0*PI)*1.6
@@ -1045,7 +1049,7 @@ func _taiko_bridge()->void:
 ## need a hop; unseen walls keep the sides of it.
 func _island_steps(red:Material,wood:Material,dark:Material)->void:
 	var high:=Vector3(BRIDGE_X,_deck_y(-11.0)+.07,-11.0)
-	var foot:=Vector3(BRIDGE_X,.1,-13.3)
+	var foot:=STEPS_FOOT
 	var rise:=Basis(Vector3.RIGHT,-atan2(high.y-foot.y,high.z-foot.z))
 	var run:=foot.distance_to(high)
 	var mid:=(high+foot)*.5
