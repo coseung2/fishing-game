@@ -210,6 +210,7 @@ func build():
 	var front:=ridges(Vector3(0,0,-60),230,-PI*.3,PI*.3,20,'34472f',.5,120,13.0)
 	if _hill_forest(): _plant_hills(west,east,front)
 	life()
+	_own_ferns()
 	Props.release()
 
 ## Photoreal tier: the shape of the light net on the bed, from the look's kit
@@ -802,6 +803,7 @@ func woods():
 		# supply the sparse fringe outside of these islands.
 		_wild_shore_colonies(fringe, susuki)
 		waterside_kit()
+		_plant_kit_ferns()
 	else:
 		var grass=[]
 		for i in 1800:
@@ -1309,6 +1311,8 @@ func _headland_cover()->void:
 ## Of the spots rolled for moss round the headland and the wood, this share
 ## gets a pad: all of them at once would litter the view.
 const MOSS_KEPT:=.35
+## The scanned fern is about two thirds as wide as the kit's sword fern.
+const KIT_FERN_SIZE:=1.5
 var _moss:ShaderMaterial
 const HillTrees:=preload('res://maps/photoreal/ScanTrees.gd')
 const Cover:=preload('res://maps/photoreal/ScanCover.gd')
@@ -1650,6 +1654,41 @@ func kit_clear(x:float,z:float,margin:float)->bool:
 	if Vector2(x,z).distance_to(ISLAND)<ISLAND_CLEAR+margin: return false
 	if _on_headland(x,z) or _near_path(x,z,PATH_ROOM+margin): return false
 	return Vector2(x-TORII.x,z-TORII.z).length()>TORII_CLEAR+margin
+
+## The nature kit's sword fern is an emerald unlike anything else in the
+## autumn wood: its spots are noted here and get the scanned fern instead
+## (_plant_kit_ferns). The kit rolls and counts them as before.
+var _kit_ferns:Array=[]
+func kit_keep(piece:String,at:Vector2,size:float)->bool:
+	if piece!='fern' or not Cover.ready(): return true
+	_kit_ferns.append([at,size])
+	return false
+
+func _plant_kit_ferns()->void:
+	var poses:=[]
+	for spot:Array in _kit_ferns:
+		var at:Vector2=spot[0]
+		var up:=Vector3(drawn_height(at.x-.4,at.y)-drawn_height(at.x+.4,at.y),.8,drawn_height(at.x,at.y-.4)-drawn_height(at.x,at.y+.4)).normalized()
+		var turn:=fposmod(sin(at.x*41.3+at.y*17.9)*4375.5,1.0)*TAU
+		var lie:=Basis(Quaternion(Vector3.UP,up))*Basis(Vector3.UP,turn)
+		poses.append(Transform3D(lie.scaled_local(Vector3.ONE*float(spot[1])*KIT_FERN_SIZE),Vector3(at.x,drawn_height(at.x,at.y)-.03,at.y)))
+	Cover.spread(self,'fern',poses,16.0,float(look.kit.get('cover_range',140.0)),true)
+
+## The scanned fern's skin is shared by every place, and a dressed one leaves
+## its own green on it (ScanDress._green): Fuji's ferns wear their own.
+func _own_ferns()->void:
+	if not scanned or not Cover.ready(): return
+	var meshes:={}
+	for form:Array in Cover.forms(self,'fern'):
+		for mesh:Mesh in form: meshes[mesh]=true
+	var skin:=(Cover.skin(self,'fern') as ShaderMaterial).duplicate() as ShaderMaterial
+	var piece:Dictionary=Cover.PIECES.fern
+	skin.set_shader_parameter('season',float(piece.get('season',.45)))
+	skin.set_shader_parameter('tint_a',Color(piece.tint[0]))
+	skin.set_shader_parameter('tint_b',Color(piece.tint[1]))
+	windy(skin)
+	for node:MultiMeshInstance3D in find_children('*','MultiMeshInstance3D',true,false):
+		if node.multimesh!=null and meshes.has(node.multimesh.mesh): node.material_override=skin
 
 func life():
 	flock(Vector3(10,22,-40),40,2,2.2,Color('4a3c30'),Color('2a221c'),1.8)
