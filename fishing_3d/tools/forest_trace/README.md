@@ -1,6 +1,6 @@
 # Forest travel diagnostic | Godot 4.8 / 4acde3a6
 
-Default exact game source 4acde3a66a7b7959f3771fec862054b64243baa4; also reviewed #424 cold-start-crash 99abc4cec06fc4e7aff6611ba3d6c169d8469319. Engine 4.8.stable.official.6b1d9928d. No product commit/PR, no asset/bake edits, no cache or save deletion. Instrumentation only in a dedicated diagnostic worktree. MapBase/ScanTrees/ScanCover are deliberately untouched, because modifying hashed source invalidates bakes; Baked.gd is not in SHARED/ALSO and its validation remains intact.
+Default exact game source 4acde3a66a7b7959f3771fec862054b64243baa4; reviewed #424 cold-start-crash 99abc4cec06fc4e7aff6611ba3d6c169d8469319 and updated #424 1f1afd6443ab514485da5c084632d19e0b1b0723. Engine 4.8.stable.official.6b1d9928d. No product commit/PR, no asset/bake edits, no cache or save deletion. Instrumentation only in a dedicated diagnostic worktree. MapBase/ScanTrees/ScanCover are deliberately untouched, because modifying hashed source invalidates bakes; Baked.gd is not in SHARED/ALSO and its validation remains intact.
 
 ## Quick mode (Local Windows, 60s process budget)
 Grab tools from exp/forest-trace, and use a separate exact-commit diagnostic worktree. The explicit --commit option is supported by install, quick and summarize (default is original main 4acde3a6). Never install directly on fix/cold-start-crash or any existing working tree. Example from repository root:
@@ -17,12 +17,12 @@ Grab tools from exp/forest-trace, and use a separate exact-commit diagnostic wor
 To diagnose the #424 candidate, instead select an independent worktree and pass the SAME full SHA to every command:
 
     git fetch origin fix/cold-start-crash
-    $Commit = "99abc4cec06fc4e7aff6611ba3d6c169d8469319"
+    $Commit = "1f1afd6443ab514485da5c084632d19e0b1b0723"
     $Diag = ".claude/worktrees/diag-forest-cold424"
     git worktree add --detach $Diag $Commit
     py -3 $Trace install $Diag --commit $Commit
     py -3 $Trace install $Diag --commit $Commit --apply
-    py -3 $Trace quick $Diag mist_valley 2 --source sanbit_reservoir --commit $Commit --godot "D:/Godot/Godot_v4.8-stable_win64_console.exe" --output builds/share/forest-cold424-run01
+    py -3 $Trace quick $Diag cypress_bayou 2 --source sanbit_reservoir --commit $Commit --godot "D:/Godot/Godot_v4.8-stable_win64_console.exe" --output builds/share/forest-cold424-run01
     py -3 $Trace summarize builds/share/forest-cold424-run01/quick.log --commit $Commit
 
 Only 40-character lowercase commit hashes are accepted (no branch names, abbreviations or revision expressions); actual HEAD must equal the requested commit. The 4 original hook sources are read from Git objects and normalized SHA256 compared against one COMPLETE reviewed profile. New commits are supported only when all four source bytes match one complete reviewed profile and every anchor remains unique; unknown/mixed/changed sources fail closed without writing. This is hook-source equivalence only, not claim that all game code is equivalent. For known revisions the exact reviewed bundle is mandatory. Trace.gd embeds the real requested SHA at install, quick independently verifies patched bytes/source bundle and exact dirty paths (only its four scripts + two copied diagnostic files/UIDs); quick results and summarize reject mixed SHA. No change to bake source key logic. #424 Boot main-thread SkyShaders.ready() remains intact.
@@ -65,4 +65,9 @@ Exit 0 all valid; 2 no trace; 3 incomplete/invalid. Missing stages null. Preserv
 - Report raw per-trip durations and n, median/p95 and max trigger->visible/interactive, first W latency, 3s success count. Full-frame p50/p95 from 300+ presented frames after arrival, same 1080p camera/graphics/time/seed. A/A stock repeats and patched-disabled vs enabled, cache conditions separate. No pass based on CPU phases alone, no sum/subtract of pass medians or p95. Use stock acceptance and traces only for attribution if overhead significant.
 
 ## Verified on Dot cloud
-Exact sources read from Git objects at both reviewed commits; all 31 unique anchors and normalized SHA hashes; Trace.gd parsed with stock Linux Godot4.8.0 --check-only; Python compilation and synthetic analyzer fixtures. Synthetic keyboard state machine fixture and subprocess timeout/partial tests; full game hooked parse, RTX, actual PresentMon, native MM/RS/PSO timing and visual equality not verified. No PC, product change, push/merge.
+Exact sources read from Git objects at both reviewed commits; all 33 unique anchors and normalized SHA hashes; Trace.gd parsed with stock Linux Godot4.8.0 --check-only; Python compilation and synthetic analyzer fixtures. Synthetic keyboard state machine fixture and subprocess timeout/partial tests; full game hooked parse, RTX, actual PresentMon, native MM/RS/PSO timing and visual equality not verified. No PC, product change, push/merge.
+
+## #424 build breakdown
+Quick result leg_times and summarize expose bake_file_io_ms (file exists/open/header/compressed bytes), bake_zstd_ms, bake_variant_ms (bytes_to_var), post_bake_build_wall_ms (bake_parts -> worker_make_end), worker_make_ms. The last two are nested wall durations, **not GPU upload time**. The post-bake remainder mixes resource/mesh/MM/collision construction, application code, rendering/physics queue waits and other work. New bake_keep_aggregate is only the private builder thread's Baked.keep hit/miss count, inclusive hit/miss microseconds and outer_us (outermost keep spans, no nested double counting). No per-part/per-instance logging, RS sync/get_buffer or change to Baked.for_place/key_of validation. No extra map/bake fingerprint edits.
+
+Mesh creation, MultiMesh assignment/upload, collision creation independently remain null in regular source-run result; the materialization implementation resides in fingerprinted MapBase/CypressBayou/ScanTrees/GroundPatch/CypressTrees etc. Do not alter those sources and then call the rejected bake a hit. A separate validated probe/profiler is needed, with coverage and overhead explicitly reported. Existing quick remains the A/A baseline; record no new overhead claims until Local repeats.

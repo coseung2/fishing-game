@@ -92,6 +92,21 @@ DURS={
     "settle":("restore_render_pace_3d","cover_input_gate_open"),
     "fade":("cover_input_gate_open","fade_done"),
 }
+def bake_metrics(events):
+    t={e["name"]:e["us"]/1000 for e in events}
+    def span(a,b):
+        return round(t[b]-t[a],3) if a in t and b in t and t[b]>=t[a] else None
+    return {
+        "bake_file_io_ms":span("bake_io_begin","bake_bytes_read"),
+        "bake_zstd_ms":span("bake_bytes_read","bake_zstd_end"),
+        "bake_variant_ms":span("bake_zstd_end","bake_variant_end"),
+        "post_bake_build_wall_ms":span("bake_parts","worker_make_end"),
+        "worker_make_ms":span("worker_make_begin","worker_make_end"),
+        "bake_keep_aggregate":next((e["detail"] for e in events if e["name"]=="bake_keep_aggregate"),None),
+        # Per-API/engine materialization measurements need a separate validated diagnostic.
+        "mesh_creation_ms":None,"mm_assignment_ms":None,"collision_creation_ms":None,
+    }
+
 def summarize(args):
     records=[]
     commit=full_commit(args.commit)
@@ -115,6 +130,7 @@ def summarize(args):
             row["duplicate_markers"]=duplicates
             row["settle_frames"]=[e["detail"] for e in events if e["name"]=="settle_logical"]
             row["quick"]=bool(rec.get("quick",False))
+            row.update(bake_metrics(events))
             row["valid_trace"]=not duplicates and row["bake_valid"] and all(row[k+"_ms"] is not None for k in (*DURS,"covered_post_draw","new_3d_pre_draw","new_3d_post_draw","fade_done","uncovered_post_draw")) and (row["quick"] or row["first_w_move_ms"] is not None) and row["settle_frames"]==list(range(1,7))
             records.append(row)
     print(json.dumps(records,ensure_ascii=False,indent=2))
@@ -180,7 +196,7 @@ def run_quick_process(exe, project, out, src, dst, rounds, seconds, commit=SHA):
     leg_times=[]
     for row in legs[:verified]:
         m={e["name"]:e["us"]/1000 for e in row["trace"]["events"]}
-        leg_times.append({"from":row["from"],"to":row["to"],"input_gate_ms":m.get("cover_input_gate_open"),"uncovered_post_draw_ms":m.get("uncovered_post_draw"),"new_3d_post_draw_ms":m.get("new_3d_post_draw")})
+        leg_times.append({"from":row["from"],"to":row["to"],"input_gate_ms":m.get("cover_input_gate_open"),"uncovered_post_draw_ms":m.get("uncovered_post_draw"),"new_3d_post_draw_ms":m.get("new_3d_post_draw"),**bake_metrics(row["trace"]["events"])})
     result={"commit":commit,"leg_times":leg_times,"source":src,"destination":dst,"requested_roundtrips":rounds,"completed_roundtrips":verified//2,"completed_legs":verified,"elapsed_s":round(elapsed,3),"timeout":timed_out,"exit":proc.returncode,"success":success,"profile":str(profile),"legs":legs,"warmups":[r for r in rows if r.get("kind")=="warmup"],"final":final,"proof":"quick detects uncovered draw callback; not OS presentation or W response"}
     (out/"quick-result.json").write_text(json.dumps(result,indent=2,ensure_ascii=False),encoding="utf8")
     print(json.dumps({k:v for k,v in result.items() if k not in ("legs","warmups")},ensure_ascii=False))

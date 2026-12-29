@@ -13,6 +13,37 @@ static var disabled := false
 static var quick := false
 static var completed_sequence := 0
 static var last_report := {}
+# One dedicated map builder thread writes these counters. No per-part log or RS read.
+static var builder_thread := -1
+static var keep_depth := 0
+static var keep_counts := {"hits":0,"misses":0,"hit_inclusive_us":0,"miss_inclusive_us":0,"outer_us":0}
+
+static func worker_begin() -> void:
+	if not active: return
+	builder_thread = OS.get_thread_caller_id()
+	keep_depth = 0
+	keep_counts = {"hits":0,"misses":0,"hit_inclusive_us":0,"miss_inclusive_us":0,"outer_us":0}
+	mark("worker_make_begin")
+
+static func worker_end() -> void:
+	if not active: return
+	mark("worker_make_end")
+	mark("bake_keep_aggregate", keep_counts.duplicate())
+	builder_thread = -1
+
+static func keep_begin() -> int:
+	if not active or builder_thread < 0 or OS.get_thread_caller_id() != builder_thread: return -1
+	keep_depth += 1
+	return Time.get_ticks_usec()
+
+static func keep_end(t: int, hit: bool) -> void:
+	if t < 0: return
+	var us := Time.get_ticks_usec() - t
+	keep_counts["hits" if hit else "misses"] += 1
+	keep_counts["hit_inclusive_us" if hit else "miss_inclusive_us"] += us
+	keep_depth -= 1
+	if keep_depth == 0: keep_counts["outer_us"] += us
+
 
 static func begin(from_id: String, to_id: String) -> void:
 	if active: return
