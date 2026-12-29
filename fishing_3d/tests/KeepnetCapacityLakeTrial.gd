@@ -80,6 +80,26 @@ func run():
 	tap(KEY_2)
 	check(g.ext_records.size()==ext_before+3 and p.keepnet.size()==100,"other two resolved as release, no duplicate")
 	g.landing._process(1.2)
+	# At full capacity, a later small fish still fits the available bucket.
+	p.bait["minnow"]=Purse.BUCKET-1
+	land(smelt,[15.0,10.0,14.0])
+	ext_before=g.ext_records.size()
+	var selected_seed:int=g.strung[0].appearance_seed
+	var skipped_seed:int=g.pending.appearance_seed
+	var first_model=g.landing.specimen
+	var last_model=g.landing.more[1]
+	check(g.card.offers(0) and g._bag_preview().indices==[1],"selective bait admission")
+	var temp_path:String=g.collection._path+".tmp"
+	check(DirAccess.make_dir_absolute(temp_path)==OK,"make append failure")
+	tap(KEY_1)
+	check(g.ext_records.size()==ext_before and int(g.pending.appearance_seed)==skipped_seed and g.strung.size()==2 and p.left("minnow")==Purse.BUCKET-1,"failed admission leaves all fish and bait intact")
+	DirAccess.remove_absolute(temp_path)
+	tap(KEY_1)
+	check(g.ext_records.size()==ext_before+1 and int(g.ext_records.back().appearance_seed)==selected_seed and p.left("minnow")==Purse.BUCKET and p.keepnet.size()==100,"only the small fish written and bucket filled")
+	check(g.pending.appearance_seed==skipped_seed and g.strung.size()==1 and g.landing.specimen==first_model and g.landing.more[0]==last_model,"skipped fish and their models remain")
+	tap(KEY_2)
+	check(g.ext_records.size()==ext_before+3 and p.keepnet.size()==100,"remaining fish recorded once on release")
+	g.landing._process(1.2)
 	g.menu("bag")
 	await process_frame
 	await process_frame

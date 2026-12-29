@@ -98,7 +98,8 @@ func open_fixture(rows: Array) -> String:
 	extended_rows[path] = rows.filter(func(r): return int(r.id) >= 9)
 	file.close()
 	cleanup_dirs.append(path)
-	cleanup_dirs.append(path.get_basename() + ".purse-v1.json") # Kept beside any save with fish in it.
+	for suffix in ["", ".bak", ".tmp"]:
+		cleanup_dirs.append(path.get_basename() + ".purse-v1.json" + suffix) # v3 initialization can make a backup.
 	cleanup_dirs.append(folder)
 	return path
 

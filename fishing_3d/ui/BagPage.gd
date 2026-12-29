@@ -177,7 +177,7 @@ func _show_picked() -> void:
 	_sheet.add_row("크기", SizeClass.NAMES[SizeClass.of(id, cm)], Kit.GOLD if SizeClass.of(id, cm) == SizeClass.TROPHY else Kit.CREAM)
 	_sheet.add_row("희귀도", RARITY.get(str(species.get("rarity", "common")), "일반"))
 	if rec.has("freshness"):
-		_sheet.add_row("신선도", "%d%%" % roundi(float(rec.freshness)*100.0))
+		_sheet.add_row("신선도", "%d%%" % Purse.freshness_percent(float(rec.freshness)))
 		_sheet.add_row("지금 값", Purse.won(int(rec.value)))
 	# The log's best counts the fish let go as well, as its own page does.
 	var name_id := str(species.get("species_id", ""))
@@ -222,7 +222,7 @@ func _card(rec: Dictionary, at: int) -> Control:
 	column.add_child(called)
 	var size_text:="%.1f cm" % cm
 	if rec.has("freshness"):
-		size_text+=" · %d%%"%roundi(float(rec.freshness)*100.0)
+		size_text+=" · %d%%"%Purse.freshness_percent(float(rec.freshness))
 	var figures:=say(size_text,12,Kit.CREAM_SOFT)
 	figures.clip_text=true
 	column.add_child(figures)
@@ -234,7 +234,7 @@ func _card(rec: Dictionary, at: int) -> Control:
 		label.text_overrun_behavior=TextServer.OVERRUN_TRIM_ELLIPSIS
 		label.tooltip_text=price
 		column.add_child(label)
-		card.accessibility_name+="     신선도 %d%%     %s"%[roundi(float(rec.freshness)*100.0),price]
+		card.accessibility_name+="     신선도 %d%%     %s"%[Purse.freshness_percent(float(rec.freshness)),price]
 
 	return card
 

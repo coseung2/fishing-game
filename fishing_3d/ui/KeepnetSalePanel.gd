@@ -138,7 +138,7 @@ func _build_line(line:HBoxContainer,rec:Dictionary) -> void:
 	var cm:=words("%.1f cm"%float(rec.cm),16,Kit.CREAM_SOFT)
 	cm.custom_minimum_size.x=100
 	line.add_child(cm)
-	var fresh:=words("신선도 %d%%"%roundi(float(rec.freshness)*100),16,Kit.CREAM_SOFT)
+	var fresh:=words("신선도 %d%%"%Purse.freshness_percent(float(rec.freshness)),16,Kit.CREAM_SOFT)
 	fresh.custom_minimum_size.x=118
 	line.add_child(fresh)
 	var price:=words(Purse.won(int(rec.value)),18,Kit.GOLD)

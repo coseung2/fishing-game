@@ -81,17 +81,25 @@ var tug_mode:=false
 var tug=null
 const RustTug=preload('res://scripts/fishing/RustTug.gd')
 const GearStages=preload('res://scripts/fishing/GearStages.gd')
-# Runtime-only shared grades; inventory/persistence is a separate change.
+# Runtime fallback grades for free/legacy fixtures; ordinary play uses Purse.
 var _gear_stages:=Vector3i.ONE
 var _gear_explicit:=false
+# Frozen only once a physical cast is accepted; Camp carries it with the rod.
+var _cast_gear_stages:=Vector3i.ZERO
+var _cast_rated_drag:=-1
 
 func effective_gear_stages() -> Vector3i:
+	if purse!=null and purse.gear_enabled: return purse.gear_equipped
 	return _gear_stages if _gear_explicit else GearStages.from_hook(hook_size)
 
-## Called by a future equipment owner. No changes during a cast or fight.
+## Equip owned shared grades only while the rod is idle.
 func set_gear_stages(line_stage:int, rod_stage:int, reel_stage:int) -> bool:
 	var chosen:=Vector3i(line_stage,rod_stage,reel_stage)
 	if phase!='idle' or not GearStages.valid(chosen): return false
+	if purse!=null:
+		if not purse.set_gear(chosen): return false
+		if _rated_drag_gear!=chosen: _reset_rated_drag()
+		return true
 	if _gear_explicit and _gear_stages==chosen: return true
 	_gear_stages=chosen
 	_gear_explicit=true
@@ -196,7 +204,9 @@ func _reset_rated_drag() -> void:
 
 func _rated_drag_for(stages:Vector3i) -> int:
 	if _rated_drag_hook!=hook_size or _rated_drag_gear!=stages:
-		_reset_rated_drag()
+		_rated_drag_hook=hook_size
+		_rated_drag_gear=stages
+		_rated_drag=GearStages.initial_step(stages,hook_size,Hooks.LEADER[hook_size])
 	return _rated_drag
 var _tug_wheel:=0
 var _tug_gauge:Node=null
@@ -867,6 +877,8 @@ func cut_line() -> bool:
 	return true
 
 func cancel(msg=''):
+	_cast_gear_stages=Vector3i.ZERO
+	_cast_rated_drag=-1
 	_tug_visual.reset()
 	_tug_legacy_bob=Vector3.INF
 	_tug_near=false
@@ -1077,6 +1089,8 @@ func click(pressed,player,world,rod_strike:=false,allow_continue:=true):
 		if not _resolve_cast_loadout():
 			cancel()
 			return
+		_cast_gear_stages=effective_gear_stages()
+		_cast_rated_drag=_rated_drag_for(_cast_gear_stages)
 		# The shop has only now said whose bait it is: a lure after all, or not.
 		if casts_lure()!=lure_far:
 			var again:Vector3=_lure_target(start,dir,world) if casts_lure() else _open_water(start,dir,reach_of(power),world)
@@ -1848,8 +1862,8 @@ func _begin_tug(native_player=null) -> void:
 	var strength:float=float(_cast_loadout['line_strength'])*leader
 	if native_player!=null:
 		if RustTug.rated_available():
-			stages=effective_gear_stages()
-			initial_drag=_rated_drag_for(stages)
+			stages=_cast_gear_stages if GearStages.valid(_cast_gear_stages) else effective_gear_stages()
+			initial_drag=_cast_rated_drag if _cast_rated_drag>=0 else _rated_drag_for(stages)
 			# Approved native hook rating, preserving any old reinforced-line
 			# leader bonus rather than weakening a previously bought setup.
 			strength=maxf(strength,float(Hooks.LEADER[hook_size])/.03)
@@ -1920,7 +1934,10 @@ func _tug_tick(dt:float,player,world=null) -> void:
 	else:
 		tug.step(dt,reel,lift,notches,-aim*TugFight.ROD_SWEEP,bail_open,feet,wind_scale)
 	if tug is RustTug and GearStages.valid(tug.gear_stages):
-		if notches!=0: _rated_drag=tug.drag_step
+		if notches!=0:
+			_rated_drag_hook=hook_size
+			_rated_drag_gear=tug.gear_stages
+			_rated_drag=tug.drag_step
 	else:
 		tug_drag=tug.drag_step
 	var share:float=tug.tension/maxf(tug.limit(),.01)

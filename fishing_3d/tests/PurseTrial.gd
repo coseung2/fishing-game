@@ -109,9 +109,9 @@ func income(bait: String, rig: String, hook: int) -> float:
 func alone(at: String) -> void:
 	var p := Purse.new(at)
 	check(p.points == 0 and p.has_bait("worm") and p.has_hook(5) and not p.has_bait("paste") and not p.has_hook(7), "a new purse has a worm and the first hook")
-	check(p.buy_bag("paste") == "1,500원이 모자라요" and p.buy_hook(7) == "30,000원이 모자라요" and p.points == 0 and p.left("paste") == 0, "nothing is had for nothing")
+	check(p.buy_bag("paste") == "1,500원이 모자라요" and p.buy_hook(7) == "12,000원이 모자라요" and p.points == 0 and p.left("paste") == 0, "nothing is had for nothing")
 	check(p.buy_bag("worm") != "" and p.buy_hook(5) != "" and not FileAccess.file_exists(at), "what is free is not sold")
-	check(p.earn(340) and p.buy_bag("paste") == "" and p.buy_hook(7) == "", "a bag and a hook")
+	check(p.earn(160) and p.buy_bag("paste") == "" and p.buy_hook(7) == "", "a bag and a hook")
 	check(p.points == 25 and p.left("paste") == 10 and p.has_hook(7), "paid for: %d" % p.points)
 	check(p.buy_hook(7) == "이미 있어요" and p.points == 25, "a hook is bought once")
 	p.use("paste")
@@ -297,6 +297,9 @@ func run() -> void:
 	var before: int = purse.points
 	click(shelf._rows["paste"].buy.get_global_rect().get_center())
 	check(purse.left("paste") == 10 and purse.points == before - 15, "a click buys a bag")
+	var gear_scroll:ScrollContainer=shelf._rows[9].buy.get_parent().get_parent().get_parent().get_parent()
+	gear_scroll.ensure_control_visible(shelf._rows[9].buy)
+	await process_frame
 	click(shelf._rows[9].buy.get_global_rect().get_center())
 	check(purse.has_hook(9) and not shelf._rows[9].buy.visible and shelf._rows[9].had.text == "가지고 있음", "and a hook, once")
 	check(shelf._points.text == Purse.won(purse.points) and shelf._rows["paste"].had.text == "10번 남음", "the shelf says what is left")
@@ -361,12 +364,13 @@ func run() -> void:
 	purse.bait["minnow"] = 0
 	check(pick_bait("worm") and f.chosen_bait() == "worm", "and the free worm still goes on from there: " + f.chosen_bait())
 
-	# A stage is some twenty fish of the one before.
+	# Hook prices are now a user-approved independent equipment budget. Record the
+	# actual fish quotient, but do not retain the old 15–25 fish pricing rule.
 	for step: Array in [["worm", "bottom", 5, 7], ["shrimp", "bottom", 7, 9], ["shrimp", "bottom", 9, 12]]:
 		var each: float = income(step[0], step[1], step[2])
 		var fish: float = Purse.HOOK_PRICES[step[3]] / each
 		print("PURSE hook %d, %s: %.1f a bite, %.0f fish to hook %d" % [step[2], step[0], each, fish, step[3]])
-		check(fish >= 15.0 and fish <= 25.0, "hook %d is %.0f fish away" % [step[3], fish])
+		check(each>0.0 and Purse.HOOK_PRICES[step[3]]=={7:120,9:180,12:220}[step[3]], "approved hook price %d" % step[3])
 
 	# Where baits are not told apart they are free, as before.
 	f.schools.forget(f._bite_traits)

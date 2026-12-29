@@ -174,6 +174,7 @@ func run() -> void:
 	var today_offer:={"carp":{"times":3.0,"most":1,"min_cm":20.0}}
 	var choices:=wait_purse.sale_rows(cat,today_offer,20800)
 	check(is_equal_approx(choices[0].freshness,.8) and choices[0].premium and choices[1].premium,"80% exact boundary eligible")
+	check(Purse.freshness_percent(.796)==79 and Purse.freshness_percent(choices[0].freshness)==80 and Purse.freshness_percent(.8-5e-13)==80 and Purse.freshness_percent(.7999999)==79 and Purse.freshness_percent(1.0)==100,"freshness display floors with exact premium tolerance")
 	var wait_plan:=wait_purse.sale_plan(wait_purse.keepnet.map(func(rec:Dictionary):return rec.key),cat,today_offer,20800)
 	check(wait_plan[0].cm==22.0 and wait_plan[0].premium and not wait_plan[1].premium,"shorter but fresher fish wins the valuable premium slot")
 	var best_total:=wait_purse.sale_total(cat,today_offer,20800)
@@ -194,6 +195,8 @@ func run() -> void:
 	check(cap_test.settle(recovered,cat).saved and cap_test.keepnet.size()==Purse.KEEPNET_CAPACITY,"99 to exactly100")
 	check(cap_test.bag_preview([next_fish[1]],recovered,cat).count==0,"100 refuses new keepnet fish")
 	check(cap_test.bag_preview([fish(1,10.,2004)],recovered,cat).count==1,"full keepnet still admits live bucket fish")
+	var selective:=cap_test.bag_preview([fish(0,20.,2006),fish(1,10.,2007),fish(0,22.,2008)],recovered,cat)
+	check(selective.indices==[1] and selective.count==1 and selective.value==0,"full keepnet skips bigger fish, accepts only bait")
 	recovered.journal.append(fish(1,10.,2004))
 	check(cap_test.settle(recovered,cat).live==1 and cap_test.keepnet.size()==100,"bait does not consume a slot")
 	cap_test.bait["minnow"]=Purse.BUCKET

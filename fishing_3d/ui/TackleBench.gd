@@ -23,7 +23,7 @@ const CELLS := [
 	[&"bait", "미끼", []],
 	[&"alarm", "입질 알림", []],
 ]
-const CHOICES := [&"hook", &"rig", &"bait", &"alarm", &"leader"]
+const CHOICES := [&"hook", &"rig", &"bait", &"alarm", &"leader", &"line", &"rod", &"reel"]
 const WIRE := "wire"
 ## The cell each quick key opens.
 const CELL_OF := {&"hook": 4, &"rig": 5, &"bait": 6, &"alarm": 7}
@@ -244,9 +244,24 @@ func _left(part: int) -> float:
 	return game.f.equipment.left(game.camp.hand, part)
 
 
+func _gear_profile()->bool:
+	return game.f.purse!=null and game.f.purse.gear_enabled
+
+func _gear_usable()->bool:
+	return _gear_profile() and game.f.rust_enabled and game.f.RustTug.rated_available() and not game.f.purse.locked
+
+func _choose_gear(kind:StringName,grade:int)->bool:
+	if not _ashore() or not _gear_usable(): return false
+	var selected:Vector3i=game.f.effective_gear_stages()
+	selected[Purse.GEAR_KINDS.find(kind)]=grade
+	return game.f.set_gear_stages(selected.x,selected.y,selected.z)
+
 ## What a row's piece is called.
 func spec(id: StringName) -> String:
 	var f = game.f
+	if _gear_profile() and id in Purse.GEAR_KINDS:
+		var grade:int=f.purse.equipped_gear(id)
+		return Purse.GEAR_NAMES[id][grade-1]
 	match id:
 		&"rod": return "%d번 낚싯대" % (maxi(game.camp.hand, 0) + 1)
 		&"reel": return "소형 스피닝 릴"
@@ -280,9 +295,9 @@ func figures(row: Array) -> Array:
 	var f = game.f
 	var out := []
 	match row[0]:
-		&"rod": out = [["길이", "2.1 m"], ["세기", "경질"]]
-		&"reel": out = [["최대 드래그", "6.1 kgf"]]
-		&"line": out = [["강도", "%.1f kgf" % (float(f._cast_loadout.line_strength) * .03)]]
+		&"rod": out = [["길이", "2.1 m"], ["세기",spec(&"rod").trim_suffix(" 낚싯대") if _gear_profile() else "경질"]]
+		&"reel": out = [["최대 드래그", "%.1f kgf" % (6.1*Purse.GearStages.brake_scale(f.effective_gear_stages())) if _gear_profile() else "6.1 kgf"]]
+		&"line": out = [["강도", "%.1f kgf" % (Purse.GearStages.line_kgf(f.effective_gear_stages()) if _gear_profile() else float(f._cast_loadout.line_strength) * .03)]]
 		&"leader":
 			if f.rig != "lure": out = [["거뜬한 무게", "%s" % Hooks.made_for(_hook())]]
 	for part: int in row[2]:
@@ -323,6 +338,15 @@ func _options(kind: StringName) -> Array:
 	var base := {"rig": f.rig, "hook": f.hook_size, "alarm": f.alarm, "worn": snappedf(f.equipment.rows[maxi(game.camp.hand, 0)][2], .05), "bait": f.chosen_bait(), "strong": _strong(), "wire": f.wire_fitted()}
 	var out := []
 	match kind:
+		&"line", &"rod", &"reel":
+			if not _gear_profile(): return out
+			for grade in range(1,Purse.GEAR_PRICES[kind].size()+1):
+				var owned:bool=f.purse.has_gear(kind,grade)
+				var st:Dictionary=base.duplicate()
+				out.append({"id":grade,"title":Purse.GEAR_NAMES[kind][grade-1],
+					"about":"보유 장비" if owned else BUY_WHERE,
+					"extra":"" if owned else Purse.won(Purse.GEAR_PRICES[kind][grade-1]),
+					"state":st,"owned":owned,"selectable":owned and _ashore() and _gear_usable(),"chosen":f.purse.equipped_gear(kind)==grade})
 		&"leader":
 			var owned_wire: bool = f.has_wire()
 			var fitted: bool = f.wire_fitted()
@@ -444,6 +468,10 @@ func choose_index(i: int) -> bool:
 		return false
 	var f = game.f
 	match _picker_kind:
+		&"line", &"rod", &"reel":
+			if not _choose_gear(_picker_kind,int(entry.id)):
+				_say(Purse.UNSAVED)
+				return false
 		&"hook":
 			if not f.set_hook(entry.id): return false
 		&"rig":
@@ -560,7 +588,7 @@ func refresh() -> void:
 		cell.fresh.visible = may and least < 1.0
 		cell.button.accessibility_name = "%s %s %s" % [row[1], cell.title.text, " ".join(PackedStringArray(figures(row).map(func(one: Array) -> String: return "%s %s" % [one[0], one[1]])))]
 	var kind: StringName = CELLS[picked][0] if picked >= 0 else &""
-	var choice: bool = kind in CHOICES
+	var choice: bool = kind in CHOICES and (kind not in Purse.GEAR_KINDS or _gear_profile())
 	_picker.visible = choice
 	if choice:
 		_show_picker(kind)
@@ -568,7 +596,7 @@ func refresh() -> void:
 		_picker_kind = &""
 		_entries = []
 	_renew.visible = _ashore() and all < 1.0
-	note.text = "" if _ashore() else "줄이 물에 있어 지금은 볼 수만 있어요"
+	note.text = ("이 실행 모드에서는 장비 등급을 바꿀 수 없어요" if kind in Purse.GEAR_KINDS and _gear_profile() and not _gear_usable() else "") if _ashore() else "줄이 물에 있어 지금은 볼 수만 있어요"
 	_kind.text = CELLS[maxi(picked, 0)][1]
 	_name.text = spec(CELLS[maxi(picked, 0)][0])
 	_about.text = "" if picked < 0 or CELLS[picked][0] in [&"rig", &"bait", &"alarm"] else _hint(CELLS[picked][0])

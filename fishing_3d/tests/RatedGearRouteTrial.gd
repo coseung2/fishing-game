@@ -39,7 +39,15 @@ func run():
 		var f=lake.f
 		var got := [0]
 		f.landed.connect(func(_id,_cm): got[0] += 1)
-		f.hook_size=c[3]
+		var gear:Vector3i=GearStages.from_hook(c[3])
+		f.purse.earn(1000)
+		if c[3]!=5: f.purse.buy_hook(c[3])
+		for j in 3:
+			if gear[j]>1: f.purse.buy_gear(f.purse.GEAR_KINDS[j],gear[j])
+		if not f.set_hook(c[3]) or not f.set_gear_stages(gear.x,gear.y,gear.z):
+			printerr('BRIDGE_CASE_FAIL equipment ',i);failures+=1;lake.queue_free();await process_frame;continue
+		f._reset_rated_drag()
+		f._rated_drag=int(c[7])
 		seed(1221)
 		if not f.bail_open: f.toggle_bail()
 		f.click(true,lake.p,lake.w)
@@ -61,8 +69,6 @@ func run():
 		f.index=idx
 		f.tug_seed=0
 		f.tug_length_cm=c[2]
-		f._reset_rated_drag()
-		f._rated_drag=int(c[7])
 		Land.strike_ready(f)
 		if f.bail_open: f.toggle_bail()
 		f.click(true,lake.p,lake.w)
