@@ -43,8 +43,9 @@ class Dress extends "res://maps/photoreal/ScanDress.gd":
 		_rng.state=laid.rng
 		MistStoneBudget.stones(place,soil,laid.rows)
 	func _spread(id:String,poses:Array,near:float,far:float,shade:=false,hard:=0.0)->void:
-		poses=place.clear_of_ledges(poses,hard) # Nothing through the ledges' stones.
-		if hard==0.0:poses=preload('res://maps/photoreal/mist/MistPlantSeat.gd').seat(place,id,poses)
+		# Only the Mist construction route caches the final filtered/seated
+		# transforms; the other places keep the common ScanDress route.
+		poses=preload('res://maps/photoreal/mist/MistPlantSeat.gd').layout(place,id,poses,hard)
 		if MistCoverBudget.handles(id,hard):
 			MistCoverBudget.spread(place,id,poses,near,far,shade)
 			return

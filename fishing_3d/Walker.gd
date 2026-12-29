@@ -26,10 +26,15 @@ const BODY_ONLY := 1 << 10
 const SUBMERGED_STALL_TIME := .15
 ## Pushing this long and getting less than WEDGE_LIFT away: perhaps wedged.
 const WEDGED_TIME := .15
+## In the air it must be longer than a hop hangs at its top.
+const HANGING_TIME := .4
 const WEDGE_LIFT := .03
 const WEDGE_STEP := .12
 var _wedged_for := 0.0
 var _wedged_at := Vector3.INF
+var _hanging := false
+## The last few spots walked over, half a step apart, the newest last.
+var _trail: Array[Vector3] = []
 var wait_for_keys := false
 ## On the camp stool: the eye is low and the feet stay put.
 var seated := false
@@ -67,15 +72,41 @@ func _supported_at(at: Vector3, walking_layers_only := false) -> bool:
 	var hit := get_world_3d().direct_space_state.intersect_ray(query)
 	return not hit.is_empty() and hit.position.y >= minf(0.0, .04 - wade) and hit.normal.y >= cos(floor_max_angle)
 
+func _roofed(lift: float) -> bool:
+	var ray := PhysicsRayQueryParameters3D.create(global_position+Vector3.UP*.89, global_position+Vector3.UP*(1.77+lift), collision_mask, [get_rid()])
+	return not get_world_3d().direct_space_state.intersect_ray(ray).is_empty()
+
+
+## Whether the capsule, set a finger's breadth above `at`, is refused every way.
+func _shut(at: Vector3) -> bool:
+	var there := Transform3D(global_basis, at+Vector3.UP*WEDGE_LIFT)
+	for i in 8:
+		if not test_move(there, Vector3.FORWARD.rotated(Vector3.UP, i*TAU/8.0)*WEDGE_STEP): return false
+	return true
+
+
 ## Touching a stone's corner while standing on the ground, the capsule can be
 ## refused ways that are open a finger's breadth higher, a hop too. It is then
 ## carried that little over. A wall is as shut higher up: nothing happens there.
-func _unwedge(dir: Vector3) -> void:
-	var lifted := global_transform.translated(Vector3.UP*WEDGE_LIFT)
-	for turn: float in [0.0, .6, -.6, 1.1, -1.1]:
-		var step := dir.rotated(Vector3.UP, turn)*WEDGE_STEP
-		if test_move(lifted, step): continue
-		global_position = lifted.origin + step
+## Caught against a stone in the air, or shut in on every side, any way out will
+## do, from as high as a step; failing that, back to where it came walking.
+func _unwedge(dir: Vector3, hanging: bool) -> void:
+	var shut := _shut(global_position)
+	var any := hanging or shut
+	for lift: float in ([WEDGE_LIFT, .1, .2, .3, .45] if any else [WEDGE_LIFT]):
+		if any and _roofed(lift): break
+		var lifted := global_transform.translated(Vector3.UP*lift)
+		for turn: float in ([0.0, .6, -.6, 1.1, -1.1, 1.7, -1.7, 2.4, -2.4, PI] if any else [0.0, .6, -.6, 1.1, -1.1]):
+			var step := dir.rotated(Vector3.UP, turn)*WEDGE_STEP
+			if test_move(lifted, step): continue
+			global_position = lifted.origin + step
+			return
+	if not shut: return
+	for i in range(_trail.size()-1, -1, -1):
+		if _trail[i].distance_to(global_position)<.3 or _shut(_trail[i]): continue
+		global_position = _trail[i]+Vector3.UP*WEDGE_LIFT
+		velocity = Vector3.ZERO
+		reset_physics_interpolation()
 		return
 
 func _ready():
@@ -125,14 +156,22 @@ func step(dt, can_walk, stance = null, landing_support := false):
 	velocity.y -= dt*14
 	var old: Vector3 = position
 	move_and_slide()
-	if can_walk and not planted and is_on_floor() and dir.length_squared()>.5 and position.distance_to(_wedged_at)<WEDGE_LIFT:
+	if can_walk and not planted and dir.length_squared()>.5 and position.distance_to(_wedged_at)<WEDGE_LIFT:
 		_wedged_for += dt
-		if _wedged_for>=WEDGED_TIME:
+		if _hanging==is_on_floor():
+			_hanging = not _hanging
 			_wedged_for = 0.0
-			_unwedge(dir)
+		if _wedged_for>=(HANGING_TIME if _hanging else WEDGED_TIME):
+			_wedged_for = 0.0
+			_unwedge(dir, _hanging)
 	else:
 		_wedged_for = 0.0
 		_wedged_at = position
+		if is_on_floor() and (_trail.is_empty() or _trail[-1].distance_to(position)>.4):
+			# Set down elsewhere: what was walked before is no way back.
+			if not _trail.is_empty() and _trail[-1].distance_to(position)>3.0: _trail.clear()
+			_trail.append(position)
+			if _trail.size()>4: _trail.pop_front()
 	var limit := minf(WALK_WATER_LIMIT, -wade)
 	var below_limit := position.y < limit
 	# A few submerged ledges still report a floor. Recover only if the

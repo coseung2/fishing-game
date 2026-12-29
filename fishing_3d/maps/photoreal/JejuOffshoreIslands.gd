@@ -301,7 +301,19 @@ static func triangles(mesh:Mesh)->int:
 		count+= (a[Mesh.ARRAY_INDEX].size() if a[Mesh.ARRAY_INDEX]!=null else a[Mesh.ARRAY_VERTEX].size())/3
 	return count
 
-static func add(world:Node3D, at:Vector3, radius:float, height:float, seed_value:int)->Node3D:
+## Seat the selected crowns once; the mesh and the existing triangle-budget
+## submission still run on each build.
+static func _seated_tree_poses(rows:Array,seed_value:int)->Array:
+	var poses:=tree_poses(rows,seed_value)
+	# Seat each chosen crown point on the deformed mesh under the same xz, so
+	# displaced ledges cannot leave a root hovering over the surface.
+	for entry:Array in poses:
+		var root:Vector3=entry[0]
+		var seated:Variant=support(rows,Vector2(root.x,root.z))
+		if seated!=null: entry[0]=seated
+	return poses
+
+static func add(world:Node3D, at:Vector3, radius:float, height:float, seed_value:int, keep_layout:=Callable())->Node3D:
 	var group:=Node3D.new()
 	group.name="JejuOffshoreIsland_%d"%seed_value
 	group.position=at
@@ -314,13 +326,8 @@ static func add(world:Node3D, at:Vector3, radius:float, height:float, seed_value
 	if slide.mesh!=null:_draw(group,slide.mesh,mat,"DetachedTalus")
 	var batches:Dictionary={}
 	var budget:=0
-	var poses:=tree_poses(rows,seed_value)
-	# Seat each chosen crown point on the deformed mesh under the same xz, so
-	# displaced ledges cannot leave a root hovering over the surface.
-	for entry:Array in poses:
-		var root:Vector3=entry[0]
-		var seated:Variant=support(rows,Vector2(root.x,root.z))
-		if seated!=null: entry[0]=seated
+	var make_poses:=_seated_tree_poses.bind(rows,seed_value)
+	var poses:Array=keep_layout.call("jeju_island_seated_trees_%d"%seed_value,make_poses) if keep_layout.is_valid() else make_poses.call()
 	var actual: Array=[]
 	for entry:Array in poses:
 		var id:String=entry[1]
