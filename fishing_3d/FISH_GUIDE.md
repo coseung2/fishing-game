@@ -87,7 +87,7 @@ blender -b --factory-startup -P tools/fish/grid.py -- C:\refs\fish.png C:\refs\g
 | `flip`, `crop` | 격자를 만들 때와 같은 값 |
 | `cutout` | 배경이 투명하면 `true`. 아니면 빼고 `background`에 배경색(0~1)을 적는다 |
 | `top`, `bottom` | 지느러미를 **뺀** 등선과 배선. 두 선의 첫 점과 끝 점은 x가 같다 |
-| `half_width` | 위에서 봤을 때 몸통 폭의 절반. 사진에 없으므로 실제 체형을 참고한다 |
+| `half_width` | 위에서 봤을 때 몸통 폭의 절반. 사진에 없으므로 실제 체형을 참고한다. 등·배·주둥이가 좁아지는 것은 넣지 않는다. 게임이 모델을 가져올 때 `tools/fish/slim_import.gd`가 좁힌다. 새 모델의 `.glb.import`에도 `import_script/path="res://tools/fish/slim_import.gd"`를 적는다 |
 | `bend` | 머리가 처진 만큼의 보정. 곧은 몸이면 비운다 |
 | `mouth` | 입을 다문 선. 입꼬리에서 주둥이 끝까지 |
 | `eye` | 중심, 반지름, 튀어나온 정도 |
