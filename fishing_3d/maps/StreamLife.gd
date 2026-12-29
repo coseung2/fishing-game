@@ -41,14 +41,18 @@ func _bank(a: float, off: float) -> Vector3: return world.round_shore(a, off)
 
 
 func _set_shoals() -> void:
-	var near := _fish('fry', 'l0', 'minnow', Vector3(.19, .20, .15), .11, .14)
-	var far := _fish('fry', 'l1', 'minnow', Vector3(.19, .20, .15), .11, .14)
+	var meshes := []
+	if decorative_shoals:
+		meshes = [_fish('fry', 'l0', 'minnow', Vector3(.19, .20, .15), .11, .14),
+			_fish('fry', 'l1', 'minnow', Vector3(.19, .20, .15), .11, .14)]
 	for at: Vector2 in slack:
 		var path := PackedVector3Array()
-		for i in 40:
-			var u := i * TAU / 40.0
-			path.append(_swum(Vector3(at.x + .9 * cos(u), 0, at.y + 2.2 * sin(u)), .28))
-		_shoal([near, far], _clear_way(path, .28), rng.randi_range(26, 54), .078, .34, .15)
+		if decorative_shoals:
+			for i in 40:
+				var u := i * TAU / 40.0
+				path.append(_swum(Vector3(at.x + .9 * cos(u), 0, at.y + 2.2 * sin(u)), .28))
+		else: path.resize(40)
+		_shoal(meshes, _clear_way(path, .28) if decorative_shoals else path, rng.randi_range(26, 54), .078, .34, .15)
 
 
 func _skater_home(i: int) -> Vector3:

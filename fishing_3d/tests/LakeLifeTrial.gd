@@ -125,6 +125,8 @@ func _sound(world, life) -> void:
 
 
 func _schools(world, life) -> void:
+	# Explicitly opt in to exercise the optional decorative renderer.
+	life.decorative_shoals = true
 	life._set_shoals()
 	_check(life._shoals.size() >= 12, "schools round the bank and under the pier")
 	var s: Dictionary = life._shoals[0]

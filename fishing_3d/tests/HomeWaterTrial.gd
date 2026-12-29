@@ -353,6 +353,8 @@ func on_the_water(folder: String) -> void:
 func shores() -> void:
 	var life = lake.w.life
 	life.set_process(false)
+	# Explicitly opt in to test the optional released-fish decoration.
+	life.decorative_shoals = true
 	life._set_shoals()
 	var usual: int = life._shoals.size()
 	var help := HomeLife.new()
