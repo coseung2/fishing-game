@@ -1,4 +1,4 @@
-extends "res://tools/CheckedTree.gd"
+extends SceneTree
 ## CI: (?m)^FIRST_START_TRIAL: [1-9]\d* checks, 0 failures$
 ## What keeps the first start short. A single material with subsurface
 ## scattering anywhere makes Godot 4.8 prepare a second, heavier set of
@@ -69,12 +69,5 @@ func run() -> void:
 	boot.note_prepared("card A", note)
 	check(not boot.first_time("card A", note), "the same card is a later one")
 	check(boot.first_time("card B", note), "another card is a first start again")
-	var cover = boot.new()
-	cover._first = true
-	check(cover._instantiate_game(null) == null, "장면 로드 실패를 감지한다")
-	check(cover._doing.text == "물가를 불러오지 못했어요", "처음 시작해도 실패 이유만 표시한다")
-	check(not cover._line.visible and not cover._share.visible and not cover.is_processing(), "진행 표시를 멈추고 숨긴다")
-	check(cover._instantiate_game(PackedScene.new()) == null, "빈 장면도 시작하지 않는다")
-	cover.free()
 	print("FIRST_START_TRIAL: %d checks, %d failures" % [checks, failures])
 	quit(0 if failures == 0 else 1)

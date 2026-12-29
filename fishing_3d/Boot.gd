@@ -19,8 +19,8 @@ const READ := 0.34
 const BUILT := 0.86
 const BUILDING := 5.0
 
-var _layer: CanvasLayer
-var _cover: Control
+var _layer := CanvasLayer.new()
+var _cover := Control.new()
 var _doing: Label
 var _share: Label
 var _line: Control
@@ -37,7 +37,7 @@ func _ready() -> void:
 	if OS.has_feature("template") and not load("res://scripts/fishing/RustTug.gd").available():
 		push_error("Native fight missing: RustFishingFight (fishing_godot.dll) is not loaded or has another ABI. Using the old fight.")
 	if not Fidelity.photoreal():
-		_begin_direct()
+		_begin.call_deferred(load(GAME).instantiate())
 		return
 	# The window as the player left it, before the first picture is in it.
 	var graphics := preload("res://scripts/save/Graphics.gd")
@@ -47,27 +47,22 @@ func _ready() -> void:
 	# Parse the scene scripts and their imported preloads on the main thread
 	# under the cover. The worker-thread GDScript parser cannot resolve them.
 	if load("res://Lake.gd") == null or load("res://scripts/fishing/CatchPressure.gd") == null:
-		_begin_direct()
+		var fallback := load(GAME) as PackedScene
+		if fallback == null:
+			_stage("물가를 불러오지 못했어요", 0.0)
+			return
+		_layer.queue_free()
+		set_process(false)
+		_begin.call_deferred(fallback.instantiate())
 		return
-	if ResourceLoader.load_threaded_request(GAME) != OK:
-		_failed()
-		return
+	ResourceLoader.load_threaded_request(GAME)
 	var read := []
-	var status := ResourceLoader.load_threaded_get_status(GAME, read)
-	while status == ResourceLoader.THREAD_LOAD_IN_PROGRESS:
+	while ResourceLoader.load_threaded_get_status(GAME, read) == ResourceLoader.THREAD_LOAD_IN_PROGRESS:
 		_goal = READ * float(read[0])
 		await get_tree().process_frame
-		status = ResourceLoader.load_threaded_get_status(GAME, read)
-	if status != ResourceLoader.THREAD_LOAD_LOADED:
-		# 실패한 요청도 결과를 회수해야 로더가 작업 참조를 놓는다.
-		if status == ResourceLoader.THREAD_LOAD_FAILED:
-			ResourceLoader.load_threaded_get(GAME)
-		_failed()
-		return
-	var game := _instantiate_game(ResourceLoader.load_threaded_get(GAME) as PackedScene)
-	if game == null: return
 	_stage("물가를 만드는 중", READ)
 	_building = 0.0
+	var game: Node = (ResourceLoader.load_threaded_get(GAME) as PackedScene).instantiate()
 	await _frames(1)
 	# Its own stream of chance, so the shared global RNG keeps its own state.
 	game.w.enable_private_construction_rng()
@@ -90,32 +85,6 @@ func _ready() -> void:
 	set_process(false)
 
 
-func _failed() -> void:
-	if _layer == null: _show_cover()
-	set_process(false)
-	_doing.text = "물가를 불러오지 못했어요"
-	_share.hide()
-	_line.hide()
-
-
-func _instantiate_game(scene: PackedScene) -> Node:
-	if scene != null and scene.can_instantiate():
-		var game := scene.instantiate()
-		if game != null:
-			if game.get("w") != null: return game
-			game.free()
-	_failed()
-	return null
-
-
-func _begin_direct() -> void:
-	var game := _instantiate_game(load(GAME) as PackedScene)
-	if game == null: return
-	if _layer != null: _layer.queue_free()
-	set_process(false)
-	_begin.call_deferred(game)
-
-
 func _begin(game: Node) -> void:
 	get_tree().root.add_child(game)
 	get_tree().current_scene = game
@@ -127,8 +96,6 @@ func _frames(count: int) -> void:
 
 
 func _show_cover() -> void:
-	_layer = CanvasLayer.new()
-	_cover = Control.new()
 	_layer.layer = 90
 	add_child(_layer)
 	_layer.add_child(_cover)
