@@ -611,7 +611,7 @@ func _cedar_places()->Array:
 			var tall:=rng.randf_range(8.0,13.0)
 			var turn:=rng.randf()*TAU
 			var kind:=rng.randi()%2
-			x+=2.6
+			x+=3.0
 			# The wood stands on the headland, and thick on the lake side of the
 			# stairs' lower flight.
 			var by_stair:=_along([STAIR[0],STAIR[1]],px,pz)
@@ -621,7 +621,7 @@ func _cedar_places()->Array:
 			if shore(px,pz)<1.0 or _kept_open(px,pz) or Vector2(px,pz).distance_to(GREAT_CEDAR)<3.5: continue
 			if absf(px-30.0)<3.0 or Vector2(px,pz).distance_to(ISLAND)<ISLAND_CLEAR: continue
 			trees.append([Transform3D(Basis(Vector3.UP,turn)*Basis.from_scale(Vector3(1.0,1.0,1.0)*tall),Vector3(px,drawn_height(px,pz),pz)),kind])
-		z+=2.6
+		z+=3.0
 	return trees
 
 func headland()->void:
