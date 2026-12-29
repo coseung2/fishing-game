@@ -185,7 +185,7 @@ static func _lay(parent: Node3D, label: String, mesh: ArrayMesh, at: Vector3, po
 	mm.custom_aabb = box.grow(.6)
 	# The engine measures its range to the middle of this box, the shader to each
 	# tree's foot: twenty metres apart under the kapok, which vanished close to.
-	for i in poses.size(): pad = maxf(pad, mm.get_instance_transform(i).origin.distance_to(box.get_center()))
+	for i in poses.size(): pad = maxf(pad, (poses[i].origin - at).distance_to(box.get_center()))
 	var girth := parent.transform.basis.get_scale()
 	pad *= maxf(girth.x, girth.y)
 	var n := MultiMeshInstance3D.new()
