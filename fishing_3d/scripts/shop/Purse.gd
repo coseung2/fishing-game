@@ -27,6 +27,7 @@ const WIRE_PRICE := Teeth.WIRE_PRICE
 ## A kept fish up to this long can go on the hook again, alive.
 const LIVE_CM := 13.0
 const BUCKET := 20
+const KEEPNET_CAPACITY := 100
 ## What a kept fish brings: its kind's worth (the catalogue) by how it has
 ## grown for its kind. In the aquarium it stays the angler's own, for less.
 const TANK := .6
@@ -41,6 +42,9 @@ const REQUESTS := {"crucian_first": 20, "kinds_5": 40, "shiri_mist": 40, "carp_b
 	"home_again": 50, "home_10": 80, "smelt_30": 60, "channel_night": 80,
 	"busiri_open_sea": 80, "bengedom_shallow": 60, "gamseongdom_high": 50, "sancheoneo_dusk": 50, "peacock_trophy": 100}
 const MOST_POINTS := 9999999
+# Save validator ceiling, not the current board limit (1~3).
+const MAX_PREMIUM_PER_DAY := 100
+const PREMIUM_MIN_FRESHNESS := 0.8
 const WON := 100
 const UNSAVED := "저장하지 못했어요. 저장 공간을 확인해 주세요"
 ## After a failed write, how long to leave the disk alone.
@@ -64,6 +68,17 @@ var paid: Array[String] = []
 ## The last haul that was paid for in bait (BycatchBook.owed): each once.
 var hauls_paid := 0
 var settled := {}
+# Optional purse-owned sale inventory, never reconstructed from already settled fish.
+# Same file atomically holds the money, marks, and keepnet. Keep version 1
+# readable; version 2 prevents an older build from stripping an issued inventory.
+var keepnet: Array[Dictionary] = []
+var keepnet_clock := 0.0 # monotonic game minutes, not the clock's time of day
+var keepnet_stamps: Array[Dictionary] = []
+var premium_sold := {} # date -> species -> premium count; never reset by a clock rewind
+var _keepnet_enabled := false
+var _saved_clock := 0.0
+var _digest := ""
+var _pending_ages := {}
 var notice := ""
 var path := ""
 ## True when the file could not be read: it is left as it is, and nothing new
@@ -85,7 +100,10 @@ func _init(at := "") -> void:
 		notice = "지갑 파일을 읽지 못해 원본은 그대로 두었어요"
 	elif main.is_empty():
 		main = _read(path + ".bak")
-	if not main.is_empty(): _take(main)
+	if not main.is_empty():
+		_take(main)
+		_saved_clock = keepnet_clock
+	_digest = _digest_of(path)
 
 
 ## An amount as it is shown: 86 is "8,600원".
@@ -130,12 +148,13 @@ func has_bait(id: String) -> bool:
 ## Whether the catalogue tells that this kind is protected.
 static func guarded(row: Dictionary) -> bool:
 	var told: Variant = row.get("conservation")
-	return told is Dictionary and str(told.get("notice", "")) != ""
+	return told is Dictionary and told.get("notice") is String and not String(told.notice).strip_edges().is_empty()
 
 
 ## What a fish of this row and length brings when it is kept or let go there.
 static func worth(row: Dictionary, cm: float, place: String) -> int:
-	var share: float = {"bag": 1.0, "tank": TANK, "release": FREED if guarded(row) else 0.0}.get(place, 0.0)
+	# Bag value is a sale quote, not a receipt. Only guarded releases pay at catch.
+	var share: float = {"bag": 1.0, "tank": 0.0, "release": FREED if guarded(row) else 0.0}.get(place, 0.0)
 	if share == 0.0: return 0
 	var grown := clampf(cm / maxf(1.0, float(row.get("nominal_cm", cm))), SMALLEST, LARGEST)
 	return maxi(1, roundi(float(row.get("value", 0)) * grown * share))
@@ -200,14 +219,224 @@ func settle(records: Dictionary, catalog: Array) -> Dictionary:
 			settled[kind] += marks[i]
 			var rec: Dictionary = records[kind][i]
 			if int(rec.id) < 0 or int(rec.id) >= catalog.size(): continue
-			out.points += worth(catalog[int(rec.id)], float(rec.cm), str(rec.place))
-			if rec.place == "bag" and float(rec.cm) <= LIVE_CM and left(Baits.LIVE) < BUCKET:
-				bait[Baits.LIVE] = left(Baits.LIVE) + 1
-				out.live += 1
+			var row: Dictionary = catalog[int(rec.id)]
+			var place := str(rec.place)
+			if place == "release":
+				out.points += worth(row, float(rec.cm), place)
+			elif place == "bag":
+				if float(rec.cm) <= LIVE_CM and left(Baits.LIVE) < BUCKET:
+					bait[Baits.LIVE] = left(Baits.LIVE) + 1
+					out.live += 1
+				else:
+					var key := kind + ":" + marks[i]
+					if not _pending_ages.has(key): _pending_ages[key] = keepnet_clock
+					keepnet.append({"key": key, "id": int(rec.id), "species":str(row.get("species_id","")), "cm": float(rec.cm),
+						"grams": int(rec.get("grams", 0)), "appearance_seed": int(rec.get("appearance_seed", 0)),
+						"caught_min": float(_pending_ages[key])})
+					_keepnet_enabled = true
 	if not changed: return out
 	points = mini(MOST_POINTS, points + int(out.points))
 	out.saved = _settled(before)
+	if out.saved: _pending_ages.clear()
 	return out
+
+## Admission only: committed-but-unsettled records reserve room, just like
+## already settled inventory. Recovery itself is never capacity-limited:
+## the journal is authoritative and even a recovered >100 inventory is valid.
+func bag_preview(proposed: Array, records: Dictionary, catalog: Array) -> Dictionary:
+	var slots := maxi(0,KEEPNET_CAPACITY-keepnet.size())
+	var bait_room := maxi(0,BUCKET-left(Baits.LIVE))
+	for kind: String in records:
+		if not settled.has(kind): continue
+		var known := _known(kind)
+		var marks := _marks(records[kind])
+		for i in marks.size():
+			var rec:Dictionary=records[kind][i]
+			if known.has(marks[i]) or rec.get("place")!="bag": continue
+			if int(rec.id)<0 or int(rec.id)>=catalog.size(): continue
+			if float(rec.cm)<=LIVE_CM and bait_room>0: bait_room-=1
+			else: slots=maxi(0,slots-1)
+	var count:=0
+	var value:=0
+	for rec:Dictionary in proposed:
+		if int(rec.id)<0 or int(rec.id)>=catalog.size(): break
+		if float(rec.cm)<=LIVE_CM and bait_room>0: bait_room-=1
+		elif slots>0:
+			slots-=1
+			value+=worth(catalog[int(rec.id)],float(rec.cm),"bag")
+		else: break
+		count+=1
+	return {"count":count,"value":value}
+
+# --- Keepnet and atomic sale --------------------------------------------------
+
+## Called with GameClock.advance()'s elapsed minutes only, never a wall date or
+## a selected starting hour. A rewind cannot make catch age negative.
+func advance_keepnet(passed: float) -> void:
+	if locked or not is_finite(passed) or passed <= 0.0: return
+	if not keepnet.is_empty() or not _pending_ages.is_empty():
+		keepnet_clock += passed
+
+static func freshness(minutes: float) -> float:
+	return 1.0 - .6 * clampf((minutes - 120.0) / 600.0, 0.0, 1.0)
+
+func fresh_of(record: Dictionary) -> float:
+	return freshness(maxf(0.0, keepnet_clock - float(record.get("caught_min", keepnet_clock))))
+
+func _sale_id(record: Dictionary, catalog: Array) -> int:
+	var id:=int(record.get("id",-1))
+	var species:=str(record.get("species",""))
+	if species.is_empty(): return id
+	if id>=0 and id<catalog.size() and str(catalog[id].get("species_id",""))==species: return id
+	return catalog.find_custom(func(row:Dictionary)->bool:return str(row.get("species_id",""))==species)
+
+func sale_value(record: Dictionary, catalog: Array, multiplier := 1.0) -> int:
+	var id := _sale_id(record,catalog)
+	if id < 0 or id >= catalog.size(): return 0
+	if not is_finite(multiplier) or multiplier < 1.0 or multiplier > 4.0: return 0
+	var row: Dictionary = catalog[id]
+	return maxi(1, roundi(worth(row, float(record.cm), "bag") * fresh_of(record) * multiplier))
+
+
+func premium_count(day: int, species: String) -> int:
+	return int(premium_sold.get(str(day), {}).get(species, 0))
+
+
+func _premium_offer(record:Dictionary,catalog:Array,offers:Dictionary,day:int) -> Dictionary:
+	var id:=_sale_id(record,catalog)
+	if day<0 or id<0 or id>=catalog.size() or fresh_of(record)<PREMIUM_MIN_FRESHNESS-1e-12: return {}
+	var species:=str(catalog[id].get("species_id",""))
+	var offer:Dictionary=offers.get(species,{})
+	if offer.is_empty() or float(record.cm)<float(offer.get("min_cm",0.0)): return {}
+	var multiplier:=float(offer.get("times",1.0))
+	if not is_finite(multiplier) or multiplier<=1.0 or multiplier>4.0: return {}
+	if premium_count(day,species)>=int(offer.get("most",0)): return {}
+	return offer
+
+## Quote a deliberate set of fish. Premium slots go to the eligible fish with
+## highest actual extra proceeds (full value as a tiebreaker, then stable key).
+## This maximizes the integer total even when lengths/freshness differ.
+## Never trust a button's old amount: recompute before the one committed write.
+func sale_plan(keys: Array, catalog: Array, offers: Dictionary = {}, day := -1) -> Array[Dictionary]:
+	var rows: Array[Dictionary] = []
+	if locked: return rows
+	var selected := {}
+	for key: Variant in keys:
+		if key is String: selected[key] = true
+	var counts: Dictionary = premium_sold.get(str(day), {}).duplicate()
+	var picked: Array[Dictionary] = []
+	for record in keepnet:
+		if selected.has(record.key): picked.append(record)
+	# Precompute both quotes once per selected fish; a premium allocation is
+	# independent for each species. Highest premium-minus-base is optimal
+	# when remaining quota is limited.
+	var priority:={}
+	for record in picked:
+		var offer:=_premium_offer(record,catalog,offers,day)
+		var base:=sale_value(record,catalog)
+		var full:=sale_value(record,catalog,float(offer.get("times",1.0)))
+		priority[record.key]=Vector2i(full-base,full)
+	picked.sort_custom(func(a:Dictionary,b:Dictionary)->bool:
+		var pa:Vector2i=priority[a.key]
+		var pb:Vector2i=priority[b.key]
+		return pa.x>pb.x or (pa.x==pb.x and (pa.y>pb.y or (pa.y==pb.y and a.key<b.key))))
+	for record in picked:
+		var id := _sale_id(record,catalog)
+		if id<0 or id>=catalog.size(): continue
+		var species := str(catalog[id].get("species_id",""))
+		var offer:=_premium_offer(record,catalog,offers,day)
+		var multiplier := 1.0
+		var premium := false
+		if not offer.is_empty() and float(record.cm)>=float(offer.get("min_cm",0.0)) and int(counts.get(species,0))<int(offer.get("most",0)):
+			multiplier=float(offer.get("times",1.0))
+			if multiplier>1.0 and multiplier<=4.0:
+				premium=true
+				counts[species]=int(counts.get(species,0))+1
+			else: multiplier=1.0
+		var value := sale_value(record,catalog,multiplier)
+		if value<=0: continue
+		var rec:=record.duplicate(true)
+		rec["id"]=id
+		rec["freshness"]=fresh_of(record)
+		rec["value"]=value
+		rec["premium"]=premium
+		rows.append(rec)
+	return rows
+
+
+## Each displayed price is the amount for *that* single fish. The Sell All
+## total is its own multi-fish quote, because daily slots can run out.
+func sale_rows(catalog: Array, offers: Dictionary = {}, day := -1) -> Array[Dictionary]:
+	var rows: Array[Dictionary] = []
+	if locked: return rows
+	for record in keepnet:
+		var id:=_sale_id(record,catalog)
+		if id<0 or id>=catalog.size(): continue
+		var species:=str(catalog[id].get("species_id",""))
+		var offer:=_premium_offer(record,catalog,offers,day)
+		var premium:=not offer.is_empty()
+		var rec:=record.duplicate(true)
+		rec["id"]=id
+		rec["freshness"]=fresh_of(record)
+		rec["value"]=sale_value(record,catalog,float(offer.times) if premium else 1.0)
+		rec["premium"]=premium
+		rows.append(rec)
+	return rows
+
+
+func sale_total(catalog: Array, offers: Dictionary = {}, day := -1) -> int:
+	var total:=0
+	for rec in sale_plan(keepnet.map(func(one: Dictionary):return one.key),catalog,offers,day):
+		total+=int(rec.value)
+	return total
+
+
+## Stable keys, no journal deletion. Repeated keys and second sells are no-ops.
+## Purse is the transaction boundary: premium counts, stamp receipts, removal
+## and credit all commit together, or all are rolled back.
+func sell(keys: Array, catalog: Array, offers: Dictionary = {}, day := -1) -> Dictionary:
+	var out := {"count": 0, "points": 0, "why": "", "sold": []}
+	if locked:
+		out.why = "지갑 파일을 읽지 못해 팔 수 없어요"
+		return out
+	var sold := sale_plan(keys,catalog,offers,day)
+	if sold.is_empty(): return out
+	var total:=0
+	for rec in sold: total+=int(rec.value)
+	if total > MOST_POINTS - points:
+		out.why = "지갑에 돈을 더 담을 수 없어요"
+		return out
+	var before := _data()
+	var sold_keys := {}
+	var counts:Dictionary=premium_sold.get(str(day),{}).duplicate()
+	for rec in sold:
+		sold_keys[rec.key] = true
+		if rec.premium:
+			var species := str(catalog[int(rec.id)].get("species_id", ""))
+			counts[species]=int(counts.get(species,0))+1
+			keepnet_stamps.append({"species": species, "cm": float(rec.cm), "day": day})
+	if day>=0 and not counts.is_empty(): premium_sold[str(day)]=counts
+	keepnet.assign(keepnet.filter(func(rec: Dictionary) -> bool: return not sold_keys.has(rec.key)))
+	points += total
+	if not _settled(before):
+		out.why = UNSAVED
+		return out
+	out.count = sold.size()
+	out.points = total
+	out.sold = sold
+	return out
+
+
+func sell_all(catalog: Array, offers: Dictionary = {}, day := -1) -> Dictionary:
+	return sell(keepnet.map(func(rec: Dictionary): return rec.key), catalog, offers, day)
+
+func reconcile_sale_stamps(book) -> bool:
+	if book == null or locked: return false
+	if keepnet_stamps.is_empty(): return true
+	if not book.record(0, keepnet_stamps): return false
+	var before := _data()
+	keepnet_stamps.clear()
+	return _settled(before)
 
 
 func _known(kind: String) -> Dictionary:
@@ -312,7 +541,10 @@ func pay_haul(serial: int, id: String, n: int) -> int:
 ## False while there is still something to write. It tries again after a while,
 ## or at once with `now`, when the game is about to close.
 func flush(now := false) -> bool:
-	if not _dirty: return true
+	# Age is saved every 15 game minutes while idle; exact elapsed is
+	# flushed on sale, other legitimate writes, and orderly exit.
+	var age_due := keepnet_clock > _saved_clock and (now or keepnet_clock - _saved_clock >= 15.0)
+	if not _dirty and not age_due: return true
 	if locked or not now and Time.get_ticks_msec() < _retry_at: return false
 	return _wrote()
 
@@ -321,6 +553,7 @@ func _wrote() -> bool:
 	trouble = not _save()
 	_dirty = trouble
 	if trouble: _retry_at = Time.get_ticks_msec() + RETRY_MS
+	else: _saved_clock = keepnet_clock
 	return not trouble
 
 
@@ -336,6 +569,12 @@ func _data() -> Dictionary:
 		out.wire_on = wire_on
 	# A purse that was never paid so is written as it always was.
 	if hauls_paid > 0: out.hauls_paid = hauls_paid
+	if _keepnet_enabled:
+		out.version = 2
+		out.keepnet = keepnet.duplicate(true)
+		out.keepnet_clock = keepnet_clock
+		if not keepnet_stamps.is_empty(): out.keepnet_stamps = keepnet_stamps.duplicate(true)
+		if not premium_sold.is_empty(): out.premium_sold = premium_sold.duplicate(true)
 	return out
 
 
@@ -349,18 +588,39 @@ func _take(from: Dictionary) -> void:
 	hauls_paid = int(from.get("hauls_paid", 0))
 	wire = bool(from.get("wire", false))
 	wire_on = bool(from.get("wire_on", false))
+	_keepnet_enabled = int(from.get("version", 1)) >= 2
+	keepnet.clear()
+	for rec: Dictionary in from.get("keepnet", []):
+		keepnet.append({"key": str(rec.key), "id": int(rec.id), "species":str(rec.get("species","")), "cm": float(rec.cm),
+			"grams": int(rec.grams), "appearance_seed": int(rec.appearance_seed), "caught_min": float(rec.caught_min)})
+	keepnet_clock = float(from.get("keepnet_clock", 0.0))
+	premium_sold={}
+	for day: String in from.get("premium_sold",{}):
+		premium_sold[day]={}
+		for species: String in from.premium_sold[day]: premium_sold[day][species]=int(from.premium_sold[day][species])
+	keepnet_stamps.clear()
+	for stamp: Dictionary in from.get("keepnet_stamps", []):
+		keepnet_stamps.append({"species": str(stamp.species), "cm": float(stamp.cm), "day": int(stamp.day)})
 
 
 ## Keeps the change if it could be written, else goes back to how it was.
 func _settled(before: Dictionary) -> bool:
 	if _wrote(): return true
+	# The transaction changes no time. In particular a first-v1-to-v2
+	# registration failure must not rewind already elapsed pending minutes.
+	var elapsed:=keepnet_clock
 	_take(before)
+	keepnet_clock=maxf(elapsed,keepnet_clock)
 	return false
+
+
+static func _digest_of(at: String) -> String:
+	return FileAccess.get_sha256(at) if not at.is_empty() and FileAccess.file_exists(at) else ""
 
 
 func _save() -> bool:
 	if path.is_empty(): return true
-	if locked: return false
+	if locked or _digest_of(path) != _digest: return false
 	var text := JSON.stringify(_data(), "", true, true)
 	var tmp := path + ".tmp"
 	var file := FileAccess.open(tmp, FileAccess.WRITE)
@@ -370,7 +630,9 @@ func _save() -> bool:
 	file.close()
 	if not wrote or FileAccess.get_file_as_string(tmp) != text: return false
 	if FileAccess.file_exists(path) and DirAccess.copy_absolute(path, path + ".bak") != OK: return false
-	return DirAccess.rename_absolute(tmp, path) == OK
+	if DirAccess.rename_absolute(tmp, path) != OK: return false
+	_digest = text.sha256_text()
+	return true
 
 
 static func _whole(x: Variant, top: int) -> bool:
@@ -383,7 +645,7 @@ static func _read(at: String) -> Dictionary:
 	var json := JSON.new()
 	if json.parse(FileAccess.get_file_as_string(at)) != OK or not json.data is Dictionary: return {}
 	var d: Dictionary = json.data
-	if d.get("version") != 1 or not _whole(d.get("points"), MOST_POINTS): return {}
+	if (d.get("version") != 1 and d.get("version") != 2) or not _whole(d.get("points"), MOST_POINTS): return {}
 	if not (d.get("bait") is Dictionary and d.get("hooks") is Array and d.get("paid") is Array): return {}
 	for id: Variant in d.bait:
 		if not (id is String and Baits.WORDS.has(id) and _whole(d.bait[id], MOST)): return {}
@@ -400,4 +662,36 @@ static func _read(at: String) -> Dictionary:
 	var wire_fitted: Variant = d.get("wire_on", false)
 	if typeof(wire_owned) != TYPE_BOOL or typeof(wire_fitted) != TYPE_BOOL: return {}
 	if wire_fitted and not wire_owned: return {}
+	if d.get("version") == 2:
+		if not d.get("keepnet") is Array or not _number(d.get("keepnet_clock"), 0.0, 1e12): return {}
+		var keys := {}
+		# A saleable fish must already have its settlement marker in the
+		# same committed purse. Mismatch would let journal recovery insert the
+		# same catch again. Fail closed: _init locks the primary, reads only a
+		# valid backup for display, and never overwrites the damaged file.
+		var history_keys := {}
+		for kind: String in d.get("settled", {}):
+			var history: String = d.settled[kind]
+			for at_index in range(0, history.length(), MARK):
+				history_keys[kind+":"+history.substr(at_index, MARK)] = true
+		for rec: Variant in d.keepnet:
+			if not rec is Dictionary or not rec.get("key") is String or rec.key.is_empty() or keys.has(rec.key): return {}
+			if not _whole(rec.get("id"), 1000000) or not _number(rec.get("cm"), .001, 1000.0): return {}
+			if not _whole(rec.get("grams"), 1000000000) or not _whole(rec.get("appearance_seed"), 4294967295): return {}
+			if not _number(rec.get("caught_min"), 0.0, float(d.keepnet_clock)): return {}
+			if rec.has("species") and not rec.species is String: return {}
+			if not history_keys.has(rec.key): return {}
+			keys[rec.key] = true
+		if not d.get("premium_sold",{}) is Dictionary: return {}
+		for day: Variant in d.get("premium_sold",{}):
+			if not day is String or not day.is_valid_int() or str(int(day))!=day or int(day)<0 or int(day)>10000000 or not d.premium_sold[day] is Dictionary: return {}
+			for species: Variant in d.premium_sold[day]:
+				if not species is String or species.is_empty() or not _whole(d.premium_sold[day][species],MAX_PREMIUM_PER_DAY): return {}
+		if not d.get("keepnet_stamps", []) is Array: return {}
+		for stamp: Variant in d.get("keepnet_stamps", []):
+			if not stamp is Dictionary or not stamp.get("species") is String or stamp.species.is_empty(): return {}
+			if not _whole(stamp.get("day"), 10000000) or not _number(stamp.get("cm"), .001, 1000.0): return {}
 	return d
+
+static func _number(value: Variant, low: float, high: float) -> bool:
+	return typeof(value) in [TYPE_INT, TYPE_FLOAT] and is_finite(float(value)) and float(value) >= low and float(value) <= high

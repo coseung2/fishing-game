@@ -140,137 +140,109 @@ func big_day() -> int:
 
 func book() -> void:
 	var at := here.path_join("book.market-v1.json")
-	check(FishMarket.path_for("user://a/journal.json") == "user://a/journal.market-v1.json", "the book lies beside the save")
+	check(FishMarket.path_for("user://a/journal.json") == "user://a/journal.market-v1.json", "book beside save")
 	var purse := Purse.new(here.path_join("book.purse.json"))
 	var day := big_day()
 	var want: Dictionary = FishMarket.board(day, catalog).scarce[0]
-	var cm := size_for(want)
-	var records := {"extended": [fish(want, cm, 1), fish(want, cm, 2)]}
+	var cm := maxf(14.,size_for(want))
+	var records := {"extended":[fish(want,cm,1),fish(want,cm,2)]}
 	purse.begin(records)
-	var hall := FishMarket.new(at, purse)
-	check(hall.lines(day, records, catalog, purse)[0].ready.is_empty() and hall.weigh(day, records, catalog, purse).count == 0, "fish from before today are not weighed")
-	check(not FileAccess.file_exists(at), "nor is a book begun for them")
-	keep(hall, purse, day, records, fish(want, cm, 3))
-	check(FileAccess.file_exists(at), "the first fish of the day begins it")
-	keep(hall, purse, day, records, fish(want, cm, 4, "tank"))
-	keep(hall, purse, day, records, fish(want, cm, 5, "release"))
-	keep(hall, purse, day, records, fish(want, float(catalog[want.row].nominal_cm) * .3, 6))
-	var line: Dictionary = hall.lines(day, records, catalog, purse)[0]
-	check(line.ready.size() == (1 if want.min_cm > 0 else 2), "only what is in the bag, and long enough: %s" % line)
-	records.extended.pop_back()
-	var had := purse.points
-	var done: Dictionary = hall.weigh(day, records, catalog, purse)
-	var each := FishMarket.gain(catalog[want.row], cm, want.times)
-	check(done == {"count": 1, "points": each, "why": ""} and purse.points == had + each and each > 0, "it adds what is over its worth: %s" % done)
-	check(records.extended.size() == 5, "and takes nothing out of the records")
-	check(hall.weigh(day, records, catalog, purse).count == 0 and purse.points == had + each, "a fish is weighed once")
-	hall = FishMarket.new(at, purse)
-	check(hall.weigh(day, records, catalog, purse).count == 0, "after a restart too")
-	for n in 4: keep(hall, purse, day, records, fish(want, cm + n * .1, 20 + n))
-	line = hall.lines(day, records, catalog, purse)[0]
-	check(line.done == 1 and line.ready.size() == 2 and is_equal_approx(line.ready[0].cm, cm + .3), "no more than the board takes, the longest first: %s" % line)
-	check(hall.weigh(day, records, catalog, purse).count == 2 and hall.weigh(day, records, catalog, purse).count == 0, "and then it is full")
+	var hall := FishMarket.new(at,purse)
+	check(hall.weigh(day,records,catalog,purse).count==0 and purse.keepnet.is_empty(),"old paid fish never enters sale list")
+	check(not FileAccess.file_exists(at),"no book begun for old fish")
+	keep(hall,purse,day,records,fish(want,cm,3))
+	check(FileAccess.file_exists(at),"first catch begins old market book")
+	keep(hall,purse,day,records,fish(want,cm,4,"tank"))
+	keep(hall,purse,day,records,fish(want,cm,5,"release"))
+	for n in 4: keep(hall,purse,day,records,fish(want,cm+n*.1,20+n))
+	check(purse.keepnet.size()==5 and purse.points==0,"only bag fish, no immediate money")
+	var quotes:=hall.sale_rows(day,catalog,purse)
+	var key:String=quotes[0].key
+	var one:=hall.sell(day,[key],catalog,purse)
+	check(one.count==1 and one.points==roundi(Purse.worth(catalog[want.row],cm,"bag")*want.times) and purse.premium_count(day,want.species)==1,"one premium sale at full freshness")
+	check(hall.sell(day,[key],catalog,purse).count==0,"one key cannot sell twice")
+	var worth_total:=purse.sale_total(catalog,FishMarket.offers(day,catalog),day)
+	var had:=purse.points
+	var done:=hall.weigh(day,records,catalog,purse)
+	check(done.count==4 and done.points==worth_total and purse.points==had+worth_total,"all fish sold, above quota at base value")
+	check(purse.premium_count(day,want.species)==want.most and purse.keepnet.is_empty(),"premium count exactly capped")
+	check(records.extended.size()==9,"catch records unchanged")
+	purse=Purse.new(purse.path)
+	hall=FishMarket.new(at,purse)
+	check(hall.weigh(day,records,catalog,purse).count==0,"restart no duplicate")
+	keep(hall,purse,day+1,records,fish(want,cm,40))
+	check(hall.sale_rows(day+1,catalog,purse).size()==1,"next day fish saleable")
+	check(not hall.sale_rows(day,catalog,purse)[0].premium,"date rewind cannot renew premium")
+	check(hall.weigh(day,records,catalog,purse).count==1 and purse.premium_count(day,want.species)==want.most,"date rewind still buys at base")
 
-	# The next day, and a clock turned back and forth.
-	check(hall.lines(day + 1, records, catalog, purse).all(func(one: Dictionary) -> bool: return one.ready.is_empty() and one.done == 0), "yesterday's fish are not today's")
-	var other: Dictionary = FishMarket.board(day + 1, catalog).scarce[0]
-	keep(hall, purse, day + 1, records, fish(other, size_for(other), 40))
-	check(hall.lines(day + 1, records, catalog, purse)[0].ready.size() == 1, "today's are")
-	check(hall.lines(day, records, catalog, purse)[0].ready.is_empty(), "turning the clock back brings none")
-	keep(hall, purse, day, records, fish(want, cm, 41))
-	check(hall.lines(day, records, catalog, purse)[0].ready.size() == 1, "nor does catching one on the day gone back to, but that one: %s" % hall.lines(day, records, catalog, purse)[0])
-## A fish kept before today whose worth was only settled after the day began
-## is still yesterday's; one put in the bag today is still weighed.
+
 func late() -> void:
-	var day := big_day()
-	var want: Dictionary = FishMarket.board(day, catalog).scarce[0]
-	var cm := size_for(want)
-	var records := {"extended": [fish(want, cm - .2, 70)]}
-	var purse := Purse.new(here.path_join("late.purse.json"))
+	var day:=big_day()
+	var want:Dictionary=FishMarket.board(day,catalog).scarce[0]
+	var cm:=maxf(14.,size_for(want))
+	var records:={"extended":[fish(want,cm-.2,70)]}
+	var purse:=Purse.new(here.path_join("late.purse.json"))
 	purse.begin(records)
-	var old := fish(want, cm, 71)
-	records.extended.append(old)
-	var hall := FishMarket.new(here.path_join("late.market-v1.json"), purse)
-	hall.mind_day(day, purse, records)
-	purse.settle(records, catalog)
-	check(hall.lines(day, records, catalog, purse)[0].ready.is_empty(), "an old fish settled after the day began is not today's")
-	var now := fish(want, cm + .2, 72)
-	records.extended.append(now)
-	purse.settle(records, catalog)
-	var line: Dictionary = hall.lines(day, records, catalog, purse)[0]
-	var mark: String = Purse._marks(records.extended)[records.extended.size() - 1]
-	check(line.ready.size() == 1 and line.ready[0].mark == mark, "but one kept today still is: %s" % line)
+	purse.ready_for_catch()
+	records.extended.append(fish(want,cm,71))
+	var hall:=FishMarket.new(here.path_join("late.market-v1.json"),purse)
+	hall.mind_day(day,purse,records)
+	purse.settle(records,catalog)
+	check(hall.sale_rows(day,catalog,purse).size()==1,"unsettled record recovered once; preexisting paid excluded")
+	purse.advance_keepnet(720.)
+	records.extended.append(fish(want,cm+.2,72))
+	purse.settle(records,catalog)
+	var priced:=hall.sale_rows(day,catalog,purse)
+	check(priced.size()==2 and is_equal_approx(priced[0].freshness,.4) and not priced[0].premium and is_equal_approx(priced[1].freshness,1.),"old and new fish different freshness")
+	check(hall.weigh(day+1,records,catalog,purse).count==2,"both bought on a different day")
 
 
-## A disk that will not take it, a game cut off in between, and a book that
-## cannot be read.
 func broken() -> void:
-	var day := big_day()
-	var want: Dictionary = FishMarket.board(day, catalog).scarce[0]
-	var cm := size_for(want)
-	var records := {"extended": []}
-	var purse := Purse.new(here.path_join("broken.purse.json"))
+	var day:=big_day()
+	var want:Dictionary=FishMarket.board(day,catalog).scarce[0]
+	var cm:=maxf(14.,size_for(want))
+	var records:={"extended":[]}
+	var purse:=Purse.new(here.path_join("broken.purse.json"))
 	purse.begin(records)
-	var at := here.path_join("broken.market-v1.json")
-	var hall := FishMarket.new(at, purse)
-	keep(hall, purse, day, records, fish(want, cm, 1))
-	var had := purse.points
-	var start := FishMarket._read(at)
-	# The book cannot be written.
-	hall.path = here.path_join("away/book.json")
-	hall._digest = ""
-	check(hall.weigh(day, records, catalog, purse).why == FishMarket.UNSAVED and purse.points == had, "no book, no points")
-	hall = FishMarket.new(at, purse)
-	# The purse cannot.
-	var home := purse.path
-	purse.path = here.path_join("away/purse.json")
-	check(hall.weigh(day, records, catalog, purse).why == FishMarket.UNSAVED and purse.points == had, "no purse, no points")
-	purse.path = home
-	check(FishMarket._read(at) == start and hall.lines(day, records, catalog, purse)[0].ready.size() == 1, "and the book is as it was")
-	# Cut off after the book, before the purse.
-	var mark: String = hall.lines(day, records, catalog, purse)[0].ready[0].mark
-	var cut: Dictionary = hall._day.duplicate(true)
-	cut.weighed.append({"mark": mark, "species": want.species})
-	cut.open = {"purse": FileAccess.get_sha256(home), "count": 1}
-	check(hall._write(cut), "a book left open")
-	hall = FishMarket.new(at, purse)
-	check(hall.lines(day, records, catalog, purse)[0].done == 0 and hall.lines(day, records, catalog, purse)[0].ready.size() == 1, "points that never came: the fish was not weighed")
-	# Cut off after the purse.
-	check(hall._write(cut) and purse.earn(7), "the points came")
-	hall = FishMarket.new(at, purse)
-	check(hall.lines(day, records, catalog, purse)[0].done == 1 and hall.lines(day, records, catalog, purse)[0].ready.is_empty(), "so it was")
-	check(not FishMarket._read(at).has("open"), "and the book is closed again")
-	# Two windows: the one that comes second reads what the first has written.
-	keep(hall, purse, day, records, fish(want, cm, 2))
-	var second := FishMarket.new(at, purse)
-	check(hall.weigh(day, records, catalog, purse).count == 1, "one window weighs it")
-	had = purse.points
-	check(second.weigh(day, records, catalog, purse).why == FishMarket.UNSAVED and purse.points == had and second.weigh(day, records, catalog, purse).count == 0, "the other cannot again")
-	# A hurt purse, a hurt book.
-	purse.locked = true
-	check(hall.weigh(day, records, catalog, purse).why != "", "nothing is weighed with a purse that cannot be read")
-	purse.locked = false
-	# One hurt original: read the backup beside it and put it back.
-	var saved := FileAccess.get_file_as_string(at)
-	check(DirAccess.copy_absolute(at, at + ".bak") == OK, "a good backup beside the book")
-	var hurt := FileAccess.open(at, FileAccess.WRITE)
-	hurt.store_string("{not a book")
-	hurt.close()
-	hall = FishMarket.new(at, purse)
-	check(not hall.locked and FileAccess.get_file_as_string(at) == saved and hall._day == FishMarket._read(at), "a hurt book is read from its backup and put back")
-	# Both hurt, so there is nothing left to read from.
-	for bad: String in ["{not a book", "[]", '{"version":2,"day":1,"from":{},"weighed":[]}', '{"version":1,"day":-1,"from":{},"weighed":[]}', '{"version":1,"day":1,"from":{"a":1.5},"weighed":[]}',
-			'{"version":1,"day":1,"from":{},"weighed":[{"mark":"a"}]}', '{"version":1,"day":1,"from":{},"weighed":[],"open":{"purse":"","count":3}}',
-			'{"version":1,"day":1,"from":{},"weighed":[],"already":"a"}']:
-		for hurt_path: String in [at, at + ".bak"]:
-			var file := FileAccess.open(hurt_path, FileAccess.WRITE)
-			file.store_string(bad)
-			file.close()
-		hall = FishMarket.new(at, purse)
-		hall.mind_day(day, purse)
-		check(hall.locked and hall.weigh(day, records, catalog, purse).why == FishMarket.UNREAD and purse.points == had \
-			and FileAccess.get_file_as_string(at) == bad and FileAccess.get_file_as_string(at + ".bak") == bad, "left alone: " + bad)
-
+	var at:=here.path_join("broken.market-v1.json")
+	var hall:=FishMarket.new(at,purse)
+	keep(hall,purse,day,records,fish(want,cm,1))
+	var had:=purse.points
+	var home:=purse.path
+	var before:=FileAccess.get_sha256(home)
+	DirAccess.make_dir_absolute(home+".tmp")
+	check(hall.weigh(day,records,catalog,purse).why==Purse.UNSAVED and purse.points==had and purse.keepnet.size()==1 and purse.premium_count(day,want.species)==0 and FileAccess.get_sha256(home)==before,"blocked purse sale atomic")
+	DirAccess.remove_absolute(home+".tmp")
+	var stale:=Purse.new(home)
+	var stale_hall:=FishMarket.new(at,stale)
+	check(hall.weigh(day,records,catalog,purse).count==1,"one window sells")
+	had=purse.points
+	check(stale_hall.weigh(day,records,catalog,stale).why==Purse.UNSAVED and Purse.new(home).points==had,"stale separate purse never sells twice")
+	purse.locked=true
+	check(hall.weigh(day,records,catalog,purse).why!="","unread purse refuses")
+	purse.locked=false
+	# A pre-upgrade ledger left open must still recover safely.
+	var cut:=hall._day.duplicate(true)
+	cut.weighed.append({"mark":"0123abcd","species":want.species})
+	cut.open={"purse":FileAccess.get_sha256(home),"count":1}
+	check(hall._write(cut),"legacy day book interrupted")
+	hall=FishMarket.new(at,purse)
+	check(hall._day.weighed.is_empty() and not hall._day.has("open"),"legacy unpaid book rolled back")
+	var saved:=FileAccess.get_file_as_string(at)
+	check(DirAccess.copy_absolute(at,at+".bak")==OK,"good backup")
+	var hurt:=FileAccess.open(at,FileAccess.WRITE)
+	hurt.store_string("{not a book");hurt.close()
+	hall=FishMarket.new(at,purse)
+	check(not hall.locked and FileAccess.get_file_as_string(at)==saved,"market backup restored")
+	for bad in ["{not a book","[]",'{"version":2,"day":1,"from":{},"weighed":[]}','{"version":1,"day":-1,"from":{},"weighed":[]}',
+		'{"version":1,"day":1,"from":{"a":1.5},"weighed":[]}','{"version":1,"day":1,"from":{},"weighed":[{"mark":"a"}]}',
+		'{"version":1,"day":1,"from":{},"weighed":[],"open":{"purse":"","count":3}}','{"version":1,"day":1,"from":{},"weighed":[],"already":"a"}']:
+		for hurt_path in [at,at+".bak"]:
+			var file:=FileAccess.open(hurt_path,FileAccess.WRITE)
+			file.store_string(bad);file.close()
+		hall=FishMarket.new(at,purse)
+		hall.mind_day(day,purse)
+		check(hall.locked and hall.weigh(day,records,catalog,purse).why==FishMarket.UNREAD and purse.points==had and FileAccess.get_file_as_string(at)==bad and FileAccess.get_file_as_string(at+".bak")==bad,"bad book preserved")
 
 # --- At the harbour --------------------------------------------------------------------
 
@@ -280,6 +252,16 @@ func press(code: Key, down := true) -> void:
 	e.physical_keycode = code
 	e.pressed = down
 	root.push_input(e, true)
+
+
+func click(at: Vector2) -> void:
+	for down:bool in [true,false]:
+		var e:=InputEventMouseButton.new()
+		e.button_index=MOUSE_BUTTON_LEFT
+		e.position=at
+		e.global_position=at
+		e.pressed=down
+		root.push_input(e,true)
 
 
 func hold(code: Key, down: bool) -> void:
@@ -383,6 +365,9 @@ func harbour() -> void:
 	var wants: Array = FishMarket.board(today, catalog).scarce
 	land(wants[0].row, size_for(wants[0]), "bag")
 	land(wants[1].row, size_for(wants[1]), "tank")
+	var ordinary:=int(catalog.find_custom(func(row:Dictionary)->bool:return row.species_id not in wants.map(func(w:Dictionary):return w.species) and float(row.nominal_cm)>20.0))
+	check(ordinary>=0,"nonpremium species fixture")
+	land(ordinary,float(catalog[ordinary].nominal_cm),"bag")
 	var had: int = g.f.purse.points
 	var kept: int = g.records.size() + g.ext_records.size()
 	g.menu("play")
@@ -393,15 +378,19 @@ func harbour() -> void:
 		g.p.step(1.0 / 60.0, true)
 	press(KEY_E)
 	press(KEY_E, false)
-	check(g.screen == "market" and page.visible and page._list.get_child_count() == 3, "E opens the page")
+	check(g.screen == "market" and page.visible and page._sales.visible and page._list.get_child_count() == 3, "E opens sale page")
+	check(page._sale_tab.button_pressed and not page._board_tab.button_pressed and page._sale_tab.size.x<250 and page._board_tab.size.x<250 and not page._premium_hint.visible,"selected compact market tabs; no extra sale-row note")
+	page._toggle_sale_board()
+	check(page._premium_hint.visible and page._premium_hint.text=="신선도 80% 이상만 오늘 시세로 사요","single freshness explanation under board")
 	var waiting := true
 	for picture: TextureRect in page._list.find_children("Picture", "TextureRect", true, false):
 		var glow := picture.get_parent().get_node_or_null("Glow") as CanvasItem
 		waiting = waiting and glow != null and glow.visible == (picture.texture != null)
 	check(waiting, "a portrait not yet ready stays an empty slot without its glow")
 	check(not page._weigh.disabled and page._rows[0].ready.size() == 1 and page._rows[1].ready.is_empty(), "with the one in the bag ready")
-	var gain := FishMarket.gain(catalog[wants[0].row], size_for(wants[0]), wants[0].times)
-	check(page._sum.text == "+" + Purse.won(gain), "and what it adds: " + page._sum.text)
+	var gain := roundi(Purse.worth(catalog[wants[0].row], size_for(wants[0]), "bag")*wants[0].times)
+	var base_gain:=Purse.worth(catalog[ordinary],float(catalog[ordinary].nominal_cm),"bag")
+	check(page._sum.text == "+" + Purse.won(gain+base_gain), "exact premium plus ordinary total: " + page._sum.text)
 	check(page._row_stamps.size() == 3 and page._row_stamps.values().all(func(mark) -> bool: return mark.stamp().is_empty()), "before weighing, the three stamp places are empty")
 	await process_frame
 	await process_frame
@@ -411,16 +400,26 @@ func harbour() -> void:
 		"the E key sits on the board's lower rail: %s at %s" % [page._key.get_global_rect().get_center(), on_rail])
 	var room: Rect2 = root.get_visible_rect()
 	check(room.encloses(page._weigh.get_global_rect()) and room.encloses(page._list.get_global_rect()), "all on the screen: %s %s" % [page._weigh.get_global_rect(), page._list.get_global_rect()])
+	page._toggle_sale_board()
+	await process_frame
+	check(page._sales.visible and page._sales._rows.get_child_count()==2,"two sale rows including nonpremium")
+	check(page._sales._rows.get_global_rect().size.x<=900 and page._sales._rows.get_child(0).get_node("SalePortrait").has_meta("key"),"compact market rows with existing portrait key")
+	check(page._sales._rows.get_child(0).get_node("PremiumMultiplier").text.ends_with("배") and page._sales._rows.get_child(1).get_node("PremiumMultiplier").text=="","only premium row shows multiplier")
+	check(page._sales._rows.get_child(0).get_children().any(func(c):return c is Label and c.text.begins_with("신선도 ")),"freshness labeled")
+	var ordinary_button:Button=page._sales._rows.get_child(1).get_node("SellOne")
+	click(ordinary_button.get_global_rect().get_center())
+	await process_frame
+	check(g.f.purse.keepnet.size()==1 and g.f.purse.points==had+base_gain,"actual individual nonpremium button at base price")
 	press(KEY_ENTER)
 	press(KEY_ENTER, false)
-	check(g.f.purse.points == had + gain and page._weigh.disabled and page._said.text.contains("+" + Purse.won(gain)), "Enter weighs it: " + page._said.text)
+	check(g.f.purse.points == had + base_gain + gain and page._weigh.disabled and page._said.text.contains("+" + Purse.won(gain)), "Enter weighs it: " + page._said.text)
 	check(g.market_stamps != null and g.market_stamps.stamp(str(wants[0].species)).get("day", -1) == today \
 		and is_equal_approx(float(g.market_stamps.stamp(str(wants[0].species)).get("cm", 0.0)), size_for(wants[0])), "and leaves its stamp in the book: %s" % g.market_stamps.stamp(str(wants[0].species)))
 	check(page._row_stamps.get(str(wants[0].species), null) != null and not page._row_stamps[str(wants[0].species)].stamp().is_empty(), "with the stamp shown on its line")
 	press(KEY_ENTER)
 	press(KEY_ENTER, false)
-	check(g.f.purse.points == had + gain and Purse.new(g.f.purse.path).points == had + gain, "once")
-	check(g.records.size() + g.ext_records.size() == kept, "and it stays in the bag")
+	check(g.f.purse.points == had + base_gain + gain and Purse.new(g.f.purse.path).points == had + base_gain + gain, "once")
+	check(g.records.size() + g.ext_records.size() == kept and g.f.purse.keepnet.is_empty(), "sold removed from keepnet, history remains")
 	press(KEY_ESCAPE)
 	press(KEY_ESCAPE, false)
 	check(g.screen == "play" and not page.visible, "Esc goes back to the hall")
