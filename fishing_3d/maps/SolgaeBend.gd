@@ -312,7 +312,8 @@ func _drift_jams() -> void:
 				# Pussy willows have taken root behind the jam.
 				var behind := Vector2(mid.x + rng.randf_range(-1.0, 1.0), mid.y - rng.randf_range(1.3, 2.2))
 				if i < run.size() - 1 and mid.y < 0.0 and shore(behind.x, behind.y) > 1.0 and not _by_opening(behind.x, behind.y):
-					caught.willow.append(Transform3D(Basis(Vector3.UP, rng.randf() * TAU).scaled(Vector3.ONE * rng.randf_range(.75, 1.1)), Vector3(behind.x, height(behind.x, behind.y) - .08, behind.y)))
+					var willow := Transform3D(Basis(Vector3.UP, rng.randf() * TAU).scaled(Vector3.ONE * rng.randf_range(.75, 1.1)), Vector3(behind.x, height(behind.x, behind.y) - .08, behind.y))
+					if bush_ok(behind.x, behind.y, .8): caught.willow.append(willow)
 				k += 1
 	if dress == null: return
 	for id: String in caught:
@@ -367,6 +368,7 @@ func _grow(held_by: Array, kind: String, seed_value: int) -> void:
 		var size := rng.randf_range(.7, 1.25) * (.62 if id == 'shrub' else 1.0)
 		var up: Vector3 = Vector3.UP.lerp(held[1], .35).normalized()
 		var turned := Basis(Quaternion(Vector3.UP, up)) * Basis(Vector3.UP, rng.randf() * TAU)
+		if id == 'shrub' and not bush_ok(held[0].x, held[0].z, .8 * size): continue
 		by[id].append(Transform3D(turned.scaled(Vector3.ONE * size), held[0] - up * .03))
 	var Cover := load('res://maps/photoreal/ScanCover.gd')
 	for id: String in by:
@@ -431,7 +433,7 @@ func build():
 	Props.release()
 
 func terrain():
-	if scanned and dress == null: dress = preload('res://maps/photoreal/ScanDress.gd').new(self)
+	if scanned and dress == null: dress = preload('res://maps/photoreal/SolgaeDress.gd').new(self)
 	if dress != null and dress.lay(200, 'forest_leaves_02', 'dry_river_pebbles', .36, .62, Vector2(.07, .055)): return
 	ground(200, 1.0, preload('res://nature/forest_floorDiffuse.webp'), preload('res://nature/forest_floornor_gl.webp'), .27, .55,
 		[preload('res://nature/rocky_terrain_02Diffuse.webp'), preload('res://nature/rocky_terrain_02nor_gl.webp'), .35, 1.4])
@@ -613,6 +615,14 @@ func kit_clear(x: float, z: float, margin: float) -> bool:
 	return Vector2(x - 35.0, z - 60.0).length() > 1.6 + margin
 func _by_opening(x: float, z: float) -> bool:
 	return OPENINGS.any(func(r: Rect2) -> bool: return r.has_point(Vector2(x, z)))
+## The trodden ways are kept clear of bushes for 1.5 m to either side, and so
+## is the first sight of the snag: their leaves too, 4 m round where one stands
+## to see it and on for twenty paces toward the tree.
+func bush_ok(x: float, z: float, reach: float) -> bool:
+	if trail(x, z, 0.0) < 1.5: return false
+	var here := Vector2(x, z)
+	var ahead := SNAG_VIEW + (SNAG - SNAG_VIEW).normalized() * 16.0
+	return here.distance_to(Geometry2D.get_closest_point_to_segment(here, SNAG_VIEW, ahead)) >= 4.0 + reach
 func _in_snag_view(x: float, z: float) -> bool:
 	var here := Vector2(x, z)
 	return here.distance_to(Geometry2D.get_closest_point_to_segment(here, SNAG_VIEW, SNAG)) < SNAG_LANE

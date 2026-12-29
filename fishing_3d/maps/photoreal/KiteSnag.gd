@@ -9,10 +9,11 @@ extends Node3D
 const TOP := 19.0
 const FAR := 60.0
 const SEEN := 400.0
-## Which way the nest's limb reaches: across the line of sight from the path's
-## first view of it, so the nest and the bird stand against the sky.
-const OUT := Vector3(-.64, 0, .768)
-const ASIDE := Vector3(.768, 0, .64)
+## Which way the nest's limb reaches: to the left of the trunk, near square to the
+## line of sight from the path's first view and from the stretch past it, so
+## the nest and the bird stand against the sky.
+const OUT := Vector3(-.42, 0, .908)
+const ASIDE := Vector3(.908, 0, .42)
 ## Metres of trunk to one repeat of the bark and wood scans.
 const GRAIN := 1.5
 ## Where the woodpeckers have been: [height, way round, size].
@@ -164,11 +165,11 @@ func _limb(build: Build, ways: Array, from: float, to: float, sides: int, opts :
 
 ## Where the nest's limb forks.
 static func _fork() -> Vector3:
-	return _spine(15.1) + OUT * 1.75 + Vector3.UP * 1.25
+	return _spine(15.1) + OUT * 2.6 + Vector3.UP * 1.3
 
 
 static func _nest_middle() -> Vector3:
-	return _fork() + Vector3.UP * .30 + OUT * .05
+	return _fork() + Vector3.UP * .38 + OUT * .05
 
 
 func _boughs(build: Build, fine: bool) -> void:
@@ -178,8 +179,8 @@ func _boughs(build: Build, fine: bool) -> void:
 	var up := Vector3.UP
 	# The nest's limb, and the fork that holds it: one prong runs on to the
 	# kite's perch, one stands up behind the sticks.
-	_limb(build, [foot, foot + OUT * .85 + up * .45, fork], .23, .15, sides)
-	_limb(build, [fork, fork + OUT * .85 + up * .24, fork + OUT * 1.55 + up * .55, fork + OUT * 2.15 + up * .66], .12, .045, sides, {'snapped': .12})
+	_limb(build, [foot, foot + OUT * 1.25 + up * .5, fork], .26, .17, sides)
+	_limb(build, [fork, fork + OUT * .75 + up * .24, fork + OUT * 1.35 + up * .56, fork + OUT * 1.8 + up * .72], .13, .045, sides, {'snapped': .12})
 	_limb(build, [fork, fork + OUT * .3 + ASIDE * .45 + up * .55, fork + OUT * .28 + ASIDE * .62 + up * 1.35], .10, .03, sides, {'snapped': .1})
 	_limb(build, [fork, fork + OUT * .45 - ASIDE * .55 + up * .2, fork + OUT * .6 - ASIDE * .85 + up * .7], .085, .025, sides, {'snapped': .08})
 	# Two more heavy boughs, broken short.
@@ -282,7 +283,7 @@ func _smooth(build: Build, first: int, rows: int, sides: int) -> void:
 
 # --- The nest ---------------------------------------------------------------
 
-## A metre of laid sticks, deepest round the rim, a few poking well out.
+## A metre and a half of laid sticks, deepest round the rim, a few poking well out.
 func _nest(build: Build, fine: bool) -> void:
 	var middle := _nest_middle()
 	var rng := RandomNumberGenerator.new()
@@ -291,21 +292,21 @@ func _nest(build: Build, fine: bool) -> void:
 	var around := 16 if fine else 8
 	var path := PackedVector3Array()
 	var radii := PackedFloat32Array()
-	for ring: Array in [[-.24, .08], [-.17, .34], [-.02, .46], [.10, .44], [.15, .28], [.09, .02]]:
+	for ring: Array in [[-.33, .1], [-.23, .46], [-.03, .63], [.13, .60], [.20, .38], [.12, .02]]:
 		path.append(middle + Vector3.UP * float(ring[0]))
 		radii.append(ring[1])
 	_tube(build, path, radii, around, {'twig': .12})
-	var sticks := 300 if fine else 80
+	var sticks := 400 if fine else 100
 	for i in sticks:
 		var a := rng.randf() * TAU
 		var out := Vector3(cos(a), 0, sin(a))
 		var along := Vector3(-out.z, 0, out.x)
 		var stray := i % 9 == 0
-		var at := middle + out * rng.randf_range(.30, .50) + Vector3.UP * clampf(rng.randfn(0.0, .10), -.20, .20)
+		var at := middle + out * rng.randf_range(.42, .68) + Vector3.UP * clampf(rng.randfn(0.0, .13), -.27, .27)
 		var lean := rng.randfn(0.0, .35) + (rng.randf_range(.5, 1.0) if stray else 0.0)
 		var way := (along + out * lean + Vector3.UP * rng.randfn(.06 if stray else 0.0, .22)).normalized()
-		var long := rng.randf_range(.5, .9) if stray else rng.randf_range(.3, .62)
-		var thick := rng.randf_range(.011, .024)
+		var long := rng.randf_range(.6, 1.05) if stray else rng.randf_range(.4, .8)
+		var thick := rng.randf_range(.013, .029)
 		var bend := Vector3(rng.randfn(), rng.randfn(), rng.randfn()) * .05
 		var tone := rng.randf()
 		var a_end := at - way * long * (.25 if stray else .5)
@@ -351,7 +352,7 @@ func _kite() -> void:
 	body.visibility_range_end = SEEN
 	# On the broken tip of the fork's long prong, side on to the path and looking
 	# back toward the nest, the tail out over nothing.
-	var perch := _fork() + OUT * 2.08 + Vector3.UP * (.65 + .052)
+	var perch := _fork() + OUT * 1.74 + Vector3.UP * (.71 + .052)
 	body.position = perch
 	body.basis = Basis.looking_at(-OUT, Vector3.UP).scaled(Vector3.ONE * 1.15)
 	# The head, turning on the neck.
