@@ -33,6 +33,10 @@ const PAINTS={
 	'1c1b1b':{'scan':'old_wood_floor','scale':.5,'detail_only':true,'rough':.55},
 }
 
+func _init():
+	super()
+	walk_radius=105.0
+
 func lake_radius(a:float)->float:
 	return 1.0+.06*sin(a*3.0+1.1)+.04*sin(a*5.0+.2)
 func shore(x,z):
@@ -50,7 +54,9 @@ func height(x,z):
 	if s<0: return -(.4+minf(-s,40)*.14)+noise.get_noise_2d(x*.3,z*.3)*.2
 	# A level promenade along the south shore, rising woods behind it.
 	var prom=1.0-smoothstep(8,13,s)
-	var h=lerpf(WALK+maxf(0,s-10)*.2,WALK,prom) if z>-10 else minf(s,4)*.2+maxf(0,s-4)*.45
+	var h=lerpf(WALK+maxf(0,s-10)*.2,WALK,prom)
+	# Past its ends the bank steepens into the hills over thirty metres.
+	if z<-10: h=lerpf(minf(s,4)*.2+maxf(0,s-4)*.45,h,smoothstep(-40.0,-10.0,z))
 	h+=maxf(0,s-24)*(.5+.3*noise.get_noise_2d(x*.25,z*.25))
 	return minf(h,60)+smoothstep(10,20,s)*noise.get_noise_2d(x*.8,z*.8)*.8
 func ground_color(x,z)->Color:
@@ -62,7 +68,7 @@ func ground_color(x,z)->Color:
 		return Color(bed.r,bed.g,bed.b,0)
 	if _on_island(x,z): return Color('8a8a5a')
 	# Pale granite chippings on the promenade, leaf litter under the trees.
-	var paved=1.0-smoothstep(8.5,10.5,s) if z>-10 else 0.0
+	var paved=(1.0-smoothstep(8.5,10.5,s))*smoothstep(-18.0,-10.0,z)
 	var c=Color('d9d4c8').lerp(Color('cdc7b8'),.5+n*.5).lerp(Color('6b7a44').lerp(Color('8a7a46'),.5+n*.5)*(.95+.08*n),1.0-paved)
 	if scanned:
 		# Photoreal tier: a dark wet mud and pebble band at the natural
@@ -456,8 +462,10 @@ func woods():
 ## no shadows. Placed by the lie of the land, not by where anyone looks, on a
 ## random stream of their own: nothing else in the place moves.
 const HillTrees:=preload('res://maps/photoreal/ScanTrees.gd')
+const Cover:=preload('res://maps/photoreal/ScanCover.gd')
+const TreeFeet:=preload('res://maps/photoreal/TreeFeet.gd')
 ## Beyond this line (toward the far bank) the hill wood replaces the crowns.
-const HILL_FROM:=-40.0
+const HILL_FROM:=-70.0
 ## The far banks closing up (_hill_wood's second pass): outward of this, spots
 ## every so many metres, and trunks no nearer than this share of two heights.
 const HILL_BANK_X:=70.0
@@ -487,9 +495,60 @@ func _near_wood(pines:Array,maples:Array,red:Array,gold:Array)->void:
 		if pines[i].origin.z>=HILL_FROM: poses[['pine_a','pine_b'][i%2]].append(pines[i])
 	for i in maples.size():
 		if maples[i].origin.z>=HILL_FROM: poses[['broad_a','broad_b'][i%2]].append(maples[i])
+	for id:String in poses: TreeFeet.seat(self,id,poses[id],HILL_TURNING.get(id,0.0))
+	TreeFeet.seat(self,'broad_a',red,.99)
+	TreeFeet.seat(self,'broad_b',gold,.98)
 	HillTrees.plant(self,poses,HILL_TURNING)
+	_dress_feet(poses.values()+[red,gold])
 	_specimens('broad_a',red,.99,['9e330d','8c1f0a','bf520f'])
 	_specimens('broad_b',gold,.98,['d69e24','bf6b14','e6b833'])
+
+## What gathers where a trunk stands: blown leaves on every side, ferns, moss
+## and grass, and leaves over the wood's floor between. Eye range only.
+func _dress_feet(woods:Array)->void:
+	if not Cover.ready(): return
+	var rng:=RandomNumberGenerator.new()
+	rng.seed=HILL_SEED+2
+	var sets:={'litter':[],'fern':[],'grass':[],'weed_moss':[],'weed_stems':[],'weed_bushy':[]}
+	for wood:Array in woods:
+		for t:Transform3D in wood:
+			if Vector2(t.origin.x,t.origin.z).length()>walk_radius+12.0: continue
+			var wide:=clampf(t.basis.x.length()*.045,.32,.7)
+			var turn:=rng.randf()*TAU
+			for k in 5: _lay(sets.litter,rng,t.origin,turn+k*TAU/5.0,wide*rng.randf_range(.7,1.25),rng.randf_range(.7,1.1))
+			for k in rng.randi_range(3,5):
+				var pick:String=['fern','grass','weed_moss','weed_stems','weed_bushy','weed_moss'][rng.randi()%6]
+				_lay(sets[pick],rng,t.origin,rng.randf()*TAU,wide*rng.randf_range(.8,1.7),rng.randf_range(.5,1.0))
+	var half:=int(walk_radius/2.0)
+	for j in range(-half,half):
+		for i in range(-half,half):
+			var at:=Vector3((i+rng.randf())*2.0,0,(j+rng.randf())*2.0)
+			var d:=float(shore(at.x,at.z))
+			if d<9.0+3.0*noise.get_noise_2d(at.x*2.0,at.z*2.0) or Vector2(at.x,at.z).length()>walk_radius+8.0: continue
+			if rng.randf()<.55: _lay(sets.litter,rng,at,0.0,0.0,rng.randf_range(.8,1.5))
+			elif rng.randf()<.22: _lay(sets['fern' if rng.randf()<.5 else 'weed_stems'],rng,at,0.0,0.0,rng.randf_range(.6,1.1))
+	for id:String in sets: Cover.spread(self,id,sets[id],10.0,34.0 if id!='litter' else 42.0)
+	# The scan's own leaf skin hugs a GroundPatch's relief, and this ground has
+	# none: here the leaves lie on it as they are.
+	var leaf:=StandardMaterial3D.new()
+	leaf.albedo_texture=load(Cover.DIR+'fallen_color.webp')
+	leaf.albedo_color=Color(.76,.68,.60)
+	leaf.normal_enabled=true
+	leaf.normal_texture=load(Cover.DIR+'fallen_normal.webp')
+	leaf.transparency=BaseMaterial3D.TRANSPARENCY_ALPHA_SCISSOR
+	leaf.alpha_scissor_threshold=.4
+	leaf.cull_mode=BaseMaterial3D.CULL_DISABLED
+	leaf.roughness=.9
+	leaf.metallic_specular=.25
+	for node in get_children():
+		if str(node.name).begins_with('ScanCover_litter'): node.material_override=leaf
+
+func _lay(into:Array,rng:RandomNumberGenerator,from:Vector3,way:float,out:float,size:float)->void:
+	var x:=from.x+cos(way)*out
+	var z:=from.z+sin(way)*out
+	var up:=Vector3(drawn_height(x-.4,z)-drawn_height(x+.4,z),.8,drawn_height(x,z-.4)-drawn_height(x,z+.4)).normalized()
+	var b:=Basis(Quaternion(Vector3.UP,up))*Basis(Vector3.UP,rng.randf()*TAU)
+	into.append(Transform3D(b.scaled_local(Vector3.ONE*size),Vector3(x,drawn_height(x,z)-.01,z)))
 
 ## Broadleaves of one autumn colour. Their turning share is no other tree's,
 ## so their leaf materials are their own and no other place changes.

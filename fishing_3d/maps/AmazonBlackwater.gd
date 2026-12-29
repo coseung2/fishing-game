@@ -40,7 +40,7 @@ const PAINTS={
 
 func _init():
 	super()
-	walk_radius=80.0
+	walk_radius=115.0
 
 ## The near (south) bank and the far bank, as z along the river.
 func zb(x:float)->float:

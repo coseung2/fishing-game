@@ -1613,12 +1613,12 @@ def verify(work, shaders=False, look=None, only=None, evidence=None, plan=None, 
         # (a kit or a "shore"), each built whole as the game builds it: checked
         # and measured, not drawn (drawing whole places on the software
         # renderer takes minutes each; pass a PNG to draw them locally).
-        # The estuary's beach surf also runs up with the sea swell there.
+        # The estuary couples its shore contact to real bed depth and swell.
         run("--rendering-method", "forward_plus", "--rendering-driver", "vulkan",
             "--script", "tools/scenery/shore_swash_preview.gd",
             display=True, limit=420,
             marker=[*(rf"(?m)^SHORE_SWASH {place} at=\S+ rise=\d+\.\dcm travel=\d+\.\dcm$" for place in SHORE_PLACES),
-                    *([r"(?m)^SHORE_SURF estuary_breakwater on the swell$"]
+                    *([r"(?m)^SHORE_CONTACT estuary_breakwater on terrain and swell$"]
                       if "estuary_breakwater" in SHORE_PLACES else []),
                     rf"(?m)^SHORE_SWASH {len(SHORE_PLACES)} places OK$"])
     if draw_look and evidence is not None:

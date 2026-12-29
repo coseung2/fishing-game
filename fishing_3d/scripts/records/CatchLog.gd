@@ -21,6 +21,10 @@ const MAX_KINDS := 64
 ## How a catch was caught, in the order the log keeps and tells it.
 const FIELDS := ["place", "spot", "rig", "bait", "time", "weather", "tide"]
 const FIELD_WORDS := {"place": "장소", "spot": "자리", "rig": "채비", "bait": "미끼", "time": "시간", "weather": "날씨", "tide": "물때"}
+## Where on the place's map the line lay (GeoFrame.grid_code). It is kept with
+## the recent catches only: no condition to learn, and older logs have none.
+const AT := "at"
+const GeoFrame := preload("res://scripts/geo/GeoFrame.gd")
 const WORD_CHARS := "abcdefghijklmnopqrstuvwxyz0123456789_"
 const OTHER_SAVES := ["reservoir_demo_v1.json", "aquarium_decor_v1.json"]
 const SAVE_FAILED := "기록: 조과 일지를 저장하지 못했어요. 이번 물고기는 도감에 그대로 남아요."
@@ -110,6 +114,8 @@ static func clean_entry(raw: Variant) -> Dictionary:
 	for field in FIELDS:
 		if is_word(raw.get(field)):
 			out[field] = raw[field]
+	if is_word(raw.get(AT)) and GeoFrame.spot_of(raw[AT]).is_finite():
+		out[AT] = raw[AT]
 	return out
 
 

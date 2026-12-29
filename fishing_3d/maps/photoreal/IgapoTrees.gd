@@ -64,6 +64,13 @@ const UCUUBA_ROOTS := [
 ## How high the river stands in June: under the floor of the stilt house, and
 ## to the same height on every stem of the lower wood.
 const FLOOD := 2.32
+## A modelled butt is about this much wider than its bole at the chest, before
+## its toes. An estimate: not measured on the models.
+const BUTT_SPREAD := 1.35
+## How far the ends of the roots go under the soil, and how deep a middle may go
+## on a steep bank.
+const SUNK := .05
+const DEEPEST := .9
 const OFF := GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 const ONLY := GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY
 static var _raw := {}
@@ -234,6 +241,32 @@ static func trail(world, t: float) -> Vector2:
 	return from + along * t + along.orthogonal().normalized() * sin(t * PI) * 1.8
 
 
+## How far from its middle the roots of this form run out (model metres): the
+## butt, and the toes BayouTree.gdshader draws round it.
+static func _reach(id: String, form: int) -> float:
+	var butt: float = BOLES[id][form] * BUTT_SPREAD
+	return butt + float(SPECIES[id].get('toes', 0.0)) * clampf(butt * 2.7, .2, 1.2)
+
+
+## Lets down the trees on a slope until no root's end stands over the lowest
+## soil round it, as TreeFeet does. Only ever lowers. One whose middle stands in
+## the water stays. Call it after _clear(), so the same trees stand where they
+## did.
+static func _seat(world, id: String, poses: Array, forms: Array) -> void:
+	for i in poses.size():
+		var t: Transform3D = poses[i]
+		var mid: float = world.drawn_height(t.origin.x, t.origin.z)
+		if mid <= 0.0: continue
+		var reach := _reach(id, int(forms[i]))
+		var over := 0.0
+		for k in 8:
+			var way := Vector2.from_angle(k * TAU / 8.0) * reach
+			var tip := t * Vector3(way.x, 0, way.y)
+			over = maxf(over, tip.y - world.drawn_height(tip.x, tip.z) + SUNK)
+		t.origin.y = minf(t.origin.y, maxf(t.origin.y - over, mid - DEEPEST))
+		poses[i] = t
+
+
 ## The high wood on the bank: ordinary and emergent trees as forest() placed them
 ## (a unit crown scaled to its height). Jacareuba, drawn as its own height asks:
 ## some young and slender, some leaning under vines, and at the edge of the wood
@@ -286,6 +319,8 @@ static func bank(world, ordinary: Array, tall: Array) -> void:
 		if not _clear(pose, 'jacareuba', form, stems): continue
 		poses.append(pose)
 		forms.append(form)
+	_seat(world, 'jacareuba', poses, forms)
+	_seat(world, 'arapari', low, low_forms)
 	var feet := PackedVector3Array()
 	for t: Transform3D in poses + low + broad: feet.append(t.origin)
 	world.set_meta(&'igapo_feet', feet)
@@ -489,6 +524,7 @@ static func palms(world, stems: Array, fronds: Array) -> void:
 		poses.append(pose)
 		forms.append(form)
 	world.set_meta(&'wood_stems', others)
+	_seat(world, 'jauari', poses, forms)
 	grove(world, 'jauari', poses, forms)
 	boles(world, 'jauari', poses, forms)
 

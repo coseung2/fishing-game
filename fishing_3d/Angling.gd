@@ -700,6 +700,9 @@ func _catch_entry(i:int,cm:float) -> Dictionary:
 		'rig':_cast_rig,'bait':_cast_bait,'place':_spot_place}
 	if _cast_spotted:
 		entry['spot']=str(spot_conditions.get('spot',Spots.OPEN))
+	# The sea goes by under the boat, so a spot beside it is no place.
+	if _spot_place!='open_sea' and target.is_finite():
+		entry[CatchLog.AT]=CatchLog.GeoFrame.new().grid_code(Vector2(target.x,target.z))
 	for key in ['time','weather','tide']:
 		if bite_conditions.has(key):
 			entry[key]=str(bite_conditions[key])
