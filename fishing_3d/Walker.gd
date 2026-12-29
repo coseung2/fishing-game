@@ -20,6 +20,9 @@ var work_eye_rate := 0.0
 var _work_was := false
 ## How deep the place lets the angler wade (m); water drags at the legs.
 var wade := .04
+## A layer the angler's body meets and the line's rays (layers 1 and 10) do not.
+## Queries with the body's own or the default mask still see it.
+const BODY_ONLY := 1 << 10
 const SUBMERGED_STALL_TIME := .15
 ## Pushing this long and getting less than WEDGE_LIFT away: perhaps wedged.
 const WEDGED_TIME := .15
@@ -76,6 +79,7 @@ func _unwedge(dir: Vector3) -> void:
 		return
 
 func _ready():
+	collision_mask |= BODY_ONLY
 	var col = CollisionShape3D.new()
 	col.shape = CapsuleShape3D.new()
 	col.shape.radius = .32
