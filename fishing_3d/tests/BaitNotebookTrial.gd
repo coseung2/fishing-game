@@ -13,6 +13,7 @@ const GOLDEN_AFFINITIES := [[2, 2, 1, 1, 1, 2, 2, 1, 2], [2, 2, 2, 1, 1, 2, 1, 2
 const BAITS := ["worm", "shrimp", "minnow", "lure"]
 var lake: Node
 var checks := 0
+var capacity_sales := 0
 var failures := 0
 var species_count := 0
 
@@ -276,6 +277,7 @@ func exercise_new_species(path: String) -> void:
 		if lake.f.purse.keepnet.size()>=lake.f.purse.KEEPNET_CAPACITY:
 			var before_count:int=lake.catch_view().size()
 			var sold:Dictionary=lake.f.purse.sell_all(lake.f.catalog)
+			capacity_sales+=1
 			check(sold.count>0 and lake.f.purse.keepnet.is_empty() and lake.catch_view().size()==before_count,"sale frees bag space without altering discoveries")
 		var cm := species_height(id)
 		result(id, cm)
@@ -333,7 +335,7 @@ func run() -> void:
 		if FileAccess.file_exists(market): DirAccess.remove_absolute(market)
 	check(DirAccess.remove_absolute(folder) == OK, "remove trial directory")
 	var extra := species_count - GOLDEN_COUNT
-	var expected_checks: int = GOLDEN_CHECKS + (10 * extra + 7 if extra > 0 else 0)
+	var expected_checks: int = GOLDEN_CHECKS + (10 * extra + 7 if extra > 0 else 0) + capacity_sales
 	if checks != expected_checks:
 		failures += 1
 		printerr("BAIT_BOOK_FAIL: incomplete exercise %d != %d" % [checks, expected_checks])
