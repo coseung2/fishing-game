@@ -2011,7 +2011,7 @@ func _input(e):
 			KEY_M:
 				toggle_sound()
 			KEY_F: press_slot(4)
-			KEY_SPACE: f.use_net()
+			KEY_SPACE: f.use_net(p,w)
 			KEY_BRACKETLEFT,KEY_BRACKETRIGHT:
 				if not (e.ctrl_pressed or e.alt_pressed or e.meta_pressed):
 					f.adjust_wind(1 if e.physical_keycode==KEY_BRACKETRIGHT else -1)
