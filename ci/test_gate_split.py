@@ -78,7 +78,16 @@ class Plan(unittest.TestCase):
                 with patch.object(m,"runner",runner),patch.object(m,"select_checks",lambda _p:{"Example":r"PASS"}),patch.object(m,"shader_files",lambda _p:191),patch.object(m,"kit_asks",lambda _p:(True,True)),contextlib.redirect_stdout(io.StringIO()):
                     m.verify(work,shaders=True,look=work/"look")
                 records.append(log)
-            self.assertEqual(records[0],records[1])
+            # Verbose is the only deliberate change to the old trial
+            # invocations; keep their paths, order, marker and limit exact.
+            current = []
+            for args, kw, override in records[1]:
+                is_trial = args[:1] == ("--script",) and args[1].startswith("tests/")
+                self.assertEqual(args.count("--verbose"), int(is_trial))
+                if is_trial:
+                    args = tuple(a for a in args if a != "--verbose")
+                current.append((args, kw, override))
+            self.assertEqual(records[0], current)
 
     def test_workflow_graph_pin_and_fight(self):
         import yaml  # fixture runner only; production gate remains stdlib
@@ -139,6 +148,7 @@ class TrialShards(unittest.TestCase):
         for x in ran:
             self.assertEqual(x["markers"], trials[Path(x["args"][1]).stem])
             self.assertEqual(x["limit"], 180)
+            self.assertEqual(x["args"], ["--script", x["args"][1], "--verbose"])
         sizes = [len(gated(steps)) for steps in shards]
         self.assertLessEqual(max(sizes) - min(sizes), 1)
         print("TRIAL_SHARDS", " ".join(f"{only}={n}" for only, n in zip(g.TEST_SHARDS, sizes)), f"total={len(trials)}")
@@ -146,6 +156,8 @@ class TrialShards(unittest.TestCase):
         full = self.plan("tests")
         notice = lambda steps: [x for x in steps if x["args"][:2] == ["--script", g.DECOR_NOTICE]]
         self.assertEqual(len(notice(full)), 2)
+        for step in notice(full):
+            self.assertEqual(step["args"][2:4], ["--verbose", "--"])
         self.assertEqual([x for steps in shards for x in notice(steps)], notice(full))
         for steps in shards:
             self.assertEqual(steps[:3], full[:3])
@@ -163,6 +175,53 @@ class TrialShards(unittest.TestCase):
         self.assertEqual(upload["with"]["name"], "gate-evidence-tests-${{ matrix.shard }}-${{ github.run_attempt }}")
         self.assertIn("trials", jobs["verify"]["needs"])
         self.assertIn('[ "$TRIALS" = success ]', jobs["verify"]["steps"][0]["run"])
+
+
+
+class TrialLeakDetails(unittest.TestCase):
+    MARKER = r"(?m)^PROBE: 1 checks, 0 failures$"
+
+    def run_fixture(self, raw, exit_code=0):
+        output = io.StringIO()
+        result = subprocess.CompletedProcess([], exit_code, stdout=raw)
+        run = g.runner(ROOT, {})
+        with patch.object(g.subprocess, "run", return_value=result) as child, contextlib.redirect_stdout(output):
+            try:
+                run("--script", "tests/Probe.gd", "--verbose", marker=self.MARKER)
+            except SystemExit as error:
+                failure = str(error)
+            else:
+                failure = None
+        self.assertIn("--verbose", child.call_args.args[0])
+        return output.getvalue(), failure
+
+    def test_verbose_success_prints_only_marker(self):
+        raw = "Loading resource: res://Probe.gd\n" + "PROBE: 1 checks, 0 failures\n" + "XR: Removed interface Native mobile\n"
+        out, failure = self.run_fixture(raw)
+        self.assertIsNone(failure)
+        self.assertEqual(out.splitlines(), ["Godot --script tests/Probe.gd --verbose", "PROBE: 1 checks, 0 failures"])
+
+    def test_failure_includes_leak_names_outside_tail(self):
+        raw = ("PROBE: 1 checks, 0 failures\nERROR: 2 resources still in use at exit.\n"
+               "Leaked instance: Resource:123 - Reference count: 1\n"
+               "Resource still in use: res://gate_deliberate_leak_A.tres (Resource)\n"
+               + "Orphan StringName: quiet\n" * 40
+               + "Resource still in use: res://tail.tres (Resource)\n")
+        out, failure = self.run_fixture(raw)
+        self.assertIsNotNone(failure)
+        self.assertIn("ERROR: 2 resources still in use at exit.", out)
+        self.assertIn("Leaked instance: Resource:123", out)
+        self.assertIn("res://gate_deliberate_leak_A.tres", out)
+        self.assertEqual(out.count("res://tail.tres"), 1)
+        self.assertEqual(out.count("Orphan StringName: quiet"), 29)
+
+    def test_existing_exit_and_marker_rules_remain(self):
+        for raw, code in (("PROBE: 1 checks, 0 failures\n", 7),
+                          ("Loading resource: res://Probe.gd\n", 0),
+                          ("PROBE: 1 checks, 0 failures\nSCRIPT ERROR: failed\n", 0)):
+            with self.subTest(raw=raw, code=code):
+                _, failure = self.run_fixture(raw, code)
+                self.assertIsNotNone(failure)
 
 
 class ImportSnapshot(unittest.TestCase):
