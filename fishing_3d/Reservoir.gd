@@ -602,7 +602,7 @@ func _tree_spots()->Array:
 		# Mixed broadleaves stand inland; the bank keeps pines and firs.
 		if d<13.0 and (kind==1 or kind==3): kind=2 if pick<.5 else 0
 		# Left out after its rolls, so every other tree stands where it did.
-		if Head.on_way(x,z,1.9) or (Head.near(x,z) and steepness(x,z)>1.3) or Head.OLD_PINE.distance_to(Vector2(x,z))<4.5: continue
+		if Head.on_way(x,z,1.9) or (Head.near(x,z) and steepness(x,z)>1.3) or Head.OLD_PINE.distance_to(Vector2(x,z))<6.5: continue
 		groups[kind].append(Transform3D(Basis(Vector3.UP,rot).scaled(Vector3.ONE*h),p))
 		if d<36: solid(p+Vector3.UP*2,Vector3(.34,5,.34))
 	return groups
