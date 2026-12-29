@@ -423,7 +423,11 @@ func _out(row: int) -> bool:
 func about(row: int, period := "") -> bool:
 	if stations.is_empty() or smelt != null: return true
 	if not _about.has(row): return false
-	return period.is_empty() or _of(row, "rarity", "common") != "rare" or _awake(row, period) > 1.0
+	if period.is_empty() or _of(row, "rarity", "common") != "rare": return true
+	# Sanbit: rare kinds still have their existing day of the rotation, but
+	# the feeding multiplier (including the twilight group's 0.7 at night)
+	# must not hide them for the rest of that day.
+	return _awake(row, period) >= .7 if _place == RESERVOIR else _awake(row, period) > 1.0
 
 
 ## The rows about today of these rarities.

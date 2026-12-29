@@ -1,43 +1,13 @@
-extends SceneTree
+extends "res://tools/fight/FishingRunDriver.gd"
 ## First species assigned at splash, NOT first fish successfully landed.
 ## From an empty Linux XDG_DATA_HOME=FIRST_SPECIES_PROFILE:
 ## godot --headless --audio-driver Dummy --fixed-fps 60 --script tools/fight/FirstSpeciesDates.gd ++ 200 --rust-fight
-const LAKE := preload("res://Lake.tscn")
-const DT := 1.0/60.0
 const BASE_DAY := 1332224 # #4366 recorded Lake._day_out(); each real calendar date is 64 ticks.
 const SITES := ["dock","west_bank","east_bank"]
-var g
-var f
-var steps := 0
-var moving := false
 func _initialize():
 	run.call_deferred()
-func move(want: bool):
-	if moving==want: return
-	moving=want
-	var key:=InputEventKey.new()
-	key.keycode=KEY_W
-	key.physical_keycode=KEY_W
-	key.pressed=want
-	Input.parse_input_event(key)
-	Input.flush_buffered_events()
-func advance():
-	await physics_frame
-	g.p.step(DT,true)
-	g._tick_conditions(DT)
-	steps+=1
 func walk(goal:Vector3,radius:float)->bool:
-	move(false)
-	for j in 2: await advance()
-	for j in 1600:
-		var delta:Vector3=(goal-g.p.position)*Vector3(1,0,1)
-		if delta.length()<=radius: break
-		g.p.rotation.y=atan2(-delta.x,-delta.z)
-		move(true)
-		await advance()
-	move(false)
-	for j in 12: await advance()
-	return Vector2(goal.x-g.p.position.x,goal.z-g.p.position.z).length() <= radius+.35 and g.p.is_on_floor()
+	return await walking(goal,radius,1600)
 func go(site:String)->bool:
 	if site=="dock":
 		if not await walk(Vector3(0,0,23.72),.12): return false
@@ -102,7 +72,7 @@ func cell(site:String,day:int,minute:float,n:int)->bool:
 			var st:int=f.schools.station_at(f.target.x,f.target.z)
 			if st<0 or not f.spot_conditions.has("school") or not f._hook_condition(f._cast_rig).size(): return false
 			var residents:Array=f.schools.kept("dawn")[st]
-			meta={"site":site,"day":day,"date":Time.get_date_string_from_unix_time((day/64)*86400),"feet":str(g.p.position),"target":str(f.target),"depth":f.cast_depth_m,"walk_ticks":steps,"on_floor":g.p.is_on_floor(),"station":st,"residents":residents,"spot":spot,"conditions":f.bite_conditions,"weights":ws,"school_factors":f.schools.shares(f.target.x,f.target.z,"dawn"),"names":names,"minute":minute}
+			meta={"site":site,"day":day,"date":Time.get_date_string_from_unix_time((day/64)*86400),"feet":str(g.p.position),"target":str(f.target),"depth":f.cast_depth_m,"walk_ticks":ticks,"on_floor":g.p.is_on_floor(),"station":st,"residents":residents,"spot":spot,"conditions":f.bite_conditions,"weights":ws,"school_factors":f.schools.shares(f.target.x,f.target.z,"dawn"),"names":names,"minute":minute}
 		if str(f.target)!=meta.target: return false
 		f.cancel()
 	meta["first_drawn_rows_seed_1_to_n"]=idxs
@@ -120,9 +90,10 @@ func run():
 		var folder:String="user://first-species-"+site
 		if DirAccess.dir_exists_absolute(folder): quit(2); return
 		DirAccess.make_dir_absolute(folder)
-		steps=0
+		ticks=0
 		seed(1)
 		g=LAKE.instantiate()
+		g.calendar_day=func()->int: return BASE_DAY/64
 		g.save_path=folder.path_join("catch.json")
 		g.aquarium_save_path=folder.path_join("decor.json")
 		g._shop_profile_dir=folder

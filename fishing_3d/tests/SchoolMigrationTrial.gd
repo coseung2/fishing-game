@@ -225,6 +225,16 @@ func sanbit_legacy() -> void:
 			var period:=Clock.period_at(stamp)
 			ref.minute=stamp;s.minute=stamp
 			f.bite_conditions={"time":period,"weather":"clear"}
+			# The approved Sanbit rare activity change intentionally changes day/night
+			# rosters. Retain exact old-source parity for the unaffected dawn/dusk
+			# roster/cues/odds and daily eligibility for every period.
+			var gate_changed:=false
+			for row:int in s._rows:
+				check(ref.about(row)==s.about(row),"Sanbit daily roster gating")
+				if ref.about(row,period)==s.about(row,period):continue
+				check(period in ["day","night"] and s._of(row,"rarity","common")=="rare" and s.about(row) and s.about(row,period),"only selected rare activity gate can differ")
+				gate_changed=true
+			if gate_changed: continue
 			check(ref.kept(period)==s.kept(period),"Sanbit period roster")
 			for i in s.stations.size():
 				check(ref.shows(i,period)==s.shows(i,period),"Sanbit cues")
