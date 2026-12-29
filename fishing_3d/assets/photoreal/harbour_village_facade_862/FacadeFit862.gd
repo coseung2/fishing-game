@@ -173,9 +173,56 @@ func _equipment_distribution() -> int:
 			installed-=1
 	return installed
 
-func seal() -> Dictionary:
+# Per-cell per-tier source buffers are fixed by the installed kits and actual
+# lot mounts. Recreate the visibility nodes and their materials every visit.
+func _surface_rows(items:Array,tier:String,center:Vector3)->Dictionary:
+	var buffers:Dictionary={}
+	for h:Dictionary in items:
+		for family:String in ["wall","roof","equipment"]:
+			if family=="equipment" and not h.service_fit:continue
+			var xf:=Transform3D(Basis.IDENTITY,-center)*(h.pose as Transform3D)*_fit(h.id,h.body,family)
+			for sl:Dictionary in assets[_key(family,h.id,h.body,tier)].slices:
+				if sl.tag=="wall_static":continue
+				if not buffers.has(sl.tag):buffers[sl.tag]=Village.Batch.new()
+				_append_piece(buffers[sl.tag],sl,xf,h.paint if sl.tag=="wall" else {})
+	var result:={}
+	for tag:String in buffers:
+		var b:Village.Batch=buffers[tag]
+		var arr:=[];arr.resize(Mesh.ARRAY_MAX)
+		arr[Mesh.ARRAY_VERTEX]=b.vertices;arr[Mesh.ARRAY_NORMAL]=b.normals
+		arr[Mesh.ARRAY_COLOR]=b.colors;arr[Mesh.ARRAY_TEX_UV]=b.uvs;arr[Mesh.ARRAY_INDEX]=b.indices
+		result[tag]=arr
+	return result
+
+func _rows_valid(part:Variant,key:Array)->bool:
+	if not part is Dictionary or part.get('key')!=key or not part.get('rows') is Dictionary or part.rows.is_empty():return false
+	for tag in part.rows:
+		if not tag in ['wall','paint862','metal862']:return false
+		var arr:Variant=part.rows[tag]
+		if not arr is Array or arr.size()!=Mesh.ARRAY_MAX:return false
+		var vs:Variant=arr[Mesh.ARRAY_VERTEX]
+		if not vs is PackedVector3Array or vs.is_empty():return false
+		if not arr[Mesh.ARRAY_NORMAL] is PackedVector3Array or arr[Mesh.ARRAY_NORMAL].size()!=vs.size():return false
+		if not arr[Mesh.ARRAY_COLOR] is PackedColorArray or arr[Mesh.ARRAY_COLOR].size()!=vs.size():return false
+		if not arr[Mesh.ARRAY_TEX_UV] is PackedVector2Array or arr[Mesh.ARRAY_TEX_UV].size()!=vs.size():return false
+		var ix:Variant=arr[Mesh.ARRAY_INDEX]
+		if not ix is PackedInt32Array or ix.is_empty() or ix.size()%3!=0:return false
+		for index:int in ix:
+			if index<0 or index>=vs.size():return false
+	return true
+
+func seal(world:Node=null) -> Dictionary:
 	if not ready or mounts.is_empty():return {}
 	var installed:=_equipment_distribution()
+	var cached:bool=preload('res://maps/photoreal/harbour/HarbourBake.gd').available(world)
+	var source_key:=PackedByteArray()
+	if cached:
+		var h:=HashingContext.new()
+		h.start(HashingContext.HASH_SHA256)
+		h.update(var_to_bytes(mounts))
+		for key:String in assets:
+			h.update(var_to_bytes([key,assets[key]]))
+		source_key=h.finish()
 	var cells:Dictionary={}
 	var static_wall:=Village.Batch.new()
 	for h:Dictionary in mounts:
@@ -206,28 +253,23 @@ func seal() -> Dictionary:
 		min_near=minf(min_near,near_end);max_near=maxf(max_near,near_end)
 		var cbound:=0
 		for tier:String in TIERS:
-			var buffers:Dictionary={}
-			for h:Dictionary in cells[k]:
-				for family:String in ["wall","roof","equipment"]:
-					if family=="equipment" and not h.service_fit:continue
-					var xf:=Transform3D(Basis.IDENTITY,-center)*(h.pose as Transform3D)*_fit(h.id,h.body,family)
-					for sl:Dictionary in assets[_key(family,h.id,h.body,tier)].slices:
-						if sl.tag=="wall_static":continue
-						if not buffers.has(sl.tag):buffers[sl.tag]=Village.Batch.new()
-						_append_piece(buffers[sl.tag],sl,xf,h.paint if sl.tag=="wall" else {})
+			var rows:Dictionary
+			if cached:
+				var key:=[source_key,k,tier,center]
+				var make:=func()->Dictionary:return {'key':key,'rows':_surface_rows(cells[k],tier,center)}
+				var part:Variant=world.keep('harbour_facade_lod',make)
+				rows=part.rows if _rows_valid(part,key) else _surface_rows(cells[k],tier,center)
+			else:rows=_surface_rows(cells[k],tier,center)
 			var mesh:=ArrayMesh.new()
 			var ntri:=0
 			for tag:String in ["wall","paint862","metal862"]:
-				if not buffers.has(tag):continue
-				var b:Village.Batch=buffers[tag]
-				var arr:=[];arr.resize(Mesh.ARRAY_MAX)
-				arr[Mesh.ARRAY_VERTEX]=b.vertices;arr[Mesh.ARRAY_NORMAL]=b.normals
-				arr[Mesh.ARRAY_COLOR]=b.colors;arr[Mesh.ARRAY_TEX_UV]=b.uvs;arr[Mesh.ARRAY_INDEX]=b.indices
+				if not rows.has(tag):continue
+				var arr:Array=rows[tag]
 				var si:=mesh.get_surface_count()
 				mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES,arr)
 				mesh.surface_set_name(si,tag)
 				mesh.surface_set_material(si,materials[tag])
-				ntri+=int(b.indices.size()/3)
+				ntri+=int(arr[Mesh.ARRAY_INDEX].size()/3)
 			if mesh.get_surface_count()==0:
 				tree.free()
 				return {}

@@ -206,6 +206,12 @@ static func _bead(st:SurfaceTool,source:PackedVector3Array,closed:bool)->int:
 ## Recreate exact original visual pipe/plate geometry solely as a measurement
 ## fixture, using identical Timber inputs; the original mesh is never touched.
 static func geometry(deck:float,first_z:float,min_z:float,debug_sources:=false)->Dictionary:
+	var data:=_staging(deck,first_z,min_z,debug_sources)
+	data['mesh']=Mesher.finish(data.tool)
+	data.erase('tool')
+	return data
+
+static func _staging(deck:float,first_z:float,min_z:float,debug_sources:bool)->Dictionary:
 	var rails:=[]
 	for h:float in [.55,1.02]:
 		var path:=PackedVector3Array()
@@ -247,13 +253,14 @@ static func geometry(deck:float,first_z:float,min_z:float,debug_sources:=false)-
 					all_paths.append(item)
 			joins.append({"z":z,"height":h,"segments":segments.size(),"paths":count,"closed":closed,"length":length})
 		z-=2.5;seed+=1
-	return {"mesh":Mesher.finish(out),"joins":joins,"paths":all_paths,"triangles":tris,"posts":seed}
+	return {"tool":out,"joins":joins,"paths":all_paths,"triangles":tris,"posts":seed}
 
 static func add(world:Node3D,material:Material,deck:float,first_z:float,min_z:float)->MeshInstance3D:
-	var data:=geometry(deck,first_z,min_z)
+	var make:=func()->SurfaceTool:return _staging(deck,first_z,min_z,false).tool
+	var mesh:=preload('res://maps/photoreal/harbour/HarbourBake.gd').surface(world,'harbour_rail_weld',[deck,first_z,min_z],make)
 	var node:=MeshInstance3D.new()
 	node.name="HarbourMainRailWeldBeads"
-	node.mesh=data.mesh;node.material_override=material
+	node.mesh=mesh;node.material_override=material
 	node.gi_mode=GeometryInstance3D.GI_MODE_STATIC
 	world.add_child(node)
 	return node

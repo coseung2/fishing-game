@@ -1319,7 +1319,7 @@ func finish(world: Node3D) -> Dictionary:
 	var triangles := 0
 	var calls := 0
 	# Stage first: legacy surfaces remain intact if any component of the add-on fails.
-	var facade: Dictionary = _facade862.seal() if _facade862 != null else {}
+	var facade: Dictionary = _facade862.seal(world) if _facade862 != null else {}
 	if not facade.is_empty():
 		_batches["wall"] = facade["static"] # real invariant shell, not an invisible backer
 	var keys := _batches.keys()
