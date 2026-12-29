@@ -1145,6 +1145,7 @@ func _tend_travel() -> void:
 		if _ahead_id!=_travel_to: # Another card was turned up meanwhile.
 			_ahead.free()
 			_ahead=null
+			_settle_plants()
 	if _travel_to=='' or screen not in ['intro','pause']:
 		if not _stilled.is_empty(): _end_trip() # Called off on the way.
 		return
@@ -1161,6 +1162,12 @@ func _tend_travel() -> void:
 	_start_when_ready=false
 	if travel(_travel_to): menu('play',_start_click)
 	_end_trip()
+
+## The place in sight has its own plants' colours, ground and wind again,
+## whatever was built ahead of it.
+func _settle_plants() -> void:
+	preload('res://maps/photoreal/ScanCover.gd').settle(w)
+	w.set_wind(w.wind_dir,w.gust)
 
 func _drop_ahead() -> void:
 	if _ahead_work!=null: _ahead_work.wait_to_finish()
@@ -2952,6 +2959,7 @@ func travel(id: String) -> bool:
 	# The factory installs a private construction stream before _ready.
 	w=_ahead if _ahead!=null and _ahead_id==id and _ahead_work==null else MapCatalog.create(id)
 	_ahead=null if w==_ahead else _ahead
+	preload('res://maps/photoreal/ScanCover.gd').settle(w)
 	map_id=id
 	w.entry_shadow_filter = graphics.preferred_shadow_filter()
 	add_child(w)

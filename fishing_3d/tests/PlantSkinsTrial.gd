@@ -1,7 +1,9 @@
 extends SceneTree
 ## A plant's material is shared by every place. What one place did to it (its
 ## greens, its ground) must not be seen in the next, and must last in its own.
+## A place built ahead and not gone to gives them back.
 ##   godot --headless --path . --script res://tests/PlantSkinsTrial.gd
+## CI: PLANT_SKINS failures=0
 
 const Cover := preload('res://maps/photoreal/ScanCover.gd')
 
@@ -25,6 +27,13 @@ func _initialize() -> void:
 		if _worn(skin) != dirty: failures += _fail(id, 'its own place lost what it had set')
 		if Cover.skin(second, id) != skin: failures += _fail(id, 'the next place wears another material than the meshes')
 		if _worn(skin) != before: failures += _fail(id, 'the next place wears what the last one left')
+		Cover.settle(first)
+		if _worn(skin) != dirty: failures += _fail(id, 'a trip called off left the first place without its own')
+		Cover.forms(first, id)
+		if _worn(skin) != dirty: failures += _fail(id, 'the first place lost its own after a trip called off')
+		Cover.forms(second, id)
+		Cover.settle(second)
+		if _worn(skin) != before: failures += _fail(id, 'a trip made did not stay')
 		first.free()
 		second.free()
 	print('PLANT_SKINS failures=%d' % failures)

@@ -679,6 +679,7 @@ func _island_growth()->void:
 			Vector2(33.6,-22.9),Vector2(39.7,-20.3),Vector2(32.4,-22.0),Vector2(37.3,-15.2)]:
 		_lay(shrubs,rng,Vector3(at.x,0,at.y),0.0,0.0,rng.randf_range(.38,.66))
 	var before:=get_child_count()
+	sets.erase('weed_bushy') # A lake weed: it is drawn under water only. Rolled, so the rest stay put.
 	for id:String in sets: Cover.spread(self,id,sets[id],24.0,90.0)
 	Cover.spread(self,'shrub',shrubs,24.0,100.0,true)
 	# No GroundPatch lies here for the leaves and the moss to hug: they take
@@ -1281,6 +1282,7 @@ func _face_growth()->void:
 		if _along(STAIR,q.x,q.y).x<2.0 or _along(LEDGE,q.x,q.y).x<_ledge_half(q.x,q.y) or height(q.x,q.y)<.3: continue
 		var lean:=Basis(Quaternion(Vector3.UP,Vector3.UP.slerp(_face_normal(q.x,q.y),.6).normalized()))
 		sets[pick].append(Transform3D((lean*Basis(Vector3.UP,turn)).scaled_local(Vector3.ONE*size),Vector3(q.x,drawn_height(q.x,q.y)-.06,q.y)))
+	sets.erase('weed_bushy') # A lake weed: it is drawn under water only. Rolled, so the rest stay put.
 	for id:String in sets: Cover.spread(self,id,sets[id],20.0,120.0)
 
 ## The same pale mossed stone as the stairs: the place's own stone reads black
@@ -1348,6 +1350,7 @@ func _headland_cover()->void:
 	_note_moss('stair_banks',bank_pads)
 	_note_moss('headland',head_pads)
 	sets.weed_moss=on_lip_pads+bank_pads+head_pads
+	sets.erase('weed_bushy') # As above.
 	for id:String in sets:
 		if id=='weed_moss': _spread_moss(sets[id],10.0,34.0)
 		elif id!='litter': Cover.spread(self,id,sets[id],10.0,34.0)
@@ -1438,6 +1441,7 @@ func _dress_feet(woods:Array)->void:
 			elif rng.randf()<.22: _lay(sets['fern' if rng.randf()<.5 else 'weed_stems'],rng,at,0.0,0.0,rng.randf_range(.6,1.1))
 	sets.weed_moss=_seated_moss(sets.weed_moss,3792)
 	_note_moss('wood',sets.weed_moss)
+	sets.erase('weed_bushy') # As above.
 	for id:String in sets:
 		if id=='weed_moss': _spread_moss(sets[id],10.0,34.0)
 		else: Cover.spread(self,id,sets[id],10.0,34.0 if id!='litter' else 42.0)
