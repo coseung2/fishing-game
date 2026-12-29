@@ -957,6 +957,7 @@ func choose_outing(step: int) -> bool:
 	picker.refresh()
 	return true
 func _angling_notice(text: String) -> void:
+	if leaving: return # the exit path logs failures instead of opening a message
 	if screen in ['lift','release','result','haul']:
 		_later_notices.append(text)
 	else:
