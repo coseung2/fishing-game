@@ -741,6 +741,23 @@ func _island_growth()->void:
 		for id:String in pines: TreeFeet.seat(self,id,pines[id])
 		HillTrees.plant(self,pines)
 	if not Cover.ready(): return
+	var laid:Array=keep('island_cover',_island_places)
+	var sets:Dictionary=laid[0]
+	_note_moss('island',sets.weed_moss)
+	var before:=get_child_count()
+	for id:String in sets: Cover.spread(self,id,sets[id],24.0,90.0)
+	Cover.spread(self,'shrub',laid[1],24.0,100.0,true)
+	# No GroundPatch lies here for the leaves and the moss to hug: they take
+	# skins of their own that lie where they are put, and names of their own.
+	var leaf:=_leaf_skin()
+	for i in range(before,get_child_count()):
+		var node:=get_child(i) as GeometryInstance3D
+		if node==null: continue
+		if str(node.name).begins_with('ScanCover_litter'): node.material_override=leaf
+		if str(node.name).begins_with('ScanCover_weed_moss'): node.material_override=_moss_skin()
+		node.name='IslandCover_%d'%i
+
+func _island_places()->Array:
 	var rng:=RandomNumberGenerator.new()
 	rng.seed=3797
 	var sets:={}
@@ -760,25 +777,13 @@ func _island_growth()->void:
 		var size:=rng.randf_range(.35,.8)
 		if p!=Vector2.INF: _lay_pad(moss,p,turn,size)
 	sets['weed_moss']=moss
-	_note_moss('island',moss)
 	# Low shrubs behind the shrine and under the pines, none toward the bridge.
 	var shrubs:=[]
 	for at:Vector2 in [Vector2(38.3,-21.6),Vector2(37.4,-23.3),Vector2(35.9,-23.9),Vector2(39.0,-18.2),Vector2(38.9,-16.4),
 			Vector2(33.6,-22.9),Vector2(39.7,-20.3),Vector2(32.4,-22.0),Vector2(37.3,-15.2)]:
 		_lay(shrubs,rng,Vector3(at.x,0,at.y),0.0,0.0,rng.randf_range(.38,.66))
-	var before:=get_child_count()
 	sets.erase('weed_bushy') # A lake weed: it is drawn under water only. Rolled, so the rest stay put.
-	for id:String in sets: Cover.spread(self,id,sets[id],24.0,90.0)
-	Cover.spread(self,'shrub',shrubs,24.0,100.0,true)
-	# No GroundPatch lies here for the leaves and the moss to hug: they take
-	# skins of their own that lie where they are put, and names of their own.
-	var leaf:=_leaf_skin()
-	for i in range(before,get_child_count()):
-		var node:=get_child(i) as GeometryInstance3D
-		if node==null: continue
-		if str(node.name).begins_with('ScanCover_litter'): node.material_override=leaf
-		if str(node.name).begins_with('ScanCover_weed_moss'): node.material_override=_moss_skin()
-		node.name='IslandCover_%d'%i
+	return [sets,shrubs]
 
 ## A flat pad of moss laid with the slope where the ground under its four
 ## corners is dry and near a plane, then let down until no corner hangs.
@@ -1437,7 +1442,7 @@ func headland()->void:
 		var ids:=['fir_a','fir_b','broad_a','broad_b']
 		var poses:={'fir_a':[],'fir_b':[],'broad_a':[],'broad_b':[]}
 		for row:Array in trees: poses[ids[row[1]]].append(row[0])
-		for id:String in poses: TreeFeet.seat(self,id,poses[id],HILL_TURNING.get(id,0.0))
+		poses=keep('headland_seats',_seated.bind([poses],[HILL_TURNING]))[0]
 		HillTrees.plant(self,poses,HILL_TURNING)
 		_great_cedar(foot)
 		_headland_cover()
@@ -1714,6 +1719,21 @@ func _inland_of(p:Vector2,way:Vector2)->bool:
 ## beside it.
 func _headland_cover()->void:
 	if not Cover.ready(): return
+	var laid:Array=keep('headland_cover',_headland_places)
+	var sets:Dictionary=laid[0]
+	for where:String in laid[1]: _note_moss(where,laid[1][where])
+	for id:String in sets:
+		if id=='weed_moss': _spread_moss(sets[id],10.0,34.0)
+		elif id!='litter': Cover.spread(self,id,sets[id],10.0,34.0)
+	# The leaves go last, so that the new children are all theirs to re-skin.
+	var before:=get_child_count()
+	Cover.spread(self,'litter',sets.litter,10.0,42.0)
+	var leaf:=_leaf_skin()
+	for i in range(before,get_child_count()):
+		var node:=get_child(i) as GeometryInstance3D
+		if node!=null: node.material_override=leaf
+
+func _headland_places()->Array:
 	var rng:=RandomNumberGenerator.new()
 	rng.seed=3784
 	var sets:={'litter':[],'fern':[],'grass':[],'weed_moss':[],'weed_stems':[],'weed_bushy':[]}
@@ -1753,21 +1773,9 @@ func _headland_cover()->void:
 	var on_lip_pads:=_seated_moss(sets.weed_moss.slice(0,on_lip),3787)
 	var bank_pads:=_seated_moss(sets.weed_moss.slice(on_lip,on_banks),3788)
 	var head_pads:=_seated_moss(sets.weed_moss.slice(on_banks),3789)
-	_note_moss('lip',on_lip_pads)
-	_note_moss('stair_banks',bank_pads)
-	_note_moss('headland',head_pads)
 	sets.weed_moss=on_lip_pads+bank_pads+head_pads
 	sets.erase('weed_bushy') # As above.
-	for id:String in sets:
-		if id=='weed_moss': _spread_moss(sets[id],10.0,34.0)
-		elif id!='litter': Cover.spread(self,id,sets[id],10.0,34.0)
-	# The leaves go last, so that the new children are all theirs to re-skin.
-	var before:=get_child_count()
-	Cover.spread(self,'litter',sets.litter,10.0,42.0)
-	var leaf:=_leaf_skin()
-	for i in range(before,get_child_count()):
-		var node:=get_child(i) as GeometryInstance3D
-		if node!=null: node.material_override=leaf
+	return [sets,{'lip':on_lip_pads,'stair_banks':bank_pads,'headland':head_pads}]
 
 # --- The hill wood (photoreal tier) -----------------------------------------
 ## Scanned trees over the two side hills and the bare rim of the built ground:
@@ -1814,9 +1822,10 @@ func _near_wood(pines:Array,maples:Array,red:Array,gold:Array)->void:
 		if pines[i].origin.z>=HILL_FROM: poses[['pine_a','pine_b'][i%2]].append(pines[i])
 	for i in maples.size():
 		if maples[i].origin.z>=HILL_FROM: poses[['broad_a','broad_b'][i%2]].append(maples[i])
-	for id:String in poses: TreeFeet.seat(self,id,poses[id],HILL_TURNING.get(id,0.0))
-	TreeFeet.seat(self,'broad_a',red,.99)
-	TreeFeet.seat(self,'broad_b',gold,.98)
+	var seated:Array=keep('wood_seats',_seated.bind([poses,{'broad_a':red},{'broad_b':gold}],[HILL_TURNING,{'broad_a':.99},{'broad_b':.98}]))
+	poses=seated[0]
+	red=seated[1].broad_a
+	gold=seated[2].broad_b
 	HillTrees.plant(self,poses,HILL_TURNING)
 	_dress_feet(poses.values()+[red,gold])
 	_specimens('broad_a',red,.99,['9e330d','8c1f0a','bf520f'])
@@ -1824,8 +1833,26 @@ func _near_wood(pines:Array,maples:Array,red:Array,gold:Array)->void:
 
 ## What gathers where a trunk stands: blown leaves on every side, ferns, moss
 ## and grass, and leaves over the wood's floor between. Eye range only.
+## Each stand of `stands` ({kind: poses}) let down into the ground it is on.
+func _seated(stands:Array,turnings:Array)->Array:
+	for k in stands.size():
+		for id:String in stands[k]: TreeFeet.seat(self,id,stands[k][id],turnings[k].get(id,0.0))
+	return stands
+
 func _dress_feet(woods:Array)->void:
 	if not Cover.ready(): return
+	var sets:Dictionary=keep('wood_cover',_wood_cover.bind(woods))
+	_note_moss('wood',sets.weed_moss)
+	for id:String in sets:
+		if id=='weed_moss': _spread_moss(sets[id],10.0,34.0)
+		else: Cover.spread(self,id,sets[id],10.0,34.0 if id!='litter' else 42.0)
+	var leaf:=_leaf_skin()
+	for node in get_children():
+		if str(node.name).begins_with('ScanCover_litter'): node.material_override=leaf
+
+## Where it all lies. Each piece asks the ground five times how high it is, and
+## that took a third of the way here: baked.
+func _wood_cover(woods:Array)->Dictionary:
 	var rng:=RandomNumberGenerator.new()
 	rng.seed=HILL_SEED+2
 	var sets:={'litter':[],'fern':[],'grass':[],'weed_moss':[],'weed_stems':[],'weed_bushy':[]}
@@ -1847,14 +1874,8 @@ func _dress_feet(woods:Array)->void:
 			if rng.randf()<.55: _lay(sets.litter,rng,at,0.0,0.0,rng.randf_range(.8,1.5))
 			elif rng.randf()<.22: _lay(sets['fern' if rng.randf()<.5 else 'weed_stems'],rng,at,0.0,0.0,rng.randf_range(.6,1.1))
 	sets.weed_moss=_seated_moss(sets.weed_moss,3792)
-	_note_moss('wood',sets.weed_moss)
 	sets.erase('weed_bushy') # As above.
-	for id:String in sets:
-		if id=='weed_moss': _spread_moss(sets[id],10.0,34.0)
-		else: Cover.spread(self,id,sets[id],10.0,34.0 if id!='litter' else 42.0)
-	var leaf:=_leaf_skin()
-	for node in get_children():
-		if str(node.name).begins_with('ScanCover_litter'): node.material_override=leaf
+	return sets
 
 ## No GroundPatch lies under this place, so its moss wears a skin of its own
 ## that lies where the pad is put, darker and less yellow than elsewhere.
