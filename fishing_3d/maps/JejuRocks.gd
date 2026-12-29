@@ -1613,18 +1613,15 @@ func light():
 	_lamp_noise=FastNoiseLite.new()
 	_lamp_noise.seed=5821
 	_lamp_noise.frequency=1.0
-	var white:StandardMaterial3D=(surface('concrete_wall_004',.45,Color('f1efe9')) if scanned else paint('f1efe9',.5)).duplicate()
-	var grey:StandardMaterial3D=(surface('concrete_floor_worn_001',.5,Color('b9b6ac')) if scanned else paint('b9b6ac',.8)).duplicate()
-	white.vertex_color_use_as_albedo=true
-	grey.vertex_color_use_as_albedo=true
 	var walls:=Mesher.surface()
 	var footing:=Mesher.surface()
 	var steel:=Mesher.surface()
 	var iron:=Mesher.surface()
 	var door:=Mesher.surface()
+	var rusty:=Mesher.surface()
 	var panes:=Mesher.surface()
 	var cap:=Mesher.surface()
-	_weathered(footing,at,[Vector2(1.9,0),Vector2(1.9,.75),Vector2(1.82,LAMP_FOOT),Vector2(0,LAMP_FOOT)],48)
+	_footing(footing,at)
 	# The shaft, a shallow groove at the top of each pour.
 	var shaft:=[Vector2(1.34,.8)]
 	for y:float in [2.1,3.35,4.6,5.85,7.1]:
@@ -1647,6 +1644,13 @@ func light():
 	Timber.piece(walls,Transform3D(face,at+out*1.22+Vector3(0,LAMP_FOOT+.86,0)),Vector3(.92,1.76,.2),.02)
 	Timber.piece(walls,Transform3D(face,at+out*1.27+Vector3(0,LAMP_FOOT+1.82,0)),Vector3(1.04,.1,.32),.02)
 	Timber.piece(door,Transform3D(face,at+out*1.31+Vector3(0,LAMP_FOOT+.79,0)),Vector3(.66,1.56,.06),.008)
+	for y:float in [.35,1.25]:
+		var hinge:=at+out*1.342+face.x*-.27+Vector3(0,LAMP_FOOT+y,0)
+		Timber.piece(rusty,Transform3D(face,hinge),Vector3(.2,.085,.004),.001)
+		Timber.piece(rusty,Transform3D(face,hinge+face.x*-.04+Vector3(0,-.17,0)),Vector3(.045,.27,.004),.001)
+		Timber.piece(rusty,Transform3D(face,hinge+face.x*.05+Vector3(0,-.1,0)),Vector3(.022,.14,.004),.001)
+	Timber.piece(rusty,Transform3D(face,at+out*1.342+Vector3(0,LAMP_FOOT+.05,0)),Vector3(.64,.07,.004),.001)
+	for x:float in [-.19,.04,.23]: Timber.piece(rusty,Transform3D(face,at+out*1.342+face.x*x+Vector3(0,LAMP_FOOT+.12+x*.08,0)),Vector3(.035,.11+x*.1,.004),.001)
 	for y:float in [.35,1.25]: Timber.piece(iron,Transform3D(face,at+out*1.345+face.x*-.27+Vector3(0,LAMP_FOOT+y,0)),Vector3(.14,.05,.02),.006)
 	Timber.piece(iron,Transform3D(face,at+out*1.36+face.x*.22+Vector3(0,LAMP_FOOT+.8,0)),Vector3(.035,.16,.04),.008)
 	for w:Vector2 in LAMP_WINDOWS:
@@ -1690,11 +1694,12 @@ func light():
 	# The cap: a thick lip over the glass, a dome, a ventilator and its rod.
 	Mesher.lathe(cap,at,PackedVector2Array([Vector2(.55,9.20),Vector2(.77,9.19),Vector2(.80,9.22),Vector2(.80,9.30),Vector2(.74,9.33),Vector2(.62,9.46),Vector2(.44,9.59),
 		Vector2(.24,9.68),Vector2(.11,9.71),Vector2(.11,9.80),Vector2(.17,9.83),Vector2(.17,9.91),Vector2(.09,9.96),Vector2(.018,9.98),Vector2(.014,10.08),Vector2(0,10.08)]),32)
-	Timber.put(self,walls,white)
-	Timber.put(self,footing,grey)
+	Timber.put(self,walls,_lamp_concrete(at,0.0))
+	Timber.put(self,footing,_lamp_concrete(at,1.0))
 	Timber.put(self,steel,paint('d9d6cc',.5,.4))
 	Timber.put(self,iron,paint('7d6a5c',.65,.4))
-	Timber.put(self,door,paint('46585e',.55,.35))
+	Timber.put(self,door,paint('768a8c',.75,.2))
+	Timber.put(self,rusty,paint('6e3a1e',.9,.2))
 	Timber.put(self,panes,paint('1b242b',.12,.3))
 	Timber.put(self,glazing,_lamp_glass)
 	Timber.put(self,cap,paint('a8352c',.45))
@@ -1718,51 +1723,86 @@ func _lamp_ring(tool:SurfaceTool,at:Vector3,radius:float,thick:float)->void:
 	for i in 41: path.append(at+_lamp_out(i*TAU/40.0)*radius)
 	Mesher.rod(tool,path,thick,5)
 
-## A turned concrete part with its weathering in the vertex colours. `profile`
-## is (radius, height) from the bottom up.
+## A turned concrete part. `profile` is (radius, height) from the bottom up.
 func _weathered(tool:SurfaceTool,at:Vector3,profile:Array,sides:int)->void:
 	for i in profile.size()-1:
 		var a:Vector2=profile[i]
 		var b:Vector2=profile[i+1]
 		var slope:=Vector2(b.y-a.y,a.x-b.x).normalized()
-		var steps:=maxi(1,ceili((b.y-a.y)/.14))
-		for j in steps:
-			var p:=a.lerp(b,j/float(steps))
-			var q:=a.lerp(b,(j+1)/float(steps))
-			for s in sides:
-				var quad:=[]
-				for c:Array in [[s,p],[s+1,p],[s+1,q],[s,q]]:
-					var angle:float=(int(c[0])%sides)*TAU/sides
-					var ring:=_lamp_out(angle)
-					var r:Vector2=c[1]
-					quad.append([at+ring*r.x+Vector3(0,r.y,0),ring*slope.x+Vector3.UP*slope.y,_stain(angle,r.y,int(c[0])%sides,sides)])
-				for k:int in [0,1,2,0,2,3]: Mesher._vert(tool,quad[k][0],quad[k][1],Vector2.ZERO,quad[k][2])
+		for s in sides:
+			var quad:=[]
+			for c:Array in [[s,a],[s+1,a],[s+1,b],[s,b]]:
+				var ring:=_lamp_out((int(c[0])%sides)*TAU/sides)
+				var r:Vector2=c[1]
+				quad.append([at+ring*r.x+Vector3(0,r.y,0),ring*slope.x+Vector3.UP*slope.y])
+			for k:int in [0,1,2,0,2,3]: Mesher._vert(tool,quad[k][0],quad[k][1],Vector2.ZERO)
 
-## What the weather has left at this bearing and height: damp and salt up
-## from the foot, rain run down from under the gallery, rust from the ironwork
-## and sills, and a faint seam where the forms met.
-func _stain(angle:float,y:float,s:int,sides:int)->Color:
-	var round_x:=cos(angle)
-	var round_z:=sin(angle)
-	var tone:=Color.WHITE*(.955+.075*_lamp_noise.get_noise_3d(round_x*1.7,y*.9,round_z*1.7))
-	if y<7.6:
-		var run:=smoothstep(.02,.4,_lamp_noise.get_noise_2d(round_x*9.0,round_z*9.0))
-		var long:=lerpf(1.4,5.0,clampf(.5+_lamp_noise.get_noise_2d(round_x*5.0+40.0,round_z*5.0),0.0,1.0))
-		var rain:=run*clampf(1.0-(7.6-y)/long,0.0,1.0)
-		tone=tone.lerp(Color(.55,.57,.56),rain*.8)
-	var salt:=smoothstep(2.4,.8,y+_lamp_noise.get_noise_2d(round_x*3.0,round_z*3.0+y*2.0)*.9)
-	tone=tone.lerp(Color(.66,.64,.55),salt*.75)
-	# [bearing, height it runs from, half width, how far down]
-	var sources:=[Vector4(LAMP_WINDOWS[0].x-.14,LAMP_WINDOWS[0].y-.37,.05,1.6),Vector4(LAMP_WINDOWS[1].x+.12,LAMP_WINDOWS[1].y-.37,.05,2.1),
-		Vector4(LAMP_LADDER-.16,7.1,.045,2.4),Vector4(LAMP_LADDER+.16,4.2,.045,1.5),Vector4(1.6,7.7,.07,2.8),Vector4(-2.2,7.7,.06,2.0),Vector4(-.8,7.7,.035,1.2)]
-	for f:Vector4 in sources:
-		if y>f.y: continue
-		var off:=angle_difference(angle,f.x)/f.z
-		var rust:=exp(-off*off)*clampf(1.0-(f.y-y)/f.w,0.0,1.0)
-		tone=tone.lerp(Color(.66,.38,.19),rust*.85)
-	if s%(sides/8)==0 and y>.9 and y<7.4: tone*=.9
-	tone.a=1.0
-	return tone
+## The light's concrete (JejuLightConcrete.gdshader), with the places the rain
+## and the rust run from; `footing` 1 is the bare wet footing.
+func _lamp_concrete(at:Vector3,footing:float)->ShaderMaterial:
+	var m:=ShaderMaterial.new()
+	m.shader=preload('res://maps/photoreal/jeju/JejuLightConcrete.gdshader')
+	m.set_shader_parameter('foot',at)
+	m.set_shader_parameter('footing',footing)
+	m.set_shader_parameter('weather_side',-1.0)
+	var scan:=Fidelity.scan('concrete_wall_007')
+	if not scan.is_empty():
+		m.set_shader_parameter('grain_scan',scan.albedo)
+		m.set_shader_parameter('grain_normal',scan.normal)
+	# Bearing, height, half width, reach.
+	var rains:=PackedVector4Array()
+	for w:Vector2 in LAMP_WINDOWS: rains.append(Vector4(w.x,w.y-.37,.34,2.3))
+	for side:float in [-.38,.4]: rains.append(Vector4(LAMP_DOOR+side,LAMP_FOOT+1.77,.16,1.5))
+	m.set_shader_parameter('rains',rains)
+	var rusts:=PackedVector4Array()
+	for w:Vector2 in LAMP_WINDOWS:
+		for side:float in [-.22,.24]: rusts.append(Vector4(w.x+side/_lamp_radius(w.y),w.y-.37,.06,1.1+absf(side)*2.5+w.y*.08))
+	# Under two of the ladder's stays and two of the gallery's corbels.
+	rusts.append(Vector4(LAMP_LADDER-.2,4.46,.06,1.7))
+	rusts.append(Vector4(LAMP_LADDER+.2,5.98,.06,2.2))
+	rusts.append(Vector4(LAMP_DOOR+1.5*TAU/12.0,7.45,.08,2.6))
+	rusts.append(Vector4(LAMP_DOOR-1.5*TAU/12.0,7.45,.055,1.8))
+	m.set_shader_parameter('rusts',rusts)
+	return m
+
+## The footing: a thick pad poured over the basalt, its rim broken and uneven,
+## its sides run down into the rock wherever the rock lies.
+func _footing(tool:SurfaceTool,at:Vector3)->void:
+	const SIDES:=56
+	var rows:=[]
+	for s in SIDES:
+		var way:=_lamp_out(s*TAU/SIDES)
+		var reach:=1.93+.3*_lamp_noise.get_noise_2d(way.x*2.3,way.z*2.3)+.09*(Mesher.salt(s*3.1)-.5)
+		var chip:=smoothstep(.05,.4,_lamp_noise.get_noise_2d(way.x*4.0+9.0,way.z*4.0))*.2+.05*Mesher.salt(s*7.7)
+		var p:=at+way*(reach+.2)
+		var rock:=maxf(drawn_height(p.x,p.z),_column_top(p.x,p.z) if scanned else -INF)-at.y
+		var low:=minf(rock,0.0)-.45
+		var top:=LAMP_FOOT-chip
+		var row:=[]
+		for q:Array in [[1.4,LAMP_FOOT,1.0],[reach-.14,LAMP_FOOT-chip*.35,1.0],[reach,top-.07,.78],
+				[reach+.03+.08*Mesher.salt(s*5.3),lerpf(top,low,.3),.9],[reach-.02+.08*Mesher.salt(s*9.9),lerpf(top,low,.6),.85],[reach+.16,low,.75]]:
+			row.append([at+way*float(q[0])+Vector3(0,q[1],0),Color(q[2],q[2],q[2])])
+		rows.append(row)
+	for s in SIDES:
+		var next:int=(s+1)%SIDES
+		var mid:=_lamp_out((s+.5)*TAU/SIDES)
+		for j in 5:
+			var quad:=[rows[s][j],rows[next][j],rows[next][j+1],rows[s][j+1]]
+			var a:Vector3=quad[0][0]
+			var n:Vector3=(quad[2][0]-a).cross(quad[3][0]-quad[1][0]).normalized()
+			if n.dot(mid+Vector3.UP*(1.5 if j<2 else 0.0))<0.0: n=-n
+			for tri:Array in [[0,1,2],[0,2,3]]:
+				var u:int=tri[0]
+				var v:int=tri[1]
+				var w:int=tri[2]
+				var front:Vector3=(quad[w][0]-quad[u][0]).cross(quad[v][0]-quad[u][0])
+				if front.dot(n)<0.0:
+					var t:=v
+					v=w
+					w=t
+				for k:int in [u,v,w]: Mesher._vert(tool,quad[k][0],n,Vector2.ZERO,quad[k][1])
+		# The top inside the rim, under the tower.
+		for p:Vector3 in [at+Vector3(0,LAMP_FOOT,0),rows[s][0][0],rows[next][0][0]]: Mesher._vert(tool,p,Vector3.UP,Vector2.ZERO)
 
 ## By day the lantern is dark glass; from dusk till dawn it glows as before.
 func _light_glass(lit:bool)->void:
@@ -1789,7 +1829,7 @@ func _lamp_stubs(at:Vector3)->void:
 		var a:=i*TAU/26.0+local.randf_range(-.08,.08)
 		var p:=at+_lamp_out(a)*local.randf_range(1.98,2.55)
 		var ground_at:=maxf(drawn_height(p.x,p.z),_column_top(p.x,p.z))
-		var top:=minf(ground_at+local.randf_range(.04,.5),at.y+LAMP_FOOT-.04)
+		var top:=minf(ground_at+local.randf_range(.04,.5),at.y+LAMP_FOOT-.14)
 		var foot:=ground_at-.6
 		var radius:=local.randf_range(.24,.42)
 		var sides:=local.randi_range(5,7)
