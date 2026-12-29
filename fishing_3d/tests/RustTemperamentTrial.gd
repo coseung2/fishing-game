@@ -1,4 +1,5 @@
 extends "res://tools/CheckedTree.gd"
+## CI: (?m)^RUST_TEMPERAMENT checks=[1-9]\d* failures=0 catalog_profiles=[1-9]\d*$
 ## Formula/catalog checks do not require a native extension. Optional output
 ## is raw evidence to a caller-specified scratch path, never a game save.
 const Adapter := preload("res://scripts/fishing/RustTemperament.gd")

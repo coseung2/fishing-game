@@ -1,4 +1,5 @@
 extends "res://tools/CheckedTree.gd"
+## CI: (?m)^LINE_CUT checks=[1-9]\d* failures=0 cuts=[1-9]\d* native=false$
 ## Actual Lake/Angling/Camp with synthetic physical-key injection (not OS
 ## device input). The cut clock is real elapsed time even under fixed-step
 ## physics; only the bite/species/seeds are fixtures.

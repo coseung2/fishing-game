@@ -1,4 +1,5 @@
 extends SceneTree
+## CI: (?m)^SolgaeBankRootsTrial ([1-9]\d*)/\1 passed$
 const Roots=preload('res://maps/photoreal/SolgaeBankRoots.gd')
 const Bank=preload('res://maps/photoreal/BankFace.gd')
 var checks:=0
