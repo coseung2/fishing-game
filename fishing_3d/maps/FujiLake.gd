@@ -564,13 +564,13 @@ func _stairs(x:float,z:float,h:float)->float:
 
 func _ledge(x:float,z:float,h:float)->float:
 	var at:=_along(LEDGE,x,z)
-	if at.x>=2.4 or h>=LEDGE_TOP: return h
-	return lerpf(h,LEDGE_TOP+.08*noise.get_noise_2d(x*5,z*5),1.0-smoothstep(1.3,2.4,at.x))
+	if at.x>=2.8 or h>=LEDGE_TOP: return h
+	return lerpf(h,LEDGE_TOP+.08*noise.get_noise_2d(x*5,z*5),1.0-smoothstep(1.7,2.8,at.x))
 
 ## Positive where the headland or its ledge stands out of the lake: metres in
 ## from the new waterline, near enough.
 func _head_shore(x:float,z:float)->float:
-	var out:=1.75-_along(LEDGE,x,z).x
+	var out:=2.1-_along(LEDGE,x,z).x
 	var c:=_crest(x,z)
 	var bed:float=_lie(x,z)
 	var rise:float=c.y-bed
