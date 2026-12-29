@@ -27,6 +27,10 @@ var _line: Control
 var _goal := 0.0
 var _shown := 0.0
 var _building := -1.0
+var _builder: Thread
+var _hurried := false
+var _cap := 0
+var _pace := DisplayServer.VSYNC_ENABLED
 var _card := RenderingServer.get_video_adapter_name()
 var _first := first_time(_card)
 
@@ -46,8 +50,9 @@ func _ready() -> void:
 	await _frames(2)
 	# Read on a thread, so the line keeps moving (Godot 4.8 can: 4.6 could not
 	# resolve the scripts' imported files there).
-	var cap := Engine.max_fps
-	var pace := DisplayServer.window_get_vsync_mode()
+	_cap = Engine.max_fps
+	_pace = DisplayServer.window_get_vsync_mode()
+	_hurried = true
 	# The reader and the frames want the same locks: few frames, a quicker read.
 	Engine.max_fps = 60
 	ResourceLoader.load_threaded_request(GAME)
@@ -57,6 +62,7 @@ func _ready() -> void:
 		await get_tree().process_frame
 	var scene := ResourceLoader.load_threaded_get(GAME) as PackedScene
 	if scene == null:
+		_give_back()
 		_stage("물가를 불러오지 못했어요", 0.0)
 		return
 	_stage("물가를 만드는 중", READ)
@@ -70,12 +76,12 @@ func _ready() -> void:
 	# renderer for something, so the frames come as quickly as they can.
 	Engine.max_fps = 0
 	DisplayServer.window_set_vsync_mode(DisplayServer.VSYNC_DISABLED)
-	var builder := Thread.new()
-	builder.start(game.w.make)
-	while builder.is_alive(): await get_tree().process_frame
-	builder.wait_to_finish()
-	Engine.max_fps = cap
-	DisplayServer.window_set_vsync_mode(pace)
+	_builder = Thread.new()
+	_builder.start(game.w.make)
+	while _builder.is_alive(): await get_tree().process_frame
+	_builder.wait_to_finish()
+	_builder = null
+	_give_back()
 	_building = -1.0
 	_stage("물고기를 풀어놓는 중", BUILT)
 	await _frames(1)
@@ -99,6 +105,21 @@ func _reveal_prepared() -> void:
 	await fade.finished
 	_layer.queue_free()
 	set_process(false)
+
+
+## The frames' own pace again, once.
+func _give_back() -> void:
+	if not _hurried: return
+	_hurried = false
+	Engine.max_fps = _cap
+	DisplayServer.window_set_vsync_mode(_pace)
+
+
+## Closed while the place is still being built: the builder is waited for.
+func _exit_tree() -> void:
+	if _builder != null: _builder.wait_to_finish()
+	_builder = null
+	_give_back()
 
 
 func _begin(game: Node) -> void:
