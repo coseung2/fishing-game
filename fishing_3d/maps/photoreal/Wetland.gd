@@ -62,9 +62,15 @@ static func batch_cover(place, id: String, poses: Array, limit: float) -> void:
 	for group in cells.values():
 		for middle in [false, true]:
 			var node: MultiMeshInstance3D = place.batch(mesh(id, middle)[0], group, null)
+			node.set_meta(&'laid_poses', group)
 			if id == 'grass':
 				node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-			var centre := node.multimesh.get_aabb().get_center()
+			# The engine's own box for these, worked out here: asking for it waits.
+			var shape := node.multimesh.mesh.get_aabb()
+			var first: Transform3D = group[0]
+			var box: AABB = first * shape
+			for pose: Transform3D in group: box = box.merge(pose * shape)
+			var centre := box.get_center()
 			var pad := 1.0
 			for pose in group:
 				pad = maxf(pad, centre.distance_to(pose.origin) + 1.0)

@@ -1044,16 +1044,46 @@ func start_from_title(capture_click:=false) -> void:
 			_start_when_ready=true
 			_start_click=capture_click
 			_travel_at=0
-			var there:String=MapCatalog.find(_travel_to).title
-			status.text='%s%s 가는 중' % [there,preload('res://scripts/fishing/RigGuide.gd').way_particle(there)]
+			_travel_cover().open(_travel_to,MapCatalog.find(_travel_to).title,f.catalog)
+			# The old place is out of sight and about to go: it stands still, so
+			# that the frames the builder waits on come quicker.
+			_still_place()
 			return
 		travel(_travel_to)
 	menu('play',capture_click)
 
+## Whether a place is built on a thread of its own behind the travel picture.
+## (Godot 4.6 could not load models and shaders there; 4.8 can.) Headless
+## trials go at once.
 func _builds_ahead() -> bool:
-	# Godot 4.6.2 does not resolve imported resources from a worker-thread map
-	# build (GLBs, shaders, sounds): build on the main thread once a place is chosen.
-	return false
+	return preload('res://maps/Fidelity.gd').photoreal()
+
+## The place left behind, stood still while the next is built: [place, its
+## mode, [view, its mode] of each mirror].
+var _stilled:=[]
+func _still_place() -> void:
+	if not _stilled.is_empty(): return
+	_stilled=[w,w.process_mode,[]]
+	for view: SubViewport in w.find_children('*','SubViewport',true,false):
+		_stilled[2].append([view,view.render_target_update_mode])
+		view.render_target_update_mode=SubViewport.UPDATE_DISABLED
+	w.process_mode=Node.PROCESS_MODE_DISABLED
+
+## The way is over, there or not: a place that was not left goes on as before.
+func _end_trip() -> void:
+	if not _stilled.is_empty() and is_instance_valid(_stilled[0]) and _stilled[0]==w:
+		w.process_mode=_stilled[1]
+		for one:Array in _stilled[2]:
+			if is_instance_valid(one[0]): one[0].render_target_update_mode=one[1]
+	_stilled=[]
+	if _cover_node!=null and _cover_node.covers(): _cover_node.lift()
+
+var _cover_node:CanvasLayer
+func _travel_cover() -> CanvasLayer:
+	if _cover_node==null:
+		_cover_node=preload('res://ui/TravelCover.gd').new()
+		add_child(_cover_node)
+	return _cover_node
 
 ## Each frame: starts on the chosen place, and moves there once it is built.
 func _tend_travel() -> void:
@@ -1066,17 +1096,22 @@ func _tend_travel() -> void:
 		if _ahead_id!=_travel_to: # Another card was turned up meanwhile.
 			_ahead.free()
 			_ahead=null
-	if _travel_to=='' or screen not in ['intro','pause'] or Time.get_ticks_msec()<_travel_at: return
-	# Resting on a card only builds it ahead; Enter or its button goes there.
+	if _travel_to=='' or screen not in ['intro','pause']:
+		if not _stilled.is_empty(): _end_trip() # Called off on the way.
+		return
+	if Time.get_ticks_msec()<_travel_at: return
+	# Looking at a card builds nothing: the places share leaf and water
+	# materials, and a place only looked at would leave its wind in them.
+	if not _start_when_ready: return
 	if _ahead==null and _builds_ahead() and _travel_to!=map_id:
 		_ahead_id=_travel_to
 		_ahead=MapCatalog.create(_ahead_id)
 		_ahead_work=Thread.new()
 		_ahead_work.start(_ahead.make)
 		return
-	if not _start_when_ready: return
 	_start_when_ready=false
 	if travel(_travel_to): menu('play',_start_click)
+	_end_trip()
 
 func _drop_ahead() -> void:
 	if _ahead_work!=null: _ahead_work.wait_to_finish()

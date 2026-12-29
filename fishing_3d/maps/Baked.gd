@@ -25,7 +25,11 @@ const ALSO := {'amazon_blackwater': ['res://maps/photoreal/IgapoTrees.gd'],
 	'mist_valley': ['res://maps/photoreal/mist/MistFallsMassif.gd', 'res://maps/photoreal/mist/MistFallsMeshLOD.gd',
 		'res://maps/photoreal/mist/MistFallsFlow.gd', 'res://maps/photoreal/mist/MistFallsHalfShelf.gd',
 		'res://maps/photoreal/Timber.gd', 'res://maps/photoreal/MistPavilionStone.gd', 'res://assets/AquariumMeshes.gd',
-		'res://maps/photoreal/mist/MistGraniteLandform.gd'],
+		'res://maps/photoreal/mist/MistGraniteLandform.gd', 'res://maps/photoreal/mist/MistPlantSeat.gd',
+		'res://maps/photoreal/mist/MistCoverBudget.gd', 'res://maps/photoreal/ScanCover.gd',
+		'res://maps/photoreal/MistWaterPlates.gd', 'res://maps/photoreal/BankFace.gd',
+		'res://maps/photoreal/mist/MistLedgeRoots.gd', 'res://maps/photoreal/mist/MistWaterfallCliff.gd'],
+	'solgae_bend': ['res://maps/photoreal/BankFace.gd'],
 	'casimbu_riffle': ['res://maps/photoreal/CasimbuIslandShrubs.gd', 'res://maps/photoreal/CasimbuGrass.gd', 'res://maps/photoreal/CasimbuGround.gd',
 		'res://maps/photoreal/CasimbuTrees.gd', 'res://maps/photoreal/CasimbuRootBase.gd', 'res://maps/photoreal/CasimbuLeaves.gd',
 		'res://maps/photoreal/CasimbuLeafBlades.gd', 'res://maps/photoreal/CasimbuOuterRidges.gd', 'res://maps/photoreal/CasimbuRapidsBed.gd',
@@ -62,8 +66,7 @@ static func key_of(id: String, script_path: String) -> String:
 	var all := ''
 	for path: String in SHARED + [script_path, 'res://maps/photoreal/%s.json' % id] + ALSO.get(id, []):
 		if not FileAccess.file_exists(path): continue
-		if path.ends_with('.glb'): all += FileAccess.get_sha256(path)
-		else: all += FileAccess.get_file_as_string(path).replace('\r\n', '\n')
+		all += FileAccess.get_file_as_string(path).replace('\r\n', '\n')
 	return all.sha256_text()
 
 

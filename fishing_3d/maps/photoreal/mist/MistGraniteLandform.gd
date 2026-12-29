@@ -388,7 +388,7 @@ static func unpack(payload:Array)->Array:
 	for arrays:Array in payload:
 		var mesh:=ArrayMesh.new()
 		mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES,arrays)
-		parts.append({"mesh":mesh})
+		parts.append({"mesh":mesh,"arrays":arrays})
 	return parts
 
 static func baked_parts(world)->Array:

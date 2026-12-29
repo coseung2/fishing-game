@@ -140,6 +140,7 @@ func build():
 	var had:=get_child_count()
 	waterside_kit()
 	# The kit's tufts are midsummer green; here the year is nearly out.
+	var cut:={}
 	for i in range(had,get_child_count()):
 		if get_child(i) is GeometryInstance3D:
 			var gi:=get_child(i) as GeometryInstance3D
@@ -149,9 +150,11 @@ func build():
 			if gm==null and gi is MultiMeshInstance3D and (gi as MultiMeshInstance3D).multimesh.mesh!=null:
 				gm=(gi as MultiMeshInstance3D).multimesh.mesh.surface_get_material(0)
 			if gm is ShaderMaterial and (gm as ShaderMaterial).shader!=null and (gm as ShaderMaterial).shader.resource_path.ends_with('NatureFoliage.gdshader'):
-				var fm:ShaderMaterial=(gm as ShaderMaterial).duplicate() as ShaderMaterial
-				fm.set_shader_parameter('tide_cut',.06)
-				gi.material_override=fm
+				if not cut.has(gm):
+					var fm:ShaderMaterial=(gm as ShaderMaterial).duplicate() as ShaderMaterial
+					fm.set_shader_parameter('tide_cut',.06)
+					cut[gm]=fm
+				gi.material_override=cut[gm]
 	if scanned:
 		Plants.own_tufts(self,get_children().slice(had))
 		preload('res://maps/photoreal/TidalMud.gd').settle(_mud)

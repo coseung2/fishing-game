@@ -284,8 +284,10 @@ static func own_tufts(w, nodes: Array) -> void:
 		mm.transform_format = MultiMesh.TRANSFORM_3D
 		mm.mesh = (far if far_one else near)[(nth / 2) % 3]
 		mm.instance_count = o.multimesh.instance_count
+		# Held by whoever laid them: each asked of the renderer waits.
+		var held: Array = o.get_meta(&'laid_poses', [])
 		for i in mm.instance_count:
-			var t := o.multimesh.get_instance_transform(i)
+			var t: Transform3D = held[i] if i < held.size() else o.multimesh.get_instance_transform(i)
 			var s := .55 + 1.25 * pow(Shape.h(floorf(t.origin.x * 9.0), floorf(t.origin.z * 9.0)), 1.7)
 			var ground := Shape.height(t.origin.x, t.origin.z)
 			mm.set_instance_transform(i, Transform3D(Basis(Vector3.UP, t.origin.x * 7.0).scaled(Vector3.ONE * s), Vector3(t.origin.x, ground - .012, t.origin.z)))

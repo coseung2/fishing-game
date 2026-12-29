@@ -103,10 +103,14 @@ static func mesh_for(size:Vector3,origin_y:float,slope:Vector2,salt:float,fractu
 			_tri(st,Vector3(0,origin_y+size.y*.75,0),crown[j],crown[k])
 		else:_tri(st,Vector3(0,origin_y+size.y*.75,0),rings[-1][j],rings[-1][k])
 	st.generate_normals()
-	return st.commit()
+	var arrays:=st.commit_to_arrays()
+	var mesh:=ArrayMesh.new()
+	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES,arrays)
+	mesh.set_meta(&'points',arrays[Mesh.ARRAY_VERTEX]) # For _rays().
+	return mesh
 static func _rays(mesh:ArrayMesh,xf:Transform3D,body:StaticBody3D,size:Vector3,world)->bool:
 	if body==null:return true
-	var p:PackedVector3Array=mesh.surface_get_arrays(0)[Mesh.ARRAY_VERTEX]
+	var p:PackedVector3Array=mesh.get_meta(&'points') if mesh.has_meta(&'points') else mesh.surface_get_arrays(0)[Mesh.ARRAY_VERTEX]
 	var inv:=xf.affine_inverse()
 	for i in 5:
 		for j in 5:
