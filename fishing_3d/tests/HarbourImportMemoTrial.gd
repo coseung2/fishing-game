@@ -95,6 +95,58 @@ static func same_entry(a:Dictionary,b:Dictionary)->bool:
 					else:return false
 	return true
 
+# The existing exact cache proof is still the only gate. Batch staging
+# must not survive its owner, nor accept a record changed after the worker
+# checked it. Use four actual shipping source records, not synthetic timing.
+func prefetch_controls(parts:Dictionary)->void:
+	var picked:Dictionary={}
+	var requests:Array=[]
+	for k:String in parts:
+		if not k.begins_with("harbour_import_"):continue
+		var part:Variant=parts[k]
+		if not part is Dictionary or not part.get("proof") is Dictionary:continue
+		var path:String=part.proof.path
+		var suffix:="_"+path.sha256_text()+"_0"
+		if not k.ends_with(suffix):continue
+		var bucket:=k.trim_prefix("harbour_import_").trim_suffix(suffix)
+		picked[k]=part.duplicate(true)
+		requests.append([bucket,path,k])
+		if requests.size()==4:break
+	check(requests.size()==4,"four actual shipping records for staged controls")
+	if requests.size()!=4:return
+	var world:=Keeper.new()
+	world.bake.parts=picked
+	world.set_meta("harbour_import_probe",{"hits":0,"reads":0})
+	Memo.prefetch(world,requests)
+	check(world.has_meta(Memo.PREFETCH_META) and world.get_meta(Memo.PREFETCH_META).size()==4,"four actual records staged with exact proofs")
+	# Mutate the actual holder after staging: the workers' private snapshots
+	# must never be accepted in place of a changed/damaged live record.
+	var bad:Dictionary=world.bake.parts[requests[0][2]]
+	var blob:PackedByteArray=bad.blob
+	blob[0]^=1;bad.blob=blob
+	world.bake.parts.erase(requests[1][2])
+	for row:Array in requests:
+		Memo.checked(world,row[0],row[1],func()->Dictionary:return {"fallback":true})
+	var probe:Dictionary=world.get_meta("harbour_import_probe")
+	check(probe.hits==2 and probe.reads==2 and probe.get("prefetched",0)==2,"damaged and missing after-stage records fall back; other two staged hits")
+	Memo.clear_prefetch(world)
+	check(not world.has_meta(Memo.PREFETCH_META),"staged snapshot removed")
+	world.free()
+	world=Keeper.new()
+	world.bake.parts={}
+	for row:Array in requests:world.bake.parts[row[2]]=parts[row[2]].duplicate(true)
+	bad=world.bake.parts[requests[0][2]]
+	bad.proof.source="0".repeat(64)
+	rehash(bad)
+	world.set_meta("harbour_import_probe",{"hits":0,"reads":0})
+	Memo.prefetch(world,requests)
+	for row:Array in requests:
+		Memo.checked(world,row[0],row[1],func()->Dictionary:return {"fallback":true})
+	probe=world.get_meta("harbour_import_probe")
+	check(probe.hits==3 and probe.reads==1 and probe.get("prefetched",0)==3,"stale source before staging rejects exact proof")
+	Memo.clear_prefetch(world)
+	world.free()
+
 func strict_shipping(fresh:Dictionary)->void:
 	var parts:=Baked.read("estuary_breakwater")
 	var count:=0
@@ -120,7 +172,9 @@ func strict_shipping(fresh:Dictionary)->void:
 	var probe:Dictionary=w.get_meta("harbour_import_probe")
 	print("HARBOUR_SHIPPING_PROBE hits=",probe.hits," reads=",probe.reads," proof=",usable," geometry=",same)
 	check(probe.hits==88 and probe.reads==0,"actual shipping cache uses all 88 records")
+	check(probe.get("prefetched",0)==88 and not w.has_meta(Memo.PREFETCH_META),"all 88 delivered by staged pure-data workers and stage fully cleared")
 	w.free()
+	prefetch_controls(parts)
 
 func run()->void:
 	source_controls()
