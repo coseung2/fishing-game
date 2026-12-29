@@ -94,6 +94,15 @@ vec4 ground_scan(sampler2D scan,float scale,vec3 w){
 	if(steep>0.&&w.y<.995)c=c*w.y+texture(scan,wp.zy*scale)*w.x+texture(scan,wp.xy*scale)*w.z;
 	return c;
 }
+#if CURRENT_RENDERER != RENDERER_COMPATIBILITY
+// The same with the screen derivatives of wp handed in, so it can be read
+// inside a branch only some pixels take.
+vec4 ground_scan_grad(sampler2D scan,float scale,vec3 w,vec3 dx,vec3 dy){
+	vec4 c=textureGrad(scan,wp.xz*scale,dx.xz*scale,dy.xz*scale);
+	if(steep>0.&&w.y<.995)c=c*w.y+textureGrad(scan,wp.zy*scale,dx.zy*scale,dy.zy*scale)*w.x+textureGrad(scan,wp.xy*scale,dx.xy*scale,dy.xy*scale)*w.z;
+	return c;
+}
+#endif
 float wet_hash(vec2 p){return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453);}
 float wet_noise(vec2 p){
 	vec2 i=floor(p);
@@ -198,9 +207,33 @@ void fragment(){
 		float edge=COLOR.a+(texture(alt_albedo,b*.37).r-.5)*.35;
 		w=smoothstep(.3,.7,edge);
 	}
-	vec3 m=ground_scan(main_albedo,main_scale,side).rgb;
+	// Most ground is all one layer or all the other: only what shows is read.
+	vec3 m=vec3(0.), m_normal=vec3(0.), m_arm=vec3(0.);
+	vec3 s=vec3(0.), s_normal=vec3(0.), s_arm=vec3(0.);
+#if CURRENT_RENDERER != RENDERER_COMPATIBILITY
+	vec3 dx=dFdx(wp), dy=dFdy(wp);
+	if(w>0.){
+		m=ground_scan_grad(main_albedo,main_scale,side,dx,dy).rgb;
+		m_normal=ground_scan_grad(main_normal,main_scale,side,dx,dy).rgb;
+		if(use_arm)m_arm=ground_scan_grad(main_arm,main_scale,side,dx,dy).rgb;
+	}
+	if(w<1.){
+		s=ground_scan_grad(alt_albedo,alt_scale,side,dx,dy).rgb;
+		s_normal=ground_scan_grad(alt_normal,alt_scale,side,dx,dy).rgb;
+		if(use_arm)s_arm=ground_scan_grad(alt_arm,alt_scale,side,dx,dy).rgb;
+	}
+#else
+	m=ground_scan(main_albedo,main_scale,side).rgb;
+	m_normal=ground_scan(main_normal,main_scale,side).rgb;
+	s=ground_scan(alt_albedo,alt_scale,side).rgb;
+	s_normal=ground_scan(alt_normal,alt_scale,side).rgb;
+	if(use_arm){
+		m_arm=ground_scan(main_arm,main_scale,side).rgb;
+		s_arm=ground_scan(alt_arm,alt_scale,side).rgb;
+	}
+#endif
 	m=mix(vec3(dot(m,vec3(.2126,.7152,.0722))),m,main_saturation);
-	vec3 s=ground_scan(alt_albedo,alt_scale,side).rgb*alt_gain;
+	s*=alt_gain;
 	s=mix(vec3(dot(s,vec3(.2126,.7152,.0722))),s,alt_saturation);
 	vec3 tint=COLOR.rgb;
 #if CURRENT_RENDERER != RENDERER_COMPATIBILITY
@@ -210,11 +243,11 @@ void fragment(){
 	tint=mix(vec3(dot(tint,vec3(.2126,.7152,.0722))),tint,tint_saturation)*tint_gain;
 #endif
 	ALBEDO=mix(s,m,w)*tint*hollow;
-	NORMAL_MAP=mix(ground_scan(alt_normal,alt_scale,side).rgb,ground_scan(main_normal,main_scale,side).rgb,w);
+	NORMAL_MAP=mix(s_normal,m_normal,w);
 	ROUGHNESS=mix(.93,.97,w);
 	SPECULAR=alt_sheen<0.?sheen:mix(alt_sheen,sheen,max(w,1.-smoothstep(-.3,0.,wp.y)));
 	if(use_arm){
-		vec3 arm=mix(ground_scan(alt_arm,alt_scale,side).rgb,ground_scan(main_arm,main_scale,side).rgb,w);
+		vec3 arm=mix(s_arm,m_arm,w);
 		AO=arm.r;
 		AO_LIGHT_AFFECT=.35;
 		ROUGHNESS=arm.g;
