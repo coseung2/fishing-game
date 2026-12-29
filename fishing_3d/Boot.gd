@@ -86,6 +86,7 @@ func _ready() -> void:
 
 
 func _begin(game: Node) -> void:
+	game.persist_position = true
 	get_tree().root.add_child(game)
 	get_tree().current_scene = game
 

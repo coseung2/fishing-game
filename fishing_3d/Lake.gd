@@ -4,7 +4,10 @@ var w=SanbitReservoir.new()
 const MapCatalog=preload('res://maps/MapCatalog.gd')
 const Teeth=preload('res://scripts/fishing/Teeth.gd')
 const MapPicker=preload('res://maps/MapPicker.gd')
-## The place being fished. It is not saved: every visit starts at the reservoir.
+const FishingPosition := preload("res://scripts/save/FishingPosition.gd")
+## The launcher enables this for the active game profile.
+var persist_position := false
+var _played := false
 var map_id:=MapCatalog.DEFAULT
 var picker=MapPicker.new()
 var _ambience:={}
@@ -479,6 +482,7 @@ func _ready():
 	if prefs.sound: set_audio(true)
 	_attach_gyeonji()
 	menu('intro')
+	_restore_position()
 	if journal!=null and not journal.notice.is_empty(): status.text=journal.notice
 	elif collection!=null and not collection.notice.is_empty(): status.text=collection.notice
 func _aquarium_order_revision() -> Array:
@@ -609,7 +613,7 @@ func _kept_fish() -> Dictionary:
 func _ready_to_keep() -> void:
 	if f.purse==null: return
 	f.purse.ready_for_catch()
-	if market!=null: market.mind_day(FishMarket.today(),f.purse,_kept_fish())
+	if market!=null: market.mind_day(calendar_day.call(),f.purse,_kept_fish())
 
 ## Fish kept while the purse could not be written.
 func _pay_what_is_owed() -> void:
@@ -722,6 +726,7 @@ func _complete_catch(target, rec: Dictionary, replayed: bool) -> void:
 ## The fish on the card is kept now, in either collection, so it reaches the
 ## log too; one let go without a record never does.
 func _log_kept_catch() -> void:
+	_save_position()
 	if not pending.is_empty(): f.log_landed(int(pending.id),float(pending.cm))
 
 func release_unrecorded():
@@ -784,10 +789,11 @@ func _next_later_notice() -> void:
 		notify(_later_notices.pop_front())
 ## Midnights of the outing's own clock so far.
 var _midnights:=0
+var calendar_day: Callable = FishMarket.today
 ## The day the schools go by: the player's own, which turns at their midnight,
 ## and within it each day of the outing's clock.
 func _day_out() -> int:
-	return int(Time.get_unix_time_from_datetime_dict(Time.get_date_dict_from_system())/86400.0)*64+_midnights
+	return int(calendar_day.call())*64+_midnights
 ## Runs the outing's clock and weather by one play frame. Nothing is said of a
 ## new hour, weather or tide: the sky, the shore's sounds and the line in the
 ## corner (conditions_text) show them.
@@ -878,6 +884,7 @@ func _angling_notice(text: String) -> void:
 	else:
 		notify(text)
 func menu(next, capture_click=false):
+	if next=='play': _played=true
 	var was_visit: bool = screen in ['tank','shop']
 	var is_visit: bool = next in ['tank','shop']
 	var weather_tank_boundary: bool = (screen=='tank')!=(next=='tank')
@@ -2051,6 +2058,7 @@ func _notification(what):
 		set_audio(true)
 
 func _exit_tree():
+	if persist_position and _played and is_instance_valid(p): _save_position()
 	if yoyo_log!=null: yoyo_log.keep()
 	if is_instance_valid(f):
 		f.save_wear()
@@ -2527,6 +2535,20 @@ func home_line()->String:
 func place_title() -> String:
 	return MapCatalog.find(map_id).get('title','산빛 저수지')
 
+func _save_position() -> void:
+	if not persist_position: return
+	if not FishingPosition.store(save_path,map_id,p.position,p.rotation.y,p.eye.rotation.x):
+		_later_notices.append('낚시 자리를 저장하지 못했어요.')
+
+func _restore_position() -> void:
+	if not persist_position: return
+	var at := FishingPosition.read(save_path)
+	if at.is_empty() or not travel(at.place): return
+	# 지형이 바뀌었거나 배가 이동했으면 도착 지점에서 다시 시작한다.
+	var feet: Vector3 = at.position
+	if Vector2(feet.x,feet.z).length() <= p.bound and p._supported_at(feet,true):
+		_stand(at)
+
 func _stand(at: Dictionary) -> void:
 	p.clear_walk_recovery()
 	p.position=at.position
@@ -2648,7 +2670,7 @@ func _arrive() -> void:
 	_ambience=w.ambience()
 	_apply_beds()
 	w.set_audible(audible)
-	if w.has_method('bind_weir'): w.bind_weir(save_path,clock)
+	if w.has_method('bind_weir'): w.bind_weir(save_path,clock,calendar_day.call())
 	_hang_door_chime()
 	ring_at=Vector3.ZERO
 	ring_time=10.0
@@ -2842,7 +2864,7 @@ func _load_collection() -> void:
 	ext_records=collection.view()
 
 func _species_weights_here() -> Array:
-	return FishMarket.odds_here(map_id,catchable_species_weights(w.species_weights()),FishMarket.today(),f.catalog)
+	return FishMarket.odds_here(map_id,catchable_species_weights(w.species_weights()),calendar_day.call(),f.catalog)
 
 ## Also used by the destination preview before the selected world is built.
 func catchable_species_weights(weights: Array) -> Array:

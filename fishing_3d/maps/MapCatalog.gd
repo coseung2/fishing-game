@@ -21,7 +21,7 @@ extends RefCounted
 ## 141-159 제주 검은여 갯바위: 141 벤자리 142 범돔 143 보리멸 144 붉바리 145 참돔 146 독가시치 147 돌돔 148 개볼락 149 강담돔 150 혹돔 151 자바리 152 자리돔 153 말쥐치 154 미역치 155 능성어 156 놀래기 157 삼세기 158 성대 159 쏨뱅이
 ## A row past the end of a list does not bite there, so the reservoir names
 ## its 34 rows: rows added for other places stay out of it.
-## The id is never saved, so a place can be added or reordered freely.
+## 마지막 낚시터는 목록 순서와 무관하게 id로 저장한다.
 ## docs/MAP_CATALOG.md describes each place and its planned species.
 
 const DEFAULT := 'sanbit_reservoir'
