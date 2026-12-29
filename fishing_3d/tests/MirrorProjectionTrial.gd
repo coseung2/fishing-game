@@ -2,8 +2,9 @@ extends "res://tools/CheckedTree.gd"
 ## CI: Mirror projection: [1-9]\d* checks, 0 failures
 ## The water reads its mirror picture through the camera that drew it
 ## (maps/PlanarMirror.gd, maps/Mirror.gdshaderinc). For a picture drawn this
-## frame that must be the very place reading it by the screen found, and for a
-## view turned or moved since, the place the old view saw.
+## frame that must be the very place reading it by the screen found; for a view
+## turned since, the place the old view saw; and after a step, far things must
+## stay where they were.
 const PlanarMirror := preload('res://maps/PlanarMirror.gd')
 const SCREEN := Vector2i(1280, 720)
 const PICTURE := Vector2i(640, 360)
@@ -46,6 +47,49 @@ func drawn(picture: PlanarMirror, place: Place, cam: Camera3D, material: ShaderM
 	picture.aim(place, cam, resolution)
 	var told: Projection = material.get_shader_parameter('mirror_vp')
 	return told != Projection()
+
+
+## A step taken since the picture: far things keep their place in the water,
+## as does anything standing as far past it as the picture was told.
+func walked(place: Place, cam: Camera3D, material: ShaderMaterial, rng: RandomNumberGenerator) -> void:
+	var picture := PlanarMirror.new()
+	var tried := 0
+	for pose in 24:
+		cam.fov = rng.randf_range(40.0, 75.0)
+		var stood := Vector3(rng.randf_range(-30, 30), rng.randf_range(.8, 6.0), rng.randf_range(-30, 30))
+		cam.global_position = stood
+		cam.global_rotation = Vector3(rng.randf_range(-.6, -.1), rng.randf_range(-PI, PI), 0)
+		picture.reach = 0.0
+		picture.aim(place, cam, PICTURE)
+		check(material.get_shader_parameter('mirror_nearness') == 0.0, "endlessly far unless told")
+		var vp: Projection = material.get_shader_parameter('mirror_vp')
+		var step := Vector3(rng.randf_range(-.25, .25), rng.randf_range(-.1, .1), rng.randf_range(-.25, .25))
+		var eye := stood + step
+		for i in 12:
+			var pixel := Vector2(rng.randf_range(0, SCREEN.x), rng.randf_range(0, SCREEN.y))
+			var ray := cam.project_ray_normal(pixel)
+			if ray.y > -.03: continue
+			# What the picture holds along this way, and the water point that
+			# shows it to the eye after the step.
+			var from := stood * Vector3(1, -1, 1)
+			var way := ray * Vector3(1, -1, 1)
+			for far_off: float in [20000.0, rng.randf_range(10.0, 80.0)]:
+				var thing := from + way * ((stood.y / way.y) + far_off)
+				var under := eye * Vector3(1, -1, 1)
+				var on := under + (thing - under) * (eye.y / (thing.y - under.y))
+				var reach := 0.0 if far_off > 1000.0 else thing.distance_to(on)
+				var clip: Vector4 = vp * Vector4(thing.x, thing.y, thing.z, 1.0)
+				var held := Vector2(.5, .5) + Vector2(.5, -.5) * Vector2(clip.x, clip.y) / clip.w
+				var read := PlanarMirror.uv(vp, eye, on, -1.0, 1.0 / reach if reach > 0.0 else 0.0)
+				check(read.distance_to(held) < NEAR, "stays put %.0f m off (pose %d)" % [far_off, pose])
+				tried += 1
+	check(tried > 100, "steps were tried (%d)" % tried)
+	picture.reach = 50.0
+	picture.due()
+	picture.aim(place, cam, PICTURE)
+	check(absf(float(material.get_shader_parameter('mirror_nearness')) - .02) < 1e-6, "the water is told how far")
+	# Left as it was for the rest of the trial.
+	material.set_shader_parameter('mirror_nearness', 0.0)
 
 
 ## With frames between, the picture is wider than the view: the water must
@@ -183,10 +227,9 @@ func run() -> void:
 			var pixel := cam.unproject_position(eye + mirrored * 10.0)
 			for flip in FLIPS:
 				check(PlanarMirror.way_uv(vp, way, flip).distance_to(by_screen(pixel, flip)) < 5e-4, "a sea wave's ray (pose %d)" % pose)
-		# The view turns and steps before the next picture: the water still
-		# finds each point where the picture holds it.
+		# The view turns before the next picture: the water still finds each
+		# point where the picture holds it.
 		cam.global_rotation += Vector3(rng.randf_range(-.05, .05), rng.randf_range(.05, .15), 0)
-		cam.global_position += Vector3(rng.randf_range(-.3, .3), 0, rng.randf_range(-.3, .3))
 		for i in floor_points.size():
 			if cam.is_position_behind(floor_points[i]): continue
 			var read := PlanarMirror.uv(vp, cam.global_position, floor_points[i], -1.0)
@@ -195,6 +238,7 @@ func run() -> void:
 			if read.distance_to(by_screen(cam.unproject_position(floor_points[i]), -1.0)) > .02: turned_apart += 1
 	# Reading by the screen would have been far off: the trial can tell.
 	check(turned > 100 and turned_apart > turned / 2, "turned views were tried (%d of %d apart)" % [turned_apart, turned])
+	walked(place, cam, material, rng)
 	await every_other_frame(place, cam, material)
 	widened(place, cam, material, rng)
 	place.free()

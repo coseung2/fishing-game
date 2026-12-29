@@ -1,6 +1,8 @@
 // The picture in the water (`surface`), read through the camera that drew it
-// (maps/PlanarMirror.gd passes it), so that a turn or a step taken since the
-// picture does not drag the reflection along with the view. It lives in maps/,
+// (maps/PlanarMirror.gd passes it), by the way the water throws the view. A
+// turn taken since the picture then leaves the reflection where it was, and so
+// does a step for what is far off: the woods across the water, the sky. What
+// stands close by is off by the step until the next picture. It lives in maps/,
 // not maps/photoreal/, because the web tier's water reads it too.
 //
 // Everything is measured as the view measures it: 0 to 1 across the screen,
@@ -21,6 +23,9 @@ uniform mat4 mirror_vp;
 uniform bool mirror_given = false;
 // The view's share of the picture, across and down (1: no wider than it).
 uniform float mirror_narrow = 1.0;
+// One over the metres past the water at which what it mirrors is taken to
+// stand (0: endlessly far).
+uniform float mirror_nearness = 0.0;
 
 vec2 mirror_tex(vec2 uv) {
 	return (uv - 0.5) * mirror_narrow + 0.5;
@@ -45,12 +50,14 @@ vec3 mirror_read(sampler2D picture, vec2 uv, float low, float high) {
 }
 
 // Where the picture holds what flat water shows to an eye at `eye` looking
-// at `at`: found from the point where that ray meets y = 0, the plane the
-// mirror turns over.
+// at `at`: the ray meets y = 0, the plane the mirror turns over, and what is
+// mirrored stands on past that point as the mirror camera sees it.
 vec2 mirror_uv(vec3 eye, vec3 at, vec2 screen_uv, float flip) {
 	if (mirror_given && eye.y > 0.0 && eye.y - at.y > 0.0001) {
 		vec3 on = eye + (at - eye) * (eye.y / (eye.y - at.y));
-		vec4 c = mirror_vp * vec4(on, 1.0);
+		// The point 1 / mirror_nearness past `on`; a bare direction at 0.
+		vec3 way = normalize(on - vec3(eye.x, -eye.y, eye.z));
+		vec4 c = mirror_vp * vec4(on * mirror_nearness + way, mirror_nearness);
 		if (c.w > 0.0001) {
 			return vec2(0.5) + vec2(0.5, 0.5 * flip) * c.xy / c.w;
 		}

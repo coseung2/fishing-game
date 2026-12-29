@@ -14,6 +14,9 @@ extends RefCounted
 ## what tools and trials that stand a view and film it expect.
 var every := 1
 const GAME := 2
+## Metres past the water at which what it mirrors is taken to stand, for a step
+## taken between pictures (maps/Mirror.gdshaderinc). 0: endlessly far.
+var reach := 0.0
 ## With frames between pictures, each is drawn this much wider than the view
 ## (in the tangent of the angle) and this much larger, so it is no coarser.
 const WIDEN := 1.1
@@ -75,6 +78,7 @@ func aim(place, cam: Camera3D, resolution: Vector2i) -> void:
 	# The camera as wide as the view; the water finds that in the wider picture.
 	material.set_shader_parameter('mirror_vp', view_projection(mirror, cam.fov, size))
 	material.set_shader_parameter('mirror_narrow', 1.0 / wide)
+	material.set_shader_parameter('mirror_nearness', 1.0 / reach if reach > 0.0 else 0.0)
 	material.set_shader_parameter('mirror_given', true)
 
 
@@ -92,9 +96,10 @@ static func view_projection(mirror: Camera3D, fov: float, resolution: Vector2i) 
 
 # The shader's sums (maps/Mirror.gdshaderinc), for the trial.
 
-static func uv(vp: Projection, eye: Vector3, at: Vector3, flip: float) -> Vector2:
+static func uv(vp: Projection, eye: Vector3, at: Vector3, flip: float, nearness := 0.0) -> Vector2:
 	var on := eye + (at - eye) * (eye.y / (eye.y - at.y))
-	var c: Vector4 = vp * Vector4(on.x, on.y, on.z, 1.0)
+	var past := on * nearness + (on - eye * Vector3(1, -1, 1)).normalized()
+	var c: Vector4 = vp * Vector4(past.x, past.y, past.z, nearness)
 	return Vector2(.5, .5) + Vector2(.5, .5 * flip) * Vector2(c.x, c.y) / c.w
 
 

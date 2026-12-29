@@ -2470,7 +2470,6 @@ func _process(_dt):
 	if screen!='play':
 		ring_time+=_dt
 		w.water.material_override.set_shader_parameter('ring',Vector3(ring_at.x,ring_at.z,ring_time))
-	w.water_picture.every=w.water_picture.GAME
 	w.reflect_lake(p.eye)
 	if map_id==HomeWater.PLACE: home_life.tick(_dt,w.life,home.fish.size(),home.share())
 
@@ -2763,6 +2762,8 @@ func worm_chip_note() -> String:
 	return WormDig.basket_text(worm_session.total())
 
 func _arrive() -> void:
+	# Once a place, so that a tool may set it otherwise afterwards.
+	w.water_picture.every=w.water_picture.GAME
 	_helm_up=false
 	p.eye_height=p.EYE_HEIGHT
 	w.build_travel_sign()
