@@ -4,6 +4,14 @@ extends RefCounted
 ## structural positions and hash ordering; visually level the imported skin.
 ## No collision objects, terrain, cast rules, camera-position exceptions, or RNG.
 const ROOT := "res://assets/photoreal/harbour_parapet/"
+const Bake := preload("res://maps/photoreal/harbour/HarbourBake.gd")
+const Baked := preload("res://maps/Baked.gd")
+const Memo := preload("res://maps/photoreal/harbour/HarbourImportMemo.gd")
+const PLAN_VERSION := 2
+const PLAN_LIMIT := 32*1024*1024
+# Native v2 packed surface format in the pinned Godot 4.8 engine.
+const PACKED_FORMAT := 34359742495
+const PACKED_KEYS := ["format","primitive","vertex_data","vertex_count","attribute_data","aabb","uv_scale","index_data","index_count","name"]
 const DETAIL_SHADER := "res://maps/photoreal/harbour/HarbourParapetDetail.gdshader"
 const IDS := ["cast_joint", "spall_rebar", "drain_stain", "mortar_patch", "marine_band", "mixed_weather"]
 const TAGS := ["concrete", "oxide", "bio"]
@@ -192,16 +200,149 @@ static func render_size(block:Dictionary)->Vector3:
 	return Vector3(WIDTH,HEIGHT,float(block.nominal)-VISIBLE_GAP)
 
 
-static func _mesh(asset:Dictionary,length:float,materials:Dictionary)->ArrayMesh:
-	var mesh:=ArrayMesh.new()
+static func _rows(asset:Dictionary,length:float)->Dictionary:
+	var rows:Dictionary={}
 	var parts:Dictionary=asset.parts
 	for tag:String in TAGS:
 		if not parts.has(tag):continue
 		var part:Part=parts[tag]
-		mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES,part.arrays_for_length(length))
+		rows[tag]=part.arrays_for_length(length)
+	return rows
+
+
+static func _from_rows(rows:Dictionary,materials:Dictionary)->ArrayMesh:
+	var mesh:=ArrayMesh.new()
+	for tag:String in TAGS:
+		if not rows.has(tag):continue
+		mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES,rows[tag])
 		mesh.surface_set_name(mesh.get_surface_count()-1,tag)
 		mesh.surface_set_material(mesh.get_surface_count()-1,materials[tag])
 	return mesh
+
+
+static func _mesh(asset:Dictionary,length:float,materials:Dictionary)->ArrayMesh:
+	return _from_rows(_rows(asset,length),materials)
+
+
+static func _source_paths()->Array[String]:
+	var paths:Array[String]=[]
+	for id:String in IDS:
+		for lod:String in ["near","far"]:paths.append(ROOT+id+"_"+lod+".glb")
+	return paths
+
+
+## Only validated imported geometry and the exact length-fitted arrays become
+## plain data. All scene nodes, LOD settings and shader instances stay live.
+static func _build_plan(blocks:Array)->Array:
+	var assets:Dictionary={}
+	for id:String in IDS:
+		var near:=geometry(id,"near")
+		var far:=geometry(id,"far")
+		if near.is_empty() or far.is_empty() or int(far.triangles)>=int(near.triangles):return []
+		assets[id]={"near":near,"far":far}
+	var ids:=variants(blocks)
+	var rows:Array=[]
+	for i in blocks.size():
+		var size:=render_size(blocks[i])
+		var id:String=IDS[ids[i]]
+		# Keep the original mortar variant's actual cast face and report ID.
+		var by:Dictionary=assets["cast_joint" if id=="mortar_patch" else id]
+		rows.append({"near":_rows(by.near,size.z),"far":_rows(by.far,size.z),
+			"near_triangles":by.near.triangles,"far_triangles":by.far.triangles})
+	return rows
+
+
+## Godot 4.8's native serialized ArrayMesh surface records. No material,
+## object, RID or driver cache is retained. A source/engine mismatch uses
+## the original raw-array construction route.
+static func _packed(rows:Dictionary)->Array:
+	var mesh:=_from_rows(rows,{"concrete":null,"oxide":null,"bio":null})
+	var surfaces:Array=mesh.get("_surfaces")
+	for row:Dictionary in surfaces:row.erase("material")
+	return surfaces
+
+
+static func _packed_plan(plan:Array)->Array:
+	var result:Array=[]
+	for row:Dictionary in plan:
+		result.append({"near":_packed(row.near),"far":_packed(row.far),
+			"near_triangles":row.near_triangles,"far_triangles":row.far_triangles})
+	return result
+
+
+static func _from_plan(rows:Variant,materials:Dictionary)->ArrayMesh:
+	if rows is Dictionary:return _from_rows(rows,materials)
+	var mesh:=ArrayMesh.new()
+	mesh.set("_surfaces",rows)
+	for i in mesh.get_surface_count():mesh.surface_set_material(i,materials[mesh.surface_get_name(i)])
+	return mesh
+
+
+static func _valid_rows(rows:Variant,triangles:Variant)->bool:
+	if not rows is Array or rows.is_empty() or rows.size()>TAGS.size():return false
+	if not triangles is int or triangles<=0 or triangles>6000:return false
+	var count:=0
+	var seen:Array=[]
+	for row in rows:
+		if not row is Dictionary or row.size()!=PACKED_KEYS.size():return false
+		for k:String in PACKED_KEYS:
+			if not row.has(k):return false
+		var tag:Variant=row.get("name")
+		if not tag in TAGS or tag in seen:return false
+		seen.append(tag)
+		# Exact Godot 4.8 format for these authored V/N/T/C/UV + index surfaces.
+		# Unknown layouts are not decoded as another native format.
+		if row.get("format")!=PACKED_FORMAT or row.get("primitive")!=Mesh.PRIMITIVE_TRIANGLES:return false
+		var n:Variant=row.get("vertex_count")
+		var ix:Variant=row.get("index_count")
+		if not n is int or n<=0 or n>18000 or not ix is int or ix<=0 or ix%3!=0:return false
+		if not row.get("aabb") is AABB or not row.aabb.is_finite() or not row.get("uv_scale") is Vector4 or not row.uv_scale.is_finite():return false
+		for pair in [["vertex_data",20*n],["attribute_data",12*n],["index_data",2*ix]]:
+			var data:Variant=row.get(pair[0])
+			if not data is PackedByteArray or data.size()!=pair[1]:return false
+		count+=floori(float(ix)/3.)
+	return "concrete" in seen and count==triangles
+
+
+static func _valid_plan(plan:Variant,blocks:Array)->bool:
+	if not plan is Array or plan.size()!=blocks.size():return false
+	for row in plan:
+		if not row is Dictionary or not _valid_rows(row.get("near"),row.get("near_triangles")) or not _valid_rows(row.get("far"),row.get("far_triangles")):return false
+		if row.far_triangles>=row.near_triangles:return false
+	return true
+
+
+## Use the previously audited GLB/converted-source provenance check, but a
+## separate bake namespace: existing village import records are untouched.
+static func _plan(world:Node,blocks:Array)->Array:
+	if not Bake.available(world):return _build_plan(blocks)
+	var live:=[null]
+	var record:Variant=world.keep("harbour_parapet_plan",func()->Dictionary:
+		live[0]=_build_plan(blocks)
+		if not Baked.recording or live[0].is_empty():return {}
+		var proofs:Dictionary={}
+		for path:String in _source_paths():
+			var proof:=Memo._proof(world,path)
+			if proof.is_empty():return {}
+			proofs[path]=proof
+		var packed:=_packed_plan(live[0])
+		if not _valid_plan(packed,blocks):return {}
+		var plain:=var_to_bytes(packed)
+		if plain.size()>PLAN_LIMIT:return {}
+		var body:Dictionary={"version":PLAN_VERSION,"blocks":blocks,"proofs":proofs,"size":plain.size(),"blob":plain.compress(FileAccess.COMPRESSION_ZSTD)}
+		return {"body":body,"digest":Memo.fingerprint(body)})
+	if live[0]!=null:return live[0]
+	if not record is Dictionary or not record.get("body") is Dictionary:return _build_plan(blocks)
+	var body:Dictionary=record.body
+	if body.get("version")!=PLAN_VERSION or body.get("blocks")!=blocks or not body.get("proofs") is Dictionary or body.proofs.size()!=_source_paths().size():return _build_plan(blocks)
+	if not body.get("size") is int or body["size"]<=0 or body["size"]>PLAN_LIMIT or not body.get("blob") is PackedByteArray or body.blob.size()>PLAN_LIMIT:return _build_plan(blocks)
+	if record.get("digest")!=Memo.fingerprint(body):return _build_plan(blocks)
+	for path:String in _source_paths():
+		if not Memo._matches(world,path,body.proofs.get(path)):return _build_plan(blocks)
+	var plain:PackedByteArray=body.blob.decompress(body["size"],FileAccess.COMPRESSION_ZSTD)
+	if plain.size()!=body["size"]:return _build_plan(blocks)
+	var decoded:Variant=bytes_to_var(plain)
+	return decoded if _valid_plan(decoded,blocks) else _build_plan(blocks)
 
 
 ## Atomic preflight: return false before adding any visible node on a missing
@@ -211,12 +352,6 @@ static func place(world:Node3D,blocks:Array,cap_material:ShaderMaterial)->bool:
 	if blocks.is_empty() or cap_material==null or not ResourceLoader.exists(DETAIL_SHADER):return false
 	var detail:=load(DETAIL_SHADER) as Shader
 	if detail==null:return false
-	var assets:Dictionary={}
-	for id:String in IDS:
-		var near:=geometry(id,"near")
-		var far:=geometry(id,"far")
-		if near.is_empty() or far.is_empty() or int(far.triangles)>=int(near.triangles):return false
-		assets[id]={"near":near,"far":far}
 	var prior_start:=-INF
 	for block:Dictionary in blocks:
 		var size:Vector3=block.size
@@ -224,6 +359,8 @@ static func place(world:Node3D,blocks:Array,cap_material:ShaderMaterial)->bool:
 		var start:=float(block.start)
 		if absf(size.x-WIDTH)>.001 or absf(size.y-HEIGHT)>.001 or size.z<=0. or float(block.nominal)<=VISIBLE_GAP or start<=prior_start or not pose.origin.is_finite():return false
 		prior_start=start
+	var plan:=_plan(world,blocks)
+	if plan.is_empty():return false
 	var concrete:=cap_material.duplicate() as ShaderMaterial
 	# Real profile and tie-hole geometry replaces the old painted form seams.
 	# The adjacent original step and fillers keep their original cap material.
@@ -245,18 +382,15 @@ static func place(world:Node3D,blocks:Array,cap_material:ShaderMaterial)->bool:
 		var pose:=render_pose(b)
 		var section:=render_size(b)
 		var id:String=IDS[ids[i]]
-		# The mortar_patch sculpt is a shallow recess in the same concrete finish:
-		# up close only its rim reads, an outline with no patch inside. Use the
-		# plain cast face for that variant so the wall shows weather, not a rim.
-		var by:Dictionary=assets["cast_joint" if id=="mortar_patch" else id]
+		var by:Dictionary=plan[i]
 		var at:=pose*Transform3D(Basis.IDENTITY,Vector3(0.,-section.y*.5,0.))
-		var near_mesh:=_mesh(by.near,section.z,materials)
-		var far_mesh:=_mesh(by.far,section.z,materials)
+		var near_mesh:=_from_plan(by.near,materials)
+		var far_mesh:=_from_plan(by.far,materials)
 		if near_mesh.get_surface_count()==0 or far_mesh.get_surface_count()==0:return false
 		prepared.append({"name":"HarbourParapet_%02d_%s"%[i,id],"at":at,"near":near_mesh,"far":far_mesh})
-		near_total+=int(by.near.triangles)
-		far_total+=int(by.far.triangles)
-		placement_report.append({"start":b.start,"nominal":b.nominal,"gap":b.gap,"size":b.size,"pose":b.pose,"render_gap":VISIBLE_GAP,"render_size":section,"render_pose":pose,"variant":id,"near_triangles":by.near.triangles,"far_triangles":by.far.triangles})
+		near_total+=int(by.near_triangles)
+		far_total+=int(by.far_triangles)
+		placement_report.append({"start":b.start,"nominal":b.nominal,"gap":b.gap,"size":b.size,"pose":b.pose,"render_gap":VISIBLE_GAP,"render_size":section,"render_pose":pose,"variant":id,"near_triangles":by.near_triangles,"far_triangles":by.far_triangles})
 	# Assign near+far pair with identical origin/envelope. The runtime visibility
 	# range is distance-based for every block; no duplicate pass/fade overlap.
 	for item:Dictionary in prepared:
