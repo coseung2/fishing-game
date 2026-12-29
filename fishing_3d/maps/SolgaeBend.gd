@@ -35,8 +35,12 @@ const RIFFLES := [Vector2(14, -57), Vector2(15, -11), Vector2(-6, -9), Vector2(-
 const TERRACE := [Vector2(-20, 28), Vector2(-12, 27), Vector2(0, 27), Vector2(12, 26.5), Vector2(20, 28)]
 ## [from x, height]: the bank stands this high until the next one's x.
 const RISES := [[-21.0, 2.0], [-11.5, 2.6], [-6.0, 1.3], [-1.5, 2.2], [5.0, 1.25], [9.5, 2.5], [15.0, 1.6]]
-## The gully through the terrace.
+## The gully through the terrace: half the width of its floor, and how much
+## its sides rise each metre, gentle enough that the litter on them does not
+## stretch and the earth face runs down into them.
 const GULLY_X := -13.0
+const GULLY_HALF := 1.5
+const GULLY_SIDE := .65
 ## Where the bank has come down.
 const SLUMPS := [Vector2(-8.5, 29.3), Vector2(12.0, 28.8)]
 ## Runs of driftwood: the two that close the terrace's ends out into the
@@ -50,12 +54,16 @@ const JAMS := [
 const OPENINGS := [Rect2(-18, 22, 10, 11), Rect2(11, -26, 10, 10)]
 ## The dead pine the kites keep their nest in, seen from far down the stream.
 const SNAG := Vector2(-30, -64)
+## Where the path first shows it, past the drift jam, and half the width of
+## the lane held open through the wood between the two.
+const SNAG_VIEW := Vector2(12, -29)
+const SNAG_LANE := 7.0
 ## The trodden ways, for the eye alone. PATH still places the stones, and with
 ## them the fish that lie behind them.
 const TRAILS := [
 	[Vector2(-20, 74), Vector2(-4, 68), Vector2(12, 60), Vector2(17, 50), Vector2(8, 42), Vector2(0, 36), Vector2(-11, 31), Vector2(-13, 27), Vector2(-13, 23),
 		Vector2(-8, 6), Vector2(2, -2), Vector2(12, -8), Vector2(16, -17), Vector2(16, -21), Vector2(15, -26), Vector2(12, -29), Vector2(18, -36), Vector2(13, -46), Vector2(14, -57), Vector2(10, -68), Vector2(-4, -80)],
-	[Vector2(-13, 23), Vector2(-9, 24.5), Vector2(0, 24), Vector2(10, 23), Vector2(13, 14), Vector2(13, 0), Vector2(12, -8)]]
+	[Vector2(-13, 23), Vector2(-12, 17.5), Vector2(-5, 18.5), Vector2(0, 23.5), Vector2(10, 23), Vector2(13, 14), Vector2(13, 0), Vector2(12, -8)]]
 
 var course = null
 var _shore_map := PackedFloat32Array()
@@ -148,7 +156,8 @@ func _terrace(x: float, z: float, d: float) -> float:
 	if x < -20.5 or x > 20.5 or d <= 1.5: return 0.0
 	var h := 0.0
 	var n := terrace_edge(x) - z
-	if n >= 0.0 and absf(x - GULLY_X) > 1.6: h = terrace_rise(x) * (1.0 - smoothstep(1.5, 8.0, n))
+	var side := maxf(0.0, absf(x - GULLY_X) - GULLY_HALF) * GULLY_SIDE
+	if n >= 0.0: h = minf(terrace_rise(x), side) * (1.0 - smoothstep(1.5, 8.0, n))
 	for at: Vector2 in SLUMPS: h += .55 * exp(-Vector2(x, z).distance_squared_to(at) / 2.6)
 	return h
 
@@ -246,12 +255,12 @@ func _terrace_face() -> void:
 	if dress == null: return
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 521
-	var fallen := {'roots': [], 'grey_b': [], 'moss_b': [], 'branch': []}
+	var fallen := {'grey_b': [], 'moss_b': [], 'branch': []}
 	for at: Vector2 in SLUMPS:
 		for i in 22:
-			var id: String = 'roots' if i < 2 else ['grey_b', 'moss_b', 'branch'][i % 3]
+			var id: String = ['grey_b', 'moss_b', 'branch'][i % 3]
 			var p := at + Vector2(rng.randfn(0.0, .8), rng.randfn(.2, .45))
-			var size := rng.randf_range(.6, .9) if id == 'roots' else rng.randf_range(.18, .42)
+			var size := rng.randf_range(.18, .42)
 			var turned := Basis(Vector3(rng.randfn(), .4, rng.randfn()).normalized(), rng.randfn(0.0, .4)) * Basis(Vector3.UP, rng.randf() * TAU)
 			fallen[id].append(Transform3D(turned.scaled_local(Vector3.ONE * size), Vector3(p.x, height(p.x, p.y) - .04, p.y)))
 	for id: String in fallen: load('res://maps/photoreal/ScanCover.gd').spread(self, id, fallen[id], 26.0, 120.0, true)
@@ -263,7 +272,7 @@ func _terrace_face() -> void:
 func _drift_jams() -> void:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 907
-	var caught := {'branch': [], 'roots': [], 'stump_a': [], 'moss_b': [], 'willow': []}
+	var caught := {'branch': [], 'stump_a': [], 'moss_b': [], 'willow': []}
 	var k := 0
 	for run: Array in JAMS:
 		for i in run.size() - 1:
@@ -298,7 +307,7 @@ func _drift_jams() -> void:
 					var p := mid + (b - a).normalized() * rng.randf_range(-.5, .5) * long + side * rng.randf_range(-.45, .45)
 					caught.branch.append(Transform3D(Basis(Vector3.UP, rng.randf() * TAU).scaled(Vector3.ONE * rng.randf_range(.7, 1.15)), Vector3(p.x, rest + rng.randf_range(0.0, .8), p.y)))
 				var end := mid + side * rng.randf_range(-.3, .3)
-				var id: String = ['roots', 'moss_b', 'stump_a'][k % 3]
+				var id: String = ['branch', 'moss_b', 'stump_a'][k % 3]
 				caught[id].append(Transform3D(Basis(Vector3.UP, rng.randf() * TAU).scaled(Vector3.ONE * rng.randf_range(.7, 1.1)), Vector3(end.x, rest - .1, end.y)))
 				# Pussy willows have taken root behind the jam.
 				var behind := Vector2(mid.x + rng.randf_range(-1.0, 1.0), mid.y - rng.randf_range(1.3, 2.2))
@@ -320,18 +329,18 @@ func _log(id: String, at: Vector3, span: float, thick: float, turned: Vector3) -
 ## A dead pine: the big scanned trunk stood on its butt, the nest in its head.
 func _kite_snag() -> void:
 	var foot: float = drawn_height(SNAG.x, SNAG.y)
-	var snag := _log('dead_tree_trunk_02', Vector3(SNAG.x, foot, SNAG.y), 16.0, 2.0, Vector3(0, 0, PI * .5))
+	var snag := _log('dead_tree_trunk_02', Vector3(SNAG.x, foot, SNAG.y), 20.0, 2.4, Vector3(0, 0, PI * .5))
 	# Lying, its middle is its origin; stood up, half of it is below that.
-	snag.position.y = foot + 7.2
+	snag.position.y = foot + 9.2
 	for mesh in snag.find_children('*', 'MeshInstance3D', true, false): mesh.visibility_range_end = 400.0
-	solid(Vector3(SNAG.x - 1.0, foot + 1.5, SNAG.y), Vector3(1.4, 3.0, 1.4))
+	solid(Vector3(SNAG.x - 1.2, foot + 1.5, SNAG.y), Vector3(1.6, 3.0, 1.6))
 	if dress == null: return
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 77
 	var nest := []
 	for i in 14:
 		var turned := Basis(Vector3.UP, rng.randf() * TAU) * Basis(Vector3.RIGHT, rng.randfn(0.0, .15))
-		nest.append(Transform3D(turned.scaled(Vector3.ONE * rng.randf_range(.9, 1.5)), Vector3(SNAG.x - 1.5 + rng.randfn(0.0, .3), foot + 14.4 + rng.randfn(0.0, .2), SNAG.y + rng.randfn(0.0, .3))))
+		nest.append(Transform3D(turned.scaled(Vector3.ONE * rng.randf_range(.9, 1.5)), Vector3(SNAG.x - 1.8 + rng.randfn(0.0, .3), foot + 18.4 + rng.randfn(0.0, .2), SNAG.y + rng.randfn(0.0, .3))))
 	load('res://maps/photoreal/ScanCover.gd').spread(self, 'branch', nest, 60.0, 400.0)
 
 ## What has come down off the hollow bank and lies at its foot: stones washed
@@ -607,14 +616,17 @@ func kit_clear(x: float, z: float, margin: float) -> bool:
 	if maxf(absf(x), absf(z)) > GROUND_HALF - 4.0 - margin: return false
 	if on_face(x, z, margin): return false
 	# Grass and weeds may grow in an opening; trunks and bushes may not.
-	if margin >= 1.0 and (_by_opening(x, z) or Vector2(x, z).distance_to(SNAG) < 3.0 + margin): return false
+	if margin >= 1.0 and (_by_opening(x, z) or _in_snag_view(x, z) or Vector2(x, z).distance_to(SNAG) < 3.0 + margin): return false
 	return Vector2(x - 35.0, z - 60.0).length() > 1.6 + margin
 func _by_opening(x: float, z: float) -> bool:
 	return OPENINGS.any(func(r: Rect2) -> bool: return r.has_point(Vector2(x, z)))
+func _in_snag_view(x: float, z: float) -> bool:
+	var here := Vector2(x, z)
+	return here.distance_to(Geometry2D.get_closest_point_to_segment(here, SNAG_VIEW, SNAG)) < SNAG_LANE
 ## Whether a face stands over a point, where nothing grows on the terrain.
 func on_face(x: float, z: float, margin := 0.0) -> bool:
 	var here := Vector2(x, z)
-	if absf(x) < 20.5 + margin and absf(x - GULLY_X) > 1.6:
+	if absf(x) < 20.5 + margin and absf(x - GULLY_X) > GULLY_HALF:
 		var south := z - terrace_edge(x)
 		if south > -.8 - margin and south < 1.9 + margin: return true
 	if course.outer(x, z) <= .5: return false
@@ -730,7 +742,7 @@ func life():
 	drift('leaves', Vector3(0, 4, 10), Vector3(44, 2, 44), 60, {
 		'color_a': Color('8f8a34'), 'color_b': Color('b6913c'), 'fall_height': 10.0, 'fall_speed': .4, 'size': .055})
 	drift('motes', Vector3(16, 1.2, 44), Vector3(18, 1, 12), 40, {'blink': 0.0, 'color': Color('fff4d6'), 'size': .018, 'wander': .9, 'rise': .3, 'strength': .45})
-	flock(Vector3(SNAG.x, 22, SNAG.y), 12, 2, 2.2, Color('8b6b4a'), Color('2e2620'), 1.6)
+	flock(Vector3(SNAG.x, 24, SNAG.y), 12, 2, 2.2, Color('8b6b4a'), Color('2e2620'), 1.6)
 	fish_rises(scan_rise_spots(72, 2.5, -.7), 6.0, .3, Color('6a6450'))
 	for at: Array in [[-3, -62, 5.0], [14, -57, 7.0], [15, -11, 8.0], [-6, -9, 8.0], [-12, 37, 8.0], [8, 36, 8.0], [25, 83, 7.0]]:
 		emitter('res://maps/audio/riffle_near.ogg', Vector3(at[0], .2, at[1]), at[2], -6.0, 34.0)
