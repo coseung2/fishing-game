@@ -751,7 +751,7 @@ static func boat(world, trim: String, seed_value: int) -> Node3D:
 	var house_z:=long*.20
 	FishingHull.wheelhouse(root,house_z,beam,seed_value,white,band,steel,world)
 	FishingHull.deck_hardware(root,long,beam,st,steel,white,world)
-	FishingHull.registration(root,long,beam,st,seed_value)
+	FishingHull.registration(root,long,beam,st,seed_value,world)
 	# Mast and the frame over the working deck, with its lamps.
 	var front:=-long*.20
 	bake.install(root,meshes.rail,steel)

@@ -36,7 +36,7 @@ var _ages: PackedFloat32Array = []
 var _next := 0
 
 
-func _init() -> void:
+func _init(later:=Callable()) -> void:
 	_dice.seed = 90417
 	var dot := RockKit.puff()
 	var wall := _wall()
@@ -45,7 +45,7 @@ func _init() -> void:
 		# Each drop faces the camera and stretches along its flight.
 		drops.transform_align = GPUParticles3D.TRANSFORM_ALIGN_Z_BILLBOARD_Y_TO_VELOCITY
 		_drops.append(drops)
-		_mists.append(_emitter(_mist_process(), _mist_pass(), 9, .75))
+		_mists.append(_emitter(_mist_process(later), _mist_pass(), 9, .75))
 		var foam := MeshInstance3D.new()
 		var quad := PlaneMesh.new()
 		quad.size = Vector2(1, 1)
@@ -319,7 +319,7 @@ func _drop_pass(dot: Texture2D) -> QuadMesh:
 	return quad
 
 
-func _mist_process() -> ParticleProcessMaterial:
+func _mist_process(later:=Callable()) -> ParticleProcessMaterial:
 	var m := ParticleProcessMaterial.new()
 	m.emission_shape = ParticleProcessMaterial.EMISSION_SHAPE_SPHERE
 	m.emission_sphere_radius = .12
@@ -333,16 +333,26 @@ func _mist_process() -> ParticleProcessMaterial:
 	var grow := Curve.new()
 	grow.add_point(Vector2(0, .4))
 	grow.add_point(Vector2(1, 1.3))
-	var curve := CurveTexture.new()
-	curve.curve = grow
-	m.scale_curve = curve
 	var fade := Gradient.new()
 	fade.set_color(0, Color(1, 1, 1, 1))
 	fade.set_color(1, Color(1, 1, 1, 0))
+	var apply:=func()->void: _attach_mist_textures(m,grow,fade)
+	if later.is_valid(): later.call(apply)
+	else: apply.call()
+	return m
+
+## SeaBoil builds three splash pools off-tree. The curve and gradient are
+## complete CPU inputs; only the auto-updating texture objects wait.
+static func _attach_mist_textures(m:ParticleProcessMaterial,grow:Curve,fade:Gradient)->void:
+	if OS.get_thread_caller_id()!=OS.get_main_thread_id():
+		push_error("Splash mist texture attachment requires the scene thread")
+		return
+	var curve := CurveTexture.new()
+	curve.curve = grow
+	m.scale_curve = curve
 	var ramp := GradientTexture1D.new()
 	ramp.gradient = fade
 	m.color_ramp = ramp
-	return m
 
 
 func _mist_pass() -> QuadMesh:

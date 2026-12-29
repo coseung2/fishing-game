@@ -296,7 +296,7 @@ static func _registration_surface_x(y:float,z:float,long:float,beam:float,st:int
 			var hit=Geometry3D.ray_intersects_triangle(o,Vector3.LEFT,tri[0],tri[1],tri[2])
 			if hit!=null:return hit.x
 	return absf(deck_point(a).x)
-static func registration(root:Node3D,long:float,beam:float,st:int,seed_value:int)->void:
+static func registration(root:Node3D,long:float,beam:float,st:int,seed_value:int,world=null)->void:
 	for s:float in [-1.,1.]:
 		# Clear the rubbing strake/gunwale while staying on the dry topside.
 		var t:=.57
@@ -304,21 +304,17 @@ static func registration(root:Node3D,long:float,beam:float,st:int,seed_value:int
 		var z:=z_at(t,y,long)
 		var x:=_registration_surface_x(y,z,long,beam,st)
 		var slope:=(_registration_surface_x(y+.05,z,long,beam,st)-_registration_surface_x(y-.05,z,long,beam,st))/.10
-		var label:=Label3D.new()
-		label.text="솔바람 %d호"%int(7+posmod(seed_value-70,6))
-		var bold:=FontVariation.new()
-		bold.base_font=preload("res://maps/PlaceFont.gd").font()
-		bold.variation_embolden=.8
-		label.font=bold;label.font_size=40;label.pixel_size=.0045
-		label.outline_size=0;label.modulate=Color("253342")
-		label.no_depth_test=false;label.double_sided=false
-		label.name="FishingRegistration_%d"%int(s>0)
+		var words:="솔바람 %d호"%int(7+posmod(seed_value-70,6))
+		var label_name:="FishingRegistration_%d"%int(s>0)
+		var font_size:=40
+		var pixel_size:=.0045
+		var embolden:=.8
 		var orientation:=Basis(Vector3.UP,s*PI*.5)*Basis(Vector3.RIGHT,atan(slope))
 		# Measured with a font no label has: the main thread may be shaping this one.
 		var ruler:=FontVariation.new()
 		ruler.base_font=preload("res://maps/PlaceFont.gd").measure()
-		ruler.variation_embolden=bold.variation_embolden
-		var span:=ruler.get_string_size(label.text,HORIZONTAL_ALIGNMENT_LEFT,-1.,label.font_size)*label.pixel_size
+		ruler.variation_embolden=embolden
+		var span:=ruler.get_string_size(words,HORIZONTAL_ALIGNMENT_LEFT,-1.,font_size)*pixel_size
 		# Fit the complete glyph envelope (not just the nominal font size) against
 		# every actual sampled section. Keep a minimal 3mm ink-to-shell separation.
 		var offset:=.003
@@ -327,5 +323,24 @@ static func registration(root:Node3D,long:float,beam:float,st:int,seed_value:int
 				var p:=orientation*Vector3(span.x*(float(ix)/12.-.5),span.y*(float(iy)/10.-.5),0)
 				var sx:=_registration_surface_x(y+p.y,z+p.z,long,beam,st)
 				offset=maxf(offset,sx-x-s*p.x+.003)
-		label.transform=Transform3D(orientation,Vector3(s*(x+offset),y,z))
-		root.add_child(label)
+		var pose:=Transform3D(orientation,Vector3(s*(x+offset),y,z))
+		var anchor:=preload("res://assets/Props.gd").label_anchor(root)
+		var put:=func():
+			var label:=Label3D.new()
+			label.text=words
+			var bold:=FontVariation.new()
+			bold.base_font=preload("res://maps/PlaceFont.gd").font()
+			bold.variation_embolden=embolden
+			label.font=bold;label.font_size=font_size;label.pixel_size=pixel_size
+			label.outline_size=0;label.modulate=Color("253342")
+			label.no_depth_test=false;label.double_sided=false
+			label.name=label_name
+			label.transform=pose
+			preload("res://assets/Props.gd").attach_label(root,label,anchor)
+		if world!=null:
+			world.later(put)
+		elif OS.get_thread_caller_id()==OS.get_main_thread_id():
+			# RegistrationVisibilityTrial builds a standalone hull.
+			put.call()
+		else:
+			push_error("Fishing registration requires a place on the builder thread")

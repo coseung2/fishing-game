@@ -53,10 +53,13 @@ var _grid: GridContainer
 var _cards := []
 var _entries := []
 var _picker_kind: StringName = &""
+var _opened := false
 
 
 func _init() -> void:
 	name = &"TackleBench"
+	pictures.set_capture_enabled(false)
+	visibility_changed.connect(_sync_visibility)
 	hide()
 
 
@@ -78,15 +81,34 @@ func open(part: StringName = &"") -> void:
 	_entries = []
 	_say("")
 	show()
-	if DisplayServer.get_name() != "headless":
-		stage.wake(game.f.catalog)
-		stage.look(&"all" if picked < 0 else CELLS[picked][0])
-	refresh()
+	_opened = true
+	_resume_visible()
 
 
 func close() -> void:
-	if visible: stage.sleep()
+	_opened = false
+	pictures.set_capture_enabled(false)
+	stage.sleep()
 	hide()
+
+
+# Hiding the page (including through an ancestor) stops both studios now,
+# not on the next frame. Reopening resumes only after the rod stage is ready.
+func _sync_visibility() -> void:
+	if not _opened or not is_visible_in_tree():
+		pictures.set_capture_enabled(false)
+		stage.sleep()
+		return
+	_resume_visible.call_deferred()
+
+
+func _resume_visible() -> void:
+	if not _opened or not is_visible_in_tree(): return
+	if DisplayServer.get_name() != "headless":
+		stage.wake(game.f.catalog)
+		stage.look(&"all" if picked < 0 else CELLS[picked][0])
+	pictures.set_capture_enabled(true)
+	refresh()
 
 
 ## Nothing is changed while the line is out.
@@ -97,7 +119,7 @@ func _ashore() -> bool:
 func pick(i: int) -> void:
 	picked = -1 if i == picked else clampi(i, -1, CELLS.size() - 1)
 	_say("")
-	stage.look(&"all" if picked < 0 else CELLS[picked][0])
+	if _opened and is_visible_in_tree(): stage.look(&"all" if picked < 0 else CELLS[picked][0])
 	refresh()
 
 
@@ -548,7 +570,7 @@ func _make_card(i: int) -> Dictionary:
 
 
 func refresh() -> void:
-	if game == null or not visible: return
+	if game == null or not _opened or not is_visible_in_tree(): return
 	var f = game.f
 	var hand: int = game.camp.hand
 	var state := {"rig": f.rig, "hook": f.hook_size, "alarm": f.alarm, "worn": snappedf(f.equipment.rows[maxi(hand, 0)][2], .05), "bait": f.chosen_bait(), "strong": _strong(), "wire": f.wire_fitted()}

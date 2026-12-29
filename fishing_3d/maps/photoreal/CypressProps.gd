@@ -264,16 +264,21 @@ func bait_shop(w) -> void:
 	# Two short boards either side of the porch corner post that crosses the
 	# sign from the shoreline view, so every letter stays readable.
 	for part in [['BAIT &',-2.36,0.10],['TACKLE',-2.36,-0.12]]:
-		var sign:=Label3D.new()
-		sign.name='BaitAndTackle_'+str(part[0]).replace(' ','')
-		sign.text=part[0]
-		sign.font_size=88
-		sign.pixel_size=.0032
-		sign.modulate=Color('eadfc7')
-		sign.outline_size=0
-		sign.position=base+Vector3(float(part[1]),d+2.55+float(part[2]),-1.574)
-		sign.rotation.y=PI
-		w.add_child(sign)
+		var anchor:=preload("res://assets/Props.gd").label_anchor(w)
+		var text:String=part[0]
+		var at:=base+Vector3(float(part[1]),d+2.55+float(part[2]),-1.574)
+		w.later(func():
+			var sign:=Label3D.new()
+			sign.name='BaitAndTackle_'+text.replace(' ','')
+			sign.text=text
+			sign.font_size=88
+			sign.pixel_size=.0032
+			sign.modulate=Color('eadfc7')
+			sign.outline_size=0
+			sign.position=at
+			sign.rotation.y=PI
+			preload("res://assets/Props.gd").attach_label(w,sign,anchor)
+		)
 	_warm(w,3)
 	for i in 4:
 		_floor(w,base+Vector3(0,y+.12+i*.25,-4.1-(3-i)*.32),Vector3(1.6,.1,.34))

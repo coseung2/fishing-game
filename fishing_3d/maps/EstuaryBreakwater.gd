@@ -49,6 +49,8 @@ var _hillside_instance: HarbourVillage = null
 var _row_window_proposals := 0
 var _row_window_inserted := 0
 var _life_houses:Array=[]
+# Direct signs still awaiting the main thread count toward facade name ordinals.
+var _pending_sign_labels:=0
 var _laundry_lines:Array=[]
 var _laundry_show:=true
 var _laundry_primed:=false
@@ -1575,26 +1577,32 @@ func _place_aframe(pos:Vector3,yaw:float,text:String) -> void:
 	var root:=Node3D.new();root.name='SolbaramAframeSign_%d'%int(abs(pos.x*10))
 	root.position=pos;root.rotation.y=yaw
 	add_child(root);root.add_child(l0);root.add_child(l1)
-	var bold:=FontVariation.new();bold.base_font=preload('res://maps/PlaceFont.gd').font();bold.variation_embolden=.7
+	var faces:Array[Transform3D]=[]
 	for side in ['face_front','face_back']:
 		var anc:=l0.find_child(side,true,false) as Node3D
 		if anc==null:continue
-		var lab:=Label3D.new();lab.text=text
-		lab.font=bold;lab.font_size=96;lab.pixel_size=.00175
-		lab.modulate=Color('ded8c4');lab.outline_size=0;lab.shaded=true
-		lab.double_sided=false;lab.billboard=BaseMaterial3D.BILLBOARD_DISABLED
-		lab.alpha_cut=Label3D.ALPHA_CUT_DISABLED
-		lab.width=420.0;lab.autowrap_mode=TextServer.AUTOWRAP_OFF
-		lab.vertical_alignment=VERTICAL_ALIGNMENT_CENTER
-		root.add_child(lab)
 		# The place is not in the tree yet, so nothing has a global pose to ask for.
 		var face:=anc.transform
 		var over:=anc.get_parent()
 		while over!=root:
 			face=(over as Node3D).transform*face
 			over=over.get_parent()
-		lab.transform=face
-		lab.visibility_range_end=LIFE_FAR;lab.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		faces.append(face)
+	var anchor:=Props.label_anchor(root)
+	later(func():
+		var bold:=FontVariation.new();bold.base_font=preload('res://maps/PlaceFont.gd').font();bold.variation_embolden=.7
+		for face in faces:
+			var lab:=Label3D.new();lab.text=text
+			lab.font=bold;lab.font_size=96;lab.pixel_size=.00175
+			lab.modulate=Color('ded8c4');lab.outline_size=0;lab.shaded=true
+			lab.double_sided=false;lab.billboard=BaseMaterial3D.BILLBOARD_DISABLED
+			lab.alpha_cut=Label3D.ALPHA_CUT_DISABLED
+			lab.width=420.0;lab.autowrap_mode=TextServer.AUTOWRAP_OFF
+			lab.vertical_alignment=VERTICAL_ALIGNMENT_CENTER
+			lab.transform=face
+			lab.visibility_range_end=LIFE_FAR;lab.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			Props.attach_label(root,lab,anchor)
+	)
 	_life_box(pos,Vector3(.56,.95,.46),yaw)
 
 func _place_laundry(h:Dictionary,side:float,flip:bool,idx:int) -> bool:
@@ -1778,21 +1786,26 @@ func _hall()->void:
 	_house_put(tools,Harbour.wall(Color('86898a')),surface('corrugated_iron_02',.6,Color('7fa9d8')))
 
 func _sign(text:String,at:Vector3,high:float,ink:Color,yaw:=PI)->void:
-	var l:=Label3D.new()
-	l.text=text
-	var bold:=FontVariation.new()
-	bold.base_font=preload('res://maps/PlaceFont.gd').font()
-	bold.variation_embolden=.8
-	l.font=bold
-	l.font_size=96
-	l.pixel_size=high/96.0
-	l.modulate=ink
-	l.outline_size=0
-	l.shaded=true
-	l.double_sided=false
-	l.rotation.y=yaw
-	l.position=at
-	add_child(l)
+	var anchor:=Props.label_anchor(self)
+	_pending_sign_labels+=1
+	later(func():
+		var l:=Label3D.new()
+		l.text=text
+		var bold:=FontVariation.new()
+		bold.base_font=preload('res://maps/PlaceFont.gd').font()
+		bold.variation_embolden=.8
+		l.font=bold
+		l.font_size=96
+		l.pixel_size=high/96.0
+		l.modulate=ink
+		l.outline_size=0
+		l.shaded=true
+		l.double_sided=false
+		l.rotation.y=yaw
+		l.position=at
+		Props.attach_label(self,l,anchor)
+		_pending_sign_labels-=1
+	)
 
 ## Solid channel lettering, depth-tested on the actual sign plate, never
 ## billboarded. Scale by actual glyph geometry, not font em/line-box height.
@@ -1850,7 +1863,7 @@ func _house_put(tools:Dictionary,wall:Material,roof:Material,band887:Material=nu
 	for id:String in tools:
 		var arrays:Array=tools[id].commit_to_arrays()
 		if arrays.is_empty() or arrays[Mesh.ARRAY_VERTEX]==null or arrays[Mesh.ARRAY_VERTEX].is_empty():continue
-		Timber.put(self,tools[id],by[id],Transform3D.IDENTITY,260.0).name='HarbourFacade_'+id+'_'+str(get_child_count())
+		Timber.put(self,tools[id],by[id],Transform3D.IDENTITY,260.0).name='HarbourFacade_'+id+'_'+str(get_child_count()+_pending_sign_labels)
 
 func _fishery_put(tools:Dictionary,kind:String)->void:
 	var glass:=ShaderMaterial.new()

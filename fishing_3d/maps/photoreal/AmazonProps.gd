@@ -232,17 +232,20 @@ func palafita(w) -> void:
 
 func riverboat(w) -> void:
 	var parent:=place(w,'recreio',Vector3(-46,0,4),PI*.5+.06)
-	var plate:=Label3D.new()
-	plate.text='N/M BOTO ROSA'
-	plate.font_size=72
-	plate.pixel_size=.0028
-	plate.modulate=Color('2d5fa8')
-	plate.outline_size=0
-	# Existing fictional name on the wheelhouse's flat starboard fascia.
-	# Its world-scale face is x=1.6235; leave 3.5 mm to avoid Z fighting.
-	plate.position=Vector3(1.627,5.715,-3.17)
-	plate.rotation.y=PI*.5
-	parent.add_child(plate)
+	var anchor:=preload("res://assets/Props.gd").label_anchor(parent)
+	w.later(func():
+		var plate:=Label3D.new()
+		plate.text='N/M BOTO ROSA'
+		plate.font_size=72
+		plate.pixel_size=.0028
+		plate.modulate=Color('2d5fa8')
+		plate.outline_size=0
+		# Existing fictional name on the wheelhouse's flat starboard fascia.
+		# Its world-scale face is x=1.6235; leave 3.5 mm to avoid Z fighting.
+		plate.position=Vector3(1.627,5.715,-3.17)
+		plate.rotation.y=PI*.5
+		preload("res://assets/Props.gd").attach_label(parent,plate,anchor)
+	)
 	w.float_on_water(parent,.12)
 	w.emitter('res://maps/audio/engine.ogg',Vector3.ZERO,6,-16.,60.,parent)
 
