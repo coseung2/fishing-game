@@ -729,7 +729,7 @@ func _face_wall()->void:
 			# it down beside their foot.
 			var low:float=height(p.x-into.x*.2,p.y-into.y*.2)
 			var high:float=maxf(height(p.x+into.x*1.2,p.y+into.y*1.2),low+.8)
-			if _lip(p.x,p.y,_lie(p.x,p.y),_along(SCARP,p.x,p.y))<1.0 or _along(STAIR,p.x,p.y).x<2.2: continue
+			if _lip(p.x,p.y,_lie(p.x,p.y),_along(SCARP,p.x,p.y))<1.0 or _along(STAIR,p.x,p.y).x<4.0: continue
 			var piece:=CollisionShape3D.new()
 			var box:=BoxShape3D.new()
 			box.size=Vector3(.3,high-low+.9,1.15)
