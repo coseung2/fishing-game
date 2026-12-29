@@ -552,7 +552,7 @@ func _lip(x:float,z:float,under:float,face:Vector3)->float:
 	var ends:=1.0
 	if int(face.y)==0: ends=smoothstep(0.0,1.0,face.z)
 	elif int(face.y)==SCARP.size()-2: ends=smoothstep(0.0,1.0,1.0-face.z)
-	return SCARP_HIGH*ends*(1.0-smoothstep(3.0,7.0,under))*(1.0-smoothstep(14.0,19.0,_along(CREST,x,z).x))
+	return SCARP_HIGH*ends*(1.0-smoothstep(6.0,10.0,under))*(1.0-smoothstep(14.0,19.0,_along(CREST,x,z).x))
 
 ## The back of the headland: a rounded top coming down to the lake, even flanks
 ## and nothing on them bigger than half a metre.
@@ -707,9 +707,9 @@ func _face_wall()->void:
 			if high-low<1.0 or _along(STAIR,p.x,p.y).x<2.2: continue
 			var piece:=CollisionShape3D.new()
 			var box:=BoxShape3D.new()
-			box.size=Vector3(.3,high-low,1.15)
+			box.size=Vector3(.3,high-low+.9,1.15)
 			piece.shape=box
-			piece.position=Vector3(p.x+into.x*.35,(low+high)*.5,p.y+into.y*.35)
+			piece.position=Vector3(p.x+into.x*.35,(low+high+.9)*.5,p.y+into.y*.35)
 			piece.rotation.y=atan2(way.x,way.y)
 			body.add_child(piece)
 
