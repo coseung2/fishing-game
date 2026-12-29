@@ -157,6 +157,12 @@ static func _edge(side:int,t:float,r:float)->Vector2:
 ## seam. i follows the perimeter; ring order is top inner->outer, bottom
 ## outer->inner and back up. One manifold; no duplicate corner vertices.
 static func _terrain(world,im:Image)->Dictionary:
+	# Kept in the place's baked file: thousands of heights, the same every time.
+	var arrays:Array=world.keep('negro_shelf',_terrain_arrays.bind(world,im))
+	var mesh:=ArrayMesh.new();mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES,arrays)
+	return {'mesh':mesh,'vertices':arrays[Mesh.ARRAY_VERTEX],'indices':arrays[Mesh.ARRAY_INDEX]}
+
+static func _terrain_arrays(world,im:Image)->Array:
 	var v:=PackedVector3Array();var n:=PackedVector3Array();var uv:=PackedVector2Array()
 	var tangents:=PackedFloat32Array();var colors:=PackedColorArray();var ix:=PackedInt32Array()
 	var radial:Array=RINGS.duplicate();radial.append(OUTER);radial.append(INNER)
@@ -184,8 +190,7 @@ static func _terrain(world,im:Image)->Dictionary:
 	var arrays:=[];arrays.resize(Mesh.ARRAY_MAX)
 	arrays[Mesh.ARRAY_VERTEX]=v;arrays[Mesh.ARRAY_NORMAL]=n;arrays[Mesh.ARRAY_TANGENT]=tangents
 	arrays[Mesh.ARRAY_TEX_UV]=uv;arrays[Mesh.ARRAY_COLOR]=colors;arrays[Mesh.ARRAY_INDEX]=ix
-	var mesh:=ArrayMesh.new();mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES,arrays)
-	return {'mesh':mesh,'vertices':v,'indices':ix}
+	return arrays
 
 ## Barycentric interpolation of the VISIBLE triangle (not just the smooth
 ## field) roots the trees on decimated outer rings, where it matters most.
@@ -304,7 +309,8 @@ static func _plant(group:Node3D,rows:Array,models:Node)->bool:
 			var name_s:String=TYPES[k]+'_'+('bank' if rich else 'far')
 			var inst:=models.find_child(name_s,true,false) as MeshInstance3D
 			if inst==null or inst.mesh==null:return false
-			var mesh:=inst.mesh.duplicate() as ArrayMesh;mesh.surface_set_material(0,m)
+			# build() read the models afresh: their meshes are ours to dress.
+			var mesh:=inst.mesh as ArrayMesh;mesh.surface_set_material(0,m)
 			assets[Vector2i(k,int(rich))]=mesh
 	for key:Vector3i in buckets:
 		var poses:Array=buckets[key];var a:=_anchor(poses)
@@ -324,12 +330,12 @@ static func _plant(group:Node3D,rows:Array,models:Node)->bool:
 ## Abort cleanly if a PCK did not contain the baked survey or one of the forms.
 static func build(world:Node3D)->bool:
 	if world.get_node_or_null('RioNegroFloodplain')!=null:return true
-	var im:=_image();var lib:=load(DIR+'igapo_forms.glb') as PackedScene
+	var im:=_image();var lib:=ResourceLoader.load(DIR+'igapo_forms.glb','',ResourceLoader.CACHE_MODE_IGNORE) as PackedScene
 	if im==null or im.get_size()!=Vector2i(160,128) or lib==null:
 		push_error('Missing Rio Negro forest source; restore LFS/import');return false
 	var group:=Node3D.new();group.name='RioNegroFloodplain'
 	var land:=_terrain(world,im);var top:PackedVector3Array=land.vertices
-	var rows:=stands(world,im,top)
+	var rows:Array=world.keep('negro_stands',stands.bind(world,im,top))
 	var node:=MeshInstance3D.new();node.name='AlluvialShelf';node.mesh=land.mesh;node.material_override=_soil()
 	node.layers=1;node.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF;group.add_child(node)
 	var models:=lib.instantiate();var ok:=_plant(group,rows,models);models.free()

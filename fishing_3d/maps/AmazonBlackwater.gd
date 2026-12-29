@@ -481,7 +481,7 @@ func life():
 	flock(Vector3(30,30,-60),60,6,1.0,Color('2a2a2a'),Color('101010'),5.0)
 	drift('motes',Vector3(0,4,40),Vector3(16,3,8),60,{'blink':0.0,'color':Color('fff4d6'),'size':.02,'wander':.8,'rise':.5,'strength':.4})
 	var fireflies=drift('fireflies',Vector3(-14,1.6,30),Vector3(10,1.2,6),24,{'color':Color('d7ff7a'),'size':.035,'wander':1.2,'rise':.4,'blink':1.0,'strength':.9})
-	fish_rises(scan_rise_spots(110,3.0,-.8),9.0,.3,Color('70634a'))
+	fish_rises(keep('rise_spots',scan_rise_spots.bind(110,3.0,-.8)),9.0,.3,Color('70634a'))
 	emitter('res://maps/audio/lapping.ogg',Vector3(0,.2,DOCK_Z-3),4,-8.0,25)
 	emitter('res://maps/audio/jungle.ogg',Vector3(-30,8,46),22,-10.0,120)
 	emitter('res://maps/audio/jungle.ogg',Vector3(40,8,44),22,-12.0,120)

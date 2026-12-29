@@ -65,6 +65,13 @@ static func lay(world) -> Node3D:
 static func scatter(world, soil) -> Dictionary:
 	if soil == null: return {'count':0}
 	if not ResourceLoader.exists(Patch.COBBLES): return {'count':0}
+	# Kept: some 1,600 heights and seats, the same every time.
+	var laid: Array = world.keep('shore_stones',_stone_rows.bind(world,soil))
+	if not laid[0].is_empty(): soil.stones(world,laid[0])
+	return {'count':laid[1]+laid[2],'shore_count':laid[1],'bed_count':laid[2],'seed':SEED,'bed_seed':SEED+17}
+
+## [every stone's row, how many on the shore, how many on the bed].
+static func _stone_rows(world, soil) -> Array:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = SEED
 	var spots := []
@@ -88,9 +95,8 @@ static func scatter(world, soil) -> Dictionary:
 		spots.append([x,z,scale,tint,rng.randf_range(.32,.55)])
 	# Existing Poly Haven cobble scans are placed as real model LODs rather
 	# than painting a gravel pattern onto the shore. No construction cache key.
-	if not spots.is_empty():
-		var rows: Array = soil.bed_stones(spots,rng)
-		soil.stones(world,rows)
+	var rows: Array = []
+	if not spots.is_empty(): rows = soil.bed_stones(spots,rng)
 	# Real, larger submerged cobbles are sparse in the gravel bars but do not
 	# appear on the clear sand flats. They sit well below walkable shore, so
 	# can show an actual depth silhouette without inventing a cast snag.
@@ -113,10 +119,8 @@ static func scatter(world, soil) -> Dictionary:
 		var radius:=bed_rng.randf_range(.16,.34)
 		var dye:=Color(.50,.49,.44).lerp(Color(.81,.75,.62),bed_rng.randf())
 		bed_spots.append([x,z,radius,dye,bed_rng.randf_range(.39,.58)])
-	if not bed_spots.is_empty():
-		var bed_rows: Array=soil.bed_stones(bed_spots,bed_rng)
-		soil.stones(world,bed_rows)
-	return {'count':spots.size()+bed_spots.size(),'shore_count':spots.size(),'bed_count':bed_spots.size(),'seed':SEED,'bed_seed':SEED+17}
+	if not bed_spots.is_empty(): rows.append_array(soil.bed_stones(bed_spots,bed_rng))
+	return [rows,spots.size(),bed_spots.size()]
 
 ## CPU twin of the material zone masks (not gameplay). Exposed so test points
 ## can guard the edge and the material share independent of camera/lighting.

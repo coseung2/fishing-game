@@ -127,8 +127,31 @@ func _plain_material(species: String) -> StandardMaterial3D:
 func _model_mesh(species: String) -> ArrayMesh:
 	if _models.has(species):
 		return _models[species]
-	var scene: Node = load("res://catch/models/%s.glb" % species).instantiate()
 	var mesh := ArrayMesh.new()
+	# Kept with the place: reading the model's arrays waits for the renderer.
+	var parts: Array = _map.keep("sight_fish_" + species, _model_arrays.bind(species)) if _map.has_method("keep") else _model_arrays(species)
+	for row: Array in parts:
+		var part: String = row[0]
+		mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, row[1])
+		var look := ShaderMaterial.new()
+		look.shader = load(SHADER)
+		look.set_shader_parameter(&"skin", load("res://catch/models/%s%s" % [species, "_fins.webp" if part == "Fins" else "_body.webp"]))
+		look.set_shader_parameter(&"fins", 1.0 if part == "Fins" else 0.0)
+		look.set_shader_parameter(&"tint", TINT.get(species, Vector3.ONE))
+		look.set_shader_parameter(&"water", WATER)
+		look.set_shader_parameter(&"haze", HAZE)
+		look.set_shader_parameter(&"sheen", SHEEN)
+		look.set_shader_parameter(&"wag", .07)
+		look.set_shader_parameter(&"cruise", float(SHADER_CRUISE.get(species, .3)))
+		mesh.surface_set_material(mesh.get_surface_count() - 1, look)
+	_models[species] = mesh
+	return mesh
+
+
+## [[part, surface arrays], ...] of a species' model at its drawn level.
+func _model_arrays(species: String) -> Array:
+	var scene: Node = load("res://catch/models/%s.glb" % species).instantiate()
+	var out := []
 	for part in ["Body", "Fins"]:
 		var from: MeshInstance3D = scene.find_child(part, true, false)
 		if from == null:
@@ -142,21 +165,9 @@ func _model_mesh(species: String) -> ArrayMesh:
 		if steps > 0:
 			var lod := clampi(MODEL_LOD, 0, steps - 1)
 			arrays[Mesh.ARRAY_INDEX] = importer.get_surface_lod_indices(0, lod)
-		mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
-		var look := ShaderMaterial.new()
-		look.shader = load(SHADER)
-		look.set_shader_parameter(&"skin", load("res://catch/models/%s%s" % [species, "_fins.webp" if part == "Fins" else "_body.webp"]))
-		look.set_shader_parameter(&"fins", 1.0 if part == "Fins" else 0.0)
-		look.set_shader_parameter(&"tint", TINT.get(species, Vector3.ONE))
-		look.set_shader_parameter(&"water", WATER)
-		look.set_shader_parameter(&"haze", HAZE)
-		look.set_shader_parameter(&"sheen", SHEEN)
-		look.set_shader_parameter(&"wag", .07)
-		look.set_shader_parameter(&"cruise", float(SHADER_CRUISE.get(species, .3)))
-		mesh.surface_set_material(mesh.get_surface_count() - 1, look)
+		out.append([part, arrays])
 	scene.free()
-	_models[species] = mesh
-	return mesh
+	return out
 
 
 func _build_singles(state: RefCounted) -> void:

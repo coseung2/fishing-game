@@ -61,7 +61,7 @@ func _run_ci() -> void:
 		for key in keys:
 			if previous[key] == null: OS.unset_environment(key)
 			else: OS.set_environment(key, previous[key])
-		var log := "\n".join(output)
+		var log := "\n".join(output).replace("\r", "") # Windows ends its lines with both.
 		print(log)
 		var proof := RegEx.create_from_string("(?m)^RESUME_POSITION_TRIAL " + kind + ": ([1-9]\\d*) checks, 0 failures$")
 		var matches := proof.search_all(log)
