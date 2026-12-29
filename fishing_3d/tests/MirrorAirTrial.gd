@@ -69,6 +69,15 @@ func run() -> void:
 	await process_frame
 	kept.bring_up()
 	check(is_equal_approx(seen.fog_density, .02), "장소 환경이 사라져도 안전하다")
-	place.free()
+	var next_world := WorldEnvironment.new()
+	next_world.environment = air
+	place.add_child(next_world)
+	var next_air := MirrorAir.give(place, eye)
+	var next_seen := eye.environment
+	place.queue_free()
+	air.fog_density = .08
+	next_air.bring_up()
+	check(is_equal_approx(next_seen.fog_density, .05), "삭제 대기 중인 장소 동기화를 멈춘다")
+	await process_frame
 	print("MIRROR_AIR_TRIAL: %d checks, %d failures" % [checks, failures])
 	quit(0 if failures == 0 else 1)
