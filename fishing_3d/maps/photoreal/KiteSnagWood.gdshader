@@ -1,8 +1,9 @@
 shader_type spatial;
 global uniform float rain_wet; // 0 dry, 1 soaked: WeatherLook.gd
 // The kites' dead pine and their nest (KiteSnag.gd): weathered grey wood stained
-// brown and green and split along the grain, a pine's great red-brown plates of
-// bark hanging on only low down, torn wood at the breaks, woodpeckers' holes,
+// brown and green and split along the grain, the bark of the living pines
+// (TreeBark.gdshader: the same scan, laid and tinted alike) hanging on only low
+// down in long plates, torn wood at the breaks, woodpeckers' holes,
 // and brown sticks. COLOR: r bark left, g stick,
 // b broken, a the stick's tone.
 uniform sampler2D wood : source_color, filter_linear_mipmap_anisotropic, repeat_enable;
@@ -12,6 +13,7 @@ uniform sampler2D bark_relief : hint_normal, filter_linear_mipmap_anisotropic, r
 // Middle and size of each hole, in the tree's own metres.
 uniform vec4 holes[6];
 varying vec3 grown;
+varying vec3 side;
 float hash3(vec3 p) { p = fract(p * .1031); p += dot(p, p.zyx + 31.32); return fract((p.x + p.y) * p.z); }
 float vnoise(vec3 p) {
 	vec3 i = floor(p), f = p - i;
@@ -19,17 +21,17 @@ float vnoise(vec3 p) {
 	return mix(mix(mix(hash3(i), hash3(i + vec3(1, 0, 0)), f.x), mix(hash3(i + vec3(0, 1, 0)), hash3(i + vec3(1, 1, 0)), f.x), f.y),
 		mix(mix(hash3(i + vec3(0, 0, 1)), hash3(i + vec3(1, 0, 1)), f.x), mix(hash3(i + vec3(0, 1, 1)), hash3(i + vec3(1, 1, 1)), f.x), f.y), f.z);
 }
-void vertex() { grown = VERTEX; }
-// The bark's plates, taller than wide: x how far this point is from the nearest
-// crack between them, y the plate's own number.
+void vertex() { grown = VERTEX; side = NORMAL; }
+// The bark's plates, some four times as tall as wide and of all sizes: x how
+// far this point is from the nearest crack between them, y the plate's number.
 vec2 plates(vec3 p) {
-	p = p * vec3(4.4, 1.7, 4.4) + (vec3(vnoise(p * 5.), vnoise(p * 5. + 7.), vnoise(p * 5. + 13.)) - .5) * .7;
+	p = p * vec3(5.6, 1.4, 5.6) + (vec3(vnoise(p * vec3(6., 2.5, 6.)), vnoise(p * 3. + 7.), vnoise(p * vec3(6., 2.5, 6.) + 13.)) - .5) * .9;
 	vec3 i = floor(p), f = p - i;
 	float near = 9., next = 9., own = 0.;
 	for (int x = -1; x <= 1; x++) for (int y = -1; y <= 1; y++) for (int z = -1; z <= 1; z++) {
 		vec3 c = vec3(float(x), float(y), float(z));
 		vec3 id = i + c;
-		vec3 d = c + vec3(hash3(id), hash3(id + 19.3), hash3(id + 41.7)) * .9 - f;
+		vec3 d = c + vec3(hash3(id), hash3(id + 19.3), hash3(id + 41.7)) - f;
 		float l = dot(d, d);
 		if (l < near) { next = near; near = l; own = hash3(id + 5.1); } else if (l < next) next = l;
 	}
@@ -60,11 +62,26 @@ void fragment() {
 	if (COLOR.r > .01) {
 		plate = plates(grown);
 		left = smoothstep(.485, .515, COLOR.r + (plate.y - .5) * .85 + (vnoise(grown * vec3(9., 4., 9.) + 9.) - .5) * .28);
-		crack = 1. - smoothstep(.04, .17, plate.x);
+		// Thin grooves, and only here and there.
+		crack = (1. - smoothstep(.02, .10, plate.x)) * smoothstep(.34, .56, vnoise(grown * vec3(8., 2.6, 8.) + 31.));
 	}
-	vec3 red = vec3(.175, .074, .042) * mix(vec3(.72, .78, .82), vec3(1.3, 1.18, 1.), plate.y) * (.45 + rind_l * 8.5);
-	vec3 rough_bark = mix(red, vec3(.016, .010, .007), crack * .92);
-	vec3 col = mix(silver, rough_bark, left);
+	// The living pines' own bark: the scan laid from the sides, greyer at the
+	// foot and browner above.
+	vec2 lay = pow(abs(side.xz) + .001, vec2(4.));
+	lay /= lay.x + lay.y;
+	vec2 from_x = grown.zy * .62;
+	vec2 from_z = grown.xy * .62 + .37;
+	vec3 skin = texture(bark, from_x).rgb * lay.x + texture(bark, from_z).rgb * lay.y;
+	vec3 skin_bump = texture(bark_relief, from_x).rgb * lay.x + texture(bark_relief, from_z).rgb * lay.y;
+	skin *= mix(vec3(.82, .8, .8), vec3(1.16, .92, .72), smoothstep(2., 7., grown.y)) * .85;
+	// Each plate a shade of its own.
+	skin *= mix(vec3(.84, .86, .88), vec3(1.16, 1.11, 1.05), plate.y);
+	skin *= 1. - .34 * crack;
+	// A little moss on the north side of the foot.
+	float damp = smoothstep(.1, .8, -side.z) * (1. - smoothstep(.6, 3.6, grown.y))
+		* smoothstep(.42, .68, vnoise(grown * vec3(5., 3., 5.) + 51.) + (vnoise(grown * 23.) - .5) * .35);
+	skin = mix(skin, vec3(.040, .056, .016) * (.6 + rind_l * 7.), damp * .7);
+	vec3 col = mix(silver, skin, left);
 	// The shade the loose edge throws on the bare wood.
 	col *= 1. - .4 * (1. - smoothstep(.0, .5, abs(left - .5))) * step(.01, COLOR.r);
 	// Torn wood at a break: warmer, streaked.
@@ -82,13 +99,13 @@ void fragment() {
 	ALBEDO = col * mix(1., .62, rain_wet);
 	// The plates stand proud of their cracks; near at hand only, where the
 	// screen can hold the slope.
-	float height = mix(-.028 * check, .035 * smoothstep(.0, .3, plate.x), left) * (1. - smoothstep(14., 30., length(VERTEX)));
+	float height = mix(-.028 * check, -.010 * crack, left) * (1. - smoothstep(14., 30., length(VERTEX)));
 	vec3 across = dFdx(VERTEX), down = dFdy(VERTEX);
 	vec3 r1 = cross(down, NORMAL), r2 = cross(NORMAL, across);
 	float det = dot(across, r1);
 	NORMAL = normalize(abs(det) * NORMAL - sign(det) * (dFdx(height) * r1 + dFdy(height) * r2));
-	NORMAL_MAP = mix(texture(wood_relief, UV).rgb, texture(bark_relief, UV).rgb, max(left, COLOR.g));
-	NORMAL_MAP_DEPTH = 1.6;
+	NORMAL_MAP = mix(mix(texture(wood_relief, UV).rgb, texture(bark_relief, UV).rgb, COLOR.g), skin_bump, left);
+	NORMAL_MAP_DEPTH = mix(1.6, 1.9, left);
 	ROUGHNESS = mix(.88, .55, rain_wet);
 	SPECULAR = .12;
 }
