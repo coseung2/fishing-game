@@ -13,15 +13,20 @@ extends RefCounted
 ## it ships never opens; its prices and records are not touched from here.
 
 const Hooks := preload("res://scripts/fishing/Hooks.gd")
+const GearStages := preload("res://scripts/fishing/GearStages.gd")
 const Teeth := preload("res://scripts/fishing/Teeth.gd")
 const Baits := preload("res://scripts/fishing/Baits.gd")
 const FREE := "worm"
 const BAG := 10
 const MOST := 200
 const BAG_PRICES := {"paste": 15, "maggot": 15, "corn": 20, "shrimp": 35, "chum": 15}
-## From size 7 on, about twenty of the fish that the size before it brings in.
-## Size 3 is a side step for the small-mouthed kinds, and cheaper.
-const HOOK_PRICES := {3: 120, 7: 300, 9: 500, 12: 650}
+## User-approved independent upgrade prices, in points (100 won each).
+## Size 3 is the smaller-mouth side step.
+const HOOK_PRICES := {3: 60, 7: 120, 9: 180, 12: 220}
+const GEAR_KINDS := [&"line", &"rod", &"reel"]
+const GEAR_PRICES := {&"line": [0,60,90,130], &"rod": [0,120,300], &"reel": [0,180]}
+const GEAR_NAMES := {&"line": ["2호 원줄","3호 원줄","5호 원줄","8호 원줄"],
+	&"rod": ["연질 낚싯대","중경질 낚싯대","경질 낚싯대"], &"reel": ["소형 스피닝 릴","중형 스피닝 릴"]}
 ## The wire leader, bought once and shared by the rods (TACKLE_GROWTH).
 const WIRE_PRICE := Teeth.WIRE_PRICE
 ## A kept fish up to this long can go on the hook again, alive.
@@ -55,6 +60,10 @@ var points := 0
 ## bait -> casts left.
 var bait := {}
 var hooks: Array[int] = [Hooks.DEFAULT]
+var gear_enabled:=false
+var gear_migration_requested:=false
+var _gear_owned := [[1],[1],[1]]
+var gear_equipped:=Vector3i.ONE
 ## The wire leader is had once and can be fitted or left off; a purse that
 ## never bought one writes no wire keys, so old files keep their shape.
 var wire := false
@@ -70,7 +79,7 @@ var hauls_paid := 0
 var settled := {}
 # Optional purse-owned sale inventory, never reconstructed from already settled fish.
 # Same file atomically holds the money, marks, and keepnet. Keep version 1
-# readable; version 2 prevents an older build from stripping an issued inventory.
+# readable; versions 2/3 prevent an older build from stripping issued inventory.
 var keepnet: Array[Dictionary] = []
 var keepnet_clock := 0.0 # monotonic game minutes, not the clock's time of day
 var keepnet_stamps: Array[Dictionary] = []
@@ -126,6 +135,55 @@ static func path_for(journal_path: String) -> String:
 func has_hook(size: int) -> bool:
 	return size in hooks
 
+
+## Called on the real game's ordinary purse, after it marks old records.
+## A failed write rolls back grants; no upgrade or spend is applied twice.
+func enable_gear(active_hook:int=Hooks.DEFAULT) -> bool:
+	gear_migration_requested=true
+	if gear_enabled: return not locked
+	if locked: return false
+	var before:=_data()
+	for size:int in hooks:
+		var grades:=GearStages.from_hook(size)
+		for i in 3:
+			if grades[i] not in _gear_owned[i]: _gear_owned[i].append(grades[i])
+	for i in 3: _gear_owned[i].sort()
+	gear_equipped=GearStages.from_hook(active_hook if has_hook(active_hook) else Hooks.DEFAULT)
+	gear_enabled=true
+	return _settled(before)
+
+func has_gear(kind: StringName, grade:int) -> bool:
+	var i:=GEAR_KINDS.find(kind)
+	return i>=0 and grade in _gear_owned[i]
+
+func equipped_gear(kind:StringName) -> int:
+	var i:=GEAR_KINDS.find(kind)
+	return gear_equipped[i] if i>=0 else 0
+
+func owns_gear(grades:Vector3i) -> bool:
+	return GearStages.valid(grades) and grades.x in _gear_owned[0] and grades.y in _gear_owned[1] and grades.z in _gear_owned[2]
+
+func set_gear(grades:Vector3i) -> bool:
+	if not gear_enabled or locked or not owns_gear(grades): return false
+	if grades==gear_equipped: return true
+	var before:=_data()
+	gear_equipped=grades
+	return _settled(before)
+
+func buy_gear(kind:StringName, grade:int) -> String:
+	var i:=GEAR_KINDS.find(kind)
+	if i<0 or grade<2 or grade>GEAR_PRICES[kind].size(): return "팔지 않아요"
+	if not gear_enabled: return UNSAVED
+	if has_gear(kind,grade): return "이미 있어요"
+	var cost:int=GEAR_PRICES[kind][grade-1]
+	var why:=refusal(cost)
+	if why!="": return why
+	var before:=_data()
+	points-=cost
+	_gear_owned[i].append(grade)
+	_gear_owned[i].sort()
+	gear_equipped[i]=grade
+	return "" if _settled(before) else UNSAVED
 
 func has_wire() -> bool:
 	return wire
@@ -481,6 +539,8 @@ func buy_bag(id: String) -> String:
 
 
 func buy_hook(size: int) -> String:
+	# Never turn a post-upgrade purchase into a legacy grant after failed migration.
+	if gear_migration_requested and not gear_enabled: return UNSAVED
 	if has_hook(size): return "이미 있어요"
 	if not HOOK_PRICES.has(size): return "팔지 않아요"
 	var why := refusal(HOOK_PRICES[size])
@@ -574,12 +634,19 @@ func _data() -> Dictionary:
 		out.wire_on = wire_on
 	# A purse that was never paid so is written as it always was.
 	if hauls_paid > 0: out.hauls_paid = hauls_paid
-	if _keepnet_enabled:
+	if _keepnet_enabled or gear_enabled:
 		out.version = 2
 		out.keepnet = keepnet.duplicate(true)
 		out.keepnet_clock = keepnet_clock
 		if not keepnet_stamps.is_empty(): out.keepnet_stamps = keepnet_stamps.duplicate(true)
 		if not premium_sold.is_empty(): out.premium_sold = premium_sold.duplicate(true)
+	if gear_enabled:
+		out.version=3
+		out.gear={"migration":1,"owned":{},"equipped":{}}
+		for i in 3:
+			var kind:=str(GEAR_KINDS[i])
+			out.gear.owned[kind]=_gear_owned[i].duplicate()
+			out.gear.equipped[kind]=gear_equipped[i]
 	return out
 
 
@@ -594,6 +661,14 @@ func _take(from: Dictionary) -> void:
 	wire = bool(from.get("wire", false))
 	wire_on = bool(from.get("wire_on", false))
 	_keepnet_enabled = int(from.get("version", 1)) >= 2
+	gear_enabled = int(from.get("version",1)) >= 3
+	_gear_owned=[[1],[1],[1]]
+	gear_equipped=Vector3i.ONE
+	if gear_enabled:
+		for i in 3:
+			var kind:=str(GEAR_KINDS[i])
+			_gear_owned[i].assign(from.gear.owned[kind].map(func(v):return int(v)))
+			gear_equipped[i]=int(from.gear.equipped[kind])
 	keepnet.clear()
 	for rec: Dictionary in from.get("keepnet", []):
 		keepnet.append({"key": str(rec.key), "id": int(rec.id), "species":str(rec.get("species","")), "cm": float(rec.cm),
@@ -650,7 +725,7 @@ static func _read(at: String) -> Dictionary:
 	var json := JSON.new()
 	if json.parse(FileAccess.get_file_as_string(at)) != OK or not json.data is Dictionary: return {}
 	var d: Dictionary = json.data
-	if (d.get("version") != 1 and d.get("version") != 2) or not _whole(d.get("points"), MOST_POINTS): return {}
+	if (d.get("version") != 1 and d.get("version") != 2 and d.get("version") != 3) or not _whole(d.get("points"), MOST_POINTS): return {}
 	if not (d.get("bait") is Dictionary and d.get("hooks") is Array and d.get("paid") is Array): return {}
 	for id: Variant in d.bait:
 		if not (id is String and Baits.WORDS.has(id) and _whole(d.bait[id], MOST)): return {}
@@ -667,7 +742,9 @@ static func _read(at: String) -> Dictionary:
 	var wire_fitted: Variant = d.get("wire_on", false)
 	if typeof(wire_owned) != TYPE_BOOL or typeof(wire_fitted) != TYPE_BOOL: return {}
 	if wire_fitted and not wire_owned: return {}
-	if d.get("version") == 2:
+	if d.get("version") == 3:
+		if not _valid_gear(d): return {}
+	if d.get("version") >= 2:
 		if not d.get("keepnet") is Array or not _number(d.get("keepnet_clock"), 0.0, 1e12): return {}
 		var keys := {}
 		# A saleable fish must already have its settlement marker in the
@@ -697,6 +774,25 @@ static func _read(at: String) -> Dictionary:
 			if not stamp is Dictionary or not stamp.get("species") is String or stamp.species.is_empty(): return {}
 			if not _whole(stamp.get("day"), 10000000) or not _number(stamp.get("cm"), .001, 1000.0): return {}
 	return d
+
+static func _valid_gear(d:Dictionary)->bool:
+	var gear:Variant=d.get("gear")
+	if not gear is Dictionary or gear.get("migration")!=1: return false
+	var owned:Variant=gear.get("owned")
+	var equipped:Variant=gear.get("equipped")
+	if not owned is Dictionary or owned.size()!=3 or not equipped is Dictionary or equipped.size()!=3: return false
+	for kind:StringName in GEAR_KINDS:
+		var key:=str(kind)
+		var max_grade:int=GEAR_PRICES[kind].size()
+		var grades:Variant=owned.get(key)
+		var worn:Variant=equipped.get(key)
+		if not grades is Array or grades.is_empty() or grades.size()>max_grade: return false
+		var seen:={}
+		for v:Variant in grades:
+			if not _whole(v,max_grade) or int(v)<1 or seen.has(int(v)): return false
+			seen[int(v)]=true
+		if not seen.has(1) or not _whole(worn,max_grade) or not seen.has(int(worn)): return false
+	return true
 
 static func _number(value: Variant, low: float, high: float) -> bool:
 	return typeof(value) in [TYPE_INT, TYPE_FLOAT] and is_finite(float(value)) and float(value) >= low and float(value) <= high

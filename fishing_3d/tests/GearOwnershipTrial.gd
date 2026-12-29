@@ -1,0 +1,139 @@
+extends SceneTree
+## CI: (?m)^GEAR_OWNERSHIP: [1-9]\d* checks, 0 failures$
+const Purse:=preload("res://scripts/shop/Purse.gd")
+const Grades:=preload("res://scripts/fishing/GearStages.gd")
+const Native:=preload("res://scripts/fishing/RustTug.gd")
+var checks:=0
+var failures:=0
+func check(ok:bool,what:String):
+	checks+=1
+	if not ok:
+		failures+=1
+		printerr("GEAR_OWNERSHIP_FAIL ",what)
+func _initialize(): run.call_deferred()
+func write(at:String,d:Dictionary):
+	var file:=FileAccess.open(at,FileAccess.WRITE)
+	file.store_string(JSON.stringify(d));file.close()
+
+func run():
+	var temp:=DirAccess.create_temp("gear-ownership-XXXXXX")
+	var home:=temp.get_current_dir()
+	var legacy:=home.path_join("legacy.json")
+	var old:=Purse.new(legacy)
+	old.earn(900)
+	old.buy_hook(12)
+	old.buy_bag("paste")
+	var old_data:=old._data()
+	check(old_data.version==1 and not old_data.has("gear"),"real v1 fixture")
+	var p:=Purse.new(legacy)
+	check(p.enable_gear(12) and p.gear_equipped==Vector3i(4,3,2),"legacy equipped hook mapping")
+	check(p.has_gear(&"line",4) and not p.has_gear(&"line",2) and not p.has_gear(&"line",3) and p.has_gear(&"rod",3) and not p.has_gear(&"rod",2) and p.has_gear(&"reel",2),"only exact legacy stages granted")
+	var migrated:=p._data()
+	check(migrated.version==3 and migrated.gear.migration==1 and migrated.points==old_data.points and migrated.bait==old_data.bait and migrated.hooks==old_data.hooks and migrated.settled==old_data.settled,"same purse, no money or data lost")
+	check(Purse.new(legacy)._data()==migrated and p.enable_gear(5) and p._data()==migrated,"persistent marker and no second migration")
+	check(p.set_gear(Vector3i.ONE) and not p.set_gear(Vector3i(2,1,1)),"only owned grades can equip")
+	var before:=p.points
+	check(p.buy_gear(&"line",2)=="" and p.points==before-60 and p.gear_equipped==Vector3i(2,1,1),"purchase and equip one transaction")
+	check(p.buy_gear(&"line",2)!="" and p.buy_gear(&"line",5)!="" and p.buy_gear(&"other",2)!="" and p.points==before-60,"duplicates, range and kind rejected")
+	var snap:=p._data()
+	check(DirAccess.make_dir_absolute(legacy+".tmp")==OK,"inject save failure")
+	check(p.buy_gear(&"rod",2)==Purse.UNSAVED and p._data()==snap and Purse.new(legacy)._data()==snap,"failed buy leaves money, ownership, equipment and disk unchanged")
+	DirAccess.remove_absolute(legacy+".tmp")
+	check(p.buy_gear(&"rod",2)=="" and p.gear_equipped==Vector3i(2,2,1),"retry commits once")
+	var stale:=Purse.new(legacy)
+	check(p.set_gear(Vector3i(4,3,2)) and not stale.set_gear(Vector3i.ONE) and Purse.new(legacy).gear_equipped==Vector3i(4,3,2),"stale writer cannot override")
+	var modern:=home.path_join("modern.json")
+	p=Purse.new(modern)
+	check(p.enable_gear() and p._data().version==3 and p.gear_equipped==Vector3i.ONE,"new marker even without grants")
+	check(p.earn(1000) and p.buy_hook(12)=="" and not p.has_gear(&"line",4) and not p.has_gear(&"rod",3) and not p.has_gear(&"reel",2),"new hook never grants stages")
+	check(Purse.new(modern).enable_gear(12) and Purse.new(modern).gear_equipped==Vector3i.ONE,"reload still never grants stages")
+	check(Purse.HOOK_PRICES=={3:60,7:120,9:180,12:220} and Purse.GEAR_PRICES[&"line"]==[0,60,90,130] and Purse.GEAR_PRICES[&"rod"]==[0,120,300] and Purse.GEAR_PRICES[&"reel"]==[0,180],"all approved exact won prices")
+	var v2path:=home.path_join("v2.json")
+	var v2:=Purse.new(v2path)
+	var rows:={"journal":[]}
+	v2.begin(rows);v2.earn(800);v2.buy_hook(7);v2.buy_hook(9)
+	rows.journal.append({"id":0,"cm":20.0,"grams":300,"appearance_seed":10,"place":"bag"})
+	var cat:=[{"species_id":"fixture","nominal_cm":20.,"value":30}]
+	v2.settle(rows,cat)
+	v2.advance_keepnet(320.0);v2.flush(true)
+	var v2_data:=v2._data()
+	check(v2_data.version==2 and v2.keepnet.size()==1,"real v2 fixture")
+	check(v2.enable_gear(9) and v2.gear_equipped==Vector3i(3,2,2) and v2.has_gear(&"line",2) and not v2.has_gear(&"line",4),"all distinct legacy grants")
+	var after:=v2._data()
+	after.erase("gear");after.version=2
+	check(after==v2_data,"entire preexisting v2 payload unchanged")
+	var invalid:=v2._data()
+	invalid.gear.equipped.line=4
+	write(home.path_join("invalid.json"),invalid)
+	check(Purse.new(home.path_join("invalid.json")).locked,"invalid equipped grade fails closed")
+	var failed:=home.path_join("failed.json")
+	var legacy2:=Purse.new(failed)
+	legacy2.earn(500);legacy2.buy_hook(9)
+	var old_sha:=FileAccess.get_sha256(failed)
+	DirAccess.make_dir_absolute(failed+".tmp")
+	check(not legacy2.enable_gear(9) and not legacy2.gear_enabled and FileAccess.get_sha256(failed)==old_sha,"migration failure no phantom grant")
+	check(legacy2.buy_hook(12)==Purse.UNSAVED and not legacy2.has_hook(12),"no new hook purchase before failed migration can commit")
+	DirAccess.remove_absolute(failed+".tmp")
+	check(legacy2.enable_gear(9) and Purse.new(failed).gear_equipped==Vector3i(3,2,2),"migration retry once")
+	# Actual Lake, shelf, bench, accepted casts and parked rod snapshot.
+	var g=load("res://Lake.tscn").instantiate()
+	g.save_path=home.path_join("lake.json")
+	g.aquarium_save_path=home.path_join("tank.json")
+	root.size=Vector2i(1280,720);root.content_scale_size=Vector2i(1280,720)
+	root.add_child(g);g.set_physics_process(false)
+	await process_frame
+	var f=g.f
+	p=f.purse
+	check(p.gear_enabled and p.gear_equipped==Vector3i.ONE,"actual Lake initializes fresh v3 purse")
+	p.earn(1000)
+	f.rust_enabled=Native.rated_available()
+	g.station_shop.set_purse(p,f.hook_size,f.catalog,g.fish_portraits,f.rust_enabled)
+	g.menu("shop");g.station_shop.show_tab(&"goods")
+	await process_frame;await process_frame
+	var shelf=g.station_shop.shelf
+	check(shelf._gear_available==Native.rated_available() and shelf._rows["gear:line:2"].buy.disabled==not Native.rated_available(),"ABI availability fences purchase")
+	if Native.rated_available():
+		check(shelf._next_gear()=="gear:line:2" and shelf._recommended.text.contains("3호"),"one next suggested")
+		shelf._rows["gear:line:2"].buy.pressed.emit()
+		check(p.has_gear(&"line",2) and f.effective_gear_stages()==Vector3i(2,1,1) and shelf._next_gear()=="gear:rod:2","actual shelf purchase equips for next cast")
+		shelf._rows["gear:rod:2"].buy.pressed.emit()
+		check(f.effective_gear_stages()==Vector3i(2,2,1),"shared second grade")
+	else:
+		shelf._rows["gear:line:2"].buy.pressed.emit()
+		check(not p.has_gear(&"line",2),"older driver cannot purchase")
+		p.buy_gear(&"line",2);p.buy_gear(&"rod",2)
+	g.menu("play")
+	if Native.rated_available():
+		g.menu("gear")
+		var bench=g.tackle_bench
+		bench.pick(2)
+		check(bench.options().size()==4 and bench.options()[0].selectable and not bench.options()[2].selectable,"actual line picker shows owned and locked grades")
+		check(bench.choose_index(0) and f.effective_gear_stages().x==1 and bench.choose_index(1) and f.effective_gear_stages().x==2,"actual picker changes persisted equipment")
+		g.menu("play")
+	f.cancel()
+	var wear_before:Array=f.equipment.rows.duplicate(true)
+	check(f.set_gear_stages(2,2,1),"owned equip through Angling")
+	if not f.bail_open: f.toggle_bail()
+	f.click(true,g.p,g.w);f.tick(.7,g.p);f.click(false,g.p,g.w)
+	check(f.phase=="flight" and f._cast_gear_stages==Vector3i(2,2,1) and f._cast_rated_drag>=0,"physical accepted cast freezes grade and clicks")
+	check(not f.set_gear_stages(1,1,1),"cannot change active cast")
+	var snap_cast:Dictionary=g.camp._kept()
+	check(snap_cast._cast_gear_stages==Vector3i(2,2,1),"Camp stores accepted grade")
+	# Change shared selection from storage while another rod holds the snapshot.
+	# Finish the real flight and lay rod 1 on its stand; hold rod 2.
+	for i in 100:
+		if f.phase!="flight": break
+		f.tick(1.0/60.0,g.p,g.gear.tip.global_position,g.w)
+	check(f.phase=="wait","cast enters actual wait")
+	f.timer=-60.0
+	g.camp.press(1)
+	check(g.camp.hand==1 and g.camp.laid(0) and g.camp.casts[0].kept._cast_gear_stages==Vector3i(2,2,1),"real Camp parks rod one with snapshot")
+	check(f.set_gear_stages(1,1,1) and f.effective_gear_stages()==Vector3i.ONE,"independent shared equip on rod two")
+	g.camp.press(0)
+	check(g.camp.hand==0 and f.phase=="wait" and f._cast_gear_stages==Vector3i(2,2,1) and f._cast_rated_drag==snap_cast._cast_rated_drag,"actual retake restores frozen cast and clicks")
+	f.cancel()
+	check(snap_cast._cast_gear_stages==Vector3i(2,2,1) and snap_cast._cast_rated_drag>=0 and f.equipment.rows==wear_before,"saved cast and per-rod wear unchanged")
+	check(Purse.new(p.path).gear_equipped==Vector3i.ONE,"actual gear choice survives reopen")
+	g.queue_free();await process_frame
+	print("GEAR_OWNERSHIP: %d checks, %d failures"%[checks,failures])
+	quit(0 if failures==0 else 1)

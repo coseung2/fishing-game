@@ -166,14 +166,14 @@ func set_writes_allowed(allowed: bool) -> void:
 
 
 ## The ordinary game's goods, bought with its own purse (Purse).
-func set_purse(purse: RefCounted, hook := 0, catalog: Array=[], portraits:Node=null) -> void:
+func set_purse(purse: RefCounted, hook := 0, catalog: Array=[], portraits:Node=null, gear_available:=false) -> void:
 	if purse == null or not is_instance_valid(_root): return
 	if shelf == null:
 		shelf = Shelf.new()
 		_body.add_child(shelf)
 		for part in _goods: part.hide()
 		_goods = [shelf]
-	shelf.open(purse, hook)
+	shelf.open(purse, hook, gear_available)
 	_sale_catalog=catalog
 	if _sales==null:
 		_sales=KeepnetSalePanel.new()

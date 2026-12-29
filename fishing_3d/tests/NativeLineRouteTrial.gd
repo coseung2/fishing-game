@@ -271,8 +271,8 @@ func run():
 	# The known catalog giant is forced as a bite fixture in open blackwater.
 	w.place_id='amazon_blackwater'
 	w.cover_distance=20.0
-	accepted_cast(f,p,w,'bottom')
 	set_fixture_drag(f,2)
+	accepted_cast(f,p,w,'bottom')
 	var giant:Dictionary=f.catalog[index_of(f,'pirarucu')]
 	var giant_cm:float=pow(15000.0/float(giant.grams_per_cm3),1.0/3.0)
 	strike(f,p,w,'pirarucu',giant_cm)

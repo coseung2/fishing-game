@@ -408,6 +408,8 @@ func _ready():
 		if f.purse.notice!='': _later_notices.append(f.purse.notice)
 		f.catch_log.purse=f.purse
 		f.purse.begin(_kept_fish())
+		if not f.purse.locked and not f.purse.enable_gear(f.hook_size):
+			_later_notices.append(Purse.UNSAVED)
 		_pay_what_is_owed()
 	_aquarium_order=AquariumResidentOrder.new(AquariumResidentOrder.path_for(save_path),
 		_aquarium_order_revision(),records,ext_records)
@@ -640,6 +642,8 @@ func _pay_what_is_owed() -> void:
 ## Between casts: writes down the bait that was used, and tries again what the
 ## disk refused. Tells of trouble once.
 func _mind_purse() -> void:
+	if not f.purse.gear_enabled and not f.purse.locked and Time.get_ticks_msec()>=f.purse._retry_at:
+		f.purse.enable_gear(f.hook_size)
 	var was: bool=f.purse.trouble
 	var wrote: bool=f.purse.flush()
 	if was and wrote: _pay_what_is_owed()
@@ -1685,7 +1689,7 @@ func _open_shop() -> void:
 			display_bait=f.chosen_bait()
 		station_shop.set_legacy_bait_display(display_bait)
 		if f.purse!=null:
-			station_shop.set_purse(f.purse,f.hook_size,f.catalog,fish_portraits)
+			station_shop.set_purse(f.purse,f.hook_size,f.catalog,fish_portraits,f.rust_enabled and f.RustTug.rated_available())
 			# Requests done before there was a purse, or while it could not be saved.
 			var owed: int=0 if f.catch_log==null else f.purse.pay_requests(Requests.done_ids(f.catch_log,f.catalog))
 			if owed>0: station_shop.shelf.say('끝낸 의뢰의 몫 +'+Purse.won(owed))

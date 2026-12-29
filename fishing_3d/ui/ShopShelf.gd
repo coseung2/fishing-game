@@ -22,6 +22,8 @@ const FILLS := {3: .46, 5: .56, 7: .66, 9: .80, 12: 1.0}
 var purse: Purse
 ## The hook on the rod in the hand.
 var _worn := 0
+var _gear_available:=false
+var _recommended:Label
 var _points: Label
 var _said: Label
 var _rows := {}
@@ -41,9 +43,10 @@ func _init() -> void:
 	_build()
 
 
-func open(of: Purse, hook := 0) -> void:
+func open(of: Purse, hook := 0, gear_available:=false) -> void:
 	purse = of
 	_worn = hook
+	_gear_available=gear_available
 	_sync_pictures()
 	if purse.locked: say("지갑 파일을 읽지 못해 지금은 살 수 없어요. 원본은 그대로 두었어요", true)
 	else: say("")
@@ -63,6 +66,8 @@ func _show_pictures() -> void:
 	_pictures.set_capture_enabled(true)
 	for size: int in SIZES: _pictures.want(&"hook", _state(size), Callable())
 	_pictures.want(&"leader", _leader_state(), Callable())
+	for kind:StringName in Purse.GEAR_KINDS:
+		_pictures.want(kind,_gear_state(),Callable())
 
 
 func say(words: String, warn := false) -> void:
@@ -79,16 +84,52 @@ static func _leader_state() -> Dictionary:
 	return {"rig": "float", "hook": 5, "worn": 0.0, "wire": true}
 
 
+static func _gear_state()->Dictionary:
+	return {"rig":"float","hook":5,"strong":false,"worn":0.0}
+
+static func _gear_id(id:Variant)->Array:
+	if not id is String or not id.begins_with("gear:"): return []
+	var fields:PackedStringArray=id.split(":")
+	if fields.size()!=3 or not fields[2].is_valid_int(): return []
+	var kind:=StringName(fields[1])
+	var grade:=int(fields[2])
+	if kind not in Purse.GEAR_KINDS or grade<2 or grade>Purse.GEAR_PRICES[kind].size(): return []
+	return [kind,grade]
+
+static func _sku(kind:StringName,grade:int)->String:
+	return "gear:%s:%d"%[kind,grade]
+
+## A single next purchase, not a sequence gate. Older freely granted high
+## grades do not get a recommendation to buy a weaker intermediate grade.
+func _next_gear()->Variant:
+	if purse==null or not purse.gear_enabled or not _gear_available: return null
+	for route:Array in [[&"line",2],[&"rod",2],[&"hook",7],[&"line",3],[&"reel",2],[&"hook",9],[&"line",4],[&"rod",3],[&"hook",12]]:
+		var kind:StringName=route[0]
+		var grade:int=route[1]
+		if kind==&"hook":
+			if not purse.hooks.any(func(h:int)->bool:return h>=grade): return grade
+		else:
+			var owned_higher:=false
+			for tier in range(grade,Purse.GEAR_PRICES[kind].size()+1):
+				if purse.has_gear(kind,tier): owned_higher=true
+			if not owned_higher: return _sku(kind,grade)
+	return null
+
 func buy(id: Variant) -> void:
 	if purse == null: return
 	var why: String
-	if id is String and id == WIRE: why = purse.buy_wire()
+	var gear:=_gear_id(id)
+	if not gear.is_empty():
+		if not _gear_available: say("이 실행 모드에서는 새 장비 등급을 쓸 수 없어요",true);return
+		why=purse.buy_gear(gear[0],gear[1])
+	elif id is String and id == WIRE: why = purse.buy_wire()
 	elif id is String: why = purse.buy_bag(id)
 	else: why = purse.buy_hook(id)
 	if why != "":
 		say(why, true)
 		return
-	if id is String and id == WIRE: say("와이어 목줄을 샀어요")
+	if not gear.is_empty(): say("%s을 사고 장착했어요"%Purse.GEAR_NAMES[gear[0]][gear[1]-1])
+	elif id is String and id == WIRE: say("와이어 목줄을 샀어요")
 	elif id is String: say("%s %d번 쓸 만큼 담았어요" % [Baits.WORDS[id], Purse.BAG])
 	else: say("%d호 바늘과 목줄을 샀어요" % id)
 
@@ -96,10 +137,20 @@ func buy(id: Variant) -> void:
 func refresh() -> void:
 	if purse == null: return
 	_points.text = Purse.won(purse.points)
+	var next:Variant=_next_gear()
+	_recommended.text="다음 추천 · "+str(_rows[next].title.text) if next!=null else ("이 실행 모드에서는 장비 등급 구매를 할 수 없어요" if not _gear_available else "")
 	for id: Variant in _rows:
 		var row: Dictionary = _rows[id]
 		var cost: int
-		if id is String and id == WIRE:
+		var gear:=_gear_id(id)
+		row.title.add_theme_color_override(&"font_color",Kit.GOLD if next!=null and str(id)==str(next) else Kit.CREAM)
+		if not gear.is_empty():
+			cost=Purse.GEAR_PRICES[gear[0]][gear[1]-1]
+			var owned:bool=purse.has_gear(gear[0],gear[1])
+			row.had.text="쓰는 중" if purse.equipped_gear(gear[0])==gear[1] else "가지고 있음" if owned else ""
+			row.buy.visible=not owned
+			row.buy.disabled=purse.locked or not purse.gear_enabled or not _gear_available or purse.points<cost
+		elif id is String and id == WIRE:
 			cost = Purse.WIRE_PRICE
 			var has_wire: bool = purse.has_wire()
 			row.had.text = "" if not has_wire else "쓰는 중" if purse.wire_fitted() else "가지고 있음"
@@ -115,7 +166,7 @@ func refresh() -> void:
 			var has: bool = purse.has_hook(id)
 			row.had.text = "" if not has else "쓰는 중" if id == _worn else "가지고 있음"
 			row.buy.visible = not has
-			row.buy.disabled = purse.locked or purse.points < cost
+			row.buy.disabled = purse.locked or (purse.gear_migration_requested and not purse.gear_enabled) or purse.points < cost
 		row.buy.text = Purse.won(cost)
 		row.buy.accessibility_name = "%s %s에 사기" % [row.title.text, Purse.won(cost)]
 
@@ -151,8 +202,27 @@ func _build() -> void:
 	var bags := _column("미끼 한 봉지, %d번" % Purse.BAG)
 	halves.add_child(bags)
 	for id: String in BAGS: bags.add_child(_row(id, Baits.WORDS[id], ABOUT[id], Kit.icon(id), ""))
-	var box := _column("바늘과 목줄, 한 번 사면 계속")
-	halves.add_child(box)
+	var right:=_column("장비 · 한 번 사면 계속")
+	halves.add_child(right)
+	_recommended=_words("",15,Kit.GOLD,true)
+	_recommended.clip_text=true
+	right.add_child(_recommended)
+	var scroll:=ScrollContainer.new()
+	scroll.horizontal_scroll_mode=ScrollContainer.SCROLL_MODE_DISABLED
+	scroll.size_flags_vertical=SIZE_EXPAND_FILL
+	right.add_child(scroll)
+	var box:=VBoxContainer.new()
+	box.size_flags_horizontal=SIZE_EXPAND_FILL
+	box.add_theme_constant_override(&"separation",6)
+	scroll.add_child(box)
+	for kind:StringName in Purse.GEAR_KINDS:
+		for grade in range(2,Purse.GEAR_PRICES[kind].size()+1):
+			var about: String
+			match kind:
+				&"line": about="원줄 강도 %.1f kgf"%Purse.GearStages.LINE_KGF[grade-1]
+				&"rod": about="더 큰 하중을 견디는 낚싯대"
+				&"reel": about="더 강한 감기와 드래그"
+			box.add_child(_row(_sku(kind,grade),Purse.GEAR_NAMES[kind][grade-1],about,null,Pictures.key_of(kind,_gear_state())))
 	for size: int in SIZES:
 		box.add_child(_row(size, "%d호 바늘" % size, "%s, %s까지 버텨요" % [ABOUT[size], Hooks.made_for(size)], null, Pictures.key_of(&"hook", _state(size))))
 	box.add_child(_row(WIRE, "와이어 목줄", "이빨에 강해요, 다른 고기는 덜 물어요", null, Pictures.key_of(&"leader", _leader_state())))
