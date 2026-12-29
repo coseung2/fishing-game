@@ -15,12 +15,19 @@ const Mesher:=preload('res://assets/AquariumMeshes.gd')
 const Timber:=preload('res://maps/photoreal/Timber.gd')
 static var _mesh:Mesh
 static func ready()->bool:return ResourceLoader.exists(MODEL) and ResourceLoader.exists(WEAR)
-static func build(world,serial:int)->Node3D:
+## REUSE only: this mesh is retained read-only and the boats dress their
+## own nodes, not its surfaces. Skip the scene when the mesh is already held.
+static func arrival_paths()->Array:
+	if not ready(): return []
+	return ([MODEL] if _mesh==null else [])+[WEAR]
+
+static func build(world,serial:int,arrival=null)->Node3D:
 	var root:=Node3D.new()
 	root.name='HarbourSkiff_%d'%serial
 	world.add_child(root)
 	if _mesh==null:
-		var scene:Node=load(MODEL).instantiate()
+		var asset:PackedScene=(arrival.take(MODEL) if arrival!=null else load(MODEL)) as PackedScene
+		var scene:Node=asset.instantiate()
 		_mesh=(scene.find_children('*','MeshInstance3D',true,false)[0] as MeshInstance3D).mesh
 		scene.free()
 	var boat:=MeshInstance3D.new()
@@ -40,7 +47,7 @@ static func build(world,serial:int)->Node3D:
 		'rope':{'paint':'a49c84','gloss':.88,'rope':1.0,'chip':0.0},
 		'beacon':{'paint':'8f1d14','gloss':.24,'chip':0.0,'dirt':.5},
 	}
-	var worn:Texture2D=load(WEAR)
+	var worn:Texture2D=(arrival.take(WEAR) if arrival!=null else load(WEAR)) as Texture2D
 	var stains:Dictionary=preload('res://maps/Fidelity.gd').scan('concrete_wall_006')
 	for k in _mesh.get_surface_count():
 		var had:=_mesh.surface_get_material(k)

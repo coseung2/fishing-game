@@ -27,6 +27,7 @@ const Walker:=preload('res://Walker.gd')
 const Timber:=preload('res://maps/photoreal/Timber.gd')
 const Mesher:=preload('res://assets/AquariumMeshes.gd')
 const WornStone:=preload('res://maps/photoreal/WornStone.gd')
+const ArrivalPrefetch:=preload('res://maps/photoreal/ArrivalPrefetch.gd')
 ## The wooded headland on the east shore: one broad back that comes down from
 ## the hill to the lake and cuts the straight way along the water. Its ridge
 ## line as (x, z, height of the top above the lake).
@@ -180,12 +181,34 @@ func ambience()->Dictionary:
 
 const TORII:=Vector3(27,0,-25)
 
+## The first ground and stone skins are ordinary immutable texture loads.
+## Start only these eight at most; Fidelity.scan() still takes them in its usual
+## order through REUSE. No privately loaded tree/cover geometry is requested.
+func _arrival_textures()->Array:
+	var paths:Array=[]
+	if not scanned or not Fidelity.photoreal(): return paths
+	var g:Variant=look.get('ground',{})
+	if g is Dictionary and look.has('ground'):
+		for id in [g.get('main',''),g.get('alt',g.get('main',''))]:
+			var prefix:=Fidelity.DIR+str(id)
+			if ResourceLoader.exists(prefix+'_diff.webp'):
+				for suffix in ['_diff.webp','_nor.webp','_arm.webp']: paths.append(prefix+suffix)
+	# _toros() always asks Timber.finish for mossy_rock in the embankment.
+	# Only two of that scan fit the eight-resource cohort; ARM loads as before.
+	var stone:=Fidelity.DIR+'mossy_rock'
+	if ResourceLoader.exists(stone+'_diff.webp'):
+		paths.append_array([stone+'_diff.webp',stone+'_nor.webp'])
+	return paths
+
 func build():
+	var arrival:=ArrivalPrefetch.new()
+	arrival.request(_arrival_textures())
 	Props.bind_place(self,PAINTS)
 	_seed_construction(3776)
 	set_wind(Vector2(.4,.9),.3)
 	terrain()
 	embankment()
+	arrival.close() # Collect our own requests even when synchronous loads joined them.
 	shrine_island()
 	jetty()
 	woods()

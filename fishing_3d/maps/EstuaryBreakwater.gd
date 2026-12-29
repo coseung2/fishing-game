@@ -24,6 +24,8 @@ const Mesher:=preload('res://assets/AquariumMeshes.gd')
 const MarketStall:=preload('res://maps/photoreal/MarketStall.gd')
 const StemProfile:=preload('res://maps/photoreal/StemProfile.gd')
 const PROP_WEAR:=preload('res://maps/photoreal/harbour/HarbourPropWear.gdshader')
+const ArrivalPrefetch:=preload("res://maps/photoreal/ArrivalPrefetch.gd")
+var _arrival_loads: ArrivalPrefetch
 const DRUM_TIDE:="res://assets/photoreal/solbaram_harbour/drums/solbaram_drum_tideblue.tscn"
 const DRUM_OAT:="res://assets/photoreal/solbaram_harbour/drums/solbaram_drum_oatopen.tscn"
 const METER_SCENE:="res://assets/photoreal/solbaram_harbour/meter/SolbaramMeter.tscn"
@@ -409,7 +411,19 @@ func ambience()->Dictionary:
 	return {'birds':-26.0,'wind':-17.0,'shore':-8.0,
 		'birds_stream':'res://maps/audio/gulls.ogg','shore_stream':'res://maps/audio/lapping.ogg'}
 
+# These scenes are normally loaded with REUSE, then instantiated with node
+# overrides; none of their source meshes/materials is redressed in place.
+func _arrival_scene(path:String)->PackedScene:
+	return (_arrival_loads.take(path) if _arrival_loads!=null else load(path)) as PackedScene
+
 func build():
+	if scanned and FileAccess.file_exists("res://project.binary") and not FileAccess.file_exists("res://project.godot"):
+		_arrival_loads=ArrivalPrefetch.new()
+		# Skiffs and drums are used at the quay; the other props in the village.
+		# Do not request private mutable imports or already-baked village meshes.
+		# Laundry's custom shader and @tool script keep their original
+		# synchronous first load; do not overlap their compilation.
+		_arrival_loads.request(Skiff.arrival_paths()+[DRUM_TIDE,DRUM_OAT,METER_SCENE,AFRAME_L0,AFRAME_L1])
 	# Photoreal tier: the place's look.paint/surface already cover the quay,
 	# shed and boats; binding the place lets the shared props use its paint
 	# keys and the prop scans for the flat metal they add.
@@ -430,6 +444,9 @@ func build():
 	east_breakwater()
 	quay()
 	village()
+	if _arrival_loads!=null:
+		_arrival_loads.close()
+		_arrival_loads=null
 	beach()
 	weather({
 		'horizon':Vector3(.78,.86,.92),'zenith':Vector3(.27,.48,.75),
@@ -1302,7 +1319,7 @@ func quay():
 	var trims=['2f5f9e','b23a2e','2f8a6e','2f5f9e','c78a1b']
 	for i in 5:
 		# Most of a small harbour's fleet is open outboard boats; one is decked.
-		var b=(Skiff.build(self,i) if i!=4 and Skiff.ready() else Harbour.boat(self,trims[i],70+i)) if scanned else boat('fishing',trims[i])
+		var b=(Skiff.build(self,i,_arrival_loads) if i!=4 and Skiff.ready() else Harbour.boat(self,trims[i],70+i)) if scanned else boat('fishing',trims[i])
 		b.position=Vector3(8+i*6.6,0,ROOT_Z-3.4)
 		# Real lengths: three along the wall, two rafted outside them.
 		if scanned: b.position=Vector3([9.2,20.6,31.8,10.4,22.0][i],0,ROOT_Z-(2.05 if i<3 else 5.35))
@@ -1500,7 +1517,7 @@ func _harbour_life_props() -> void:
 	_life_net(Vector3(37.9,1.30,35.7),.42,7613)
 
 func _place_drum(path:String,pos:Vector3,yaw:float,seed_val:float) -> void:
-	var n:Node3D=load(path).instantiate() as Node3D
+	var n:Node3D=_arrival_scene(path).instantiate() as Node3D
 	n.name='SolbaramDrum_%s_%d'%['tide' if path==DRUM_TIDE else 'oat',int(abs(pos.x*10))]
 	n.position=pos;n.rotation.y=yaw
 	add_child(n)
@@ -1529,7 +1546,7 @@ func _place_harbour_drums() -> void:
 	_place_drum(DRUM_OAT,Vector3(22.82,1.30,39.16),3.62,14.8)
 
 func _place_meter(xf:Transform3D,base_y:float,conduit:SurfaceTool,serial:int) -> void:
-	var n:Node3D=load(METER_SCENE).instantiate() as Node3D
+	var n:Node3D=_arrival_scene(METER_SCENE).instantiate() as Node3D
 	n.name='SolbaramMeter_%d'%serial
 	n.transform=xf;add_child(n)
 	for branch in ['Near','Far']:
@@ -1553,8 +1570,8 @@ func _place_meter(xf:Transform3D,base_y:float,conduit:SurfaceTool,serial:int) ->
 	Timber.pole(conduit,PackedVector3Array([elbow_l,elbow_h]),.015,.015,0,6,0.0)
 
 func _place_aframe(pos:Vector3,yaw:float,text:String) -> void:
-	var l0:Node3D=load(AFRAME_L0).instantiate() as Node3D
-	var l1:Node3D=load(AFRAME_L1).instantiate() as Node3D
+	var l0:Node3D=_arrival_scene(AFRAME_L0).instantiate() as Node3D
+	var l1:Node3D=_arrival_scene(AFRAME_L1).instantiate() as Node3D
 	var shared:Array=[]
 	for node in l0.find_children('*','MeshInstance3D',true,false):
 		var mi:=node as MeshInstance3D
