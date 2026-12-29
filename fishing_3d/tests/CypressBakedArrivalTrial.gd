@@ -19,6 +19,43 @@ func check(ok:bool, note:String) -> void:
 func _initialize() -> void:
 	run.call_deferred()
 
+## A Windows Forward+ bake and Linux headless live planner can round the
+## same coordinate differently by one float32 ULP (observed max 7.63 µm).
+## Preserve type, keys, counts, sequence and all discrete values exactly;
+## compare only floating components with a fixed 10 µm absolute bound.
+## Same-runtime live/replay geometry and RNG checks below remain byte exact.
+const BAKE_COMPONENT_EPS := 0.00001
+
+func same_bake_value(a:Variant,b:Variant) -> bool:
+	if typeof(a) != typeof(b): return false
+	if a == b: return true
+	match typeof(a):
+		TYPE_FLOAT:
+			return is_finite(a) and is_finite(b) and absf(a-b) <= BAKE_COMPONENT_EPS
+		TYPE_VECTOR2, TYPE_VECTOR3, TYPE_VECTOR4, TYPE_COLOR, TYPE_QUATERNION:
+			var count := 2 if typeof(a) == TYPE_VECTOR2 else (3 if typeof(a) == TYPE_VECTOR3 else 4)
+			for i in count:
+				if not same_bake_value(a[i],b[i]): return false
+			return true
+		TYPE_BASIS:
+			for i in 3:
+				if not same_bake_value(a[i],b[i]): return false
+			return true
+		TYPE_TRANSFORM3D:
+			return same_bake_value(a.basis,b.basis) and same_bake_value(a.origin,b.origin)
+		TYPE_DICTIONARY:
+			if a.size() != b.size(): return false
+			for key:Variant in a:
+				if not b.has(key) or not same_bake_value(a[key],b[key]): return false
+			return true
+		TYPE_ARRAY, TYPE_PACKED_VECTOR2_ARRAY, TYPE_PACKED_VECTOR3_ARRAY, TYPE_PACKED_VECTOR4_ARRAY, TYPE_PACKED_COLOR_ARRAY, TYPE_PACKED_FLOAT32_ARRAY, TYPE_PACKED_FLOAT64_ARRAY, TYPE_PACKED_INT32_ARRAY, TYPE_PACKED_INT64_ARRAY, TYPE_PACKED_BYTE_ARRAY:
+			if a.size() != b.size(): return false
+			for i in a.size():
+				if not same_bake_value(a[i],b[i]): return false
+			return true
+		_:
+			return false
+
 func scanned_map():
 	var world = Catalog.create(ID)
 	world.scanned = true
@@ -59,6 +96,12 @@ func enter(g, world) -> bool:
 	return g.travel(ID)
 
 func run() -> void:
+	check(same_bake_value(Vector3(80.0,0,0),Vector3(80.0+0.00000763,0,0)),'float32 ULP accepted')
+	check(not same_bake_value(Vector3(80.0,0,0),Vector3(80.0+0.00003,0,0)),'larger movement rejected')
+	check(not same_bake_value([1,2],[2,1]),'discrete sequence rejected')
+	check(not same_bake_value([Vector3.ZERO],[Vector3.ZERO,Vector3.ZERO]),'changed count rejected')
+	check(not same_bake_value({"a":1},{"b":1}),'changed key rejected')
+	check(not same_bake_value(1,1.0),'discrete type rejected')
 	var live = scanned_map()
 	Baked.recording = true
 	live.make()
@@ -80,7 +123,7 @@ func run() -> void:
 	for part:String in travel_parts:
 		check(decoded.has(part) and shipped.has(part),'travel part '+part)
 		if decoded.has(part) and shipped.has(part):
-			check(var_to_bytes(decoded[part]) == var_to_bytes(shipped[part]),'fresh versus shipped '+part)
+			check(same_bake_value(decoded[part],shipped[part]),'fresh versus shipped '+part)
 	var moss := 0
 	for key:String in decoded:
 		if key.begins_with('cypress_moss_'):
