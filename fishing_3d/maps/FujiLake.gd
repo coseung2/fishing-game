@@ -612,7 +612,10 @@ func _near_path(x:float,z:float,room:float)->bool:
 
 ## Ground where no tree stands: the paths, and the view from the crest.
 func _kept_open(x:float,z:float)->bool:
-	if _near_path(x,z,PATH_ROOM): return true
+	return _near_path(x,z,PATH_ROOM) or _in_view(x,z)
+
+## The wedge from the crest toward the summit.
+func _in_view(x:float,z:float)->bool:
 	var to:=Vector2(x,z)-STAIR[1]
 	if to.length()>VIEW_REACH or to.length()<.5: return false
 	return absf((Vector2(FUJI.x,FUJI.z)-STAIR[1]).angle_to(to))<deg_to_rad(VIEW_HALF)
@@ -633,18 +636,23 @@ func _cedar_places()->Array:
 			var tall:=rng.randf_range(7.0,12.5)
 			var turn:=rng.randf()*TAU
 			var pick:=rng.randf()
-			x+=3.8
+			x+=3.4
 			var by_stair:=_along([STAIR[0],STAIR[1]],px,pz)
 			var lake_side:bool=(STAIR[1]-STAIR[0]).cross(Vector2(px,pz)-STAIR[0])<0.0
 			var belt:bool=lake_side and by_stair.x<12.0
 			if not (_on_headland(px,pz) or belt): continue
-			if shore(px,pz)<1.2 or _on_scarp(px,pz) or _kept_open(px,pz) or Vector2(px,pz).distance_to(GREAT_CEDAR)<3.5: continue
+			if shore(px,pz)<1.2 or _on_scarp(px,pz) or _near_path(px,pz,PATH_ROOM) or Vector2(px,pz).distance_to(GREAT_CEDAR)<3.5: continue
+			if _in_view(px,pz):
+				# Young growth, its tops under the line from the crest to the lake.
+				var under:float=STAIR_TOP+.6-Vector2(px,pz).distance_to(STAIR[1])*.08-drawn_height(px,pz)
+				tall=minf(tall*.55,under)
+				if tall<2.0: continue
 			if absf(px-30.0)<3.0 or Vector2(px,pz).distance_to(ISLAND)<ISLAND_CLEAR: continue
 			# Mostly cedar, with maples turned red and gold among them.
 			var kind:=(0 if pick<.33 else 1) if pick<.65 else (2 if pick<.83 else 3)
 			if belt and by_stair.x<9.0: kind=kind%2
 			trees.append([Transform3D(Basis(Vector3.UP,turn)*Basis.from_scale(Vector3.ONE*tall),Vector3(px,drawn_height(px,pz),pz)),kind])
-		z+=3.8
+		z+=3.4
 	return trees
 
 func headland()->void:
@@ -791,17 +799,22 @@ func _headland_rocks()->void:
 		var a:Vector2=SCARP[i]
 		var b:Vector2=SCARP[i+1]
 		var way:=(b-a).normalized()
-		var run:=rng.randf_range(0.0,1.0)
+		var into:=Vector2(way.y,-way.x)
+		var run:=rng.randf_range(0.0,.6)
 		while run<a.distance_to(b):
-			var p:=a+way*run+Vector2(way.y,-way.x)*rng.randf_range(-.1,.6)
-			var size:=rng.randf_range(.55,1.35)
-			var turn:=rng.randf()*TAU
-			var sunk:=rng.randf_range(.0,.5)
-			run+=rng.randf_range(1.1,2.2)
-			if _near_path(p.x,p.y,1.0) and _along(STAIR,p.x,p.y).x<size+1.6: continue
-			var low:=maxf(float(height(p.x+way.y*-.8,p.y-way.x*-.8)),LEDGE_TOP-.3)
-			rocks.append(Transform3D(Basis(Vector3.UP,turn).scaled(Vector3(1.25,.85,1.0)*size),Vector3(p.x,low+size*.3+sunk,p.y)))
-	boulders(rocks,Color('77736a'))
+			var p:=a+way*run
+			run+=rng.randf_range(.8,1.3)
+			var low:float=height(p.x-into.x*.3,p.y-into.y*.3)
+			var high:float=height(p.x+into.x*1.1,p.y+into.y*1.1)
+			# Ledges of broken rock, one above another, set into the face.
+			for tier:float in [.12,.6]:
+				var q:=p+into*(tier*.7+rng.randf_range(-.12,.2))+way*rng.randf_range(-.4,.4)
+				var size:=rng.randf_range(.6,1.15)
+				var turn:=atan2(way.x,way.y)+PI*.5+rng.randf_range(-.5,.5)
+				var rise:=rng.randf_range(-.15,.25)
+				if high-low<.8 or _along(STAIR,q.x,q.y).x<size+1.5: continue
+				rocks.append(Transform3D(Basis(Vector3.UP,turn).scaled(Vector3(.85,.8,1.35)*size),Vector3(q.x,maxf(low,0.0)+(high-low)*tier+size*.15+rise,q.y)))
+	boulders(rocks,Color('aaa596'))
 	var wet:=[]
 	for i in range(1,LEDGE.size()-1):
 		var a:Vector2=LEDGE[i]
@@ -817,7 +830,7 @@ func _headland_rocks()->void:
 			run+=rng.randf_range(.35,.9)
 			if _along(SCARP,p.x,p.y).x<1.2: continue
 			wet.append(Transform3D(Basis(Vector3.UP,turn).scaled(Vector3(1.2,.7,1.0)*size),Vector3(p.x,maxf(float(height(p.x,p.y)),-.12),p.y)))
-	boulders(wet,Color('55524b'))
+	boulders(wet,Color('8d887b'))
 
 ## Whether turning (-way.y, way.x) from p along the path goes away from the
 ## rock face, out to the water.
@@ -831,11 +844,23 @@ func _headland_cover()->void:
 	if not Cover.ready(): return
 	var rng:=RandomNumberGenerator.new()
 	rng.seed=3784
-	var sets:={'litter':[],'fern':[],'grass':[],'weed_moss':[],'weed_stems':[]}
-	for i in 3600:
+	var sets:={'litter':[],'fern':[],'grass':[],'weed_moss':[],'weed_stems':[],'weed_bushy':[]}
+	# A fringe hanging over the lip of the rock.
+	for i in SCARP.size()-1:
+		var a:Vector2=SCARP[i]
+		var way:=(SCARP[i+1]-a).normalized()
+		var run:=0.0
+		while run<a.distance_to(SCARP[i+1]):
+			var p:=a+way*run+Vector2(way.y,-way.x)*rng.randf_range(1.0,1.8)
+			var size:=rng.randf_range(.8,1.4)
+			var pick:String=['fern','weed_bushy','grass','weed_moss'][rng.randi()%4]
+			run+=rng.randf_range(.5,.9)
+			if _near_path(p.x,p.y,1.7) or height(p.x,p.y)<1.0: continue
+			_lay(sets[pick],rng,Vector3(p.x,0,p.y),0.0,0.0,size)
+	for i in 4200:
 		var x:=rng.randf_range(38.0,90.0)
 		var z:=rng.randf_range(-27.0,28.0)
-		var pick:String=['litter','litter','litter','litter','fern','fern','grass','weed_moss','weed_stems'][rng.randi()%9]
+		var pick:String=['litter','litter','litter','litter','fern','fern','grass','weed_moss','weed_stems','weed_bushy'][rng.randi()%10]
 		var size:=rng.randf_range(.7,1.35)
 		if not _on_headland(x,z) and _along(STAIR,x,z).x>6.0: continue
 		if shore(x,z)<.6 or _near_path(x,z,1.5) or _on_scarp(x,z): continue
