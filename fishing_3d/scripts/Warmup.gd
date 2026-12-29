@@ -53,6 +53,8 @@ func arrive() -> void:
 	var at: Vector3 = eye.global_position + ahead.normalized() * 30.0
 	at.y = -BELOW
 	game.w.warm_splash(at)
+	# What a place alone brings out later (the Amazon's boto).
+	if game.w.has_method("warm_own"): game.w.warm_own(at)
 	_expect_leap()
 	_left = 0
 	_warming_msaa = get_viewport().msaa_3d

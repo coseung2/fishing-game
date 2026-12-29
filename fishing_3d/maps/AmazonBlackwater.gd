@@ -17,6 +17,7 @@ const AmazonGround := preload('res://maps/photoreal/AmazonGround.gd')
 const AmazonRidges := preload('res://maps/photoreal/AmazonRidges.gd')
 const AmazonLife := preload('res://maps/photoreal/AmazonLife.gd')
 const AmazonProps := preload('res://maps/photoreal/AmazonProps.gd')
+const AmazonBoto := preload('res://maps/photoreal/AmazonBoto.gd')
 var _riverfront := AmazonProps.new()
 var _habitat: AmazonLife
 ## Photoreal tier: 2K scans for the dock's, house's and riverboat's repeated
@@ -472,7 +473,9 @@ func kapok(at:Vector3):
 	if scanned: IgapoTrees.kapok(self,at)
 	else: crowns(limbs,Vector3(.62,.8,.5),[0,3],'8a7e6c')
 
-var _boto:Node3D
+var _boto:MeshInstance3D
+var _boto_skin:ShaderMaterial
+var _warm_frames:=0
 var _boto_run={}
 var _next_boto:=14.0
 func life():
@@ -485,24 +488,15 @@ func life():
 	emitter('res://maps/audio/lapping.ogg',Vector3(0,.2,DOCK_Z-3),4,-8.0,25)
 	emitter('res://maps/audio/jungle.ogg',Vector3(-30,8,46),22,-10.0,120)
 	emitter('res://maps/audio/jungle.ogg',Vector3(40,8,44),22,-12.0,120)
-	_boto=Node3D.new()
-	add_child(_boto)
-	var pink=paint('d89a9c',.45)
-	var body=lathe([Vector2(.02,-1.3),Vector2(.22,-1.0),Vector2(.34,-.3),Vector2(.32,.4),Vector2(.2,.9),Vector2(.08,1.3),Vector2(.05,1.55)],12,pink)
-	var o=draw_mesh(_boto,body,Vector3.ZERO,null)
-	o.rotation.x=-PI/2
-	var hump=SphereMesh.new()
-	hump.radius=.1
-	hump.height=.2
-	var h=draw_mesh(_boto,hump,Vector3(0,.33,.1),pink)
-	h.scale=Vector3(.6,1.2,3.0)
-	var beak=CylinderMesh.new()
-	beak.top_radius=.04
-	beak.bottom_radius=.07
-	beak.height=.5
-	var bk=draw_mesh(_boto,beak,Vector3(0,-.05,-1.5),pink)
-	bk.rotation.x=PI/2
+	_boto=MeshInstance3D.new()
+	_boto.name='Boto'
+	_boto.mesh=AmazonBoto.mesh()
+	_boto_skin=shaded('res://maps/photoreal/AmazonBoto.gdshader')
+	_boto.material_override=_boto_skin
+	# The shader carries it along its run: everywhere it can reach from here.
+	_boto.custom_aabb=AABB(Vector3(-.6,-4.0,-8.5),Vector3(1.2,5.0,11.5))
 	_boto.visible=false
+	add_child(_boto)
 	_habitat=AmazonLife.new()
 	_habitat.install(self,fireflies)
 
@@ -510,20 +504,30 @@ func _process(dt):
 	super(dt)
 	_roll(dt)
 
-## A boto surfacing: a slow roll, back and hump breaking the water, then gone.
+## Draws the boto once, out of sight, so that its first roll does not stop the
+## game while its shader is made (scripts/Warmup.gd).
+func warm_own(at:Vector3)->void:
+	if _boto==null or not _boto_run.is_empty(): return
+	_boto.position=at
+	_boto.basis=Basis.IDENTITY
+	_boto_skin.set_shader_parameter('head',3.6)
+	_boto.visible=true
+	_warm_frames=6
+
+## A boto surfacing: the melon first, the back arching over, the flukes after,
+## then gone (AmazonBoto.gdshader bends it; here it only comes further along).
 func _roll(dt:float):
 	if _boto==null: return
+	if _warm_frames>0:
+		_warm_frames-=1
+		if _warm_frames==0: _boto.visible=false
 	if not _boto_run.is_empty():
 		_boto_run.t+=dt
 		var u:float=_boto_run.t/2.4
-		var p:Vector3=_boto_run.from+_boto_run.dir*u*5.0
-		var y=-.75+sin(u*PI)*.92
-		_boto.position=Vector3(p.x,y,p.z)
-		var slope=cos(u*PI)*.92*PI/5.0
-		_boto.basis=Basis.looking_at(_boto_run.dir+Vector3(0,slope,0),Vector3.UP)
+		_boto_skin.set_shader_parameter('head',u*(5.0+AmazonBoto.LONG))
 		if u>=1.0:
 			_boto.visible=false
-			_ring_at(p,1.4)
+			_ring_at(_boto_run.from+_boto_run.dir*5.0+Vector3(0,-.75,0),1.4)
 			_boto_run={}
 		return
 	_next_boto-=dt
@@ -541,6 +545,10 @@ func _roll(dt:float):
 		if height(p.x,p.z)>-2.0 or shore(p.x,p.z)>-4: continue
 		var dir=Vector3.FORWARD.rotated(Vector3.UP,motion_rng.randf()*TAU)
 		_boto_run={'from':p,'dir':dir,'t':0.0}
+		_boto.position=p
+		_boto.basis=Basis.looking_at(dir,Vector3.UP)
+		_boto_skin.set_shader_parameter('head',0.0)
+		_warm_frames=0
 		_boto.visible=true
 		_ring_at(p+dir*1.2,1.6)
 		_splash_at(p,-24.0)
