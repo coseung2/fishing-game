@@ -760,7 +760,7 @@ func charter_boat():
 	_to_visual(flag_o)
 	for side in [-1.0,1.0]:
 		var name_plate:=Label3D.new()
-		name_plate.font=preload('res://Gowun.ttf')
+		name_plate.font=preload('res://maps/PlaceFont.gd').font()
 		name_plate.text='푸른여호'
 		name_plate.font_size=64
 		name_plate.pixel_size=.006
@@ -891,7 +891,7 @@ func _names(parent:Node3D,called:String,port:String,ink:=Color('1c3f6e'))->void:
 	_letters(parent,port,Transform3D(Basis.IDENTITY,Vector3(0,CharterBoat.DECK-.30,CharterBoat.STERN+.006)),.0032,ink)
 func _letters(parent:Node3D,text:String,at:Transform3D,size:float,ink:Color)->void:
 	var o:=Label3D.new()
-	o.font=preload('res://Gowun.ttf')
+	o.font=preload('res://maps/PlaceFont.gd').font()
 	o.text=text
 	o.font_size=72
 	o.pixel_size=size

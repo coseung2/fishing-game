@@ -232,7 +232,7 @@ static func mesh_lines(parent,segments,hex,alpha):
 static func lettering(parent,pos,lines,px,hex,metres=1.4):
 	var l=Label3D.new()
 	l.text=lines
-	l.font=preload('res://Gowun.ttf')
+	l.font=preload('res://maps/PlaceFont.gd').font()
 	l.font_size=px
 	l.pixel_size=.004
 	l.modulate=Color(hex)

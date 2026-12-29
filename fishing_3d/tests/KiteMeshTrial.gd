@@ -4,6 +4,7 @@ extends SceneTree
 ## bent more than it is thick, and its faces were once turned one by one: some
 ## faced in, and with back faces culled the fingers and tail were see-through.
 ## --headless --path fishing_3d --script res://tests/KiteMeshTrial.gd
+## CI: (?m)^KITE PASS triangles=[1-9]\d* normals_wrong=0 check_sees=true$
 
 func _init() -> void:
 	var arrays: Array = load('res://maps/photoreal/FlockLooks.gd').kite().surface_get_arrays(0)

@@ -202,7 +202,7 @@ func build_travel_sign() -> void:
 	for y in [.058,-.062]: Props.lathe(board,Vector3(0,y,.058),[Vector2(0,.004),Vector2(.006,.003),Vector2(.008,0)],material('3b3632'),10,Vector3(PI*.5,0,0))
 	for k in 2:
 		var caption:=Label3D.new()
-		caption.font=preload('res://Gowun.ttf')
+		caption.font=preload('res://maps/PlaceFont.gd').font()
 		caption.font_size=64
 		caption.pixel_size=.00135
 		caption.double_sided=false

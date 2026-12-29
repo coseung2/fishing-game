@@ -1575,7 +1575,7 @@ func _place_aframe(pos:Vector3,yaw:float,text:String) -> void:
 	var root:=Node3D.new();root.name='SolbaramAframeSign_%d'%int(abs(pos.x*10))
 	root.position=pos;root.rotation.y=yaw
 	add_child(root);root.add_child(l0);root.add_child(l1)
-	var bold:=FontVariation.new();bold.base_font=preload('res://Gowun.ttf');bold.variation_embolden=.7
+	var bold:=FontVariation.new();bold.base_font=preload('res://maps/PlaceFont.gd').font();bold.variation_embolden=.7
 	for side in ['face_front','face_back']:
 		var anc:=l0.find_child(side,true,false) as Node3D
 		if anc==null:continue
@@ -1781,7 +1781,7 @@ func _sign(text:String,at:Vector3,high:float,ink:Color,yaw:=PI)->void:
 	var l:=Label3D.new()
 	l.text=text
 	var bold:=FontVariation.new()
-	bold.base_font=preload('res://Gowun.ttf')
+	bold.base_font=preload('res://maps/PlaceFont.gd').font()
 	bold.variation_embolden=.8
 	l.font=bold
 	l.font_size=96
