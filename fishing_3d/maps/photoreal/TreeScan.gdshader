@@ -73,6 +73,9 @@ varying flat float far_look;
 // pictures, spray_columns across (ScanTrees).
 uniform float far_layers = 1.0;
 uniform float spray_columns = 8.0;
+// Middle distance, 1: deeper shade inside the crown and brighter tips, from the
+// vertex colours (r open to the sky, g how far out). 0 turns it off.
+uniform float far_hollow = 1.0;
 // 1 for trees that stand in a wood.
 uniform float wooded = 0.0;
 varying float rise;
@@ -204,6 +207,13 @@ void fragment() {
 	ALBEDO *= mix(1.0, night_far_dim, far_k);
 	AO = open;
 	AO_LIGHT_AFFECT = 0.2;
+	// Only the trees' shadow meshes shade one another, so a crown has little
+	// depth of its own far off.
+	float hollowed = far_look * far_hollow;
+	float depth = mix(1.0, mix(0.62, 1.08, smoothstep(0.42, 0.95, open)) * mix(0.93, 1.07, COLOR.g), hollowed);
+	ALBEDO *= depth;
+	BACKLIGHT *= depth;
+	AO *= mix(1.0, open, hollowed);
 	ALBEDO *= mix(1.0, 0.82, rain_wet);
 	ROUGHNESS = mix(ROUGHNESS, 0.42, rain_wet);
 	// Lift the outer and upper leaves; the hollow inside the crown stays dark.
