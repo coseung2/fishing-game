@@ -1618,7 +1618,6 @@ func light():
 	var steel:=Mesher.surface()
 	var iron:=Mesher.surface()
 	var door:=Mesher.surface()
-	var rusty:=Mesher.surface()
 	var panes:=Mesher.surface()
 	var cap:=Mesher.surface()
 	_footing(footing,at)
@@ -1633,7 +1632,7 @@ func light():
 	_weathered(walls,at,[Vector2(.66,7.94),Vector2(.66,8.30),Vector2(.71,8.33),Vector2(.71,8.39),Vector2(.62,8.41),Vector2(0,8.41)],48)
 	for k in 4:
 		var a:=LAMP_DOOR+PI*.25+k*PI*.5
-		Timber.piece(door,Transform3D(_lamp_face(a),at+_lamp_out(a)*.655+Vector3(0,8.13,0)),Vector3(.11,.11,.035),.008)
+		Timber.piece(iron,Transform3D(_lamp_face(a),at+_lamp_out(a)*.655+Vector3(0,8.13,0)),Vector3(.11,.11,.035),.008)
 	# Corbels under the gallery.
 	for k in 12:
 		var a:=LAMP_DOOR+(k+.5)*TAU/12.0
@@ -1644,13 +1643,6 @@ func light():
 	Timber.piece(walls,Transform3D(face,at+out*1.22+Vector3(0,LAMP_FOOT+.86,0)),Vector3(.92,1.76,.2),.02)
 	Timber.piece(walls,Transform3D(face,at+out*1.27+Vector3(0,LAMP_FOOT+1.82,0)),Vector3(1.04,.1,.32),.02)
 	Timber.piece(door,Transform3D(face,at+out*1.31+Vector3(0,LAMP_FOOT+.79,0)),Vector3(.66,1.56,.06),.008)
-	for y:float in [.35,1.25]:
-		var hinge:=at+out*1.342+face.x*-.27+Vector3(0,LAMP_FOOT+y,0)
-		Timber.piece(rusty,Transform3D(face,hinge),Vector3(.2,.085,.004),.001)
-		Timber.piece(rusty,Transform3D(face,hinge+face.x*-.04+Vector3(0,-.17,0)),Vector3(.045,.27,.004),.001)
-		Timber.piece(rusty,Transform3D(face,hinge+face.x*.05+Vector3(0,-.1,0)),Vector3(.022,.14,.004),.001)
-	Timber.piece(rusty,Transform3D(face,at+out*1.342+Vector3(0,LAMP_FOOT+.05,0)),Vector3(.64,.07,.004),.001)
-	for x:float in [-.19,.04,.23]: Timber.piece(rusty,Transform3D(face,at+out*1.342+face.x*x+Vector3(0,LAMP_FOOT+.12+x*.08,0)),Vector3(.035,.11+x*.1,.004),.001)
 	for y:float in [.35,1.25]: Timber.piece(iron,Transform3D(face,at+out*1.345+face.x*-.27+Vector3(0,LAMP_FOOT+y,0)),Vector3(.14,.05,.02),.006)
 	Timber.piece(iron,Transform3D(face,at+out*1.36+face.x*.22+Vector3(0,LAMP_FOOT+.8,0)),Vector3(.035,.16,.04),.008)
 	for w:Vector2 in LAMP_WINDOWS:
@@ -1698,8 +1690,11 @@ func light():
 	Timber.put(self,footing,_lamp_concrete(at,1.0))
 	Timber.put(self,steel,paint('d9d6cc',.5,.4))
 	Timber.put(self,iron,paint('7d6a5c',.65,.4))
-	Timber.put(self,door,paint('768a8c',.75,.2))
-	Timber.put(self,rusty,paint('6e3a1e',.9,.2))
+	var leaf:=_lamp_concrete(at,0.0)
+	leaf.set_shader_parameter('door',1.0)
+	leaf.set_shader_parameter('door_mid',at+out*1.31+Vector3(0,LAMP_FOOT+.79,0))
+	leaf.set_shader_parameter('door_right',face.x)
+	Timber.put(self,door,leaf)
 	Timber.put(self,panes,paint('1b242b',.12,.3))
 	Timber.put(self,glazing,_lamp_glass)
 	Timber.put(self,cap,paint('a8352c',.45))
@@ -1765,44 +1760,49 @@ func _lamp_concrete(at:Vector3,footing:float)->ShaderMaterial:
 	m.set_shader_parameter('rusts',rusts)
 	return m
 
-## The footing: a thick pad poured over the basalt, its rim broken and uneven,
-## its sides run down into the rock wherever the rock lies.
+## The footing: a thick pad poured over the basalt, its rim broken in flat
+## angular faces, its sides straight down into the rock wherever the rock
+## lies. UV.x carries the height over that rock, for the wet.
 func _footing(tool:SurfaceTool,at:Vector3)->void:
-	const SIDES:=56
+	const SIDES:=26
 	var rows:=[]
 	for s in SIDES:
-		var way:=_lamp_out(s*TAU/SIDES)
-		var reach:=1.93+.3*_lamp_noise.get_noise_2d(way.x*2.3,way.z*2.3)+.09*(Mesher.salt(s*3.1)-.5)
-		var chip:=smoothstep(.05,.4,_lamp_noise.get_noise_2d(way.x*4.0+9.0,way.z*4.0))*.2+.05*Mesher.salt(s*7.7)
-		var p:=at+way*(reach+.2)
+		var way:=_lamp_out((s+(Mesher.salt(s*2.7)-.5)*.6)*TAU/SIDES)
+		var reach:=1.93+.34*(Mesher.salt(s*3.1)-.5)+.12*_lamp_noise.get_noise_2d(way.x*2.3,way.z*2.3)
+		# Some corners are knocked off: the top runs in, the edge sits low.
+		var knocked:=Mesher.salt(s*7.7)<.4
+		var drop:=lerpf(.1,.23,Mesher.salt(s*4.3)) if knocked else .025+.02*Mesher.salt(s*1.9)
+		var back:=.11+.13*Mesher.salt(s*6.1) if knocked else .04
+		var p:=at+way*(reach+.1)
 		var rock:=maxf(drawn_height(p.x,p.z),_column_top(p.x,p.z) if scanned else -INF)-at.y
 		var low:=minf(rock,0.0)-.45
-		var top:=LAMP_FOOT-chip
+		var edge:=LAMP_FOOT-drop
+		var half:=clampf(rock+.18,low+.1,edge-.05)
 		var row:=[]
-		for q:Array in [[1.4,LAMP_FOOT,1.0],[reach-.14,LAMP_FOOT-chip*.35,1.0],[reach,top-.07,.78],
-				[reach+.03+.08*Mesher.salt(s*5.3),lerpf(top,low,.3),.9],[reach-.02+.08*Mesher.salt(s*9.9),lerpf(top,low,.6),.85],[reach+.16,low,.75]]:
-			row.append([at+way*float(q[0])+Vector3(0,q[1],0),Color(q[2],q[2],q[2])])
+		for q:Vector2 in [Vector2(1.42,LAMP_FOOT),Vector2(reach-back,LAMP_FOOT-.004),Vector2(reach,edge),
+				Vector2(reach+.1*(Mesher.salt(s*5.3)-.5),half),Vector2(reach-.07+.09*(Mesher.salt(s*9.9)-.5),low)]:
+			row.append([at+way*q.x+Vector3(0,q.y,0),Vector2(q.y-rock,0)])
 		rows.append(row)
+	var middle:=[at+Vector3(0,LAMP_FOOT,0),Vector2(1,0)]
 	for s in SIDES:
 		var next:int=(s+1)%SIDES
 		var mid:=_lamp_out((s+.5)*TAU/SIDES)
-		for j in 5:
-			var quad:=[rows[s][j],rows[next][j],rows[next][j+1],rows[s][j+1]]
-			var a:Vector3=quad[0][0]
-			var n:Vector3=(quad[2][0]-a).cross(quad[3][0]-quad[1][0]).normalized()
-			if n.dot(mid+Vector3.UP*(1.5 if j<2 else 0.0))<0.0: n=-n
-			for tri:Array in [[0,1,2],[0,2,3]]:
-				var u:int=tri[0]
-				var v:int=tri[1]
-				var w:int=tri[2]
-				var front:Vector3=(quad[w][0]-quad[u][0]).cross(quad[v][0]-quad[u][0])
-				if front.dot(n)<0.0:
-					var t:=v
-					v=w
-					w=t
-				for k:int in [u,v,w]: Mesher._vert(tool,quad[k][0],n,Vector2.ZERO,quad[k][1])
-		# The top inside the rim, under the tower.
-		for p:Vector3 in [at+Vector3(0,LAMP_FOOT,0),rows[s][0][0],rows[next][0][0]]: Mesher._vert(tool,p,Vector3.UP,Vector2.ZERO)
+		_flat(tool,middle,rows[s][0],rows[next][0],Vector3.UP)
+		for j in 4:
+			var out:=mid+Vector3.UP*(2.0 if j<2 else 0.0)
+			_flat(tool,rows[s][j],rows[next][j],rows[next][j+1],out)
+			_flat(tool,rows[s][j],rows[next][j+1],rows[s][j+1],out)
+
+## One flat triangle of [place, uv], faced toward `out`.
+func _flat(tool:SurfaceTool,a:Array,b:Array,c:Array,out:Vector3)->void:
+	var n:Vector3=(c[0]-a[0]).cross(b[0]-a[0])
+	if n.length_squared()<.0000000001: return
+	n=n.normalized()
+	var order:=[a,b,c]
+	if n.dot(out)<0.0:
+		n=-n
+		order=[a,c,b]
+	for v:Array in order: Mesher._vert(tool,v[0],n,v[1])
 
 ## By day the lantern is dark glass; from dusk till dawn it glows as before.
 func _light_glass(lit:bool)->void:

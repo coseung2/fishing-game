@@ -2,14 +2,21 @@ shader_type spatial;
 // The harbour light's poured concrete (JejuRocks.light): old white paint gone
 // grey and chalky over form lifts, scaled off to the cement on the weather
 // side, rain and rust run down from the ironwork, and the sea's stain on the
-// lowest metres. With `footing` it is the bare footing: grey, broken, wet.
-// Everything is laid by height over `foot` and the bearing round the tower.
+// lowest metres. With `footing` it is the bare footing: grey, broken, wet,
+// UV.x its height over the rock. With `door` it is the steel leaf, rusting.
+// The rest is laid by height over `foot` and the bearing round the tower.
 uniform vec3 paint : source_color = vec3(.73, .75, .76);
 uniform vec3 cement : source_color = vec3(.47, .47, .46);
 uniform sampler2D grain_scan : source_color, filter_linear_mipmap_anisotropic, repeat_enable;
 uniform sampler2D grain_normal : hint_normal, filter_linear_mipmap_anisotropic, repeat_enable;
 uniform vec3 foot = vec3(0.);
 uniform float footing = 0.;
+uniform vec3 footing_tone : source_color = vec3(.39, .39, .38);
+uniform float door = 0.;
+// The leaf's middle and the way across it.
+uniform vec3 door_mid = vec3(0.);
+uniform vec3 door_right = vec3(1., 0., 0.);
+uniform vec3 door_paint : source_color = vec3(.46, .54, .55);
 uniform float weather_side = -1.;
 // Bearing, height it runs from, half width (m), how far down (m).
 uniform vec4 rains[4];
@@ -53,12 +60,33 @@ void fragment() {
 	float grain = clamp(1. + (lum / .227 - 1.) * 2., .7, 1.3);
 	float pits = step(.83, vnoise(wp * 38.));
 	float rough = .9;
-	vec3 col = mix(paint, cement, footing);
+	vec3 col = mix(paint, footing_tone, footing);
 	col *= .86 + .28 * fbm(wp * 1.1 + 3.);
 	col *= mix(1., grain, .8);
 	col *= 1. - .22 * pits * close;
 	col *= .9 + .2 * vnoise(wp * 9.);
-	if (footing < .5) {
+	if (door > .5) {
+		// Dull paint, rust bloomed round the hinges and along the foot, run down thin.
+		vec3 d = wp - door_mid;
+		float u = dot(d, door_right);
+		float v = d.y + .78;
+		col = door_paint * (.88 + .24 * fbm(wp * 3.7)) * mix(1., grain, .2) * (.95 + .1 * vnoise(wp * 31.));
+		float ragged = (fbm(wp * 27.) - .5) * .11 + (vnoise(wp * 90.) - .5) * .03;
+		float rust = 0.;
+		for (int k = 0; k < 2; k++) {
+			float hinge = k == 0 ? .34 : 1.24;
+			float from = length(vec2(u + .27, (v - hinge) * 1.7)) + ragged;
+			rust = max(rust, (1. - smoothstep(.015, .12, from)) * .95);
+			rust = max(rust, run_down(u + .295, hinge - v, .02, .46, float(k) * 5. + 2.) * .85);
+			rust = max(rust, run_down(u + .215, hinge - v, .012, .27, float(k) * 5. + 4.) * .7);
+		}
+		float line = .075 + (fbm(vec3(u * 11., 3., 1.)) - .5) * .17;
+		rust = max(rust, (1. - smoothstep(line - .045, line + .06, v + ragged)) * .9);
+		rust = max(rust, smoothstep(.66, .78, fbm(wp * 9. + 4.)) * (1. - smoothstep(.1, .5, v)) * .55);
+		rust = max(rust, run_down(u - .22, .72 - v, .012, .22, 9.) * .55);
+		col = mix(col, mix(vec3(.055, .017, .01), vec3(.13, .05, .022), vnoise(wp * 34.)), rust);
+		rough = mix(.7, .9, rust);
+	} else if (footing < .5) {
 		// Lifts: each its own shade, a dark joint between, two tie holes a panel.
 		float lift = floor((y - .85) / 1.25);
 		col *= .93 + .1 * hash3(vec3(lift, 3., 1.));
@@ -94,8 +122,10 @@ void fragment() {
 		}
 		for (int k = 0; k < 8; k++) {
 			float off = turned(ang, rusts[k].x) * rad;
-			float rust = run_down(off, rusts[k].y - y, rusts[k].z, rusts[k].w, float(k) * 7. + 50.);
-			col = mix(col, mix(vec3(.21, .07, .015), vec3(.4, .2, .06), vnoise(wp * 14.)), rust * .9 * upright);
+			float wide = rusts[k].z * (.35 + 1.3 * vnoise(vec3((rusts[k].y - y) * 4.5, float(k), 2.)));
+			float rust = run_down(off, rusts[k].y - y, wide, rusts[k].w, float(k) * 7. + 50.);
+			// The first four run from the sills, fainter.
+			col = mix(col, mix(vec3(.15, .055, .018), vec3(.29, .13, .045), vnoise(wp * 14.)), rust * (k < 4 ? .45 : .85) * upright);
 		}
 		// The sea's stain: damp up to a ragged tide of dried salt, weed below.
 		float tide = 1.85 + (fbm(vec3(ring * 3.4, 1.)) - .5) * 1.3 + .35 * windward + (vnoise(wp * 13.) - .5) * .12;
@@ -107,11 +137,18 @@ void fragment() {
 		col = mix(col, vec3(.035, .048, .022) * (.7 + .8 * vnoise(wp * 31.)), weed * .82);
 		rough = mix(.9, .55, max(damp * .6, weed));
 	} else {
-		// Bare footing: the spray keeps its sides and broken edge dark.
-		float soak = smoothstep(.78, .36, y + (fbm(wp * 2.7) - .5) * .55);
-		col = mix(col, col * vec3(.34, .36, .3), soak);
-		col = mix(col, vec3(.03, .042, .02), smoothstep(.55, .72, fbm(wp * 3.3 + 17.)) * soak * .8);
-		rough = mix(.92, .42, soak);
+		// Bare footing: water marks and a few shallow pools on top, runs down
+		// the sides, and near the rock as wet and dark as the basalt.
+		float top = smoothstep(.75, .92, wn.y);
+		col *= 1. - .3 * smoothstep(.5, .6, fbm(wp * 2.1 + 31.)) * top;
+		float run = smoothstep(.52, .74, vnoise(vec3(ang * 19., wp.y * 1.3, 4.)));
+		col *= 1. - .28 * run * (1. - top);
+		float pool = smoothstep(.66, .685, fbm(wp * vec3(1.25, 0., 1.25) + 57.)) * top;
+		col *= 1. - .5 * pool;
+		float soak = 1. - smoothstep(.07, .3, UV.x + (fbm(wp * 4.2) - .5) * .26);
+		col = mix(col, vec3(.026, .029, .029), soak * .93);
+		col = mix(col, vec3(.03, .042, .02), smoothstep(.56, .72, fbm(wp * 3.3 + 17.)) * soak * .7);
+		rough = mix(mix(.92, .3, soak), .1, pool);
 	}
 	ALBEDO = col * COLOR.rgb;
 	ROUGHNESS = rough;
