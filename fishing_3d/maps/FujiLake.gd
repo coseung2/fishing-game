@@ -18,15 +18,13 @@ const ISLAND_CLEAR:=9.0
 const TORII_CLEAR:=3.0
 ## Half the width of the built ground (ground(220, 1.1)).
 const GROUND_HALF:=121.0
-## The wooded headland on the east shore, which cuts the straight way along
-## the water: its crest as (x, z, height of the top above the lake).
+## The wooded headland on the east shore, a spur of the hill that cuts the
+## straight way along the water: its crest as (x, z, height of the top above
+## the lake). It ends where the hill behind stands higher than it does.
 const RIDGE:=[Vector3(56,-22,3.8),Vector3(64,-12,6.6),Vector3(72,-2,8.6),Vector3(76,10,10.4),
-	Vector3(75,18,11.0),Vector3(74,28,15.6),Vector3(74,46,22.0)]
+	Vector3(75,18,11.0)]
 ## Half the width of the crest, metres.
 const RIDGE_CORE:=1.6
-## Behind this line the headland runs out into the hill, so one can also go
-## the long way round its back.
-const RIDGE_FADE:=Vector2(35.0,45.0)
 ## The stairs over it: foot by the lake path, the crest, the foot beyond.
 const STAIR:=[Vector2(56,11),Vector2(75,18),Vector2(89,-3)]
 ## The crest the stairs reach, where the mountain opens again.
@@ -509,7 +507,7 @@ func woods():
 # --- The headland ------------------------------------------------------------
 ## Everything the headland touches lies in this box.
 func _by_headland(x,z)->bool:
-	return x>33.0 and x<93.0 and z>-30.0 and z<50.0
+	return x>33.0 and x<93.0 and z>-30.0 and z<30.0
 
 ## Distance in plan to a line of points: x the distance, y the segment, z how
 ## far along that segment (0 to 1).
@@ -545,10 +543,10 @@ func _crest(x:float,z:float)->Vector2:
 	return Vector2(best+.35*sin(x*.9+z*.4)*sin(z*.7-x*.3),top)
 
 ## How far the headland raises the land over `under`: steep flanks (too steep
-## to climb), a narrow top, and the back running out into the hill.
+## to climb) and a narrow top.
 func _ridge(x:float,z:float,under:float)->float:
 	var c:=_crest(x,z)
-	var rise:=(c.y-under)*(1.0-smoothstep(RIDGE_FADE.x,RIDGE_FADE.y,z))
+	var rise:=c.y-under
 	if rise<=0.0: return under
 	var wide:=maxf(1.8,rise*.5)
 	return under+rise*clampf((RIDGE_CORE+wide-c.x)/wide,0.0,1.0)
@@ -582,7 +580,7 @@ func _head_shore(x:float,z:float)->float:
 	return maxf(out,1.7-_along(STAIR,x,z).x)
 
 func _on_headland(x:float,z:float)->bool:
-	if not _by_headland(x,z) or z>RIDGE_FADE.y: return false
+	if not _by_headland(x,z): return false
 	var c:=_crest(x,z)
 	return c.x<RIDGE_CORE+maxf(1.8,(c.y-_lie(x,z))*.5)+1.0
 
@@ -605,7 +603,7 @@ func _cedar_places()->Array:
 	rng.seed=3781
 	var trees:=[]
 	var z:=-26.0
-	while z<34.0:
+	while z<28.0:
 		var x:=38.0
 		while x<90.0:
 			var px:=x+rng.randf_range(-.9,.9)
@@ -690,7 +688,7 @@ func _headland_rocks()->void:
 	var rng:=RandomNumberGenerator.new()
 	rng.seed=3783
 	var rocks:=[]
-	for i in RIDGE.size()-2:
+	for i in RIDGE.size()-1:
 		var a:=Vector2(RIDGE[i].x,RIDGE[i].y)
 		var b:=Vector2(RIDGE[i+1].x,RIDGE[i+1].y)
 		var side:=(b-a).normalized().orthogonal()
