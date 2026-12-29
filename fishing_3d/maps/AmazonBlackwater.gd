@@ -527,7 +527,7 @@ func _roll(dt:float):
 		_boto_skin.set_shader_parameter('head',u*(5.0+AmazonBoto.LONG))
 		if u>=1.0:
 			_boto.visible=false
-			_ring_at(_boto_run.from+_boto_run.dir*5.0+Vector3(0,-.75,0),1.4)
+			_ring_at(_boto_run.from+_boto_run.dir*5.0,1.4)
 			_boto_run={}
 		return
 	_next_boto-=dt

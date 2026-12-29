@@ -12,7 +12,9 @@ uniform vec3 belly : source_color = vec3(.57, .47, .45);
 varying vec3 body;
 const float REACH = 5.0;
 const float LIFT = .92;
-const float DEEP = -.75;
+// The middle of the body tops out just under the water: only the melon and
+// the back come up, and the flippers never do.
+const float DEEP = -.93;
 float path(float d) {
 	float k = LIFT * PI / REACH;
 	if (d < 0.) return DEEP + k * d;
@@ -38,22 +40,24 @@ void vertex() {
 	float s = sin(lean);
 	// The flukes beat once or twice on the way over.
 	float rise = VERTEX.y + .05 * sin(head * 2.6 - VERTEX.z * 1.6) * smoothstep(1.55, 2.4, VERTEX.z);
+	// The beak lifts clear for a moment as it first comes up to breathe.
+	rise += .15 * (1. - smoothstep(.0, .62, VERTEX.z)) * smoothstep(1.1, 1.7, head) * (1. - smoothstep(2.1, 2.9, head));
 	VERTEX = vec3(VERTEX.x, path(d) + rise * c, -d + rise * s);
 	NORMAL = vec3(NORMAL.x, NORMAL.y * c - NORMAL.z * s, NORMAL.z * c + NORMAL.y * s);
 }
 void fragment() {
 	float big = fbm(body * 4.2 + 4.);
 	float fine = fbm(body * 17.);
-	float up = COLOR.r + (big - .5) * .55 + (fine - .5) * .2;
-	vec3 col = mix(belly, flank, smoothstep(.08, .42, up));
-	col = mix(col, back, smoothstep(.52, .86, up));
-	// Old blotches, grey on the pink and pink through the grey.
-	col = mix(col, back * 1.1, smoothstep(.55, .68, fbm(body * 7.5 + 11.)) * .65 * (1. - smoothstep(.6, .9, up)));
-	col = mix(col, flank * .92, smoothstep(.58, .7, fbm(body * 5.5 + 31.)) * .6 * smoothstep(.55, .9, up));
-	// Scratches, long and thin.
-	float scratch = smoothstep(.79, .84, vnoise(vec3(body.x * 60., body.y * 60., body.z * 5.5) + vnoise(body * 9.) * 1.5))
-		* smoothstep(.45, .6, vnoise(body * 3.4 + 2.));
-	col = mix(col, col * 1.55 + .015, scratch * .5);
+	float up = COLOR.r + (big - .5) * .28 + (fine - .5) * .1;
+	vec3 col = mix(belly, flank, smoothstep(.0, .55, up));
+	col = mix(col, back, smoothstep(.4, .98, up));
+	// Old clouding, grey on the pink and pink through the grey, soft-edged.
+	col = mix(col, back * 1.1, smoothstep(.4, .84, fbm(body * 7.5 + 11.)) * .32 * (1. - smoothstep(.5, .95, up)));
+	col = mix(col, flank * .92, smoothstep(.44, .86, fbm(body * 5.5 + 31.)) * .3 * smoothstep(.45, .95, up));
+	// Scratches, faint fine lines lying along the body.
+	float scratch = smoothstep(.77, .86, vnoise(vec3(body.x * 115., body.y * 115., body.z * 2.6) + vnoise(body * 7.) * .35))
+		* smoothstep(.48, .66, vnoise(body * 3.4 + 2.));
+	col = mix(col, col * 1.45 + .01, scratch * .3);
 	col = mix(col, back * .85, COLOR.b * .55);
 	col *= .9 + .2 * fine;
 	float mouth = (1. - smoothstep(.0028, .0065, abs(body.y - (-.056 + body.z * .085)))) * step(body.z, .40) * step(.004, abs(body.x));
