@@ -369,7 +369,10 @@ func shrine_island():
 			var rim:=at+(at-ISLAND).normalized()*size*.4
 			if drawn_height(rim.x,rim.y)>=-.6: break
 			at=at.move_toward(ISLAND,.2)
-		rocks.append(Transform3D(turned,Vector3(at.x,minf(drawn_height(at.x,at.y)+.15,lift),at.y)))
+		# Never lower than the ground itself: the shore stands above the lift there,
+		# and a third of the rocks lay wholly under it.
+		var bed:=drawn_height(at.x,at.y)
+		rocks.append(Transform3D(turned,Vector3(at.x,clampf(lift,bed,bed+.15),at.y)))
 	boulders(rocks,Color('8b857a'))
 	var shrine=Vector3(36,height(36,-21),-21)
 	slab(Transform3D(Basis(),shrine+Vector3(0,.3,0)),Vector3(3.2,.6,2.8),stone(Color('aaa496'),false))
