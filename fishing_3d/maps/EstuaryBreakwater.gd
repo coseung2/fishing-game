@@ -1934,7 +1934,7 @@ func _village_scan()->void:
 		var script:=load(front_path) as Script
 		if script!=null and script.can_instantiate():
 			var candidate:RefCounted=script.new()
-			if candidate.prepare(): front887=candidate
+			if candidate.prepare(self): front887=candidate
 	var front_sets:Dictionary={}
 	var n:=0
 	var cooperative_done:=false
