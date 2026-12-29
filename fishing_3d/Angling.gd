@@ -1876,8 +1876,8 @@ func _begin_tug(native_player=null) -> void:
 			var at:=Vector3(-feet.x,-tug.fz,feet.y-tug.fy)
 			var length:=at.distance_to(Vector3(0,1.4,0)+Vector3(0,sin(.18),-cos(.18))*2.16)
 			var remaining:=minf(tug.line_limit*(1.0-tug.wear[2]),GearStages.line_kgf(stages)*(1.0-tug.wear[1]))
-			_rated_drag=mini(initial_drag,GearStages.safe_step(stages,remaining,_native_capacity_m(),length,.85))
-			tug.drag_step=_rated_drag
+			# For this fight only: a new leader gets the angler's own clicks back.
+			tug.drag_step=mini(initial_drag,GearStages.safe_step(stages,remaining,_native_capacity_m(),length,.85))
 		if not tug.begin_native(row.species_id,fight_seed,feet,Hooks.fray(hook_size,grams*.001),_native_capacity_m(),grams*.001,float(row.get('speed',1.0)),row,stages):
 			wear_slot=-1
 			tug=null
@@ -1920,7 +1920,7 @@ func _tug_tick(dt:float,player,world=null) -> void:
 	else:
 		tug.step(dt,reel,lift,notches,-aim*TugFight.ROD_SWEEP,bail_open,feet,wind_scale)
 	if tug is RustTug and GearStages.valid(tug.gear_stages):
-		_rated_drag=tug.drag_step
+		if notches!=0: _rated_drag=tug.drag_step
 	else:
 		tug_drag=tug.drag_step
 	var share:float=tug.tension/maxf(tug.limit(),.01)

@@ -148,6 +148,25 @@ func run():
 	strike(f,p,w,'gamseongdom',20.0)
 	check(f.native_fight(),"another spot single float native")
 	f.cancel()
+	if Native.rated_available():
+		# A worn leader starts looser for that fight only.
+		set_fixture_drag(f,6)
+		var slot:int=f.hand_slot()
+		var worn:PackedFloat64Array=f.equipment.rows[slot].duplicate()
+		var fresh:=worn.duplicate()
+		worn[2]=.4
+		f.equipment.rows[slot]=worn
+		accepted_cast(f,p,w,'float_deep')
+		strike(f,p,w,'shiri',18.0)
+		check(f.native_fight() and f.tug.drag_step<6,"a worn leader starts looser: %d" % f.tug.drag_step)
+		f._tug_tick(1.0/60.0,p,w)
+		check(f._rated_drag==6,"the angler's own clicks are kept: %d" % f._rated_drag)
+		f.cancel()
+		f.equipment.rows[slot]=fresh
+		accepted_cast(f,p,w,'float_deep')
+		strike(f,p,w,'shiri',18.0)
+		check(f.native_fight() and f.tug.drag_step==6,"a new leader has them back: %d" % f.tug.drag_step)
+		f.cancel()
 
 	# A lesson remains Classic for newly eligible species, but preserves the old
 	# Sanbit three-species native route and old single deep-float interpretation.
