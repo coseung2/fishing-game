@@ -174,7 +174,7 @@ func terrain():
 	noise.frequency=.05
 	var land:MeshInstance3D=ground(400 if scanned else 200,.6 if scanned else 1.2,preload('res://assets/materials/brown_mud_leaves_01_diff.webp'),preload('res://assets/materials/brown_mud_leaves_01_nor.webp'),.22,.45,
 		[preload('res://assets/materials/brown_mud_leaves_01_diff.webp'),preload('res://assets/materials/brown_mud_leaves_01_nor.webp'),.3,1.1])
-	for v:Vector3 in land.mesh.surface_get_arrays(0)[Mesh.ARRAY_VERTEX]: _level.append(v.y)
+	for v:Vector3 in _land_points: _level.append(v.y)
 	if place_weir: _weir_floor()
 	if not scanned: return
 	_mud=preload('res://maps/photoreal/TidalMud.gd').dress(land)
