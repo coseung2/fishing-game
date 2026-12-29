@@ -203,25 +203,27 @@ static func prefetch(world:Node,requests:Array)->void:
 			items.append([key,path,snapshot])
 	if items.size()<4:return
 	var current_key:=_place_key(world)
-	var results:Array=[];results.resize(items.size())
 	var lanes:=mini(mini(MAX_PREFETCH_THREADS,OS.get_processor_count()),items.size())
 	if lanes<2:return
-	var work:=func(shard:int)->void:
+	# Each worker fills a list of its own, handed over when it is joined.
+	var work:=func(shard:int)->Array:
+		var done:Array=[]
 		for i in range(shard,items.size(),lanes):
 			var item:Array=items[i]
 			var receipts:Array=[]
 			var data:=_decoded(item[2],item[1],current_key,receipts)
 			if not data.is_empty():
-				results[i]={"part":item[2],"data":data,"receipts":receipts}
+				done.append([item[0],{"part":item[2],"data":data,"receipts":receipts}])
+		return done
 	var threads:Array[Thread]=[]
+	var finished:Array=[]
 	for shard in lanes:
 		var worker:=Thread.new()
 		if worker.start(work.bind(shard))==OK:threads.append(worker)
-		else:work.call(shard)
-	for worker:Thread in threads:worker.wait_to_finish()
+		else:finished.append_array(work.call(shard))
+	for worker:Thread in threads:finished.append_array(worker.wait_to_finish())
 	var staged:Dictionary={}
-	for i in items.size():
-		if results[i] is Dictionary:staged[items[i][0]]=results[i]
+	for entry:Array in finished:staged[entry[0]]=entry[1]
 	if not staged.is_empty():world.set_meta(PREFETCH_META,staged)
 
 static func clear_prefetch(world:Node)->void:
