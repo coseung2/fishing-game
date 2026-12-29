@@ -1,4 +1,4 @@
-extends SceneTree
+extends "res://tools/CheckedTree.gd"
 ## CI: (?m)^STEM_PRUNE_TRIAL: [1-9]\d* checks, 0 failures$
 ## The low-bough prune (TreeBark stem_lut) must follow the real leaning trunk:
 ## every pruned tree kind keeps its stem vertices and has no empty stem band

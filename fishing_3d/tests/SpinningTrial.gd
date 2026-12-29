@@ -1,4 +1,4 @@
-extends SceneTree
+extends "res://tools/CheckedTree.gd"
 ## Walking a stream with a spinning rod: the course can be waded across at its
 ## riffles and not at its pools, a lure thrown there is wound back through the
 ## water, draws fish past their lies and none where there are none, and a lie

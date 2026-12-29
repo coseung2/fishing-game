@@ -1,4 +1,4 @@
-extends SceneTree
+extends "res://tools/CheckedTree.gd"
 ## CI: (?m)^STAIR_WALK_TRIAL checks=\d+, failures=0$
 ## Headless Walker test on the real HarbourVillage stone flights and their
 ## walk colliders: up, down, and stepping in from the side beside the flight.

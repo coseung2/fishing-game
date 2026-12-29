@@ -44,6 +44,9 @@ uniform float lap = 0.05;
 // (0 open water). Without it a wet rock at the foot of a forest is rimmed
 // white all round, like glass.
 uniform float canopy = 0.0;
+// How dark the drawn joints are: 1 on the broad cliff, less on a single stone,
+// where the same lines cross it like straps.
+uniform float joint_ink = 1.0;
 
 varying vec3 wp;
 varying vec3 wn;
@@ -130,8 +133,8 @@ void fragment() {
 	// Real geometric ledges carry the large silhouette. This shallow bevel
 	// is only the intervening microfracture relief in the scanned material.
 	float fracture = smoothstep(wide, wide * 2.6 + 0.02, crack);
-	granite_dry *= mix(1.0, mix(0.16, 1.0, fracture), 0.45 + 0.55 * open_here);
-	granite_dry *= mix(0.72, 1.0, smoothstep(0.0, 0.32, crack));
+	granite_dry *= mix(1.0, mix(0.16, 1.0, fracture), (0.45 + 0.55 * open_here) * joint_ink);
+	granite_dry *= mix(1.0, mix(0.72, 1.0, smoothstep(0.0, 0.32, crack)), joint_ink);
 	// Black tide of lichen over the waterline, and speckled grain close by.
 	granite_dry *= mix(0.42, 1.0, smoothstep(0.10, 0.62, wp.y - water_y + 0.5 * (fbm(wp * 1.3 + vec3(77.0)) - 0.5)));
 	granite_dry *= (0.82 + 0.36 * vn(wp * 46.0)) * mix(0.78, 1.18, vn(wp * vec3(5.0, 2.2, 5.0)));

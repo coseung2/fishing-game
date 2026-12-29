@@ -1,4 +1,4 @@
-extends SceneTree
+extends "res://tools/CheckedTree.gd"
 ## CI: (?m)^TUG_HUD_TRIAL: [1-9]\d* checks, 0 failures$
 ## CI: (?m)^TUG_HUD tug/lesson .+ OK$
 ## CI: (?m)^TUG_HUD tug/after .+ OK$

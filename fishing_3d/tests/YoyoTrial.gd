@@ -1,4 +1,4 @@
-extends SceneTree
+extends "res://tools/CheckedTree.gd"
 ## CI: (?m)^YOYO_TRIAL: [1-9]\d* checks, 0 failures$
 ## 낙우송 호수의 요요 릴: 규칙(Yoyo.gd)과 장부(YoyoLog.gd), 지형 규칙으로 찾은
 ## 가지 자리와 실제 Walker가 걸어 닿는지, 걸기·확인·늦음·줄 끊김, 맵을 떠났다

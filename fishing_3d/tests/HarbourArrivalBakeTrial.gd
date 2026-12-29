@@ -1,4 +1,4 @@
-extends SceneTree
+extends "res://tools/CheckedTree.gd"
 ## CI: (?m)^HARBOUR_ARRIVAL_BAKE_TRIAL: [1-9]\d* checks, 0 failures$
 ## Read plain-data parts in a fresh keeper. Optional ++ travel also enters
 ## through Lake.travel twice (use an isolated user profile, as for any trial).

@@ -1,4 +1,4 @@
-extends SceneTree
+extends "res://tools/CheckedTree.gd"
 ## CI: (?m)^Rust terrain trial: 37 checks, 0 failures$
 ## Headless after project import:
 ## godot --headless --audio-driver Dummy --path fishing_3d --script res://tests/RustTerrainTrial.gd

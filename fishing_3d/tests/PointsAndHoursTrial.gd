@@ -1,4 +1,4 @@
-extends SceneTree
+extends "res://tools/CheckedTree.gd"
 ## CI: (?m)^PointsAndHours: [1-9]\d* checks, 0 failures$
 ## Sanbit's named points, rules by hour, bottom wait hours, lure hours and the
 ## two-draw size reward. No scene, save file or external service is opened.

@@ -1,4 +1,4 @@
-extends SceneTree
+extends "res://tools/CheckedTree.gd"
 ## CI: (?m)^QUIET_WATER_TRIAL: [1-9]\d* checks, 0 failures$
 ## The water is left quiet: through whole rounds of fishing, before and after a
 ## first fish, over changes of rig, hour, weather, tide and place, nothing is

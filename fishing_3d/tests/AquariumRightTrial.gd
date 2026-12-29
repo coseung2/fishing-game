@@ -1,4 +1,4 @@
-extends SceneTree
+extends "res://tools/CheckedTree.gd"
 ## Actual guarded input path: never use the player's data directory.
 ## Headless local-only trial: set SANBIT_AQUARIUM_PROFILE to a fresh isolated
 ## aq-right-profile-* data root matching the OS data directory. Not selected by CI.

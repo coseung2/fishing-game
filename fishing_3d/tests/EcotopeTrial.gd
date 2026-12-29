@@ -1,4 +1,4 @@
-extends SceneTree
+extends "res://tools/CheckedTree.gd"
 ## CI: (?m)^EcotopeTrial checks=[1-9]\d* failures=0$
 ## Pure habitat rules. No asset load, viewport, live clock, map RNG, or user save.
 const Eco := preload("res://maps/photoreal/Ecotope.gd")

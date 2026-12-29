@@ -1,4 +1,4 @@
-extends SceneTree
+extends "res://tools/CheckedTree.gd"
 ## CI: Schools: 22 checks, 0 failures
 ## The reservoir's schools: the same water at the same hour gives the same few
 ## kinds, another bank or hour gives others, and no kind is shut out.

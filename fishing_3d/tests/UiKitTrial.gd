@@ -1,4 +1,4 @@
-extends SceneTree
+extends "res://tools/CheckedTree.gd"
 ## CI: UI_KIT_TRIAL [1-9]\d* checks, 0 failures
 ## Every screen is built from the one look (ui/Kit.gd): the panes and pictures
 ## load, no other script makes a box of its own, and the hand torch switches

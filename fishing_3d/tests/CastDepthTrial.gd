@@ -1,4 +1,4 @@
-extends SceneTree
+extends "res://tools/CheckedTree.gd"
 ## CI: (?m)^Cast depth: 36 checks, 0 failures$
 ## Headless after project import: --script tests/CastDepthTrial.gd
 ## Real input dispatch and stock physics through splash; named fixture poses are not a route test.

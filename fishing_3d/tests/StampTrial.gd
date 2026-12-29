@@ -1,4 +1,4 @@
-extends SceneTree
+extends "res://tools/CheckedTree.gd"
 ## CI: (?m)^STAMP_TRIAL: [1-9]\d* checks, 0 failures$
 ## The auction hall's stamps beside the save (MarketStamps): the first day
 ## and longest length weighed for each kind, one file with its own backup,

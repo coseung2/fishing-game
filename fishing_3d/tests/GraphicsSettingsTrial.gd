@@ -1,4 +1,4 @@
-extends SceneTree
+extends "res://tools/CheckedTree.gd"
 ## CI: Graphics settings: [1-9]\d* checks, 0 failures
 ## The graphics settings file and what they put on the screen and a place:
 ## save/load, bad values, other sections kept, presets, FSR 2.2 against MSAA

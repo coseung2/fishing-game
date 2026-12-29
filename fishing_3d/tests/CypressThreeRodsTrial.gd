@@ -1,4 +1,4 @@
-extends SceneTree
+extends "res://tools/CheckedTree.gd"
 ## CI: (?m)^CYPRESS_THREE_RODS_TRIAL: [1-9]\d* checks, 0 failures$
 ## Why one goes to the cypress lake: after dark three rods lie out from one
 ## place on the pier, on the shallow ledge, beside a flooded trunk and in the

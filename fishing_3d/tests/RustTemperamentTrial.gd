@@ -1,4 +1,4 @@
-extends SceneTree
+extends "res://tools/CheckedTree.gd"
 ## Formula/catalog checks do not require a native extension. Optional output
 ## is raw evidence to a caller-specified scratch path, never a game save.
 const Adapter := preload("res://scripts/fishing/RustTemperament.gd")

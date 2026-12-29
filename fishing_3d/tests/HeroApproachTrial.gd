@@ -1,4 +1,4 @@
-extends SceneTree
+extends "res://tools/CheckedTree.gd"
 ## CI: Hero approach: 5 round trips, 5 casts, 0 failures
 
 var lake

@@ -1,4 +1,4 @@
-extends SceneTree
+extends "res://tools/CheckedTree.gd"
 ## CI: (?m)^Spinning bail: 75 checks, 7 casts, 0 failures, no writes$
 ## Headless input replay, not physical keyboard, touch-screen or render proof.
 ## Use the same isolated Linux 4.8 CI copy as DirectFightTrial.

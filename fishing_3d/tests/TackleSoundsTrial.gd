@@ -1,4 +1,4 @@
-extends SceneTree
+extends "res://tools/CheckedTree.gd"
 ## CI: (?m)^TACKLE_SOUNDS_TRIAL: [1-9]\d* checks, 0 failures$
 ## The rod's and reel's sounds: a swish on the strike, a snap on a broken
 ## line, a ratchet click for each stretch of line wound in and a drag click

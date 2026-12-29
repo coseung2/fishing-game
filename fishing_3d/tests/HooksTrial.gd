@@ -1,4 +1,4 @@
-extends SceneTree
+extends "res://tools/CheckedTree.gd"
 ## CI: Hooks: 15 checks, 0 failures
 ## The hook's size leans who bites and shuts nobody out (scripts/fishing/Hooks.gd),
 ## measured over the reservoir's own water, hours and schools.

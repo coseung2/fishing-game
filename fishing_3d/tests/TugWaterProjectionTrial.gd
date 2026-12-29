@@ -1,4 +1,4 @@
-extends SceneTree
+extends "res://tools/CheckedTree.gd"
 ## Actual Godot4.8 map predicates, plus one forced catalog native fish on
 ## stock Lake. Test-only forced bite/seed and legal pier stance; no game save,
 ## physics or map change. --baseline records the unchanged old display replay.

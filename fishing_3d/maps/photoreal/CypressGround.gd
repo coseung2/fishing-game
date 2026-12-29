@@ -264,7 +264,7 @@ static func apply(world,land:MeshInstance3D) -> Node3D:
 	gate.name="NearBankBudget"
 	holder.add_child(gate)
 	gate.setup(world,skin)
-	var d:=plan(world)
+	var d:Dictionary=world.keep("cypress_shore_plan",plan.bind(world)).duplicate(true) if world._construction_rng != null else plan(world)
 	for f:Array in d.feet: skin.foot(f[0],Vector2.ZERO,0.,f[1],f[2],f[3],f[4])
 	# Contact shade and banked soil at the foot of the bait shop stairs.
 	skin.foot(Vector2(11.0,39.28),Vector2(.92,.34),0.0,0.0,.55,.82,.98)

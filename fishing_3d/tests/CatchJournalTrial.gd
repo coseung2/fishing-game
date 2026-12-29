@@ -1,4 +1,4 @@
-extends SceneTree
+extends "res://tools/CheckedTree.gd"
 ## CI: Catch journal: [1-9]\d* checks, 0 failures
 ## Headless, no imported assets needed. Never opens the player's save path.
 

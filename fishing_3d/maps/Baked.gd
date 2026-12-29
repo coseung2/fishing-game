@@ -40,6 +40,7 @@ const ALSO := {'amazon_blackwater': ['res://maps/photoreal/IgapoTrees.gd', 'res:
 	'cypress_bayou': ['res://maps/YoyoBayou.gd', 'res://scripts/fishing/Spots.gd', 'res://maps/photoreal/CypressGround.gd',
 		'res://maps/photoreal/CypressTrees.gd', 'res://maps/photoreal/CypressRootShapes.gd',
 		'res://maps/photoreal/CypressMossCurtain.gd', 'res://maps/photoreal/CypressProps.gd',
+		'res://maps/photoreal/CypressDebris.gd', 'res://maps/photoreal/CypressOuterEcotopes.gd', 'res://maps/photoreal/CypressRidges.gd', 'res://maps/photoreal/Ecotope.gd',
 		'res://maps/photoreal/CypressLooseRoots.gd', 'res://assets/photoreal/cypress/trees/sprays.json'],
 	'estuary_breakwater': ['res://maps/photoreal/harbour/HarbourChannelLetters.gd',
 		'res://maps/photoreal/harbour/HarbourHinterland.gd', 'res://maps/photoreal/ScanCover.gd',

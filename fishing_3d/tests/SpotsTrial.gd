@@ -1,4 +1,4 @@
-extends SceneTree
+extends "res://tools/CheckedTree.gd"
 ## CI: (?m)^SPOTS_TRIAL: [1-9]\d* checks, 0 failures$
 ## Spots read the water where the float lands: shallow margins, bank edges,
 ## drops and deep water each favour fish that feed at a matching depth, a

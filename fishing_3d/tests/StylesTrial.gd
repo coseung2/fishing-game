@@ -1,4 +1,4 @@
-extends SceneTree
+extends "res://tools/CheckedTree.gd"
 ## CI: (?m)^STYLES_TRIAL: [1-9]\d* checks, 0 failures$
 ## Places are fished their own way: the right rig in the right kind of water
 ## makes that place's fish bite more readily, open water and shallows keep the

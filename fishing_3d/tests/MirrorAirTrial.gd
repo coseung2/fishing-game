@@ -1,4 +1,4 @@
-extends SceneTree
+extends "res://tools/CheckedTree.gd"
 ## CI: (?m)^MIRROR_AIR_TRIAL: [1-9]\d* checks, 0 failures$
 ## The picture in the water has the place's own air, brought up to it as the
 ## hour changes, without what is never seen in rippled water.
@@ -54,6 +54,30 @@ func run() -> void:
 	var bare := Node3D.new()
 	check(MirrorAir.give(bare, eye) == null and eye.environment == seen, "a place without air changes nothing")
 	bare.free()
-	place.free()
+	air.fog_density = .05
+	eye.environment = Environment.new()
+	kept.bring_up()
+	check(is_equal_approx(seen.fog_density, .02), "카메라가 교체한 환경은 갱신하지 않는다")
+	eye.environment = seen
+	world.environment = Environment.new()
+	kept.bring_up()
+	check(is_equal_approx(seen.fog_density, .02), "이전 장소의 안개가 따라오지 않는다")
+	world.environment = air
+	world.queue_free()
+	kept.bring_up()
+	check(is_equal_approx(seen.fog_density, .02), "삭제 대기 중인 환경 동기화를 멈춘다")
+	await process_frame
+	kept.bring_up()
+	check(is_equal_approx(seen.fog_density, .02), "장소 환경이 사라져도 안전하다")
+	var next_world := WorldEnvironment.new()
+	next_world.environment = air
+	place.add_child(next_world)
+	var next_air := MirrorAir.give(place, eye)
+	var next_seen := eye.environment
+	place.queue_free()
+	air.fog_density = .08
+	next_air.bring_up()
+	check(is_equal_approx(next_seen.fog_density, .05), "삭제 대기 중인 장소 동기화를 멈춘다")
+	await process_frame
 	print("MIRROR_AIR_TRIAL: %d checks, %d failures" % [checks, failures])
 	quit(0 if failures == 0 else 1)

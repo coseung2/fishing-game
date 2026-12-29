@@ -1,4 +1,4 @@
-extends SceneTree
+extends "res://tools/CheckedTree.gd"
 ## CI: (?m)^Camp: \d+ checks, 0 failures$
 ## Three rods on stands, the stool and the number keys (Camp.gd), through the
 ## game's own input.
