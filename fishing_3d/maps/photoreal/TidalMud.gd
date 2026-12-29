@@ -29,6 +29,47 @@ const Shape := preload('res://maps/photoreal/TidalShape.gd')
 var _mud: ShaderMaterial
 var _weir_patch: MeshInstance3D
 
+## The baked fields are rebuilt as CPU Images on each arrival. Keep only the
+## latest texture per fixed field, not a material or any tide/stand state.
+## Compare CPU bytes (including generated mips) exactly: same dimensions
+## alone are not enough. PackedByteArray is copy-on-write, so a later update
+## to an input Image cannot mutate the saved byte snapshot.
+class TextureCache:
+	const SLOTS := [&'runs', &'rills_map', &'pool_map', &'ground_map', &'flat_n_map', &'weir_dist']
+	var _slots := {}
+	var _lock := Mutex.new()
+
+	func _match(entry: Dictionary, meta: Array, data: PackedByteArray) -> bool:
+		return not entry.is_empty() and entry.meta == meta and entry.data == data
+
+	func texture(slot: StringName, image: Image, generated_mips: bool) -> ImageTexture:
+		if slot not in SLOTS: return ImageTexture.create_from_image(image)
+		var meta := [image.get_width(), image.get_height(), image.get_format(), image.has_mipmaps(), generated_mips]
+		var data := image.get_data()
+		_lock.lock()
+		var entry: Dictionary = _slots.get(slot, {})
+		if _match(entry, meta, data):
+			var hit: ImageTexture = entry.texture
+			_lock.unlock()
+			return hit
+		_lock.unlock()
+		# Build from the exact CPU snapshot, never from a renderer readback.
+		# Do not hold the cache lock during resource creation: map builds
+		# can run on worker threads and resource creation may wait on render.
+		var snapshot := Image.create_from_data(meta[0], meta[1], meta[3], meta[2], data)
+		var made := ImageTexture.create_from_image(snapshot)
+		_lock.lock()
+		entry = _slots.get(slot, {})
+		if _match(entry, meta, data):
+			# A simultaneous caller already published exactly these pixels.
+			made = entry.texture
+		else:
+			_slots[slot] = {"meta": meta, "data": data, "texture": made}
+		_lock.unlock()
+		return made
+
+static var _static_textures := TextureCache.new()
+
 
 static func dress(land: MeshInstance3D) -> ShaderMaterial:
 	var m := ShaderMaterial.new()
@@ -37,19 +78,19 @@ static func dress(land: MeshInstance3D) -> ShaderMaterial:
 		m.set_shader_parameter(pair[0] + '_albedo', load('res://assets/photoreal/%s_diff.webp' % pair[1]))
 		m.set_shader_parameter(pair[0] + '_normal', load('res://assets/photoreal/%s_nor.webp' % pair[1]))
 	Shape.runs.generate_mipmaps()
-	m.set_shader_parameter('runs', ImageTexture.create_from_image(Shape.runs))
+	m.set_shader_parameter('runs', _static_textures.texture(&'runs', Shape.runs, true))
 	if Shape.rills != null:
 		Shape.rills.generate_mipmaps()
-		m.set_shader_parameter('rills_map', ImageTexture.create_from_image(Shape.rills))
-		if Shape.pools != null: m.set_shader_parameter('pool_map', ImageTexture.create_from_image(Shape.pools))
-		if Shape.grounds != null: m.set_shader_parameter('ground_map', ImageTexture.create_from_image(Shape.grounds))
+		m.set_shader_parameter('rills_map', _static_textures.texture(&'rills_map', Shape.rills, true))
+		if Shape.pools != null: m.set_shader_parameter('pool_map', _static_textures.texture(&'pool_map', Shape.pools, false))
+		if Shape.grounds != null: m.set_shader_parameter('ground_map', _static_textures.texture(&'ground_map', Shape.grounds, false))
 	if Shape.flat_n != null:
 		Shape.flat_n.generate_mipmaps()
-		m.set_shader_parameter('flat_n_map', ImageTexture.create_from_image(Shape.flat_n))
+		m.set_shader_parameter('flat_n_map', _static_textures.texture(&'flat_n_map', Shape.flat_n, true))
 	_ensure_dist()
 	if not _weir_dist.is_empty():
 		var dimg := Image.create_from_data(DIST_N, DIST_N, false, Image.FORMAT_R8, _weir_dist)
-		m.set_shader_parameter('weir_dist', ImageTexture.create_from_image(dimg))
+		m.set_shader_parameter('weir_dist', _static_textures.texture(&'weir_dist', dimg, false))
 	land.material_override = m
 	land.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	return m
