@@ -62,8 +62,9 @@ class GLB:
         return d, self.read(p['indices']).reshape(-1, 3).astype(np.int64)
 
     def primitive(self, data, I, material):
-        return {'attributes': {k: self.add(v, 'VEC%d' % v.shape[1]) for k, v in data.items()},
-                'indices': self.add(I.reshape(-1), 'SCALAR', True), 'material': material}
+        out = {'attributes': {k: self.add(v, 'VEC%d' % v.shape[1]) for k, v in data.items()},
+               'indices': self.add(I.reshape(-1), 'SCALAR', True)}
+        return out if material is None else {**out, 'material': material}
 
     def append(self, name, prims, like):
         self.doc['meshes'].append({'name': name, 'primitives': prims})
@@ -171,13 +172,31 @@ def clumps(C, weight, k):
     return lab, mid
 
 
+# A piece may stray this far (0-255) from its clump's mean colour, and be this much
+# redder than the whole plant; FLOOR is the least cover any one view may keep.
+OFF, RED, FLOOR = 28, 8, .86
+
+
+def painted(U, I, tex):
+    """Per triangle: colour summed over its opaque sample points, and their number."""
+    w = np.array([(i, j, 4 - i - j) for i in range(5) for j in range(5 - i)]); w = (w + .2) / 4.6
+    uv = np.einsum('sk,tkc->tsc', w, U[I])
+    t = tex[(uv[..., 1] * tex.shape[0]).astype(int) % tex.shape[0], (uv[..., 0] * tex.shape[1]).astype(int) % tex.shape[1]]
+    on = t[..., 3] >= .4
+    return (t[..., :3] * on[..., None]).sum(1), on.sum(1)
+
+
+def doubled_area(P, I):
+    return np.linalg.norm(np.cross(P[I[:, 1]] - P[I[:, 0]], P[I[:, 2]] - P[I[:, 0]]), axis=1)
+
+
 def leaves(d, I, tex, want, stretch, stems, blade):
     """want triangles out of l0's own pieces, as much cover as l0 has."""
     P = d['POSITION'].astype(float); U = d['TEXCOORD_0'].astype(float)
     # Vertices split only for shading are one; a UV seam stays a cut.
     F = np.unique(np.column_stack([np.round(P, 4), np.round(U, 4)]), axis=0, return_inverse=True)[1].ravel()[I]
     lab = components(F, F.max() + 1); m = lab.max() + 1
-    area = np.linalg.norm(np.cross(P[I[:, 1]] - P[I[:, 0]], P[I[:, 2]] - P[I[:, 0]]), axis=1) / 2
+    area = doubled_area(P, I) / 2
     W = np.bincount(lab, area, m) + 1e-12
     C = np.column_stack([np.bincount(lab, area * P[I].mean(1)[:, a], m) / W for a in range(3)])
     span, long_axis = np.zeros(m), np.zeros((m, 3))
@@ -187,62 +206,111 @@ def leaves(d, I, tex, want, stretch, stems, blade):
     # A shrub's long stems stay out; a blade or a frond is as long as it is.
     good = span < 2.5 * np.median(span) if stems else span > 0
     count = np.bincount(lab, minlength=m)
-    # Each triangle's painted colour, to pick pieces that look like their clump.
-    w = np.array([[4, 1, 1], [1, 4, 1], [1, 1, 4], [2, 2, 2]]) / 6
-    at = np.einsum('sk,tkc->tsc', w, U[I]); t = tex[(at[..., 1] * tex.shape[0]).astype(int) % tex.shape[0],
-                                                   (at[..., 0] * tex.shape[1]).astype(int) % tex.shape[1]]
-    on = (t[..., 3] >= .4) * area[:, None]
-    paint = np.column_stack([np.bincount(lab, (on * t[..., a]).sum(1), m) for a in range(3)])
-    ink = np.bincount(lab, on.sum(1), m); paint /= ink[:, None] + 1e-12
+    rgb, n = painted(U, I, tex)
+    total_rgb = np.column_stack([np.bincount(lab, area * rgb[:, a], m) for a in range(3)])
+    ink = np.bincount(lab, area * n, m); paint = total_rgb / (ink[:, None] + 1e-12)
+    plant = total_rgb.sum(0) / (ink.sum() + 1e-12)
     good &= ink > 0
     if blade:       # A blade is taken whole: simplified, its paint would slide.
         good &= (count >= 2) & (count <= 6)
-        each = int(np.median(count[good]))
-    else:
-        each = int(np.clip(want // max(good.sum(), 1), 2, 6))      # triangles a piece
-    k = int(min(want // each, good.sum()))
-    while True:
-        which, mid = clumps(C, W, k)
-        chosen = []
-        for i in range(k):
-            mine = np.flatnonzero((which == i) & good)
-            if not len(mine):
-                mine = np.flatnonzero(good); mine = mine[[np.linalg.norm(C[mine] - mid[i], axis=1).argmin()]]
-            of = which == i if (which == i).any() else good
-            aim = (paint[of] * ink[of, None]).sum(0) / (ink[of].sum() + 1e-12)
-            big = mine[W[mine] >= np.median(W[mine])]
-            c = big[np.linalg.norm(paint[big] - aim, axis=1).argmin()]
-            v, T = np.unique(I[lab == c], return_inverse=True); T = T.reshape(-1, 3)
-            Q, Uq = P[v], U[v]
-            if len(T) > each and not blade:
-                Q, _, Uq, T = decimated(Q, Uq, T, each)
-            if not len(T): continue
-            whole = np.unique(I[which[lab] == i]) if (which == i).any() else v
-            chosen.append((Q.astype(float), Uq.astype(float), T, mid[i], long_axis[c], whole))
-        total = sum(len(c[2]) for c in chosen)
-        if total <= 1.1 * want: break
-        k = max(int(k * want / total), 1)       # pieces would not go that low
-    at = np.cumsum([0] + [len(c[0]) for c in chosen])
-    J = np.concatenate([c[2] + n for c, n in zip(chosen, at)]); Uf = np.concatenate([c[1] for c in chosen])
+        base_each = int(np.median(count[good]))
     lo, hi = P.min(0), P.max(0); centre = (lo + hi) / 2; box = np.array([lo, hi])
-
-    def build(wide, spread):
-        out = []
-        for Q, _, _, to, axis, _ in chosen:
-            q = Q - Q.mean(0); along = np.outer(q @ axis, axis)
-            out.append(centre + (to - centre) * spread + along * min(wide, stretch) + (q - along) * wide)
-        V = np.concatenate(out); V[:, 1] = np.maximum(V[:, 1], lo[1])
-        return V
     ref = cover([(P, U, I, tex)], box, 160)
-    spread = np.ones(3)
-    for _ in range(3):
-        a, b = .5, 12.0
-        for _ in range(10):
-            s = (a + b) / 2
-            got = cover([(build(s, spread), Uf, J, tex)], box, 160)[0].sum()
-            a, b = (s, b) if got < ref[0].sum() else (a, s)
-        spread *= np.clip((hi - lo) / (np.ptp(build(s, spread), axis=0) + 1e-9), .75, 1.2)
-    V = build(s, spread)
+
+    def drawn(c, each, aim, slack):
+        """Piece c as it would be drawn, if its paint still belongs to the clump."""
+        v, T = np.unique(I[lab == c], return_inverse=True); T = T.reshape(-1, 3)
+        forms = []
+        if blade or len(T) <= each:
+            forms.append((P[v], U[v], T))
+        else:
+            Q, _, Uq, J = decimated(P[v], U[v], T, each)
+            forms.append((Q.astype(float), Uq.astype(float), J))
+            if len(T) <= 8: forms.append((P[v], U[v], T))       # whole: paint cannot slide
+        for Q, Uq, J in forms:
+            if not len(J): continue
+            col, k = painted(Uq, J, tex); a = doubled_area(Q, J)
+            if not (a * k).sum(): continue
+            col = (col * a[:, None]).sum(0) / (a * k).sum()
+            off = np.linalg.norm(col - aim) * 255
+            red = ((col[0] - col[1]) - (plant[0] - plant[1])) * 255
+            if off <= OFF * slack and red <= RED * slack: return Q, Uq, J, off, red
+
+    def pick(tris, slack):
+        each = base_each if blade else int(np.clip(tris // max(good.sum(), 1), 2, 6))
+        k = int(min(tris // each, good.sum()))
+        while True:
+            which, mid = clumps(C, W, k)
+            chosen, skipped, shown = [], 0, np.zeros(4)
+            for i in range(k):
+                mine = np.flatnonzero((which == i) & good)
+                of = which == i if (which == i).any() else good
+                aim = total_rgb[of].sum(0) / (ink[of].sum() + 1e-12)
+                big = mine[W[mine] >= np.median(W[mine])] if len(mine) else mine
+                near = np.flatnonzero(good); near = near[np.argsort(np.linalg.norm(C[near] - mid[i], axis=1))][:12]
+                order = []
+                for some in (big, np.setdiff1d(mine, big)):
+                    order += list(some[np.argsort(np.linalg.norm(paint[some] - aim, axis=1))])[:20]
+                for c in order + list(near):
+                    got = drawn(c, each, aim, slack)
+                    if got: break
+                else:
+                    skipped += 1; continue          # nothing of the right colour: widen nothing
+                Q, Uq, J, off, red = got
+                axis = long_axis[c]
+                if blade:   # Face blades every way round, or one view sees them all edge on.
+                    face = np.cross(Q[J[:, 1]] - Q[J[:, 0]], Q[J[:, 2]] - Q[J[:, 0]])
+                    face = (face * np.sign(face @ face[0] + 1e-12)[:, None]).sum(0)
+                    # Turn it to the side that the four level views have least of.
+                    tries = np.arange(12) * np.pi / 12
+                    gain = shown + doubled_area(Q, J).sum() * np.abs(np.sin(np.add.outer(tries, [0, .8, 1.6, 2.4])))
+                    best = max(range(12), key=lambda t: (gain[t].min(), gain[t].sum()))
+                    shown = gain[best]
+                    turn = (tries[best] - np.arctan2(face[2], face[0]) + np.pi / 2) % np.pi - np.pi / 2
+                    R = np.array([[np.cos(turn), 0, -np.sin(turn)], [0, 1, 0], [np.sin(turn), 0, np.cos(turn)]])
+                    Q = (Q - Q.mean(0)) @ R.T + Q.mean(0); axis = R @ axis
+                whole = np.unique(I[which[lab] == i]) if (which == i).any() else np.unique(I[lab == c])
+                chosen.append((Q, Uq, J, mid[i], axis, whole, off, red))
+            total = sum(len(c[2]) for c in chosen)
+            if total <= 1.1 * tris or k == 1: return chosen, skipped, k
+            k = max(int(k * tris / total), 1)       # pieces would not go that low
+
+    def fit(chosen):
+        at = np.cumsum([0] + [len(c[0]) for c in chosen])
+        J = np.concatenate([c[2] + n for c, n in zip(chosen, at)]); Uf = np.concatenate([c[1] for c in chosen])
+
+        def build(wide, spread):
+            out = []
+            for Q, _, _, to, axis, *_ in chosen:
+                q = Q - Q.mean(0); along = np.outer(q @ axis, axis)
+                out.append(centre + (to - centre) * spread + along * min(wide, stretch) + (q - along) * wide)
+            V = np.concatenate(out); V[:, 1] = np.maximum(V[:, 1], lo[1])
+            return V
+        spread = np.ones(3)
+        for _ in range(3):
+            a, b = .5, 12.0
+            for _ in range(10):
+                s = (a + b) / 2
+                got = cover([(build(s, spread), Uf, J, tex)], box, 160)[0]
+                a, b = (s, b) if got.sum() < ref[0].sum() or (got / ref[0]).min() < FLOOR else (a, s)
+            spread *= np.clip((hi - lo) / (np.ptp(build(s, spread), axis=0) + 1e-9), .75, 1.2)
+        V = build(s, spread)
+        got = cover([(V, Uf, J, tex)], box, 160)[0]
+        worst, total = (got / ref[0]).min(), got.sum() / ref[0].sum()
+        return (worst >= FLOOR, -abs(total - 1) if worst >= FLOOR else worst), V, J, Uf, at, s
+
+    best = None
+    for boost in (1, 1.3, 1.7, 2.2, 3):     # more pieces until every view holds up
+        slack = 1
+        while True:
+            chosen, skipped, k = pick(int(want * boost), slack)
+            if len(chosen) >= max(k // 2, 1) or slack > 8: break
+            slack *= 1.5
+        assert chosen, 'no piece passes the colour limit'
+        score, V, J, Uf, at, s = fit(chosen)
+        if best is None or score > best[0]: best = (score, V, J, Uf, at, s, chosen, skipped, slack)
+        if score[0] and score[1] > -.1: break   # every view holds and the whole is close
+    _, V, J, Uf, at, s, chosen, skipped, slack = best
     data = {'POSITION': V}
     for key in ('NORMAL', 'COLOR_0'):
         if key not in d: continue
@@ -250,7 +318,10 @@ def leaves(d, I, tex, want, stretch, stems, blade):
         if key == 'NORMAL': v /= np.linalg.norm(v, axis=1, keepdims=True) + 1e-9
         data[key] = np.repeat(v, np.diff(at), axis=0)
     data['TEXCOORD_0'] = Uf
-    return data, J, 'width x%.1f' % s
+    off = [c[6] for c in chosen]
+    note = 'width x%.1f | clump colour off max %d, redder max %+d, skipped %d, slack %.2f\n    off per clump: %s' % (
+        s, max(off), max(c[7] for c in chosen), skipped, slack, ' '.join('%.0f' % o for o in off))
+    return data, J, note
 
 
 def solid(d, I, want):
@@ -275,11 +346,12 @@ def piece(root, name):
         got = cover([(data['POSITION'], data['TEXCOORD_0'], J, tex)], box, 160)
         d1, I1 = g.arrays(g.prims('%d_l1' % n)[0])
         one = cover([(d1['POSITION'], d1['TEXCOORD_0'], I1, tex)], box, 160)
-        keep = len(J) < .8 * len(I1)
+        # A stone that came out with a hole in its outline keeps its middle mesh.
+        keep = len(J) < .8 * len(I1) and (got[0] / ref[0]).min() >= .85
         print('LOD %s %d:%s tris l0 %d l1 %d l2 %d | cover of l0: l1 %.2f l2 %.2f (worst view %.2f) | rgb l0 %s l2 %s | %s' % (
-            name, n, '' if keep else ' SKIPPED (no lighter than l1)', len(I), len(I1), len(J), one[0].sum() / ref[0].sum(), got[0].sum() / ref[0].sum(),
+            name, n, '' if keep else ' SKIPPED (no lighter than l1, or outline lost)', len(I), len(I1), len(J), one[0].sum() / ref[0].sum(), got[0].sum() / ref[0].sum(),
             (got[0] / ref[0]).min(), (ref[1] * 255).astype(int), (got[1] * 255).astype(int), note), flush=True)
-        if keep: g.append('%d_l2' % n, [g.primitive(data, J, prim['material'])], '%d_l0' % n); added = True
+        if keep: g.append('%d_l2' % n, [g.primitive(data, J, prim.get('material'))], '%d_l0' % n); added = True
         n += 1
     assert n, name + ': no 0_l0'
     return added and g
