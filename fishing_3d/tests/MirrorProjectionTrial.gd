@@ -40,6 +40,55 @@ static func by_screen(at: Vector2, flip: float) -> Vector2:
 	return Vector2(u, 1.0 - v) if flip < 0.0 else Vector2(u, v)
 
 
+## Whether this aim drew a picture: whether the water was told a new camera.
+func drawn(picture: PlanarMirror, place: Place, cam: Camera3D, material: ShaderMaterial, resolution := PICTURE) -> bool:
+	material.set_shader_parameter('mirror_vp', Projection())
+	picture.aim(place, cam, resolution)
+	var told: Projection = material.get_shader_parameter('mirror_vp')
+	return told != Projection()
+
+
+## As the game draws it: a new picture on every other frame, at once after a
+## big change, and what the water is told changes with the picture only.
+func every_other_frame(place: Place, cam: Camera3D, material: ShaderMaterial) -> void:
+	var picture := PlanarMirror.new()
+	picture.every = PlanarMirror.GAME
+	var mode := place.reflection.render_target_update_mode
+	cam.fov = 60.0
+	cam.global_position = Vector3(1, 2, 3)
+	cam.global_rotation = Vector3(-.2, 0, 0)
+	await process_frame
+	check(drawn(picture, place, cam, material), "the first aim draws")
+	await process_frame
+	var stood := place.mirror.global_transform
+	cam.global_rotation.y += .01
+	cam.global_position.x += .05
+	check(not drawn(picture, place, cam, material), "a small turn waits for its frame")
+	check(place.mirror.global_transform == stood, "the mirror camera waits with it")
+	await process_frame
+	check(drawn(picture, place, cam, material), "the second frame draws")
+	for i in 6:
+		await process_frame
+		check(drawn(picture, place, cam, material) == (i % 2 == 1), "every other frame (%d)" % i)
+	# Each of these comes right after a picture and does not wait.
+	await process_frame
+	cam.global_rotation.y += PlanarMirror.TURN * 2.0
+	check(drawn(picture, place, cam, material), "a big turn draws at once")
+	await process_frame
+	cam.global_position.z += PlanarMirror.MOVE * 2.0
+	check(drawn(picture, place, cam, material), "a big step draws at once")
+	await process_frame
+	cam.fov += PlanarMirror.ZOOM * 2.0
+	check(drawn(picture, place, cam, material), "a zoom draws at once")
+	await process_frame
+	var taller := PICTURE + Vector2i(0, 40)
+	check(drawn(picture, place, cam, material, taller), "another picture size draws at once")
+	await process_frame
+	picture.due()
+	check(drawn(picture, place, cam, material, taller), "due() draws at once")
+	check(place.reflection.render_target_update_mode == mode, "the viewport's own setting is left alone")
+
+
 func run() -> void:
 	var screen := SubViewport.new()
 	screen.size = SCREEN
@@ -107,6 +156,7 @@ func run() -> void:
 			if read.distance_to(by_screen(cam.unproject_position(floor_points[i]), -1.0)) > .02: turned_apart += 1
 	# Reading by the screen would have been far off: the trial can tell.
 	check(turned > 100 and turned_apart > turned / 2, "turned views were tried (%d of %d apart)" % [turned_apart, turned])
+	await every_other_frame(place, cam, material)
 	place.free()
 	screen.free()
 	print("Mirror projection: %d checks, %d failures" % [checks, failures])

@@ -3,20 +3,67 @@ extends RefCounted
 ## picture is, and the camera the water reads it through (maps/Mirror.gdshaderinc).
 ## One place holds one (MapBase.water_picture); a place with its own picture size
 ## passes it to aim().
+##
+## In the game the picture is drawn on every other frame: between two drawings
+## the mirror camera stays where it drew from and the water goes on reading it
+## through that camera. It is drawn at once when there is no picture yet or
+## the view has changed much since it.
+
+## A picture is drawn on every `every`th frame. The game sets GAME (Lake); at 1
+## it is left to be drawn each frame, as the place's viewport says, which is
+## what tools and trials that stand a view and film it expect.
+var every := 1
+const GAME := 2
+## Past these since the picture was drawn, the next one does not wait:
+## radians turned, metres moved, degrees of fov.
+const TURN := .035
+const MOVE := .25
+const ZOOM := 1.0
+
+var _drawn := -1 # The process frame of the picture, -1: draw at the next aim.
+var _from := Transform3D()
+var _fov := 0.0
+var _screen := Vector2.ZERO
+var _material: Material
+
+
+## The next aim draws at once (back from a menu).
+func due() -> void:
+	_drawn = -1
 
 
 ## Stands `place.mirror` under the water as `cam` stands above it, and passes
-## the water the camera that draws the picture.
+## the water the camera that draws the picture. Does nothing while the last
+## picture will still do: the camera and what the water was told only ever
+## change together, with a new picture.
 func aim(place, cam: Camera3D, resolution: Vector2i) -> void:
+	var water: GeometryInstance3D = place.water as GeometryInstance3D
+	var material: ShaderMaterial = water.material_override as ShaderMaterial if water != null else null
+	var view: SubViewport = place.reflection
+	if every > 1:
+		var now := Engine.get_process_frames()
+		var screen := cam.get_viewport().get_visible_rect().size
+		var pose := cam.global_transform
+		var keeps := _drawn >= 0 and now - _drawn < every \
+			and view.size == resolution and screen == _screen and material == _material \
+			and absf(cam.fov - _fov) <= ZOOM and pose.origin.distance_to(_from.origin) <= MOVE \
+			and pose.basis.z.angle_to(_from.basis.z) <= TURN and pose.basis.x.angle_to(_from.basis.x) <= TURN
+		if keeps: return
+		_drawn = now
+		_from = pose
+		_fov = cam.fov
+		_screen = screen
+		_material = material
+		# At the server, so that the viewport's own setting still says whether
+		# this place's mirror draws at all (Lake stills it while travelling).
+		if view.render_target_update_mode != SubViewport.UPDATE_DISABLED:
+			RenderingServer.viewport_set_update_mode(view.get_viewport_rid(), RenderingServer.VIEWPORT_UPDATE_ONCE)
 	var mirror: Camera3D = place.mirror
-	if place.reflection.size != resolution: place.reflection.size = resolution
+	if view.size != resolution: view.size = resolution
 	mirror.fov = cam.fov
 	var direction := (-cam.global_basis.z).bounce(Vector3.UP)
 	var point := cam.global_position * Vector3(1, -1, 1)
 	mirror.look_at_from_position(point, point + direction, Vector3.UP)
-	var water: GeometryInstance3D = place.water as GeometryInstance3D
-	if water == null: return
-	var material := water.material_override as ShaderMaterial
 	if material == null: return
 	material.set_shader_parameter('mirror_vp', view_projection(mirror, cam.fov, resolution))
 	material.set_shader_parameter('mirror_given', true)

@@ -986,6 +986,7 @@ func menu(next, capture_click=false):
 	camp.settle_hands()
 	if play:
 		w.ready_blocks(p)
+		w.water_picture.due()
 		_begin_play_pointer(capture_click)
 	else:
 		pointer.stop()
@@ -2469,6 +2470,7 @@ func _process(_dt):
 	if screen!='play':
 		ring_time+=_dt
 		w.water.material_override.set_shader_parameter('ring',Vector3(ring_at.x,ring_at.z,ring_time))
+	w.water_picture.every=w.water_picture.GAME
 	w.reflect_lake(p.eye)
 	if map_id==HomeWater.PLACE: home_life.tick(_dt,w.life,home.fish.size(),home.share())
 
