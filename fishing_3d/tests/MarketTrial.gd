@@ -379,6 +379,7 @@ func harbour() -> void:
 	press(KEY_E)
 	press(KEY_E, false)
 	check(g.screen == "market" and page.visible and page._sales.visible and page._list.get_child_count() == 3, "E opens sale page")
+	check(page._sale_tab.button_pressed and not page._board_tab.button_pressed and page._sale_tab.size.x<250 and page._board_tab.size.x<250,"selected compact market tabs")
 	page._toggle_sale_board()
 	var waiting := true
 	for picture: TextureRect in page._list.find_children("Picture", "TextureRect", true, false):
@@ -401,6 +402,9 @@ func harbour() -> void:
 	page._toggle_sale_board()
 	await process_frame
 	check(page._sales.visible and page._sales._rows.get_child_count()==2,"two sale rows including nonpremium")
+	check(page._sales._rows.get_global_rect().size.x<=900 and page._sales._rows.get_child(0).get_node("SalePortrait").has_meta("key"),"compact market rows with existing portrait key")
+	check(page._sales._rows.get_child(0).get_node("PremiumMultiplier").text.ends_with("배") and page._sales._rows.get_child(1).get_node("PremiumMultiplier").text=="","only premium row shows multiplier")
+	check(page._sales._rows.get_child(0).get_children().any(func(c):return c is Label and c.text.begins_with("신선도 ")),"freshness labeled")
 	var ordinary_button:Button=page._sales._rows.get_child(1).get_node("SellOne")
 	click(ordinary_button.get_global_rect().get_center())
 	await process_frame

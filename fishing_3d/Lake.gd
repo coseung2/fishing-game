@@ -1671,7 +1671,7 @@ func _open_shop() -> void:
 			display_bait=f.chosen_bait()
 		station_shop.set_legacy_bait_display(display_bait)
 		if f.purse!=null:
-			station_shop.set_purse(f.purse,f.hook_size,f.catalog)
+			station_shop.set_purse(f.purse,f.hook_size,f.catalog,fish_portraits)
 			# Requests done before there was a purse, or while it could not be saved.
 			var owed: int=0 if f.catch_log==null else f.purse.pay_requests(Requests.done_ids(f.catch_log,f.catalog))
 			if owed>0: station_shop.shelf.say('끝낸 의뢰의 몫 +'+Purse.won(owed))

@@ -35,7 +35,8 @@ var _list := VBoxContainer.new()
 var _headings: Control
 var _sales: KeepnetSalePanel
 var _show_board:=false
-var _switch:Button
+var _sale_tab:Button
+var _board_tab:Button
 var _said: Label
 var _sum: Label
 var _plenty: Label
@@ -69,8 +70,16 @@ func setup(owner_game, pictures, hall: FishMarket, earned_stamps = null) -> void
 	var column := VBoxContainer.new()
 	column.add_theme_constant_override(&"separation", 14)
 	body.add_child(column)
-	_switch=button("오늘 시세",_toggle_sale_board)
-	column.add_child(_switch)
+	var tabs:=HBoxContainer.new()
+	tabs.add_theme_constant_override("separation",8)
+	column.add_child(tabs)
+	_sale_tab=button("어망 판매",_show_sales)
+	_board_tab=button("오늘 시세",_show_prices)
+	for tab:Button in [_sale_tab,_board_tab]:
+		tab.custom_minimum_size.x=144
+		tab.size_flags_horizontal=SIZE_SHRINK_BEGIN
+		tab.toggle_mode=true
+		tabs.add_child(tab)
 	_headings=_heads()
 	column.add_child(_headings)
 	_list.add_theme_constant_override(&"separation", 14)
@@ -90,7 +99,7 @@ func open() -> void:
 	_warm()
 	day = FishMarket.today()
 	_show_board=false
-	_sales.configure(_sale_rows,_sale_total,_sell_one,func():return _sell_keys([]),false)
+	_sales.configure(_sale_rows,_sale_total,_sell_one,func():return _sell_keys([]),false,portraits)
 	_set_board_visibility()
 	tell("")
 	show()
@@ -100,8 +109,19 @@ func _toggle_sale_board() -> void:
 	_set_board_visibility()
 	refresh()
 
+func _show_sales() -> void:
+	if _show_board: _toggle_sale_board()
+	else: _set_board_visibility()
+
+func _show_prices() -> void:
+	if not _show_board: _toggle_sale_board()
+	else: _set_board_visibility()
+
 func _set_board_visibility() -> void:
-	_switch.text="어망 판매" if _show_board else "오늘 시세"
+	_sale_tab.set_pressed_no_signal(not _show_board)
+	_board_tab.set_pressed_no_signal(_show_board)
+	Kit.dress(_sale_tab,"wood" if _show_board else "leather")
+	Kit.dress(_board_tab,"leather" if _show_board else "wood")
 	_headings.visible=_show_board
 	_list.visible=_show_board
 	_plenty.visible=_show_board
@@ -109,7 +129,11 @@ func _set_board_visibility() -> void:
 
 func _sale_rows() -> Array:
 	var rows:=market.sale_rows(day,game.f.catalog,game.f.purse)
-	for rec in rows: rec.name=str(game.f.catalog[int(rec.id)].name)
+	var offers:=FishMarket.offers(day,game.f.catalog)
+	for rec in rows:
+		var species:Dictionary=game.f.catalog[int(rec.id)]
+		rec.name=str(species.name)
+		rec.multiple=float(offers.get(str(species.species_id),{}).get("times",1.0)) if rec.premium else 1.0
 	return rows
 
 func _sale_total() -> int:

@@ -166,7 +166,7 @@ func set_writes_allowed(allowed: bool) -> void:
 
 
 ## The ordinary game's goods, bought with its own purse (Purse).
-func set_purse(purse: RefCounted, hook := 0, catalog: Array=[]) -> void:
+func set_purse(purse: RefCounted, hook := 0, catalog: Array=[], portraits:Node=null) -> void:
 	if purse == null or not is_instance_valid(_root): return
 	if shelf == null:
 		shelf = Shelf.new()
@@ -181,7 +181,7 @@ func set_purse(purse: RefCounted, hook := 0, catalog: Array=[]) -> void:
 		_sales.hide()
 	_sales.configure(_station_sale_rows,func():return shelf.purse.sale_total(_sale_catalog),
 		func(key:String):return shelf.purse.sell([key],_sale_catalog),
-		func():return shelf.purse.sell_all(_sale_catalog))
+		func():return shelf.purse.sell_all(_sale_catalog),true,portraits,func():return shelf.purse.points)
 
 func _station_sale_rows() -> Array:
 	var rows:=shelf.purse.sale_rows(_sale_catalog)

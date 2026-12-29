@@ -286,7 +286,7 @@ func run() -> void:
 
 	# The lodge's shelf, by the pointer.
 	purse.earn(1000)
-	g.station_shop.set_purse(purse, f.hook_size, f.catalog)
+	g.station_shop.set_purse(purse, f.hook_size, f.catalog, g.fish_portraits)
 	g.menu("shop")
 	g.station_shop.show_tab(&"goods")
 	await process_frame
@@ -305,6 +305,9 @@ func run() -> void:
 	await process_frame
 	var sales=g.station_shop._sales
 	check(sales.is_visible_in_tree() and sales._rows.get_child_count()==2 and not sales._all.disabled,"real station sale page shows both fish")
+	check(sales._balance_head.visible and sales._balance_text.text==Purse.won(purse.points),"station sale header shows money")
+	check(sales._rows.get_global_rect().size.x<=900 and sales._rows.get_child(0).get_node("SalePortrait").has_meta("key"),"compact station rows with existing portrait key")
+	check(sales._rows.get_child(0).get_children().any(func(c):return c is Label and c.text.begins_with("신선도 ")) and sales._sum.text.begins_with("합계 "),"plain labeled freshness and aggregate")
 	var all_value:int=purse.sale_total(f.catalog)
 	var balance:int=purse.points
 	var first_button:Button=sales._rows.get_child(0).get_node("SellOne")

@@ -41,6 +41,8 @@ const REQUESTS := {"crucian_first": 20, "kinds_5": 40, "shiri_mist": 40, "carp_b
 	"home_again": 50, "home_10": 80, "smelt_30": 60, "channel_night": 80,
 	"busiri_open_sea": 80, "bengedom_shallow": 60, "gamseongdom_high": 50, "sancheoneo_dusk": 50, "peacock_trophy": 100}
 const MOST_POINTS := 9999999
+# Save validator ceiling, not the current board limit (1~3).
+const MAX_PREMIUM_PER_DAY := 100
 const WON := 100
 const UNSAVED := "저장하지 못했어요. 저장 공간을 확인해 주세요"
 ## After a failed write, how long to leave the disk alone.
@@ -609,6 +611,10 @@ static func _read(at: String) -> Dictionary:
 	if d.get("version") == 2:
 		if not d.get("keepnet") is Array or not _number(d.get("keepnet_clock"), 0.0, 1e12): return {}
 		var keys := {}
+		# A saleable fish must already have its settlement marker in the
+		# same committed purse. Mismatch would let journal recovery insert the
+		# same catch again. Fail closed: _init locks the primary, reads only a
+		# valid backup for display, and never overwrites the damaged file.
 		var history_keys := {}
 		for kind: String in d.get("settled", {}):
 			var history: String = d.settled[kind]
@@ -626,7 +632,7 @@ static func _read(at: String) -> Dictionary:
 		for day: Variant in d.get("premium_sold",{}):
 			if not day is String or not day.is_valid_int() or str(int(day))!=day or int(day)<0 or int(day)>10000000 or not d.premium_sold[day] is Dictionary: return {}
 			for species: Variant in d.premium_sold[day]:
-				if not species is String or species.is_empty() or not _whole(d.premium_sold[day][species],3): return {}
+				if not species is String or species.is_empty() or not _whole(d.premium_sold[day][species],MAX_PREMIUM_PER_DAY): return {}
 		if not d.get("keepnet_stamps", []) is Array: return {}
 		for stamp: Variant in d.get("keepnet_stamps", []):
 			if not stamp is Dictionary or not stamp.get("species") is String or stamp.species.is_empty(): return {}
