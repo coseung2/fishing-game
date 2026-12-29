@@ -2146,7 +2146,7 @@ func _strand_root(x:float)->float:
 		else: lo=mid
 	return (lo+hi)*.5
 
-func _strand_foam_mesh(x0:float,x1:float)->ArrayMesh:
+func _strand_foam_arrays(x0:float,x1:float)->Array:
 	var v:=PackedVector3Array();var uv:=PackedVector2Array();var idx:=PackedInt32Array()
 	var cols:=ceili((x1-x0)/.5)+1;var rows:=29
 	for i in cols:
@@ -2159,6 +2159,38 @@ func _strand_foam_mesh(x0:float,x1:float)->ArrayMesh:
 				var d:=i*rows+j;var a:=d-rows-1;var b:=d-1;var c:=d-rows
 				idx.append_array(PackedInt32Array([a,b,d,a,d,c]))
 	var ar:=[];ar.resize(Mesh.ARRAY_MAX);ar[Mesh.ARRAY_VERTEX]=v;ar[Mesh.ARRAY_TEX_UV]=uv;ar[Mesh.ARRAY_INDEX]=idx
+	return ar
+
+## Validate the exact format before handing a decoded part to ArrayMesh. The
+## sort runs on a packed copy (never the stored triangle order).
+static func _strand_foam_valid(ar:Variant,cols:int)->bool:
+	if not ar is Array or ar.size()!=Mesh.ARRAY_MAX or cols<2: return false
+	if not ar[Mesh.ARRAY_VERTEX] is PackedVector3Array or not ar[Mesh.ARRAY_TEX_UV] is PackedVector2Array or not ar[Mesh.ARRAY_INDEX] is PackedInt32Array: return false
+	for channel in Mesh.ARRAY_MAX:
+		if channel not in [Mesh.ARRAY_VERTEX,Mesh.ARRAY_TEX_UV,Mesh.ARRAY_INDEX] and ar[channel]!=null: return false
+	var points:PackedVector3Array=ar[Mesh.ARRAY_VERTEX]
+	var uv:PackedVector2Array=ar[Mesh.ARRAY_TEX_UV]
+	var order:PackedInt32Array=ar[Mesh.ARRAY_INDEX]
+	if points.size()!=cols*29 or uv.size()!=points.size() or order.size()!=(cols-1)*28*6: return false
+	var sorted:=order.duplicate();sorted.sort()
+	if sorted[0]<0 or sorted[sorted.size()-1]>=points.size(): return false
+	for point:Vector3 in points:
+		if not point.is_finite(): return false
+	for coord:Vector2 in uv:
+		if not coord.is_finite(): return false
+	return true
+
+## The swash follows the drawn relief, including any soil grid. Keep only
+## its immutable geometry; the material and two mesh instances remain live.
+func _strand_foam_mesh(x0:float,x1:float)->ArrayMesh:
+	var stamp:=[x0,x1,_woods_stamp()]
+	var make:=func()->Dictionary:
+		return {'stamp':stamp,'arrays':_strand_foam_arrays(x0,x1)}
+	var part:Variant=keep('harbour_strand_foam',make)
+	var ar:Variant=part.get('arrays') if part is Dictionary and part.get('stamp')==stamp else null
+	var cols:=ceili((x1-x0)/.5)+1
+	if not _strand_foam_valid(ar,cols):
+		ar=_strand_foam_arrays(x0,x1)
 	var mesh:=ArrayMesh.new();mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES,ar)
 	return mesh
 
