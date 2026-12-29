@@ -56,14 +56,14 @@ func label_at(x,y,s,px,col,font:Font=FONT):
 func rect(i): return Rect2(size.x*.5-374+i*190,size.y-104,178,62)
 func unrecorded_rect(): return Rect2(size.x*.5-119,size.y-36,238,29)
 func confirmation_rect(i): return Rect2(size.x*.5-232+i*240,size.y-104,224,62)
-## A button: its word, and its key under it in the accent.
+## A button: its word, and under it in the accent its key and what it brings.
 func option(bounds, text, key, active, extra:=''):
 	# On a dark ground of its own: whatever lies behind, the words stay clear.
 	draw_rect(bounds,Color(Kit.DARK,.82))
 	draw_style_box(Kit.skin('leather' if active else 'wood',Color(1.2,1.2,1.2) if active else Color.WHITE),bounds)
 	var pos=bounds.get_center()
-	label_at(pos.x,pos.y-3,text+extra,19,Kit.CREAM)
-	label_at(pos.x,pos.y+20,'[ %s ]'%key,14,Kit.GOLD)
+	label_at(pos.x,pos.y-3,text,19,Kit.CREAM)
+	label_at(pos.x,pos.y+20,'[ %s ]'%key+extra,14,Kit.GOLD)
 ## A figure on a pane of its own: the value large, what it is under it.
 func tile(i, count, value, called, bright:=false):
 	var wide:=164.0
