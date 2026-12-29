@@ -213,7 +213,7 @@ func _tell_goals() -> void:
 	_next_gear.text=NextGoal.gear_words(f.purse,f.purse.sale_total(f.catalog)) if known and f.purse!=null and f.rust_enabled and f.RustTug.rated_available() else ''
 	_next_request.text=NextGoal.request_words(f.catch_log,f.catalog,game.map_id) if known else ''
 	for words:Label in [_next_gear,_next_request]: words.get_parent().visible=words.text!=''
-	_goals.visible=known
+	_goals.visible=_next_gear.text!='' or _next_request.text!=''
 
 func _bar_button(id:String, word:String, key:String, action:Callable) -> Button:
 	var b:=Button.new()
