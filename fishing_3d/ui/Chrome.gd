@@ -12,6 +12,7 @@ const MapCatalog=preload('res://maps/MapCatalog.gd')
 const Rigs=preload('res://scripts/fishing/Rigs.gd')
 const KeyGuide=preload('res://ui/KeyGuide.gd')
 const SettingsPage=preload('res://ui/SettingsPage.gd')
+const NextGoal=preload('res://scripts/records/NextGoal.gd')
 const WormDig=preload('res://scripts/fishing/WormDig.gd')
 const TEAL=Color('34b39a')
 const AMBER=Color('d68917')
@@ -29,6 +30,9 @@ var _bottom_shade:=TextureRect.new()
 var _subtitle:Label
 var start_button:=Button.new()
 var _first_step:=HBoxContainer.new()
+var _goals:=VBoxContainer.new()
+var _next_gear:Label
+var _next_request:Label
 var bar:=PanelContainer.new()
 var _bar_buttons:={}
 var settings:=SettingsPage.new()
@@ -179,6 +183,37 @@ func _build_title() -> void:
 	var cast:=caption(19)
 	cast.text='눌렀다 떼서 던지기'
 	_first_step.add_child(cast)
+	# In the same place for one who has fished before: what is next.
+	add_child(_goals)
+	_goals.anchor_left=.066
+	_goals.anchor_top=.30
+	_goals.offset_left=6
+	_goals.offset_top=232
+	_goals.offset_right=900
+	_goals.add_theme_constant_override('separation',4)
+	_goals.mouse_filter=Control.MOUSE_FILTER_IGNORE
+	_next_gear=_goal_row('다음 장비')
+	_next_request=_goal_row('의뢰')
+
+func _goal_row(called:String) -> Label:
+	var row:=HBoxContainer.new()
+	row.mouse_filter=Control.MOUSE_FILTER_IGNORE
+	var heading:=caption(17,Kit.CREAM_SOFT)
+	heading.text=called
+	heading.custom_minimum_size.x=84
+	row.add_child(heading)
+	var words:=caption(17)
+	row.add_child(words)
+	_goals.add_child(row)
+	return words
+
+func _tell_goals() -> void:
+	var f:Object=game.f
+	var known: bool=f.catch_log!=null and not f.catch_log.species().is_empty()
+	_next_gear.text=NextGoal.gear_words(f.purse,f.purse.sale_total(f.catalog)) if known and f.purse!=null and f.rust_enabled and f.RustTug.rated_available() else ''
+	_next_request.text=NextGoal.request_words(f.catch_log,f.catalog,game.map_id) if known else ''
+	for words:Label in [_next_gear,_next_request]: words.get_parent().visible=words.text!=''
+	_goals.visible=_next_gear.text!='' or _next_request.text!=''
 
 func _bar_button(id:String, word:String, key:String, action:Callable) -> Button:
 	var b:=Button.new()
@@ -682,7 +717,9 @@ func refresh() -> void:
 	var hero: bool=front and not cards and not settings_open
 	_subtitle.visible=hero
 	start_button.visible=hero
-	_first_step.visible=hero and screen=='intro'
+	_goals.visible=false
+	if hero: _tell_goals()
+	_first_step.visible=hero and screen=='intro' and not _goals.visible
 	if hero:
 		start_button.text='낚시 시작' if screen=='intro' else '계속하기'
 		_subtitle.text='Evening Angler   '+str(MapCatalog.find(game.map_id).get('region',''))

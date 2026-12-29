@@ -2,8 +2,29 @@ extends RefCounted
 ## Small coastal building joinery in actual facade-local metres.
 ## Low-sided cylinders and boxes avoid high bevel overdraw; no RNG.
 const Mesher=preload('res://assets/AquariumMeshes.gd')
-static func _append(tool:SurfaceTool,mesh:Mesh,tf:Transform3D,tint:=Color.WHITE)->void:
-	var ar:=mesh.surface_get_arrays(0)
+## The box (0) and the cylinders (by side count) every piece is cut from, one
+## unit across: asking the renderer for each new pane and rod waits.
+static var _units:={}
+static var _units_lock:=Mutex.new()
+static func unit(sides:int)->Array:
+	_units_lock.lock()
+	var found:Array=_units.get(sides,[])
+	_units_lock.unlock()
+	if not found.is_empty():return found
+	if sides==0:
+		var b:=BoxMesh.new()
+		b.size=Vector3.ONE
+		found=b.surface_get_arrays(0)
+	else:
+		var c:=CylinderMesh.new()
+		c.top_radius=1.;c.bottom_radius=1.;c.height=1.
+		c.radial_segments=sides;c.rings=0
+		found=c.surface_get_arrays(0)
+	_units_lock.lock()
+	_units[sides]=found
+	_units_lock.unlock()
+	return found
+static func _append(tool:SurfaceTool,ar:Array,size:Vector3,tf:Transform3D,tint:=Color.WHITE)->void:
 	var v:PackedVector3Array=ar[Mesh.ARRAY_VERTEX]
 	var n:PackedVector3Array=ar[Mesh.ARRAY_NORMAL]
 	var uv:PackedVector2Array=ar[Mesh.ARRAY_TEX_UV]
@@ -11,11 +32,9 @@ static func _append(tool:SurfaceTool,mesh:Mesh,tf:Transform3D,tint:=Color.WHITE)
 	var ct:=ix.size() if not ix.is_empty() else v.size()
 	for i in ct:
 		var j:int=ix[i] if not ix.is_empty() else i
-		Mesher._vert(tool,tf*v[j],(tf.basis*n[j]).normalized(),uv[j],tint)
+		Mesher._vert(tool,tf*(v[j]*size),(tf.basis*n[j]).normalized(),uv[j],tint)
 static func box(tool:SurfaceTool,at:Transform3D,p:Vector3,size:Vector3,basis:=Basis.IDENTITY,tint:=Color.WHITE)->void:
-	var m:=BoxMesh.new()
-	m.size=size
-	_append(tool,m,at*Transform3D(basis,p),tint)
+	_append(tool,unit(0),size,at*Transform3D(basis,p),tint)
 static func rod(tool:SurfaceTool,at:Transform3D,a:Vector3,b:Vector3,radius:float,sides:=8)->void:
 	var v:=b-a
 	if v.length_squared()<1e-8:return
@@ -23,10 +42,7 @@ static func rod(tool:SurfaceTool,at:Transform3D,a:Vector3,b:Vector3,radius:float
 	var x:=y.cross(Vector3.FORWARD).normalized()
 	if x.length_squared()<.01:x=y.cross(Vector3.RIGHT).normalized()
 	var z:=x.cross(y).normalized()
-	var m:=CylinderMesh.new()
-	m.top_radius=radius;m.bottom_radius=radius;m.height=v.length()
-	m.radial_segments=sides;m.rings=0
-	_append(tool,m,at*Transform3D(Basis(x,y,z),(a+b)*.5))
+	_append(tool,unit(sides),Vector3(radius,v.length(),radius),at*Transform3D(Basis(x,y,z),(a+b)*.5))
 ## Closed individual glazing panes, not a transparent solid box.
 static func glazing()->StandardMaterial3D:
 	var m:=StandardMaterial3D.new()

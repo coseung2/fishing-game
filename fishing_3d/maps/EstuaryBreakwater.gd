@@ -56,6 +56,7 @@ var _laundry_primed:=false
 func _hillside_kit() -> HarbourVillage:
 	if _hillside_instance==null:
 		_hillside_instance=HarbourVillage.new()
+		_hillside_instance.keeper=self
 		_hillside_instance.prepare()
 	return _hillside_instance
 
@@ -1586,7 +1587,13 @@ func _place_aframe(pos:Vector3,yaw:float,text:String) -> void:
 		lab.width=420.0;lab.autowrap_mode=TextServer.AUTOWRAP_OFF
 		lab.vertical_alignment=VERTICAL_ALIGNMENT_CENTER
 		root.add_child(lab)
-		lab.transform=root.global_transform.affine_inverse()*anc.global_transform
+		# The place is not in the tree yet, so nothing has a global pose to ask for.
+		var face:=anc.transform
+		var over:=anc.get_parent()
+		while over!=root:
+			face=(over as Node3D).transform*face
+			over=over.get_parent()
+		lab.transform=face
 		lab.visibility_range_end=LIFE_FAR;lab.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	_life_box(pos,Vector3(.56,.95,.46),yaw)
 
