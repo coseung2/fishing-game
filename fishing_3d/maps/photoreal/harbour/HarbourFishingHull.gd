@@ -4,6 +4,7 @@ extends RefCounted
 const M=preload("res://assets/AquariumMeshes.gd")
 const F=preload("res://maps/photoreal/harbour/HarbourFacade.gd")
 const T=preload("res://maps/photoreal/Timber.gd")
+const Bake=preload("res://maps/photoreal/harbour/HarbourBake.gd")
 const DECK:=.425
 const N:=64
 const BOTTOM:=12
@@ -72,7 +73,13 @@ static func _face(st:SurfaceTool,a:Vector3,b:Vector3,c:Vector3)->void:
 	for p:Vector3 in [a,b,c]:M._vert(st,p,n,Vector2(p.z*.55,(p.y+absf(p.x)*.30)*.55))
 static func _loft_face(st:SurfaceTool,a:Vector3,b:Vector3,c:Vector3,d:Vector3)->void:
 	_face(st,a,b,c);_face(st,a,c,d)
-static func shell(long:float,beam:float,st:int)->Dictionary:
+static func shell(long:float,beam:float,st:int,world:Node=null)->Dictionary:
+	var meshes:=Bake.group(world,'harbour_boat_shell',[long,beam,st],func()->Dictionary:return _shell_tools(long,beam,st),['outer','inner','deck','cap'])
+	meshes['sections']=N+1
+	meshes['profile']=section(row(0.0,long,beam,st)).size()
+	return meshes
+
+static func _shell_tools(long:float,beam:float,st:int)->Dictionary:
 	var outer:=M.surface();var inner:=M.surface();var deck:=M.surface();var cap:=M.surface()
 	var rows_outer:=rows(long,beam,st,N)
 	var sections:Array=[]
@@ -94,7 +101,7 @@ static func shell(long:float,beam:float,st:int)->Dictionary:
 			var wanted:=Vector3.FORWARD if end==0 else Vector3.BACK
 			if (c-a).cross(b-a).dot(wanted)<0.:_face(cap,a,c,b)
 			else:_face(cap,a,b,c)
-	return {"outer":M.finish(outer),"inner":M.finish(inner),"deck":M.finish(deck),"cap":M.finish(cap),"sections":N+1,"profile":count}
+	return {"outer":outer,"inner":inner,"deck":deck,"cap":cap}
 ## Preserve original gelcoat procedural texture and add real CC0 paint/rust
 ## scan only where physical fender/stain/waterline masks already exist.
 static func hull_finish(long:float,trim:String,seed_value:int)->ShaderMaterial:
@@ -115,7 +122,7 @@ static func hull_finish(long:float,trim:String,seed_value:int)->ShaderMaterial:
 		m.set_shader_parameter("rust_scan",diff);m.set_shader_parameter("rust_normal",normal);m.set_shader_parameter("rust_arm",arm);m.set_shader_parameter("rust_mix",.30)
 	return m
 static func add_shell(world,root:Node3D,long:float,beam:float,st:int,trim:String,seed_value:int,deck:Material)->void:
-	var model:=shell(long,beam,st)
+	var model:=shell(long,beam,st,world)
 	var white:=hull_finish(long,trim,seed_value)
 	for item:Array in [["outer","HullOuter",white],["inner","HullInner",white],["deck","HullSealedDeck",deck],["cap","HullBowTransom",white]]:
 		var n:MeshInstance3D=world.draw_mesh(root,model[item[0]],Vector3.ZERO,item[2])
@@ -124,7 +131,25 @@ static func add_shell(world,root:Node3D,long:float,beam:float,st:int,trim:String
 	root.set_meta("boat_profile_points",model.profile)
 ## Sloped bridge fronts / individual recessed panes; lower wall is a shell of
 ## moulded bevel solids, leaving windows distinct from the body.
-static func wheelhouse(root:Node3D,house_z:float,beam:float,seed_value:int,white:Material,band:Material,steel:Material)->void:
+static func wheelhouse(root:Node3D,house_z:float,beam:float,seed_value:int,white:Material,band:Material,steel:Material,world:Node=null)->void:
+	var st:=style(seed_value)
+	var h:float=.64+[0.0,.035,-.02][st]
+	var y:=1.86
+	var width:=beam*.60
+	var meshes:=Bake.group(world,'harbour_boat_wheelhouse',[house_z,beam,seed_value],func()->Dictionary:return _wheelhouse_tools(house_z,beam,seed_value),['cab','roof','belt','glass','frame','seal','equip','dark'])
+	var cabin:=skin(["c3c4bb","cbc3aa","b0bec4"][st],{"runs":1.0,"rust":.8,"dirt":1.0,"drips":2.0,"wear":1.1,"gloss":.34})
+	Bake.install(root,meshes.cab,cabin).name="WheelhouseCabin"
+	Bake.install(root,meshes.roof,skin("b6b7ae",{"runs":.4,"rust":.35,"dirt":1.0,"gloss":.55,"wear":1.1})).name="WheelhouseRoof"
+	_cabin_fittings(root,house_z,width,y+h*.5+.145,st,cabin,world)
+	Bake.install(root,meshes.belt,band).name="WheelhouseBelt"
+	Bake.install(root,meshes.glass,F.glazing()).name="WheelhouseGlazing"
+	Bake.install(root,meshes.frame,white).name="WheelhouseFrames"
+	Bake.install(root,meshes.seal,F.gasket_material()).name="WheelhouseGaskets"
+	var roof_metal:=T.finish("rusty_metal_02",4.,Color("b9b8af"),.66)
+	roof_metal.metallic=.42
+	Bake.install(root,meshes.equip,roof_metal).name="BridgeRadarAntennae"
+	Bake.install(root,meshes.dark,F.gasket_material()).name="BridgeRadarBearing"
+static func _wheelhouse_tools(house_z:float,beam:float,seed_value:int)->Dictionary:
 	var st:=style(seed_value)
 	var h:float=.64+[0.0,.035,-.02][st]
 	var y:=1.86
@@ -148,14 +173,6 @@ static func wheelhouse(root:Node3D,house_z:float,beam:float,seed_value:int,white
 	F.glazed_opening(tool,aft,0.,0.,h,width,0.,2,seed_value+7,.055)
 	T.piece(roof,Transform3D(Basis(Vector3.RIGHT,.015),Vector3(0,y+h*.5+.075,house_z+.10)),Vector3(beam*.68,.14,2.15),.045)
 	T.piece(belt,Transform3D(Basis(),Vector3(0,1.50,house_z)),Vector3(beam*.61,.09,2.02),.02)
-	var cabin:=skin(["c3c4bb","cbc3aa","b0bec4"][st],{"runs":1.0,"rust":.8,"dirt":1.0,"drips":2.0,"wear":1.1,"gloss":.34})
-	T.put(root,cab,cabin).name="WheelhouseCabin"
-	T.put(root,roof,skin("b6b7ae",{"runs":.4,"rust":.35,"dirt":1.0,"gloss":.55,"wear":1.1})).name="WheelhouseRoof"
-	_cabin_fittings(root,house_z,width,y+h*.5+.145,st,cabin)
-	T.put(root,belt,band).name="WheelhouseBelt"
-	T.put(root,tool.glass,F.glazing()).name="WheelhouseGlazing"
-	T.put(root,tool.frame,white).name="WheelhouseFrames"
-	T.put(root,tool.seal,F.gasket_material()).name="WheelhouseGaskets"
 	var equip:=M.surface();var dark:=M.surface()
 	var roof_y:=y+h*.5+.145
 	var mast:=Vector3(beam*.15,roof_y,house_z+.43)
@@ -165,10 +182,8 @@ static func wheelhouse(root:Node3D,house_z:float,beam:float,seed_value:int,white
 	for k in 2:
 		var antenna:=Vector3((-1. if k==0 else 1.)*beam*.22,roof_y,house_z+.65-.15*k)
 		F.rod(equip,Transform3D.IDENTITY,antenna,antenna+Vector3(.02,1.0+.18*st,.05),.009,8)
-	var roof_metal:=T.finish("rusty_metal_02",4.,Color("b9b8af"),.66)
-	roof_metal.metallic=.42
-	T.put(root,equip,roof_metal).name="BridgeRadarAntennae"
-	T.put(root,dark,F.gasket_material()).name="BridgeRadarBearing"
+	return {'cab':cab,'roof':roof,'belt':belt,'glass':tool.glass,'frame':tool.frame,'seal':tool.seal,'equip':equip,'dark':dark}
+
 ## The sea boat's painted plastic (BoatSkin), in this boat's own metres.
 static func skin(hex:String,more:={})->ShaderMaterial:
 	var m:=ShaderMaterial.new()
@@ -188,7 +203,12 @@ static func _small(tool:SurfaceTool,pose:Transform3D,size:Vector3,bevel:float)->
 	tool.append_from(one.commit(),0,pose)
 ## What a crew's hands and years add to a cabin: a door aft, engine-room panels
 ## and louvres, a rail to hold along each side, a lifebuoy, the exhaust.
-static func _cabin_fittings(root:Node3D,house_z:float,width:float,roof_y:float,st:int,cabin:Material)->void:
+static func _cabin_fittings(root:Node3D,house_z:float,width:float,roof_y:float,st:int,cabin:Material,world:Node=null)->void:
+	var meshes:=Bake.group(world,'harbour_boat_cabin_fittings',[house_z,width,roof_y,st],func()->Dictionary:return _cabin_tools(house_z,width,roof_y,st),['leaf','gap','metal','ring','band','line','hot'])
+	var rust:=T.finish("rusty_metal_02",3.0,Color("6e5a48"),.85)
+	for part:Array in [[meshes.leaf,cabin,"Panels"],[meshes.gap,F.gasket_material(),"Gaps"],[meshes.metal,skin("9aa0a2",{"metal":.8,"gloss":.42,"rust":.5,"runs":.2}),"Rails"],[meshes.ring,skin("b8481c",{"gloss":.62,"rust":0.0,"runs":.3,"dirt":1.0}),"Lifebuoy"],[meshes.band,skin("b9bab2",{"gloss":.62,"rust":0.0,"dirt":1.0}),"LifebuoyBands"],[meshes.line,skin("a8a088",{"rope":1.0,"runs":0.0,"rust":0.0}),"Lines"],[meshes.hot,rust,"Exhaust"]]:
+		Bake.install(root,part[0],part[1],Transform3D.IDENTITY,140.0).name="Wheelhouse"+part[2]
+static func _cabin_tools(house_z:float,width:float,roof_y:float,st:int)->Dictionary:
 	var leaf:=M.surface();var gap:=M.surface();var metal:=M.surface();var ring:=M.surface();var band:=M.surface();var line:=M.surface();var hot:=M.surface()
 	for s:float in [-1.,1.]:
 		var side:=Transform3D(Basis(Vector3.UP,s*PI*.5),Vector3(s*width*.5,0,house_z))
@@ -231,12 +251,17 @@ static func _cabin_fittings(root:Node3D,house_z:float,width:float,roof_y:float,s
 		var a:=TAU*k/12.
 		coil.append(Vector3(width*.12+cos(a)*(.20-.018*sin(a*.5)),roof_y+.020+.024*(k/12.),house_z-.35+sin(a)*(.17+.012*cos(a*.7))))
 	T.pole(line,coil,.013,.013,6,4,.0)
-	var rust:=T.finish("rusty_metal_02",3.0,Color("6e5a48"),.85)
-	for part:Array in [[leaf,cabin,"Panels"],[gap,F.gasket_material(),"Gaps"],[metal,skin("9aa0a2",{"metal":.8,"gloss":.42,"rust":.5,"runs":.2}),"Rails"],[ring,skin("b8481c",{"gloss":.62,"rust":0.0,"runs":.3,"dirt":1.0}),"Lifebuoy"],[band,skin("b9bab2",{"gloss":.62,"rust":0.0,"dirt":1.0}),"LifebuoyBands"],[line,skin("a8a088",{"rope":1.0,"runs":0.0,"rust":0.0}),"Lines"],[hot,rust,"Exhaust"]]:
-		T.put(root,part[0],part[1],Transform3D.IDENTITY,140.0).name="Wheelhouse"+part[2]
+	return {'leaf':leaf,'gap':gap,'metal':metal,'ring':ring,'band':band,'line':line,'hot':hot}
+
 ## Actual raised hatch on the existing forward step top, plus bow bitts and
 ## side rollers on the exact gunwale points. Leave existing coil/net/hauler.
-static func deck_hardware(root:Node3D,long:float,beam:float,st:int,steel:Material,white:Material)->void:
+static func deck_hardware(root:Node3D,long:float,beam:float,st:int,steel:Material,white:Material,world:Node=null)->void:
+	var meshes:=Bake.group(world,'harbour_boat_hardware',[long,beam,st],func()->Dictionary:return _hardware_tools(long,beam,st),['tool','lid'])
+	var hardware:=T.finish("rusty_metal_02",4.8,Color("a9aaa0"),.64)
+	hardware.metallic=.58
+	Bake.install(root,meshes.tool,hardware).name="FishingRollersBitts"
+	Bake.install(root,meshes.lid,white).name="FishHoldHatch"
+static func _hardware_tools(long:float,beam:float,st:int)->Dictionary:
 	var tool:=M.surface();var lid:=M.surface()
 	var h:=.88+.22*.3+.03
 	var p:=Vector3(0,h+.065,-long*.22)
@@ -256,10 +281,8 @@ static func deck_hardware(root:Node3D,long:float,beam:float,st:int,steel:Materia
 		var at:=gun+Vector3(-side*.025,.035,0)
 		F.rod(tool,Transform3D.IDENTITY,at+Vector3(0,-.025,-.23),at+Vector3(0,-.025,.23),.036,16)
 		for z:float in [-.25,.25]:F.rod(tool,Transform3D.IDENTITY,at+Vector3(0,-.065,z),at+Vector3(0,.045,z),.025,10)
-	var hardware:=T.finish("rusty_metal_02",4.8,Color("a9aaa0"),.64)
-	hardware.metallic=.58
-	T.put(root,tool,hardware).name="FishingRollersBitts"
-	T.put(root,lid,white).name="FishHoldHatch"
+	return {'tool':tool,'lid':lid}
+
 ## Registration is paint on the inclined topside, not a vertical floating
 ## billboard. Sample the same loft sections as the real outer mesh.
 static func _registration_surface_x(y:float,z:float,long:float,beam:float,st:int)->float:

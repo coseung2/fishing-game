@@ -47,3 +47,48 @@ static func put(place:Node3D,key:String,inputs:Array,make:Callable,material:Mate
 	n.gi_mode=GeometryInstance3D.GI_MODE_STATIC
 	place.add_child(n)
 	return n
+
+## Cache a group of geometry-only builders as a unit. No engine objects survive
+## the call. The owner still attaches each mesh/material in the original order.
+static func group(place:Node,kind:String,inputs:Array,make:Callable,names:Array)->Dictionary:
+	var pack:=func()->Dictionary:
+		var tools:Dictionary=make.call()
+		var rows:={}
+		for id in tools:
+			var tool:SurfaceTool=tools[id]
+			tool.index()
+			tool.generate_tangents()
+			rows[id]=tool.commit_to_arrays()
+		return {'input':inputs,'rows':rows}
+	if not available(place):return _group_live(make,names)
+	var part:Variant=place.keep(kind,pack)
+	if not group_fit(part,inputs,names):
+		return _group_live(make,names)
+	var meshes:={}
+	for id in names:
+		var mesh:=ArrayMesh.new()
+		mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES,part.rows[id])
+		meshes[id]=mesh
+	return meshes
+
+static func group_fit(part:Variant,inputs:Array,names:Array)->bool:
+	if not part is Dictionary or part.get('input')!=inputs or not part.get('rows') is Dictionary or part.rows.size()!=names.size():return false
+	for id in names:
+		if not arrays_fit(part.rows.get(id)):return false
+	return true
+
+static func install(parent:Node3D,mesh:ArrayMesh,mat:Material,at:=Transform3D.IDENTITY,far:=0.0)->MeshInstance3D:
+	var node:=MeshInstance3D.new()
+	node.mesh=mesh
+	node.material_override=mat
+	node.transform=at
+	node.gi_mode=GeometryInstance3D.GI_MODE_STATIC
+	if far>0.0:node.visibility_range_end=far
+	parent.add_child(node)
+	return node
+
+static func _group_live(make:Callable,names:Array)->Dictionary:
+	var tools:Dictionary=make.call()
+	var meshes:={}
+	for id in names:meshes[id]=Mesher.finish(tools[id])
+	return meshes

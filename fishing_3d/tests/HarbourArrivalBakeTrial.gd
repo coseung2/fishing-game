@@ -6,6 +6,8 @@ const Baked = preload('res://maps/Baked.gd')
 const Bake = preload('res://maps/photoreal/harbour/HarbourBake.gd')
 const Dock = preload('res://maps/photoreal/harbour/HarbourDockGear.gd')
 const Mesher = preload('res://assets/AquariumMeshes.gd')
+const Harbour=preload("res://maps/photoreal/Harbour.gd")
+const Hull=preload("res://maps/photoreal/harbour/HarbourFishingHull.gd")
 const HarbourMap = preload('res://maps/EstuaryBreakwater.gd')
 const MapID := 'estuary_breakwater'
 class Keeper extends Node3D:
@@ -60,6 +62,60 @@ func _cache()->void:
 	check(not HarbourMap._turns_fit({'pine_a':PackedByteArray()},{'pine_a':[Transform3D.IDENTITY]}),'truncated turn list')
 	world.free()
 
+func _make_group()->Dictionary:
+	return {'first':_box(),'second':_box()}
+
+func _groups()->void:
+	var place:=Keeper.new()
+	var first:=generated
+	var original:=Bake.group(null,'group',['inputs'],_make_group,['first','second'])
+	Baked.recording=true
+	var recorded:=Bake.group(place,'group',['inputs'],_make_group,['first','second'])
+	Baked.recording=false
+	check(generated==first+4 and _same(original.first,recorded.first) and _same(original.second,recorded.second),'two original procedural surfaces match recorder')
+	var parts:Dictionary=bytes_to_var(var_to_bytes(place.bake.parts))
+	place.bake=Baked.new();place.bake.parts=parts
+	var hit:=Bake.group(place,'group',['inputs'],_make_group,['first','second'])
+	check(generated==first+4 and _same(original.first,hit.first) and _same(original.second,hit.second),'fresh group read invokes no builder')
+	place.bake=Baked.new();place.bake.parts=parts.duplicate(true)
+	place.bake.parts.group_0.rows.second[Mesh.ARRAY_INDEX][0]=-1
+	var fallback:=Bake.group(place,'group',['inputs'],_make_group,['first','second'])
+	check(generated==first+6 and _same(original.first,fallback.first) and _same(original.second,fallback.second),'one invalid surface atomically regenerates group')
+	place.bake=Baked.new();place.bake.parts=parts
+	fallback=Bake.group(place,'group',['other'],_make_group,['first','second'])
+	check(generated==first+8 and _same(original.first,fallback.first) and _same(original.second,fallback.second),'changed inputs regenerate group')
+	place.bake=Baked.new();place.bake.parts=parts;place.place_id='other'
+	fallback=Bake.group(place,'group',['inputs'],_make_group,['first','second'])
+	check(generated==first+10 and place.bake._counts.is_empty(),'other map uses procedural group without keeper')
+	place.free()
+
+func _cast_report()->void:
+	var all:Dictionary={'blocks':[],'fillers':[]}
+	var only:Dictionary={'blocks':[]}
+	var tool:=Mesher.surface()
+	Harbour.cast(tool,Vector3(-2.25,1.12,0),.92,1.52,-58.,34.6,7.5,13,.06,true,all)
+	Harbour.cast(null,Vector3(-2.25,1.12,0),.92,1.52,-58.,34.6,7.5,13,.06,true,only)
+	check(all.blocks==only.blocks and all.rng_state==only.rng_state,'report-only exact original block poses and RNG')
+	check(not all.fillers.is_empty() and not only.has('fillers'),'ordinary cast still emits original joint information')
+	check(not tool.commit_to_arrays()[Mesh.ARRAY_VERTEX].is_empty(),'ordinary cast still emits geometry')
+
+func _hull()->void:
+	var place:=Keeper.new()
+	for style in 3:
+		var long:=9.1+style*.3;var beam:=long*.30
+		var original:=Hull.shell(long,beam,style)
+		Baked.recording=true
+		place.bake=Baked.new()
+		var recorded:=Hull.shell(long,beam,style,place)
+		Baked.recording=false
+		var parts:Dictionary=bytes_to_var(var_to_bytes(place.bake.parts))
+		place.bake=Baked.new();place.bake.parts=parts
+		var hit:=Hull.shell(long,beam,style,place)
+		for tag:String in ['outer','inner','deck','cap']:
+			check(_same(original[tag],recorded[tag]) and _same(original[tag],hit[tag]),'hull style %d %s exact arrays'%[style,tag])
+		check(original.sections==recorded.sections and original.profile==hit.profile,'hull source section metadata preserved')
+	place.free()
+
 func _seats()->void:
 	var size:=Vector3(1.5,.4,1.)
 	var noise:=Dock.net_noise(7613)
@@ -92,6 +148,9 @@ func _travel()->void:
 
 func run()->void:
 	_cache()
+	_groups()
+	_cast_report()
+	_hull()
 	_seats()
 	if 'travel' in OS.get_cmdline_user_args():await _travel()
 	print('HARBOUR_ARRIVAL_BAKE_TRIAL: %d checks, %d failures'%[checks,failures])
