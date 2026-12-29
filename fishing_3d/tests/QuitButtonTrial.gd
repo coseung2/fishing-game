@@ -6,6 +6,8 @@ extends SceneTree
 var checks := 0
 var failures := 0
 var lake: Node
+var folder: DirAccess
+var confirmed := false
 
 
 func _initialize() -> void:
@@ -31,8 +33,16 @@ func press(b: Button) -> void:
 		root.push_input(e, true)
 
 
+func ask(b: Button) -> void:
+	# 글자 폭이 바뀌면 상위 컨테이너까지 다시 배치된 뒤 눌러야 한다.
+	for i in 2: await process_frame
+	press(b)
+	check(not lake.leaving and b.text == "정말 끝낼까요?", "첫 클릭으로 확인 상태에 들어간다")
+	for i in 2: await process_frame
+
+
 func run() -> void:
-	var folder := DirAccess.create_temp("quit-button-XXXXXX")
+	folder = DirAccess.create_temp("quit-button-XXXXXX")
 	var here := folder.get_current_dir()
 	lake = load("res://Lake.tscn").instantiate()
 	lake.save_path = here.path_join("save.json")
@@ -44,9 +54,7 @@ func run() -> void:
 	var bar: Rect2 = lake.chrome.bar.get_global_rect()
 	check(b.is_visible_in_tree() and b.text == "끝내기", "the title has a way out")
 	check(bar.position.x >= 0.0 and bar.end.x <= root.get_visible_rect().size.x, "and the bar still fits the screen")
-	press(b)
-	await process_frame
-	check(not lake.leaving and b.text == "정말 끝낼까요?", "one press only asks")
+	await ask(b)
 	bar = lake.chrome.bar.get_global_rect()
 	check(bar.position.x >= 0.0 and bar.end.x <= root.get_visible_rect().size.x, "the question fits too")
 	await create_timer(lake.chrome.QUIT_ASK_S + 0.3).timeout
@@ -57,29 +65,34 @@ func run() -> void:
 	lake.menu("pause")
 	for i in 2: await process_frame
 	check(b.is_visible_in_tree(), "the menu has it as well")
-	press(b)
-	await process_frame
+	await ask(b)
 	lake.menu("play")
 	lake.menu("pause")
 	await process_frame
 	check(b.text == "끝내기", "going back to the water forgets the question")
-	press(b)
-	await process_frame
+	await ask(b)
 	lake.chrome.open_settings()
 	lake.chrome.close_settings()
 	await process_frame
 	check(b.text == "끝내기" and not lake.leaving, "so does a look at the settings")
-	press(b)
-	await process_frame
+	await ask(b)
 	lake.chrome.toggle_travel()
 	lake.chrome.toggle_travel()
 	await process_frame
 	check(b.text == "끝내기" and not lake.leaving, "and a look at the other places")
+	await ask(b)
 	press(b)
-	await process_frame
-	press(b)
-	check(lake.leaving, "the second press ends the game")
+	confirmed = lake.leaving
+	# 실제 종료 요청이 없으면 다음 프레임까지 실행된다.
+	process_frame.connect(_still_running, CONNECT_ONE_SHOT)
+
+
+func _still_running() -> void:
+	check(false, "두 번째 클릭 뒤에도 게임이 실행 중이다")
+	quit(1)
+
+
+func _finalize() -> void:
+	check(confirmed, "두 번째 클릭으로 종료 경로에 들어갔다")
 	print("QUIT_BUTTON_TRIAL: %d checks, %d failures" % [checks, failures])
-	lake.queue_free()
-	await process_frame
-	quit(0 if failures == 0 else 1)
+	if failures > 0: quit(1)
