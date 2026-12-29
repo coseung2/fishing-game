@@ -43,7 +43,7 @@ static func key_of(id: String, script_path: String) -> String:
 			# Diagnostic only: remove our marker lines from the EXACT instrumented
 			# Estuary source, then require the EXACT original source hash. Other
 			# edits, dependencies, stored key and bin remain subject to normal checks.
-			if path == 'res://maps/EstuaryBreakwater.gd' and source.sha256_text() == '0bd1da27d1d44a8e12f1fdfbbe4467ab5009f362b23ba4b846386be1e572b062':
+			if path == 'res://maps/EstuaryBreakwater.gd' and source.sha256_text() == '80c62da82d727815851687b0d68b3a0e59c4bcc0d674ec39ed55280bf7f4e980':
 				var original_lines := PackedStringArray()
 				for line in source.split('\n'):
 					if not line.ends_with('# HARBOR_TRACE_ONLY'): original_lines.append(line)

@@ -1255,19 +1255,25 @@ func east_breakwater():
 	batch(tetrapod_mesh(),poses,surface('concrete_wall_004',.45,Color('c7c3b9')))
 
 func quay():
+	HarborTrace.mark("quay.begin") # HARBOR_TRACE_ONLY
 	var concrete=surface('concrete_wall_004',.35,Color('cbc7bd'))
 	var floor_mat=surface('concrete_floor_worn_001',.3,Color('c6c1b5'))
 	if scanned: floor_mat=Harbour.sea_concrete(Color('6d6a63'),.36)
+	HarborTrace.mark("quay.materials.done") # HARBOR_TRACE_ONLY
 	# Quay wall and apron in front of the village.
 	if scanned: _quay_scan()
 	else: slab(Transform3D(Basis(),Vector3(EAST_X*.5,-1.6,ROOT_Z+.6)),Vector3(EAST_X+4,5.6,1.2),concrete,false)
+	HarborTrace.mark("quay.wall.done") # HARBOR_TRACE_ONLY
 	var apron:MeshInstance3D=slab(Transform3D(Basis(),Vector3(EAST_X*.5,1.24,ROOT_Z+4)),Vector3(EAST_X+4,.12,8),floor_mat,false)
 	_apron_skirt(floor_mat)
+	HarborTrace.mark("quay.apron.done") # HARBOR_TRACE_ONLY
 	# Moored boats along the quay, each riding the swell on its own.
 	var trims=['2f5f9e','b23a2e','2f8a6e','2f5f9e','c78a1b']
 	for i in 5:
 		# Most of a small harbour's fleet is open outboard boats; one is decked.
+		HarborTrace.mark("quay.boat.%d.begin" % i) # HARBOR_TRACE_ONLY
 		var b=(Skiff.build(self,i) if i!=4 and Skiff.ready() else Harbour.boat(self,trims[i],70+i)) if scanned else boat('fishing',trims[i])
+		HarborTrace.mark("quay.boat.%d.build.done" % i) # HARBOR_TRACE_ONLY
 		b.position=Vector3(8+i*6.6,0,ROOT_Z-3.4)
 		# Real lengths: three along the wall, two rafted outside them.
 		if scanned: b.position=Vector3([9.2,20.6,31.8,10.4,22.0][i],0,ROOT_Z-(2.05 if i<3 else 5.35))
@@ -1276,36 +1282,52 @@ func quay():
 		if scanned and i!=2:
 			var boat_cols:=[Color('ffd39a'),Color('cfe2ff'),Color('ffb466'),Color('ffe0a8')]
 			_boat_lamp(b,i,boat_cols[i if i<2 else i-1])
+		HarborTrace.mark("quay.boat.%d.done" % i) # HARBOR_TRACE_ONLY
 	# A small boat that works out of the harbour and back.
+	HarborTrace.mark("quay.worker.begin") # HARBOR_TRACE_ONLY
 	var worker=Harbour.boat(self,'2f5f9e',79) if scanned else boat('fishing','2f5f9e')
+	HarborTrace.mark("quay.worker.build.done") # HARBOR_TRACE_ONLY
 	sail(worker,[Vector3(24,0,8),Vector3(22,0,-22),Vector3(16,0,-48),Vector3(-8,0,-78),Vector3(-48,0,-82),Vector3(-62,0,-58),Vector3(-34,0,-66),Vector3(8,0,-64),Vector3(26,0,-40),Vector3(30,0,-12)],3.4,.2)
 	emitter('res://maps/audio/engine.ogg',Vector3(0,1,1.5),5,-2.0,120,worker)
+	HarborTrace.mark("quay.worker.done") # HARBOR_TRACE_ONLY
 	# Things on the quay: crates, nets, bollards, a fish-market shed and lamps.
 	for x in [6.0,13.0,20.0,27.0,34.0]:
 		var bollard=lathe([Vector2(.34,-.02),Vector2(.34,.11),Vector2(.2,.15),Vector2(.18,.4),Vector2(.26,.47),Vector2(.26,.55),Vector2(0,.57)],14,paint('2d2f31',.5,.4))
 		draw_mesh(self,bollard,Vector3(x,1.2,ROOT_Z+.9),null)
 	for i in (0 if scanned else 9):
 		scenery(['plastic_crate_01','wooden_crate_01','old_tyre','metal_jerrycan'][i%4],Vector3(5+i*3.7,1.2,ROOT_Z+2.4+_build_randf()*1.5),_build_randf_range(.5,.9),_build_randf()*TAU,90)
+	HarborTrace.mark("quay.bollards.done") # HARBOR_TRACE_ONLY
 	add_child(MarketStall.new(self,market_board))
+	HarborTrace.mark("quay.market_stall.done") # HARBOR_TRACE_ONLY
 	if scanned:
 		_hall()
+		HarborTrace.mark("quay.hall.done") # HARBOR_TRACE_ONLY
 		for x in [3.0,15.0,30.0]: _street_lamp(Vector3(x,1.2,ROOT_Z+7.6),5.2,140)
 		# The two village-street bulbs in _night_lights need their own posts and hats.
 		for lamp:Array in [[2.0,4.4,46.6],[38.5,4.2,46.4]]:
 			var lx:float=lamp[0];var lz:float=lamp[2]
 			var lb:=drawn_height(lx,lz)
 			_street_lamp(Vector3(lx,lb,lz),(float(lamp[1])-lb)/.8885,140)
+		HarborTrace.mark("quay.street_lamps.done") # HARBOR_TRACE_ONLY
 		for i in 4: Harbour.quay_things(self,Vector3([7.0,12.4,24.6,32.8][i],1.30,ROOT_Z+2.6+.5*(i%2)),610+i)
+		HarborTrace.mark("quay.things.done") # HARBOR_TRACE_ONLY
 		Harbour.dock_cart(self,Vector3(19.8,1.30,38.05))
+		HarborTrace.mark("quay.cart.done") # HARBOR_TRACE_ONLY
 		preload('res://maps/photoreal/harbour/HarbourDockGear.gd').post_coil(self,Vector3(17.4,1.28,38.5))
+		HarborTrace.mark("quay.post_coil.done") # HARBOR_TRACE_ONLY
 		_harbour_life_props()
+		HarborTrace.mark("quay.life_props.done") # HARBOR_TRACE_ONLY
 		_place_harbour_drums()
+		HarborTrace.mark("quay.drums.done") # HARBOR_TRACE_ONLY
 		apron.name='SolbaramQuayApron'
 		apron.material_override=preload('res://maps/photoreal/harbour/HarbourQuayMarks.gd').material(Vector2(20.34,38.15))
+		HarborTrace.mark("quay.marks.done") # HARBOR_TRACE_ONLY
 		preload('res://maps/photoreal/harbour/HarbourQuayCivil.gd').add(apron)
+		HarborTrace.mark("quay.civil.done") # HARBOR_TRACE_ONLY
 		var lines:=Mesher.surface()
 		for tie:Array in [[5.2,6.0],[13.0,13.0],[16.6,13.1],[24.4,27.0],[27.8,27.1],[35.6,34.0]]: Harbour.rope(lines,Vector3(tie[0],1.05,ROOT_Z-1.7),Vector3(tie[1],1.66,ROOT_Z+.9),.14,.016)
 		Timber.put(self,lines,paint('8d8258',.95),Transform3D.IDENTITY,90.0)
+		HarborTrace.mark("quay.ropes.done") # HARBOR_TRACE_ONLY
 		return
 	var shed_roof=surface('corrugated_iron_02',.5,Color('4c79a8'))
 	if scanned: shed_roof=surface('corrugated_iron_02',.5,Color('84b0e0'))
@@ -1677,18 +1699,23 @@ func _place_village_life() -> void:
 	print('SOLBARAM_LIFE meters=%d signs=%d laundry=%d existing=11'%[meters_done,signs_done,laundry_done])
 
 func _quay_scan()->void:
+	HarborTrace.mark("quay.scan.begin") # HARBOR_TRACE_ONLY
 	var wall:=Mesher.surface()
 	# Cast along x: built along z and turned.
 	Harbour.cast(wall,Vector3(0,-6.0,0),1.3,7.2,-2.4,EAST_X+2.4,6.0,31,.05)
 	Timber.put(self,wall,Harbour.cast_concrete(Color('5c5a55')),Transform3D(Basis(Vector3.UP,PI*.5),Vector3(0,0,ROOT_Z+.62)))
+	HarborTrace.mark("quay.scan.wall.done") # HARBOR_TRACE_ONLY
 	Harbour.kerbs(self,Vector3(3.4,1.27,ROOT_Z+.22),Vector3(1,0,0),EAST_X-6.0,32,paint('e3c329',.5,.2),paint('2d2f31',.5,.4))
+	HarborTrace.mark("quay.scan.kerbs.done") # HARBOR_TRACE_ONLY
 	var hang:=[]
 	for i in 15: hang.append(Transform3D(Basis(Vector3.UP,PI),Vector3(4.2+i*2.35+.3*sin(i*2.0),1.24,ROOT_Z-.03)))
 	Harbour.tyres(self,hang,paint('6f6a58',.95))
+	HarborTrace.mark("quay.scan.tyres.done") # HARBOR_TRACE_ONLY
 
 ## The auction hall: an open ground floor on round columns, the office storey
 ## over it, and the blue roof of the sorting floor beside it.
 func _hall()->void:
+	HarborTrace.mark("hall.begin") # HARBOR_TRACE_ONLY
 	var tools:=_house_tools()
 	var y:=1.28
 	var z:=ROOT_Z+7.4
@@ -1697,35 +1724,45 @@ func _hall()->void:
 	var office_xf:=Transform3D(Basis(Vector3.UP,PI),Vector3(17.4,y+3.5,z))
 	var hall_xf:=Transform3D(Basis(Vector3.UP,PI),Vector3(17.4,y,z))
 	var hillside: HarbourVillage = _hillside_kit()
+	HarborTrace.mark("hall.hillside_kit.done") # HARBOR_TRACE_ONLY
 	var model_ready:=FisheryModel.can_place('AuctionHall',Vector2(18.4,7.2),1,office_storey)
 	var office_openings:Array=FisheryModel.openings(office_xf,Vector2(18.4,7.2),1,office_storey,0) if model_ready else []
+	HarborTrace.mark("hall.openings.done") # HARBOR_TRACE_ONLY
 	var office_strip:Array=[]
 	var office_inserts:Array=[]
 	if model_ready and hillside.window758_ready():
 		var plan:Dictionary=_fishery_window_plan(office_openings,0)
 		office_strip=plan.strip
 		office_inserts=plan.inserts
+	HarborTrace.mark("hall.window_plan.done") # HARBOR_TRACE_ONLY
 	var imported:=FisheryModel.place(self,'AuctionHall',hall_xf,Vector2(18.4,7.2),1,office_storey,office_strip)
+	HarborTrace.mark("hall.model_place.done") # HARBOR_TRACE_ONLY
 	if imported:
 		_add_window_inserts(hillside,office_inserts)
+	HarborTrace.mark("hall.window_inserts.done") # HARBOR_TRACE_ONLY
 	for x in [9.0,13.2,17.4,21.6,25.8]:
 		for dz in [-2.9,2.9]:
 			if not imported:
 				var post:=lathe([Vector2(.24,0),Vector2(.24,3.4),Vector2(.30,3.5)],16,null)
 				draw_mesh(self,post,Vector3(x,y,z+dz),Harbour.sea_concrete(Color('76736c'),.5))
 			solid(Vector3(x,y+1.7,z+dz),Vector3(.5,3.4,.5))
+	HarborTrace.mark("hall.piloti_collisions.done") # HARBOR_TRACE_ONLY
 	var shell_tools:=Fishery.tools()
 	if not imported: office_openings=Fishery.shell(shell_tools,office_xf,Vector2(18.4,7.2),1,office_storey,0)
 	var office_sign:=Vector3(0,office_storey-.425,3.735)
 	var office_sign_size:=Vector2(9.2,.82)
 	if not imported: Fishery.sign_board(shell_tools,office_xf,office_sign,office_sign_size)
+	HarborTrace.mark("hall.sign.begin") # HARBOR_TRACE_ONLY
 	_channel_sign('솔바람항 위판장',office_xf,office_sign,office_sign_size,Color('06122e'))
+	HarborTrace.mark("hall.sign.done") # HARBOR_TRACE_ONLY
 	_coop_mark(office_xf*Transform3D(Basis(),office_sign+Vector3(-2.88,0,.033)),.33)
+	HarborTrace.mark("hall.coop_mark.done") # HARBOR_TRACE_ONLY
 	var piloti_at:=Transform3D(Basis(),Vector3(17.4,1.30,z))
 	var piloti:Array=FisheryModel.piloti(piloti_at) if imported else Fishery.workfloor(shell_tools,piloti_at)
 	if not imported: _fishery_put(shell_tools,'AuctionHall')
 	set_meta('fishery_hall_openings',office_openings)
 	set_meta('fishery_piloti',piloti)
+	HarborTrace.mark("hall.piloti_model.done") # HARBOR_TRACE_ONLY
 	for k in 6: Timber.piece(tools.steel,Transform3D(Basis(),Vector3(28.4+k*1.0,y+1.7,z-2.6+5.2*(k%2))),Vector3(.09,3.4,.09),.01)
 	# Thick eave: the sorting-floor roof keeps the same top plane and ridges but
 	# now has a 14 cm corrugated edge and a steel fascia frame round its rim.
@@ -1735,7 +1772,9 @@ func _hall()->void:
 		Timber.piece(tools.steel,roof_pose*Transform3D(Basis(),Vector3(0,-.04,side*3.73)),Vector3(6.72,.12,.06),.008)
 		Timber.piece(tools.steel,roof_pose*Transform3D(Basis(),Vector3(side*3.33,-.04,0)),Vector3(.06,.12,7.52),.008)
 	for k in 21: Timber.piece(tools.roof,Transform3D(Basis(Vector3.RIGHT,.07),Vector3(27.8+k*.32,y+3.55,z)),Vector3(.05,.04,7.4),.012)
+	HarborTrace.mark("hall.roof_geometry.done") # HARBOR_TRACE_ONLY
 	_house_put(tools,Harbour.wall(Color('86898a')),surface('corrugated_iron_02',.6,Color('7fa9d8')))
+	HarborTrace.mark("hall.end") # HARBOR_TRACE_ONLY
 
 func _sign(text:String,at:Vector3,high:float,ink:Color,yaw:=PI)->void:
 	var l:=Label3D.new()

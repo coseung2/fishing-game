@@ -1,4 +1,5 @@
 extends Node3D
+const HarborTrace := preload('res://tools/HarborArrivalTrace.gd') # HARBOR_TRACE_ONLY
 ## Water that answers: a square of the surface round whatever is being fished
 ## carried as heights on a grid and stepped as a wave equation on the graphics
 ## card. What strikes the water or is drawn through it presses the grid; the
@@ -173,18 +174,23 @@ func _enter_tree() -> void:
 
 
 func _exit_tree() -> void:
+	HarborTrace.mark("live_water.exit.begin") # HARBOR_TRACE_ONLY
 	ready_to_run = false
 	if material != null:
 		material.set_shader_parameter("live_at", Vector4.ZERO)
 		material.set_shader_parameter("live_map", null)
 	if _picture != null: _picture.texture_rd_rid = RID()
 	_picture = null
+	HarborTrace.mark("live_water.texture_detach.done") # HARBOR_TRACE_ONLY
+	if _card != null: HarborTrace.thread_mark('live_water.card_free.submit', _card.get_instance_id()) # HARBOR_TRACE_ONLY
 	if _card != null: RenderingServer.call_on_render_thread(_free_card.bind(_card))
+	HarborTrace.mark("live_water.free_submit.done") # HARBOR_TRACE_ONLY
 	_card = null
 	_map_ready = false
 	_placed = false
 	_rest = 0.0
 	_live_bound = false
+	HarborTrace.mark("live_water.exit.end") # HARBOR_TRACE_ONLY
 
 
 ## Something struck the water. force 1 is a fish falling back.
@@ -491,14 +497,17 @@ static func _whole(rids: Array) -> bool:
 
 
 static func _free_card(card: Card) -> void:
+	HarborTrace.thread_mark('live_water.card_free.begin', card.get_instance_id()) # HARBOR_TRACE_ONLY
 	card.built = false
 	for rid: RID in card.step_sets + card.show_sets + card.pipes + card.shaders + card.heights + ([card.shown, card.stands, card.pushes, card.answer] as Array[RID]):
 		if rid.is_valid(): card.rd.free_rid(rid)
+	HarborTrace.thread_mark('live_water.card_free.rids_done', card.get_instance_id()) # HARBOR_TRACE_ONLY
 	for kept: Array in [card.step_sets, card.show_sets, card.pipes, card.shaders, card.heights]: kept.clear()
 	card.shown = RID()
 	card.stands = RID()
 	card.pushes = RID()
 	card.answer = RID()
+	HarborTrace.thread_mark('live_water.card_free.end', card.get_instance_id()) # HARBOR_TRACE_ONLY
 
 
 static func _texture(rd: RenderingDevice, size: int, format: int) -> RID:

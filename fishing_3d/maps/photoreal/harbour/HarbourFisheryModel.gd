@@ -1,4 +1,5 @@
 extends RefCounted
+const HarborTrace := preload('res://tools/HarborArrivalTrace.gd') # HARBOR_TRACE_ONLY
 ## Authored GLB replacement for the two front-row signature buildings only.
 ## Keep the original _hall() and _village_scan() transforms, signs, RNG and
 ## collision creation. This helper draws geometry, never collision bodies.
@@ -217,6 +218,7 @@ static func _material(tag:String,shader:Shader)->Material:
 ## still start Fishery_ and vertices remain world-baked for QA ray probes.
 ## strip: optional openings (from openings()) whose old panes/backs to omit.
 static func place(world:Node3D,kind:String,at:Transform3D,size:Vector2,floors:int,storey:float,strip:Array=[])->bool:
+	HarborTrace.mark("fishery.%s.begin" % kind) # HARBOR_TRACE_ONLY
 	if not ResourceLoader.exists(FINISH_SHADER):
 		return false
 	var shader:=load(FINISH_SHADER) as Shader
@@ -224,6 +226,7 @@ static func place(world:Node3D,kind:String,at:Transform3D,size:Vector2,floors:in
 		return false
 	var skip:=strip_filter(strip) if not strip.is_empty() else Callable()
 	var batches:=geometry(kind,at,size,floors,storey,skip)
+	HarborTrace.mark("fishery.%s.geometry.done" % kind) # HARBOR_TRACE_ONLY
 	if batches.is_empty():
 		return false
 	# Check all resources before adding the first visible node.
@@ -234,6 +237,7 @@ static func place(world:Node3D,kind:String,at:Transform3D,size:Vector2,floors:in
 		if mesh.get_surface_count()!=1:
 			return false
 		meshes[tag]=mesh
+	HarborTrace.mark("fishery.%s.mesh_commit.done" % kind) # HARBOR_TRACE_ONLY
 	var tris:=0
 	for tag:String in TAGS:
 		var b:SurfaceBatch=batches[tag]
@@ -246,6 +250,7 @@ static func place(world:Node3D,kind:String,at:Transform3D,size:Vector2,floors:in
 		world.add_child(node)
 		tris+=floori(float(b.indices.size())/3.0)
 	world.set_meta("fishery_model_"+kind,{"triangles":tris,"materials":TAGS.size(),"surfaces":TAGS.size()})
+	HarborTrace.mark("fishery.%s.attach.done" % kind) # HARBOR_TRACE_ONLY
 	return true
 
 

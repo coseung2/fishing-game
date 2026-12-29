@@ -1,4 +1,5 @@
 extends Node
+const HarborTrace := preload('res://tools/HarborArrivalTrace.gd') # HARBOR_TRACE_ONLY
 ## One weather for everything a place shows (photoreal tier). The idea is
 ## AllWeatherJS's (MIT, github.com/maxliebscher/AllWeatherJS): a single state,
 ## eased from one weather and hour to the next, that the sky, the sun, the
@@ -306,6 +307,8 @@ func _apply(sky: bool) -> void:
 
 
 func _exit_tree() -> void:
+	HarborTrace.mark("weather.exit.begin") # HARBOR_TRACE_ONLY
 	RenderingServer.global_shader_parameter_set('rain_wet', 0.0)
 	RenderingServer.global_shader_parameter_set('day_light', Vector3.ONE)
 	RenderingServer.global_shader_parameter_set('far_air', Vector4.ZERO)
+	HarborTrace.mark("weather.exit.end") # HARBOR_TRACE_ONLY

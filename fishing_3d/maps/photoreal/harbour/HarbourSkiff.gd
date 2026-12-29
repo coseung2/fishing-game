@@ -1,4 +1,5 @@
 extends RefCounted
+const HarborTrace := preload('res://tools/HarborArrivalTrace.gd') # HARBOR_TRACE_ONLY
 ## The open inshore boats of an east-coast harbour, modelled in Blender
 ## (tools/blender/harbour_skiff.py) and dressed here, one finish to each named
 ## surface. Bow toward -z, the still waterline at y=0, 9 m long.
@@ -16,6 +17,7 @@ const Timber:=preload('res://maps/photoreal/Timber.gd')
 static var _mesh:Mesh
 static func ready()->bool:return ResourceLoader.exists(MODEL) and ResourceLoader.exists(WEAR)
 static func build(world,serial:int)->Node3D:
+	HarborTrace.mark("skiff.%s.begin" % serial) # HARBOR_TRACE_ONLY
 	var root:=Node3D.new()
 	root.name='HarbourSkiff_%d'%serial
 	world.add_child(root)
@@ -23,6 +25,7 @@ static func build(world,serial:int)->Node3D:
 		var scene:Node=load(MODEL).instantiate()
 		_mesh=(scene.find_children('*','MeshInstance3D',true,false)[0] as MeshInstance3D).mesh
 		scene.free()
+	HarborTrace.mark("skiff.%s.mesh_load.done" % serial) # HARBOR_TRACE_ONLY
 	var boat:=MeshInstance3D.new()
 	boat.name='SkiffBody'
 	boat.mesh=_mesh
@@ -42,6 +45,7 @@ static func build(world,serial:int)->Node3D:
 	}
 	var worn:Texture2D=load(WEAR)
 	var stains:Dictionary=preload('res://maps/Fidelity.gd').scan('concrete_wall_006')
+	HarborTrace.mark("skiff.%s.textures.done" % serial) # HARBOR_TRACE_ONLY
 	for k in _mesh.get_surface_count():
 		var had:=_mesh.surface_get_material(k)
 		var id:String=had.resource_name if had!=null else ''
@@ -61,6 +65,7 @@ static func build(world,serial:int)->Node3D:
 			var v=kinds[id][key]
 			m.set_shader_parameter(key,Color(v) if v is String else v)
 		boat.set_surface_override_material(k,m)
+	HarborTrace.mark("skiff.%s.material_overrides.done" % serial) # HARBOR_TRACE_ONLY
 	for s:float in [-1.0,1.0]:
 		var plate:=Label3D.new()
 		plate.text='솔바람 %d호'%(serial+11)
@@ -71,6 +76,7 @@ static func build(world,serial:int)->Node3D:
 		plate.position=Vector3(s*.487,1.02,1.38);plate.rotation.y=s*PI*.5
 		plate.visibility_range_end=60.0
 		root.add_child(plate)
+	HarborTrace.mark("skiff.%s.labels.done" % serial) # HARBOR_TRACE_ONLY
 	# A plain pennant on a cane lashed to the console's corner.
 	var foot:=Vector3(-.50,1.25,1.72)
 	var cane:=Mesher.surface()
@@ -80,4 +86,5 @@ static func build(world,serial:int)->Node3D:
 	var pennant:MeshInstance3D=world.flag(foot+Vector3(-.07,2.42,.09),0.0,Vector2(.50,.34),cloth,cloth,0.0)
 	pennant.material_override.set_shader_parameter('worn',1.0)
 	pennant.reparent(root,false)
+	HarborTrace.mark("skiff.%s.end" % serial) # HARBOR_TRACE_ONLY
 	return root

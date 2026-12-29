@@ -1,4 +1,5 @@
 extends RefCounted
+const HarborTrace := preload('res://tools/HarborArrivalTrace.gd') # HARBOR_TRACE_ONLY
 ## What a small Korean fishing harbour is built of: armour units, cast
 ## breakwaters with their joints and stains, kerbs and tyre fenders, a light,
 ## working boats, the auction hall and the houses behind. Each thing is one mesh
@@ -710,6 +711,7 @@ static func _boat_windows(root:Node3D,house_z:float,beam:float,seed_value:int,wh
 	Timber.put(root,tools.frame,white).name='WheelhouseFrames'
 	Timber.put(root,tools.seal,Facade.gasket_material()).name='WheelhouseGaskets'
 static func boat(world, trim: String, seed_value: int) -> Node3D:
+	HarborTrace.mark("boat.%s.begin" % seed_value) # HARBOR_TRACE_ONLY
 	var rng := RandomNumberGenerator.new()
 	rng.seed = seed_value
 	var root := Node3D.new()
@@ -725,6 +727,7 @@ static func boat(world, trim: String, seed_value: int) -> Node3D:
 	white=_boat_wear(world,long,trim,seed_value)
 	var outer_rows:=FishingHull.rows(long,beam,st,40)
 	FishingHull.add_shell(world,root,long,beam,st,trim,seed_value,deck)
+	HarborTrace.mark("boat.%s.hull.done" % seed_value) # HARBOR_TRACE_ONLY
 	var strake := Mesher.surface()
 	var rail := Mesher.surface()
 	for s: float in [-1.0, 1.0]:
@@ -750,6 +753,7 @@ static func boat(world, trim: String, seed_value: int) -> Node3D:
 	FishingHull.wheelhouse(root,house_z,beam,seed_value,white,band,steel)
 	FishingHull.deck_hardware(root,long,beam,st,steel,white)
 	FishingHull.registration(root,long,beam,st,seed_value)
+	HarborTrace.mark("boat.%s.wheelhouse.done" % seed_value) # HARBOR_TRACE_ONLY
 	# Mast and the frame over the working deck, with its lamps.
 	Timber.pole(rail, PackedVector3Array([Vector3(0, 2.2, house_z + .7), Vector3(0, 5.0, house_z + .8)]), .045, .028, 5, 8, .1)
 	Timber.pole(rail, PackedVector3Array([Vector3(-.75, 4.1, house_z + .78), Vector3(.75, 4.1, house_z + .78)]), .02, .02, 5, 6, .0)
@@ -761,6 +765,7 @@ static func boat(world, trim: String, seed_value: int) -> Node3D:
 	_boat_lights(world,root,front,steel)
 	_boat_fenders(world,root,outer_rows,long)
 	_boat_gear(world,root,long,beam,steel)
+	HarborTrace.mark("boat.%s.hardware.done" % seed_value) # HARBOR_TRACE_ONLY
 	# What the crew left on deck.
 	var crates: Array = [Color('2f6f9e'), Color('c9b23a'), Color('b9bcb8')]
 	var placed:Array[Vector2]=[]
@@ -809,4 +814,5 @@ static func boat(world, trim: String, seed_value: int) -> Node3D:
 		for z: float in [-.12, .22]:
 			var bob: ArrayMesh = world.lathe([Vector2(0, -.24), Vector2(.13, -.18), Vector2(.17, 0), Vector2(.13, .18), Vector2(.04, .25), Vector2(.03, .32), Vector2(0, .32)], 14, null)
 			world.draw_mesh(root, bob, Vector3(s * beam * .57, .42, z * long), world.paint('c78a1b', .6) if rng.randf() < .6 else world.paint('2d2f31', .5, .4))
+	HarborTrace.mark("boat.%s.end" % seed_value) # HARBOR_TRACE_ONLY
 	return root

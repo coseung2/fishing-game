@@ -2678,14 +2678,19 @@ func travel(id: String) -> bool:
 	var shadows: bool=w.sun.shadow_enabled
 	# The old place goes before a new one is built here; one built ahead is
 	# ready to step into.
+	HarborTrace.mark("travel.retire_weather.begin") # HARBOR_TRACE_ONLY
 	var retired_sanbit := _sanbit_weather_world()
 	if retired_sanbit!=null:
 		retired_sanbit.retire_sanbit_weather()
+	HarborTrace.mark("travel.retire_weather.done") # HARBOR_TRACE_ONLY
 	var old=w
+	HarborTrace.mark("travel.drop_gyeonji.begin") # HARBOR_TRACE_ONLY
 	_drop_gyeonji()
+	HarborTrace.mark("travel.drop_gyeonji.done") # HARBOR_TRACE_ONLY
 	HarborTrace.mark("travel.remove_old.begin") # HARBOR_TRACE_ONLY
 	remove_child(old)
 	HarborTrace.mark("travel.remove_old.done") # HARBOR_TRACE_ONLY
+	HarborTrace.mark("travel.free_old.begin") # HARBOR_TRACE_ONLY
 	old.free()
 	HarborTrace.mark("travel.free_old.done") # HARBOR_TRACE_ONLY
 	# The factory installs a private construction stream before _ready.
