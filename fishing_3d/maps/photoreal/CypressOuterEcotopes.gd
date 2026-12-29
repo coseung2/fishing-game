@@ -202,6 +202,13 @@ func draw_wood(world) -> void:
 		if model.is_empty(): continue
 		var poses := []
 		for tr: Transform3D in wood[kind]: poses.append(tr * model[1])
-		var node: MultiMeshInstance3D = world.batch(model[0], poses, null)
+		var skin: ShaderMaterial = null
+		if kind == "log":
+			# 구운 이끼가 윗면 전체를 덮어, 낙우송 통나무만 젖은 껍질과 얼룩 이끼로 바꾼다.
+			var own := (model[0] as Mesh).surface_get_material(0) as ShaderMaterial
+			if own != null:
+				skin = own.duplicate() as ShaderMaterial
+				skin.set_shader_parameter("moss_patches", 1.0)
+		var node: MultiMeshInstance3D = world.batch(model[0], poses, skin)
 		node.name = "CypressOuter_" + kind
 		node.visibility_range_end = 110.
