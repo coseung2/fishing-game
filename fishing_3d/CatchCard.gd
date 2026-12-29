@@ -21,6 +21,8 @@ var snap_name=''
 var previous_save_uncertain := false
 var _shop_rewards := Vector2i.ZERO
 var _freed_reward := 0
+var _live_count := 0
+var _live_value := 0
 func _ready():
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	mouse_filter=MOUSE_FILTER_IGNORE
@@ -33,15 +35,19 @@ func open(best,first:=false,known:={}):
 	note=''
 	_shop_rewards=Vector2i.ZERO
 	_freed_reward=0
+	_live_count=0
+	_live_value=0
 	previous_save_uncertain=false
 	can_release_unrecorded=false
 	confirming_unrecorded=false
 	hover=-1
 	show()
 	queue_redraw()
-func show_shop_rewards(bag: int, tank: int, freed := 0) -> void:
+func show_shop_rewards(bag: int, tank: int, freed := 0, live_count := 0, live_value := 0) -> void:
 	_shop_rewards=Vector2i(bag,tank)
 	_freed_reward=freed
+	_live_count=live_count
+	_live_value=live_value
 	queue_redraw()
 
 func save_failed(text):
@@ -104,6 +110,7 @@ func _draw():
 		option(confirmation_rect(1),'기록 없이 방생','Y',hover==1)
 		return
 	if note!='': label_at(x,size.y-114,note,16,Kit.INK_WARM)
+	elif _live_count>0: label_at(x,size.y-114,'미끼통 %d마리 · 반값 +%s'%[_live_count,Purse.won(_live_value)],16,Kit.CREAM_SOFT)
 	var gains:=[_shop_rewards.x,_freed_reward,_shop_rewards.y,0]
 	for i in 4:
 		var enabled:=offers(i)

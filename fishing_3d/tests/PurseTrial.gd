@@ -121,13 +121,43 @@ func alone(at: String) -> void:
 	var kinds := [{"nominal_cm": 50.0, "value": 16}, {"nominal_cm": 10.0, "value": 5}]
 	var log := {"journal": [{"id": 0, "cm": 50.0, "place": "bag"}]}
 	p.begin(log)
-	check(p.settle(log, kinds) == {"points": 0, "live": 0, "saved": true}, "fish from before the purse are not paid for")
+	check(p.settle(log, kinds) == {"points": 0, "live": 0, "live_points": 0, "saved": true}, "fish from before the purse are not paid for")
 	log.journal.append_array([{"id": 1, "cm": 10.0, "place": "bag"}, {"id": 0, "cm": 50.0, "place": "bag"}, {"id": 1, "cm": 10.0, "place": "release"}])
-	check(p.settle(log, kinds) == {"points": 0, "live": 1, "saved": true} and p.points == 85 and p.left("minnow") == 1 and p.keepnet.size() == 1, "no money on catch, one fish enters keepnet and the small one goes into the bucket: %d" % p.points)
-	check(p.settle(log, kinds).points == 0 and p.points == 85 and p.keepnet.size() == 1, "each once")
+	check(p.settle(log, kinds) == {"points": 3, "live": 1, "live_points": 3, "saved": true} and p.points == 88 and p.left("minnow") == 1 and p.keepnet.size() == 1, "one fish enters keepnet and small one pays rounded half, goes into the bucket: %d" % p.points)
+	check(p.settle(log, kinds).points == 0 and p.points == 88 and p.keepnet.size() == 1, "each once")
 	var again := Purse.new(at)
 	check(again._data() == p._data() and not again.locked, "all of it is there the next day")
 	check(again.pay_requests(["kinds_5"]) == 0 and again.settle(log, kinds).points == 0, "the paid ones too")
+
+	# A pre-policy purse has an existing settled small-fish mark and bucket.
+	# Its actual saved balance is authoritative: no new credit on reopening.
+	var former_path:=at.get_base_dir().path_join("former.json")
+	var former:=Purse.new(former_path)
+	var old_rows:={"journal":[{"id":1,"cm":10.0,"place":"bag","appearance_seed":31}]}
+	former.begin(old_rows)
+	check(former.earn(37),"old settled fixture saved")
+	former.bait["minnow"]=1
+	check(former.earn(0),"old bucket persisted")
+	var former_data:=former._data()
+	var loaded:=Purse.new(former_path)
+	loaded.begin(old_rows)
+	check(loaded.settle(old_rows,kinds).points==0 and loaded._data()==former_data,"old settled bait no retroactive money")
+	old_rows.journal.append({"id":1,"cm":10.0,"place":"bag","appearance_seed":32})
+	check(loaded.settle(old_rows,kinds).live_points==3 and loaded.points==40 and loaded.left("minnow")==2,"new bait pays rounded half only")
+	check(loaded.settle(old_rows,kinds).points==0 and Purse.new(former_path)._data()==loaded._data(),"repeat/restart no duplicate payout")
+	DirAccess.remove_absolute(former_path)
+	if FileAccess.file_exists(former_path+".bak"): DirAccess.remove_absolute(former_path+".bak")
+
+	# Integer rounding and maximum wallet value are both the real currency rules.
+	check(Purse.live_reward({"nominal_cm":10.0,"value":1},10.0)==1 and Purse.live_reward(kinds[1],10.0)==3,"half reward rounds to 100 won, minimum one")
+	var topped:=Purse.new()
+	var capped_rows:={"journal":[]}
+	topped.begin(capped_rows)
+	topped.earn(Purse.MOST_POINTS-1)
+	capped_rows.journal.append({"id":1,"cm":10.0,"place":"bag"})
+	var cap:Dictionary=topped.settle(capped_rows,kinds)
+	check(cap.live_points==1 and cap.points==1 and topped.points==Purse.MOST_POINTS and topped.left("minnow")==1,"full currency ceiling applies to actual receipt")
+	check(topped.settle(capped_rows,kinds).points==0,"capped reward still settles the mark")
 
 	# No room to write: the change is undone, not half kept, and owed until it works.
 	var nowhere := at.get_base_dir().path_join("nowhere")
@@ -149,8 +179,8 @@ func alone(at: String) -> void:
 	check(Purse.new(gone.path).left("paste") == 0, "so the used bait does not come back")
 	var next := Purse.new(gone.path)
 	next.begin(caught)
-	check(next.settle(caught, kinds) == {"points": 0, "live": 1, "saved": true}, "and the next day pays for the fish")
-	check(next.settle(caught, kinds).points == 0 and Purse.new(gone.path).settle(caught, kinds).points == 0, "once")
+	check(next.settle(caught, kinds) == {"points": 3, "live": 1, "live_points": 3, "saved": true}, "and the next day pays for the fish")
+	check(next.points == 3 and next.settle(caught, kinds).points == 0 and Purse.new(gone.path).settle(caught, kinds).points == 0, "retry pays once")
 	# The record is cut short, goes on, and is mended later.
 	var fish: Array = [1, 2, 3, 4, 5].map(func(n: int) -> Dictionary: return {"id": 1, "cm": 10.0, "place": "tank", "appearance_seed": n})
 	next.settle({"journal": fish.slice(0, 4)}, kinds)
@@ -254,15 +284,16 @@ func run() -> void:
 	check(g.message.text == "어망에 담음", "and the line says so: " + g.message.text)
 	check(g._later_notices.has("의뢰 완료: 붕어 한 마리 낚기  +2,000원"), "the request's too: %s" % [g._later_notices])
 	keep("bingeo", 10.0, "bag")
-	check(purse.points == 20 and purse.left("minnow") == 1 and purse.keepnet.size() == 1, "a smelt also goes into the bucket: %d, %d" % [purse.points, purse.left("minnow")])
+	var smelt_reward: int=Purse.live_reward(f.catalog[row("bingeo")],10.0)
+	check(purse.points == 20+smelt_reward and purse.left("minnow") == 1 and purse.keepnet.size() == 1 and g.card._live_count==1 and g.card._live_value==smelt_reward and ("반값 +"+Purse.won(smelt_reward)) in g.message.text, "a smelt goes into the bucket, card and receipt show half: %d, %d" % [purse.points, purse.left("minnow")])
 	keep("bingeo", 10.0, "tank")
-	check(purse.points == 20 and purse.left("minnow") == 1, "one in the aquarium does not")
+	check(purse.points == 20+smelt_reward and purse.left("minnow") == 1 and g.card._live_count==1, "one in the aquarium does not pay or enter the bucket")
 	keep("crucian_carp", 24.0, "release")
-	check(purse.points == 20, "one let go brings nothing")
+	check(purse.points == 20+smelt_reward, "one let go brings nothing")
 	# 어름치: 86 points at its usual length, half as much again let go.
 	var eoreumchi: Dictionary = f.catalog[f.catalog.find_custom(func(one: Dictionary) -> bool: return one.species_id == "eoreumchi")]
 	keep("eoreumchi", float(eoreumchi.nominal_cm), "release")
-	check(purse.points == 20 + roundi(eoreumchi.value * 1.5) and "방생 완료  +12,900원" in g.message.text, "a protected one let go does: %d, %s" % [purse.points, g.message.text])
+	check(purse.points == 20 + smelt_reward + roundi(eoreumchi.value * 1.5) and "방생 완료  +12,900원" in g.message.text, "a protected one let go does: %d, %s" % [purse.points, g.message.text])
 	check(g.card._freed_reward == 129 and g.card._shop_rewards.x == 86, "and the card showed both")
 	purse.points = 20
 	# A purse that could not be written for a while.
@@ -275,14 +306,14 @@ func run() -> void:
 	purse.path = home
 	purse._retry_at = 0
 	g._mind_purse()
-	check(purse.points == 20 and purse.left("minnow") == 2, "paid as soon as it can be: %d %s" % [purse.points, g._later_notices])
+	check(purse.points == 20+smelt_reward and purse.left("minnow") == 2, "paid as soon as it can be: %d %s" % [purse.points, g._later_notices])
 	g._mind_purse()
-	check(purse.points == 20 and Purse.new(home).points == 20 and Purse.new(home).left("minnow") == 2, "once")
+	check(purse.points == 20+smelt_reward and Purse.new(home).points == 20+smelt_reward and Purse.new(home).left("minnow") == 2, "once")
 	# A request done before there was a purse is told at the lodge, not beside another.
 	purse.paid.erase("crucian_first")
 	g._later_notices.clear()
 	keep("crucian_carp", 24.0, "bag")
-	check(purse.points == 20 and purse.keepnet.size() == 2 and "crucian_first" not in purse.paid, "it does not slip in with a catch: %d" % purse.points)
+	check(purse.points == 20+smelt_reward and purse.keepnet.size() == 2 and "crucian_first" not in purse.paid, "it does not slip in with a catch: %d" % purse.points)
 
 	# The lodge's shelf, by the pointer.
 	purse.earn(1000)

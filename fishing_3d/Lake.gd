@@ -510,6 +510,9 @@ func stock(rec):
 ## a fish of its own: `_put` holds those already written down by that choice.
 var strung: Array=[]
 var _put: Array=[]
+# Receipt-only tally for a multi-fish result whose first append succeeded.
+var _card_live_count:=0
+var _card_live_points:=0
 ## One landed fish as the card and the records take it, or {} for no weight.
 func _catch_of(i:int,cm:float,own_seed:int)->Dictionary:
 	var grams := preload("res://scripts/data/Individual.gd").weight_grams(i,cm,own_seed)
@@ -526,6 +529,8 @@ func landed(i,cm):
 	pending=caught
 	strung=f.strung.map(func(one:Dictionary)->Dictionary: return _catch_of(i,one.cm,one.seed)) if f.index==i else []
 	_put=[]
+	_card_live_count=0
+	_card_live_points=0
 	menu('lift')
 	landing.lift()
 ## Something that is no fish has come up (Bycatch): it is looked at like a catch,
@@ -577,14 +582,18 @@ func present():
 	if _can_offer_catch_reward():
 		card.show_shop_rewards(ShopCatalog.receipt_value('bag'),ShopCatalog.receipt_value('tank'))
 	elif f.purse!=null and not f.purse.locked:
-		card.show_shop_rewards(_worth('bag'),0,_worth('release'))
+		_show_purse_rewards()
 ## A choice may keep only the fish that fit. This is an
 ## admission check; already committed journal fish are reserved even when
 ## their purse settlement failed, and recovery is never capped.
 func _bag_preview() -> Dictionary:
-	if pending.is_empty(): return {"count":0,"value":0}
-	if f.purse==null: return {"count":1+strung.size(),"value":0}
+	if pending.is_empty(): return {"count":0,"value":0,"live_count":0,"live_value":0}
+	if f.purse==null: return {"count":1+strung.size(),"value":0,"live_count":0,"live_value":0}
 	return f.purse.bag_preview([pending]+strung if ExtendedCollectionStore.is_extended(int(pending.id)) else [pending],_kept_fish(),f.catalog)
+
+func _show_purse_rewards() -> void:
+	var preview:=_bag_preview()
+	card.show_shop_rewards(int(preview.value),0,_worth('release'),int(preview.live_count),int(preview.live_value))
 
 func can_bag_current() -> bool:
 	return int(_bag_preview().count)>0
@@ -605,17 +614,24 @@ func _worth(place: String) -> int:
 
 ## Pays for the fish just kept, once its record is safe; how the card's own
 ## closing line goes on.
+func _settle_card_purse() -> Dictionary:
+	var got:Dictionary=f.purse.settle(_kept_fish(),f.catalog)
+	if not got.is_empty() and got.saved:
+		_card_live_count+=int(got.live)
+		_card_live_points+=int(got.live_points)
+	return got
+
 func _paid_for(place: String) -> String:
 	if f.purse==null or pending.is_empty(): return ''
 	var sum:=_worth('release') if place=='release' else 0
-	var got: Dictionary=f.purse.settle(_kept_fish(),f.catalog)
+	var got: Dictionary=_settle_card_purse()
 	if got.is_empty() or not got.saved: return '' # no new fishing-HUD notice
 	var told: String = ''
 	if sum>0 and got.points>0:
 		told='  +'+Purse.won(mini(sum,int(got.points)))
 		if got.points>sum: told+='  밀린 +'+Purse.won(got.points-sum)
 		told+='  모두 '+Purse.won(f.purse.points)
-	if got.live>0: told+='  미끼통 %d마리' % f.purse.left(f.Baits.LIVE)
+	if _card_live_count>0: told+='  미끼통 %d마리 · 반값 +%s' % [f.purse.left(f.Baits.LIVE),Purse.won(_card_live_points)]
 	return told
 
 ## The records a kept fish is paid by (Purse.settle), without a collection
@@ -791,6 +807,8 @@ func _finish_catch(place, notice):
 	pending={}
 	strung=[]
 	_put=[]
+	_card_live_count=0
+	_card_live_points=0
 	card.hide()
 	if place=='release':
 		menu('release')
@@ -2949,8 +2967,8 @@ func _decide_extended_bag() -> void:
 			# Keep this fish and all skipped fish on the card on failure.
 			pending=remaining[0]
 			strung=remaining.slice(1)
-			f.purse.settle(_kept_fish(),f.catalog)
-			card.show_shop_rewards(_worth('bag'),0,_worth('release'))
+			_settle_card_purse()
+			_show_purse_rewards()
 			return
 		remaining.remove_at(index)
 		removed+=1
@@ -2964,8 +2982,8 @@ func _decide_extended_bag() -> void:
 		landing.remove_kept(index)
 		pending=remaining[0]
 		strung=remaining.slice(1)
-	f.purse.settle(_kept_fish(),f.catalog)
-	card.show_shop_rewards(_worth('bag'),0,_worth('release'))
+	_settle_card_purse()
+	_show_purse_rewards()
 	card.queue_redraw()
 
 ## Writes down the fish on the card. False, with the card saying why, when it
