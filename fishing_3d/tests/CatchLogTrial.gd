@@ -149,8 +149,9 @@ func _run() -> void:
 	actor.bite_conditions = {"weather": "mist"}
 	var carp_name := str(actor.catalog[carp_row].name)
 	actor._cast_spotted = true
+	actor.target = Vector3(-4.2, 0, -12.3)
 	var entry: Dictionary = actor._catch_entry(carp_row, 24.0)
-	_check(entry == {"species": "crucian_carp", "name": carp_name, "cm": 24.0, "rig": "bottom", "bait": "worm", "spot": "drop_off", "place": "sanbit_reservoir", "weather": "mist"}, "the catch entry carries how it was caught")
+	_check(entry == {"species": "crucian_carp", "name": carp_name, "cm": 24.0, "rig": "bottom", "bait": "worm", "spot": "drop_off", "at": "xm4_y12", "place": "sanbit_reservoir", "weather": "mist"}, "the catch entry carries how it was caught")
 	actor.bite_conditions = {"weather": "mist", "tide": "flood"}
 	_check(actor._catch_entry(carp_row, 24.0).get("tide", "") == "flood", "the catch entry carries the tide where there is one")
 	actor.bite_conditions = {"weather": "mist"}

@@ -50,6 +50,10 @@ static func _shown(field: String) -> bool:
 	return field in SHOWN_FIELDS
 
 
+static func word_of(catalog: Array, species_id: String) -> String:
+	return _name(catalog, species_id)
+
+
 static func _name(catalog: Array, species_id: String) -> String:
 	var row := CatchLog.catalog_row(catalog, species_id)
 	return species_id if row < 0 else str(catalog[row].get("name", species_id))
@@ -113,4 +117,13 @@ static func learned(book: CatchLog, species_id: String) -> PackedStringArray:
 		for id in seen[field]:
 			words.append(word(field, id))
 		out.append("%s: %s" % [CatchLog.FIELD_WORDS[field], ", ".join(words)])
+	var spots := PackedStringArray()
+	var caught := book.recent()
+	caught.reverse()
+	for one: Dictionary in caught:
+		if one.species != species_id or not one.has(CatchLog.AT): continue
+		var said := "%s %s" % [word("place", str(one.get("place", ""))), CatchLog.GeoFrame.grid_words(one[CatchLog.AT])]
+		if not said in spots: spots.append(said)
+		if spots.size() == 3: break
+	if not spots.is_empty(): out.append("잡은 곳: " + ", ".join(spots))
 	return out
