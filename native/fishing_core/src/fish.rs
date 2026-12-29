@@ -145,7 +145,7 @@ impl Fish {
             // and a possible SpoolOut still come only from the real solver.
             let x = ((ratio - 0.35) / (0.85 - 0.35)).clamp(0., 1.);
             let work = x*x*(3.-2.*x);
-            let drain = (0.003 + 0.025*effort)*(0.06+0.94*work)+0.065*work;
+            let drain = (0.003 + 0.025*effort)*(0.30+0.70*work)+0.065*work;
             let recovery = if self.action == Action::Rest {0.020*(1.-work)} else {0.};
             self.stamina=(self.stamina+H*(recovery-drain)/self.endurance).clamp(0.,1.);
         } else {

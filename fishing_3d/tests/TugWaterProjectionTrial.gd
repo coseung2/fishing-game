@@ -32,6 +32,13 @@ class BankGate:
 		return 1.0 if angler.tug!=null and angler.tug.result=="landed" else world.height(x,z)
 	func cast_blocked(at:Vector3)->bool:return world.cast_blocked(at)
 
+func set_fixture_drag(f, step:int) -> void:
+	if f.rust_enabled and f.RustTug.rated_available():
+		f._reset_rated_drag()
+		f._rated_drag=step
+	else:
+		f.tug_drag=step
+
 func _initialize(): run.call_deferred()
 func check(ok:bool,label:String)->void:
 	checks+=1
@@ -324,7 +331,7 @@ func force_giant(kg:=12.4,drag:=0,species_id:="mid_latitude_carp",cm:=0.0)->bool
 	f.timer=maxf(f.timer,f.strike_window().x+.01)
 	f.tug_seed=BASE_SEED
 	f.tug_length_cm=cm if cm>0 else pow(kg*1000.0/float(row.grams_per_cm3),1.0/3.0)
-	f.tug_drag=drag
+	set_fixture_drag(f,drag)
 	if f.bail_open:f.toggle_bail()
 	f.click(true,g.p,g.w)
 	return f.phase=="fight" and f.native_fight()

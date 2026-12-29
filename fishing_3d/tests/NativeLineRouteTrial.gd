@@ -43,6 +43,13 @@ func check(ok:bool,label:String) -> void:
 		failures+=1
 		printerr("NATIVE_LINE_FAIL ",label)
 
+func set_fixture_drag(f, step:int) -> void:
+	if f.rust_enabled and f.RustTug.rated_available():
+		f._reset_rated_drag()
+		f._rated_drag=step
+	else:
+		f.tug_drag=step
+
 func _initialize(): run.call_deferred()
 func index_of(f,id:String)->int:
 	return f.catalog.find_custom(func(row):return row.get("species_id","")==id)
@@ -71,7 +78,8 @@ func bridge_frame(core)->Dictionary:
 
 func run():
 	var args:=OS.get_cmdline_user_args()
-	var old:=args.has("--expect-old-dll")
+	var old:=args.has("--expect-incompatible-dll") or args.has("--expect-old-dll")
+	var abi2:=args.has("--expect-abi2")
 	var missing:=args.has("--expect-no-native")
 	var host:=Host.new()
 	var p:=Player.new()
@@ -83,6 +91,7 @@ func run():
 	f.rust_enabled=true
 	var class_exists:=ClassDB.class_exists(&"RustFishingFight") and ClassDB.can_instantiate(&"RustFishingFight")
 	check(Native.available()==(not (old or missing)),"explicit ABI capability matches fixture")
+	if abi2: check(Native.native_version()==2 and not Native.rated_available(),"actual ABI2 remains legacy native")
 	if old or missing:
 		check(class_exists==old,"wrong/missing class tested separately")
 		accepted_cast(f,p,w,'float')
@@ -159,6 +168,19 @@ func run():
 		accepted_cast(f,p,w,rig)
 		f.index=index_of(f,'shiri');f.hooked_cm=18.0
 		check(not f._native_target(w),"excluded rig "+rig)
+	# Rated hook defaults may not affect the old experimental tug solver or
+	# the ordinary lure route. Change actual hook/rig, cast and strike each.
+	for size in [3,7,12]:
+		f.cancel()
+		check(f.set_hook(size) and f.set_rig('lure'),"actual hook to lure "+str(size))
+		check(f.tug_drag==mini(f.TugFight.DRAG_DEFAULT,Hooks.safe_drag(size)),"legacy drag unchanged before lure "+str(size))
+		f.tug_mode=true
+		accepted_cast(f,p,w,'lure')
+		strike(f,p,w,'largemouth_bass',30.0)
+		check(f.tug!=null and not f.native_fight() and f.tug.drag_step==mini(f.TugFight.DRAG_DEFAULT,Hooks.safe_drag(size)),"old tug first frame lure click "+str(size))
+		f.cancel()
+		f.tug_mode=false
+		f.set_hook(5)
 	# Taking up a cast calls cancel before restoring OF_THE_ROD; the flag is
 	# deliberately outside that snapshot and may not accidentally carry over.
 	accepted_cast(f,p,w,'float')
@@ -231,7 +253,7 @@ func run():
 	w.place_id='amazon_blackwater'
 	w.cover_distance=20.0
 	accepted_cast(f,p,w,'bottom')
-	f.tug_drag=2
+	set_fixture_drag(f,2)
 	var giant:Dictionary=f.catalog[index_of(f,'pirarucu')]
 	var giant_cm:float=pow(15000.0/float(giant.grams_per_cm3),1.0/3.0)
 	strike(f,p,w,'pirarucu',giant_cm)

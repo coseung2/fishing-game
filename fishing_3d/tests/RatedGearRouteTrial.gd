@@ -61,7 +61,8 @@ func run():
 		f.index=idx
 		f.tug_seed=0
 		f.tug_length_cm=c[2]
-		f.tug_drag=int(c[7])
+		f._reset_rated_drag()
+		f._rated_drag=int(c[7])
 		Land.strike_ready(f)
 		if f.bail_open: f.toggle_bail()
 		f.click(true,lake.p,lake.w)
@@ -105,10 +106,11 @@ func run():
 		var complete:bool=got[0]==1 and lake.screen=='result' and int(lake.pending.get('id',-1))==idx
 		if first_drag!=int(c[7]): failures+=1
 		if reached and not complete: failures+=1
-		if i in [0,1,3,6] and not complete: failures+=1
-		if i in [2,4,5,7] and complete: failures+=1
+		if i in [0,1,3,4,6] and not complete: failures+=1
+		if i in [2,5,7] and complete: failures+=1
 		if i==5 and result!='timeout': failures+=1
-		print('GEAR_BRIDGE ',JSON.stringify({'candidate':'hybrid_C18_medium_C0_small','case':i,'map':c[0],'species':c[1],'cm':c[2],'mass_kg':mass,'hook':c[3],'drag':first_drag,'target':c[8],'cast_m':cast,'core':result,'ticks':ticks,'bank':reached,'net_or_hand':netted,'land_signal':got[0],'screen':lake.screen,'result_card':complete}))
+		if i in [2,7] and result!='leader_break': failures+=1
+		print('GEAR_BRIDGE ',JSON.stringify({'candidate':'hybrid_C_floor30','case':i,'map':c[0],'species':c[1],'cm':c[2],'mass_kg':mass,'hook':c[3],'drag':first_drag,'target':c[8],'cast_m':cast,'core':result,'ticks':ticks,'bank':reached,'net_or_hand':netted,'land_signal':got[0],'screen':lake.screen,'result_card':complete}))
 		lake.queue_free()
 		await process_frame
 		await process_frame

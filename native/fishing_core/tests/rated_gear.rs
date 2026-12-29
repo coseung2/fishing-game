@@ -5,7 +5,7 @@ const G: f64 = 9.80665;
 const SEEDS: u64 = 24;
 const MAX_TICKS: u64 = 14_400;
 
-fn challenge(mass: f64, rated: f64, leader: f64, stages: GearStages, notch: u8) -> (u64, u64) {
+fn challenge(mass: f64, rated: f64, leader: f64, stages: GearStages, notch: u8, wear: f64) -> (u64, u64) {
     let config = Config {
         species: Species::Generic,
         fish_mass: mass,
@@ -14,6 +14,7 @@ fn challenge(mass: f64, rated: f64, leader: f64, stages: GearStages, notch: u8) 
         knot: 1.,
         chafe: (0.08 * (mass / rated).log2()).clamp(0., 0.18),
         drag: notch,
+        parts: Wear{leader:wear, ..Wear::default()},
         start: Vec3::new(0., -0.8_f32 as f64, -15.),
         ..Config::default()
     }.with_gear(stages).unwrap();
@@ -56,14 +57,18 @@ fn challenge(mass: f64, rated: f64, leader: f64, stages: GearStages, notch: u8) 
 fn starter_six_clicks_and_paired_drag_tradeoff() {
     let starter = GearStages::default();
     for mass in [0.1, 0.25, 0.5] {
-        assert_eq!(challenge(mass, 0.5, 3.06, starter, 6).0, 24);
+        assert_eq!(challenge(mass, 0.5, 3.06, starter, 6, 0.).0, 24);
+    }
+    for mass in [0.25,0.5,1.] {
+        assert_eq!(challenge(mass, 0.5, 3.06, starter,5,0.25).0, 24);
+        assert_eq!(challenge(mass, 0.5, 3.06, starter,4,0.4).0, if mass==1.{2}else{24});
     }
     for (stages, mass, rated, leader, clicks, expected) in [
-        (GearStages{line:2,rod:2,reel:1}, 2.5, 1.3, 4.5, [4,9,11,12,14], [0,24,24,24,15]),
-        (GearStages{line:3,rod:2,reel:2}, 5., 3.5, 6.5, [4,9,10,11,14], [0,24,24,22,7]),
+        (GearStages{line:2,rod:2,reel:1}, 2.5, 1.3, 4.5, [4,9,11,12,14], [0,24,24,24,10]),
+        (GearStages{line:3,rod:2,reel:2}, 5., 3.5, 6.5, [4,9,10,11,14], [0,24,24,24,11]),
         (GearStages{line:4,rod:3,reel:2}, 10., 10., 9., [6,12,15,16,19], [0,24,24,24,0]),
     ] {
-        let actual = clicks.map(|click| challenge(mass, rated, leader, stages, click).0);
+        let actual = clicks.map(|click| challenge(mass, rated, leader, stages, click, 0.).0);
         assert_eq!(actual, expected);
     }
 }

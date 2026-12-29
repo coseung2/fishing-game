@@ -95,8 +95,7 @@ func set_gear_stages(line_stage:int, rod_stage:int, reel_stage:int) -> bool:
 	if _gear_explicit and _gear_stages==chosen: return true
 	_gear_stages=chosen
 	_gear_explicit=true
-	if rust_enabled and not tug_mode and RustTug.rated_available():
-		tug_drag=GearStages.initial_step(chosen,hook_size,Hooks.LEADER[hook_size])
+	_reset_rated_drag()
 	return true
 
 const TugWaterProjection=preload('res://scripts/fishing/TugWaterProjection.gd')
@@ -183,7 +182,22 @@ var tug_seed:=-1
 ## Length of the next hooked fish in tug mode, for preview tools; 0 rolls it.
 var tug_length_cm:=0.0
 ## The drag the reel is set to, kept from fight to fight.
+# Keep legacy and rated click memories independent even when a rated
+# angler switches to Classic/lure, another rod, or an older DLL.
 var tug_drag:=TugFight.DRAG_DEFAULT
+var _rated_drag:=TugFight.DRAG_DEFAULT
+var _rated_drag_hook:=Hooks.DEFAULT
+var _rated_drag_gear:=Vector3i.ONE
+
+func _reset_rated_drag() -> void:
+	_rated_drag_hook=hook_size
+	_rated_drag_gear=effective_gear_stages()
+	_rated_drag=GearStages.initial_step(_rated_drag_gear,hook_size,Hooks.LEADER[hook_size])
+
+func _rated_drag_for(stages:Vector3i) -> int:
+	if _rated_drag_hook!=hook_size or _rated_drag_gear!=stages:
+		_reset_rated_drag()
+	return _rated_drag
 var _tug_wheel:=0
 var _tug_gauge:Node=null
 ## Metres the cast went out, where the fight starts.
@@ -453,10 +467,8 @@ func learn_baits(list:Array)->void:
 func set_hook(size:int)->bool:
 	if phase!='idle' or not Hooks.valid(size) or not has_hook(size): return false
 	hook_size=size
-	if rust_enabled and not tug_mode and RustTug.rated_available():
-		tug_drag=GearStages.initial_step(effective_gear_stages(),size,Hooks.LEADER[size])
-	else:
-		tug_drag=mini(TugFight.DRAG_DEFAULT,Hooks.safe_drag(size))
+	tug_drag=mini(TugFight.DRAG_DEFAULT,Hooks.safe_drag(size))
+	_reset_rated_drag()
 	return true
 
 ## How readily each catalog row bites here and now on this bait, for telling
@@ -1832,18 +1844,21 @@ func _begin_tug(native_player=null) -> void:
 	var fight_seed:int=tug_seed if tug_seed>=0 else randi()
 	var leader:float=_leader_share()
 	var stages:=Vector3i.ZERO
+	var initial_drag:int=tug_drag
 	var strength:float=float(_cast_loadout['line_strength'])*leader
 	if native_player!=null:
 		if RustTug.rated_available():
 			stages=effective_gear_stages()
+			initial_drag=_rated_drag_for(stages)
 			# Approved native hook rating, preserving any old reinforced-line
 			# leader bonus rather than weakening a previously bought setup.
 			strength=maxf(strength,float(Hooks.LEADER[hook_size])/.03)
 		else:
 			tug_drag=mini(tug_drag,Hooks.safe_drag(hook_size))
+			initial_drag=tug_drag
 	tug.setup(fight_seed,grams*.001,float(row.get('speed',1.0)),float(row.get('difficulty',24.0)),
 		str(row.get('pattern','steady')),strength,maxf(_tug_cast_m,4.0),
-		cast_depth_m if cast_depth_m>0.0 else 3.0,tug_drag)
+		cast_depth_m if cast_depth_m>0.0 else 3.0,initial_drag)
 	if native_player!=null:
 		var away:=Vector3(target.x-start.x,0,target.z-start.z).normalized()
 		var offset:Vector3=native_player.global_position-start
@@ -1861,8 +1876,8 @@ func _begin_tug(native_player=null) -> void:
 			var at:=Vector3(-feet.x,-tug.fz,feet.y-tug.fy)
 			var length:=at.distance_to(Vector3(0,1.4,0)+Vector3(0,sin(.18),-cos(.18))*2.16)
 			var remaining:=minf(tug.line_limit*(1.0-tug.wear[2]),GearStages.line_kgf(stages)*(1.0-tug.wear[1]))
-			tug_drag=mini(tug_drag,GearStages.safe_step(stages,remaining,_native_capacity_m(),length,.85))
-			tug.drag_step=tug_drag
+			_rated_drag=mini(initial_drag,GearStages.safe_step(stages,remaining,_native_capacity_m(),length,.85))
+			tug.drag_step=_rated_drag
 		if not tug.begin_native(row.species_id,fight_seed,feet,Hooks.fray(hook_size,grams*.001),_native_capacity_m(),grams*.001,float(row.get('speed',1.0)),row,stages):
 			wear_slot=-1
 			tug=null
@@ -1904,7 +1919,10 @@ func _tug_tick(dt:float,player,world=null) -> void:
 		state['drag_clicks']=tug.clicks
 	else:
 		tug.step(dt,reel,lift,notches,-aim*TugFight.ROD_SWEEP,bail_open,feet,wind_scale)
-	tug_drag=tug.drag_step
+	if tug is RustTug and GearStages.valid(tug.gear_stages):
+		_rated_drag=tug.drag_step
+	else:
+		tug_drag=tug.drag_step
 	var share:float=tug.tension/maxf(tug.limit(),.01)
 	state.distance=tug.line
 	state.tension=tug.ratio*line_limit() if tug is RustTug else share*92.0

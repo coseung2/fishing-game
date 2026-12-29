@@ -10,6 +10,13 @@ var failures:=0
 var captures:=0
 var cuts:=0
 
+func set_fixture_drag(f, step:int) -> void:
+	if f.rust_enabled and f.RustTug.rated_available():
+		f._reset_rated_drag()
+		f._rated_drag=step
+	else:
+		f.tug_drag=step
+
 func _initialize(): run.call_deferred()
 
 func check(ok:bool,what:String)->void:
@@ -146,7 +153,7 @@ func interrupt(kind:String)->void:
 
 func secured_finish()->void:
 	var f=g.f
-	if f.rust_enabled and f.RustTug.rated_available(): f.tug_drag=6
+	if f.rust_enabled and f.RustTug.rated_available(): set_fixture_drag(f,6)
 	check(cast('float') and strike('crucian_carp',35.0),"small fish continue")
 	for i in 4800:
 		f.held=true;f.pulling=false
@@ -187,7 +194,7 @@ func secured_finish()->void:
 func native_continue(cm:float,seed_value:int,expected:String,drag_step:=2)->PackedFloat64Array:
 	var f=g.f
 	var captures_before:=captures
-	f.tug_drag=drag_step
+	set_fixture_drag(f,drag_step)
 	check(cast('bottom') and strike('pirarucu',cm,seed_value) and f.native_fight(),"15kg continued native seed "+str(seed_value))
 	if not f.native_fight(): return PackedFloat64Array()
 	var t=f.tug
@@ -233,7 +240,7 @@ func native_spool_compare()->void:
 	var break_drag:=6 if f.RustTug.rated_available() else 2
 	var continued:=native_continue(cm,7,'leader_break',break_drag)
 	repair()
-	f.tug_drag=break_drag
+	set_fixture_drag(f,break_drag)
 	check(cast('bottom') and strike('pirarucu',cm,7) and f.native_fight(),"15kg cut matched native trial")
 	var before:=ledger()
 	var accrued:PackedFloat64Array=f.tug.wear.duplicate()
@@ -247,7 +254,8 @@ func native_spool_compare()->void:
 
 func run():
 	var a:=OS.get_cmdline_user_args()
-	var old:=a.has('--expect-old-dll')
+	var old:=a.has('--expect-incompatible-dll') or a.has('--expect-old-dll')
+	var abi2:=a.has('--expect-abi2')
 	var missing:=a.has('--expect-no-native')
 	var native:=a.has('--rust-fight') and not old and not missing
 	var folder:=DirAccess.create_temp("line-cut-XXXXXX")
@@ -293,6 +301,7 @@ func run():
 	check(cast('float') and strike('crucian_carp',35.0),"actual held float strike")
 	check(has_counted and bait_before>0 and f.purse.left("paste")==bait_before-1 and f._spent=="paste","one legitimately consumed paid bait at cast")
 	check(f.native_fight()==native,"selected expected solver")
+	if abi2: check(f.native_fight() and f.RustTug.native_version()==2 and not f.RustTug.rated_available(),"actual ABI2 legacy native")
 	if old or missing:
 		check(ClassDB.class_exists(&"RustFishingFight")==old and not f.RustTug.available(),"actual old/missing extension capability control")
 
@@ -377,7 +386,7 @@ func run():
 
 	# Native and Classic each reach real bank using existing game ticks.
 	# One fish deliberately cut at the bank, another actually landed.
-	if f.rust_enabled and f.RustTug.rated_available(): f.tug_drag=6
+	if f.rust_enabled and f.RustTug.rated_available(): set_fixture_drag(f,6)
 	check(cast('float') and strike('crucian_carp',35.0),"real bank candidate")
 	var bank_q:=false
 	for i in 4800:
