@@ -119,10 +119,22 @@ static func rebuild_proxy(world, old: MultiMeshInstance3D, set_: Array, buffer: 
 static func _species(parts: PackedStringArray) -> String:
 	return parts[1]+'_'+parts[2] if parts.size()>=3 else ''
 
+## The poses the planter still holds, laid out as the renderer stores them.
+## Asking the renderer for them waits.
+static func _held(node: MultiMeshInstance3D) -> PackedFloat32Array:
+	if node.has_meta(&'laid_rows'): return node.get_meta(&'laid_rows')
+	var out := PackedFloat32Array()
+	for t: Transform3D in node.get_meta(&'laid', []):
+		var b := t.basis
+		out.append_array([b.x.x, b.y.x, b.z.x, t.origin.x, b.x.y, b.y.y, b.z.y, t.origin.y, b.x.z, b.y.z, b.z.z, t.origin.z])
+	return out
+
 static func _source(node: MultiMeshInstance3D, packed_source: Callable) -> PackedFloat32Array:
 	# Test/diagnostic callers may supply the exact original CPU transform
 	# stream (dummy renderers intentionally have no GPU buffer readback).
-	if not packed_source.is_valid(): return node.multimesh.buffer
+	if not packed_source.is_valid():
+		var held := _held(node)
+		return held if not held.is_empty() else node.multimesh.buffer
 	var supplied = packed_source.call(node)
 	return supplied if supplied is PackedFloat32Array else PackedFloat32Array()
 

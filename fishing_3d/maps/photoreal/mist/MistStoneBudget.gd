@@ -11,8 +11,8 @@ static func triangles(mesh:Mesh)->int:
 	if _tris.has(mesh):return int(_tris[mesh])
 	var count:=0
 	for j in mesh.get_surface_count():
-		var a:=mesh.surface_get_arrays(j)
-		count+=int((a[Mesh.ARRAY_INDEX].size() if a[Mesh.ARRAY_INDEX] is PackedInt32Array and not a[Mesh.ARRAY_INDEX].is_empty() else a[Mesh.ARRAY_VERTEX].size())/3)
+		var n:int=mesh.surface_get_array_index_len(j)
+		count+=int((n if n>0 else mesh.surface_get_array_len(j))/3)
 	_tris[mesh]=count
 	return count
 static func stones(world,soil,rows:Array)->Dictionary:
