@@ -24,12 +24,7 @@ static func rock(seed:int,jag:=.32,bench:=.2,detail:=3,smooth:=false)->ArrayMesh
 	cells.seed=seed+7
 	cells.noise_type=FastNoiseLite.TYPE_CELLULAR
 	cells.frequency=2.2
-	var sphere:=SphereMesh.new()
-	sphere.radius=.5
-	sphere.height=1.0
-	sphere.radial_segments=8*detail
-	sphere.rings=4*detail
-	var arrays:=sphere.get_mesh_arrays()
+	var arrays:=preload('res://maps/PlainShapes.gd').ball(8*detail,4*detail)
 	var verts:PackedVector3Array=arrays[Mesh.ARRAY_VERTEX]
 	var top:=.5-bench*.5
 	for i in verts.size():

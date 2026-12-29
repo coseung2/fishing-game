@@ -17,7 +17,10 @@ var model=preload('res://scripts/fishing/FightModel.gd').new()
 var cover=preload('res://scripts/fishing/CoverRun.gd').new()
 var catalog=JSON.parse_string(FileAccess.get_file_as_string('res://catalog.json'))
 var state={}
-var phase='idle'
+var phase='idle':
+	set(value):
+		if value!='bite': _clear_troll_handoff()
+		phase=value
 var timer=0.0
 var target=Vector3.ZERO
 var start=Vector3.ZERO
@@ -87,6 +90,85 @@ var _gear_explicit:=false
 # Frozen only once a physical cast is accepted; Camp carries it with the rod.
 var _cast_gear_stages:=Vector3i.ZERO
 var _cast_rated_drag:=-1
+
+
+# A real stern-holder take, handed over after Camp cancels/restores the
+# hand. Never a general cast property and never copied by OF_THE_ROD.
+const TROLL_NATIVE_SPECIES := ['chamdarangeo','dotsaechi']
+var _troll_handoff:Dictionary={}
+
+func _clear_troll_handoff()->void:
+	_troll_handoff={}
+
+# These are the accepted cast's original values, not another shop request.
+static func _troll_snapshot_valid(snapshot:Dictionary)->bool:
+	var stages:Variant=snapshot.get('gear_stages')
+	var step:Variant=snapshot.get('rated_drag')
+	var size:Variant=snapshot.get('hook_size')
+	var loadout:Variant=snapshot.get('loadout')
+	if not stages is Vector3i or not GearStages.valid(stages) or not step is int or step<0 or step>20:
+		return false
+	if not size is int or not Hooks.valid(size) or not loadout is Dictionary:
+		return false
+	var line:Variant=loadout.get('line')
+	var food:Variant=loadout.get('bait')
+	if not line is String or not food is String or not ShopCatalog.valid_line(line) or not ShopCatalog.valid_bait(food):
+		return false
+	return loadout==ShopCatalog.loadout(food,line)
+
+func _troll_mount_snapshot()->Dictionary:
+	# A cast already accepted by the hand keeps its original gear even if
+	# the shared selection changes; it never asks the resolver twice.
+	if rig!='lure' or not casts_lure() or hand_slot()<0 or hand_slot()>=3:
+		return {}
+	var snapshot:Dictionary={}
+	if phase in ['wait','bite'] and spin!=null and _native_hand_cast and _cast_rig=='lure' and _spot_place=='open_sea':
+		snapshot={'gear_stages':_cast_gear_stages,'rated_drag':_cast_rated_drag,'loadout':_cast_loadout.duplicate(true),'hook_size':hook_size}
+	elif phase=='idle':
+		# An idle mount has not paid for a physical cast. Only ordinary free
+		# tackle can supply a snapshot without asking the wallet to cast.
+		var host:=get_parent()
+		if _cast_resolver.is_valid() or (host!=null and host.has_method('_uses_ordinary_bait') and not host.call('_uses_ordinary_bait')):
+			return {}
+		if not Hooks.valid(hook_size) or not has_hook(hook_size) or not equipment.broken(hand_slot()).is_empty():
+			return {}
+		var stages:=effective_gear_stages()
+		if not GearStages.valid(stages) or (purse!=null and (purse.locked or (purse.gear_enabled and not purse.owns_gear(stages)))):
+			return {}
+		var step:=_rated_drag if _rated_drag_hook==hook_size and _rated_drag_gear==stages else GearStages.initial_step(stages,hook_size,Hooks.LEADER[hook_size])
+		snapshot={'gear_stages':stages,'rated_drag':step,'loadout':ShopCatalog.free_loadout(),'hook_size':hook_size}
+	return snapshot if _troll_snapshot_valid(snapshot) else {}
+
+# Validated after Camp's cancel and restore, before the accepted strike.
+# The native route may use this copy once; all Classic paths are unchanged.
+func _troll_native_context(world)->Dictionary:
+	var proof:=_troll_handoff
+	if proof.is_empty() or phase!='bite' or spin!=null or rig!='lure' or _cast_rig!='lure' or not _troll_snapshot_valid(proof):
+		return {}
+	if world==null or str(world.get('place_id'))!='open_sea' or proof.get('place_id')!='open_sea' or world.get_instance_id()!=proof.get('world_id'):
+		return {}
+	# Gear may be found broken after a valid mount. Keep the identity and
+	# snapshot so an otherwise eligible native strike can refuse it, not
+	# silently fall back to the Classic fight.
+	if hand_slot()<0 or hand_slot()>=3 or hand_slot()!=proof.get('slot') or index!=proof.get('index') or hook_size!=proof.hook_size:
+		return {}
+	if proof.get('species_id') not in TROLL_NATIVE_SPECIES or not catalog is Array or index<0 or index>=catalog.size() or not catalog[index] is Dictionary or str(catalog[index].get('species_id',''))!=proof.get('species_id'):
+		return {}
+	if troll_boil!=proof.get('bite_boil') or timer<0.0 or timer>strike_window().y or not world.has_method('sea_at'):
+		return {}
+	var sea:Vector2=world.sea_at(target.x,target.z)
+	if not sea.is_finite() or not proof.get('sea_at') is Vector2 or sea.distance_to(proof.sea_at)>.10:
+		return {}
+	for key:String in ['lure_depth_m','water_depth_m']:
+		var depth:Variant=proof.get(key)
+		if not depth is float or not is_finite(depth) or depth<=0.0: return {}
+	if proof.lure_depth_m>=proof.water_depth_m: return {}
+	return proof.duplicate(true)
+
+func _accept_troll_handoff(proof:Dictionary,world)->void:
+	_clear_troll_handoff()
+	_troll_handoff=proof.duplicate(true)
+	if _troll_native_context(world).is_empty(): _clear_troll_handoff()
 
 func effective_gear_stages() -> Vector3i:
 	if purse!=null and purse.gear_enabled: return purse.gear_equipped
@@ -187,6 +269,38 @@ func _native_target(world=null) -> bool:
 	# retain their historical native first-fish sequence.
 	if not legacy and _native_teaching(): return false
 	return RustTug.available()
+
+## Only a genuine, unconsumed stern-holder bite can enter the rated offshore
+## path. Validate the actual strike geometry before touching cast state; an
+## ineligible route retains the original lure/Classic path.
+func _native_troll_start(player,world)->Dictionary:
+	if _troll_handoff.is_empty(): return {}
+	if not rust_enabled or tug_mode or hands_full>0.0 or Engine.physics_ticks_per_second!=60 or not RustTug.rated_available(): return {}
+	var proof:=_troll_native_context(world)
+	if proof.is_empty() or proof.species_id not in TROLL_NATIVE_SPECIES or _native_teaching(): return {}
+	if player==null or not player.global_position.is_finite() or not target.is_finite() or not is_zero_approx(target.y): return {}
+	# The moving hull can reach a previously open lure before the strike.
+	if not world.has_method('cast_blocked') or world.cast_blocked(target): return {}
+	var eye:Vector3=player.eye.global_position
+	if not eye.is_finite(): return {}
+	var cast_m:=Vector2(target.x-eye.x,target.z-eye.z).length()
+	if not is_finite(cast_m) or cast_m<=0.0: return {}
+	var column:float=proof.water_depth_m
+	var depth:float=proof.lure_depth_m
+	if column<.1 or column>1000.0 or depth<=0.0 or depth>=column: return {}
+	var loaded:Variant=proof.loadout.get('line_capacity_m')
+	if typeof(loaded) not in [TYPE_FLOAT,TYPE_INT] or not is_finite(float(loaded)) or float(loaded)<1.0 or float(loaded)>1000.0: return {}
+	var capacity:=GearStages.capacity_m(proof.gear_stages,float(loaded))
+	if not is_finite(capacity) or capacity<1.0 or capacity>1000.0: return {}
+	var away:=Vector3(target.x-eye.x,0.0,target.z-eye.z).normalized()
+	var offset:Vector3=player.global_position-eye
+	var feet:=Vector2(offset.dot(away.cross(Vector3.UP)),offset.dot(away))
+	var at:=Vector3(-feet.x,-depth,feet.y-cast_m)
+	var length:=RustTug.initial_line_m(at)
+	if not is_finite(length) or length<.25 or length>capacity: return {}
+	proof.merge({'strike_eye':eye,'cast_m':cast_m,'capacity_m':capacity})
+	return proof
+
 ## Seed of the next tug fight; -1 draws one.
 var tug_seed:=-1
 ## Length of the next hooked fish in tug mode, for preview tools; 0 rolls it.
@@ -879,6 +993,7 @@ func cut_line() -> bool:
 	return true
 
 func cancel(msg=''):
+	_clear_troll_handoff()
 	_cast_gear_stages=Vector3i.ZERO
 	_cast_rated_drag=-1
 	_tug_visual.reset()
@@ -886,6 +1001,13 @@ func cancel(msg=''):
 	_tug_near=false
 	_native_hand_cast=false
 	_bank_feet=Vector3.INF
+	_sea_bank_path.clear()
+	_sea_plan_wait=0.0
+	_sea_terminal_escape=false
+	_sea_terminal_guiding=false
+	_sea_terminal_active=false
+	_sea_terminal_path_valid=false
+	_sea_net_terminal_route=false
 	_latch_at_splash=false
 	_manual_wind=false
 	_settle_wind_scale=0.0
@@ -992,6 +1114,11 @@ func carried(turn: float, shift: Vector2) -> void:
 	if turn != 0.0 and phase in ['wait', 'bite', 'retrieve', 'fight', 'land']:
 		stance = Basis(Vector3.UP, turn) * stance
 		if phase=='land' and _bank_feet.is_finite(): _bank_feet=Basis(Vector3.UP, turn)*_bank_feet
+		if phase=='land':
+			# These are desired hull-relative water points, unlike the fish.
+			if _moored_from.is_finite(): _moored_from=Basis(Vector3.UP,turn)*_moored_from
+			for i in _sea_bank_path.size(): _sea_bank_path[i]=Basis(Vector3.UP,turn)*_sea_bank_path[i]
+			if _sea_terminal_guiding: _moored_from=Vector3.INF
 	if shift != Vector2.ZERO and phase in ['flight', 'wait', 'bite', 'retrieve', 'fight', 'land']:
 		var d := Vector3(-shift.x, 0.0, -shift.y)
 		start += d
@@ -1000,6 +1127,8 @@ func carried(turn: float, shift: Vector2) -> void:
 		hook += d
 		in_from += d
 		if phase in ['fight', 'land']: bank_at += d
+		if phase=='land' and _sea_terminal_guiding:
+			_moored_from=Vector3.INF
 
 ## Seconds until the hands have the rod again (Camp).
 var hands_full:=0.0
@@ -1130,7 +1259,30 @@ func click(pressed,player,world,rod_strike:=false,allow_continue:=true):
 		if nominal_cm<=0 or not catalog is Array or index>=catalog.size() or not catalog[index] is Dictionary or catalog[index].is_empty():
 			cancel()
 			return
+		# The phase transition consumes the handoff, including a Classic strike.
+		# Capture the validated real trolling take while it is still a bite.
+		var native_troll:=_native_troll_start(player,world)
+		if not native_troll.is_empty():
+			var failed:=equipment.broken(hand_slot())
+			if not failed.is_empty():
+				cancel(failed+' 교체 필요 · U 장비')
+				return
 		phase='fight'
+		if not native_troll.is_empty():
+			_cast_loadout=native_troll.loadout
+			_cast_gear_stages=native_troll.gear_stages
+			_cast_rated_drag=native_troll.rated_drag
+			_spot_place='open_sea'
+			_cast_spotted=false
+			# The take was drawn before pickup; HUD and catch entry use that
+			# same time/weather/tide/run, not a later clock while hands were free.
+			bite_conditions={}
+			for key in ['time','weather','tide','run']:
+				if native_troll.bite_conditions.has(key): bite_conditions[key]=native_troll.bite_conditions[key]
+			cast_depth_m=native_troll.water_depth_m
+			start=native_troll.strike_eye
+			cast_from=start
+			_tug_cast_m=native_troll.cast_m
 		cast_yaw=atan2(cast_from.x-target.x,cast_from.z-target.z)
 		hook=target
 		# A bait hooked there also startles the fish behind the stone: its lie empties too.
@@ -1154,10 +1306,10 @@ func click(pressed,player,world,rod_strike:=false,allow_continue:=true):
 		_bank_m=_bank_from(world,player)
 		_sway=0.0
 		_sunk=0.0
-		var native:=_native_target(world)
+		var native:=not native_troll.is_empty() or _native_target(world)
 		if tug_mode or native:
 			# No strike window: the hook is set the same whenever it is pressed.
-			_begin_tug(player if native else null)
+			_begin_tug(player if native else null,native_troll)
 			if tug==null: return
 		else:
 			var fish_kg:float=CatchPressure.weight_kg(catalog[index],hooked_cm)
@@ -1847,7 +1999,7 @@ func _fray(dt:float)->void:
 		state.weakest='leader'
 
 ## A tug fight starts where the float was taken, with the cast's line out.
-func _begin_tug(native_player=null) -> void:
+func _begin_tug(native_player=null,native_troll:Dictionary={}) -> void:
 	_tug_visual.reset()
 	_tug_legacy_bob=Vector3.INF
 	_tug_near=false
@@ -1875,6 +2027,12 @@ func _begin_tug(native_player=null) -> void:
 	tug.setup(fight_seed,grams*.001,float(row.get('speed',1.0)),float(row.get('difficulty',24.0)),
 		str(row.get('pattern','steady')),strength,maxf(_tug_cast_m,4.0),
 		cast_depth_m if cast_depth_m>0.0 else 3.0,initial_drag)
+	if not native_troll.is_empty():
+		# v3 accepts a fixed sea column and exact initial submerged fish point.
+		# Do not use the freshwater default .8 m or the 12 m Classic clamp.
+		tug.fy=native_troll.cast_m
+		tug.fz=native_troll.lure_depth_m
+		tug.depth_max=native_troll.water_depth_m
 	if native_player!=null:
 		var away:=Vector3(target.x-start.x,0,target.z-start.z).normalized()
 		var offset:Vector3=native_player.global_position-start
@@ -1886,15 +2044,16 @@ func _begin_tug(native_player=null) -> void:
 			cancel('채비를 확인하세요 · U 장비')
 			return
 		tug.wear=equipment.rows[wear_slot].duplicate()
+		var capacity:float=_native_capacity_m() if native_troll.is_empty() else native_troll.capacity_m
 		if GearStages.valid(stages):
 			# Recheck the retained drag for the actual cast's wound radius and
 			# weakest remaining line. The wheel can deliberately exceed it later.
 			var at:=Vector3(-feet.x,-tug.fz,feet.y-tug.fy)
-			var length:=at.distance_to(Vector3(0,1.4,0)+Vector3(0,sin(.18),-cos(.18))*2.16)
+			var length:=RustTug.initial_line_m(at)
 			var remaining:=minf(tug.line_limit*(1.0-tug.wear[2]),GearStages.line_kgf(stages)*(1.0-tug.wear[1]))
 			# For this fight only: a new leader gets the angler's own clicks back.
-			tug.drag_step=mini(initial_drag,GearStages.safe_step(stages,remaining,_native_capacity_m(),length,.85))
-		if not tug.begin_native(row.species_id,fight_seed,feet,Hooks.fray(hook_size,grams*.001),_native_capacity_m(),grams*.001,float(row.get('speed',1.0)),row,stages):
+			tug.drag_step=mini(initial_drag,GearStages.safe_step(stages,remaining,capacity,length,.85))
+		if not tug.begin_native(row.species_id,fight_seed,feet,Hooks.fray(hook_size,grams*.001),capacity,grams*.001,float(row.get('speed',1.0)),row,stages,not native_troll.is_empty()):
 			wear_slot=-1
 			tug=null
 			cancel('채비를 초기화하지 못했어요')
@@ -1986,7 +2145,16 @@ func _tug_tick(dt:float,player,world=null) -> void:
 		cancel(FRAYED if frayed else TUG_LOST.get(tug.result,''))
 
 func _native_to_bank(player,world) -> void:
-	_to_bank(player,world)
+	var nearest:=Vector3.INF
+	var at_sea:bool=world!=null and world.has_method('boat_at') and player is Node3D and player.is_inside_tree()
+	if at_sea:
+		nearest=_sea_terminal_anchor(player.global_position,player.eye.global_position.y,world,player,hook)
+		# Even if every route is currently blocked, enter the physical
+		# landing stance at actual water and wait/replan safely.
+		if not nearest.is_finite(): nearest=_sea_nearest_water(player.global_position,player.eye.global_position.y,world,player,hook,POLE_M)
+	_to_bank(player,world,nearest)
+	if phase=='land' and at_sea:
+		_sea_begin_terminal_guide(player,world)
 	if phase!='land' or _legacy_native_route(): return
 	if _spot_place in Groundbait.PLACES: ground.landed(target)
 	elif Chum.FLOWING.has(_spot_place): chum.landed(target)
@@ -2121,6 +2289,14 @@ var _moored_from:=Vector3.INF
 # The last actual foot anchor used by the bank solver, not its transient
 # mooring-search origin. Input may check the net between physics ticks.
 var _bank_feet:=Vector3.INF
+# Only the moving ocean boat uses a ray-confirmed route around its hull.
+var _sea_bank_path:Array[Vector3]=[]
+var _sea_plan_wait:=0.0
+var _sea_terminal_escape:=false
+var _sea_terminal_guiding:=false
+var _sea_terminal_active:=false
+var _sea_terminal_path_valid:=false
+var _sea_net_terminal_route:=false
 ## Finds the fish its place in the water before these feet. False when there
 ## is none.
 func _moor(feet:Vector3,world,player)->bool:
@@ -2130,7 +2306,7 @@ func _moor(feet:Vector3,world,player)->bool:
 	var far:=_water_along(feet,eye,way,world,player)
 	# From a timber pier the closest open water can be beside the cast.
 	# Search only within arm/net reach, not more nine-metre sight rays.
-	if world!=null and (far<0.0 or far>NET_REACH):
+	if world!=null and not world.has_method('boat_at') and (far<0.0 or far>NET_REACH):
 		var forward:=way
 		for degrees:float in [-30.,30.,-60.,60.,-90.,90.]:
 			var aside:=forward.rotated(Vector3.UP,deg_to_rad(degrees))
@@ -2152,12 +2328,15 @@ func _moor(feet:Vector3,world,player)->bool:
 	_moored_from=feet
 	return true
 
-func _to_bank(player,world=null)->void:
+func _to_bank(player,world=null,terminal_bank:=Vector3.INF)->void:
 	var feet:Vector3=player.global_position if is_instance_valid(player) and player is Node3D and player.is_inside_tree() else start
 	_bank_feet=feet
 	bank_away=((hook-feet)*Vector3(1,0,1)).normalized()
 	if bank_away.length()<.5: bank_away=((target-start)*Vector3(1,0,1)).normalized()
-	if _bank_m>=BANK_SCAN_M and world!=null:
+	if terminal_bank.is_finite():
+		bank_at=terminal_bank
+		_moored_from=feet
+	elif _bank_m>=BANK_SCAN_M and world!=null:
 		# The fish waits beyond this long pier; the angler walks to it.
 		# Use the measured cast line, not a new ray from moving feet.
 		bank_at=start+((target-start)*Vector3(1,0,1)).normalized()*_bank_m
@@ -2168,15 +2347,23 @@ func _to_bank(player,world=null)->void:
 		state.result=''
 		return
 	phase='land'
+	_sea_bank_path.clear()
+	_sea_plan_wait=0.0
+	_sea_terminal_escape=false
+	_sea_terminal_guiding=false
+	_sea_terminal_active=false
+	_sea_terminal_path_valid=false
+	_sea_net_terminal_route=false
 	timer=0.0
 	# Retain the remaining line: entering this state is not an instant
 	# teleport from the fish's position to the net.
 	var to_fish:Vector3=(hook-bank_at)*Vector3(1,0,1)
 	gap=to_fish.length()
-	if gap>.01: bank_away=to_fish/gap
+	if gap>.01 or (terminal_bank.is_finite() and gap>0.0): bank_away=to_fish/gap
 	in_reach=_bank_reachable(feet)
 	bob=bank_at+bank_away*gap
 	hook=bob
+	if world!=null and world.has_method('boat_at') and not _sea_fish_wet(player,world): in_reach=false
 	raised=0.0
 	net_in=-1.0
 	netted=-1.0
@@ -2211,8 +2398,236 @@ func _within_hand(net:=false)->bool:
 	var fish_at:=bank_at+bank_away*gap
 	return _bank_feet.is_finite() and in_reach and gap<=WITHIN and _reachable_at(_bank_feet,fish_at,net or needs_net())
 
-func use_net()->void:
-	if phase=='land' and in_reach and net_in<0.0 and netted<0.0 and reached<0.0 and _within_hand(true) and raised<.05: net_in=0.0
+func _sea_fish_wet(player,world)->bool:
+	if not is_instance_valid(world) or not player is Node3D or not player.is_inside_tree(): return false
+	return _bank_water_at(bank_at+bank_away*gap,player.eye.global_position.y,world,player.get_world_3d().direct_space_state)
+
+## The scoop is above actual water for its entire motion, not just on
+## the SPACE event. Check the current feet and logical centre each time.
+func _sea_net_geometry_valid(player,world)->bool:
+	if not is_instance_valid(world) or not player is Node3D or not player.is_inside_tree(): return false
+	var feet:Vector3=player.global_position
+	var fish_at:=bank_at+bank_away*gap
+	if not _bank_reachable(feet) or not _reachable_at(feet,fish_at,true): return false
+	return _bank_water_at(fish_at,player.eye.global_position.y,world,player.get_world_3d().direct_space_state)
+
+func _sea_abort_net()->void:
+	net_in=-1.0
+	in_reach=false
+	# Do not move the fish or grant the native hull exception to a Classic
+	# rod. Only the terminal session that began this scoop can resume it.
+	if _sea_net_terminal_route:
+		_sea_terminal_guiding=true
+		_sea_terminal_active=false
+		_sea_terminal_path_valid=false
+		_moored_from=Vector3.INF
+		_sea_plan_wait=0.0
+	_sea_net_terminal_route=false
+	bob=bank_at+bank_away*gap
+	hook=bob
+
+func use_net(player=null,world=null)->void:
+	if phase!='land' or not in_reach or net_in>=0.0 or netted>=0.0 or reached>=0.0 or not _within_hand(true) or raised>=.05: return
+	# The moving boat's net must reach water, not pass through its hull.
+	# Recheck on the input event: bank interpolation and the boat can move
+	# between physics ticks. The visual lip (hook) is not the fish's centre.
+	var game:=get_parent()
+	var at_sea:bool=world!=null and world.has_method('boat_at')
+	if is_instance_valid(game) and game.get('f')==self:
+		at_sea=game.get('map_id')=='open_sea'
+		if at_sea:
+			player=game.get('p')
+			world=game.get('w')
+	if at_sea:
+		if _sea_terminal_escape or not _sea_net_geometry_valid(player,world): return
+		_sea_net_terminal_route=_sea_terminal_guiding
+	net_in=0.0
+	if at_sea: _sea_terminal_active=false
+
+## A shore point can be wet while the path to it passes under the hull.
+## Sample the whole segment, not just the seabed or its endpoint.
+func _sea_water_segment(a:Vector3,b:Vector3,eye:float,world,space)->bool:
+	var pieces:=maxi(1,ceili(a.distance_to(b)/.12))
+	for i in pieces+1:
+		if not _bank_water_at(a.lerp(b,float(i)/pieces),eye,world,space): return false
+	return true
+
+## A native terminal distance may be beside the feet but directly below
+## the moving deck. The dry projection is admissible only beneath the
+## actual boat's collision tree, never beneath an islet or another object.
+func _sea_hull_at(at:Vector3,eye:float,world,player)->bool:
+	if world.height(at.x,at.z)>-.08 or not player is Node3D or not player.is_inside_tree(): return false
+	if not world.has_method('boat_at'): return false
+	var ray:=PhysicsRayQueryParameters3D.create(Vector3(at.x,eye+.4,at.z),Vector3(at.x,-.02,at.z),0xffffffff,[player.get_rid()])
+	var hit:Dictionary=player.get_world_3d().direct_space_state.intersect_ray(ray)
+	if hit.is_empty(): return false
+	var collider=hit.get('collider')
+	return collider is Node and preload('res://maps/WaterBlocks.gd').boat_owns_collision(world,collider)
+
+## A terminal native fish may swim below the real boat to the chosen
+## outboard rail, even across a wet/hull/wet sequence. Never grant the
+## exception to land, an islet, or a ray hitting a different collision tree.
+func _sea_terminal_segment(a:Vector3,b:Vector3,eye:float,world,player)->bool:
+	var space=player.get_world_3d().direct_space_state
+	var pieces:=maxi(1,ceili(a.distance_to(b)/.12))
+	for i in pieces+1:
+		var at:=a.lerp(b,float(i)/pieces)
+		if not _bank_water_at(at,eye,world,space) and not _sea_hull_at(at,eye,world,player): return false
+	return true
+
+func _sea_begin_terminal_guide(player,world)->void:
+	var eye:float=player.eye.global_position.y
+	var space=player.get_world_3d().direct_space_state
+	var fish_at:=bank_at+bank_away*gap
+	_sea_terminal_guiding=true
+	_sea_terminal_path_valid=_bank_water_at(bank_at,eye,world,space) and _sea_terminal_segment(fish_at,bank_at,eye,world,player)
+	_sea_terminal_active=_sea_terminal_path_valid and gap>.001
+	_sea_terminal_escape=not _bank_water_at(fish_at,eye,world,space)
+	if _sea_terminal_escape or not _sea_terminal_path_valid: in_reach=false
+	if not _sea_terminal_path_valid: _moored_from=Vector3.INF
+
+## The angler chooses a side by walking there. Do not steer the fish using
+## the rendered specimen's lip: that point moves with the animation.
+func _sea_nearest_water(feet:Vector3,eye:float,world,player,preferred:=Vector3.INF,maximum:=NET_REACH+.001)->Vector3:
+	var best:=Vector3.INF
+	var closest:=INF
+	var old_distance:=INF
+	for i in 24:
+		var way:=Vector3.FORWARD.rotated(Vector3.UP,world.helm.yaw+i*TAU/24.0)
+		var far:=_water_along(feet,eye,way,world,player,maximum)
+		if far<0.0: continue
+		var at:=feet+way*far
+		at.y=0.0
+		var from_old:=at.distance_squared_to(preferred if preferred.is_finite() else bank_at)
+		if far<closest-.001 or (absf(far-closest)<.001 and from_old<old_distance):
+			best=at
+			closest=far
+			old_distance=from_old
+	return best
+
+## Try candidates in increasing real horizontal foot distance, breaking
+## a same-radius tie by proximity to the unchanged fish. A wet point with
+## an obstructed route is not eligible, even if it was the closest ray.
+## The radial/angle grid is finite; never bypass a nonboat obstruction.
+func _sea_terminal_anchor(feet:Vector3,eye:float,world,player,fish_at:Vector3)->Vector3:
+	var space=player.get_world_3d().direct_space_state
+	if not _bank_water_at(fish_at,eye,world,space) and not _sea_hull_at(fish_at,eye,world,player): return Vector3.INF
+	var far:=BANK_M
+	while far<POLE_M:
+		var candidates:Array[Vector3]=[]
+		for i in 24:
+			var way:=Vector3.FORWARD.rotated(Vector3.UP,world.helm.yaw+i*TAU/24.0)
+			var at:=feet+way*far
+			at.y=0.0
+			if _bank_water_at(at,eye,world,space): candidates.append(at)
+		candidates.sort_custom(func(a:Vector3,b:Vector3)->bool: return a.distance_squared_to(fish_at)<b.distance_squared_to(fish_at))
+		for at in candidates:
+			if _sea_terminal_segment(fish_at,at,eye,world,player): return at
+		far+=.15
+	return Vector3.INF
+
+## Search the four outside corners of the real hull. A segment is admitted
+## only after the same water rays used by the landing gate have confirmed it.
+func _sea_route(goal:Vector3,eye:float,world,space)->Array[Vector3]:
+	var route:Array[Vector3]=[]
+	if _sea_water_segment(bank_at,goal,eye,world,space):
+		route.append(goal)
+		return route
+	var corners:Array[Vector3]=[]
+	for x in [-world.HALF_BEAM-.35,world.HALF_BEAM+.35]:
+		for z in [world.BOW_Z-.35,world.STERN_Z+.35]:
+			corners.append(Basis(Vector3.UP,world.helm.yaw)*Vector3(x,0,z))
+	var length:=INF
+	for a in corners:
+		if not _sea_water_segment(bank_at,a,eye,world,space): continue
+		if _sea_water_segment(a,goal,eye,world,space):
+			var one:=bank_at.distance_to(a)+a.distance_to(goal)
+			if one<length:
+				length=one
+				route.assign([a,goal])
+		for b in corners:
+			if a==b: continue
+			var two:=bank_at.distance_to(a)+a.distance_to(b)+b.distance_to(goal)
+			if two>=length: continue
+			if _sea_water_segment(a,b,eye,world,space) and _sea_water_segment(b,goal,eye,world,space):
+				length=two
+				route.assign([a,b,goal])
+	return route
+
+## Re-anchoring is a coordinate change, not a fish movement. The physical
+## centre is preserved exactly while its distance and bearing are reset.
+func _sea_set_fish(at:Vector3)->void:
+	var offset:=at-bank_at
+	gap=offset.length()
+	if gap>0.0: bank_away=offset/gap
+
+## The terminal fish's actual centre swims to the nearest current rail.
+## Every advance is bounded and ray-confirmed; changing rails changes the
+## destination, never the logical fish position. The ordinary bank route
+## below continues to require open water only.
+func _sea_terminal_guide(dt:float,feet:Vector3,world,player)->void:
+	if not player is Node3D or not player.is_inside_tree(): return
+	var eye:float=player.eye.global_position.y
+	var space=player.get_world_3d().direct_space_state
+	var fish_at:=bank_at+bank_away*gap
+	_sea_plan_wait=maxf(0.0,_sea_plan_wait-dt)
+	if _sea_plan_wait<=0.0 and feet.distance_to(_moored_from)>.12:
+		_sea_plan_wait=.16
+		_moored_from=feet
+		var nearest:=_sea_terminal_anchor(feet,eye,world,player,fish_at)
+		_sea_terminal_path_valid=nearest.is_finite()
+		if _sea_terminal_path_valid:
+			bank_at=nearest
+			_sea_set_fish(fish_at)
+			_sea_terminal_active=gap>.001
+		else:
+			_sea_terminal_active=false
+			_moored_from=Vector3.INF
+			_sea_plan_wait=.32
+	if _sea_terminal_active:
+		var led:=fish_at.move_toward(bank_at,dt*2.2)
+		if _bank_water_at(bank_at,eye,world,space) and _sea_terminal_segment(fish_at,led,eye,world,player):
+			_sea_set_fish(led)
+		else:
+			_sea_terminal_path_valid=false
+			_sea_terminal_active=false
+			_moored_from=Vector3.INF
+	var wet:=_bank_water_at(bank_at+bank_away*gap,eye,world,space)
+	_sea_terminal_escape=not wet
+	if gap<=.001 and wet and _sea_terminal_path_valid:
+		_sea_terminal_active=false
+		_moored_from=feet
+	kicking=false
+	in_reach=wet and _sea_terminal_path_valid and _bank_reachable(feet)
+	bob=bank_at+bank_away*gap
+	hook=bob
+
+func _sea_remoor(dt:float,feet:Vector3,world,player)->void:
+	if not player is Node3D or not player.is_inside_tree(): return
+	var space=player.get_world_3d().direct_space_state
+	var eye:float=player.eye.global_position.y
+	_sea_plan_wait=maxf(0.0,_sea_plan_wait-dt)
+	if feet.distance_to(_moored_from)>.12 and _sea_plan_wait<=0.0:
+		_sea_plan_wait=.16
+		_moored_from=feet
+		var goal:=_sea_nearest_water(feet,eye,world,player)
+		_sea_bank_path.clear()
+		if goal.is_finite(): _sea_bank_path=_sea_route(goal,eye,world,space)
+	if _sea_bank_path.is_empty(): return
+	var goal:=_sea_bank_path[0]
+	var led:=bank_at.move_toward(goal,dt*2.2)
+	var fish_at:=bank_at+bank_away*gap
+	var led_fish:=led+bank_away*gap
+	if not _sea_water_segment(bank_at,led,eye,world,space):
+		# A moving hull may close a route. The next bounded replan uses
+		# its current actual orientation, not a stale waypoint.
+		_moored_from=Vector3.INF
+		return
+	if not _sea_water_segment(fish_at,led_fish,eye,world,space) or not _sea_water_segment(led,led_fish,eye,world,space):
+		# Keep the fish in its old water while winding removes the gap.
+		return
+	bank_at=led
+	if bank_at.distance_to(goal)<.001: _sea_bank_path.pop_front()
 
 func _at_bank(dt:float,player,world)->void:
 	var winding:bool=held and not bail_open
@@ -2228,10 +2643,19 @@ func _at_bank(dt:float,player,world)->void:
 	# no water before the feet it cannot be lifted or netted.
 	if is_instance_valid(player) and player is Node3D and player.is_inside_tree(): _bank_feet=player.global_position
 	var feet:=_bank_feet
+	var at_sea:bool=world!=null and world.has_method('boat_at')
+	if at_sea and net_in>=0.0 and not _sea_net_geometry_valid(player,world):
+		_sea_abort_net()
+		return
 	if not feet.is_finite():
 		in_reach=false
 		return
-	if _bank_m>=BANK_SCAN_M:
+	if at_sea:
+		if _sea_terminal_guiding and net_in<0.0 and raised<=.05 and (_sea_terminal_active or not _sea_terminal_path_valid or feet.distance_to(_moored_from)>.12):
+			_sea_terminal_guide(dt,feet,world,player)
+			return
+		if not _sea_terminal_guiding and raised<=.05 and net_in<0.0: _sea_remoor(dt,feet,world,player)
+	elif _bank_m>=BANK_SCAN_M:
 		# Keep the verified outboard anchor. Leading it through the planks
 		# toward approaching feet would give the net a dry shortcut.
 		_moored_from=feet
@@ -2249,7 +2673,7 @@ func _at_bank(dt:float,player,world)->void:
 		else: bank_at=was
 	# A blocked search for *another* spot does not make the old fish
 	# unreachable when it is still beside the angler in open water.
-	in_reach=_bank_reachable(feet)
+	in_reach=_bank_reachable(feet) and (not at_sea or _sea_fish_wet(player,world))
 	_mood-=dt
 	if _mood<=0.0 and raised<=.05:
 		kicking=not kicking
@@ -2259,15 +2683,28 @@ func _at_bank(dt:float,player,world)->void:
 		# Once wound to the outboard edge, a kick goes back out along the
 		# open cast, never towards the approaching feet through the deck.
 		bank_away=((target-start)*Vector3(1,0,1)).normalized()
+	if at_sea and gap<=.001 and _sea_bank_path.is_empty():
+		var outward:=((bank_at-feet)*Vector3(1,0,1)).normalized()
+		if outward!=Vector3.ZERO: bank_away=outward
+	var old_gap:=gap
 	if kicking and raised<=.05: gap=maxf(gap,minf(gap+_swims()*.8*dt,2.4))
 	elif winding: gap=maxf(0.0,gap-.85*wind_scale*dt)
+	if at_sea and gap!=old_gap and player is Node3D and player.is_inside_tree():
+		var eye:float=player.eye.global_position.y
+		if not _sea_water_segment(bank_at+bank_away*old_gap,bank_at+bank_away*gap,eye,world,player.get_world_3d().direct_space_state): gap=old_gap
+	if at_sea and not _sea_fish_wet(player,world): in_reach=false
 	if net_in>=0.0:
+		if at_sea and not _sea_net_geometry_valid(player,world):
+			_sea_abort_net()
+			return
 		net_in+=dt
 		if kicking and net_in>NET_S*.45:
 			net_in=-1.0
+			_sea_net_terminal_route=false
 			gap=maxf(gap,.6)
 		elif net_in>=NET_S:
 			net_in=-1.0
+			_sea_net_terminal_route=false
 			netted=0.0
 			felt=&'net'
 			return

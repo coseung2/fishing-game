@@ -2240,9 +2240,22 @@ func _built_on(x:float,z:float)->bool:
 		if lot.has_point(Vector2(x,z)): return true
 	return false
 
-func _woods()->void:
-	var rng:=RandomNumberGenerator.new()
-	rng.seed=9021
+## The layouts depend on the current village lots, the drawn relief grid and
+## the noise settings. The source key guards code; these are runtime inputs.
+func _woods_stamp()->String:
+	var soil:Array=[]
+	if _soil!=null:soil=[_soil._row,_soil._step,_soil._half,_soil._heights]
+	var settings:Array=[]
+	for p:Dictionary in noise.get_property_list():
+		if int(p.usage)&PROPERTY_USAGE_STORAGE:
+			var value:Variant=noise.get(p.name)
+			if not value is Object:settings.append([p.name,value])
+	var h:=HashingContext.new()
+	h.start(HashingContext.HASH_SHA256)
+	h.update(var_to_bytes([_lots,_ground_step,_ground_half,soil,settings,scanned]))
+	return h.finish().hex_encode()
+
+func _woods_layout(rng:RandomNumberGenerator)->Dictionary:
 	var poses:={'pine_a':[],'pine_b':[],'broad_a':[],'broad_b':[]}
 	for i in 1500:
 		var x:=rng.randf_range(-146.0,-8.0)
@@ -2306,6 +2319,49 @@ func _woods()->void:
 			tall=lerpf(.45,1.10,mixh)*(0.92+0.08*roll/3.2)
 			low_n+=1
 		poses['broad_a' if i%2 else 'broad_b'].append(Transform3D(Basis(Vector3.UP,rng.randf()*TAU).scaled(Vector3(tall*1.8,tall,tall*1.8)),Vector3(x,drawn_height(x,z)-.12*tall,z)))
+	return {'poses':poses,'colonies':colonies,'low':low_n,'tall':tall_n,'rng':rng.state}
+
+func _woods_pebbles(rng:RandomNumberGenerator)->Array:
+	var pebbles:=[[],[]]
+	for i in 9000:
+		var x:=rng.randf_range(-70.0,-4.5)
+		var d:=2.2+rng.randfn(0.0,.55)+.7*sin(x*.23) if i%3 else rng.randf_range(.4,9.0)
+		var size:=.014+.085*pow(rng.randf(),3.4)
+		# Shingle lies in drifts the swash has sorted, with bare sand between.
+		if rng.randf()>smoothstep(-.08,.30,noise.get_noise_2d(x*5.5+60.0,d*13.0)): continue
+		pebbles[i%2].append(Transform3D(Basis(Vector3(rng.randf()-.5,rng.randf(),rng.randf()-.5).normalized(),rng.randf()*TAU).scaled(Vector3(size*1.3,size*.7,size)),Vector3(x,drawn_height(x,zs(x)+d)+size*.1,zs(x)+d)))
+	return pebbles
+
+static func _woods_layout_valid(part:Variant,stamp:String)->bool:
+	if not part is Dictionary or part.get('stamp')!=stamp or not part.get('poses') is Dictionary or not part.get('colonies') is Dictionary:
+		return false
+	if not part.get('low') is int or not part.get('tall') is int or not part.get('rng') is int: return false
+	for id:String in ['pine_a','pine_b','broad_a','broad_b']:
+		if not part.poses.get(id) is Array: return false
+	return true
+
+static func _woods_shingle_valid(part:Variant,stamp:String,seed:int)->bool:
+	return part is Dictionary and part.get('stamp')==stamp and part.get('seed')==seed and part.get('rng') is int and part.get('rows') is Array and part.rows.size()==2 and part.rows[0] is Array and part.rows[1] is Array
+
+func _woods()->void:
+	var rng:=RandomNumberGenerator.new()
+	rng.seed=9021
+	var stamp:=_woods_stamp()
+	var make:=func()->Dictionary:
+		var made:=_woods_layout(rng)
+		made.stamp=stamp
+		return made
+	var layout:Variant=keep('harbour_woods_layout',make)
+	if not _woods_layout_valid(layout,stamp):
+		rng.seed=9021
+		layout=make.call()
+	# The branch-clearance and hinterland passes replace dictionary entries.
+	# Never let a revisit mutate the kept tree arrays.
+	var poses:Dictionary=layout.poses.duplicate(true)
+	var colonies:Dictionary=layout.colonies
+	var low_n:int=layout.low
+	var tall_n:int=layout.tall
+	rng.state=layout.rng
 	var blocked_colonies:=0
 	for ck:Vector2i in colonies:
 		if int(colonies[ck])<3: continue
@@ -2378,14 +2434,18 @@ func _woods()->void:
 	preload('res://maps/photoreal/harbour/HarbourHinterland.gd').forest_floor(self,poses)
 	trees.plant(self,poses,{'broad_a':.01,'broad_b':.01,'pine_a':.01,'pine_b':.01})
 	# The tide's line on the sand: shingle, weed-dark pebbles, a few sticks.
-	var pebbles:=[[],[]]
-	for i in 9000:
-		var x:=rng.randf_range(-70.0,-4.5)
-		var d:=2.2+rng.randfn(0.0,.55)+.7*sin(x*.23) if i%3 else rng.randf_range(.4,9.0)
-		var size:=.014+.085*pow(rng.randf(),3.4)
-		# Shingle lies in drifts the swash has sorted, with bare sand between.
-		if rng.randf()>smoothstep(-.08,.30,noise.get_noise_2d(x*5.5+60.0,d*13.0)): continue
-		pebbles[i%2].append(Transform3D(Basis(Vector3(rng.randf()-.5,rng.randf(),rng.randf()-.5).normalized(),rng.randf()*TAU).scaled(Vector3(size*1.3,size*.7,size)),Vector3(x,drawn_height(x,zs(x)+d)+size*.1,zs(x)+d)))
+	# Upstream forest placement consumed this local RNG stream. On a miss or
+	# a different soil/lot stamp, the shingle is generated exactly as before.
+	var pebble_seed:=rng.state
+	var shingle_make:=func()->Dictionary:
+		var rows:=_woods_pebbles(rng)
+		return {'stamp':stamp,'seed':pebble_seed,'rows':rows,'rng':rng.state}
+	var shingle:Variant=keep('harbour_woods_shingle',shingle_make)
+	if not _woods_shingle_valid(shingle,stamp,pebble_seed):
+		rng.state=pebble_seed
+		shingle=shingle_make.call()
+	rng.state=shingle.rng
+	var pebbles:Array=shingle.rows
 	for k in 2: batch(RockKit.rock(730+k,.10,.04,2,true),pebbles[k],Harbour.wall(Color('3a3733') if k else Color('6f675a'),.2)).visibility_range_end=45.0
 
 ## Roll the original grass transforms in beach() so other construction

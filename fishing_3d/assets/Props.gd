@@ -152,15 +152,9 @@ static func rounded(parent,pos,size,r,mat,rot=Vector3.ZERO,steps=6):
 	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES,rounded_arrays(size,r,steps))
 	return part(parent,mesh,pos,mat,rot)
 
-## The arrays of rounded()'s box, for a place that keeps them: making them
-## reads a box back from the renderer.
+## The arrays of rounded()'s box, for a place that keeps them.
 static func rounded_arrays(size,r,steps=6)->Array:
-	var src=BoxMesh.new()
-	src.size=size
-	src.subdivide_width=steps
-	src.subdivide_height=steps
-	src.subdivide_depth=steps
-	var arrays=src.get_mesh_arrays()
+	var arrays:Array=preload('res://maps/PlainShapes.gd').box(size,steps)
 	var verts:PackedVector3Array=arrays[Mesh.ARRAY_VERTEX]
 	var norms:PackedVector3Array=arrays[Mesh.ARRAY_NORMAL]
 	var half=size*.5

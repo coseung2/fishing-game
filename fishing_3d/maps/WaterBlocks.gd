@@ -75,7 +75,34 @@ var _world: Node3D
 var _skip: Array[RID] = []
 var _under: Array[RID] = []
 var _rays := 0
+# Only this instance's completed shape construction can register a proxy.
+var _boat_proxy_sources:Dictionary={}
 
+
+## The boat's real runtime owners. OpenSea already follows the constructed
+## TravelSign root with its helm (along with Boat/BoatBody); capture that
+## actual root, not a whitelist of collider names or a broad collision layer.
+static func boat_owns_node(world:Node3D,node:Node)->bool:
+	if not is_instance_valid(world) or not world.has_method('boat_at') or not is_instance_valid(node): return false
+	for attached in [world.get('_boat_body'),world.get('_boat_visual'),world.get_node_or_null('TravelSign')]:
+		if is_instance_valid(attached) and (node==attached or attached.is_ancestor_of(node)): return true
+	return false
+
+static func boat_owns_collision(world:Node3D,node:Node)->bool:
+	if not is_instance_valid(world) or not world.has_method('boat_at'): return false
+	if boat_owns_node(world,node): return true
+	var generated=world.get('blocks')
+	if not is_instance_valid(generated) or not generated.has_method('_owns_generated_boat_proxy'): return false
+	return generated._owns_generated_boat_proxy(world,node)
+
+func _owns_generated_boat_proxy(world:Node3D,node:Node)->bool:
+	if world!=_world or not node is StaticBody3D or node.get_parent()!=self or node.collision_layer!=LAYER or node.collision_mask!=0: return false
+	var source_id:int=int(_boat_proxy_sources.get(node.get_instance_id(),0))
+	if source_id==0 or int(node.get_meta(&"boat_source_id",0))!=source_id: return false
+	var holds:CollisionShape3D=node.get_child(0) as CollisionShape3D if node.get_child_count()>0 else null
+	if not is_instance_valid(holds) or holds.get_parent()!=node or holds.disabled or not is_instance_valid(holds.shape): return false
+	var source=instance_from_id(source_id)
+	return source is Node and boat_owns_node(world,source)
 
 static func hard(mat: Material) -> bool:
 	if mat is ShaderMaterial:
@@ -284,8 +311,9 @@ func _read_ranked(until: int) -> void:
 		_reading = {}
 		return
 	var n: GeometryInstance3D = task.node
+	var boat_source:int=n.get_instance_id() if boat_owns_node(_world,n) else 0
 	if n is MeshInstance3D:
-		_ask(n.mesh, n.global_transform, true)
+		_ask(n.mesh, n.global_transform, true,boat_source)
 		_reading = {}
 		return
 	if n.multimesh != task.many:
@@ -303,9 +331,9 @@ func _read_ranked(until: int) -> void:
 			_mark_unresolved(n)
 			_reading = {}
 			return
-		if task.trunk > 0.0: _ask_trunk(n.global_transform * how, task.trunk)
+		if task.trunk > 0.0: _ask_trunk(n.global_transform * how, task.trunk,boat_source)
 		elif maxf(how.basis.x.length_squared(), maxf(how.basis.y.length_squared(), how.basis.z.length_squared())) >= task.small:
-			_ask(task.mesh, n.global_transform * how, false)
+			_ask(task.mesh, n.global_transform * how, false,boat_source)
 	if task.cursor >= task.all: _reading = {}
 
 
@@ -340,7 +368,7 @@ func _read_on(until: int) -> void:
 		var batch: Array = _again[-1]
 		var one: Array = batch.pop_back()
 		if batch.is_empty(): _again.pop_back()
-		_ask(one[0], one[1], one[2])
+		_ask(one[0], one[1], one[2],one[3] if one.size()>3 else 0)
 	while not _far_pending.is_empty() and Time.get_ticks_usec() < until:
 		var batch: Array = _far_pending[-1]
 		var task: Dictionary = batch.pop_back()
@@ -361,40 +389,40 @@ func _read_on(until: int) -> void:
 	if not _discovering(): _select_on(until)
 
 
-func _offer(mesh: Mesh, how: Transform3D, whole: bool, far: float) -> void:
-	_push(_queue, [mesh, how, whole, far, _sequence], 3)
+func _offer(mesh: Mesh, how: Transform3D, whole: bool, far: float,boat_source:=0) -> void:
+	_push(_queue, [mesh, how, whole, far, _sequence,boat_source], 3)
 	_sequence += 1
 	_queue_dirty = true
 
 
-func _ask(mesh: Mesh, how: Transform3D, alone: bool) -> void:
-	if mesh == null: return _ask_trunk(how, 0.0)
+func _ask(mesh: Mesh, how: Transform3D, alone: bool,boat_source:=0) -> void:
+	if mesh == null: return _ask_trunk(how, 0.0,boat_source)
 	var here := how * mesh.get_aabb()
 	var span := maxf(here.size.x, maxf(here.size.y, here.size.z))
 	if span < LEAST or here.end.y < DEEPEST: return
 	var c := here.get_center()
 	var far := maxf(0.0, Vector2(c.x - _from.x, c.z - _from.z).length() - span * .5)
 	if far > REACH or here.position.y > (_from.y + ON_BANK if far < CLOSE else HIGHEST):
-		_later.append([mesh, how, alone])
+		_later.append([mesh, how, alone,boat_source])
 		return
 	if span < WHOLE and far >= CLOSE:
 		var bed: float = _world.height(c.x, c.z)
 		if bed > -.05: # On the bank: in the way only from close by.
-			_later.append([mesh, how, alone])
+			_later.append([mesh, how, alone,boat_source])
 			return
 		if here.end.y < bed + .12: return # Lying in the bed it is ground already.
-	_offer(mesh, how, alone and span >= WHOLE, far)
+	_offer(mesh, how, alone and span >= WHOLE, far,boat_source)
 
 
 ## `how` with a thickness of none has it in its basis already.
-func _ask_trunk(how: Transform3D, thick: float) -> void:
+func _ask_trunk(how: Transform3D, thick: float,boat_source:=0) -> void:
 	var at := how.origin
 	var bed: float = _world.height(at.x, at.z)
 	if bed > -.05: return
 	if thick > 0.0: how = Transform3D(Basis.from_scale(Vector3(how.basis.x.length() * thick, 1.0, how.basis.z.length() * thick)), at)
 	var far := Vector2(at.x - _from.x, at.z - _from.z).length()
-	if far > REACH: _later.append([null, how, false])
-	else: _offer(null, how, false, far)
+	if far > REACH: _later.append([null, how, false,boat_source])
+	else: _offer(null, how, false, far,boat_source)
 
 
 func _done() -> void:
@@ -486,6 +514,16 @@ func _attach_shape(one: Array, shape: Shape3D) -> void:
 	holds.shape = shape
 	if one[0] == null: holds.position = Vector3(how.origin.x, 3.0 + minf(0.0, how.origin.y) * .5, how.origin.z)
 	body.add_child(holds)
+	# Only a real, completed generated attachment confers provenance.
+	# Copying a source id onto a different collision body is insufficient.
+	if one.size()>5 and int(one[5])!=0 and is_instance_valid(shape):
+		var source_id:int=int(one[5])
+		var source=instance_from_id(source_id)
+		if source is Node and boat_owns_node(_world,source):
+			var proxy_id:int=body.get_instance_id()
+			body.set_meta(&"boat_source_id",source_id)
+			_boat_proxy_sources[proxy_id]=source_id
+			body.tree_exiting.connect(func(): _boat_proxy_sources.erase(proxy_id),CONNECT_ONE_SHOT)
 	add_child(body)
 	count += 1
 

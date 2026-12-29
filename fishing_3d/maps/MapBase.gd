@@ -23,6 +23,7 @@ var sun=DirectionalLight3D.new()
 var water
 ## The last ground built by ground(), for the waterside wet rim.
 var _land:MeshInstance3D
+var _land_points:=PackedVector3Array() # The ground mesh's corners.
 var reflection=SubViewport.new()
 var mirror=Camera3D.new()
 ## The angler may not walk further than this from the origin.
@@ -538,11 +539,31 @@ func ground(cells:int,step:float,diffuse:Texture2D,normal:Texture2D,uv:=.25,ao_s
 	var mesh:=ArrayMesh.new()
 	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES,shape)
 	var land=draw_mesh(self,mesh,Vector3.ZERO,mat)
-	land.create_trimesh_collision()
+	_ground_body(land,shape)
+	_land_points=shape[Mesh.ARRAY_VERTEX]
 	_land=land
 	_clip_mirror()
 	_shore_ground()
 	return land
+
+## What create_trimesh_collision() makes, from the arrays in hand: it would read
+## the whole ground back from the renderer, and wait for a drawn frame to do it.
+static func _ground_body(land:MeshInstance3D,shape:Array)->void:
+	var faces:PackedVector3Array=shape[Mesh.ARRAY_VERTEX]
+	if shape[Mesh.ARRAY_INDEX]!=null:
+		var points:=faces
+		var order:PackedInt32Array=shape[Mesh.ARRAY_INDEX]
+		faces=PackedVector3Array()
+		faces.resize(order.size())
+		for i in order.size(): faces[i]=points[order[i]]
+	var solid:=ConcavePolygonShape3D.new()
+	solid.set_faces(faces)
+	var body:=StaticBody3D.new()
+	body.name=String(land.name)+'_col'
+	var one:=CollisionShape3D.new()
+	one.shape=solid
+	body.add_child(one)
+	land.add_child(body)
 
 ## The ground's mesh: its height, smooth normals, and ground_color with the
 ## shade of the slopes round it.
