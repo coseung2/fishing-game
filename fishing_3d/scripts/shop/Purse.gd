@@ -30,6 +30,8 @@ const GEAR_NAMES := {&"line": ["2호 원줄","3호 원줄","5호 원줄","8호 �
 ## The wire leader, bought once and shared by the rods (TACKLE_GROWTH).
 const WIRE_PRICE := Teeth.WIRE_PRICE
 ## A kept fish up to this long can go on the hook again, alive.
+## A newly admitted live bait also pays half its ordinary sale value.
+const LIVE_SHARE := 0.5
 const LIVE_CM := 13.0
 const BUCKET := 20
 const KEEPNET_CAPACITY := 100
@@ -229,6 +231,11 @@ static func worth(row: Dictionary, cm: float, place: String) -> int:
 	return maxi(1, roundi(float(row.get("value", 0)) * grown * share))
 
 
+## Half of the ordinary bag value, rounded to the same 100-won point unit.
+static func live_reward(row: Dictionary, cm: float) -> int:
+	return maxi(1, roundi(float(worth(row, cm, "bag")) * LIVE_SHARE))
+
+
 func earn(amount: int) -> bool:
 	var before := _data()
 	points = mini(MOST_POINTS, points + maxi(0, amount))
@@ -272,11 +279,11 @@ func ready_for_catch() -> bool:
 
 ## Pays for every fish in the records that has not been paid for, once: points,
 ## and a place in the bucket for the small ones in the bag. {} when the purse is
-## locked, else {points, live, saved}; unsaved, all of them stay owed.
+## locked, else {points, live, live_points, saved}; unsaved, all of them stay owed.
 func settle(records: Dictionary, catalog: Array) -> Dictionary:
 	if locked: return {}
 	var before := _data()
-	var out := {"points": 0, "live": 0, "saved": true}
+	var out := {"points": 0, "live": 0, "live_points": 0, "saved": true}
 	var changed := false
 	for kind: String in records:
 		if not settled.has(kind): continue
@@ -296,6 +303,9 @@ func settle(records: Dictionary, catalog: Array) -> Dictionary:
 				if float(rec.cm) <= LIVE_CM and left(Baits.LIVE) < BUCKET:
 					bait[Baits.LIVE] = left(Baits.LIVE) + 1
 					out.live += 1
+					var reward := mini(live_reward(row, float(rec.cm)), maxi(0, MOST_POINTS - points - int(out.points)))
+					out.points += reward
+					out.live_points += reward
 				else:
 					var key := kind + ":" + marks[i]
 					if not _pending_ages.has(key): _pending_ages[key] = keepnet_clock
@@ -327,16 +337,21 @@ func bag_preview(proposed: Array, records: Dictionary, catalog: Array) -> Dictio
 			else: slots=maxi(0,slots-1)
 	var admitted:Array[int]=[]
 	var value:=0
+	var live_count:=0
+	var live_value:=0
 	for i in proposed.size():
 		var rec:Dictionary=proposed[i]
 		if int(rec.id)<0 or int(rec.id)>=catalog.size(): break
-		if float(rec.cm)<=LIVE_CM and bait_room>0: bait_room-=1
+		if float(rec.cm)<=LIVE_CM and bait_room>0:
+			bait_room-=1
+			live_count+=1
+			live_value+=mini(live_reward(catalog[int(rec.id)],float(rec.cm)),maxi(0,MOST_POINTS-points-live_value))
 		elif slots>0:
 			slots-=1
 			value+=worth(catalog[int(rec.id)],float(rec.cm),"bag")
 		else: continue
 		admitted.append(i)
-	return {"count":admitted.size(),"value":value,"indices":admitted}
+	return {"count":admitted.size(),"value":value+live_value,"live_count":live_count,"live_value":live_value,"indices":admitted}
 
 # --- Keepnet and atomic sale --------------------------------------------------
 
