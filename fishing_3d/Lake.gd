@@ -513,7 +513,14 @@ func _ready():
 	if prefs.sound: set_audio(true)
 	_attach_gyeonji()
 	menu('intro')
-	if journal!=null and not journal.notice.is_empty(): status.text=journal.notice
+	_show_history_notices()
+
+## Keep the first history's existing title notice. If both histories have
+## something to say, the second follows on the existing idle HUD queue.
+func _show_history_notices() -> void:
+	if journal!=null and not journal.notice.is_empty():
+		status.text=journal.notice
+		if collection!=null and not collection.notice.is_empty(): _later_notices.push_front(collection.notice)
 	elif collection!=null and not collection.notice.is_empty(): status.text=collection.notice
 func _aquarium_order_revision() -> Array:
 	return [journal.display_snapshot_digest(),collection.display_snapshot_digest()]
@@ -855,7 +862,7 @@ func notify(text):
 	expire=3.4
 func _next_later_notice() -> void:
 	# The HUD shows a line only while the rod is idle; a new cast holds the rest.
-	if expire<=0 and f.phase=='idle' and not _later_notices.is_empty():
+	if screen=='play' and expire<=0 and f.phase=='idle' and not _later_notices.is_empty():
 		notify(_later_notices.pop_front())
 ## Midnights of the outing's own clock so far.
 var _midnights:=0
@@ -3110,6 +3117,10 @@ func _keep_extended(place: String) -> bool:
 	var store=collection
 	if _retry_from_disk:
 		store=collection.reopen()
+		# A verified backup restore has already committed to disk, even if
+		# appending this new catch later fails. Only this fresh successful read
+		# owns the notice; an ordinary reopen has no recovery notice.
+		if store.readable() and not store.notice.is_empty(): _later_notices.append(store.notice)
 	var row: Dictionary=store.row_for(pending,place)
 	_ready_to_keep()
 	var error: int=store.append(row)
