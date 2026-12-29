@@ -296,8 +296,8 @@ static func apply(world,land:MeshInstance3D) -> Node3D:
 	# Only aquatic form meshes are replaced. Keep the exact old plan,
 	# tiling/LOD placement, mirror layers, physics and emergent vegetation.
 	# The duckweed here uses _duck_cards(), never the old shell meshes.
-	models["lily"]=preload("res://maps/photoreal/CypressFloatingPlants.gd").lilies()
-	models["duckweed"]=_duck_cards()
+	models["lily"]=_lily_geometry()
+	models["duckweed"]=_duck_cards(world)
 	var duck:=ShaderMaterial.new()
 	duck.shader=preload("res://assets/photoreal/cypress/ground/CypressFloatingScatter.gdshader")
 	world.windy(duck)
@@ -632,7 +632,8 @@ static func _forest_floor(world) -> Dictionary:
 ## Duckweed grain cards: 3-5 real 4-8 mm round fronds per card, scattered over
 ## each patch with individual cards drifting out past its edge (about 30 cm at
 ## the poses' 0.3-0.55 scale). Built once; no per-frame mesh work.
-static func _duck_cards() -> Array:
+## World-independent geometry, recorded as plain arrays (never Mesh resources).
+static func _duck_arrays() -> Array:
 	var out:Array=[]
 	var UP:=Vector3.UP
 	for k in 3:
@@ -673,7 +674,19 @@ static func _duck_cards() -> Array:
 			arrays.resize(Mesh.ARRAY_MAX)
 			arrays[Mesh.ARRAY_VERTEX]=verts;arrays[Mesh.ARRAY_NORMAL]=norms
 			arrays[Mesh.ARRAY_COLOR]=cols;arrays[Mesh.ARRAY_TEX_UV]=uvs;arrays[Mesh.ARRAY_INDEX]=idx
-			var mesh:=ArrayMesh.new();mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES,arrays)
+			lods.append(arrays)
+		out.append(lods)
+	return out
+
+
+## The nine original meshes, with exactly the same vertex/index data and flags.
+static func _duck_cards(world=null) -> Array:
+	var arrays: Array = world.keep("cypress_duck_geometry", _duck_arrays) if world != null and world._construction_rng != null else _duck_arrays()
+	var out: Array=[]
+	for form: Array in arrays:
+		var lods: Array=[]
+		for surface: Array in form:
+			var mesh:=ArrayMesh.new();mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES,surface)
 			lods.append(mesh)
 		out.append(lods)
 	return out
@@ -694,19 +707,33 @@ static func forms() -> Dictionary:
 	root.free()
 	return result
 
+## Immutable geometry only: every world binds its own material_override in
+## _batch. Like the common tree/cover assets, these never carry world state.
+## The map builders are sequential; the arrays are private to this dresser.
+static var _lily_meshes: Array=[]
+static var _cattail_meshes: Array=[]
+
+static func _lily_geometry() -> Array:
+	if _lily_meshes.is_empty():
+		_lily_meshes=preload("res://maps/photoreal/CypressFloatingPlants.gd").lilies()
+	return _lily_meshes
+
+
 ## Cattails with leaves that have two sides and turn every way; swaps them into
 ## the models and returns what they wear.
 static func _cattails(world,models:Dictionary)->ShaderMaterial:
 	const AT := "res://assets/photoreal/cypress/shore_796/cattail/cattail"
 	if not ResourceLoader.exists(AT+".glb"): return null
-	var root:Node=load(AT+".glb").instantiate()
-	var out:=[]
-	for k in 3:
-		var seq:=[]
-		for l in 3: seq.append((root.find_child("cattail_%d_l%d"%[k,l],true,false) as MeshInstance3D).mesh)
-		out.append(seq)
-	root.free()
-	models["cattail"]=out
+	if _cattail_meshes.is_empty():
+		var root:Node=load(AT+".glb").instantiate()
+		var out:=[]
+		for k in 3:
+			var seq:=[]
+			for l in 3: seq.append((root.find_child("cattail_%d_l%d"%[k,l],true,false) as MeshInstance3D).mesh)
+			out.append(seq)
+		root.free()
+		_cattail_meshes=out
+	models["cattail"]=_cattail_meshes
 	var m:=ShaderMaterial.new()
 	m.shader=load("res://maps/photoreal/TreeScan.gdshader")
 	m.set_shader_parameter("colour",load(AT+"_color.png"))

@@ -21,9 +21,23 @@ const KNEE_AT := [Vector4(-1, 1, 9, 2), Vector4(9, 2, 24, 2), Vector4(24, 2, 48,
 static func _mesh(id: String, level: int, r: Vector4) -> ArrayMesh:
 	var branch := id.begins_with('branch')
 	var dir := BRANCH if branch else KNEE
-	var scene := (load(dir + (id if branch else id.replace('knee', 'knee_cluster')) + '_l%d.glb' % level) as PackedScene).instantiate()
+	var path := dir + (id if branch else id.replace('knee', 'knee_cluster')) + '_l%d.glb' % level
+	# A private imported scene gives us new internal meshes without copying
+	# their already uploaded arrays back from the renderer. External resources
+	# (including the bark textures) still use the ordinary resource cache.
+	var packed := ResourceLoader.load(path, 'PackedScene', ResourceLoader.CACHE_MODE_IGNORE) as PackedScene
+	var scene := packed.instantiate()
 	var from := scene.find_children('*', 'MeshInstance3D', true, false)[0] as MeshInstance3D
-	var mesh := (from.mesh as ArrayMesh).duplicate(false) as ArrayMesh
+	var mesh := from.mesh as ArrayMesh
+	# A future external or shared mesh must still be cloned before we change
+	# its surface material. Never edit the cached import in place.
+	var source := mesh.resource_path
+	if not source.begins_with(path + '::') or ResourceLoader.get_cached_ref(source) == mesh:
+		mesh = mesh.duplicate(false) as ArrayMesh
+	else:
+		# Match the identity fields of the former anonymous mesh duplicate.
+		mesh.set_path_cache('')
+		mesh.resource_scene_unique_id = ''
 	scene.free()
 	var bark := (load(BRANCH + 'BranchRootBark.tres') as ShaderMaterial).duplicate(false) as ShaderMaterial
 	if not branch:
