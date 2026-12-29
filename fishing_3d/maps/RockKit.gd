@@ -68,6 +68,7 @@ static func rock(seed:int,jag:=.32,bench:=.2,detail:=3,smooth:=false,foot:=Color
 		for p in [a,b,c]:
 			st.set_normal(nrm)
 			st.set_uv(Vector2(p.x+p.z,p.y))
+			if foot.a>0.0: st.set_color(foot.lerp(Color.WHITE,smoothstep(0.0,.26,p.y+noise.get_noise_3dv(p*5.0)*.08)))
 			st.add_vertex(p)
 	return st.commit()
 

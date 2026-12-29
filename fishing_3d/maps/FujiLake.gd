@@ -827,7 +827,7 @@ func _stair_stones()->void:
 		if not poses[k].is_empty(): batch(Timber.outcrop(Vector3(2.3,.17,.5),41+k,.9),poses[k],mat)
 
 ## Where the rock of the face breaks out, in metres along SCARP from its south
-## end. Between these the face is earth, grass and roots.
+## end. Between these the face is earth, grass and fern.
 const OUTCROPS:=[13.0,31.0,45.0]
 
 ## Bare rock along the face, and wet stones where the shore path meets the lake.
@@ -912,9 +912,10 @@ func _outcrops()->Array:
 			rocks.append(_set_in_slope(q,size,turn,Vector3(1.0,.8,1.2)))
 	return rocks
 
-## Dark, dull stone for the face, its foot stained with the earth it sits in.
+## Dull stone for the face, rounded blocks among broken angular ones, each foot
+## stained with the earth it sits in.
 func _outcrop_stones(poses:Array)->void:
-	var mat:StandardMaterial3D=Fidelity.scan_material('dark_rock',.7,Color(.82,.78,.72)) if scanned else null
+	var mat:StandardMaterial3D=Fidelity.scan_material('dark_rock',.7,Color(1.08,1.02,.93)) if scanned else null
 	if mat==null:
 		boulders(poses,Color('5c584e'))
 		return
@@ -923,13 +924,14 @@ func _outcrop_stones(poses:Array)->void:
 	for k in 5:
 		var some:=[]
 		for i in range(k,poses.size(),5): some.append(poses[i])
-		if not some.is_empty(): batch(RockKitScan.rock(900+k,.12,.14,4,true,Color(.66,.52,.34)),some,mat)
+		var broken:=k%2==1
+		if not some.is_empty(): batch(RockKitScan.rock(900+k,.18 if broken else .12,.22 if broken else .14,3 if broken else 4,not broken,Color(.66,.52,.34)),some,mat)
 
-## Grass, fern and old roots on the bare face between the outcrops.
+## Grass and fern on the bare face between the outcrops.
 func _face_growth()->void:
 	var rng:=RandomNumberGenerator.new()
 	rng.seed=3786
-	var sets:={'grass':[],'fern':[],'weed_bushy':[],'roots':[]}
+	var sets:={'grass':[],'fern':[],'weed_bushy':[]}
 	var long:=0.0
 	for i in SCARP.size()-1: long+=(SCARP[i] as Vector2).distance_to(SCARP[i+1])
 	var run:=0.0
@@ -939,7 +941,7 @@ func _face_growth()->void:
 		run+=rng.randf_range(.3,.6)
 		var way:Vector2=at[1]
 		var q:Vector2=at[0]+Vector2(way.y,-way.x)*rng.randf_range(.1,.9)
-		var pick:String=['grass','grass','fern','weed_bushy','roots'][rng.randi()%5]
+		var pick:String=['grass','grass','fern','fern','weed_bushy'][rng.randi()%5]
 		var size:=rng.randf_range(.55,1.0)
 		var turn:=rng.randf()*TAU
 		if OUTCROPS.any(func(c:float)->bool: return absf(c-here)<2.6): continue
