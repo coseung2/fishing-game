@@ -18,7 +18,12 @@ class Dress extends "res://maps/photoreal/ScanDress.gd":
 	# sapling to knee height before normal eye/mirror/shadow batching.
 	func _grow(poses:Dictionary,stand:FastNoiseLite,own_rows:Dictionary)->void:
 		var first:int=poses['broad_a'].size()
+		var firsts:={}
+		for id:String in poses:firsts[id]=poses[id].size()
 		super._grow(poses,stand,own_rows)
+		# No bush or sapling through a ledge or across a way through.
+		for id:String in poses:
+			poses[id]=poses[id].slice(0,firsts[id])+place.clear_of_ledges(poses[id].slice(firsts[id]),.45)
 		var reduced:=0
 		var old_height:=0.
 		for i in range(first,poses['broad_a'].size()):
@@ -38,6 +43,7 @@ class Dress extends "res://maps/photoreal/ScanDress.gd":
 		_rng.state=laid.rng
 		MistStoneBudget.stones(place,soil,laid.rows)
 	func _spread(id:String,poses:Array,near:float,far:float,shade:=false,hard:=0.0)->void:
+		poses=place.clear_of_ledges(poses,hard) # Nothing through the ledges' stones.
 		if hard==0.0:poses=preload('res://maps/photoreal/mist/MistPlantSeat.gd').seat(place,id,poses)
 		if MistCoverBudget.handles(id,hard):
 			MistCoverBudget.spread(place,id,poses,near,far,shade)

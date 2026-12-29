@@ -37,6 +37,38 @@ const GROUND_HALF:=100.0
 const ANGLER_ROCK:=Vector2(14.4,-6.4)
 const TERRACE:=Vector2(20,4)
 const BRIDGE_Z:=24.0
+## 길을 가르는 화강암 바위 등성이 둘(아래 소 z≈13, 둘째와 셋째 여울 사이 z≈42)과
+## 멀리 보이는 외솔 바위. [x, z, 긴 쪽 반, 짧은 쪽 반, 돌림(도), 높이, 종류].
+## 높이는 둑 바위면 땅에서, 물 바위면 수면에서 잰 꼭대기. 얹힌 바위(ON_TOP)는
+## 아래 바위 위에 놓이며 그 꼭대기가 땅에서 그 높이다.
+const ON_BANK:=0
+const IN_WATER:=1
+const ON_TOP:=2
+const LEDGES:=[
+	# 등성이 A: 산비탈에서 물가까지.
+	[20.4,12.3,3.0,1.15,2.0,3.0,ON_BANK],[15.6,12.8,2.9,1.45,-6.0,2.1,ON_BANK],[12.3,12.8,1.2,.95,-18.0,1.7,ON_BANK],
+	# 물속 끝: 크기가 다른 바위를 어긋나게 두어 사이로 물이 흐른다. 낮아 던지기는 넘어간다.
+	[10.2,12.2,.95,.85,25.0,1.1,IN_WATER],[8.6,13.5,.75,.65,-30.0,1.0,IN_WATER],[7.0,12.5,.7,.6,10.0,.85,IN_WATER],[5.7,13.6,.45,.4,50.0,.55,IN_WATER],
+	[19.3,12.2,1.3,.9,24.0,3.8,ON_TOP],[16.5,13.0,.85,.7,-35.0,2.8,ON_TOP],
+	# A의 동쪽 토막. 위 토막과 2.5 m 어긋나 그 사이가 바위틈길이다.
+	[23.8,17.0,2.1,1.25,-7.0,2.8,ON_BANK],[23.1,17.1,.95,.8,30.0,3.6,ON_TOP],
+	# 등성이 B 동쪽. 산비탈의 두 토막은 어긋나 사이로 동쪽 둑길이 지난다.
+	[27.2,38.7,2.8,1.2,3.0,2.2,ON_BANK],[21.4,43.5,3.5,1.45,-7.0,2.6,ON_BANK],[15.3,42.3,3.1,1.2,6.0,3.1,ON_BANK],[11.4,42.0,1.8,1.25,-12.0,2.0,ON_BANK],
+	[9.0,41.4,1.0,.9,35.0,1.2,IN_WATER],[7.6,43.0,.8,.7,-20.0,.95,IN_WATER],[6.1,41.7,.65,.6,15.0,.85,IN_WATER],[4.5,42.7,.45,.4,-45.0,.55,IN_WATER],
+	[16.0,42.4,1.3,.95,-18.0,4.0,ON_TOP],[26.6,38.7,1.0,.9,40.0,3.4,ON_TOP],
+	# 등성이 B 서쪽.
+	[-4.4,42.1,2.5,1.2,-5.0,2.6,ON_BANK],[-8.5,42.7,2.3,1.5,9.0,2.5,ON_BANK],[-5.3,42.2,1.05,.8,22.0,3.4,ON_TOP],
+	# 외솔 바위.
+	[-2.0,74.0,2.6,2.3,0.0,3.0,ON_BANK],[-2.2,73.8,1.6,1.4,25.0,4.2,ON_TOP],
+]
+## 바위의 둥근 정도(초타원 지수).
+const ROUNDED:=3.2
+## 지나다니는 틈: 바위틈, 산비탈길, 아래 등성이의 동쪽 산비탈 틈과 그 출구, 물가 틈, 서쪽 산비탈 틈. 나무와 돌을 두지 않는다.
+const GAPS:=[Rect2(21.0,10.0,4.5,9.0),Rect2(26.0,13.5,3.5,7.0),Rect2(22.5,39.0,4.5,3.5),Rect2(20.5,45.0,7.0,4.0),Rect2(-3.0,39.5,4.0,5.5),Rect2(-19.0,40.0,8.0,5.0)]
+## 바위틈길로 이어지게 다진 길이 동쪽으로 꺾이는 양: [z, m].
+const BEND:=[[7.0,0.0],[10.5,6.8],[12.5,7.2],[14.7,5.5],[17.5,4.4],[22.5,0.0]]
+## 외솔은 이 거리까지 가까운 모델로 그린다(m).
+const LANDMARK_NEAR:=130.0
 
 func cx(z:float)->float:
 	return 7*sin(z*.035)+3*sin(z*.09+1.3)
@@ -86,8 +118,8 @@ func spawn()->Dictionary:
 func reset_point()->Dictionary:
 	return spawn()
 func cast_blocked(target:Vector3)->bool:
-	# Under the footbridge and into the falls.
-	return (absf(target.z-24)<1.8 and absf(target.x-cx(24))<hw(24)+2) or target.z<FALL_Z+3.5
+	# Under the footbridge, into the falls, and on the ledges' stones.
+	return (absf(target.z-24)<1.8 and absf(target.x-cx(24))<hw(24)+2) or target.z<FALL_Z+3.5 or under_ledge(target.x,target.z,.05)
 func ambience()->Dictionary:
 	# The lake-lapping bed becomes the river's own babble here.
 	return {'birds':-21.0,'wind':-23.0,'shore':-9.0,'shore_stream':'res://maps/audio/riffle.ogg'}
@@ -108,6 +140,7 @@ func build():
 	footbridge()
 	pavilion()
 	riverbed()
+	ledges()
 	if dress!=null: preload('res://maps/photoreal/mist/MistGraniteLandform.gd').prepare(self)
 	woods()
 	if dress!=null: preload('res://maps/photoreal/mist/MistPlantSeat.gd').finish(self)
@@ -584,6 +617,7 @@ func _tree_spots()->Array:
 		if d<9.0 and trail(x,z,d)<2.2: continue
 		if Vector2(x-8.5,z+22.5).length()<3.4: continue # Room to stand before the falls.
 		if on_boulder(x,z): continue # A stem on a stone stood in the air.
+		if under_ledge(x,z,1.4) or in_gap(x,z): continue
 		# Open under the falls' spray and round the glades, close above.
 		if noise.get_noise_2d(x*.9+80.0,z*.9)<lerpf(.05,-.62,smoothstep(7.0,16.0,d)): continue
 		var up:=smoothstep(14.0,34.0,d)
@@ -597,6 +631,7 @@ func _tree_spots()->Array:
 func woods():
 	if dress!=null:
 		dress.wood(_tree_spots())
+		_landmark_pine()
 		waterside_kit()
 		var Plates:=preload('res://maps/photoreal/MistWaterPlates.gd')
 		var plate_before:Dictionary=Plates.snapshot(self)
@@ -710,7 +745,253 @@ func _slope_beds()->Dictionary:
 		if d>5.0 and pick>.93: id='shrub'
 		var size:=local.randf_range(.45,1.1)
 		beds[id].append(Transform3D(Basis(Vector3.UP,local.randf()*TAU).scaled(Vector3.ONE*size),Vector3(x,float(drawn_height(x,z))-.04,z)))
+	for id:String in beds: beds[id]=clear_of_ledges(beds[id],.45 if id=='shrub' else 0.0)
 	return beds
+
+# --- Ledges ---------------------------------------------------------------------
+
+## Whether a point lies under one of the ledges' stones, `pad` metres wider.
+func under_ledge(x:float,z:float,pad:=0.0)->bool:
+	for r:Array in LEDGES:
+		var off:=Vector2(x-r[0],z-r[1])
+		var reach:float=r[2]+r[3]+pad
+		if off.length_squared()>reach*reach: continue
+		var q:=off.rotated(deg_to_rad(r[4]))
+		if pow(absf(q.x)/(r[2]+pad),ROUNDED)+pow(absf(q.y)/(r[3]+pad),ROUNDED)<1.0: return true
+	return false
+## Whether a point is in one of the ways through.
+func in_gap(x:float,z:float)->bool:
+	for g:Rect2 in GAPS:
+		if g.has_point(Vector2(x,z)): return true
+	return false
+## Set once ledges() has laid them: a trial that stops at the ground has none.
+var _ledged:=false
+## The poses that neither stand in a ledge nor, if they would stop the walker
+## (hard), in a way through. Filtering after the draws keeps every random
+## stream as it was.
+func clear_of_ledges(poses:Array,hard:float)->Array:
+	if not _ledged: return poses
+	return poses.filter(func(t:Transform3D)->bool:
+		return not under_ledge(t.origin.x,t.origin.z,.2) and not (hard>0.0 and in_gap(t.origin.x,t.origin.z)))
+
+## [centre's height, half height above it, half height below it, slope along].
+func _ledge_frame(r:Array)->Array:
+	var at:=Vector2(r[0],r[1])
+	var turn:=deg_to_rad(r[4])
+	var low:=INF
+	for u:float in [-.8,0.0,.8]:
+		for v:float in [-.8,0.0,.8]:
+			var p:=at+Vector2(u*r[2],v*r[3]).rotated(-turn)
+			low=minf(low,drawn_height(p.x,p.y))
+	if r[6]==IN_WATER:
+		var centre:float=r[5]*.25
+		return [centre,r[5]-centre,centre-(low-.4),0.0]
+	# Its top follows the slope along it, and clears the higher side across it.
+	var e:float=r[2]*.7
+	var a:=at+Vector2(e,0).rotated(-turn)
+	var b:=at-Vector2(e,0).rotated(-turn)
+	var slope:=clampf((drawn_height(a.x,a.y)-drawn_height(b.x,b.y))/(2.0*e),-.8,.8)
+	var ground:=drawn_height(at.x,at.y)
+	for u:float in [-.6,0.0,.6]:
+		for v:float in [-1.0,0.0,1.0]:
+			var p:=at+Vector2(u*r[2],v*(r[3]+.3)).rotated(-turn)
+			ground=maxf(ground,drawn_height(p.x,p.y)-slope*u*r[2])
+	if r[6]==ON_TOP:
+		var half:=minf(1.0,r[3])
+		return [ground+r[5]-half,half,half,slope*.5]
+	var mid:float=ground+r[5]*.25
+	return [mid,r[5]*.75,mid-(low-.5),slope]
+
+## One stone: a block the weather has rounded, split by the sheets granite
+## peels off in. [mesh arrays, pose, collision points].
+func _ledge_shape(k:int)->Array:
+	var r:Array=LEDGES[k]
+	var frame:=_ledge_frame(r)
+	var rng:=RandomNumberGenerator.new()
+	rng.seed=81000+k*131
+	var lumps:=FastNoiseLite.new()
+	lumps.seed=4100+k
+	lumps.frequency=.9
+	lumps.fractal_octaves=3
+	var hx:float=r[2]
+	var hz:float=r[3]
+	var round_:=clampi(int((hx+hz)*13.0),24,60)
+	var rings:=clampi(int((frame[1]+frame[2])*13.0),20,56)
+	var sheet:=rng.randf_range(.65,.9)
+	var phase:=rng.randf()*sheet
+	var dip:=rng.randf_range(-.14,.14)
+	var cut:float=.03 if r[6]==IN_WATER else rng.randf_range(.07,.11)
+	var verts:=PackedVector3Array()
+	var uvs:=PackedVector2Array()
+	var hull:=PackedVector3Array()
+	for j in rings+1:
+		var t:=sin(PI*(j/float(rings)-.5))
+		var side:=pow(maxf(1.0-pow(absf(t),ROUNDED),0.0),1.0/ROUNDED)
+		var high:float=frame[1] if t>=0.0 else frame[2]
+		for i in round_:
+			var a:=TAU*i/round_
+			var f:=pow(pow(absf(cos(a)),ROUNDED)+pow(absf(sin(a)),ROUNDED),-1.0/ROUNDED)
+			var way:=Vector3(cos(a)*side,t,sin(a)*side)
+			var swell:=1.0+.14*lumps.get_noise_3dv(way*1.4)+.05*lumps.get_noise_3dv(way*4.3)
+			var flat:=Vector2(hx*side*f*cos(a),hz*side*f*sin(a))*swell
+			var y:float=t*high*(1.0+.5*(swell-1.0) if t>0.0 else 1.0)+frame[3]*flat.x
+			var from:=absf(fposmod(frame[0]+y-(dip+frame[3]*.6)*flat.x+phase,sheet)-sheet*.5)
+			var groove:=cut*exp(-pow(from/.09,2.0))*(1.0-smoothstep(.75,.95,absf(t)))
+			flat-=flat.limit_length(groove)
+			var p:=Vector3(flat.x,y,flat.y)
+			verts.append(p)
+			uvs.append(Vector2(i/float(round_),j/float(rings)))
+			if i%2==0 and (j%2==0 or j==rings): hull.append(p)
+	var index:=PackedInt32Array()
+	for j in rings:
+		for i in round_:
+			var a:=j*round_+i
+			var b:=j*round_+(i+1)%round_
+			var c:=a+round_
+			var d:=b+round_
+			if j>0: index.append_array([a,b,c])
+			if j<rings-1: index.append_array([b,d,c])
+	# Godot's front faces: (c - a) x (b - a) points outward.
+	var probe:int=(index.size()/6)*3
+	var p0:=verts[index[probe]]
+	if (verts[index[probe+2]]-p0).cross(verts[index[probe+1]]-p0).dot(Vector3(p0.x,0,p0.z))<0.0:
+		for n in range(0,index.size(),3):
+			var swap:=index[n+1]
+			index[n+1]=index[n+2]
+			index[n+2]=swap
+	var normals:=PackedVector3Array()
+	normals.resize(verts.size())
+	for n in range(0,index.size(),3):
+		var a:=verts[index[n]]
+		var face:=(verts[index[n+2]]-a).cross(verts[index[n+1]]-a)
+		for c in 3: normals[index[n+c]]+=face
+	for n in normals.size(): normals[n]=normals[n].normalized()
+	var arrays:=[]
+	arrays.resize(Mesh.ARRAY_MAX)
+	arrays[Mesh.ARRAY_VERTEX]=verts
+	arrays[Mesh.ARRAY_NORMAL]=normals
+	arrays[Mesh.ARRAY_TEX_UV]=uvs
+	arrays[Mesh.ARRAY_INDEX]=index
+	return [arrays,Transform3D(Basis(Vector3.UP,deg_to_rad(r[4])),Vector3(r[0],frame[0],r[1])),hull]
+
+func _ledge_shapes()->Array:
+	return range(LEDGES.size()).map(_ledge_shape)
+
+## The granite ledges that bend the walk: the same pale stone as the rocks by
+## the waterfall, their feet in fallen stones, soil and grass.
+func ledges()->void:
+	var skin:Material
+	if dress!=null: skin=preload('res://maps/photoreal/mist/MistGraniteLandform.gd')._material(self)
+	if skin==null: skin=stone(Color('c2beb2'))
+	else: (skin as ShaderMaterial).set_shader_parameter('joint_ink',.3)
+	var made:Array=keep('ledge_rocks',_ledge_shapes)
+	for row:Array in made:
+		var mesh:=ArrayMesh.new()
+		mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES,row[0])
+		var node:=draw_mesh(self,mesh,Vector3.ZERO,skin) as MeshInstance3D
+		node.transform=row[1]
+		node.visibility_range_end=190.0
+		var body:=StaticBody3D.new()
+		var shape:=CollisionShape3D.new()
+		var convex:=ConvexPolygonShape3D.new()
+		convex.points=row[2]
+		shape.shape=convex
+		body.add_child(shape)
+		body.transform=row[1]
+		add_child(body)
+	_ledge_rubble(skin)
+	_ledged=true
+	if dress==null: return
+	if _soil!=null:
+		for r:Array in LEDGES:
+			if r[6]==ON_BANK: _soil.foot(Vector2(r[0],r[1]),Vector2(r[2]*.75,r[3]*.7),deg_to_rad(r[4]),.3,.8,.9,.9)
+	_ledge_green()
+
+## Fallen stones half sunk round the ledges' feet, too low to step up from.
+func _ledge_rubble(skin:Material)->void:
+	var Worn:=preload('res://maps/photoreal/WornStone.gd')
+	var rng:=RandomNumberGenerator.new()
+	rng.seed=61044
+	var poses:=[[],[],[]]
+	for r:Array in LEDGES:
+		if r[6]!=ON_BANK: continue
+		var turn:=deg_to_rad(r[4])
+		for n in int(r[2]*5.0):
+			var a:=rng.randf()*TAU
+			var out:=rng.randf_range(0.0,.9)
+			var size:=lerpf(.14,.55,pow(rng.randf(),2.0))
+			var spun:=Basis(Vector3.UP,rng.randf()*TAU)*Basis(Vector3.RIGHT,rng.randf_range(-.3,.3))
+			var p:=Vector2(r[0],r[1])+Vector2(cos(a)*(r[2]+out),sin(a)*(r[3]+out)).rotated(-turn)
+			if under_ledge(p.x,p.y,-.15) or in_gap(p.x,p.y) or trail(p.x,p.y,0.0)<1.1: continue
+			var g:=drawn_height(p.x,p.y)
+			if g<-.15: continue
+			poses[n%3].append(Transform3D(spun.scaled_local(Vector3(size,size*.6,size)),Vector3(p.x,g-size*.2,p.y)))
+			if size>=.35: solid(Vector3(p.x,g,p.y),Vector3(size*1.3,size*.7,size*1.3))
+	for k in 3:
+		if not poses[k].is_empty(): batch(Worn.of(k*2,true),poses[k],skin)
+
+## Grass in drifts against the feet and in the soil of the flat crowns.
+func _ledge_green()->void:
+	var Cover:=preload('res://maps/photoreal/ScanCover.gd')
+	var rng:=RandomNumberGenerator.new()
+	rng.seed=61045
+	var grass:=[]
+	var meadow:=[]
+	for r:Array in LEDGES:
+		if r[6]==IN_WATER: continue
+		var turn:=deg_to_rad(r[4])
+		if r[6]==ON_BANK:
+			for n in int((r[2]+r[3])*11.0):
+				var a:=rng.randf()*TAU
+				var out:=rng.randf_range(-.05,.6)
+				var pick:=rng.randf()
+				var size:=rng.randf_range(.55,1.1)
+				var spun:=rng.randf()*TAU
+				var p:=Vector2(r[0],r[1])+Vector2(cos(a)*(r[2]+out),sin(a)*(r[3]+out)).rotated(-turn)
+				if under_ledge(p.x,p.y,-.12) or trail(p.x,p.y,0.0)<.9: continue
+				var g:=drawn_height(p.x,p.y)
+				if g<.02: continue
+				(grass if pick<.55 else meadow).append(Transform3D(Basis(Vector3.UP,spun).scaled(Vector3.ONE*size),Vector3(p.x,g-.04,p.y)))
+		var frame:=_ledge_frame(r)
+		for n in 5:
+			var u:float=rng.randf_range(-.45,.45)*r[2]
+			var v:float=rng.randf_range(-.4,.4)*r[3]
+			var p:=Vector2(r[0],r[1])+Vector2(u,v).rotated(-turn)
+			var over:=pow(absf(u)/r[2],ROUNDED)+pow(absf(v)/r[3],ROUNDED)
+			var top:float=frame[0]+frame[3]*u+frame[1]*pow(maxf(1.0-over,0.0),1.0/ROUNDED)
+			meadow.append(Transform3D(Basis(Vector3.UP,rng.randf()*TAU).scaled(Vector3.ONE*rng.randf_range(.3,.55)),Vector3(p.x,top-.1,p.y)))
+	Cover.spread(self,'grass',grass,14.0,70.0)
+	Cover.spread(self,'meadow',meadow,16.0,90.0)
+
+## The stones in the stream, as set_boulders() gives them, for the white water.
+func _ledge_breaks()->Array:
+	var out:=[]
+	for r:Array in LEDGES:
+		if r[6]==IN_WATER: out.append(['ledge',r[0],r[1],(r[2]+r[3])*.5/.62,0.0])
+	return out
+
+## The lone pine on its rock downstream, what the way through the cleft heads
+## for. Ordinary trees change to a light model past 27 m and their trunks are
+## lost, so this one is planted apart and keeps the near model far out.
+func _landmark_pine()->void:
+	var before:=get_child_count()
+	var rock:Array=LEDGES[LEDGES.size()-1]
+	var frame:=_ledge_frame(rock)
+	var at:=Vector3(rock[0],frame[0]+frame[1]-.4,rock[1])
+	var pose:=Transform3D(Basis(Vector3.RIGHT,.08)*Basis(Vector3.UP,2.1).scaled(Vector3(11.0,10.0,11.0)),at)
+	load('res://maps/photoreal/ScanTrees.gd').plant(self,{'pine_a':[pose]})
+	var spare:Array[Node]=[]
+	for i in range(before,get_child_count()):
+		var node:=get_child(i) as GeometryInstance3D
+		if node==null or node.cast_shadow==GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY: continue
+		# A second batch of the same name slips past the water mirror's name check.
+		if node.layers==1: node.visible=false
+		elif node.visibility_range_begin<=0.0: node.visibility_range_end=LANDMARK_NEAR
+		elif node.visibility_range_end>0.0: spare.append(node)
+		else: node.visibility_range_begin=LANDMARK_NEAR
+	for node in spare:
+		remove_child(node)
+		node.free()
 
 # --- What the dresser asks ------------------------------------------------------
 
@@ -719,6 +1000,10 @@ func _slope_beds()->Dictionary:
 func trail(x:float,z:float,_d:float)->float:
 	if z<-24.0 or x<cx(z): return INF
 	var line:=cx(z)+hw(z)+4.6+.9*sin(z*.21)+3.2*exp(-pow((z-3.0)/7.0,2.0))*-.25
+	for i in BEND.size()-1:
+		var a:Array=BEND[i]
+		var b:Array=BEND[i+1]
+		if z>=a[0] and z<b[0]: line+=lerpf(a[1],b[1],(z-a[0])/(b[0]-a[0]))
 	return absf(x-line)
 func kit_path(x:float,z:float)->bool:
 	return trail(x,z,0.0)<1.2
@@ -905,7 +1190,7 @@ func _breaks(run:Image,half:int)->Image:
 	const FINE:=4
 	var row:=(half*2+1)*FINE
 	var map:=Image.create_empty(row,row,false,Image.FORMAT_L8)
-	for s:Array in set_boulders():
+	for s:Array in set_boulders()+_ledge_breaks():
 		var r:float=s[3]*.62
 		var c:=run.get_pixel(clampi(roundi(s[1])+half,0,half*2),clampi(roundi(s[2])+half,0,half*2))
 		var v:=Vector2(c.r,c.g)
