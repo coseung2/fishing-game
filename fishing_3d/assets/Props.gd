@@ -277,19 +277,21 @@ static func sign_info(place=null):
 	var wood=finish('6b5236',.85)
 	var paint=finish('efe8d2',.75)
 	var iron=finish('3d3128',.6,.45)
-	for x in [-.62,.62]: box(n,Vector3(x,.95,0),Vector3(.11,1.9,.11),wood)
+	# The posts stand behind the board, which carries one painted face: bare wood
+	# between three painted planks cut the words like two more posts.
+	for x in [-.62,.62]: box(n,Vector3(x,.95,-.106),Vector3(.11,1.9,.11),wood)
 	# Three board planks with joints and staggered battens on the back.
 	for k in 3:
 		var x=-.52+k*.52
 		var plank=box(n,Vector3(x,1.38,0),Vector3(.505,.98,.045),wood)
 		plank.rotation.z=(k-1)*.006
-		box(n,Vector3(x,1.38,.024),Vector3(.45,.86,.008),paint)
+	box(n,Vector3(0,1.38,.025),Vector3(1.47,.86,.008),paint)
 	for y in [1.06,1.7]:
 		box(n,Vector3(0,y,-.036),Vector3(1.58,.07,.03),wood)
 		for x in [-.52,0,.52]: tube(n,Vector3(x,y,-.058),.024,.012,.012,iron,Vector3(PI/2,0,0))
 	for x in [-.4,.4]:
 		tube(n,Vector3(x,1.88,.02),.03,.011,.011,iron,Vector3(PI/2,0,0))
-	box(n,Vector3(0,1.9,.052),Vector3(1.76,.07,.2),wood)
+	box(n,Vector3(0,1.9,-.04),Vector3(1.76,.07,.3),wood)
 	lettering(n,Vector3(0,1.6,.03),'산빛 저수지',54,'1d2a26',1.4,place)
 	lettering(n,Vector3(0,1.24,.03),'수심 위험, 수영 금지\n배수구 근처 낚시 금지',28,'3a3a34',1.4,place)
 	return n
