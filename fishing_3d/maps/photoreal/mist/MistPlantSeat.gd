@@ -95,6 +95,37 @@ static func seat(world,id:String,poses:Array)->Array:
 		report.moved+=1;report.max_move=maxf(report.max_move,delta);report.max_after=maxf(report.max_after,g-delta)
 	world.set_meta('mist_plant_seat_report',report)
 	return out
+## The report accumulates across the original calls. Restore its state too on
+## a bake hit, not just the positions. Seat's temporary triangle grid and
+## temporary wind registrations are only needed by the live calculation.
+static func _report(world)->Dictionary:
+	return world.get_meta('mist_plant_seat_report',{}).duplicate(true)
+static func _restore_report(world,report:Dictionary)->void:
+	if not report.is_empty():world.set_meta('mist_plant_seat_report',report.duplicate(true))
+
+## The shared ScanDress sown lists and its RNG continuation remain intact.
+## The result is an Array of Transform3D, decoded by Godot directly; callers
+## only read it, so no per-transform GDScript unpacking is needed. A missing
+## part still runs the original filtering and seating on the original inputs.
+static func layout(world,id:String,poses:Array,hard:float)->Array:
+	var made:Dictionary=world.keep('mist_seated_cover_'+id,func()->Dictionary:
+		var final_poses:Array=world.clear_of_ledges(poses,hard)
+		if hard==0.0:final_poses=seat(world,id,final_poses)
+		return {'poses':final_poses,'report':_report(world)})
+	_restore_report(world,made.report)
+	return made.poses
+
+## Slope beds have no later consumer of their unseated poses or local RNG.
+## Keep only the final four lists, in the same seat order, and cumulative
+## report. If the new record is absent, regenerate from the original recipe.
+static func slope_layouts(world,make_beds:Callable)->Dictionary:
+	var made:Dictionary=world.keep('mist_seated_slopes',func()->Dictionary:
+		var beds:Dictionary=make_beds.call()
+		for id in ['fern','shrub','grass','herb']:beds[id]=seat(world,id,beds[id])
+		return {'beds':beds,'report':_report(world)})
+	_restore_report(world,made.report)
+	return made.beds
+
 static func spread(world,id:String,poses:Array,near:float,far:float,shade:=false)->void:
 	Cover.spread(world,id,seat(world,id,poses),near,far,shade)
 static func finish(world)->void:
