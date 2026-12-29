@@ -77,6 +77,8 @@ func make()->void:
 	if _made: return
 	_made=true
 	_learn_look()
+	# Once, so that a tool may set it otherwise afterwards (PlanarMirror.reach).
+	water_picture.reach=float(look.get('mirror_reach',0.0))
 	if scanned: bake=preload('res://maps/Baked.gd').for_place(place_id,(get_script() as Script).resource_path)
 	build()
 	if leaf_shade!=null: leaf_shade.set_shader_parameter('to_sun',Basis.from_euler(sun.rotation).z)

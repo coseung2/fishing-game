@@ -145,7 +145,7 @@ func every_other_frame(place: Place, cam: Camera3D, material: ShaderMaterial) ->
 	await process_frame
 	var stood := place.mirror.global_transform
 	cam.global_rotation.y += .01
-	cam.global_position.x += .05
+	cam.global_position.x += PlanarMirror.MOVE * .5
 	check(not drawn(picture, place, cam, material), "a small turn waits for its frame")
 	check(place.mirror.global_transform == stood, "the mirror camera waits with it")
 	await process_frame
@@ -160,6 +160,11 @@ func every_other_frame(place: Place, cam: Camera3D, material: ShaderMaterial) ->
 	await process_frame
 	cam.global_position.z += PlanarMirror.MOVE * 2.0
 	check(drawn(picture, place, cam, material), "a big step draws at once")
+	# The slower walk (Walker.gd), a frame of it at 60.
+	for i in 4:
+		await process_frame
+		cam.global_position.z += 1.55 / 60.0
+		check(drawn(picture, place, cam, material), "walking draws every frame (%d)" % i)
 	await process_frame
 	cam.fov += PlanarMirror.ZOOM * 2.0
 	check(drawn(picture, place, cam, material), "a zoom draws at once")

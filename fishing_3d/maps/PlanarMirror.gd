@@ -15,16 +15,19 @@ extends RefCounted
 var every := 1
 const GAME := 2
 ## Metres past the water at which what it mirrors is taken to stand, for a step
-## taken between pictures (maps/Mirror.gdshaderinc). 0: endlessly far.
+## taken between pictures (maps/Mirror.gdshaderinc). 0: endlessly far. A place
+## sets its own with "mirror_reach" in its look (MapBase.make).
 var reach := 0.0
 ## With frames between pictures, each is drawn this much wider than the view
 ## (in the tangent of the angle) and this much larger, so it is no coarser.
 const WIDEN := 1.1
 ## Past these since the picture was drawn, the next one does not wait:
 ## radians turned (less where the view is narrow and the margin with it),
-## metres moved, degrees of fov.
+## metres moved, degrees of fov. MOVE is under a frame's walking, so that a
+## walk is drawn every frame: what stands close by would shake otherwise. The
+## frames between are saved standing and looking about.
 const TURN := .035
-const MOVE := .25
+const MOVE := .02
 const ZOOM := 1.0
 
 var _drawn := -1 # The process frame of the picture, -1: draw at the next aim.

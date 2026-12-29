@@ -1,5 +1,6 @@
 {
   "place": "sanbit_reservoir",
+  "mirror_reach": 60.0,
   "dress": {
     "wood": {
       "slope": [-95, -105, 95, 12],
