@@ -25,6 +25,10 @@ var _gear_list:VBoxContainer
 var _gear_scroll:ScrollContainer
 var _gear_order:Array=[]
 var _last_recommendation:Variant=null
+## The rows are put in order only when the shop opens or the goods tab comes
+## back, never right after a purchase: a row that jumps up would take the next
+## press meant for the goods that was already there.
+var _order_due:=true
 var _points: Label
 var _said: Label
 var _rows := {}
@@ -49,6 +53,7 @@ func open(of: Purse, hook := 0, gear_available:=false) -> void:
 	_worn = hook
 	_gear_available=gear_available
 	_last_recommendation=null
+	_order_due=true
 	_gear_scroll.scroll_vertical=0
 	_sync_pictures()
 	if purse.locked: say("지갑 파일을 읽지 못해 지금은 살 수 없어요. 원본은 그대로 두었어요", true)
@@ -62,6 +67,9 @@ func _sync_pictures() -> void:
 	if not is_visible_in_tree() or purse == null:
 		_pictures.set_capture_enabled(false)
 		return
+	# Coming back to the goods tab puts the rows in order for the new state.
+	_order_due=true
+	refresh()
 	_show_pictures.call_deferred()
 
 
@@ -132,7 +140,10 @@ func buy(id: Variant) -> void:
 	if why != "":
 		say(why, true)
 		return
-	if not gear.is_empty(): say("%s을 사고 장착했어요"%Purse.GEAR_NAMES[gear[0]][gear[1]-1])
+	if not gear.is_empty():
+		var called:String=Purse.GEAR_NAMES[gear[0]][gear[1]-1]
+		if purse.equipped_gear(gear[0])==gear[1]: say("%s을 사고 장착했어요"%called)
+		else: say("%s을 샀어요"%called)
 	elif id is String and id == WIRE: say("와이어 목줄을 샀어요")
 	elif id is String: say("%s %d번 쓸 만큼 담았어요" % [Baits.WORDS[id], Purse.BAG])
 	else: say("%d호 바늘과 목줄을 샀어요" % id)
@@ -195,7 +206,9 @@ func refresh() -> void:
 			row.buy.disabled = purse.locked or (purse.gear_migration_requested and not purse.gear_enabled) or purse.points < cost
 		row.buy.text = Purse.won(cost)
 		row.buy.accessibility_name = "%s%s %s에 사기" % [row.title.text," 추천" if row.recommend.visible else "",Purse.won(cost)]
-	_reorder_gear(next)
+	if _order_due:
+		_order_due=false
+		_reorder_gear(next)
 
 
 # --- Building -------------------------------------------------------------------

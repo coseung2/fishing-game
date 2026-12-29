@@ -182,6 +182,7 @@ func set_gear(grades:Vector3i) -> bool:
 func buy_gear(kind:StringName, grade:int) -> String:
 	var i:=GEAR_KINDS.find(kind)
 	if i<0 or grade<2 or grade>GEAR_PRICES[kind].size(): return "팔지 않아요"
+	if locked: return refusal(0)
 	if not gear_enabled: return UNSAVED
 	if has_gear(kind,grade): return "이미 있어요"
 	var cost:int=GEAR_PRICES[kind][grade-1]
@@ -191,7 +192,8 @@ func buy_gear(kind:StringName, grade:int) -> String:
 	points-=cost
 	_gear_owned[i].append(grade)
 	_gear_owned[i].sort()
-	gear_equipped[i]=grade
+	# A weaker grade than the one worn is only owned; what is worn stays on.
+	if grade>gear_equipped[i]: gear_equipped[i]=grade
 	return "" if _settled(before) else UNSAVED
 
 func has_wire() -> bool:

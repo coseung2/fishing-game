@@ -72,7 +72,8 @@ func run():
 	var invalid:=v2._data()
 	invalid.gear.equipped.line=4
 	write(home.path_join("invalid.json"),invalid)
-	check(Purse.new(home.path_join("invalid.json")).locked,"invalid equipped grade fails closed")
+	var sealed:=Purse.new(home.path_join("invalid.json"))
+	check(sealed.locked and sealed.buy_gear(&"line",2)=="지갑 파일을 읽지 못해 살 수 없어요","invalid equipped grade fails closed with the lock notice")
 	invalid=v2._data();invalid.gear.migration="1"
 	write(home.path_join("invalid-marker.json"),invalid)
 	check(Purse.new(home.path_join("invalid-marker.json")).locked,"invalid migration marker fails closed")
@@ -90,6 +91,36 @@ func run():
 	check(legacy2.buy_hook(12)==Purse.UNSAVED and not legacy2.has_hook(12),"no new hook purchase before failed migration can commit")
 	DirAccess.remove_absolute(failed+".tmp")
 	check(legacy2.enable_gear(9) and Purse.new(failed).gear_equipped==Vector3i(3,2,2),"migration retry once")
+	# A failed migration can be followed by another purchase writing v1 first;
+	# the retry then migrates once with nothing granted twice.
+	var later:=home.path_join("later.json")
+	var wait:=Purse.new(later)
+	wait.earn(500);wait.buy_hook(9)
+	DirAccess.make_dir_absolute(later+".tmp")
+	check(not wait.enable_gear(9) and not wait.gear_enabled,"later migration blocked")
+	DirAccess.remove_absolute(later+".tmp")
+	check(wait.buy_bag("paste")=="" and wait.left("paste")==Purse.BAG and wait._data().version==1,"another purchase commits before migration")
+	check(wait.enable_gear(9) and wait.gear_enabled and wait.points==500-180-15 and Purse.new(later).gear_equipped==Vector3i(3,2,2),"migration retry after another write commits once")
+	var once:=wait._data()
+	check(wait.enable_gear(9) and wait._data()==once and wait._gear_owned[0].size()==2 and 3 in wait._gear_owned[0],"no second grant after retried migration")
+	# A weaker grade than the one worn is owned only; the shop says it was bought.
+	var lower_path:=home.path_join("lower.json")
+	var lower:=Purse.new(lower_path)
+	check(lower.enable_gear() and lower.earn(500),"lower grade fixture")
+	check(lower.buy_gear(&"line",4)=="" and lower.buy_gear(&"line",2)=="" and lower.gear_equipped==Vector3i(4,1,1) and lower.has_gear(&"line",2) and lower.points==500-130-60,"weaker grade is bought and owned, not equipped")
+	check(Purse.new(lower_path).gear_equipped==Vector3i(4,1,1),"weaker purchase persists without swapping the worn grade")
+	var lower_shelf=load("res://ui/ShopShelf.gd").new()
+	root.add_child(lower_shelf)
+	lower_shelf.open(lower,5,Native.rated_available())
+	await process_frame
+	if Native.rated_available():
+		lower_shelf.buy("gear:line:3")
+		check(lower.has_gear(&"line",3) and lower.gear_equipped==Vector3i(4,1,1) and lower_shelf._said.text=="5호 원줄을 샀어요","weaker shop purchase only owns and says so")
+		lower_shelf.buy("gear:reel:2")
+		check(lower.gear_equipped==Vector3i(4,2,1) and lower_shelf._said.text=="중형 스피닝 릴을 사고 장착했어요","stronger shop purchase still equips")
+	lower_shelf.queue_free()
+	await process_frame
+	check(lower.set_gear(Vector3i(2,1,1)) and Purse.new(lower_path).gear_equipped==Vector3i(2,1,1),"owned weaker grade can still be worn by hand")
 	# Actual Lake, shelf, bench, accepted casts and parked rod snapshot.
 	var g=load("res://Lake.tscn").instantiate()
 	g.save_path=home.path_join("lake.json")
@@ -116,7 +147,11 @@ func run():
 		await process_frame
 		check(f.effective_gear_stages()==Vector3i(2,2,1),"shared second grade")
 		await process_frame
-		check(shelf._next_gear()==7 and shelf._gear_list.get_child(0)==shelf._rows[7].pane and shelf._rows[7].recommend.visible and shelf._gear_scroll.scroll_vertical==0 and shelf._gear_scroll.get_global_rect().encloses(shelf._rows[7].pane.get_global_rect()),"recommended hook brought to top and in view")
+		check(shelf._next_gear()==7 and shelf._gear_list.get_child(0)==shelf._rows["gear:line:2"].pane and shelf._rows[7].recommend.visible and not shelf._rows["gear:line:2"].recommend.visible,"recommendation moves in place without reordering rows after a purchase")
+		g.station_shop.show_tab(&"today")
+		g.station_shop.show_tab(&"goods")
+		await process_frame;await process_frame
+		check(shelf._gear_list.get_child(0)==shelf._rows[7].pane and shelf._rows[7].recommend.visible and shelf._gear_scroll.scroll_vertical==0 and shelf._gear_scroll.get_global_rect().encloses(shelf._rows[7].pane.get_global_rect()),"returning to the goods tab puts the recommended hook at top and in view")
 		var owned_seen:=false
 		var grouped:=true
 		var marks:=0
