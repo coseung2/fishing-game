@@ -276,6 +276,10 @@ func prepare() -> bool:
 		for lod:String in ["near","far"]:stage.append(["village_true",WINDOW_ROOT+id+"_"+lod+".glb"])
 	for id:String in MASONRY_IDS:
 		for lod:String in ["near","mid","far"]:stage.append(["village_false",MASONRY_ROOT+id+"_"+lod+".glb"])
+	# Only the near standalone inserts are used by the shipping village/hall.
+	# Stage their plain records with the body kit, not renderer work on a thread.
+	for style: String in WINDOW758_STYLES:
+		stage.append(["village_insert758", WINDOW758_ROOT + style + "_near.glb"])
 	ImportMemo.prefetch(keeper,stage)
 	for id: String in HOUSE_IDS:
 		for lod: String in ["near", "far"]:
@@ -289,6 +293,15 @@ func prepare() -> bool:
 		_assets.clear()
 		push_warning("HarbourVillage: complete marked window kit unavailable; retaining original houses")
 	_masonry_kit_active = _prepare_masonry()
+	if _window_kit_active and _room758_active and Bake.available(keeper):
+		var complete := true
+		for style: String in WINDOW758_STYLES:
+			if not ResourceLoader.exists(WINDOW758_ROOT + style + "_near.glb"):
+				complete = false
+				break
+		if complete:
+			for style: String in WINDOW758_STYLES:
+				_remember_insert758(style + "_near", true)
 	ImportMemo.clear_prefetch(keeper)
 	var required_ids: Array = [] if _window_kit_active else HOUSE_IDS.duplicate()
 	if not _masonry_kit_active:
@@ -399,6 +412,13 @@ func _read_asset(path:String,id:String,lod:String,window_kit:bool,key:String)->D
 			push_warning("HarbourVillage: invalid explicit room markers in " + key)
 			return {}
 		room_groups = marker["groups"] if marker["present"] else _window_groups(slices)
+		# A house slice's CPU ray source is checked once at import, not each
+		# entry. ImportMemo proves and hashes this record with its arrays;
+		# an older, unverified or unsupported slice keeps the legacy path.
+		# Keep even an unusual multi-piece import within a tiny proof budget.
+		if slices.size() <= 32:
+			for slice: Dictionary in slices:
+				slice["wall_cpu_ok"] = _wall_arrays_ok(slice["arrays"])
 	return {"slices": slices, "height": bounds.end.y, "bounds": bounds, "triangles": triangles, "roof_ref": roof_ref, "wall_ref": wall_ref, "room_groups": room_groups}
 
 
@@ -805,6 +825,93 @@ func house_height(row: int, serial: int, gable: bool, storeys: int) -> float:
 	return float(_assets[_variant(row, serial, gable, storeys) + "_" + _lod(row)]["height"])
 
 
+## A CPU-only source of the already decoded triangle arrays. The stock
+## Mesh.generate_triangle_mesh() expands indices and builds its BVH in C++.
+## There is no need to upload a temporary ArrayMesh and read it back.
+class WallSlice extends Mesh:
+	var arrays: Array
+	var vertex_count: int
+	var index_count: int
+	func _get_surface_count() -> int: return 1
+	func _surface_get_array_len(_surface: int) -> int: return vertex_count
+	func _surface_get_array_index_len(_surface: int) -> int: return index_count
+	func _surface_get_arrays(_surface: int) -> Array: return arrays
+	func _surface_get_format(_surface: int) -> int:
+		return Mesh.ARRAY_FORMAT_VERTEX | (Mesh.ARRAY_FORMAT_INDEX if index_count > 0 else 0)
+	func _surface_get_primitive_type(_surface: int) -> int: return Mesh.PRIMITIVE_TRIANGLES
+
+
+static func _wall_arrays_ok(arrays: Array) -> bool:
+	if arrays.size() != Mesh.ARRAY_MAX or not arrays[Mesh.ARRAY_VERTEX] is PackedVector3Array or OS.has_feature("double"):
+		return false
+	var vertices: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
+	var count := vertices.size()
+	if count == 0:
+		return false
+	# The validated house imports use ordinary 3D positions, normals, UVs,
+	# optional tangents/colours/UV2. Unusual layouts keep the old mesh path.
+	for i in range(Mesh.ARRAY_CUSTOM0, Mesh.ARRAY_INDEX):
+		if arrays[i] != null:
+			return false
+	for i in [Mesh.ARRAY_NORMAL, Mesh.ARRAY_TEX_UV, Mesh.ARRAY_TEX_UV2, Mesh.ARRAY_COLOR, Mesh.ARRAY_TANGENT]:
+		var attr: Variant = arrays[i]
+		if attr == null:
+			continue
+		var expected: int = TYPE_PACKED_VECTOR3_ARRAY if i == Mesh.ARRAY_NORMAL else (TYPE_PACKED_COLOR_ARRAY if i == Mesh.ARRAY_COLOR else (TYPE_PACKED_FLOAT32_ARRAY if i == Mesh.ARRAY_TANGENT else TYPE_PACKED_VECTOR2_ARRAY))
+		if typeof(attr) != expected or attr.size() != count * (4 if i == Mesh.ARRAY_TANGENT else 1):
+			return false
+	for v: Vector3 in vertices:
+		if not v.is_finite():
+			return false
+	if arrays[Mesh.ARRAY_INDEX] == null:
+		return count % 3 == 0
+	if not arrays[Mesh.ARRAY_INDEX] is PackedInt32Array:
+		return false
+	var order: PackedInt32Array = arrays[Mesh.ARRAY_INDEX]
+	if order.is_empty() or order.size() % 3 != 0:
+		return false
+	for i: int in order:
+		if i < 0 or i >= count:
+			return false
+	return true
+
+
+## Recheck the current triangle/index lengths and bounds before entering the
+## native mesh routine, even for a proved memo record. The sorted scratch
+## copy is only for min/max; the original index order is never modified.
+static func _wall_indices_ok(arrays: Array) -> bool:
+	if arrays.size() != Mesh.ARRAY_MAX or not arrays[Mesh.ARRAY_VERTEX] is PackedVector3Array:
+		return false
+	var count: int = arrays[Mesh.ARRAY_VERTEX].size()
+	if count == 0:
+		return false
+	if arrays[Mesh.ARRAY_INDEX] == null:
+		return count % 3 == 0
+	if not arrays[Mesh.ARRAY_INDEX] is PackedInt32Array:
+		return false
+	var order: PackedInt32Array = arrays[Mesh.ARRAY_INDEX]
+	if order.is_empty() or order.size() % 3 != 0:
+		return false
+	var bounds := order.duplicate()
+	bounds.sort()
+	return bounds[0] >= 0 and bounds[-1] < count
+
+
+static func _wall_triangle_mesh(arrays: Array, verified: bool) -> TriangleMesh:
+	if verified and not OS.has_feature("double") and _wall_indices_ok(arrays):
+		var held := WallSlice.new()
+		held.arrays = arrays
+		held.vertex_count = arrays[Mesh.ARRAY_VERTEX].size()
+		held.index_count = 0 if arrays[Mesh.ARRAY_INDEX] == null else arrays[Mesh.ARRAY_INDEX].size()
+		var solid := held.generate_triangle_mesh()
+		if solid != null:
+			return solid
+	# Preserve the previous behaviour for an unexpected or malformed layout.
+	var soup := ArrayMesh.new()
+	soup.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
+	return soup.generate_triangle_mesh()
+
+
 ## Where the bare front wall of such a house stands (z, from its middle) at a
 ## place (x, y) on its face, or NAN: its porches and side rooms stand back, and
 ## doors, windows and awnings before it.
@@ -817,9 +924,7 @@ func wall_front(size: Vector2, row: int, serial: int, gable: bool, storeys: int,
 	var first := -INF
 	for slice: Dictionary in _assets[id + "_" + _lod(row)]["slices"]:
 		if not slice.has("solid"):
-			var soup := ArrayMesh.new()
-			soup.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, slice["arrays"])
-			slice["solid"] = soup.generate_triangle_mesh()
+			slice["solid"] = _wall_triangle_mesh(slice["arrays"], slice.get("wall_cpu_ok", false) == true)
 		var back: Transform3D = (slice["pose"] as Transform3D).affine_inverse()
 		var hit: Dictionary = (slice["solid"] as TriangleMesh).intersect_ray(
 			back * Vector3(at.x * nominal.x / size.x, at.y, nominal.y * .5 + 3.0), (back.basis * Vector3(0, 0, -1)).normalized())
@@ -1291,6 +1396,53 @@ func _window758_set_ok() -> bool:
 
 
 var _window_insert_cache758: Dictionary = {}
+# Three near entries, at most 768 KiB of plain serialized slices in the bake.
+const WINDOW758_MEMO_LIMIT := 256 * 1024
+
+
+func _read_insert758(path: String) -> Dictionary:
+	if not ResourceLoader.exists(path):
+		return {}
+	var scene := load(path) as PackedScene
+	if scene == null:
+		return {}
+	var node := scene.instantiate()
+	var slices: Array[Dictionary] = []
+	var ok := _collect(node, Transform3D.IDENTITY, slices)
+	node.free()
+	var groups := _marked_window_groups(slices)
+	if not ok or not groups["ok"] or not groups["present"] or (groups["groups"] as Array).size() != 1:
+		return {}
+	return {"slices": slices, "groups": groups["groups"]}
+
+
+func _insert_record_ok758(spec: Dictionary) -> bool:
+	return spec.get("slices") is Array and not spec["slices"].is_empty() and spec.get("groups") is Array and spec["groups"].size() == 1
+
+
+func _remember_insert758(key: String, memo: bool) -> bool:
+	if _window_insert_cache758.has(key):
+		return true
+	var path := WINDOW758_ROOT + key + ".glb"
+	if not ResourceLoader.exists(path):
+		return false
+	var spec: Dictionary
+	if memo and Bake.available(keeper):
+		var live: Array = [null]
+		var make := func() -> Dictionary:
+			var data := _read_insert758(path)
+			live[0] = data
+			# A large or unsupported insert still renders through the live path.
+			return data if var_to_bytes(data).size() <= WINDOW758_MEMO_LIMIT else {}
+		spec = ImportMemo.checked(keeper, "village_insert758", path, make)
+		if not _insert_record_ok758(spec):
+			spec = live[0] if live[0] != null else _read_insert758(path)
+	else:
+		spec = _read_insert758(path)
+	if not _insert_record_ok758(spec):
+		return false
+	_window_insert_cache758[key] = spec
+	return true
 
 
 ## Optional non-hillside owner hook. Omit unless its old pane/room is REMOVED and the
@@ -1302,21 +1454,8 @@ func add_window_insert_758(wall_pose: Transform3D, aperture: Vector2, style: int
 	if light_state < 0 or light_state > 2:
 		return false
 	var key: String = WINDOW758_STYLES[style] + ("_far" if far else "_near")
-	if not _window_insert_cache758.has(key):
-		var path := WINDOW758_ROOT + key + ".glb"
-		if not ResourceLoader.exists(path):
-			return false
-		var scene := load(path) as PackedScene
-		if scene == null:
-			return false
-		var node := scene.instantiate()
-		var slices: Array[Dictionary] = []
-		var ok := _collect(node, Transform3D.IDENTITY, slices)
-		node.free()
-		var groups := _marked_window_groups(slices)
-		if not ok or not groups["ok"] or not groups["present"] or (groups["groups"] as Array).size() != 1:
-			return false
-		_window_insert_cache758[key] = {"slices":slices,"groups":groups["groups"]}
+	if not _remember_insert758(key, not far):
+		return false
 	var spec: Dictionary = _window_insert_cache758[key]
 	var fitted := wall_pose * Transform3D(Basis.from_scale(Vector3(aperture.x / 1.40, aperture.y / 1.20, 1.0)), Vector3.ZERO)
 	for slice: Dictionary in spec["slices"]:

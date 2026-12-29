@@ -4,6 +4,7 @@ extends "res://tools/CheckedTree.gd"
 ## ++ allow_unbaked before the required official place rebake.
 const Baked:=preload("res://maps/Baked.gd")
 const Memo:=preload("res://maps/photoreal/harbour/HarbourImportMemo.gd")
+const Fishery:=preload("res://maps/photoreal/harbour/HarbourFisheryModel.gd")
 const Village:=preload("res://maps/photoreal/harbour/HarbourVillage.gd")
 const PATH:="res://assets/photoreal/harbour_village_facade_862/equipment_corner_balcony_far.glb"
 
@@ -28,7 +29,7 @@ func sample()->Dictionary:
 
 func kit_digest(v)->PackedByteArray:
 	return Memo.fingerprint({"assets":v._assets,"room":v._room758_active,"window":v._window_kit_active,
-		"masonry":v._masonry_kit_active,"facade":v._facade862.assets if v._facade862!=null else {}})
+		"masonry":v._masonry_kit_active,"inserts":v._window_insert_cache758,"facade":v._facade862.assets if v._facade862!=null else {}})
 
 func rehash(row:Dictionary)->void:
 	row.digest=Memo.fingerprint({"proof":row.proof,"size":row["size"],"blob":row.blob})
@@ -147,32 +148,147 @@ func prefetch_controls(parts:Dictionary)->void:
 	Memo.clear_prefetch(world)
 	world.free()
 
+# Exactly the three near window inserts used by both production plans;
+# far variants are on-demand live geometry, not shipping memo requirements.
+func insert_keys()->Array:
+	var out:=[]
+	for style:String in ["linen_tasklamp","pantry_sconce","reed_pendant"]:
+		var path:="res://assets/photoreal/harbour_window_inserts_758/"+style+"_near.glb"
+		out.append(Memo._record_key("village_insert758",path)+"_0")
+	return out
+
+func fishery_keys()->Array:
+	var out:=[]
+	for kind:String in Fishery.SPECS:
+		var path:=Fishery.ROOT+str(Fishery.SPECS[kind].file)
+		out.append(Memo._record_key("fishery_"+kind,path)+"_0")
+	return out
+
+func same_fishery(a:Dictionary,b:Dictionary)->bool:
+	if a.keys()!=b.keys():return false
+	for tag:String in Fishery.TAGS:
+		if not a.has(tag) or not b.has(tag):return false
+		if not same_entry({"slices":[{"arrays":a[tag]}]},{"slices":[{"arrays":b[tag]}]}):return false
+	return true
+
+func fishery_build(w:Node3D,inputs:Array)->Dictionary:
+	return Fishery._baked_surfaces(w,inputs[0],inputs[1],inputs[2],inputs[3],inputs[4],inputs[5])
+
+func valid_fishery_inputs(a:Variant,kind:String)->bool:
+	if not a is Array or a.size()!=6 or a[0]!=kind or not a[1] is Transform3D or not a[2] is Vector2 or not a[3] is int or not a[4] is float or not a[5] is Array:return false
+	for opening:Variant in a[5]:
+		if not opening is Dictionary or not opening.get("turn") is Transform3D:return false
+		for field:String in ["x","mid","deep","width","height"]:
+			if not opening.get(field) is float:return false
+	return Fishery.can_place(kind,a[2],a[3],a[4])
+
+func fishery_hit(parts:Dictionary,inputs:Array,expected:Dictionary,hits:int,reads:int,label:String)->void:
+	var w:=Keeper.new()
+	w.bake.parts=parts
+	w.set_meta("harbour_import_probe",{"hits":0,"reads":0})
+	var got:=fishery_build(w,inputs)
+	var probe:Dictionary=w.get_meta("harbour_import_probe")
+	check(not got.is_empty() and same_fishery(got,expected) and probe.hits==hits and probe.reads==reads,label)
+	w.free()
+
+# Independently rebuild both actual GLBs, including the full world-space
+# placement and strip plan stored in the record. The same existing v4 source
+# proof and digest are required; the hit path must never read the mesh again.
+func fishery_records(parts:Dictionary={},shipping:=false)->void:
+	for kind:String in Fishery.SPECS:
+		var spec:Dictionary=Fishery.SPECS[kind]
+		var path:=Fishery.ROOT+str(spec.file)
+		var k:=Memo._record_key("fishery_"+kind,path)+"_0"
+		var inputs:Array=[kind,Transform3D(Basis(Vector3.UP,PI),Vector3(17.4,4.78,41.4)),spec.size,spec.floors,spec.storey,[]]
+		var windows:=Fishery.openings(inputs[1],inputs[2],inputs[3],inputs[4],0 if kind=="AuctionHall" else 1)
+		inputs[5]=windows if kind=="AuctionHall" else windows.slice(0,1)
+		var actual:Dictionary={}
+		if shipping:
+			var key:=Baked.key_of("estuary_breakwater","res://maps/EstuaryBreakwater.gd")
+			actual=Memo._decoded(parts.get(k),path,key)
+			check(valid_fishery_inputs(actual.get("input"),kind),"shipping "+kind+" exact v4 proof and inputs")
+			if not valid_fishery_inputs(actual.get("input"),kind):continue
+			inputs=actual.input
+		var w:=Keeper.new()
+		Baked.recording=true
+		var fresh:=fishery_build(w,inputs)
+		Baked.recording=false
+		check(Fishery._part_valid({"input":inputs,"surfaces":fresh},inputs) and w.bake.parts.has(k),"fresh "+kind+" geometry and named memo record")
+		if fresh.is_empty() or not w.bake.parts.has(k):
+			w.free()
+			continue
+		var record:Dictionary=w.bake.parts[k]
+		var saved:Dictionary=bytes_to_var(var_to_bytes(w.bake.parts))
+		check(record.get("proof") is Dictionary and not record.proof.is_empty() and record.proof==Memo._proof(w,path),"fresh "+kind+" source/import/engine/place proof")
+		if shipping:
+			check(Fishery._part_valid(actual,inputs) and same_fishery(actual.surfaces,fresh) and parts[k].proof==record.proof,"shipping "+kind+" full actual geometry equals fresh")
+			saved={k:parts[k]}
+		w.free()
+		fishery_hit(saved,inputs,fresh,1,0,kind+" valid memo, no geometry callback")
+		if shipping:continue
+		var changed:=inputs.duplicate(true)
+		var tf:Transform3D=changed[1];tf.origin.x+=.025;changed[1]=tf
+		var moved:=fishery_build(null,changed)
+		check(not same_fishery(moved,fresh),kind+" pose control actually changes geometry")
+		fishery_hit(saved,changed,moved,1,0,kind+" changed placement falls back to exact live geometry")
+		changed=inputs.duplicate(true);changed[5]=[]
+		var unstripped:=fishery_build(null,changed)
+		check(not same_fishery(unstripped,fresh),kind+" strip control actually changes geometry")
+		fishery_hit(saved,changed,unstripped,1,0,kind+" changed strip falls back to exact live geometry")
+		var damaged:=saved.duplicate(true)
+		var blob:PackedByteArray=damaged[k].blob;blob[0]^=1;damaged[k].blob=blob
+		fishery_hit(damaged,inputs,fresh,0,1,kind+" damaged blob falls back")
+		damaged=saved.duplicate(true);damaged[k].proof.source="0".repeat(64);rehash(damaged[k])
+		fishery_hit(damaged,inputs,fresh,0,1,kind+" stale source falls back")
+		fishery_hit({},inputs,fresh,0,1,kind+" missing memo falls back")
+		damaged=saved.duplicate(true)
+		var data:Dictionary=bytes_to_var(damaged[k].blob.decompress(damaged[k]["size"],FileAccess.COMPRESSION_ZSTD))
+		data.surfaces.erase("wall")
+		var plain:=var_to_bytes(data)
+		damaged[k]["size"]=plain.size()
+		damaged[k].blob=plain.compress(FileAccess.COMPRESSION_ZSTD)
+		rehash(damaged[k])
+		fishery_hit(damaged,inputs,fresh,1,0,kind+" valid envelope with malformed geometry falls back")
+		print("HARBOUR_FISHERY_MEMO ",kind," raw=",record["size"]," packed=",record.blob.size()," old_serialized=",var_to_bytes({"key":PackedByteArray(),"surfaces":fresh}).size())
+
 func strict_shipping(fresh:Dictionary)->void:
 	var parts:=Baked.read("estuary_breakwater")
 	var count:=0
 	for k:String in parts:
 		if k.begins_with("harbour_import_"):count+=1
 	check(Baked.stored_key("estuary_breakwater")==Baked.key_of("estuary_breakwater","res://maps/EstuaryBreakwater.gd"),"official place source key current")
-	check(count==88,"shipping place contains 88 checked import records")
-	var usable:=0;var same:=0
+	check(count==93,"shipping place contains original 88, three near inserts and two fishery records")
+	var named:=fresh.keys()+fishery_keys()
+	var unknown:=0
+	for k:String in parts:
+		if k.begins_with("harbour_import_") and k not in named:unknown+=1
+	check(unknown==0,"no unknown import memo records")
+	for k:String in fishery_keys():check(parts.has(k),"exact shipping fishery record "+k)
+	for k:String in insert_keys():check(parts.has(k),"exact shipping near insert record "+k)
+	var usable:=0;var same:=0;var inserts:=0;var inserts_same:=0
 	for k:String in fresh:
 		var part:Variant=parts.get(k)
 		if not part is Dictionary or part.get("proof")!=fresh[k].get("proof"):continue
 		if not part.get("size") is int or part["size"]<=0 or part["size"]>32*1024*1024 or not part.get("blob") is PackedByteArray:continue
 		if part.get("digest")!=Memo.fingerprint({"proof":part.proof,"size":part["size"],"blob":part.blob}):continue
-		usable+=1
+		if k in insert_keys():inserts+=1
+		else:usable+=1
 		var a:Variant=bytes_to_var(part.blob.decompress(part["size"],FileAccess.COMPRESSION_ZSTD))
 		var b:Variant=bytes_to_var(fresh[k].blob.decompress(fresh[k]["size"],FileAccess.COMPRESSION_ZSTD))
-		if a is Dictionary and b is Dictionary and same_entry(a,b):same+=1
+		if a is Dictionary and b is Dictionary and same_entry(a,b):
+			if k in insert_keys():inserts_same+=1
+			else:same+=1
 	check(usable==88,"actual shipping proofs match current source/params/deps/engine/key and integrity")
 	check(same==88,"actual shipping arrays semantically identical (only normal/tangent ULP tolerance)")
+	check(inserts==3 and inserts_same==3,"all three shipping near inserts exact proof and geometry")
+	fishery_records(parts,true)
 	var w:=Keeper.new();w.bake.parts=parts;w.set_meta("harbour_import_probe",{"hits":0,"reads":0})
 	var v:=Village.new();v.keeper=w
 	check(v.prepare(),"actual shipping cache builds complete kit")
 	var probe:Dictionary=w.get_meta("harbour_import_probe")
 	print("HARBOUR_SHIPPING_PROBE hits=",probe.hits," reads=",probe.reads," proof=",usable," geometry=",same)
-	check(probe.hits==88 and probe.reads==0,"actual shipping cache uses all 88 records")
-	check(probe.get("prefetched",0)==88 and not w.has_meta(Memo.PREFETCH_META),"all 88 delivered by staged pure-data workers and stage fully cleared")
+	check(probe.hits==91 and probe.reads==0,"actual shipping cache uses original 88 and all three near inserts")
+	check(probe.get("prefetched",0)==91 and not w.has_meta(Memo.PREFETCH_META),"all 91 delivered by staged pure-data workers and stage fully cleared")
 	w.free()
 	prefetch_controls(parts)
 
@@ -210,6 +326,8 @@ func run()->void:
 	check(live.prepare(),"uncached actual hill kit")
 	var live_us:=Time.get_ticks_usec()-t
 	check(live._assets.size()==28 and live._facade862!=null and live._facade862.assets.size()==60,"all three authored kits active")
+	for style:String in ["linen_tasklamp","pantry_sconce","reed_pendant"]:
+		check(live._remember_insert758(style+"_near",false),"live near insert "+style)
 	var before:=kit_digest(live)
 	var first:=Village.new();first.keeper=w
 	Baked.recording=true
@@ -217,7 +335,11 @@ func run()->void:
 	Baked.recording=false
 	check(kit_digest(first)==before,"recorded kit flags, transforms and arrays identical")
 	var data:Dictionary=bytes_to_var(var_to_bytes(w.bake.parts))
-	check(data.size()==88,"all 88 import entries retained")
+	var original:=0
+	for k:String in data:
+		if k not in insert_keys():original+=1
+	check(data.size()==91 and original==88,"all original 88 plus three near insert entries retained")
+	for k:String in insert_keys():check(data.has(k),"named near insert recorded "+k)
 	w.bake=Baked.new();w.bake.parts=data;w.set_meta("harbour_import_probe",{"hits":0,"reads":0})
 	var hit:=Village.new();hit.keeper=w
 	t=Time.get_ticks_usec()
@@ -225,9 +347,10 @@ func run()->void:
 	var hit_us:=Time.get_ticks_usec()-t
 	check(kit_digest(hit)==before,"fresh local cache hit: entire flags and arrays byte-equivalent")
 	var probe:Dictionary=w.get_meta("harbour_import_probe")
-	check(probe.hits==88 and probe.reads==0,"all 88 actual import callbacks skipped")
+	check(probe.hits==91 and probe.reads==0,"all 91 actual village import callbacks skipped")
 	print("HARBOUR_IMPORT_PROFILE live_us=",live_us," cache_us=",hit_us," keys=",data.size()," digest=",before.hex_encode())
 	w.free()
+	fishery_records()
 	if "allow_unbaked" not in OS.get_cmdline_user_args() or "require_baked_imports" in OS.get_cmdline_user_args():strict_shipping(data)
 	print("HARBOUR_IMPORT_MEMO_TRIAL: ",checks," checks, ",failures," failures")
 	quit(1 if failures else 0)
