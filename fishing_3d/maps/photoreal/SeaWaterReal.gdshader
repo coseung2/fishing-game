@@ -259,12 +259,16 @@ void fragment() {
 	// Near the eye the tile's own ripples can stretch along the view; a little
 	// isotropic chop breaks them up into fine, round wavelets.
 	float near_rip = (1.0 - smoothstep(8.0, 60.0, eye_distance)) * ruffle * wave_strength;
-	vec2 rp = ocean * 2.7 + vec2(TIME * 0.45, -TIME * 0.31);
-	float r0 = n(rp);
-	vec2 rg = vec2(n(rp + vec2(0.08, 0.0)) - r0, n(rp + vec2(0.0, 0.08)) - r0) / 0.08;
-	vec2 rp2 = ocean * 6.1 + vec2(-TIME * 0.50, TIME * 0.37) + 11.0;
-	float r1 = n(rp2);
-	rg += vec2(n(rp2 + vec2(0.06, 0.0)) - r1, n(rp2 + vec2(0.0, 0.06)) - r1) / 0.06 * 0.55;
+	vec2 rg = vec2(0.0);
+	// Past 60 m near_rip is nothing: most of the sea.
+	if (near_rip > 0.0) {
+		vec2 rp = ocean * 2.7 + vec2(TIME * 0.45, -TIME * 0.31);
+		float r0 = n(rp);
+		rg = vec2(n(rp + vec2(0.08, 0.0)) - r0, n(rp + vec2(0.0, 0.08)) - r0) / 0.08;
+		vec2 rp2 = ocean * 6.1 + vec2(-TIME * 0.50, TIME * 0.37) + 11.0;
+		float r1 = n(rp2);
+		rg += vec2(n(rp2 + vec2(0.06, 0.0)) - r1, n(rp2 + vec2(0.0, 0.06)) - r1) / 0.06 * 0.55;
+	}
 	vec2 grad = sea.xy * wave_strength + rg * 0.032 * near_rip;
 	float unseen = sea.z * wave_strength * wave_strength + 0.012 * near_rip * near_rip;
 	vec2 swp = ocean;
@@ -529,7 +533,10 @@ void fragment() {
 	}
 	// Here and there a wave tips over, out where the boat gives it no lee.
 	float crest = smoothstep(0.87, 0.95, n(ocean * vec2(0.13, 0.17) - run_to * TIME * 0.42)) * smoothstep(0.10, 0.24, dot(sea.xy, -run_to) + 0.05 * heave);
-	white = max(white, crest * 0.16 * smoothstep(14.0, 34.0, eye_distance) * lace(ocean * 2.6, 0.46) * wave_strength);
+	// The lace is six noises: only where a crest is tipping.
+	if (crest > 0.0 && eye_distance > 14.0) {
+		white = max(white, crest * 0.16 * smoothstep(14.0, 34.0, eye_distance) * lace(ocean * 2.6, 0.46) * wave_strength);
+	}
 	// Where the water meets a hull, a rock or a buoy: a dark lapping wet band
 	// with gaps of lace that open and close as the swell passes.
 	float lap = 0.5 + 0.5 * sin(TIME * 1.35 + 1.7 * n(ocean * 0.55) + 0.8 * heave);
