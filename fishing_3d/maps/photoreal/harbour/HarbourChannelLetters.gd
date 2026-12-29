@@ -69,3 +69,31 @@ static func build(text:String,dilate:int=0)->ArrayMesh:
 			if right:_quad(tool,Vector3(xx,bottom,z_back),Vector3(xx,top,z_back),Vector3(xx,top,z_front),Vector3(xx,bottom,z_front),Vector3.LEFT)
 			else:_quad(tool,Vector3(xx,top,z_back),Vector3(xx,bottom,z_back),Vector3(xx,bottom,z_front),Vector3(xx,top,z_front),Vector3.RIGHT)
 	return tool.commit()
+
+
+## Keep only the solid glyph's native vertex/normal arrays, not a Mesh,
+## material, sign transform, or renderer RID. The live path returns precisely
+## the mesh the original builder made; an older or unusable part falls back.
+static func kept(w, text:String, dilate:int=0)->ArrayMesh:
+	if not MASKS.has(text):return null
+	var live:Array[ArrayMesh]=[null]
+	var part:Variant=w.keep("harbour_letters",func()->Dictionary:
+		live[0]=build(text,dilate)
+		return {"text":text,"dilate":dilate,"arrays":live[0].surface_get_arrays(0) if live[0]!=null and live[0].get_surface_count()==1 else []})
+	if live[0]!=null:return live[0]
+	if part is Dictionary and part.get("text") == text and part.get("dilate") == dilate:
+		var arrays:Variant=part.get("arrays")
+		if arrays is Array and arrays.size()==Mesh.ARRAY_MAX:
+			var vertices:Variant=arrays[Mesh.ARRAY_VERTEX]
+			var normals:Variant=arrays[Mesh.ARRAY_NORMAL]
+			var tangents:Variant=arrays[Mesh.ARRAY_TANGENT]
+			if vertices is PackedVector3Array and normals is PackedVector3Array and not vertices.is_empty() and vertices.size()%3==0 and normals.size()==vertices.size() and tangents is PackedFloat32Array and tangents.size()==vertices.size()*4:
+				# SurfaceTool also supplies tangents; there are no UVs or indices.
+				var valid:=true
+				for i in range(Mesh.ARRAY_TANGENT+1,Mesh.ARRAY_MAX):
+					if arrays[i]!=null:valid=false
+				if valid:
+					var mesh:=ArrayMesh.new()
+					mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES,arrays)
+					if mesh.get_surface_count()==1:return mesh
+	return build(text,dilate)
