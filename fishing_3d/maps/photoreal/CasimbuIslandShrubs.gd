@@ -18,7 +18,8 @@ const SCAN:="res://assets/photoreal/understory/shrub_02_"
 const CUTS:=[-.66,.70,2.73]
 ## The wide low fan and the small spray: file counts 1,573 and 858 vertices.
 const BOUGHS:=[2,3]
-## Which of the two each shrub is made of: 5,720 vertices a shrub.
+## Which of the two each shrub is made of: 5,720 vertices a shrub in
+## the file, 6,434 once imported.
 const CLUMP:=[0,0,1,1,1]
 ## The river runs toward +z (the falls are upstream, at FALL_Z).
 const DOWNSTREAM:=Vector3(0.,0.,1.)
@@ -252,7 +253,7 @@ static func _shapes(world,rocks:Array,shrubs:Array)->Dictionary:
 		var records_here:Array=records.filter(func(r):return r.island==island)
 		if records_here.is_empty():continue
 		var offset:=Vector3(records_here[0].origin.x,0.,records_here[0].origin.z)
-		var poses:=[[],[]];var measured:=[]
+		var poses:=BOUGHS.map(func(_k):return []);var measured:=[]
 		for rec in records_here:
 			var bark:Color=[Color("5f5949"),Color("574a3c"),Color("5e5342")][int(rec.species)]
 			# Root radius tapers to a partly embedded tip on the rock.
