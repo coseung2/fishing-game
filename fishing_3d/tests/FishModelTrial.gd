@@ -27,6 +27,10 @@ func _run() -> void:
 			_check_fish(id, catalog[id], size)
 			models += 1
 	_check(models == catalog.size() * 4, "every species and size was checked")
+	# Without its import step a model is a balloon seen from the front.
+	for file in DirAccess.get_files_at("res://catch/models"):
+		if file.ends_with(".glb.import"):
+			_check("slim_import.gd" in FileAccess.get_file_as_string("res://catch/models/" + file), file + " is not shaped as it is imported")
 	print("Fish models: %d species, %d checks, %d failures" % [catalog.size(), checks, failures])
 	quit(0 if failures == 0 else 1)
 
