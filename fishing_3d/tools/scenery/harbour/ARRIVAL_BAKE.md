@@ -26,7 +26,10 @@ print `BAKE estuary_breakwater ... same` and `BAKE done, 0 different`. Inspect
 the part list: existing `ground`, `harbour_letters`, `harbour_forest_floor`,
 `waves`, `surf` plus the new `harbour_cast`, `harbour_main_rail`,
 `harbour_rail_weld`, `harbour_net_body`, `harbour_net_twine`, `harbour_fishery_*`,
-`harbour_facade_lod`, `harbour_path_turns`. Check the candidate working tree
+`harbour_facade_lod`, `harbour_path_turns`. Follow-up #4331 also adds
+`harbour_boat_shell`, `harbour_boat_deck_rails`, `harbour_boat_wheelhouse`,
+`harbour_boat_cabin_fittings`, `harbour_boat_hardware`, `harbour_quay_crates`,
+`harbour_quay_ice`, `harbour_kerb` and `harbour_parapet_cap`. Check the candidate working tree
 for exactly one modified .bin and one changed key in maps/baked/keys.json;
 record their byte sizes and SHA-256. No hand-edited keys or dummy-renderer
 substitutes. Wait for the full BakedPlacesTrial to pass before export.

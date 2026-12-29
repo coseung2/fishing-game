@@ -108,27 +108,37 @@ static func quay_things(world, at: Vector3, seed_value: int) -> void:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = seed_value
 	var by := {}
-	var ice_tool:=Mesher.surface()
-	var ice_count:=0
+	var ice_poses:Array=[]
 	var crates:Array=[]
 	var colours := ['3d78a8', 'b9bcb8', 'c9a637', '2f7f6a']
 	for heap in rng.randi_range(2, 4):
 		var spot := at + Vector3(rng.randf_range(-1.7, 1.7), 0, rng.randf_range(-.8, .8))
 		var colour: String = colours[rng.randi() % 4]
-		if not by.has(colour): by[colour] = Mesher.surface()
+		if not by.has(colour): by[colour] = []
 		var turn := rng.randf_range(-.3, .3)
 		var count:=rng.randi_range(2,7)
 		for k in count:
 			var lie := Transform3D(Basis(Vector3.UP, turn + rng.randfn(0.0, .05)), spot + Vector3(rng.randfn(0.0, .015), .02 + k * .175, rng.randfn(0.0, .015)))
-			DockGear.crate(by[colour],lie)
+			by[colour].append(lie)
 			crates.append({'colour':colour,'pose':lie,'heap':heap,'level':k})
 			if k==count-1 and posmod(seed_value+heap,3)==0:
-				DockGear.ice(ice_tool,lie,seed_value*13+heap)
-				ice_count+=1
+				ice_poses.append([lie,seed_value*13+heap])
+	var bake=preload('res://maps/photoreal/harbour/HarbourBake.gd')
 	for colour: String in by:
-		Timber.put(world,by[colour],DockGear.finish(Color(colour),.63),Transform3D.IDENTITY,80.).name='DockFishBoxes_%d_%s'%[seed_value,colour]
-	if ice_count>0:
-		Timber.put(world,ice_tool,DockGear.finish(Color('c5d5d6'),.44),Transform3D.IDENTITY,60.).name='DockIce_%d'%seed_value
+		var poses:Array=by[colour]
+		var form:=func()->SurfaceTool:
+			var t:=Mesher.surface()
+			for lie:Transform3D in poses: DockGear.crate(t,lie)
+			return t
+		var box_mesh:=bake.surface(world,'harbour_quay_crates',[poses],form)
+		bake.install(world,box_mesh,DockGear.finish(Color(colour),.63),Transform3D.IDENTITY,80.).name='DockFishBoxes_%d_%s'%[seed_value,colour]
+	if not ice_poses.is_empty():
+		var form:=func()->SurfaceTool:
+			var t:=Mesher.surface()
+			for item:Array in ice_poses:DockGear.ice(t,item[0],item[1])
+			return t
+		var ice_mesh:=bake.surface(world,'harbour_quay_ice',[ice_poses],form)
+		bake.install(world,ice_mesh,DockGear.finish(Color('c5d5d6'),.44),Transform3D.IDENTITY,60.).name='DockIce_%d'%seed_value
 	var net_size:=Vector3(rng.randf_range(1.3,2.1),rng.randf_range(.35,.5),rng.randf_range(.9,1.3))
 	var noise:=DockGear.net_noise(seed_value+3)
 	var net:=MeshInstance3D.new()
@@ -270,7 +280,8 @@ static func cast(tool:SurfaceTool,at:Vector3,across:float,height:float,from:floa
 		var pose:=Transform3D(lean,origin)
 		var gap:=.015+.002*sin(z*1.7) if rounded else .022
 		var size:=Vector3(across,height,long-gap)
-		if rounded:
+		if tool==null: pass # Only the structural block report was requested.
+		elif rounded:
 			if have_prev:
 				var fill:=CastWear.joint_fill(tool,Vector3(at.x,centre_y,at.z+z) if levelled else at+Vector3(0.,height*.5,z),across,height,prev,pose)
 				if report.has('fillers'):report.fillers.append(fill)
@@ -289,13 +300,13 @@ static func cast(tool:SurfaceTool,at:Vector3,across:float,height:float,from:floa
 static func kerbs(world: Node3D, from: Vector3, way: Vector3, run: float, seed_value: int, _yellow: Material, _black: Material) -> void:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = seed_value
-	var tools := [Mesher.surface(), Mesher.surface()]
+	var poses := [[],[]]
 	var turn := Basis(Vector3.UP, atan2(way.x, way.z))
 	var at := .7
 	var n := 0
 	while at < run:
 		var askew := turn * Basis(Vector3.UP, rng.randfn(0.0, .022))
-		_kerb(tools[n % 2], Transform3D(askew, from + way * at + Vector3(0, -.004, 0)), 1.22, .29, .205)
+		poses[n % 2].append(Transform3D(askew, from + way * at + Vector3(0, -.004, 0)))
 		n += 1
 		at += 1.22 + rng.randf_range(.30, .46)
 	for k in 2:
@@ -310,7 +321,13 @@ static func kerbs(world: Node3D, from: Vector3, way: Vector3, run: float, seed_v
 		m.set_shader_parameter('dirt', 2.1)
 		var stains: Dictionary = preload('res://maps/Fidelity.gd').scan('concrete_wall_006')
 		if not stains.is_empty(): m.set_shader_parameter('stains', stains.albedo)
-		Timber.put(world, tools[k], m, Transform3D.IDENTITY, 140.0)
+		var form:=func()->SurfaceTool:
+			var t:=Mesher.surface()
+			for pose:Transform3D in poses[k]:_kerb(t,pose,1.22,.29,.205)
+			return t
+		var bake=preload('res://maps/photoreal/harbour/HarbourBake.gd')
+		var mesh:=bake.surface(world,'harbour_kerb',[poses[k]],form)
+		bake.install(world,mesh,m,Transform3D.IDENTITY,140.0)
 
 
 ## One kerb block, its length along z, standing on y = 0. The vertex colour
@@ -726,39 +743,18 @@ static func boat(world, trim: String, seed_value: int) -> Node3D:
 	white=_boat_wear(world,long,trim,seed_value)
 	var outer_rows:=FishingHull.rows(long,beam,st,40)
 	FishingHull.add_shell(world,root,long,beam,st,trim,seed_value,deck)
-	var strake := Mesher.surface()
-	var rail := Mesher.surface()
-	for s: float in [-1.0, 1.0]:
-		var path := PackedVector3Array()
-		var upper := PackedVector3Array()
-		for j in range(1, 41):
-			var t:=j/40.
-			var row:Array=outer_rows[j]
-			var p:Vector3=row[0] if s<0. else row[-1]
-			p.y-=.06
-			path.append(p)
-			if t < .62: upper.append(p + Vector3(-s * .05, .44, 0))
-		Timber.pole(strake, path, .060, .060, 1, 8, .0)
-		Timber.pole(rail, upper, .017, .017, 2, 6, .0)
-		for k in range(0, upper.size(), 4): Timber.pole(rail, PackedVector3Array([upper[k] - Vector3(-s * .05, .44, 0), upper[k]]), .015, .015, k, 6, .0)
-	Timber.put(root, strake, band)
-	var floor_tool := Mesher.surface()
-	Timber.piece(floor_tool, Transform3D(Basis(), Vector3(0, .46, long * .16)), Vector3(beam * .74, .06, long * .58), .01)
-	for step: Vector2 in [Vector2(.17, .60), Vector2(.22, .52), Vector2(.27, .42), Vector2(.32, .30)]: Timber.piece(floor_tool, Transform3D(Basis(), Vector3(0, .88 + step.x * .3, -long * step.x)), Vector3(beam * step.y, .06, long * .055), .01)
-	Timber.put(root, floor_tool, deck)
+	var bake=preload('res://maps/photoreal/harbour/HarbourBake.gd')
+	var meshes:=bake.group(world,'harbour_boat_deck_rails',[long,beam,outer_rows],func()->Dictionary:return _boat_deck_tools(long,beam,outer_rows),['strake','floor','rail'])
+	bake.install(root,meshes.strake,band)
+	bake.install(root,meshes.floor,deck)
 	# Variant raked wheelhouse and real roof navigation equipment.
 	var house_z:=long*.20
-	FishingHull.wheelhouse(root,house_z,beam,seed_value,white,band,steel)
-	FishingHull.deck_hardware(root,long,beam,st,steel,white)
+	FishingHull.wheelhouse(root,house_z,beam,seed_value,white,band,steel,world)
+	FishingHull.deck_hardware(root,long,beam,st,steel,white,world)
 	FishingHull.registration(root,long,beam,st,seed_value)
 	# Mast and the frame over the working deck, with its lamps.
-	Timber.pole(rail, PackedVector3Array([Vector3(0, 2.2, house_z + .7), Vector3(0, 5.0, house_z + .8)]), .045, .028, 5, 8, .1)
-	Timber.pole(rail, PackedVector3Array([Vector3(-.75, 4.1, house_z + .78), Vector3(.75, 4.1, house_z + .78)]), .02, .02, 5, 6, .0)
-	var front := -long * .20
-	for x: float in [-1.0, 1.0]: Timber.pole(rail, PackedVector3Array([Vector3(x * beam * .40, .5, front), Vector3(x * beam * .38, 2.5, front)]), .03, .03, 6, 8, .0)
-	Timber.pole(rail, PackedVector3Array([Vector3(-beam * .38, 2.5, front), Vector3(beam * .38, 2.5, front)]), .03, .03, 7, 8, .0)
-	Timber.pole(rail, PackedVector3Array([Vector3(0, 2.5, front), Vector3(0, 2.32, house_z - .9)]), .024, .024, 8, 8, .0)
-	Timber.put(root, rail, steel)
+	var front:=-long*.20
+	bake.install(root,meshes.rail,steel)
 	_boat_lights(world,root,front,steel)
 	_boat_fenders(world,root,outer_rows,long)
 	_boat_gear(world,root,long,beam,steel)
@@ -811,3 +807,31 @@ static func boat(world, trim: String, seed_value: int) -> Node3D:
 			var bob: ArrayMesh = world.lathe([Vector2(0, -.24), Vector2(.13, -.18), Vector2(.17, 0), Vector2(.13, .18), Vector2(.04, .25), Vector2(.03, .32), Vector2(0, .32)], 14, null)
 			world.draw_mesh(root, bob, Vector3(s * beam * .57, .42, z * long), world.paint('c78a1b', .6) if rng.randf() < .6 else world.paint('2d2f31', .5, .4))
 	return root
+
+static func _boat_deck_tools(long:float,beam:float,outer_rows:Array)->Dictionary:
+	var strake := Mesher.surface()
+	var rail := Mesher.surface()
+	for s: float in [-1.0, 1.0]:
+		var path := PackedVector3Array()
+		var upper := PackedVector3Array()
+		for j in range(1, 41):
+			var t:=j/40.
+			var row:Array=outer_rows[j]
+			var p:Vector3=row[0] if s<0. else row[-1]
+			p.y-=.06
+			path.append(p)
+			if t < .62: upper.append(p + Vector3(-s * .05, .44, 0))
+		Timber.pole(strake, path, .060, .060, 1, 8, .0)
+		Timber.pole(rail, upper, .017, .017, 2, 6, .0)
+		for k in range(0, upper.size(), 4): Timber.pole(rail, PackedVector3Array([upper[k] - Vector3(-s * .05, .44, 0), upper[k]]), .015, .015, k, 6, .0)
+	var floor_tool := Mesher.surface()
+	Timber.piece(floor_tool, Transform3D(Basis(), Vector3(0, .46, long * .16)), Vector3(beam * .74, .06, long * .58), .01)
+	for step: Vector2 in [Vector2(.17, .60), Vector2(.22, .52), Vector2(.27, .42), Vector2(.32, .30)]: Timber.piece(floor_tool, Transform3D(Basis(), Vector3(0, .88 + step.x * .3, -long * step.x)), Vector3(beam * step.y, .06, long * .055), .01)
+	var house_z:=long*.20
+	Timber.pole(rail, PackedVector3Array([Vector3(0, 2.2, house_z + .7), Vector3(0, 5.0, house_z + .8)]), .045, .028, 5, 8, .1)
+	Timber.pole(rail, PackedVector3Array([Vector3(-.75, 4.1, house_z + .78), Vector3(.75, 4.1, house_z + .78)]), .02, .02, 5, 6, .0)
+	var front := -long * .20
+	for x: float in [-1.0, 1.0]: Timber.pole(rail, PackedVector3Array([Vector3(x * beam * .40, .5, front), Vector3(x * beam * .38, 2.5, front)]), .03, .03, 6, 8, .0)
+	Timber.pole(rail, PackedVector3Array([Vector3(-beam * .38, 2.5, front), Vector3(beam * .38, 2.5, front)]), .03, .03, 7, 8, .0)
+	Timber.pole(rail, PackedVector3Array([Vector3(0, 2.5, front), Vector3(0, 2.32, house_z - .9)]), .024, .024, 8, 8, .0)
+	return {'strake':strake,'floor':floor_tool,'rail':rail}
