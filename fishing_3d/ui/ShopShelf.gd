@@ -6,6 +6,7 @@ extends VBoxContainer
 
 const Kit := preload("res://ui/Kit.gd")
 const Purse := preload("res://scripts/shop/Purse.gd")
+const NextGoal := preload("res://scripts/records/NextGoal.gd")
 const Baits := preload("res://scripts/fishing/Baits.gd")
 const Pictures := preload("res://ui/TacklePictures.gd")
 const BAGS := ["paste", "maggot", "corn", "shrimp", "chum"]
@@ -115,17 +116,7 @@ static func _sku(kind:StringName,grade:int)->String:
 ## grades do not get a recommendation to buy a weaker intermediate grade.
 func _next_gear()->Variant:
 	if purse==null or not purse.gear_enabled or not _gear_available: return null
-	for route:Array in [[&"line",2],[&"rod",2],[&"hook",7],[&"line",3],[&"reel",2],[&"hook",9],[&"line",4],[&"rod",3],[&"hook",12]]:
-		var kind:StringName=route[0]
-		var grade:int=route[1]
-		if kind==&"hook":
-			if not purse.hooks.any(func(h:int)->bool:return h>=grade): return grade
-		else:
-			var owned_higher:=false
-			for tier in range(grade,Purse.GEAR_PRICES[kind].size()+1):
-				if purse.has_gear(kind,tier): owned_higher=true
-			if not owned_higher: return _sku(kind,grade)
-	return null
+	return NextGoal.gear(purse)
 
 func buy(id: Variant) -> void:
 	if purse == null: return
