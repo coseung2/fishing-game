@@ -697,12 +697,14 @@ func woods():
 ## beds of three to seven, thick under the wood and thin on the steepest ground.
 func _slopes()->void:
 	var Seat:=preload('res://maps/photoreal/mist/MistPlantSeat.gd')
-	var Cover:=preload('res://maps/photoreal/ScanCover.gd')
+	var Budget:=preload('res://maps/photoreal/mist/MistCoverBudget.gd')
 	var beds:Dictionary=Seat.slope_layouts(self,_slope_beds)
-	Cover.spread(self,'fern',beds.fern,13.0,72.0)
-	Cover.spread(self,'shrub',beds.shrub,14.0,110.0,true)
-	Cover.spread(self,'grass',beds.grass,11.0,48.0)
-	Cover.spread(self,'herb',beds.herb,11.0,44.0)
+	# Unlike inland low shore cover, the existing hillside is shared with
+	# the reflection; retain its shade and every seated form.
+	Budget.spread(self,'fern',beds.fern,13.0,72.0,false,true)
+	Budget.spread(self,'shrub',beds.shrub,14.0,110.0,true,true)
+	Budget.spread(self,'grass',beds.grass,11.0,48.0,false,true)
+	Budget.spread(self,'herb',beds.herb,11.0,44.0,false,true)
 
 func _slope_beds()->Dictionary:
 	var local:=RandomNumberGenerator.new()
