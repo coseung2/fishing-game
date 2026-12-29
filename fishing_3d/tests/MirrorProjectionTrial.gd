@@ -175,6 +175,17 @@ func every_other_frame(place: Place, cam: Camera3D, material: ShaderMaterial) ->
 	picture.due()
 	check(drawn(picture, place, cam, material, taller), "due() draws at once")
 	check(place.reflection.render_target_update_mode == mode, "the viewport's own setting is left alone")
+	# Back to every frame: the picture must not stay as the last single draw
+	# left it, even before the next aim.
+	var rid := place.reflection.get_viewport_rid()
+	await process_frame
+	check(int(RenderingServer.viewport_get_update_mode(rid)) != int(mode), "drawn once at a time")
+	picture.every = 1
+	check(int(RenderingServer.viewport_get_update_mode(rid)) == int(mode), "every frame again")
+	for i in 2:
+		await process_frame
+		check(drawn(picture, place, cam, material), "every aim draws again (%d)" % i)
+		check(int(RenderingServer.viewport_get_update_mode(rid)) == int(mode), "and stays on (%d)" % i)
 
 
 func run() -> void:

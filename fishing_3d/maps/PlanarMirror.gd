@@ -12,7 +12,10 @@ extends RefCounted
 ## A picture is drawn on every `every`th frame. The game sets GAME (Lake); at 1
 ## it is left to be drawn each frame, as the place's viewport says, which is
 ## what tools and trials that stand a view and film it expect.
-var every := 1
+var every := 1:
+	set(value):
+		every = value
+		if every <= 1: _release()
 const GAME := 2
 ## Metres past the water at which what it mirrors is taken to stand, for a step
 ## taken between pictures (maps/Mirror.gdshaderinc). 0: endlessly far. A place
@@ -35,6 +38,7 @@ var _from := Transform3D()
 var _fov := 0.0
 var _screen := Vector2.ZERO
 var _material: Material
+var _stilled: SubViewport # Drawn once at a time until _release().
 
 
 ## The next aim draws at once (back from a menu).
@@ -71,6 +75,7 @@ func aim(place, cam: Camera3D, resolution: Vector2i) -> void:
 		# this place's mirror draws at all (Lake stills it while travelling).
 		if view.render_target_update_mode != SubViewport.UPDATE_DISABLED:
 			RenderingServer.viewport_set_update_mode(view.get_viewport_rid(), RenderingServer.VIEWPORT_UPDATE_ONCE)
+			_stilled = view
 	var mirror: Camera3D = place.mirror
 	if view.size != size: view.size = size
 	mirror.fov = cam.fov if wide == 1.0 else rad_to_deg(2.0 * atan(tan(deg_to_rad(cam.fov) * .5) * wide))
@@ -83,6 +88,16 @@ func aim(place, cam: Camera3D, resolution: Vector2i) -> void:
 	material.set_shader_parameter('mirror_narrow', 1.0 / wide)
 	material.set_shader_parameter('mirror_nearness', 1.0 / reach if reach > 0.0 else 0.0)
 	material.set_shader_parameter('mirror_given', true)
+
+
+## Gives the picture back to the viewport's own setting: drawn once, the server
+## leaves it off, and at 1 nothing else would turn it on again.
+func _release() -> void:
+	if is_instance_valid(_stilled):
+		var own := int(_stilled.render_target_update_mode) as RenderingServer.ViewportUpdateMode
+		RenderingServer.viewport_set_update_mode(_stilled.get_viewport_rid(), own)
+	_stilled = null
+	_drawn = -1
 
 
 ## How far the view may turn before the next picture is due at once.
