@@ -95,7 +95,7 @@ func buy(id: Variant) -> void:
 
 func refresh() -> void:
 	if purse == null: return
-	_points.text = "%d점" % purse.points
+	_points.text = Purse.won(purse.points)
 	for id: Variant in _rows:
 		var row: Dictionary = _rows[id]
 		var cost: int
@@ -116,8 +116,8 @@ func refresh() -> void:
 			row.had.text = "" if not has else "쓰는 중" if id == _worn else "가지고 있음"
 			row.buy.visible = not has
 			row.buy.disabled = purse.locked or purse.points < cost
-		row.buy.text = "%d점" % cost
-		row.buy.accessibility_name = "%s %d점에 사기" % [row.title.text, cost]
+		row.buy.text = Purse.won(cost)
+		row.buy.accessibility_name = "%s %s에 사기" % [row.title.text, Purse.won(cost)]
 
 
 # --- Building -------------------------------------------------------------------

@@ -72,12 +72,10 @@ func boards() -> void:
 		if rows.size() != 3 or rows[0] == rows[1] or rows[1] == rows[2] or rows[0] == rows[2]: off.append("%d kinds" % day)
 		if not says.scarce[0].here or local[rows[0]] <= 0: off.append("%d nothing from here" % day)
 		if says.scarce[1].here or rows[1] < local.size() and local[rows[1]] > 0: off.append("%d nothing from elsewhere" % day)
-		var month: int = Time.get_date_dict_from_unix_time(day * 86400).month
 		for one: Dictionary in says.scarce:
 			seen[one.species] = true
 			if one.times < 2.0 or one.times > 4.0 or one.most < 1 or one.most > 3: off.append("%d %s" % [day, one])
-			if month in FishMarket.CLOSED.get(one.species, []): off.append("%d %s out of season" % [day, one.species])
-			if one.over != FishMarket.TOO_SMALL.get(one.species, 0) or one.min_cm > 0 and one.min_cm <= one.over: off.append("%d size %s" % [day, one])
+			if one.min_cm < 0: off.append("%d size %s" % [day, one])
 			sized += int(one.min_cm > 0)
 			# A size asked for has to be one that is caught.
 			if one.min_cm > float(catalog[one.row].nominal_cm) * 1.2: off.append("%d too long %s" % [day, one])
@@ -130,7 +128,7 @@ func keep(hall: FishMarket, purse: Purse, day: int, records: Dictionary, rec: Di
 
 
 func size_for(want: Dictionary) -> float:
-	return maxf(float(catalog[want.row].nominal_cm), maxf(want.min_cm, want.over + 1.0))
+	return maxf(float(catalog[want.row].nominal_cm), want.min_cm)
 
 
 ## A day whose first kind is taken three times over, to have something to count.
@@ -158,7 +156,7 @@ func book() -> void:
 	keep(hall, purse, day, records, fish(want, cm, 5, "release"))
 	keep(hall, purse, day, records, fish(want, float(catalog[want.row].nominal_cm) * .3, 6))
 	var line: Dictionary = hall.lines(day, records, catalog, purse)[0]
-	check(line.ready.size() == (1 if want.min_cm > 0 or want.over > 0 else 2), "only what is in the bag, and long enough: %s" % line)
+	check(line.ready.size() == (1 if want.min_cm > 0 else 2), "only what is in the bag, and long enough: %s" % line)
 	records.extended.pop_back()
 	var had := purse.points
 	var done: Dictionary = hall.weigh(day, records, catalog, purse)
@@ -181,28 +179,6 @@ func book() -> void:
 	check(hall.lines(day, records, catalog, purse)[0].ready.is_empty(), "turning the clock back brings none")
 	keep(hall, purse, day, records, fish(want, cm, 41))
 	check(hall.lines(day, records, catalog, purse)[0].ready.size() == 1, "nor does catching one on the day gone back to, but that one: %s" % hall.lines(day, records, catalog, purse)[0])
-	# Fish too short for the law.
-	for id: String in FishMarket.TOO_SMALL:
-		var limit := float(FishMarket.TOO_SMALL[id])
-		check(not FishMarket.fits({"min_cm": 0, "over": limit}, limit) and FishMarket.fits({"min_cm": 0, "over": limit}, limit + .1), "%s of %d cm goes back" % [id, limit])
-	var seen := 0
-	for on in range(FROM, FROM + DAYS):
-		var says: Array = FishMarket.board(on, catalog).scarce
-		var at_line: int = says.find_custom(func(one: Dictionary) -> bool: return one.over > 0)
-		if at_line < 0: continue
-		var small: Dictionary = says[at_line]
-		purse = Purse.new()
-		hall = FishMarket.new()
-		records = {"extended": []}
-		purse.begin(records)
-		keep(hall, purse, on, records, fish(small, small.over, 1))
-		line = hall.lines(on, records, catalog, purse)[at_line]
-		var points := purse.points
-		if line.small == 1 and line.ready.is_empty() and hall.weigh(on, records, catalog, purse).count == 0 and purse.points == points and points > 0: seen += 1
-		else: check(false, "day %d: %s" % [on, line])
-	check(seen > 10, "the desk turns away what is too short, and leaves its first points be: %d days" % seen)
-
-
 ## A fish kept before today whose worth was only settled after the day began
 ## is still yesterday's; one put in the bag today is still weighed.
 func late() -> void:
@@ -425,7 +401,7 @@ func harbour() -> void:
 	check(waiting, "a portrait not yet ready stays an empty slot without its glow")
 	check(not page._weigh.disabled and page._rows[0].ready.size() == 1 and page._rows[1].ready.is_empty(), "with the one in the bag ready")
 	var gain := FishMarket.gain(catalog[wants[0].row], size_for(wants[0]), wants[0].times)
-	check(page._sum.text == "+%d점" % gain, "and what it adds: " + page._sum.text)
+	check(page._sum.text == "+" + Purse.won(gain), "and what it adds: " + page._sum.text)
 	check(page._row_stamps.size() == 3 and page._row_stamps.values().all(func(mark) -> bool: return mark.stamp().is_empty()), "before weighing, the three stamp places are empty")
 	await process_frame
 	await process_frame
@@ -437,7 +413,7 @@ func harbour() -> void:
 	check(room.encloses(page._weigh.get_global_rect()) and room.encloses(page._list.get_global_rect()), "all on the screen: %s %s" % [page._weigh.get_global_rect(), page._list.get_global_rect()])
 	press(KEY_ENTER)
 	press(KEY_ENTER, false)
-	check(g.f.purse.points == had + gain and page._weigh.disabled and page._said.text.contains("+%d점" % gain), "Enter weighs it: " + page._said.text)
+	check(g.f.purse.points == had + gain and page._weigh.disabled and page._said.text.contains("+" + Purse.won(gain)), "Enter weighs it: " + page._said.text)
 	check(g.market_stamps != null and g.market_stamps.stamp(str(wants[0].species)).get("day", -1) == today \
 		and is_equal_approx(float(g.market_stamps.stamp(str(wants[0].species)).get("cm", 0.0)), size_for(wants[0])), "and leaves its stamp in the book: %s" % g.market_stamps.stamp(str(wants[0].species)))
 	check(page._row_stamps.get(str(wants[0].species), null) != null and not page._row_stamps[str(wants[0].species)].stamp().is_empty(), "with the stamp shown on its line")
@@ -445,11 +421,6 @@ func harbour() -> void:
 	press(KEY_ENTER, false)
 	check(g.f.purse.points == had + gain and Purse.new(g.f.purse.path).points == had + gain, "once")
 	check(g.records.size() + g.ext_records.size() == kept, "and it stays in the bag")
-	# An angler's catch is not for sale, so nothing here may say so.
-	var words := PackedStringArray([page.page_text(), page._said.text, page._plenty.text, page.note.text, page._weigh.text, page.heading.text, FileAccess.get_file_as_string("res://ui/MarketPage.gd"),
-		FileAccess.get_file_as_string("res://maps/photoreal/MarketStall.gd"), FileAccess.get_file_as_string("res://scripts/shop/FishMarket.gd")])
-	var none := RegEx.create_from_string("팔아|팔았|팔기|판매|경매|\\d원")
-	check(none.search("\n".join(words)) == null, "no word of selling")
 	press(KEY_ESCAPE)
 	press(KEY_ESCAPE, false)
 	check(g.screen == "play" and not page.visible, "Esc goes back to the hall")

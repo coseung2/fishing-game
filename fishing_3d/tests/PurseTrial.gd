@@ -109,7 +109,7 @@ func income(bait: String, rig: String, hook: int) -> float:
 func alone(at: String) -> void:
 	var p := Purse.new(at)
 	check(p.points == 0 and p.has_bait("worm") and p.has_hook(5) and not p.has_bait("paste") and not p.has_hook(7), "a new purse has a worm and the first hook")
-	check(p.buy_bag("paste") == "15점이 모자라요" and p.buy_hook(7) == "300점이 모자라요" and p.points == 0 and p.left("paste") == 0, "nothing is had for nothing")
+	check(p.buy_bag("paste") == "1,500원이 모자라요" and p.buy_hook(7) == "30,000원이 모자라요" and p.points == 0 and p.left("paste") == 0, "nothing is had for nothing")
 	check(p.buy_bag("worm") != "" and p.buy_hook(5) != "" and not FileAccess.file_exists(at), "what is free is not sold")
 	check(p.earn(340) and p.buy_bag("paste") == "" and p.buy_hook(7) == "", "a bag and a hook")
 	check(p.points == 25 and p.left("paste") == 10 and p.has_hook(7), "paid for: %d" % p.points)
@@ -198,6 +198,7 @@ func alone(at: String) -> void:
 	var carp := {"nominal_cm": 50.0, "value": 16}
 	check(Purse.worth(carp, 50, "bag") == 16 and Purse.worth(carp, 75, "bag") == 24 and Purse.worth(carp, 500, "bag") == 32, "a bigger one brings more, up to twice")
 	check(Purse.worth(carp, 50, "tank") == 10 and Purse.worth(carp, 50, "release") == 0, "less in the aquarium, nothing let go")
+	check(Purse.won(0) == "0원" and Purse.won(9) == "900원" and Purse.won(1234567) == "123,456,700원", "money is shown in won")
 	var rare := carp.merged({"conservation": {"notice": "보호종"}})
 	check(Purse.worth(rare, 50, "bag") == 16 and Purse.worth(rare, 50, "tank") == 10 and Purse.worth(rare, 50, "release") == 24, "a protected kind may be kept, and brings more let go")
 	check(Requests.LIST.all(func(one: Dictionary) -> bool: return Purse.REQUESTS.has(one.id)) and Purse.REQUESTS.size() == Requests.LIST.size(), "every request has its pay")
@@ -250,8 +251,8 @@ func run() -> void:
 	# Fish kept bring points, and the log's requests theirs.
 	keep("crucian_carp", 24.0, "bag")
 	check(purse.points == 12 + 20, "a crucian carp and the first request: %d" % purse.points)
-	check(g.message.text == "보관 완료  +12점  모두 32점", "and the line says so: " + g.message.text)
-	check(g._later_notices.has("의뢰 완료: 붕어 한 마리 낚기  +20점"), "the request's too: %s" % [g._later_notices])
+	check(g.message.text == "보관 완료  +1,200원  모두 3,200원", "and the line says so: " + g.message.text)
+	check(g._later_notices.has("의뢰 완료: 붕어 한 마리 낚기  +2,000원"), "the request's too: %s" % [g._later_notices])
 	keep("bingeo", 10.0, "bag")
 	check(purse.points == 41 and purse.left("minnow") == 1, "a smelt also goes into the bucket: %d, %d" % [purse.points, purse.left("minnow")])
 	keep("bingeo", 10.0, "tank")
@@ -261,7 +262,7 @@ func run() -> void:
 	# 어름치: 86 points at its usual length, half as much again let go.
 	var eoreumchi: Dictionary = f.catalog[f.catalog.find_custom(func(one: Dictionary) -> bool: return one.species_id == "eoreumchi")]
 	keep("eoreumchi", float(eoreumchi.nominal_cm), "release")
-	check(purse.points == 46 + roundi(eoreumchi.value * 1.5) and "방생 완료  +129점" in g.message.text, "a protected one let go does: %d, %s" % [purse.points, g.message.text])
+	check(purse.points == 46 + roundi(eoreumchi.value * 1.5) and "방생 완료  +12,900원" in g.message.text, "a protected one let go does: %d, %s" % [purse.points, g.message.text])
 	check(g.card._freed_reward == 129 and g.card._shop_rewards.x == 86, "and the card showed both")
 	purse.points = 46
 	# A purse that could not be written for a while.
@@ -274,7 +275,7 @@ func run() -> void:
 	purse.path = home
 	purse._retry_at = 0
 	g._mind_purse()
-	check(purse.points == 55 and purse.left("minnow") == 2 and g._later_notices.has("밀린 점수 +9점  모두 55점"), "paid as soon as it can be: %d %s" % [purse.points, g._later_notices])
+	check(purse.points == 55 and purse.left("minnow") == 2 and g._later_notices.has("밀린 돈 +900원  모두 5,500원"), "paid as soon as it can be: %d %s" % [purse.points, g._later_notices])
 	g._mind_purse()
 	check(purse.points == 55 and Purse.new(home).points == 55, "once")
 	# A request done before there was a purse is told at the lodge, not beside another.
@@ -298,7 +299,7 @@ func run() -> void:
 	check(purse.left("paste") == 10 and purse.points == before - 15, "a click buys a bag")
 	click(shelf._rows[9].buy.get_global_rect().get_center())
 	check(purse.has_hook(9) and not shelf._rows[9].buy.visible and shelf._rows[9].had.text == "가지고 있음", "and a hook, once")
-	check(shelf._points.text == "%d점" % purse.points and shelf._rows["paste"].had.text == "10번 남음", "the shelf says what is left")
+	check(shelf._points.text == Purse.won(purse.points) and shelf._rows["paste"].had.text == "10번 남음", "the shelf says what is left")
 	g.menu("play")
 	check(f.set_hook(9) and not f.set_hook(12), "the hook can be put on")
 

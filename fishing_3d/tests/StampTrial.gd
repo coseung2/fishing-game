@@ -46,7 +46,7 @@ func fish(want: Dictionary, cm: float, tag: int) -> Dictionary:
 
 
 func size_for(want: Dictionary) -> float:
-	return maxf(float(catalog[want.row].nominal_cm), maxf(want.min_cm, want.over + 1.0))
+	return maxf(float(catalog[want.row].nominal_cm), want.min_cm)
 
 
 func run() -> void:

@@ -6,9 +6,8 @@ extends RefCounted
 ## its worth already (Purse.settle), so the desk adds only what is over that,
 ## and never takes any back. The fish stays in every record.
 ##
-## Points are a measure, not money, and nothing on the screen speaks of
-## selling: an angler's catch may not be sold (Fishing Management and Promotion
-## Act, art. 7-2). See docs/place-purpose/estuary_breakwater.md.
+## This is a game: catches are sold for its own money, and no law on sizes,
+## seasons or selling is kept here.
 ##
 ## The board is worked out from the player's own date, so nothing has to be
 ## saved for it to say the same all day. What has to be saved is beside
@@ -42,10 +41,6 @@ const KNOWN := [
 	"mid_latitude_carp", "mid_latitude_catfish", "crucian_carp", "northern_snakehead", "bingeo", "mandarin_fish", "dongjagae",
 	"misgurnus_mizolepis",
 ]
-## No fish this long or shorter may be kept (cm): those the reference confirms.
-const TOO_SMALL := {"gamseongdom": 25, "jopibollak": 23, "jwinoraemi": 20, "mid_latitude_bass": 30}
-## Months in which a kind may not be caught, so the board never asks for it.
-const CLOSED := {"jwinoraemi": [11, 12], "galchi": [7], "mandarin_fish": [5, 6]}
 ## By rarity: the call from and to, in halves, and how many are weighed. A dear
 ## fish is called at less over its worth, or one good day would buy the shop.
 const CALLS := {"common": [3.0, 4.0, 2, 3], "uncommon": [2.5, 3.5, 1, 2], "rare": [2.0, 2.5, 1, 1]}
@@ -119,19 +114,18 @@ static func today() -> int:
 
 
 ## The day's board. scarce: three of {row, species, times, most, min_cm (from
-## this length, 0 for any), over (longer than this, 0 for any), here}, the first
+## this length, 0 for any), here}, the first
 ## of which bites at the breakwater itself and the second only elsewhere.
 ## plenty: two or three rows of the breakwater's own.
 static func board(day: int, catalog: Array) -> Dictionary:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = hash("market %d" % day)
-	var month: int = Time.get_date_dict_from_unix_time(day * 86400).month
 	var local: Array = MapCatalog.find(PLACE).species
 	var here := []
 	var away := []
 	for row in catalog.size():
 		var id := str(catalog[row].get("species_id", ""))
-		if id not in KNOWN or month in CLOSED.get(id, []): continue
+		if id not in KNOWN: continue
 		(here if row < local.size() and local[row] > 0 else away).append(row)
 	var out := []
 	var taken := []
@@ -142,10 +136,10 @@ static func board(day: int, catalog: Array) -> Dictionary:
 		taken.append(row)
 		var call: Array = CALLS.get(str(catalog[row].get("rarity", "common")), CALLS.common)
 		out.append({"row": row, "species": str(catalog[row].species_id), "times": call[0] + .5 * rng.randi_range(0, roundi((call[1] - call[0]) * 2.0)),
-			"most": rng.randi_range(call[2], call[3]), "min_cm": 0, "over": int(TOO_SMALL.get(str(catalog[row].species_id), 0)), "here": row in here})
+			"most": rng.randi_range(call[2], call[3]), "min_cm": 0, "here": row in here})
 	if not out.is_empty() and rng.randf() < SIZED:
 		var one: Dictionary = out[rng.randi() % out.size()]
-		one.min_cm = maxi(one.over + 1, roundi(float(catalog[one.row].get("nominal_cm", 1)) * GOOD_SIZE[rng.randi() % GOOD_SIZE.size()]))
+		one.min_cm = maxi(1, roundi(float(catalog[one.row].get("nominal_cm", 1)) * GOOD_SIZE[rng.randi() % GOOD_SIZE.size()]))
 		one.times = minf(4.0, one.times + .5)
 	var plenty := []
 	var left := here.filter(func(row: int) -> bool: return row not in taken and catalog[row].get("rarity", "") != "rare")
@@ -166,7 +160,7 @@ static func odds_here(place: String, weights: Array, day: int, catalog: Array) -
 
 
 static func fits(want: Dictionary, cm: float) -> bool:
-	return cm >= want.min_cm and (want.over == 0 or cm > want.over)
+	return cm >= want.min_cm
 
 
 ## What the desk adds to what the fish brought when it was kept.
@@ -230,7 +224,7 @@ func lines(day: int, records: Dictionary, catalog: Array, purse: Purse) -> Array
 func weigh(day: int, records: Dictionary, catalog: Array, purse: Purse, stamps = null) -> Dictionary:
 	var out := {"count": 0, "points": 0, "why": ""}
 	if locked or purse == null or purse.locked:
-		out.why = UNREAD if locked else "지갑 파일을 읽지 못해 점수를 드릴 수 없어요"
+		out.why = UNREAD if locked else "지갑 파일을 읽지 못해 돈을 드릴 수 없어요"
 		return out
 	if stamps != null: _stamps = stamps
 	var book = stamps if stamps != null else _stamps

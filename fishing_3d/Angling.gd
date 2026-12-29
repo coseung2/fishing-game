@@ -789,7 +789,7 @@ func tell_requests(done_before:PackedStringArray) -> void:
 	var now_done:=PackedStringArray(Array(Requests.done_ids(catch_log,catalog)).filter(func(id): return id not in done_before))
 	var reward:int=0 if purse==null else purse.pay_requests(now_done)
 	if not finished.is_empty():
-		if reward>0: finished+='  +%d점' % reward
+		if reward>0: finished+='  +'+purse.won(reward)
 		notice.emit(finished)
 		request_done.emit()
 

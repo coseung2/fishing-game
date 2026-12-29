@@ -182,7 +182,6 @@ var clock=GameClock.new()
 var weather=Weathers.new()
 const ExtendedCollectionStore=preload('res://scripts/save/ExtendedCollectionStore.gd')
 const SizeClass=preload('res://scripts/data/SizeClass.gd')
-const SizeLimit=preload('res://scripts/data/SizeLimit.gd')
 const Feeding=preload('res://scripts/fishing/Feeding.gd')
 const SanbitCatchProfile=preload('res://scripts/data/SanbitCatchProfile.gd')
 var journal
@@ -589,11 +588,11 @@ func _paid_for(place: String) -> String:
 	var sum:=_worth(place)
 	var got: Dictionary=f.purse.settle(_kept_fish(),f.catalog)
 	if sum<=0: return ''
-	if got.is_empty(): return '  지갑 파일을 읽지 못해 점수는 그대로예요'
-	if not got.saved: return '  점수는 저장하지 못해서 나중에 다시 더할게요'
-	var told:='  +%d점' % sum
-	if got.points>sum: told+='  밀린 +%d점' % (got.points-sum)
-	told+='  모두 %d점' % f.purse.points
+	if got.is_empty(): return '  지갑 파일을 읽지 못해 돈은 그대로예요'
+	if not got.saved: return '  돈은 저장하지 못해서 나중에 다시 더할게요'
+	var told:='  +'+Purse.won(sum)
+	if got.points>sum: told+='  밀린 +'+Purse.won(got.points-sum)
+	told+='  모두 '+Purse.won(f.purse.points)
 	if got.live>0: told+='  미끼통 %d마리' % f.purse.left(f.Baits.LIVE)
 	return told
 
@@ -616,7 +615,7 @@ func _pay_what_is_owed() -> void:
 	_pay_hauls()
 	var got: Dictionary=f.purse.settle(_kept_fish(),f.catalog)
 	if not got.is_empty() and got.saved and got.points>0:
-		_later_notices.append('밀린 점수 +%d점  모두 %d점' % [got.points,f.purse.points])
+		_later_notices.append('밀린 돈 +%s  모두 %s' % [Purse.won(got.points),Purse.won(f.purse.points)])
 
 ## Between casts: writes down the bait that was used, and tries again what the
 ## disk refused. Tells of trouble once.
@@ -627,7 +626,7 @@ func _mind_purse() -> void:
 	elif not odd_book.owed.is_empty() and wrote and odd_book.flush(): _pay_hauls()
 	elif f.purse.trouble and not _told_purse:
 		_told_purse=true
-		_later_notices.append('미끼와 점수를 저장하지 못했어요. 저장 공간을 확인해 주세요')
+		_later_notices.append('미끼와 돈을 저장하지 못했어요. 저장 공간을 확인해 주세요')
 
 ## Rings the result card's bell for a new species or a new personal best.
 ## The clip is set even when sound is off, so the choice can be checked.
@@ -648,7 +647,6 @@ func _ring_catch_news(kind: StringName) -> void:
 	if audible and chime.stream!=null: chime.play()
 func decide(place):
 	if screen!='result' or pending.is_empty() or card.confirming_unrecorded or place not in ['bag','tank','release']: return
-	if place!='release' and SizeLimit.why_any(f.catalog[int(pending.id)],[pending.cm]+strung.map(func(one): return one.cm))!='': return
 	if ExtendedCollectionStore.is_extended(int(pending.id)):
 		_decide_extended(place)
 		return
@@ -1668,7 +1666,7 @@ func _open_shop() -> void:
 			station_shop.set_purse(f.purse,f.hook_size)
 			# Requests done before there was a purse, or while it could not be saved.
 			var owed: int=0 if f.catch_log==null else f.purse.pay_requests(Requests.done_ids(f.catch_log,f.catalog))
-			if owed>0: station_shop.shelf.say('끝낸 의뢰의 몫 +%d점' % owed)
+			if owed>0: station_shop.shelf.say('끝낸 의뢰의 몫 +'+Purse.won(owed))
 		menu('shop')
 
 ## What the lodge's page shows beside its goods (StationShop.TABS): rows of
@@ -1712,7 +1710,7 @@ func _station_page(tab: StringName) -> Array:
 						text='%d/%d종' % [mini(f.catch_log.species().size(),int(request.kinds)),int(request.kinds)]
 					if not done and not counted and not request.has('kinds') and not request.has('home') and text!='': text='잘 무는 곳: '+text
 					rows.append({'title':Requests.title(f.catalog,request),'text':text,'done':done})
-					if f.purse!=null: rows[-1].pay='' if done else '+%d점' % Purse.REQUESTS[request.id]
+					if f.purse!=null: rows[-1].pay='' if done else '+'+Purse.won(Purse.REQUESTS[request.id])
 		&"records":
 			if f.catch_log==null: rows.append({'title':'조과 일지','text':LOG_UNAVAILABLE})
 			else:

@@ -1,7 +1,7 @@
 extends Control
 const Kit=preload('res://ui/Kit.gd')
 const SizeClass=preload('res://scripts/data/SizeClass.gd')
-const SizeLimit=preload('res://scripts/data/SizeLimit.gd')
+const Purse=preload('res://scripts/shop/Purse.gd')
 const FONT=preload('res://Gowun.ttf')
 const BOLD=preload('res://ui/BoldFont.tres')
 const HomeWater=preload('res://scripts/records/HomeWater.gd')
@@ -104,11 +104,10 @@ func _draw():
 		option(confirmation_rect(1),'기록 없이 방생','Y',hover==1)
 		return
 	if note!='': label_at(x,size.y-114,note,16,Kit.INK_WARM)
-	elif _must_go(): label_at(x,size.y-114,_why_to_go(),16,Kit.CREAM)
 	var gains:=[_shop_rewards.x,_freed_reward,_shop_rewards.y,0]
 	for i in 4:
 		if not offers(i): continue
-		option(rect(i),['보관하기','풀어주기','수족관에 넣기','사진 찍기'][i],['1','2','3','P'][i],hover==i,'  +%d점'%gains[i] if gains[i]>0 else '')
+		option(rect(i),['보관하기','풀어주기','수족관에 넣기','사진 찍기'][i],['1','2','3','P'][i],hover==i,'  +'+Purse.won(gains[i]) if gains[i]>0 else '')
 	if can_release_unrecorded:
 		draw_style_box(Kit.skin('leather' if hover==4 else 'wood'),unrecorded_rect())
 		label_at(x,size.y-16,'기록 없이 방생  [ X ]',14,Kit.CREAM)
@@ -171,14 +170,8 @@ func handle(e):
 			game.landing.zoom=clampf(game.landing.zoom*(1.11 if e.button_index==4 else .9),.55,1.85)
 	if choice==3: photo()
 	elif offers(choice): game.decide(['bag','release','tank'][choice])
-## Too small to keep goes back, whatever the angler would like: one too small
-## fish sends the whole string back, since one choice is made for it.
-func _must_go() -> bool:
-	return _why_to_go()!=''
-func _why_to_go() -> String:
-	return SizeLimit.why_any(game.f.catalog[int(game.pending.id)],[game.pending.cm]+game.strung.map(func(one): return one.cm))
 func offers(i: int) -> bool:
-	return i>=0 and (i in [1,3] or not _must_go())
+	return i>=0
 func photo():
 	busy=true
 	dragging=false

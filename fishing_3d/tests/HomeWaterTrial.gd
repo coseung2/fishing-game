@@ -286,7 +286,7 @@ func on_the_water(folder: String) -> void:
 	check(not lake.pending.has("cm_was") and lake.pending.keys().all(func(key: String) -> bool: return key in ["id", "cm", "grams", "appearance_seed"]), "nothing of it goes into the save's own rows")
 	choose("release")
 	check(lake.home.fish.size() == 1 and lake.home.fish[0].seed == looks and lake.home.fish[0].cm == longer and lake.home.met == 1, "let go once more it is one fish still: %s" % [lake.home.fish])
-	check(lake._later_notices.has("의뢰 완료: 산빛에서 놓아준 물고기 다시 만나기  +50점") and f.purse.points == points + 50, "the request is done and paid: %s" % [lake._later_notices])
+	check(lake._later_notices.has("의뢰 완료: 산빛에서 놓아준 물고기 다시 만나기  +5,000원") and f.purse.points == points + 50, "the request is done and paid: %s" % [lake._later_notices])
 	check(lake.home.fish[0].times == 1 and lake.home.fish[0].first == lake.home._date and "2번째 만남" in HomeWater.story({"on": 20000, "was": 22.0, "cm": 23.0, "days": 2, "times": 2}), "and the meetings are counted: %s" % [lake.home.fish[0]])
 	check("22.0cm에서 %.1fcm로" % longer in str(desk(&"today", "최근에 다시 만남").text), "the ledger tells of the meeting: %s" % desk(&"today", "최근에 다시 만남"))
 	close()
@@ -320,7 +320,7 @@ func on_the_water(folder: String) -> void:
 			lake.release_unrecorded()
 			lake.landing._process(1.2)
 		else: choose("release")
-	check(lake.home.fish.size() == 10 and lake._later_notices.has("의뢰 완료: 산빛 저수지 식구 10마리로 늘리기  +80점"), "ten make a household: %d %s" % [lake.home.fish.size(), lake._later_notices])
+	check(lake.home.fish.size() == 10 and lake._later_notices.has("의뢰 완료: 산빛 저수지 식구 10마리로 늘리기  +8,000원"), "ten make a household: %d %s" % [lake.home.fish.size(), lake._later_notices])
 	# Elsewhere a fish let go is only let go.
 	check(lake.travel("fuji_lake"), "travel away")
 	f.index = row("crucian_carp")
