@@ -26,6 +26,13 @@ func _init() -> void:
 		if one[0] == one[3]: bad.append('labels and measuring share a font')
 		if one[2] != shared.get_string_size('솔바람 7호', HORIZONTAL_ALIGNMENT_LEFT, -1, 40): bad.append('the font of a build measures otherwise')
 	if first[0] == second[0]: bad.append('two builds were given one font')
+	# Both threads at work at once, each in ever new weights: with one font for
+	# both, the game is gone within a second here, and this trial with it.
+	for round in 8:
+		var thread := Thread.new()
+		thread.start(func() -> void: _work(PlaceFont.measure(), .001))
+		_work(shared, .0005)
+		thread.wait_to_finish()
 	var named := 0
 	for path: String in _scripts('res://maps') + _scripts('res://assets'):
 		if not FileAccess.get_file_as_string(path).contains('Gowun.ttf'): continue
@@ -35,6 +42,14 @@ func _init() -> void:
 	for line: String in bad: print('PLACE_FONT ', line)
 	print('PLACE_FONT %s' % ('PASS' if bad.is_empty() else 'FAIL'))
 	quit(0 if bad.is_empty() else 1)
+
+
+func _work(font: FontFile, off: float) -> void:
+	for i in 60:
+		var weight := FontVariation.new()
+		weight.base_font = font
+		weight.variation_embolden = .01 * i + off
+		weight.get_string_size('솔바람 7호', HORIZONTAL_ALIGNMENT_LEFT, -1, 40)
 
 
 func _ask() -> Array:
