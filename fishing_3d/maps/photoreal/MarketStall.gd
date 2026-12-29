@@ -157,11 +157,16 @@ func _shade(place, head: Vector3, way: Vector3) -> void:
 
 
 static func _inside_out(tool: SurfaceTool) -> SurfaceTool:
-	var arrays := tool.commit().surface_get_arrays(0)
+	# Only CPU vertices are needed. Match the old intermediate mesh's
+	# 16-bit octahedral normal encoding before reversing its inside face.
+	var arrays := tool.commit_to_arrays()
 	var out := Mesher.surface()
 	var v: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
 	var n: PackedVector3Array = arrays[Mesh.ARRAY_NORMAL]
 	var uv: PackedVector2Array = arrays[Mesh.ARRAY_TEX_UV]
+	for i in n.size():
+		var packed := (n[i].octahedron_encode() * 65535.0).floor()
+		n[i] = Vector3.octahedron_decode(packed / 65535.0)
 	for i in range(0, v.size(), 3):
 		for k: int in [0, 2, 1]: Mesher._vert(out, v[i + k], -n[i + k], uv[i + k])
 	return out
