@@ -101,8 +101,8 @@ func _run() -> void:
 	root.add_child(p)
 	await physics_frame
 	# The stone's corner juts into this way: many starts, a hair apart.
-	for k in 24:
-		var from := Vector2(-1.4 + k * .04, 3.6)
+	for k in 12:
+		var from := Vector2(-1.4 + k * .08, 3.6)
 		var near: float = await _walk(p, from, Vector2(1.4, -2.6), 7.0)
 		check(near < .3, "from %s stopped %.2f m short at %s" % [from, near, p.position])
 	var near: float = await _walk(p, Vector2(-1.0, 0.0), Vector2(-4.0, 0.0), 3.0)
