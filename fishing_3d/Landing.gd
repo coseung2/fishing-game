@@ -5,7 +5,7 @@ const TugSurfaceCue:=preload("res://scripts/fishing/TugSurfaceCue.gd")
 const Net:=preload('res://assets/LandingNet.gd')
 var game
 var specimen
-var net=Node3D.new()
+var net: Node3D
 var origin=Vector3.ZERO
 var elapsed=0.0
 var jumping=false

@@ -646,7 +646,7 @@ func _kept_fish() -> Dictionary:
 func _ready_to_keep() -> void:
 	if f.purse==null: return
 	f.purse.ready_for_catch()
-	if market!=null: market.mind_day(FishMarket.today(),f.purse,_kept_fish())
+	if market!=null: market.mind_day(calendar_day.call(),f.purse,_kept_fish())
 
 ## Fish kept while the purse could not be written.
 func _pay_what_is_owed() -> void:
@@ -826,10 +826,11 @@ func _next_later_notice() -> void:
 		notify(_later_notices.pop_front())
 ## Midnights of the outing's own clock so far.
 var _midnights:=0
+var calendar_day: Callable = FishMarket.today
 ## The day the schools go by: the player's own, which turns at their midnight,
 ## and within it each day of the outing's clock.
 func _day_out() -> int:
-	return int(Time.get_unix_time_from_datetime_dict(Time.get_date_dict_from_system())/86400.0)*64+_midnights
+	return int(calendar_day.call())*64+_midnights
 ## Runs the outing's clock and weather by one play frame. Nothing is said of a
 ## new hour, weather or tide: the sky, the shore's sounds and the line in the
 ## corner (conditions_text) show them.
@@ -2726,7 +2727,7 @@ func _arrive() -> void:
 	_ambience=w.ambience()
 	_apply_beds()
 	w.set_audible(audible)
-	if w.has_method('bind_weir'): w.bind_weir(save_path,clock)
+	if w.has_method('bind_weir'): w.bind_weir(save_path,clock,calendar_day.call())
 	_hang_door_chime()
 	ring_at=Vector3.ZERO
 	ring_time=10.0
@@ -2920,7 +2921,7 @@ func _load_collection() -> void:
 	ext_records=collection.view()
 
 func _species_weights_here() -> Array:
-	return FishMarket.odds_here(map_id,catchable_species_weights(w.species_weights()),FishMarket.today(),f.catalog)
+	return FishMarket.odds_here(map_id,catchable_species_weights(w.species_weights()),calendar_day.call(),f.catalog)
 
 ## Also used by the destination preview before the selected world is built.
 func catchable_species_weights(weights: Array) -> Array:
