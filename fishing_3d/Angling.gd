@@ -886,6 +886,8 @@ func cancel(msg=''):
 	_tug_near=false
 	_native_hand_cast=false
 	_bank_feet=Vector3.INF
+	_sea_bank_path.clear()
+	_sea_plan_wait=0.0
 	_latch_at_splash=false
 	_manual_wind=false
 	_settle_wind_scale=0.0
@@ -992,6 +994,10 @@ func carried(turn: float, shift: Vector2) -> void:
 	if turn != 0.0 and phase in ['wait', 'bite', 'retrieve', 'fight', 'land']:
 		stance = Basis(Vector3.UP, turn) * stance
 		if phase=='land' and _bank_feet.is_finite(): _bank_feet=Basis(Vector3.UP, turn)*_bank_feet
+		if phase=='land':
+			# These are desired hull-relative water points, unlike the fish.
+			if _moored_from.is_finite(): _moored_from=Basis(Vector3.UP,turn)*_moored_from
+			for i in _sea_bank_path.size(): _sea_bank_path[i]=Basis(Vector3.UP,turn)*_sea_bank_path[i]
 	if shift != Vector2.ZERO and phase in ['flight', 'wait', 'bite', 'retrieve', 'fight', 'land']:
 		var d := Vector3(-shift.x, 0.0, -shift.y)
 		start += d
@@ -2121,6 +2127,9 @@ var _moored_from:=Vector3.INF
 # The last actual foot anchor used by the bank solver, not its transient
 # mooring-search origin. Input may check the net between physics ticks.
 var _bank_feet:=Vector3.INF
+# Only the moving ocean boat uses a ray-confirmed route around its hull.
+var _sea_bank_path:Array[Vector3]=[]
+var _sea_plan_wait:=0.0
 ## Finds the fish its place in the water before these feet. False when there
 ## is none.
 func _moor(feet:Vector3,world,player)->bool:
@@ -2130,7 +2139,7 @@ func _moor(feet:Vector3,world,player)->bool:
 	var far:=_water_along(feet,eye,way,world,player)
 	# From a timber pier the closest open water can be beside the cast.
 	# Search only within arm/net reach, not more nine-metre sight rays.
-	if world!=null and (far<0.0 or far>NET_REACH):
+	if world!=null and not world.has_method('boat_at') and (far<0.0 or far>NET_REACH):
 		var forward:=way
 		for degrees:float in [-30.,30.,-60.,60.,-90.,90.]:
 			var aside:=forward.rotated(Vector3.UP,deg_to_rad(degrees))
@@ -2168,6 +2177,8 @@ func _to_bank(player,world=null)->void:
 		state.result=''
 		return
 	phase='land'
+	_sea_bank_path.clear()
+	_sea_plan_wait=0.0
 	timer=0.0
 	# Retain the remaining line: entering this state is not an instant
 	# teleport from the fish's position to the net.
@@ -2232,6 +2243,88 @@ func use_net(player=null,world=null)->void:
 		if not _bank_water_at(fish_at,eye,world,player.get_world_3d().direct_space_state): return
 	net_in=0.0
 
+## A shore point can be wet while the path to it passes under the hull.
+## Sample the whole segment, not just the seabed or its endpoint.
+func _sea_water_segment(a:Vector3,b:Vector3,eye:float,world,space)->bool:
+	var pieces:=maxi(1,ceili(a.distance_to(b)/.12))
+	for i in pieces+1:
+		if not _bank_water_at(a.lerp(b,float(i)/pieces),eye,world,space): return false
+	return true
+
+## The angler chooses a side by walking there. Do not steer the fish using
+## the rendered specimen's lip: that point moves with the animation.
+func _sea_nearest_water(feet:Vector3,eye:float,world,player)->Vector3:
+	var best:=Vector3.INF
+	var closest:=INF
+	var old_distance:=INF
+	for i in 24:
+		var way:=Vector3.FORWARD.rotated(Vector3.UP,world.helm.yaw+i*TAU/24.0)
+		var far:=_water_along(feet,eye,way,world,player,NET_REACH+.001)
+		if far<0.0: continue
+		var at:=feet+way*far
+		at.y=0.0
+		var from_old:=at.distance_squared_to(bank_at)
+		if far<closest-.001 or (absf(far-closest)<.001 and from_old<old_distance):
+			best=at
+			closest=far
+			old_distance=from_old
+	return best
+
+## Search the four outside corners of the real hull. A segment is admitted
+## only after the same water rays used by the landing gate have confirmed it.
+func _sea_route(goal:Vector3,eye:float,world,space)->Array[Vector3]:
+	var route:Array[Vector3]=[]
+	if _sea_water_segment(bank_at,goal,eye,world,space):
+		route.append(goal)
+		return route
+	var corners:Array[Vector3]=[]
+	for x in [-world.HALF_BEAM-.35,world.HALF_BEAM+.35]:
+		for z in [world.BOW_Z-.35,world.STERN_Z+.35]:
+			corners.append(Basis(Vector3.UP,world.helm.yaw)*Vector3(x,0,z))
+	var length:=INF
+	for a in corners:
+		if not _sea_water_segment(bank_at,a,eye,world,space): continue
+		if _sea_water_segment(a,goal,eye,world,space):
+			var one:=bank_at.distance_to(a)+a.distance_to(goal)
+			if one<length:
+				length=one
+				route.assign([a,goal])
+		for b in corners:
+			if a==b: continue
+			var two:=bank_at.distance_to(a)+a.distance_to(b)+b.distance_to(goal)
+			if two>=length: continue
+			if _sea_water_segment(a,b,eye,world,space) and _sea_water_segment(b,goal,eye,world,space):
+				length=two
+				route.assign([a,b,goal])
+	return route
+
+func _sea_remoor(dt:float,feet:Vector3,world,player)->void:
+	if not player is Node3D or not player.is_inside_tree(): return
+	var space=player.get_world_3d().direct_space_state
+	var eye:float=player.eye.global_position.y
+	_sea_plan_wait=maxf(0.0,_sea_plan_wait-dt)
+	if feet.distance_to(_moored_from)>.12 and _sea_plan_wait<=0.0:
+		_sea_plan_wait=.16
+		_moored_from=feet
+		var goal:=_sea_nearest_water(feet,eye,world,player)
+		_sea_bank_path.clear()
+		if goal.is_finite(): _sea_bank_path=_sea_route(goal,eye,world,space)
+	if _sea_bank_path.is_empty(): return
+	var goal:=_sea_bank_path[0]
+	var led:=bank_at.move_toward(goal,dt*2.2)
+	var fish_at:=bank_at+bank_away*gap
+	var led_fish:=led+bank_away*gap
+	if not _sea_water_segment(bank_at,led,eye,world,space):
+		# A moving hull may close a route. The next bounded replan uses
+		# its current actual orientation, not a stale waypoint.
+		_moored_from=Vector3.INF
+		return
+	if not _sea_water_segment(fish_at,led_fish,eye,world,space) or not _sea_water_segment(led,led_fish,eye,world,space):
+		# Keep the fish in its old water while winding removes the gap.
+		return
+	bank_at=led
+	if bank_at.distance_to(goal)<.001: _sea_bank_path.pop_front()
+
 func _at_bank(dt:float,player,world)->void:
 	var winding:bool=held and not bail_open
 	tech.winding=winding and gap>0.0
@@ -2249,7 +2342,10 @@ func _at_bank(dt:float,player,world)->void:
 	if not feet.is_finite():
 		in_reach=false
 		return
-	if _bank_m>=BANK_SCAN_M:
+	var at_sea:bool=world!=null and world.has_method('boat_at')
+	if at_sea:
+		if raised<=.05 and net_in<0.0: _sea_remoor(dt,feet,world,player)
+	elif _bank_m>=BANK_SCAN_M:
 		# Keep the verified outboard anchor. Leading it through the planks
 		# toward approaching feet would give the net a dry shortcut.
 		_moored_from=feet
@@ -2277,8 +2373,15 @@ func _at_bank(dt:float,player,world)->void:
 		# Once wound to the outboard edge, a kick goes back out along the
 		# open cast, never towards the approaching feet through the deck.
 		bank_away=((target-start)*Vector3(1,0,1)).normalized()
+	if at_sea and gap<=.001 and _sea_bank_path.is_empty():
+		var outward:=((bank_at-feet)*Vector3(1,0,1)).normalized()
+		if outward!=Vector3.ZERO: bank_away=outward
+	var old_gap:=gap
 	if kicking and raised<=.05: gap=maxf(gap,minf(gap+_swims()*.8*dt,2.4))
 	elif winding: gap=maxf(0.0,gap-.85*wind_scale*dt)
+	if at_sea and gap!=old_gap and player is Node3D and player.is_inside_tree():
+		var eye:float=player.eye.global_position.y
+		if not _sea_water_segment(bank_at+bank_away*old_gap,bank_at+bank_away*gap,eye,world,player.get_world_3d().direct_space_state): gap=old_gap
 	if net_in>=0.0:
 		net_in+=dt
 		if kicking and net_in>NET_S*.45:

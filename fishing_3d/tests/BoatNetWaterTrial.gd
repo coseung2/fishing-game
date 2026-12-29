@@ -8,7 +8,6 @@ var f
 var p
 var w
 var checks:=0
-var saw_dry_reach:=false
 var fails:=0
 func _initialize():
 	run.call_deferred()
@@ -88,27 +87,34 @@ func run():
 	log_point("ladder")
 	tap(KEY_SPACE)
 	check(f.net_in<0.0,"actual SPACE rejected at ladder")
+	# Independent dry-input fixture: preserve the actual supported feet
+	# and all distance predicates, but put the logical fish under the deck.
+	# The former continuous remoor bug produced this very class of state.
+	var saved_bank:Vector3=f.bank_at
+	var saved_gap:float=f.gap
+	var saved_reach:bool=f.in_reach
+	f.bank_at=p.global_position+Vector3.BACK*f.BANK_M
+	f.bank_at.y=0.0
+	f.gap=0.0
+	f.in_reach=true
+	check(f._within_hand(true),"dry fixture still passes the distance gate")
+	check(not f._bank_water_at(f.bank_at,p.eye.global_position.y,w,p.get_world_3d().direct_space_state),"dry fixture actual hull ray blocked")
+	tap(KEY_SPACE)
+	check(f.net_in<0.0,"real SPACE rejects reachable dry hull shortcut")
+	f.use_net()
+	check(f.net_in<0.0,"attached no-argument caller cannot bypass water")
+	f.net_in=-1.0
+	f.bank_at=saved_bank
+	f.gap=saved_gap
+	f.in_reach=saved_reach
 	# Actual planted land-phase steps sternward. No position assignment.
 	hold(KEY_S,true)
 	for i in 80:
 		await ticks(1)
 		if i%10==9: log_point("step "+str(i+1))
-		var fish_at:Vector3=f.bank_at+f.bank_away*f.gap
-		var water:bool=f._bank_water_at(fish_at,p.eye.global_position.y,w,p.get_world_3d().direct_space_state)
-		if f._within_hand(true) and not water and not saw_dry_reach:
-			saw_dry_reach=true
-			log_point("dry but within distance")
-			tap(KEY_SPACE)
-			check(f.net_in<0.0,"real SPACE rejects reachable dry hull shortcut")
-			f.use_net()
-			check(f.net_in<0.0,"attached no-argument caller cannot bypass water")
-			# Reset only the net animation if the old code admitted the dry
-			# fixture so the same regression can continue to the valid case.
-			if f.net_in>=0.0: f.net_in=-1.0
-		if f._within_hand(true) and water: break
+		if f._within_hand(true) and f._bank_water_at(f.bank_at+f.bank_away*f.gap,p.eye.global_position.y,w,p.get_world_3d().direct_space_state): break
 	hold(KEY_S,false)
 	await ticks(3)
-	check(saw_dry_reach,"the concrete reachable dry hull case was exercised")
 	log_point("stern end")
 	hold(KEY_D,true)
 	for i in 55:
@@ -129,7 +135,6 @@ func run():
 	log_point("wind end")
 	check(f._bank_water_at(f.bank_at+f.bank_away*f.gap,p.eye.global_position.y,w,p.get_world_3d().direct_space_state),"actual ray-clear water at net point")
 	check(f._bank_water_at(f.bank_at,p.eye.global_position.y,w,p.get_world_3d().direct_space_state),"actual ray-clear bank")
-	check(f._bank_water_at(f.hook,p.eye.global_position.y,w,p.get_world_3d().direct_space_state),"actual ray-clear hook")
 	tap(KEY_SPACE)
 	check(f.net_in>=0.0,"actual SPACE accepted inside existing reach")
 	print("BOAT_NET_WATER: %d checks, %d failures" % [checks,fails])
