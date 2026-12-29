@@ -17,6 +17,9 @@ const LANE := [Vector2(-46, 11.5), Vector2(-41, 9.2), Vector2(-37.4, 8.2)]
 const ROCK := Vector2(-36.6, 8.0)
 ## A tall old pine on the north bank: the far mark from the arrival spot.
 const OLD_PINE := Vector2(-13.5, -38.5)
+## A rock away from the back whose underside showed (tests/FloatingRockTrial.gd):
+## (x, z) of its middle, and how far it is let down.
+const SUNK := Vector3(15.3, -45.2, .5)
 
 
 static func near(x: float, z: float) -> bool:
@@ -80,17 +83,24 @@ func _grow(poses: Dictionary, stand: FastNoiseLite, own_rows: Dictionary) -> voi
 
 func _spread(id: String, poses: Array, from: float, to: float, shade := false, hard := 0.0) -> void:
 	if id != 'litter':
-		var stone: bool = Cover.PIECES.get(id, {}).get('stone', false)
-		var tall := not (id.begins_with('weed') or id == 'branch')
-		var out := func(t: Transform3D) -> bool:
-			var x := t.origin.x
-			var z := t.origin.z
-			return on_way(x, z, 1.1) or (tall and near(x, z) and place.steepness(x, z) > 1.15)
-		# A rock is shrunk to nothing rather than taken out of the list: its
-		# place in the list picks its shape, and so every other rock's.
-		if stone: poses = settle(id, poses.map(func(t: Transform3D) -> Transform3D: return t.scaled_local(Vector3.ONE * .001) if out.call(t) else t))
-		else: poses = poses.filter(func(t: Transform3D) -> bool: return not out.call(t))
+		# Worked out once and kept with the place's bake.
+		var given := poses
+		poses = place.keep('headland_spread', func() -> Array: return _cleared(id, given))
 	if not poses.is_empty(): super(id, poses, from, to, shade, hard)
+
+
+## The scatter with the way and the steep face left clear, the rocks bedded.
+func _cleared(id: String, poses: Array) -> Array:
+	var stone: bool = Cover.PIECES.get(id, {}).get('stone', false)
+	var tall := not (id.begins_with('weed') or id == 'branch')
+	var out := func(t: Transform3D) -> bool:
+		var x := t.origin.x
+		var z := t.origin.z
+		return on_way(x, z, 1.1) or (tall and near(x, z) and place.steepness(x, z) > 1.15)
+	# A rock is shrunk to nothing rather than taken out of the list: its
+	# place in the list picks its shape, and so every other rock's.
+	if stone: return settle(id, poses.map(func(t: Transform3D) -> Transform3D: return t.scaled_local(Vector3.ONE * .001) if out.call(t) else t))
+	return poses.filter(func(t: Transform3D) -> bool: return not out.call(t))
 
 
 ## How far the underside of a rock stands above the ground at its worst.
@@ -114,6 +124,8 @@ func settle(id: String, poses: Array) -> Array:
 		var t: Transform3D = poses[i]
 		var box: AABB = kinds[i % kinds.size()][0].get_aabb()
 		var tall := box.size.y * t.basis.get_scale().y
+		var middle := t * box.get_center()
+		if Vector2(middle.x, middle.z).distance_to(Vector2(SUNK.x, SUNK.y)) < .4: t.origin.y -= SUNK.z
 		if not near(t.origin.x, t.origin.z) or tall < .2:
 			out.append(t)
 			continue
@@ -142,10 +154,18 @@ func settle(id: String, poses: Array) -> Array:
 ## The reservoir's own wood, then the pines along the back and the old pine.
 func wood(groups: Array) -> void:
 	super(groups)
+	var stand: Dictionary = place.keep('headland_wood', _pines)
+	for root: Vector3 in stand.roots: place.solid(root + Vector3.UP * 2, Vector3(.34, 5, .34))
+	place.solid((stand.foot as Vector3) + Vector3.UP * 2, Vector3(.6, 5, .6))
+	Trees.plant(place, stand.poses, {})
+
+
+func _pines() -> Dictionary:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 5120
 	var poses := {'pine_a': [], 'pine_b': []}
 	var stood: Array[Vector2] = []
+	var roots: Array[Vector3] = []
 	for i in 600:
 		if stood.size() >= 34: break
 		var along := rng.randi_range(0, RIDGE.size() - 3)
@@ -158,19 +178,29 @@ func wood(groups: Array) -> void:
 		var root := Vector3(at.x, place.drawn_height(at.x, at.y) - .2, at.y)
 		poses['pine_a' if stood.size() % 3 != 0 else 'pine_b'].append(Transform3D(Basis(Vector3.UP, turn).scaled(Vector3.ONE * tall), root))
 		stood.append(at)
-		place.solid(root + Vector3.UP * 2, Vector3(.34, 5, .34))
+		roots.append(root)
 	var foot := Vector3(OLD_PINE.x, place.drawn_height(OLD_PINE.x, OLD_PINE.y) - .15, OLD_PINE.y)
 	# It has grown out toward the light over the water.
 	var lean := Basis(Vector3.RIGHT, .09)
 	poses.pine_a.append(Transform3D(lean * Basis(Vector3.UP, 2.1).scaled(Vector3(1.15, 1, 1.15) * 17.5), foot))
-	place.solid(foot + Vector3.UP * 2, Vector3(.6, 5, .6))
-	Trees.plant(place, poses, {})
+	return {'poses': poses, 'roots': roots, 'foot': foot}
 
 
 ## Undergrowth on the back, granite set into its face, the sitting rock and the
 ## stones at the old pine's foot, all of them the reservoir's own.
 func cover() -> void:
 	super()
+	var made: Dictionary = place.keep('headland_cover', _bedding)
+	_spread('grass', made.green.grass, 15.0, 105.0)
+	_spread('fern', made.green.fern, 20.0, 85.0)
+	_spread('shrub', made.green.shrub, 20.0, 130.0, true)
+	for id: String in made.stones: Cover.spread(place, id, made.stones[id], 30.0, 170.0, true, .45)
+	for id: String in made.foot: Cover.spread(place, id, made.foot[id], 30.0, 170.0, true, .45)
+	if not made.roots.is_empty(): Cover.spread(place, 'roots', made.roots, 24.0, 120.0, true, .3)
+
+
+## Where everything on and under the back goes.
+func _bedding() -> Dictionary:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 5121
 	var green := {'grass': [], 'fern': [], 'shrub': []}
@@ -184,9 +214,6 @@ func cover() -> void:
 		if on_way(x, z, 1.2) or place.steepness(x, z) > 1.1 or float(place.height(x, z)) < .25: continue
 		var id := 'grass' if roll < .55 else ('fern' if roll < .9 else 'shrub')
 		green[id].append(Transform3D(Basis(Vector3.UP, turn).scaled(Vector3.ONE * size), Vector3(x, place.drawn_height(x, z) - .04, z)))
-	_spread('grass', green.grass, 15.0, 105.0)
-	_spread('fern', green.fern, 20.0, 85.0)
-	_spread('shrub', green.shrub, 20.0, 130.0, true)
 	var stones := {'grey_a': [], 'grey_b': [], 'moss_a': []}
 	var kinds := ['grey_a', 'grey_b', 'grey_a', 'moss_a', 'grey_b']
 	var laid: Array[Vector2] = []
@@ -233,12 +260,14 @@ func cover() -> void:
 				roots.append(Transform3D(Basis(Vector3.UP, rng.randf() * TAU).scaled(Vector3.ONE * rng.randf_range(.6, .95)),
 					Vector3(q.x, place.drawn_height(q.x, q.y) - .25, q.y)))
 		z += .6
+	var bedded := {}
 	for id: String in stones:
 		if stones[id].is_empty(): continue
 		# The sitting rock, last of grey_a, keeps the place it was given.
 		var sat: Array = stones[id].slice(stones[id].size() - 1) if id == 'grey_a' else []
 		var rest: Array = stones[id].slice(0, stones[id].size() - sat.size())
-		Cover.spread(place, id, settle(id, rest) + sat, 30.0, 170.0, true, .45)
+		bedded[id] = settle(id, rest) + sat
+	var shore := {}
 	for id: String in foot:
-		if not foot[id].is_empty(): Cover.spread(place, id, settle(id, foot[id]), 30.0, 170.0, true, .45)
-	if not roots.is_empty(): Cover.spread(place, 'roots', roots, 24.0, 120.0, true, .3)
+		if not foot[id].is_empty(): shore[id] = settle(id, foot[id])
+	return {'green': green, 'stones': bedded, 'foot': shore, 'roots': roots}

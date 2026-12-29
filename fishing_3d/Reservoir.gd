@@ -510,8 +510,11 @@ func paved(x:float,_z:float)->bool:
 	return absf(x)<2.0
 ## The ring path round the basin (d ~ 5 m).
 func trail(x:float,z:float,d:float)->float:
-	if painting and Head.near(x,z) and absf(z)<16.0: return Head.way_off(x,z)
-	return d-5.0+sin(x*.3)*.8
+	var shore_path:=d-5.0+sin(x*.3)*.8
+	if not painting or not Head.near(x,z): return shore_path
+	var way:float=Head.way_off(x,z)
+	# The path by the water runs into the way round at both its ends.
+	return way if absf(z)<16.0 or way<absf(shore_path) else shore_path
 ## The far side as the pier sees it.
 func across(_x:float,z:float)->bool:
 	return z<20.0
