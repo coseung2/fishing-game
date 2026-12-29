@@ -24,6 +24,7 @@ var _ground_rng := RandomNumberGenerator.new()
 var _ground_cue := 6.0
 var _travel_to:=''
 var _travel_at:=0
+var _card_textures:=preload('res://maps/CardTexturePrefetch.gd').new()
 ## The next place, building on its own thread while this one is still shown
 ## (Forward+; elsewhere travel() builds it on the spot).
 var _ahead=null
@@ -951,6 +952,7 @@ func _angling_notice(text: String) -> void:
 	else:
 		notify(text)
 func menu(next, capture_click=false):
+	if next not in ['intro','pause']: _cancel_card_reads()
 	if next=='play': _played=true
 	var was_visit: bool = screen in ['tank','shop']
 	var is_visit: bool = next in ['tank','shop']
@@ -1090,6 +1092,7 @@ func refresh_picker() -> void:
 func start_from_title(capture_click:=false) -> void:
 	if _travel_to!='':
 		if _builds_ahead() and _travel_to!=map_id:
+			if _ahead_work==null: _card_textures.commit(_travel_to)
 			_start_when_ready=true
 			_start_click=capture_click
 			_travel_at=0
@@ -1120,6 +1123,7 @@ func _still_place() -> void:
 
 ## The way is over, there or not: a place that was not left goes on as before.
 func _end_trip() -> void:
+	_cancel_card_reads()
 	if not _stilled.is_empty() and is_instance_valid(_stilled[0]) and _stilled[0]==w:
 		w.process_mode=_stilled[1]
 		for one:Array in _stilled[2]:
@@ -1145,11 +1149,12 @@ func _tend_travel() -> void:
 		if _ahead_id!=_travel_to: # Another card was turned up meanwhile.
 			_ahead.free()
 			_ahead=null
+			_cancel_card_reads() # now the abandoned builder has joined
 			_settle_plants()
 	if _travel_to=='' or screen not in ['intro','pause']:
 		if not _stilled.is_empty(): _end_trip() # Called off on the way.
 		return
-	if Time.get_ticks_msec()<_travel_at: return
+	if not _start_when_ready and (Time.get_ticks_msec()<_travel_at or not chrome.travel_open or chrome.settings_open or not picker.is_visible_in_tree()): return
 	# Looking at a card reads the place's script but builds nothing: the
 	# places share leaf and water materials, and a place only looked at would
 	# leave its wind in them.
@@ -1170,20 +1175,64 @@ func _tend_travel() -> void:
 ## read on another thread: up to a second the first time in a run, during which
 ## the travel picture stood still. True once it is in; one is read at a time.
 var _read_path:=''
-var _read:Resource # Held till the next is read, or it would be let go again.
+var _read_wanted:=''
+var _read:Resource # Kept until arrival or cancellation.
 var _read_over:=false
+var _read_polled_frame:=-1
+
+func _poll_script_read() -> void:
+	if _read_path=='' or _read_over: return
+	var frame:=Engine.get_process_frames()
+	if _read_polled_frame==frame: return
+	_read_polled_frame=frame
+	var status:=ResourceLoader.load_threaded_get_status(_read_path)
+	if status==ResourceLoader.THREAD_LOAD_IN_PROGRESS: return
+	if status!=ResourceLoader.THREAD_LOAD_INVALID_RESOURCE:
+		var got:=ResourceLoader.load_threaded_get(_read_path)
+		if _read_wanted==_read_path: _read=got
+	_read_over=true
+	if _read_wanted!=_read_path: _read_path=''
+
+func _forget_script_read() -> void:
+	_read_wanted=''
+	_read=null
+	if _read_over: _read_path=''
+
 func _script_read(path:String) -> bool:
+	_read_wanted=path
+	# _tick_card_textures polls the existing owned ticket once this frame.
 	if _read_path!='' and not _read_over:
-		if ResourceLoader.load_threaded_get_status(_read_path)==ResourceLoader.THREAD_LOAD_IN_PROGRESS: return false
-		_read=ResourceLoader.load_threaded_get(_read_path)
-		_read_over=true
+		# An explicit click may take the ordinary creation path without
+		# waiting for a previous card's speculative script read.
+		return _start_when_ready and _read_path!=path
 	if _read_path==path: return true
 	preload('res://maps/SkyShaders.gd').ready() # Boot has, if it ran.
 	_read=null
 	_read_path=path
-	# Not to be had this way: MapCatalog.create() reads it itself.
-	_read_over=ResourceLoader.load_threaded_request(path)!=OK
+	# A cached or foreign request is not ours to get; creation reads it normally.
+	_read_over=ResourceLoader.has_cached(path) or ResourceLoader.load_threaded_get_status(path)!=ResourceLoader.THREAD_LOAD_INVALID_RESOURCE
+	if not _read_over:
+		_read_polled_frame=Engine.get_process_frames()
+		_read_over=ResourceLoader.load_threaded_request(path)!=OK
 	return _read_over
+
+func _cancel_card_reads() -> void:
+	# A committed builder keeps its read-only references until it joins,
+	# even if the player changes cards while it winds down.
+	if _ahead_work!=null: return
+	_card_textures.cancel()
+	_forget_script_read()
+
+func _tick_card_textures() -> void:
+	_poll_script_read() # drain abandoned script requests even when the cards close
+	var active: bool=_builds_ahead() and screen in ['intro','pause'] and chrome.travel_open \
+		and not chrome.settings_open and picker.is_visible_in_tree() and not _start_when_ready
+	var chosen: String=picker.chosen() if active else ''
+	if not active and not _start_when_ready and _ahead_work==null: _forget_script_read()
+	# An active or abandoned builder and the warmup/portrait readers can
+	# own other resource work. Do not start a new speculative cohort then.
+	var competing: bool=_ahead_work!=null or not warmup._asked.is_empty() or not fish_portraits._queue.is_empty()
+	_card_textures.tick(chosen,active and chosen!=map_id,Time.get_ticks_msec(),competing)
 
 ## The place in sight has its own plants' colours, ground and wind again,
 ## whatever was built ahead of it.
@@ -2199,6 +2248,9 @@ func _exit_tree():
 		home.flush(true)
 		odd_book.flush(true)
 	_drop_ahead()
+	_card_textures.shutdown()
+	_forget_script_read()
+	_poll_script_read() # terminal only; engine owns unfinished tasks on exit
 	pointer.stop()
 
 # In unlocked-look mode a stationary hold is a crank. A drag remains a look;
@@ -2479,6 +2531,7 @@ func press_slot(slot:int) -> void:
 func play_tackle(kind:StringName) -> void: _play_tackle(kind)
 
 func _process(_dt):
+	_tick_card_textures()
 	_tend_travel()
 	if screen in ['intro','shop','pause'] and (_shop_recovery_due or not _shop_recovery.is_empty()) and Time.get_ticks_msec()>=_shop_next_replay_msec:
 		_shop_next_replay_msec=Time.get_ticks_msec()+120
@@ -2744,6 +2797,7 @@ func _toggle_keys() -> void:
 	else: chrome.open_settings('controls')
 
 func _forget_choice() -> void:
+	_cancel_card_reads()
 	_travel_to=''
 	_start_when_ready=false
 
@@ -2946,7 +3000,10 @@ func _show_place_cards() -> void:
 func choose_place(step: int) -> void:
 	var ids:=MapCatalog.ids()
 	var from:=ids.find(_travel_to if _travel_to!='' else map_id)
-	_travel_to=ids[posmod(from+step,ids.size())]
+	var next_id:String=ids[posmod(from+step,ids.size())]
+	if next_id!=picker.chosen():
+		_cancel_card_reads()
+	_travel_to=next_id
 	_travel_at=Time.get_ticks_msec()+350
 	picker.refresh()
 
@@ -2954,10 +3011,14 @@ func choose_place(step: int) -> void:
 ## landed or decided, so a catch is never carried between places.
 func travel(id: String) -> bool:
 	if MapCatalog.find(id).is_empty() or not pending.is_empty() or screen in ['lift','release','result','haul']:
+		_cancel_card_reads()
 		_travel_to=''
 		return false
 	_travel_to=''
-	if id==map_id: return true
+	if id==map_id:
+		_cancel_card_reads()
+		return true
+	if _ahead_work==null: _card_textures.commit(id)
 	if map_id==WormDig.PLACE and worm_session!=null: worm_session.clear_basket()
 	_helm_up=false
 	p.eye_height=p.EYE_HEIGHT
@@ -2992,6 +3053,7 @@ func travel(id: String) -> bool:
 	_arrive()
 	warmup.arrive()
 	chum_drift.arrive()
+	_cancel_card_reads() # attached resources now belong to the map; any old builder must join first
 	if screen in ['intro','pause']: menu(screen)
 	return true
 
