@@ -429,6 +429,8 @@ func effective() -> Dictionary:
 		'msaa': msaa, 'screen_aa': screen_aa, 'taa': taa,
 		'scaling_mode': mode, 'scaling_scale': ratio, 'fsr_sharpness': sharp,
 		'anisotropic': anisotropic, 'mipmap_bias': mips, 'fps': fps,
+		# What a sharpened picture gives the far trees' leaves back (TreeScan).
+		'leaf_mip_back': maxf(0.0, -mips),
 		'shadow_atlas': atlas, 'shadow_quality': quality,
 		'ssao': ssao, 'ssil': ssil, 'sdfgi': sdfgi, 'volumetric_fog': vfog,
 		'adjustment': adjustments, 'brightness': brightness,
@@ -459,6 +461,7 @@ func _write_view(viewport: Viewport, plan: Dictionary) -> void:
 	viewport.fsr_sharpness = plan.fsr_sharpness
 	viewport.anisotropic_filtering_level = plan.anisotropic as Viewport.AnisotropicFiltering
 	viewport.texture_mipmap_bias = plan.mipmap_bias
+	RenderingServer.global_shader_parameter_set('leaf_mip_back', plan.leaf_mip_back)
 
 
 ## The place's own Environment is always kept in step (a plain resource, safe on
