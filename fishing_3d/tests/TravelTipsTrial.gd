@@ -1,4 +1,5 @@
 extends SceneTree
+## CI: (?m)^TRAVEL_TIPS PASS$
 ## Every place has something to read on the way there, and what is said of a
 ## fish names a bait that can be had there.
 const Tips := preload("res://ui/TravelTips.gd")
