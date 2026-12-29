@@ -17,7 +17,10 @@ var model=preload('res://scripts/fishing/FightModel.gd').new()
 var cover=preload('res://scripts/fishing/CoverRun.gd').new()
 var catalog=JSON.parse_string(FileAccess.get_file_as_string('res://catalog.json'))
 var state={}
-var phase='idle'
+var phase='idle':
+	set(value):
+		if value!='bite': _clear_troll_handoff()
+		phase=value
 var timer=0.0
 var target=Vector3.ZERO
 var start=Vector3.ZERO
@@ -87,6 +90,82 @@ var _gear_explicit:=false
 # Frozen only once a physical cast is accepted; Camp carries it with the rod.
 var _cast_gear_stages:=Vector3i.ZERO
 var _cast_rated_drag:=-1
+
+
+# A real stern-holder take, handed over after Camp cancels/restores the
+# hand. Never a general cast property and never copied by OF_THE_ROD.
+const TROLL_NATIVE_SPECIES := ['chamdarangeo','dotsaechi']
+var _troll_handoff:Dictionary={}
+
+func _clear_troll_handoff()->void:
+	_troll_handoff={}
+
+# These are the accepted cast's original values, not another shop request.
+static func _troll_snapshot_valid(snapshot:Dictionary)->bool:
+	var stages:Variant=snapshot.get('gear_stages')
+	var step:Variant=snapshot.get('rated_drag')
+	var size:Variant=snapshot.get('hook_size')
+	var loadout:Variant=snapshot.get('loadout')
+	if not stages is Vector3i or not GearStages.valid(stages) or not step is int or step<0 or step>20:
+		return false
+	if not size is int or not Hooks.valid(size) or not loadout is Dictionary:
+		return false
+	var line:Variant=loadout.get('line')
+	var food:Variant=loadout.get('bait')
+	if not line is String or not food is String or not ShopCatalog.valid_line(line) or not ShopCatalog.valid_bait(food):
+		return false
+	return loadout==ShopCatalog.loadout(food,line)
+
+func _troll_mount_snapshot()->Dictionary:
+	# A cast already accepted by the hand keeps its original gear even if
+	# the shared selection changes; it never asks the resolver twice.
+	if rig!='lure' or not casts_lure() or hand_slot()<0 or hand_slot()>=3:
+		return {}
+	var snapshot:Dictionary={}
+	if phase in ['wait','bite'] and spin!=null and _native_hand_cast and _cast_rig=='lure' and _spot_place=='open_sea':
+		snapshot={'gear_stages':_cast_gear_stages,'rated_drag':_cast_rated_drag,'loadout':_cast_loadout.duplicate(true),'hook_size':hook_size}
+	elif phase=='idle':
+		# An idle mount has not paid for a physical cast. Only ordinary free
+		# tackle can supply a snapshot without asking the wallet to cast.
+		var host:=get_parent()
+		if _cast_resolver.is_valid() or (host!=null and host.has_method('_uses_ordinary_bait') and not host.call('_uses_ordinary_bait')):
+			return {}
+		if not Hooks.valid(hook_size) or not has_hook(hook_size) or not equipment.broken(hand_slot()).is_empty():
+			return {}
+		var stages:=effective_gear_stages()
+		if not GearStages.valid(stages) or (purse!=null and (purse.locked or (purse.gear_enabled and not purse.owns_gear(stages)))):
+			return {}
+		var step:=_rated_drag if _rated_drag_hook==hook_size and _rated_drag_gear==stages else GearStages.initial_step(stages,hook_size,Hooks.LEADER[hook_size])
+		snapshot={'gear_stages':stages,'rated_drag':step,'loadout':ShopCatalog.free_loadout(),'hook_size':hook_size}
+	return snapshot if _troll_snapshot_valid(snapshot) else {}
+
+# Validated after Camp's cancel and restore, before the accepted strike.
+# The native route may use this copy once; all Classic paths are unchanged.
+func _troll_native_context(world)->Dictionary:
+	var proof:=_troll_handoff
+	if proof.is_empty() or phase!='bite' or spin!=null or rig!='lure' or _cast_rig!='lure' or not _troll_snapshot_valid(proof):
+		return {}
+	if world==null or str(world.get('place_id'))!='open_sea' or proof.get('place_id')!='open_sea' or world.get_instance_id()!=proof.get('world_id'):
+		return {}
+	if hand_slot()<0 or hand_slot()>=3 or hand_slot()!=proof.get('slot') or index!=proof.get('index') or hook_size!=proof.hook_size or not equipment.broken(hand_slot()).is_empty():
+		return {}
+	if proof.get('species_id') not in TROLL_NATIVE_SPECIES or not catalog is Array or index<0 or index>=catalog.size() or not catalog[index] is Dictionary or str(catalog[index].get('species_id',''))!=proof.get('species_id'):
+		return {}
+	if troll_boil!=proof.get('bite_boil') or timer<0.0 or timer>strike_window().y or not world.has_method('sea_at'):
+		return {}
+	var sea:Vector2=world.sea_at(target.x,target.z)
+	if not sea.is_finite() or not proof.get('sea_at') is Vector2 or sea.distance_to(proof.sea_at)>.10:
+		return {}
+	for key:String in ['lure_depth_m','water_depth_m']:
+		var depth:Variant=proof.get(key)
+		if not depth is float or not is_finite(depth) or depth<=0.0: return {}
+	if proof.lure_depth_m>=proof.water_depth_m: return {}
+	return proof.duplicate(true)
+
+func _accept_troll_handoff(proof:Dictionary,world)->void:
+	_clear_troll_handoff()
+	_troll_handoff=proof.duplicate(true)
+	if _troll_native_context(world).is_empty(): _clear_troll_handoff()
 
 func effective_gear_stages() -> Vector3i:
 	if purse!=null and purse.gear_enabled: return purse.gear_equipped
@@ -879,6 +958,7 @@ func cut_line() -> bool:
 	return true
 
 func cancel(msg=''):
+	_clear_troll_handoff()
 	_cast_gear_stages=Vector3i.ZERO
 	_cast_rated_drag=-1
 	_tug_visual.reset()

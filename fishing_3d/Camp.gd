@@ -38,6 +38,10 @@ var kits := []
 var stands := [null, null, null]
 ## By slot: its Troll while a lure rod rides the stern holder (null otherwise).
 var trolls := [null, null, null]
+# Separate per-slot mount and actual-take provenance. Neither is a generic
+# rod property: a pre-existing held bite put on the stern cannot mint one.
+var _troll_mounts: Array[Dictionary] = [{}, {}, {}]
+var _troll_bites: Array[Dictionary] = [{}, {}, {}]
 var stool: Node3D = null
 var _told := [{}, {}, {}]
 ## The receiver in the pocket.
@@ -203,6 +207,7 @@ func _take(slot: int) -> void:
 	var f = game.f
 	var cast = casts[slot]
 	var tr = trolls[slot]
+	var handoff:=_troll_pickup(slot,cast,tr)
 	f.cancel()
 	hand = slot
 	if tr != null:
@@ -224,6 +229,7 @@ func _take(slot: int) -> void:
 			f._tug_cast_m = Vector2(f.target.x - game.p.position.x, f.target.z - game.p.position.z).length()
 			# Taken up off a fish, the trailing line comes in to the hand.
 			if f.phase != 'bite': f.cancel()
+			elif not handoff.is_empty(): f._accept_troll_handoff(handoff,game.w)
 	else: f.bail_open = false
 	casts[slot] = null
 	_clear(slot)
@@ -266,10 +272,15 @@ func _troll_ready() -> bool:
 
 
 func _lay(slot: int, troll := false) -> bool:
+	# Relaying or a failed lay must not leave a native take in the hand.
+	game.f._clear_troll_handoff()
+	_troll_mounts[slot]={}
+	_troll_bites[slot]={}
 	var had_lure: bool = game.f.phase in ['wait', 'bite'] and game.f.spin != null
 	var cast = LaidCast.of(_kept())
 	var at
 	if troll:
+		_troll_mounts[slot]=game.f._troll_mount_snapshot()
 		# In the stern holder the lure trails the boat (Troll), not a float on
 		# a spot: its phase is wait, and a bite stays on if one was on.
 		var biting: bool = cast.phase == 'bite'
@@ -396,10 +407,13 @@ func _clear(slot: int) -> void:
 	if stands[slot] != null: stands[slot].visible = false
 	stands[slot] = null
 	trolls[slot] = null
+	_troll_mounts[slot]={}
+	_troll_bites[slot]={}
 
 
 ## Every line in and every rod back, as for leaving. Rigs stay on the rods.
 func gather() -> int:
+	game.f._clear_troll_handoff()
 	var n := laid_count()
 	for slot in SLOTS:
 		if slot != hand and casts[slot] != null:
@@ -455,6 +469,7 @@ func _troll_tick(slot: int, dt: float) -> void:
 	tr.step(dt, boat, w.boat_forward(), knots)
 	var sea: Dictionary = {} if game.f.boils == null else game.f.boils.now
 	if cast.phase == 'wait':
+		_troll_bites[slot]={}
 		var cut: float = tr.cross(dt, boat, sea)
 		if cut > 0.0 and game.f.boils != null: game.f.boils.spooked(cut)
 		if tr.rng.randf() < Troll.take_rate(knots, boat, sea) * dt:
@@ -467,6 +482,7 @@ func _troll_tick(slot: int, dt: float) -> void:
 			told['drag'] = float(told['drag']) - .11
 			_sound(stands[slot].get_meta('drag_sound'), TackleSounds.DRAG, slot, -6.0)
 		if cast.timer > Troll.HOLDS:
+			_troll_bites[slot]={}
 			# Late: it has shaken the lure and gone; the lure trails on.
 			cast.phase = 'wait'
 			cast.timer = 0.0
@@ -486,14 +502,18 @@ func _troll_tick(slot: int, dt: float) -> void:
 ## (Boils: the great-flock rule rides along); the rod bends and the drag
 ## answers. False when none can be drawn.
 func _troll_bite(slot: int) -> bool:
+	if slot<0 or slot>=SLOTS: return false
 	var cast = casts[slot]
 	var tr = trolls[slot]
 	if cast == null or tr == null or cast.phase != 'wait': return false
+	_troll_bites[slot]={}
 	var sea: Dictionary = troll_boil(slot)
-	var idx: int = tr.pick(_troll_odds(slot, sea))
+	var selected:Dictionary={}
+	var idx: int = tr.pick(_troll_odds(slot, sea, selected))
 	if idx < 0: return false
 	cast.kept['index'] = idx
 	cast.kept['troll_boil'] = sea
+	_mint_troll_bite(slot,idx,cast,tr,sea,selected)
 	cast.phase = 'bite'
 	cast.timer = 0.0
 	cast.drops = false
@@ -503,6 +523,50 @@ func _troll_bite(slot: int) -> bool:
 	_told[slot]['drag'] = 0.0
 	_sound(stands[slot].get_meta('drag_sound'), TackleSounds.DRAG, slot, -6.0)
 	return true
+
+
+# The lure is in absolute sea coordinates, but height() is queried with
+# the same local position as _sync_troll and the real cast path.
+func _troll_water(tr)->Dictionary:
+	var w=game.w
+	if w==null or str(w.get('place_id'))!='open_sea' or not tr.at.is_finite() or not is_finite(tr.depth):
+		return {}
+	var local:Vector2=tr.at-w.helm.pos
+	var water_depth:float=-w.height(local.x,local.y)
+	if not is_finite(water_depth) or tr.depth<=0.0 or water_depth<=tr.depth: return {}
+	return {'sea_at':tr.at,'lure_depth_m':tr.depth,'water_depth_m':water_depth}
+
+func _mint_troll_bite(slot:int,idx:int,cast,tr,sea:Dictionary,selected:Dictionary)->void:
+	var f=game.f
+	var snapshot:Dictionary=_troll_mounts[slot]
+	if not f._troll_snapshot_valid(snapshot) or idx<0 or idx>=f.catalog.size() or not f.catalog[idx] is Dictionary: return
+	var species:=str(f.catalog[idx].get('species_id',''))
+	if species not in f.TROLL_NATIVE_SPECIES: return
+	var water:=_troll_water(tr)
+	if water.is_empty(): return
+	var proof:=snapshot.duplicate(true)
+	proof.merge({'slot':slot,'index':idx,'species_id':species,'place_id':'open_sea','world_id':game.w.get_instance_id(),
+		'cast_id':cast.get_instance_id(),'troll_id':tr.get_instance_id(),'bite_sea_at':water.sea_at,
+		'bite_lure_depth_m':water.lure_depth_m,'bite_water_depth_m':water.water_depth_m,'bite_boil':sea.duplicate(true),'bite_conditions':selected.duplicate(true)})
+	_troll_bites[slot]=proof
+
+func _troll_pickup(slot:int,cast,tr)->Dictionary:
+	var proof:Dictionary=_troll_bites[slot]
+	_troll_bites[slot]={}
+	if proof.is_empty() or cast==null or tr==null or cast.phase!='bite' or cast.timer>Troll.HOLDS:
+		return {}
+	if cast.get_instance_id()!=proof.cast_id or tr.get_instance_id()!=proof.troll_id or cast.kept.index!=proof.index or game.w.get_instance_id()!=proof.world_id:
+		return {}
+	var water:=_troll_water(tr)
+	if water.is_empty(): return {}
+	# The normal troll tick has already placed the fish. Do not resync a
+	# Classic cast as a side-effect of collecting metadata. If these frames
+	# disagree, leave the original pickup alone and grant no native proof.
+	var sea:Vector2=game.w.sea_at(cast.target.x,cast.target.z)
+	if not sea.is_finite() or sea.distance_to(water.sea_at)>.10: return {}
+	var result:=proof.duplicate(true)
+	result.merge(water)
+	return result
 
 
 ## What the water under this rod's trailing lure is doing now, as a bite
@@ -520,13 +584,15 @@ func troll_boil(slot: int) -> Dictionary:
 ## condition (`boil` when none is passed) brings the great-flock rule to
 ## trolling as it is for a cast: great fish only at a great flock's feeding
 ## edge, and elsewhere their weight is nothing.
-func _troll_odds(slot: int = 0, boil: Dictionary = {}) -> Array:
+func _troll_odds(slot: int = 0, boil: Dictionary = {}, selected:Variant=null) -> Array:
 	var f = game.f
 	var conditions := {}
 	for key in ['time', 'weather', 'tide', 'run']:
 		if f.bite_conditions.has(key): conditions[key] = f.bite_conditions[key]
 	var sea: Dictionary = boil if not boil.is_empty() else (troll_boil(slot) if f.boils != null else {})
 	conditions.merge(sea, true)
+	# Copy precisely the condition set actually used for this draw.
+	if selected is Dictionary: selected.assign(conditions)
 	var odds: Array = BiteModel.odds(f.catalog, f.species_weights, 'lure', conditions, f._bite_traits)
 	for i in odds.size():
 		var row = f.catalog[i] if i < f.catalog.size() else null
