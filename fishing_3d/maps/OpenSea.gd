@@ -907,7 +907,12 @@ func _letters(parent:Node3D,text:String,at:Transform3D,size:float,ink:Color)->vo
 
 ## A rod with its reel, as few meshes as it has finishes: [mesh, material].
 ## Along -z from the butt at the origin.
+## Made once: no two visits' differ, and to read its parts back from the
+## renderer and join them took a third of the way here.
+static var _rigged:=[]
+
 func _tackle()->Array:
+	if not _rigged.is_empty(): return _rigged
 	var rod:Node3D=load('res://assets/FishingRod.gd').build()
 	var reel=load('res://assets/SpinningReel.gd').new()
 	rod.add_child(reel)
@@ -926,6 +931,7 @@ func _tackle()->Array:
 	var out:=[]
 	for m in by: out.append([by[m].commit(),m])
 	rod.free()
+	_rigged=out
 	return out
 
 ## The hull's span along z and its half-breadth at a station t (0 stern ..
