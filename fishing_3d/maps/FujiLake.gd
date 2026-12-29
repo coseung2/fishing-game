@@ -491,7 +491,64 @@ func _hokora()->void:
 	for tool:SurfaceTool in skin: Timber.put(self,tool,skin[tool],pose)
 	_hokora_roof(pose,skin[dark])
 	solid_at(Transform3D(turn,at+Vector3(0,.55,0)),Vector3(2.2,1.5,1.9))
-	for x in [-.86,.86]: scenery('wooden_lantern_01',pose*Vector3(x,.3,.72),.42,SHRINE_YAW)
+	for x in [-.86,.86]: _lantern(pose*Vector3(x,.295,.72))
+
+## The two lanterns before the hokora burn from dusk till dawn (hear): warm
+## panes, and a small light that reaches the lattice, the stone base and the
+## first stepping stone. No shadows, and nothing is lit by day.
+const LANTERN_GLOW:={'dusk':.6,'night':1.0,'dawn':.45}
+const LANTERN_LIGHT:=.6
+const LANTERN_PANE:=2.2
+var _lanterns:Array[OmniLight3D]=[]
+var _lantern_panes:Array[StandardMaterial3D]=[]
+var _lantern_lit:=0.0
+
+## `at` is where its foot stands on the stone: scenery() would let it down to
+## the ground under the stone base.
+func _lantern(at:Vector3)->void:
+	var stood:Node3D=scenery('wooden_lantern_01',at,.42,SHRINE_YAW)
+	stood.position.y=at.y
+	for mesh:MeshInstance3D in stood.find_children('*','MeshInstance3D',true,false):
+		for s in mesh.mesh.get_surface_count():
+			var was:=mesh.mesh.surface_get_material(s) as StandardMaterial3D
+			if was==null or not was.resource_name.contains('glass'): continue
+			# Its own copy: the model's materials are every place's.
+			var pane:=was.duplicate() as StandardMaterial3D
+			pane.emission_enabled=true
+			pane.emission=Color('ffa552')
+			mesh.set_surface_override_material(s,pane)
+			_lantern_panes.append(pane)
+	var lamp:=OmniLight3D.new()
+	lamp.position=at+Basis(Vector3.UP,SHRINE_YAW)*Vector3(0,.3,.1)
+	lamp.light_color=Color('ffb060')
+	lamp.omni_range=2.8
+	lamp.omni_attenuation=.8
+	lamp.light_size=.1
+	lamp.light_specular=.3
+	add_child(lamp)
+	_lanterns.append(lamp)
+	_burn()
+
+## The flames as the hour has them, wavering very slightly.
+func _burn()->void:
+	for i in _lanterns.size():
+		var waver:=1.0+.04*sin(_clock*7.1+i*2.4)+.03*sin(_clock*13.7+i*5.1)
+		_lanterns[i].visible=_lantern_lit>0.0
+		_lanterns[i].light_energy=LANTERN_LIGHT*_lantern_lit*waver
+	for i in _lantern_panes.size():
+		var waver:=1.0+.04*sin(_clock*7.1+i*2.4)+.03*sin(_clock*13.7+i*5.1)
+		_lantern_panes[i].emission_energy_multiplier=LANTERN_PANE*_lantern_lit*waver
+
+func hear(period:String,weather_id:String,rod_tip:=Vector3.INF)->void:
+	super.hear(period,weather_id,rod_tip)
+	var lit:float=LANTERN_GLOW.get(period,0.0)
+	if is_equal_approx(lit,_lantern_lit): return
+	_lantern_lit=lit
+	_burn()
+
+func _process(dt):
+	super._process(dt)
+	if _lantern_lit>0.0: _burn()
 
 ## Height of the hokora's roof: hollow like a hung cloth from the ridge (v 0)
 ## to the eave (v 1), the eave's ends lifted. u runs along it, -1 to 1.
