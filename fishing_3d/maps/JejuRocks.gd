@@ -1605,6 +1605,7 @@ const LAMP_DOOR:=.3
 const LAMP_WINDOWS:=[Vector2(-.35,3.8),Vector2(.55,6.0)]
 const LAMP_LADDER:=-1.0
 var _lamp_glass:StandardMaterial3D
+var _lamp_lit:=-1
 var _lamp_noise:FastNoiseLite
 
 func light():
@@ -1806,7 +1807,8 @@ func _flat(tool:SurfaceTool,a:Array,b:Array,c:Array,out:Vector3)->void:
 
 ## By day the lantern is dark glass; from dusk till dawn it glows as before.
 func _light_glass(lit:bool)->void:
-	if _lamp_glass==null: return
+	if _lamp_glass==null or _lamp_lit==int(lit): return
+	_lamp_lit=int(lit)
 	_lamp_glass.albedo_color=Color('e9d9b4') if lit else Color('51636e')
 	_lamp_glass.roughness=.3 if lit else .08
 	_lamp_glass.metallic=0.0 if lit else .35
