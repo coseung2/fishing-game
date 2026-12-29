@@ -25,7 +25,7 @@
     "assets/Props.gd": {
       "lettering|Label3D": {
         "count": 1,
-        "fingerprint": "5a00bf3b611108b81725e276f2a738800694f5d6485f8a31de5692302e29f2a3",
+        "fingerprint": "2443d6f75360785d7264f27a4bff32d6917da0aadec87ab7ff0be8020eb8c8fa",
         "reason": "Constructor inside local put callback; place.later(put) if map exists, direct put.call only when OS caller/main IDs match; missing place on worker rejects. sign_info/sign_warning bind owning place via catalog; gallery main fallback."
       }
     },
