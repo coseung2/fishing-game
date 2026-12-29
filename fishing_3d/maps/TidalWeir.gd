@@ -604,6 +604,11 @@ func _build_wall() -> void:
 		for n: MultiMeshInstance3D in near_nodes: n.custom_aabb = box.grow(0.25)
 		for n: MultiMeshInstance3D in far_nodes: n.custom_aabb = box.grow(0.25)
 		_sectors.append({"center": center, "near": near_nodes, "far": far_nodes})
+	# The four live views have just received the standing transforms.
+	# Remember them, so applying the preview/persisted gaps does not send
+	# the same transform to all four views again for an unchanged stone.
+	for i in _stones.size():
+		if not _stone_views[i].is_empty(): _shown_stones[i] = _stones[i]
 	_build_collision()
 	_find_perch()
 
@@ -1022,11 +1027,36 @@ func _build_bird() -> void:
 	add_child(_bird_node)
 
 
+## Only the deterministic PCM bytes are baked. Each weir still owns fresh
+## audio resources and players (in particular the leak's mutable loop).
+static func _sound_bytes() -> Array:
+	return [_clip_splash(17).data, _clip_splash(53).data, _clip_thud(31).data,
+		_clip_roll(43).data, _clip_leak(61, 2.6).data]
+
+
+static func _valid_sound_bytes(pcm: Variant) -> bool:
+	if not pcm is Array or pcm.size() != 5: return false
+	var durations := [0.42, 0.42, 0.30, 0.62, 2.6]
+	for i in durations.size():
+		if not pcm[i] is PackedByteArray or pcm[i].size() != int(durations[i] * RATE) * 2: return false
+	return true
+
+
+static func _from_pcm(data: PackedByteArray) -> AudioStreamWAV:
+	var out := AudioStreamWAV.new()
+	out.format = AudioStreamWAV.FORMAT_16_BITS
+	out.mix_rate = RATE
+	out.data = data
+	return out
+
+
 func _build_sounds() -> void:
-	_splash_clips = [_clip_splash(17), _clip_splash(53)]
-	_thud_clip = _clip_thud(31)
-	_roll_clip = _clip_roll(43)
-	_leak_clip = _clip_leak(61, 2.6)
+	var pcm: Variant = _world.keep("weir_sound_pcm", _sound_bytes)
+	if not _valid_sound_bytes(pcm): pcm = _sound_bytes()
+	_splash_clips = [_from_pcm(pcm[0]), _from_pcm(pcm[1])]
+	_thud_clip = _from_pcm(pcm[2])
+	_roll_clip = _from_pcm(pcm[3])
+	_leak_clip = _from_pcm(pcm[4])
 	_splash_players.clear()
 	for i in 2:
 		var p := _sound_player(4.5, 38.0, -3.0)
@@ -1366,6 +1396,7 @@ func _resolve_stone(stone: int) -> Transform3D:
 
 
 func _set_stone(stone: int, xf: Transform3D) -> void:
+	if _shown_stones.has(stone) and _shown_stones[stone] == xf: return
 	_shown_stones[stone] = xf
 	if stone < 0 or stone >= _stone_views.size(): return
 	var site3 := Vector3(Weir.SITE.x, 0.0, Weir.SITE.y)
