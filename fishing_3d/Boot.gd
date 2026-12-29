@@ -59,6 +59,9 @@ func _ready() -> void:
 		await get_tree().process_frame
 		status = ResourceLoader.load_threaded_get_status(GAME, read)
 	if status != ResourceLoader.THREAD_LOAD_LOADED:
+		# 실패한 요청도 결과를 회수해야 로더가 작업 참조를 놓는다.
+		if status == ResourceLoader.THREAD_LOAD_FAILED:
+			ResourceLoader.load_threaded_get(GAME)
 		_failed()
 		return
 	var game := _instantiate_game(ResourceLoader.load_threaded_get(GAME) as PackedScene)
