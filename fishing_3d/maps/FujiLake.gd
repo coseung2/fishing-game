@@ -314,8 +314,9 @@ func embankment():
 		slab(Transform3D(Basis(Vector3.UP,-yaw),mid+Vector3(0,1.32,.0)),Vector3(4.1,.12,1.1),paving,false)
 		x+=4
 	# Stone lanterns (toro) along the promenade.
-	for lx in [-38.0,-22.0,-8.0,8.0,21.0]:
-		toro(Vector3(lx,WALK,_shore_z(lx)+2.6))
+	var lantern_feet:=[]
+	for lx:float in [-38.0,-22.0,-8.0,8.0,21.0]: lantern_feet.append(Vector3(lx,WALK,_shore_z(lx)+2.6))
+	_toros(lantern_feet)
 	# Benches and anglers' things.
 	scenery('painted_wooden_bench',Vector3(-14,WALK,_shore_z(-14)+3.6),1.6,PI,90)
 	scenery('painted_wooden_bench',Vector3(14,WALK,_shore_z(14)+3.6),1.6,PI,90)
@@ -330,17 +331,135 @@ func _shore_z(x:float)->float:
 	while z>-10 and shore(x,z)>0: z-=.25
 	return z+.25
 
-func toro(at:Vector3):
-	var stone_mat=paint('a29d92',.95)
-	draw_mesh(self,lathe([Vector2(.42,0),Vector2(.42,.22),Vector2(.18,.3),Vector2(.14,1.0),Vector2(.3,1.06),Vector2(.32,1.18)],8,stone_mat),at,null)
-	var box_m=BoxMesh.new()
-	box_m.size=Vector3(.46,.44,.46)
-	draw_mesh(self,box_m,at+Vector3(0,1.42,0),stone_mat)
-	var light=BoxMesh.new()
-	light.size=Vector3(.3,.24,.48)
-	draw_mesh(self,light,at+Vector3(0,1.44,0),glow('ffd8a0',.6))
-	draw_mesh(self,lathe([Vector2(.5,0),Vector2(.44,.08),Vector2(.16,.32),Vector2(.06,.42),Vector2(.09,.5),Vector2(0,.58)],6,stone_mat),at+Vector3(0,1.64,0),null)
-	solid(at+Vector3(0,.9,0),Vector3(.6,1.8,.6))
+## The stone lanterns along the promenade: a hexagonal footing, a waisted
+## shaft, a firebox with barred windows and a broad cap whose corners curl.
+## All of them go into one mesh of stone and one of panes; each panes' light
+## burns with the shrine's lanterns (hear), so none shows by day.
+func _toros(feet:Array)->void:
+	var stone:=Mesher.surface()
+	var panes:=Mesher.surface()
+	for i in feet.size():
+		var at:Vector3=feet[i]
+		_toro(stone,panes,at,i*17.0)
+		solid(at+Vector3(0,.9,0),Vector3(.6,1.8,.6))
+		var lamp:=OmniLight3D.new()
+		lamp.position=at+Vector3(0,1.33,0)
+		lamp.light_color=Color('ffb060')
+		lamp.omni_range=3.2
+		lamp.omni_attenuation=.9
+		lamp.light_size=.12
+		lamp.light_specular=.3
+		lamp.distance_fade_enabled=true
+		lamp.distance_fade_begin=28.0
+		lamp.distance_fade_length=8.0
+		add_child(lamp)
+		_lanterns.append(lamp)
+	Timber.put(self,stone,Timber.finish('mossy_rock',1.0,Color('b9b4a6'),.95))
+	var paper:=StandardMaterial3D.new()
+	paper.albedo_color=Color('2b241c')
+	paper.roughness=.9
+	paper.emission_enabled=true
+	paper.emission=Color('ffa552')
+	Timber.put(self,panes,paper).cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	_lantern_panes.append(paper)
+	_burn()
+
+func _toro(stone:SurfaceTool,panes:SurfaceTool,at:Vector3,seed_value:float)->void:
+	_turned(stone,at,[Vector2(0,0),Vector2(.4,0),Vector2(.43,.03),Vector2(.43,.15),Vector2(.39,.19),Vector2(.2,.23),Vector2(0,.23)],6,seed_value)
+	_turned(stone,at,[Vector2(.17,.2),Vector2(.15,.32),Vector2(.13,.56),Vector2(.165,.585),Vector2(.165,.645),Vector2(.13,.67),Vector2(.14,.94),Vector2(.18,1.0)],12,seed_value+1.0)
+	_turned(stone,at,[Vector2(0,.99),Vector2(.2,.99),Vector2(.33,1.07),Vector2(.355,1.09),Vector2(.355,1.13),Vector2(.32,1.155),Vector2(0,1.155)],6,seed_value+2.0)
+	for y:float in [1.15,1.47]:
+		_turned(stone,at,[Vector2(0,y),Vector2(.245,y),Vector2(.26,y+.012),Vector2(.26,y+.038),Vector2(.245,y+.05),Vector2(0,y+.05)],6,seed_value+y)
+	_turned(panes,at,[Vector2(.19,1.19),Vector2(.19,1.48)],6,0.0,0.0)
+	for k in 6:
+		var corner:=k*TAU/6.0
+		Timber.piece(stone,Transform3D(Basis(Vector3.UP,PI/2-corner),at+Vector3(cos(corner)*.222,1.335,sin(corner)*.222)),Vector3(.06,.29,.055),.012)
+		# Its windows look up and down the path and aslant; two sides are solid.
+		var face:=corner+TAU/12.0
+		var out:=Vector3(cos(face),0,sin(face))
+		var turn:=Basis(Vector3.UP,PI/2-face)
+		if k==0 or k==3:
+			Timber.piece(stone,Transform3D(turn,at+out*.185+Vector3(0,1.335,0)),Vector3(.2,.29,.035),.008)
+		else:
+			for x:float in [-.04,.04]: Timber.piece(stone,Transform3D(turn,at+out*.197+turn.x*x+Vector3(0,1.335,0)),Vector3(.018,.29,.022),.004)
+			Timber.piece(stone,Transform3D(turn,at+out*.197+Vector3(0,1.335,0)),Vector3(.2,.018,.022),.004)
+	_toro_cap(stone,at)
+	_turned(stone,at,[Vector2(0,1.84),Vector2(.12,1.84),Vector2(.125,1.87),Vector2(.07,1.9),Vector2(.095,1.95),Vector2(.115,2.0),Vector2(.085,2.06),Vector2(.025,2.11),Vector2(0,2.135)],14,seed_value+3.0,.004)
+
+## The lantern's cap: six hollow slopes, the eaves lifted toward the corners,
+## each corner ending in a curl.
+func _toro_cap(tool:SurfaceTool,at:Vector3)->void:
+	for k in 6:
+		var a:=Vector3(cos(k*TAU/6.0),0,sin(k*TAU/6.0))
+		var b:=Vector3(cos((k+1)*TAU/6.0),0,sin((k+1)*TAU/6.0))
+		var eave:=func(u:float)->Vector3:
+			return at+a.lerp(b,u)*.54+Vector3(0,1.55+.07*pow(absf(u*2.0-1.0),3.0),0)
+		var slope:=func(u:float,v:float)->Vector3:
+			var low:Vector3=eave.call(u)
+			var high:Vector3=at+a.lerp(b,u)*.09+Vector3(0,1.87,0)
+			var p:=low.lerp(high,v)
+			p.y=lerpf(low.y,high.y,pow(v,1.7))
+			return p
+		var out:=(a+b).normalized()
+		for i in 6:
+			var u0:=i/6.0
+			var u1:=(i+1)/6.0
+			for j in 5:
+				_slab_face(tool,slope.call(u0,j/5.0),slope.call(u1,j/5.0),slope.call(u1,(j+1)/5.0),slope.call(u0,(j+1)/5.0),Vector3.UP+out*.4)
+			var e0:Vector3=eave.call(u0)
+			var e1:Vector3=eave.call(u1)
+			var drop:=Vector3(0,-.055,0)
+			_slab_face(tool,e0+drop,e1+drop,e1,e0,out)
+			_slab_face(tool,e0+drop,e1+drop,at+a.lerp(b,u1)*.22+Vector3(0,1.5,0),at+a.lerp(b,u0)*.22+Vector3(0,1.5,0),Vector3.DOWN)
+		var ridge:=PackedVector3Array()
+		for j in 6: ridge.append(slope.call(0.0,1.0-j/5.0)+Vector3(0,.008,0))
+		for q:Vector2 in [Vector2(.572,1.64),Vector2(.597,1.675),Vector2(.59,1.713),Vector2(.556,1.722),Vector2(.54,1.695)]:
+			ridge.append(at+a*q.x+Vector3(0,q.y,0))
+		Mesher.rod(tool,ridge,.026,7)
+
+## A turned or many-sided stone: `profile` is (radius, height) from its foot
+## up, its corners a little uneven by `worn` metres.
+func _turned(tool:SurfaceTool,at:Vector3,profile:Array,sides:int,seed_value:float,worn:=.008)->void:
+	var rows:=[]
+	for j in profile.size():
+		var q:Vector2=profile[j]
+		var row:=[]
+		for i in sides+1:
+			var k:=i%sides
+			var r:=q.x
+			if r>0.0: r+=(Mesher.salt(seed_value+k*7.3+j*3.1)-.5)*worn*2.0
+			row.append(at+Vector3(cos(k*TAU/sides)*r,q.y,sin(k*TAU/sides)*r))
+		rows.append(row)
+	for j in profile.size()-1:
+		var rise:Vector2=profile[j+1]-profile[j]
+		for i in sides:
+			var mid:=(i+.5)*TAU/sides
+			var hint:=Vector3(cos(mid),0,sin(mid))*rise.y-Vector3.UP*rise.x
+			_slab_face(tool,rows[j][i],rows[j][i+1],rows[j+1][i+1],rows[j+1][i],hint)
+
+## One flat face, a to d going round it, turned toward `out`; its UVs are the
+## metres along its first edge and up from it.
+func _slab_face(tool:SurfaceTool,a:Vector3,b:Vector3,c:Vector3,d:Vector3,out:Vector3)->void:
+	var n:=(c-a).cross(d-b)
+	if n.length_squared()<.0000000001: return
+	n=n.normalized()
+	if n.dot(out)<0.0: n=-n
+	var u:Vector3=(b-a) if a.distance_squared_to(b)>.000001 else (c-d)
+	u=u.normalized()
+	var v:=n.cross(u)
+	var list:=[]
+	for p:Vector3 in [a,b,c,d]: list.append([p,n,Vector2(p.dot(u),p.dot(v))])
+	_wound(tool,list[0],list[1],list[2])
+	_wound(tool,list[0],list[2],list[3])
+
+## One triangle of [place, normal, uv(, tint)], wound to face along its normals.
+func _wound(tool:SurfaceTool,a:Array,b:Array,c:Array)->void:
+	var front:Vector3=(c[0]-a[0]).cross(b[0]-a[0])
+	if front.dot(a[1]+b[1]+c[1])<0.0:
+		var t:=b
+		b=c
+		c=t
+	for v:Array in [a,b,c]: Mesher._vert(tool,v[0],v[1],v[2],v[3] if v.size()>3 else Color.WHITE)
 
 func shrine_island():
 	_taiko_bridge()
@@ -462,9 +581,9 @@ func _hokora()->void:
 	solid_at(Transform3D(turn,at+Vector3(0,.55,0)),Vector3(2.2,1.5,1.9))
 	for x in [-.86,.86]: _lantern(pose*Vector3(x,.295,.72))
 
-## The two lanterns before the hokora burn from dusk till dawn (hear): warm
-## panes, and a small light that reaches the lattice, the stone base and the
-## first stepping stone. No shadows, and nothing is lit by day.
+## The two lanterns before the hokora and the promenade's stone ones burn from
+## dusk till dawn (hear): warm panes, and a small light round each. No shadows,
+## and nothing is lit by day.
 const LANTERN_GLOW:={'dusk':.6,'night':1.0,'dawn':.45}
 const LANTERN_LIGHT:=.6
 const LANTERN_PANE:=2.2
@@ -686,42 +805,139 @@ func _pine(at:Vector2,tall:float,yaw:float,lean:float)->Transform3D:
 	var tilt:=Basis(Vector3(out.y,0,-out.x),lean)
 	return Transform3D((tilt*Basis(Vector3.UP,yaw))*Basis.from_scale(Vector3.ONE*tall),Vector3(at.x,drawn_height(at.x,at.y),at.y))
 
+## The great torii in the shallows: two posts leaning in, each stayed by a
+## lower post before and behind it, the tie beam wedged through them, and two
+## lintels bent in one curve under a dark cap. The paint is the shrine's,
+## gone dark where the water reaches it, with weed round each foot.
 func torii(at:Vector3,yaw:float):
-	var root=Node3D.new()
+	var root:=Node3D.new()
 	add_child(root)
 	root.position=at
 	root.rotation.y=yaw
-	var red=paint('d0401f',.5)
-	var black=paint('1c1b1b',.55)
-	for x in [-2.1,2.1]:
-		var pillar=CylinderMesh.new()
-		pillar.top_radius=.26
-		pillar.bottom_radius=.3
-		pillar.height=6.2
-		var o=draw_mesh(root,pillar,Vector3(x,2.4,0),red)
-		o.rotation.z=-signf(x)*.03
-		var base=CylinderMesh.new()
-		base.top_radius=.34
-		base.bottom_radius=.36
-		base.height=1.2
-		draw_mesh(root,base,Vector3(x,-.4,0),black)
-	var nuki=BoxMesh.new()
-	nuki.size=Vector3(5.6,.36,.3)
-	draw_mesh(root,nuki,Vector3(0,4.3,0),red)
-	var gakuzuka=BoxMesh.new()
-	gakuzuka.size=Vector3(.3,.8,.26)
-	draw_mesh(root,gakuzuka,Vector3(0,4.9,0),red)
-	# Kasagi: the top lintel, its ends sweeping up.
-	for i in 9:
-		var t=(i-4)/4.0
-		var piece=BoxMesh.new()
-		piece.size=Vector3(.86,.42,.5)
-		var o=draw_mesh(root,piece,Vector3(t*3.4,5.55+t*t*.32,0),red)
-		o.rotation.z=t*.18
-		var cap=BoxMesh.new()
-		cap.size=Vector3(.88,.16,.62)
-		var c=draw_mesh(root,cap,Vector3(t*3.4,5.84+t*t*.34,0),black)
-		c.rotation.z=t*.18
+	var red:=Timber.finish('wood_peeling_paint_weathered',.9,Color('b24a30'),.8)
+	red.vertex_color_use_as_albedo=true
+	var dark:=Timber.finish('old_wood_floor',.8,Color('3a2e28'),.9)
+	var weed:=Timber.finish('mossy_rock',1.4,Color('57663a'),.4)
+	var paint_red:=Mesher.surface()
+	var paint_dark:=Mesher.surface()
+	var growth:=Mesher.surface()
+	var gilt:=Mesher.surface()
+	var lay:=Transform3D(Basis(Vector3.UP,yaw),at)
+	# The posts' line: x at a height, leaning toward the middle as it rises.
+	var post_x:=func(y:float)->float: return 2.1-.03*(y-2.4)
+	for side:float in [-1.0,1.0]:
+		for z:float in [0.0,-1.25,1.25]:
+			var main:=z==0.0
+			var head_y:=5.3 if main else 3.05
+			var w:=lay*Vector3(side*2.15,0,z)
+			var foot_y:=minf(-1.0,drawn_height(w.x,w.z)-.3)
+			var line:=func(y:float)->Vector3: return Vector3(side*post_x.call(y),y,z)
+			var r0:=.31 if main else .17
+			var r1:=.26 if main else .15
+			_column(paint_red,line.call(foot_y),line.call(head_y),r0,r1,20 if main else 14,true)
+			var r:=lerpf(r0,r1,(-foot_y)/(head_y-foot_y))
+			_column(growth,line.call(-.5),line.call(.13),r+.012,r+.008,20 if main else 14,false,.13)
+			if not main:
+				Timber.piece(paint_dark,Transform3D(Basis(),line.call(head_y+.04)),Vector3(.46,.08,.46),.02)
+				Mesher.lathe(paint_dark,line.call(head_y+.075),PackedVector2Array([Vector2(.3,0),Vector2(0,.17)]),4,Basis(Vector3.UP,PI/4))
+		# The ties to the stays, pinned at their ends.
+		for y:float in [1.25,2.7]:
+			var x:float=side*post_x.call(y)
+			Timber.piece(paint_red,Transform3D(Basis(),Vector3(x,y,0)),Vector3(.12,.2,2.96),.018)
+			for z:float in [-1.43,1.43]: Timber.piece(paint_red,Transform3D(Basis(),Vector3(x,y,z)),Vector3(.075,.3,.06),.012)
+		Mesher.lathe(paint_red,Vector3(side*post_x.call(5.2),5.16,0),PackedVector2Array([Vector2(.27,0),Vector2(.36,.03),Vector2(.36,.11),Vector2(.3,.14)]),20)
+		for d:float in [-.33,.33]:
+			Timber.piece(paint_red,Transform3D(Basis(Vector3.FORWARD,d*.12),Vector3(side*post_x.call(4.5)+d,4.53,0)),Vector3(.13,.11,.42),.02)
+	Timber.piece(paint_red,Transform3D(Basis(),Vector3(0,4.3,0)),Vector3(5.7,.36,.24),.025)
+	Timber.piece(paint_red,Transform3D(Basis(),Vector3(0,4.85,0)),Vector3(.34,.76,.2),.02)
+	for z:float in [-.13,.13]:
+		Timber.piece(paint_dark,Transform3D(Basis(),Vector3(0,4.85,z)),Vector3(.52,.66,.06),.01)
+		for y:float in [4.5,5.2]: Timber.piece(gilt,Transform3D(Basis(),Vector3(0,y,z*1.08)),Vector3(.62,.055,.08),.012)
+		for x:float in [-.283,.283]: Timber.piece(gilt,Transform3D(Basis(),Vector3(x,4.85,z*1.08)),Vector3(.055,.7,.08),.012)
+	_sweep(paint_red,_eight(.2,.13,.03),5.34,.30,3.45,3.56,0.0)
+	_sweep(paint_red,_eight(.27,.15,.035),5.62,.36,3.72,3.92,.2)
+	_sweep(paint_dark,PackedVector2Array([Vector2(-.37,0),Vector2(.37,0),Vector2(.37,.035),Vector2(0,.175),Vector2(-.37,.035)]),5.77,.39,3.95,4.0,0.0)
+	Timber.put(root,paint_red,red)
+	Timber.put(root,paint_dark,dark)
+	Timber.put(root,growth,weed)
+	Timber.put(root,gilt,paint('a8853f',.45,.6))
+
+## A painted post from `foot` to `head`. U runs up it in metres so the grain
+## stands with it, V twice round so the seam closes. `wet` darkens it from the
+## water up, unevenly; `ragged` breaks its top edge by so many metres.
+func _column(tool:SurfaceTool,foot:Vector3,head:Vector3,r0:float,r1:float,sides:int,wet:bool,ragged:=0.0)->void:
+	var long:=foot.distance_to(head)
+	var way:=(head-foot)/long
+	var side:=way.cross(Vector3.BACK).normalized()
+	var other:=way.cross(side)
+	var stops:=[0.0,1.0]
+	for i in range(1,int(long/.3)): stops.append(i*.3/long)
+	for y:float in [-.1,.05,.15,.25,.35,.45,.55,.7]:
+		var t:=(y-foot.y)/(head.y-foot.y)
+		if t>0.0 and t<1.0: stops.append(t)
+	stops.sort()
+	var rings:=[]
+	for t:float in stops:
+		var ring:=[]
+		var r:=lerpf(r0,r1,t)
+		for s in sides+1:
+			var a:=s*TAU/sides
+			var n:=side*cos(a)+other*sin(a)
+			var p:=foot+way*(t*long)+n*r
+			var tint:=Color.WHITE
+			if wet:
+				var line:=p.y+(Mesher.salt((s%sides)*3.7+foot.x*5.0+foot.z)-.5)*.22
+				tint=Color(.36,.34,.33).lerp(Color.WHITE,smoothstep(.16,.62,line))
+			if ragged>0.0 and t==1.0: p+=way*(Mesher.salt((s%sides)*9.1+foot.x+foot.z*3.0)-.5)*ragged*2.0
+			ring.append([p,n,Vector2(t*long,s*2.0/(sides*.9)),tint])
+		rings.append(ring)
+	for i in rings.size()-1:
+		for s in sides:
+			_wound(tool,rings[i][s],rings[i][s+1],rings[i+1][s+1])
+			_wound(tool,rings[i][s],rings[i+1][s+1],rings[i+1][s])
+
+## An eight-sided cross section, `deep` either side and `tall` up and down.
+func _eight(deep:float,tall:float,cut_by:float)->PackedVector2Array:
+	return PackedVector2Array([Vector2(-deep+cut_by,-tall),Vector2(deep-cut_by,-tall),Vector2(deep,-tall+cut_by),Vector2(deep,tall-cut_by),
+		Vector2(deep-cut_by,tall),Vector2(-deep+cut_by,tall),Vector2(-deep,tall-cut_by),Vector2(-deep,-tall+cut_by)])
+
+## A lintel along x that bends up toward its ends. `profile` is its convex cross
+## section (z, height about the middle line y0); the ends are cut on the slant,
+## from `half` at the foot to `half_top` above, and grow taller by `swell`.
+func _sweep(tool:SurfaceTool,profile:PackedVector2Array,y0:float,rise:float,half:float,half_top:float,swell:float)->void:
+	var low:=INF
+	var high:=-INF
+	var middle:=Vector2.ZERO
+	for q:Vector2 in profile:
+		low=minf(low,q.y)
+		high=maxf(high,q.y)
+		middle+=q/profile.size()
+	var at:=func(s:float,q:Vector2)->Vector3:
+		var x:=s*lerpf(half,half_top,(q.y-low)/(high-low))
+		return Vector3(x,y0+rise*pow(absf(s),2.4)+q.y*(1.0+swell*s*s),q.x)
+	var round_it:=0.0
+	const STEPS:=28
+	for e in profile.size():
+		var q0:Vector2=profile[e]
+		var q1:Vector2=profile[(e+1)%profile.size()]
+		var edge:=q1-q0
+		var flat:=Vector2(edge.y,-edge.x).normalized()
+		if flat.dot((q0+q1)*.5-middle)<0.0: flat=-flat
+		var run:=edge.length()
+		for i in STEPS:
+			var quad:=[]
+			for c:Array in [[i,q0,round_it],[i+1,q0,round_it],[i+1,q1,round_it+run],[i,q1,round_it+run]]:
+				var s:float=c[0]*2.0/STEPS-1.0
+				var lean:=rise*2.4*pow(absf(s),1.4)*signf(s)/half
+				var n:=Vector3(-lean*flat.y,flat.y,flat.x).normalized()
+				quad.append([at.call(s,c[1]),n,Vector2(s*half,c[2])])
+			_wound(tool,quad[0],quad[1],quad[2])
+			_wound(tool,quad[0],quad[2],quad[3])
+		round_it+=run
+	for s:float in [-1.0,1.0]:
+		for e in profile.size():
+			var n:=Vector3(s,0,0)
+			_wound(tool,[at.call(s,middle),n,middle],[at.call(s,profile[e]),n,profile[e]],[at.call(s,profile[(e+1)%profile.size()]),n,profile[(e+1)%profile.size()]])
 
 func jetty():
 	_jetty_timber()
