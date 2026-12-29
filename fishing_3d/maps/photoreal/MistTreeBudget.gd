@@ -90,14 +90,16 @@ static func rebuild_eye(world, nodes: Array, set_: Array, buffer: PackedFloat32A
 	for n: MultiMeshInstance3D in nodes:
 		if n.multimesh.instance_count!=nodes[0].multimesh.instance_count: return 0
 	var made:=0
+	var middle:=Trees.middle_to(set_)
+	set_=Trees.eye_tiers(set_)
 	var groups:=partition(buffer)
 	for key: Vector2i in groups:
 		var sub: PackedFloat32Array=groups[key]
 		var box:=envelope(set_,sub)
-		var end:=minf(Trees.MIDDLE-.25,near_end(box,sub))
+		var end:=minf(middle-.25,near_end(box,sub))
 		# A common, full conservative AABB center for all four tiers ensures
 		# no center-dependent visibility-range gap or overlap between tiers.
-		var bounds: Array[Vector2]=[Vector2(0,end),Vector2(end,Trees.MIDDLE),Vector2(Trees.MIDDLE,FAR_EYE),Vector2(FAR_EYE,0)]
+		var bounds: Array[Vector2]=[Vector2(0,end),Vector2(end,middle),Vector2(middle,FAR_EYE),Vector2(FAR_EYE,0)]
 		var suffix: String='_s%d_%d' % [key.x,key.y]
 		for level in 4:
 			var old: MultiMeshInstance3D=nodes[mini(level,2)]
@@ -211,7 +213,7 @@ static func install(world, packed_source:=Callable()) -> Dictionary:
 		if not Trees.KINDS.has(id):return _abort(world,summary,total,'unknown_species')
 		if not sets.has(id):sets[id]=Trees.meshes(world,id,turning.get(id,0.0))
 		for level in 3:
-			if eye[key][1][level].multimesh.mesh!=sets[id][level]:
+			if eye[key][1][level].multimesh.mesh!=Trees.eye_tiers(sets[id])[level]:
 				return _abort(world,summary,total,'eye_mesh_mismatch')
 	for group:Array in [shade,mirror]:
 		for n:MultiMeshInstance3D in group:
