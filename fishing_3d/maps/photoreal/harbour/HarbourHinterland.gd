@@ -42,8 +42,9 @@ static func _lot_margin(w,p:Vector2)->float:
 		var d:=p-p.clamp(lot.position,lot.end)
 		nearest=minf(nearest,d.length())
 	return nearest
-static func _plant(w,slots:Dictionary,spacing:Dictionary,kind:String,t:Transform3D,patch:float=PATCH,boost:float=1.0)->bool:
+static func _plant(w,slots:Dictionary,spacing:Dictionary,kind:String,t:Transform3D,patch:float=PATCH,boost:float=1.0,form_stamps:Variant=null)->bool:
 	var forms:Array=COVER.forms(w,kind)
+	if form_stamps!=null and not form_stamps.has(kind):form_stamps[kind]=_form_stamp(forms)
 	if forms.is_empty():return false
 	var p:=t.origin
 	var salt:=M.salt(p.x*.364+p.z*.782)
@@ -304,12 +305,97 @@ static func _blocked(rects:Array[Rect2],x:float,z:float)->bool:
 ## between trunks disappears at a distance.
 static func forest_floor(w, poses:Dictionary = {}) -> void:
 	if not w.scanned or not COVER.ready(): return
+	var keepout:=_keepout_rects(w)
+	var stamp:=_floor_stamp(w,poses,keepout)
+	var made:=[false]
+	var clump_forms:=[null]
+	var part:Variant=w.keep("harbour_forest_floor",func()->Dictionary:
+		made[0]=true
+		return _floor_placement(w,poses,keepout,stamp,clump_forms))
+	# On a cache hit, load the current forms in their original first-use
+	# order. forms() also registers their wind materials in this world.
+	# The placement depends only on their ordered near/far AABBs; meshes and
+	# materials themselves are always built/reused from the current assets.
+	if not made[0] and not _floor_valid(w,part,stamp,clump_forms):
+		part=_floor_placement(w,poses,keepout,stamp,clump_forms)
+	var slots:Dictionary=part.slots
+	var dry_slots:Dictionary=part.dry
+	var clumps:Dictionary=part.clumps
+	var rocks:Array=part.rocks
+	var counts:Dictionary=part.counts
+	var fp:=88.0
+	var cforms:Array=clump_forms[0]
+	_cover_far(w,"shrub",slots["shrub"],fp)
+	_cover_far(w,"fern",slots["fern"],fp)
+	if not dry_slots.is_empty(): _cover_far(w,"fern",dry_slots,fp,"fern_dry")
+	for kind in KIND_H:
+		if kind!="shrub" and kind!="fern": _cover_far(w,kind,slots[kind],fp)
+	var clump_n:=_cover_clumps(w,clumps,cforms)
+	var rock_n:=_cover_rocks(w,rocks)
+	w.set_meta("forest_floor_report",{"ground":counts,"shrubs":int(counts["shrub"]),"clumps":clump_n,"rocks":rock_n,"trees":int(part.trees),"trail_width":2.0})
+
+
+## Hash the actual inputs not expressed in the map's source key: tree/lot
+## order, keep-out rectangles and the drawn terrain heights. No Resources.
+static func _floor_stamp(w,poses:Dictionary,keepout:Array[Rect2])->String:
+	var soil:Array=[]
+	if w._soil!=null:soil=[w._soil._row,w._soil._step,w._soil._half,w._soil._heights]
+	var h:=HashingContext.new()
+	h.start(HashingContext.HASH_SHA256)
+	h.update(var_to_bytes([poses,keepout,w._lots,w._ground_step,w._ground_half,soil]))
+	return h.finish().hex_encode()
+
+static func _form_stamp(forms:Array)->Array:
+	var out:=[]
+	for pair:Array in forms:out.append([pair[0].get_aabb(),pair[1].get_aabb()])
+	return out
+
+static func _floor_valid(w,part:Variant,stamp:String,clump_forms:Variant=null)->bool:
+	if not part is Dictionary or part.get("stamp")!=stamp:return false
+	for name in ["forms","slots","dry","clumps","counts"]:
+		if not part.get(name) is Dictionary:return false
+	if not part.get("rocks") is Array or not part.get("trees") is int or part.trees<0:return false
+	var stamps:Dictionary=part.forms
+	if not stamps.has("shrub"):return false
+	for kind in stamps:
+		if kind not in ["fern","meadow","grass","shrub"] or not stamps[kind] is Array:return false
+		var piece:Dictionary=COVER.PIECES[kind]
+		if not ResourceLoader.exists(piece.get("dir",COVER.DIR)+str(piece.get("glb",kind))+".glb"):return false
+		var forms:Array=COVER.forms(w,kind)
+		if _form_stamp(forms)!=stamps[kind]:return false
+		if kind=="shrub" and clump_forms!=null:clump_forms[0]=forms
+	var slots:Dictionary=part.slots
+	var counts:Dictionary=part.counts
+	if slots.size()!=KIND_H.size() or counts.size()!=KIND_H.size():return false
+	var dry:=_valid_cells(part.dry,stamps.get("fern",[]).size(),false)
+	if dry<0:return false
+	for kind in KIND_H:
+		if not slots.get(kind) is Dictionary or not counts.get(kind) is int:return false
+		var n:=_valid_cells(slots[kind],stamps.get(kind,[]).size(),false)
+		if n<0 or n+(dry if kind=="fern" else 0)!=counts[kind]:return false
+	if _valid_cells(part.clumps,stamps["shrub"].size(),true)<0:return false
+	for t in part.rocks:
+		if not t is Transform3D or not t.is_finite():return false
+	return true
+
+static func _valid_cells(cells:Dictionary,forms:int,clump:bool)->int:
+	var n:=0
+	for key in cells:
+		if not key is Vector3i:return -1
+		var slot:int=key.z if clump else key.y
+		if slot<0 or slot>=forms or not cells[key] is Array or cells[key].is_empty():return -1
+		for t in cells[key]:
+			if not t is Transform3D or not t.is_finite():return -1
+		n+=cells[key].size()
+	return n
+
+static func _floor_placement(w,poses:Dictionary,keepout:Array[Rect2],stamp:String,clump_forms:Array)->Dictionary:
+	var form_stamps:={}
 	var slots:={}
 	for kind in KIND_H:
 		slots[kind]={}
 	var dry_slots:={}
 	var dry_wrap:={"fern":dry_slots}
-	var keepout:Array[Rect2]=_keepout_rects(w)
 	var spacing:={}
 	var trees:Array=[]
 	for id in poses:
@@ -379,7 +465,7 @@ static func forest_floor(w, poses:Dictionary = {}) -> void:
 			var use_slots:Dictionary=slots
 			if kind=="fern" and M.salt(jx*1.73+jz*.91)<.24:
 				use_slots=dry_wrap
-			if _plant(w,use_slots,spacing,kind,Transform3D(Basis(Vector3.UP,TAU*M.salt(jx-jz*.37)),Vector3(jx,float(w.drawn_height(jx,jz)),jz)),fp,boost):
+			if _plant(w,use_slots,spacing,kind,Transform3D(Basis(Vector3.UP,TAU*M.salt(jx-jz*.37)),Vector3(jx,float(w.drawn_height(jx,jz)),jz)),fp,boost,form_stamps):
 				counts[kind]=int(counts[kind])+1
 		z+=step
 	# True shrubs in the gaps and on the slopes, where their crowns stay clear
@@ -401,7 +487,7 @@ static func forest_floor(w, poses:Dictionary = {}) -> void:
 			var slope:=_slope(w,jx,jz)
 			var p:=.24+.12*(1.0-clampf(canopy,0.0,1.0))+.15*clampf((slope-.22)/.40,0.0,1.0)
 			if rng.randf()>p: continue
-			if _plant(w,slots,sspacing,"shrub",Transform3D(Basis(Vector3.UP,TAU*M.salt(jx*.41-jz*.19)),Vector3(jx,float(w.drawn_height(jx,jz)),jz)),fp):
+			if _plant(w,slots,sspacing,"shrub",Transform3D(Basis(Vector3.UP,TAU*M.salt(jx*.41-jz*.19)),Vector3(jx,float(w.drawn_height(jx,jz)),jz)),fp,1.0,form_stamps):
 				counts["shrub"]=int(counts["shrub"])+1
 		sz+=sstep
 	# Exposed rock outcrops on steeper open ground, not in the path or garden.
@@ -427,6 +513,8 @@ static func forest_floor(w, poses:Dictionary = {}) -> void:
 	# 12 m so the hillside gains real leafy cover between the trees.
 	var clumps:={}
 	var cforms:Array=COVER.forms(w,"shrub")
+	clump_forms[0]=cforms
+	if not form_stamps.has("shrub"):form_stamps["shrub"]=_form_stamp(cforms)
 	var cstep:=2.7
 	var cz:=50.0
 	while cz<=148.0 and not cforms.is_empty():
@@ -457,11 +545,4 @@ static func forest_floor(w, poses:Dictionary = {}) -> void:
 			if not clumps.has(key): clumps[key]=[]
 			clumps[key].append(t)
 		cz+=cstep
-	_cover_far(w,"shrub",slots["shrub"],fp)
-	_cover_far(w,"fern",slots["fern"],fp)
-	if not dry_slots.is_empty(): _cover_far(w,"fern",dry_slots,fp,"fern_dry")
-	for kind in KIND_H:
-		if kind!="shrub" and kind!="fern": _cover_far(w,kind,slots[kind],fp)
-	var clump_n:=_cover_clumps(w,clumps,cforms)
-	var rock_n:=_cover_rocks(w,rocks)
-	w.set_meta("forest_floor_report",{"ground":counts,"shrubs":int(counts["shrub"]),"clumps":clump_n,"rocks":rock_n,"trees":trees.size(),"trail_width":2.0})
+	return {"stamp":stamp,"forms":form_stamps,"slots":slots,"dry":dry_slots,"clumps":clumps,"rocks":rocks,"counts":counts,"trees":trees.size()}

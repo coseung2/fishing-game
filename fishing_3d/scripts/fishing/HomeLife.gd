@@ -34,15 +34,17 @@ func tick(dt: float, life: Node, size: int, share: float) -> void:
 		# Only while it is some way off: the call itself stays LakeLife's.
 		if life._next[id] > .5: life._next[id] -= dt * CALLS[id] * share
 	_wait -= dt
-	# The plain tier has no schools to add to.
-	if _wait > 0.0 or life._shoals.is_empty() or _added >= schools(size): return
+	# The plain tier has no schools to add to. In the diagnostic OFF tier,
+	# still advance the decoration RNG when a school would have moved in.
+	if life._shoals.is_empty() and (life.decorative_shoals or life._ring_mm == null): return
+	if _wait > 0.0 or _added >= schools(size): return
 	_wait = APART
 	_move_in(life, WHERE[_added])
 	_added += 1
 
 
 func _move_in(life: Node, home: float) -> void:
-	var fry: Array = life._shoals[0].nodes.map(func(node: MultiMeshInstance3D) -> Mesh: return node.multimesh.mesh)
+	var fry: Array = [] if life._shoals.is_empty() else life._shoals[0].nodes.map(func(node: MultiMeshInstance3D) -> Mesh: return node.multimesh.mesh)
 	var path := PackedVector3Array()
 	for i in 40:
 		var u := i * TAU / 40.0

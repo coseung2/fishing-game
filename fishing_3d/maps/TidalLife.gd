@@ -703,7 +703,6 @@ func _process(dt: float) -> void:
 	dt = minf(dt, .1)
 	_call(dt)
 	if _ring_mm == null: return
-	_fade_rings()
 	_keep_birds(dt)
 	_keep_crabs(dt)
 	_keep_skippers(dt)

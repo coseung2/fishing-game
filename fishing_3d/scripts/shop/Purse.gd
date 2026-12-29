@@ -1,7 +1,8 @@
 extends RefCounted
 ## What the angler has earned and bought: points, bags of bait, the small live
 ## fish in the bucket and the hooks in the box. Kept beside the save it belongs
-## to, like the catch log. Points are the game's own; nothing here is real money.
+## to, like the catch log. It is the game's own money; nothing here is real.
+## The file and the code count it in points; an angler sees won(), WON to a point.
 ##
 ## A worm and the first hook are always there, so an empty purse never keeps
 ## anyone from fishing. A hook bought once is had for good, on every rod. Bait
@@ -29,6 +30,9 @@ const BUCKET := 20
 ## What a kept fish brings: its kind's worth (the catalogue) by how it has
 ## grown for its kind. In the aquarium it stays the angler's own, for less.
 const TANK := .6
+## A protected kind (its row's "conservation") may be kept like any other
+## (FISH_GUIDE 7), but let go it brings more. Other kinds let go bring nothing.
+const FREED := 1.5
 const SMALLEST := .6
 const LARGEST := 2.0
 ## Requests of the log (Requests.LIST), paid once each.
@@ -37,6 +41,7 @@ const REQUESTS := {"crucian_first": 20, "kinds_5": 40, "shiri_mist": 40, "carp_b
 	"home_again": 50, "home_10": 80, "smelt_30": 60, "channel_night": 80,
 	"busiri_open_sea": 80, "bengedom_shallow": 60, "gamseongdom_high": 50, "sancheoneo_dusk": 50, "peacock_trophy": 100}
 const MOST_POINTS := 9999999
+const WON := 100
 const UNSAVED := "저장하지 못했어요. 저장 공간을 확인해 주세요"
 ## After a failed write, how long to leave the disk alone.
 const RETRY_MS := 5000
@@ -83,6 +88,17 @@ func _init(at := "") -> void:
 	if not main.is_empty(): _take(main)
 
 
+## An amount as it is shown: 86 is "8,600원".
+static func won(amount: int) -> String:
+	return _commas(amount * WON) + "원"
+
+
+static func _commas(n: int) -> String:
+	var out := str(absi(n))
+	for at in range(out.length() - 3, 0, -3): out = out.insert(at, ",")
+	return ("-" if n < 0 else "") + out
+
+
 static func path_for(journal_path: String) -> String:
 	return journal_path.get_basename() + ".purse-v1.json"
 
@@ -111,11 +127,18 @@ func has_bait(id: String) -> bool:
 
 # --- Earning --------------------------------------------------------------------
 
-## What a fish of this row and length brings when it is kept there.
+## Whether the catalogue tells that this kind is protected.
+static func guarded(row: Dictionary) -> bool:
+	var told: Variant = row.get("conservation")
+	return told is Dictionary and str(told.get("notice", "")) != ""
+
+
+## What a fish of this row and length brings when it is kept or let go there.
 static func worth(row: Dictionary, cm: float, place: String) -> int:
-	if place not in ["bag", "tank"]: return 0
+	var share: float = {"bag": 1.0, "tank": TANK, "release": FREED if guarded(row) else 0.0}.get(place, 0.0)
+	if share == 0.0: return 0
 	var grown := clampf(cm / maxf(1.0, float(row.get("nominal_cm", cm))), SMALLEST, LARGEST)
-	return maxi(1, roundi(float(row.get("value", 0)) * grown * (TANK if place == "tank" else 1.0)))
+	return maxi(1, roundi(float(row.get("value", 0)) * grown * share))
 
 
 func earn(amount: int) -> bool:
@@ -209,7 +232,7 @@ static func _marks(rows: Array) -> PackedStringArray:
 ## Why this cannot be bought now, or "" when it can.
 func refusal(cost: int) -> String:
 	if locked: return "지갑 파일을 읽지 못해 살 수 없어요"
-	return "%d점이 모자라요" % (cost - points) if points < cost else ""
+	return "%s이 모자라요" % won(cost - points) if points < cost else ""
 
 
 func buy_bag(id: String) -> String:

@@ -1737,7 +1737,7 @@ func _sign(text:String,at:Vector3,high:float,ink:Color,yaw:=PI)->void:
 ## Solid channel lettering, depth-tested on the actual sign plate, never
 ## billboarded. Scale by actual glyph geometry, not font em/line-box height.
 func _channel_sign(text:String,at:Transform3D,center:Vector3,size:Vector2,ink:Color)->void:
-	var letters:=ChannelLetters.build(text,1)
+	var letters:=ChannelLetters.kept(self,text,1)
 	if letters==null:return
 	var front:=center+Vector3(0,0,.0345)
 	var material:=StandardMaterial3D.new()

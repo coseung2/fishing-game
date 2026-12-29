@@ -451,7 +451,7 @@ class Hand extends Control:
 		var y := 334.0
 		for one: Dictionary in says.scarce:
 			_write(str(Catalog._rows[one.row].name).trim_prefix("중위도 "), Vector2(96, y), 98, WHITE, 1.2)
-			var small := "%dcm 이상" % one.min_cm if one.min_cm > 0 else "%dcm 넘게" % one.over if one.over > 0 else ""
+			var small := "%dcm 이상" % one.min_cm if one.min_cm > 0 else ""
 			if small != "": _write(small, Vector2(650, y - 6), 50)
 			_write("%s배" % String.num(one.times, 1).trim_suffix(".0"), Vector2(1010, y), 100, YELLOW, 1.3)
 			_write("%d마리" % one.most, Vector2(1290, y - 4), 66)

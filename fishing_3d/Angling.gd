@@ -789,7 +789,7 @@ func tell_requests(done_before:PackedStringArray) -> void:
 	var now_done:=PackedStringArray(Array(Requests.done_ids(catch_log,catalog)).filter(func(id): return id not in done_before))
 	var reward:int=0 if purse==null else purse.pay_requests(now_done)
 	if not finished.is_empty():
-		if reward>0: finished+='  +%d점' % reward
+		if reward>0: finished+='  +'+purse.won(reward)
 		notice.emit(finished)
 		request_done.emit()
 
@@ -960,15 +960,18 @@ var hands_full:=0.0
 ## smelt, which come at once, and whether a shoal is there at all.
 func _read_schools(world,at:Vector3)->void:
 	spot_conditions.erase('school')
+	spot_conditions.erase('local_school')
 	spot_conditions.erase('shoal')
 	spot_conditions.erase('smelt')
-	if not Schools.enabled(str(world.get('place_id'))): return
+	var place:=str(world.get('place_id'))
+	if not Schools.enabled(place): return
+	if not Schools.stations_at(place) and schools.smelt==null and casts_lure(): return
 	if not schools.tell(_bite_traits,at.x,at.z,str(bite_conditions.get('time','day'))): return
 	if schools.smelt != null:
 		spot_conditions['smelt'] = 'among' if schools.among(at.x,at.z) else 'away'
 		if spot_conditions['smelt'] == 'among': spot_conditions['shoal'] = 'here'
 		return
-	spot_conditions['school']='here'
+	spot_conditions['school' if Schools.stations_at(place) else 'local_school']='here'
 
 ## Several small mouths at once: the rest of the string, shorter than the one
 ## that is fought and shown.
@@ -1633,6 +1636,7 @@ func tick(dt,player,tip=null,world=null):
 				if _sight_cast_state!=null and world!=null:
 					var sight_weather:=str(bite_conditions.get('weather','clear'))
 					spot_conditions=Spots.conditions(world,target,Time.get_ticks_msec(),sight_weather)
+					_read_schools(world,target)
 					var sight:Dictionary=_sight_cast_state.landing(target)
 					if not Array(sight.get('alarmed',[])).is_empty(): _sight_cast_alarm=true
 					var ahead:=str(sight.get('ahead',''))

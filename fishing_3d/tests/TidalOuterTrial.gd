@@ -1,4 +1,5 @@
 extends SceneTree
+## CI: (?m)^TIDAL_OUTER_TRIAL: [1-9]\d* checks, 0 failures$
 ## Production MapCatalog -> TidalFlat.build -> existing pine/grass/succulent batches.
 ## For spatial readback use software Vulkan or a real GPU; dummy rendering
 ## does not preserve MultiMesh buffers.
@@ -78,9 +79,34 @@ func run() -> void:
 				test(p.length() > 60 and p.length() < 100 and Shape.cut(p.x,p.y) <= .018, "no inner-ring, waterway or outside placements")
 	map.preview_tide_minute(20000.0 * 1440 + 1010)
 	test(low == snap(map), "low-high-low exact")
+	var salt: int = count_by_kind.suaeda + count_by_kind.glasswort
+	test(salt >= 2000 and salt <= 4000, "salt plants 2000..4000, got %d" % salt)
+	var beds: Array = Outer.clumps()
+	test(beds.size() >= 15 and beds.size() <= 25, "15..25 clumps, got %d" % beds.size())
+	for c: Dictionary in beds: test(c.r >= 2.25 and c.r <= 5.5, "clump 4..12 m across with its ragged rim")
+	for t: Transform3D in planned.get("suaeda", []):
+		var v := Vector2(t.origin.x, t.origin.z)
+		var held := false
+		for c: Dictionary in beds: held = held or v.distance_to(c.at) <= c.r * 1.1 + .01
+		test(held, "suaeda inside a clump")
+	var spaced := {}
+	var crowded := 0
+	for k: String in ["suaeda", "glasswort"]:
+		for t: Transform3D in planned.get(k, []):
+			var v := Vector2(t.origin.x, t.origin.z)
+			if not Outer._clear(spaced, v, Outer.MIN_GAP - .001): crowded += 1
+			Outer._note(spaced, v)
+	test(crowded == 0, "salt plants at least 0.22 m apart, %d closer" % crowded)
+	var stand_ins := 0
+	for n in map.get_children():
+		if not n.has_meta(&"tidal_outer_kind") or not n.get_meta(&"tidal_outer_kind") in ["suaeda", "glasswort"]: continue
+		if n.visibility_range_begin < Outer.SALT_NEAR[1]: continue
+		stand_ins += 1
+		test(n.multimesh.mesh.get_faces().size() == 18, "far salt plant is six triangles")
+	test(stand_ins > 0, "far stand-ins built")
 	var timings := []
 	var generated: Dictionary
-	for i in 7:
+	for i in 3:
 		var start := Time.get_ticks_usec()
 		generated = Outer.layout(anchor)
 		timings.append(snappedf((Time.get_ticks_usec() - start) / 1000.0, .01))

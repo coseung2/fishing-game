@@ -58,6 +58,10 @@ var _clock := 0.0
 var _seen := Vector3.ZERO
 var _speed := 0.0
 var _still := 0.0
+## Decoration is off by default. Explicit opt-in remains for repeatable A/B tests.
+## The explicit OFF flag wins if both are supplied; no setting or save field.
+## SmeltShoals and CypressLife have their own installation paths and are unchanged.
+var decorative_shoals := OS.get_cmdline_user_args().has("--decorative-shoals") and not OS.get_cmdline_user_args().has("--no-decorative-shoals")
 var _shoals := []
 var _darters := []
 var _skaters := []
@@ -288,31 +292,41 @@ func _fish(file: String, level: String, skin: String, tint: Vector3, wag: float,
 
 
 func _set_shoals() -> void:
-	var fry := _fish('fry', 'l0', 'minnow', Vector3(.34, .34, .25), .11, .10)
-	var far := _fish('fry', 'l1', 'minnow', Vector3(.34, .34, .25), .11, .10)
+	var fry := []
+	if decorative_shoals:
+		fry = [_fish('fry', 'l0', 'minnow', Vector3(.34, .34, .25), .11, .10),
+			_fish('fry', 'l1', 'minnow', Vector3(.34, .34, .25), .11, .10)]
 	# Along the shallows, most of them where people stand, and two that hang
 	# about the pier's piles.
 	for home in [.16, -.17, .42, -.46, .85, -.95, 1.7, -1.8, 2.6, -2.7]:
 		var path := PackedVector3Array()
-		for i in 40:
-			var u := i * TAU / 40.0
-			path.append(_swum(_bank(home + .13 * cos(u), -1.5 + .8 * sin(u)), .22))
-		_shoal([fry, far], _clear_way(path, .22), rng.randi_range(60, 100), .066, .32, .16)
+		if decorative_shoals:
+			for i in 40:
+				var u := i * TAU / 40.0
+				path.append(_swum(_bank(home + .13 * cos(u), -1.5 + .8 * sin(u)), .22))
+		else: path.resize(40) # Only the length is needed to advance the visual RNG.
+		_shoal(fry, _clear_way(path, .22) if decorative_shoals else path, rng.randi_range(60, 100), .066, .32, .16)
 	for side in [-1.0, 1.0]:
 		var path := PackedVector3Array()
-		for i in 40:
-			var u := i * TAU / 40.0
-			path.append(_swum(Vector3(side * 2.1 + 1.0 * cos(u), 0, 29.5 + 4.6 * sin(u)), .26))
-		_shoal([fry, far], _clear_way(path, .26), 90, .068, .36, .15)
-	var carp := _fish('carp', 'l0', 'common_carp', Vector3(.42, .37, .27), .085, .30)
-	var dim := _fish('carp', 'l1', 'common_carp', Vector3(.42, .37, .27), .085, .30)
+		if decorative_shoals:
+			for i in 40:
+				var u := i * TAU / 40.0
+				path.append(_swum(Vector3(side * 2.1 + 1.0 * cos(u), 0, 29.5 + 4.6 * sin(u)), .26))
+		else: path.resize(40) # Only the length is needed to advance the visual RNG.
+		_shoal(fry, _clear_way(path, .26) if decorative_shoals else path, 90, .068, .36, .15)
+	var carp := []
+	if decorative_shoals:
+		carp = [_fish('carp', 'l0', 'common_carp', Vector3(.42, .37, .27), .085, .30),
+			_fish('carp', 'l1', 'common_carp', Vector3(.42, .37, .27), .085, .30)]
 	for k in 4:
 		var path := PackedVector3Array()
 		var turn := rng.randf() * TAU
-		for i in 56:
-			var u := i * TAU / 56.0
-			path.append(_swum(Vector3((3.6 + 1.1 * k) * cos(u + turn) + sin(u * 2.0) * 1.2, 0, 27.5 + (6.5 - .6 * k) * sin(u + turn)), .48 + .10 * k))
-		_shoal([carp, dim], _clear_way(path, .48 + .10 * k), 1 + k % 2, .52 + .09 * k, .8, .24, true)
+		if decorative_shoals:
+			for i in 56:
+				var u := i * TAU / 56.0
+				path.append(_swum(Vector3((3.6 + 1.1 * k) * cos(u + turn) + sin(u * 2.0) * 1.2, 0, 27.5 + (6.5 - .6 * k) * sin(u + turn)), .48 + .10 * k))
+		else: path.resize(56) # Only the length is needed to advance the visual RNG.
+		_shoal(carp, _clear_way(path, .48 + .10 * k) if decorative_shoals else path, 1 + k % 2, .52 + .09 * k, .8, .24, true)
 
 
 ## The point at the depth a school keeps there: under the surface, off the bed.
@@ -355,6 +369,14 @@ func _shoal(meshes: Array, path: PackedVector3Array, count: int, long: float, ha
 		for node in nodes:
 			node.multimesh.set_instance_transform(i, place)
 			node.multimesh.set_instance_custom_data(i, own)
+	# OFF still consumes the same decoration-only random stream so the other
+	# animals, calls and surface rings start and continue at the same places.
+	if nodes.is_empty():
+		rng.randi() # path start
+		rng.randf() # yaw
+		rng.randf() # beat
+		rng.randf() # seed
+		return
 	# Their shadows slide over the bed below them: nothing says hanging in
 	# water more plainly.
 	nodes[0].cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
@@ -682,8 +704,7 @@ func _process(dt: float) -> void:
 		_still = _still + dt if _speed < .25 else 0.0
 	_sing(dt)
 	_stir(dt)
-	if _shoals.is_empty(): return
-	_fade_rings()
+	if _ring_mm != null: _fade_rings()
 	_swim(dt)
 	_skate(dt)
 	_dart(dt)
