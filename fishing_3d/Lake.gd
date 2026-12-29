@@ -1154,6 +1154,7 @@ func _tend_travel() -> void:
 	# materials, and a place only looked at would leave its wind in them.
 	if not _start_when_ready: return
 	if _ahead==null and _builds_ahead() and _travel_to!=map_id:
+		preload('res://maps/SkyShaders.gd').ready() # Boot has, if it ran.
 		_ahead_id=_travel_to
 		_ahead=MapCatalog.create(_ahead_id)
 		_ahead_work=Thread.new()
