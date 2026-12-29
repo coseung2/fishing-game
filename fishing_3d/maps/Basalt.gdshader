@@ -82,14 +82,15 @@ void fragment(){
 	vec3 col=base_color*(.72+.5*grain)*(.85+.3*broad);
 	// Gas holes of mixed sizes (about 3 mm to 4 cm), gathered in clumps and
 	// absent on some faces: cut in with normals and shade only, not albedo.
-	float cluster=smoothstep(.37,.59,fbm(wp*vec3(2.4,.9,2.4)+11.));
+	float cluster=0.;
+	if(vesicles!=0.)cluster=smoothstep(.37,.59,fbm(wp*vec3(2.4,.9,2.4)+11.));
 	float dense=smoothstep(.40,.55,broad+.22*(grain-.5));
-	float bare=smoothstep(.49,.64,fbm(wp*vec3(1.15,.8,1.15)+8.));
-	float ves=vesicles*(1.-.88*bare);
 	float hole=0.;
 	float rim=0.;
 	float p19=0.;
 	if(drums>0.){
+		float bare=smoothstep(.49,.64,fbm(wp*vec3(1.15,.8,1.15)+8.));
+		float ves=vesicles*(1.-.88*bare);
 		float p46=pits(wp*46.);
 		p19=pits(wp*19.+2.);
 		float p9=pits(wp*8.6+5.);
@@ -100,7 +101,8 @@ void fragment(){
 		float wm=cluster*(.40+.60*dense);
 		float wl=cluster*dense;
 		hole=clamp((hs*.45*ws+hm*.80*wm+hl*1.0*wl)*ves,0.,1.);
-	}else{
+	}else if(vesicles*cluster!=0.){
+		// Pits show only in clusters: 54 cells searched for nothing elsewhere.
 		float pit=min(pits(wp*13.),pits(wp*5.3+2.)*1.6);
 		hole=(1.-smoothstep(.1,.22,pit))*vesicles*cluster;
 		rim=(1.-smoothstep(.22,.3,pit))*(1.-hole)*vesicles*cluster;
@@ -155,7 +157,8 @@ void fragment(){
 	ROUGHNESS=1.;
 	float above=wp.y-wet_line;
 	// No tide or spray stops at a ruled line.
-	float ragg=drums*(fbm(wp*vec3(.5,0.,.5)+5.)-.47)*.95;
+	float ragg=0.;
+	if(drums!=0.)ragg=drums*(fbm(wp*vec3(.5,0.,.5)+5.)-.47)*.95;
 	if(drums>0.)above-=ragg;
 	if(stain>0.){
 		float flat_here=smoothstep(.6,.9,abs(wn.y));
@@ -187,9 +190,12 @@ void fragment(){
 	}
 	col=mix(col,vec3(dot(col,vec3(.3,.6,.1)))*vec3(.97,1.,1.04),.6*drums);
 	// Weathered red-brown spreads faintly over several slabs rather than one.
-	float rust_patch=fbm(wp*vec3(.13,.08,.13)+21.)*.70+broad*.30;
-	float rust_mask=smoothstep(.46,.62,rust_patch);
-	col=mix(col,mix(col*vec3(1.46,1.14,.90),col*vec3(1.32,1.09,.92)+vec3(.006,.002,0.),drums),rust*rust_mask*.92*smoothstep(.65,1.7,above));
+	float rust_reach=smoothstep(.65,1.7,above);
+	if(rust*rust_reach!=0.){
+		float rust_patch=fbm(wp*vec3(.13,.08,.13)+21.)*.70+broad*.30;
+		float rust_mask=smoothstep(.46,.62,rust_patch);
+		col=mix(col,mix(col*vec3(1.46,1.14,.90),col*vec3(1.32,1.09,.92)+vec3(.006,.002,0.),drums),rust*rust_mask*.92*rust_reach);
+	}
 	// Wet strip: dark and slightly glossy, its top wandering 0.4-0.9 m above
 	// the tide line; below it green-brown algae and barnacles round the water.
 	float wet_top=wet_line+.14+ragg;
@@ -197,13 +203,21 @@ void fragment(){
 	float tide=1.-smoothstep(.10,.32,wp.y+ragg*.5);
 	float low=smoothstep(-.35,-.05,wp.y+ragg*.3);
 	float alg_band=tide*low;
-	float algae=alg_band*smoothstep(.28,.58,fbm(wp*vec3(1.9,1.1,1.9)+41.));
-	float barnacle=(1.-smoothstep(.12,.25,p19))*alg_band*smoothstep(.36,.56,fbm(wp*2.2+13.))*barnacles;
+	// Weed and shells only in the tide band: no noise for them above it.
+	float algae=0.;
+	if(alg_band!=0.)algae=alg_band*smoothstep(.28,.58,fbm(wp*vec3(1.9,1.1,1.9)+41.));
+	float barnacle=0.;
+	if(alg_band!=0.)barnacle=(1.-smoothstep(.12,.25,p19))*alg_band*smoothstep(.36,.56,fbm(wp*2.2+13.))*barnacles;
 	// Salt-bleached band just above the wet strip, then lichen on upward faces.
 	float salt=smoothstep(.0,.25,wp.y-wet_top)*(1.-smoothstep(.25,1.0,wp.y-wet_top));
 	float up=clamp(wn.y,0.,1.);
-	float li=lichen*smoothstep(1.0,2.6,wp.y-wet_line)*smoothstep(.55,.8,fbm(wp*1.7+9.))*(.4+.6*up);
-	vec3 lichen_col=mix(vec3(.78,.74,.62),vec3(.78,.46,.18),step(.62,fbm(wp*2.3)));
+	// Lichen starts a metre above the wet line: no noise for it below.
+	float li=lichen*smoothstep(1.0,2.6,wp.y-wet_line);
+	vec3 lichen_col=vec3(0.);
+	if(li!=0.){
+		li=li*smoothstep(.55,.8,fbm(wp*1.7+9.))*(.4+.6*up);
+		lichen_col=mix(vec3(.78,.74,.62),vec3(.78,.46,.18),step(.62,fbm(wp*2.3)));
+	}
 	col=mix(col,col*1.2+vec3(.02),salt*.25);
 	col=mix(col,lichen_col,li*.7);
 	col=mix(col,col*mix(.52,.44,drums),wet*(1.-.45*algae));
@@ -217,8 +231,11 @@ void fragment(){
 	col=mix(col,col*weed_tint*(.70+.90*scan_lum+.30*grain),under*.88);
 	float wet_gloss=wet*(1.-.75*algae)*(1.-.6*under);
 	// Standing water in the dished heads: flat dark mirror with sky gloss.
-	float pb=COLOR.b+.28*(fbm(wp*vec3(17.,13.,17.))-.5);
-	float puddle=puddles*smoothstep(.28,.62,pb)*smoothstep(.12,.40,normalize(wn).y);
+	float puddle=0.;
+	if(puddles!=0.){
+		float pb=COLOR.b+.28*(fbm(wp*vec3(17.,13.,17.))-.5);
+		puddle=puddles*smoothstep(.28,.62,pb)*smoothstep(.12,.40,normalize(wn).y);
+	}
 	col=mix(col,vec3(.014,.018,.020),puddle*.60);
 	ALBEDO=col;
 	ROUGHNESS=mix(mix(rough_scan,mix(.52,.64,drums),algae),mix(.22,.30,drums),wet_gloss);
