@@ -106,9 +106,11 @@ static func _oak_mesh(src:ArrayMesh,packets:Array)->ArrayMesh:
 	mesh.shadow_mesh=src.shadow_mesh
 	return mesh
 
-static func _finish(world,src:ArrayMesh,id:String,level:int,high:float,r:Vector4,mirror:bool,tone:=1.0,modeled:=false,palette:Dictionary={},oak_packets:Array=[])->ArrayMesh:
+static func _finish(world,src:ArrayMesh,id:String,level:int,high:float,r:Vector4,mirror:bool,tone:=1.0,modeled:=false,palette:Dictionary={},oak_packets:Array=[],own:=false)->ArrayMesh:
 	var packed:=not oak_packets.is_empty()
-	var m:=_oak_mesh(src,oak_packets) if packed else src.duplicate(false) as ArrayMesh
+	# A copy reads the mesh back from the renderer, 5 ms each: one that is
+	# nobody else's (`own`) is dressed as it is.
+	var m:=_oak_mesh(src,oak_packets) if packed else src if own else src.duplicate(false) as ArrayMesh
 	var beard:Material
 	for s in src.get_surface_count():
 		var orig:=src.surface_get_material(s) if packed else m.surface_get_material(s)
@@ -366,7 +368,9 @@ static func _open(mesh:ArrayMesh)->ArrayMesh:
 static func _emit_form(world,id:String,trees:Array,inland:bool,tone:float,form:int,palette:Dictionary)->void:
 	if trees.is_empty():return
 	var key:=id if form<0 else id+'_root'+str(form)
-	var asset:=load(DIR+key+'.glb') as PackedScene
+	# Meshes of this stand's own, not the cache's: they are dressed in place, and
+	# `far` loads some of the same files.
+	var asset:=_fetch(DIR+key+'.glb')
 	assert(asset!=null, 'Missing Caddo model: '+id)
 	if not asset:return
 	var scene:=asset.instantiate()
@@ -378,13 +382,15 @@ static func _emit_form(world,id:String,trees:Array,inland:bool,tone:float,form:i
 		raw.append(_geometry(out.mesh,id,form))
 	var high:=raw[0].get_aabb().end.y
 	var modeled_oak:=inland and id=='water_oak' and form>=0
-	var mirror_packets:Array=[]
-	for lv in 4:
-		var packets:=_oak_packets(raw[lv]) if modeled_oak else []
-		if lv==2:mirror_packets=packets
-		_batch(world,key+'_l'+str(lv),_finish(world,raw[lv],id,lv,high,LEVELS[lv],false,tone,form>=0,palette,packets),trees,LEVELS[lv],[9.,11.,16.,24.][lv],EYE if lv<2 else BOTH,OFF,inland)
+	var own:=form>=0
 	var near:=Vector4(-1,1,LEVELS[2].x,LEVELS[2].y)
-	_batch(world,key+'_mirror',_finish(world,raw[2],id,2,high,near,true,tone,form>=0,palette,mirror_packets),trees,near,20.,BOTH,OFF,inland)
+	# The mirror's copy of l2 is taken before l2 itself is dressed.
+	var mirror_packets:=_oak_packets(raw[2]) if modeled_oak else []
+	var mirrored:=_finish(world,raw[2],id,2,high,near,true,tone,form>=0,palette,mirror_packets)
+	for lv in 4:
+		var packets:=mirror_packets if lv==2 else _oak_packets(raw[lv]) if modeled_oak else []
+		_batch(world,key+'_l'+str(lv),_finish(world,raw[lv],id,lv,high,LEVELS[lv],false,tone,form>=0,palette,packets,own),trees,LEVELS[lv],[9.,11.,16.,24.][lv],EYE if lv<2 else BOTH,OFF,inland)
+	_batch(world,key+'_mirror',mirrored,trees,near,20.,BOTH,OFF,inland)
 	var caster:=_open(_geometry((scene.find_child('shade',true,false) as MeshInstance3D).mesh,id,form))
 	var shade_slot:=['shade',high]
 	if not palette.has(shade_slot):
@@ -486,3 +492,21 @@ static func far(world,id:String,near:bool,tone:=1.0)->Array:
 	scene.free()
 	full.surface_remove(2)
 	return [full,high]
+
+## The models of the stands, read by other threads while the ground is laid:
+## one after another they hold the place up for half a second. Every one asked
+## for here is taken by `_emit_form`.
+static var _asked:={}
+static func ask_ahead()->void:
+	var keys:=['bald_fluted','bald_fork']
+	for id:String in ['bald_fluted','bald_fork','water_oak']:
+		if _has_forms(id):
+			for v in form_count(id):keys.append(id+'_root'+str(v))
+	for key:String in keys:
+		var path:String=DIR+key+'.glb'
+		if _asked.has(path) or not ResourceLoader.exists(path):continue
+		if ResourceLoader.load_threaded_request(path,'PackedScene',false,ResourceLoader.CACHE_MODE_IGNORE)==OK:_asked[path]=true
+
+static func _fetch(path:String)->PackedScene:
+	if _asked.erase(path):return ResourceLoader.load_threaded_get(path) as PackedScene
+	return ResourceLoader.load(path,'PackedScene',ResourceLoader.CACHE_MODE_IGNORE) as PackedScene

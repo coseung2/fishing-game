@@ -226,6 +226,8 @@ func build():
 	# wood and metal scans from the place's look.paint/surface; binding the
 	# place lets the shared props use its paint keys and Prop scans too.
 	Props.bind_place(self)
+	if scanned:
+		BayouTrees.ask_ahead()
 	_seed_construction(1849)
 	noise.seed=4417
 	noise.frequency=.05
