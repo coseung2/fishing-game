@@ -42,7 +42,7 @@ func setup(place: Node3D, birds: Node3D) -> void:
 	_dice.seed = 51107
 	for i in SETS:
 		# They ride the place's swell, so they stand under it and not under this.
-		var set_ := Splash.new()
+		var set_ := Splash.new(Callable(place,'later'))
 		side.add_child(set_)
 		_drops.append(set_)
 	var weights: Array = place.species_weights().duplicate()

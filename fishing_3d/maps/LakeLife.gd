@@ -101,7 +101,8 @@ func _set_sounds() -> void:
 	for id in beds:
 		var bed := AudioStreamPlayer.new()
 		bed.stream = load(AUDIO + id + '.ogg')
-		bed.stream.loop = true
+		# A cached stream may already be playing as another place's ambience.
+		if not bed.stream.loop: bed.stream.loop = true
 		bed.volume_db = -80.0
 		add_child(bed)
 		_beds[id] = bed
@@ -114,7 +115,7 @@ func _set_sounds() -> void:
 		_voices.append(v)
 	_reeds = AudioStreamPlayer3D.new()
 	_reeds.stream = load(AUDIO + 'reeds.ogg')
-	_reeds.stream.loop = true
+	if not _reeds.stream.loop: _reeds.stream.loop = true
 	_reeds.unit_size = 2.6
 	_reeds.volume_db = -80.0
 	add_child(_reeds)

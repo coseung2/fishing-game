@@ -223,7 +223,7 @@ static func foam_band(points:PackedVector3Array,out_dirs:PackedVector3Array,widt
 
 ## Spray bursting up off a rock or a bow: soft white puffs thrown up and
 ## falling back, in bursts. Add the returned node where it belongs.
-static func spray(at:Vector3,size:float)->GPUParticles3D:
+static func spray(at:Vector3,size:float,later:=Callable())->GPUParticles3D:
 	var p:=GPUParticles3D.new()
 	p.amount=70
 	p.lifetime=1.6
@@ -244,10 +244,9 @@ static func spray(at:Vector3,size:float)->GPUParticles3D:
 	var fade:=Gradient.new()
 	fade.set_color(0,Color(1,1,1,.75))
 	fade.set_color(1,Color(1,1,1,0))
-	var ramp:=GradientTexture1D.new()
-	ramp.gradient=fade
-	mat.color_ramp=ramp
-	p.process_material=mat
+	var apply:=func()->void: _attach_spray_ramp(p,mat,fade)
+	if later.is_valid(): later.call(apply)
+	else: apply.call()
 	var quad:=QuadMesh.new()
 	quad.size=Vector2(1,1)
 	var look:=StandardMaterial3D.new()
@@ -267,6 +266,17 @@ static func spray(at:Vector3,size:float)->GPUParticles3D:
 	p.draw_pass_1=quad
 	p.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	return p
+
+## A gradient texture auto-updates; only construct it and attach the
+## completed process material on the scene thread.
+static func _attach_spray_ramp(p:GPUParticles3D,mat:ParticleProcessMaterial,fade:Gradient)->void:
+	if OS.get_thread_caller_id()!=OS.get_main_thread_id():
+		push_error("RockKit spray texture attachment requires the scene thread")
+		return
+	var ramp:=GradientTexture1D.new()
+	ramp.gradient=fade
+	mat.color_ramp=ramp
+	p.process_material=mat
 
 ## A soft round puff texture for spray.
 static func puff()->ImageTexture:

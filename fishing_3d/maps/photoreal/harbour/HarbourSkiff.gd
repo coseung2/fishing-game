@@ -62,15 +62,19 @@ static func build(world,serial:int)->Node3D:
 			m.set_shader_parameter(key,Color(v) if v is String else v)
 		boat.set_surface_override_material(k,m)
 	for s:float in [-1.0,1.0]:
-		var plate:=Label3D.new()
-		plate.text='솔바람 %d호'%(serial+11)
-		# Ship names must not depend on the host having Korean system fonts.
-		plate.font=preload('res://maps/PlaceFont.gd').font()
-		plate.font_size=64;plate.pixel_size=.00125;plate.modulate=Color('1c2b3a');plate.outline_size=0
-		plate.shaded=true;plate.alpha_cut=Label3D.ALPHA_CUT_DISCARD;plate.double_sided=false
-		plate.position=Vector3(s*.487,1.02,1.38);plate.rotation.y=s*PI*.5
-		plate.visibility_range_end=60.0
-		root.add_child(plate)
+		var anchor:=preload("res://assets/Props.gd").label_anchor(root)
+		var words:='솔바람 %d호'%(serial+11)
+		world.later(func():
+			var plate:=Label3D.new()
+			plate.text=words
+			# Ship names must not depend on the host having Korean system fonts.
+			plate.font=preload('res://maps/PlaceFont.gd').font()
+			plate.font_size=64;plate.pixel_size=.00125;plate.modulate=Color('1c2b3a');plate.outline_size=0
+			plate.shaded=true;plate.alpha_cut=Label3D.ALPHA_CUT_DISCARD;plate.double_sided=false
+			plate.position=Vector3(s*.487,1.02,1.38);plate.rotation.y=s*PI*.5
+			plate.visibility_range_end=60.0
+			preload("res://assets/Props.gd").attach_label(root,plate,anchor)
+		)
 	# A plain pennant on a cane lashed to the console's corner.
 	var foot:=Vector3(-.50,1.25,1.72)
 	var cane:=Mesher.surface()

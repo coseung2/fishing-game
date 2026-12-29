@@ -1,0 +1,113 @@
+{
+  "version": 1,
+  "reviewed": {
+    "Boot.gd": {
+      "_show_cover|GradientTexture2D": {
+        "count": 1,
+        "fingerprint": "d28ad2694d57373b35507aac85337a6708ef452bd4c68b69f79786fa3496c359",
+        "reason": "Boot._ready calls this on main before the scene load and detached builder start; all gradient configuration/attachment is in that call."
+      }
+    },
+    "Gallery.gd": {
+      "label_at|Label3D": {
+        "count": 1,
+        "fingerprint": "903d925194ab1f44d00606f92344e8da77834c6a52f7bbfd798055584dd7848b",
+        "reason": "Standalone prop Gallery._ready only, not a MapCatalog builder."
+      }
+    },
+    "assets/HookBait.gd": {
+      "_skin|NoiseTexture2D": {
+        "count": 1,
+        "fingerprint": "9e5f37f93da4d2db4071256b59abc1363d559deab29ec8ec6947f30717900ee9",
+        "reason": "Main-thread Tackle/Items/Krill setup and visible bench; no map build caller. Complete local noise inputs."
+      }
+    },
+    "assets/Props.gd": {
+      "lettering|Label3D": {
+        "count": 1,
+        "fingerprint": "9ee590b3fe4768bd429061f9d52b27db944be42bef1e0688d474f68a31537fa3",
+        "reason": "Constructor inside local put callback; place.later(put) if map exists, direct put.call only when OS caller/main IDs match; missing place on worker rejects. sign_info/sign_warning bind owning place via catalog; gallery main fallback."
+      }
+    },
+    "assets/SpinnerLure.gd": {
+      "_metal|NoiseTexture2D": {
+        "count": 1,
+        "fingerprint": "ddc947bea293be9727584052981534b4db50095accbbc875de5d125723a1cfe0",
+        "reason": "Main-thread Tackle setup or visible TackleItems bench, never map build; completed noise input."
+      }
+    },
+    "maps/MapBase.gd": {
+      "build_travel_sign|Label3D": {
+        "count": 1,
+        "fingerprint": "1fe2c098fa79da80e53c2c22fb87826f98b27e76a70ad309e645af6f1f9b6179",
+        "reason": "Lake._arrive calls after joined map has been added; direct standalone tools only. Not called by MapBase.make/build."
+      }
+    },
+    "maps/RockKit.gd": {
+      "_attach_spray_ramp|GradientTexture1D": {
+        "count": 1,
+        "fingerprint": "6aa7fedf08695486349a9af0f7a12b6d13de2200fa29e9c1e993a3660a04adb9",
+        "reason": "Explicit caller/main guard before constructor; RockKit.spray completes fade and defers named callback through place.later at all OpenSea/Jeju build call sites. Direct main-only fallback guarded."
+      }
+    },
+    "maps/YoyoBayou.gd": {
+      "_build_view|Label3D": {
+        "count": 1,
+        "fingerprint": "ce80a71a686c862ad2e238ca881475f698fe245361cdf92e7ec7feb73299f340",
+        "reason": "Lake._attach_yoyo builds live fishing interaction after map attachment/join; Cypress baked sites use separate data-only generator and do not create views."
+      }
+    },
+    "maps/photoreal/Splash.gd": {
+      "_attach_mist_textures|CurveTexture": {
+        "count": 1,
+        "fingerprint": "3f3089c7bcf3ef2c307435b8ac218a1e912948745550a83c2501b576ec5c7050",
+        "reason": "Explicit caller/main guard; complete curve/gradient in _mist_process, pass named callback via SeaBoil.setup place.later. Warmup.arrive and live splash default main; no detached texture allocation."
+      },
+      "_attach_mist_textures|GradientTexture1D": {
+        "count": 1,
+        "fingerprint": "3f3089c7bcf3ef2c307435b8ac218a1e912948745550a83c2501b576ec5c7050",
+        "reason": "Same guarded main attachment and finished inputs as curve, with no new RNG or baked callback."
+      }
+    },
+    "maps/photoreal/UpperHelm.gd": {
+      "_attach_material_textures|NoiseTexture2D": {
+        "count": 3,
+        "fingerprint": "45c9ae2ed43574c6b8f2cc45317ba7829e1492e89c5c527cd1be4edb1c347099",
+        "reason": "Explicit caller/main guard before three constructors; _material queues completed noise/ramp through later callback; OpenSea passes its MapBase.later, standalone main fallback only."
+      },
+      "_label|Label3D": {
+        "count": 1,
+        "fingerprint": "4f8b057d35ab0e47f20105f917eaa73f672dbb5d76717e40ddde774f4e160819",
+        "reason": "Label in put lambda; passed later callable from OpenSea, main-only direct fallback checks OS caller/main IDs, rejects off-thread fallback."
+      }
+    },
+    "maps/photoreal/harbour/HarbourFishingHull.gd": {
+      "registration|Label3D": {
+        "count": 1,
+        "fingerprint": "952e7b5893f034f5ed6a4179f8a34ed217211bcd85659a944bced4e282bfe082",
+        "reason": "Registration computes pure pose with isolated PlaceFont.measure; put callback scheduled by Harbour.boat owning world.later; direct visibility trial only OS caller/main IDs equal."
+      }
+    },
+    "ui/Chrome.gd": {
+      "_shade|GradientTexture2D": {
+        "count": 1,
+        "fingerprint": "5f3f0802eef7c49accde4fe2a6c566ad25c773eb5a269943010300e45638feae",
+        "reason": "ScreenChrome.setup builds shades on main after map attachment; no detached map call."
+      }
+    },
+    "ui/Kit.gd": {
+      "glow|GradientTexture2D": {
+        "count": 1,
+        "fingerprint": "2f37f0e4bac31cd2e46d797814590488eff26ba6d77bea6777e54db68ef586dd",
+        "reason": "Main-only UI fish portrait/background construction; no map builder use."
+      }
+    },
+    "ui/TackleBench.gd": {
+      "_build|GradientTexture2D": {
+        "count": 1,
+        "fingerprint": "ddde8605cc4e78dd53abdb50433ded516a3b16772c8bf848a92f7bde9a7b9d64",
+        "reason": "Main-only bench UI layout; gradient configured before assignment and capture worker gated separately by full effective visibility."
+      }
+    }
+  }
+}

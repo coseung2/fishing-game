@@ -23,6 +23,8 @@ class PlaceFixture extends Node3D:
 		m.emission = Color(hex)
 		m.emission_energy_multiplier = energy
 		return m
+	func later(what: Callable) -> void:
+		what.call() # As MapBase.later does on the main thread.
 	func solid(pos: Vector3, size: Vector3) -> void:
 		solids.append([pos, size])
 

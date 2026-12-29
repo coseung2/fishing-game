@@ -84,11 +84,48 @@ func build()->void: pass
 ## when there is one (maps/Baked.gd). `make` must draw on no random stream that
 ## anything after it uses, or hand its state back with the part.
 var bake
+var _keep_depth:=0
 func keep(part:String,make:Callable)->Variant:
-	return bake.keep(part,make) if bake!=null else make.call()
+	_keep_depth+=1
+	var part_data:Variant=bake.keep(part,make) if bake!=null else make.call()
+	_keep_depth-=1
+	return part_data
+
+## Some Godot resources schedule updates on the main queue as soon as their
+## setters are used. Build their immutable specs (including any random choices)
+## on the builder, then create/configure those resources with this helper.
+## Capture only finished values and parents already owned by the place (not
+## unattached nodes); the callbacks cannot be relied on during construction.
+## The queue belongs only to this place. Lake/Boot join the builder before adding
+## the place to the tree, so no main-thread callback can race its construction.
+var _later:Array[Callable]=[]
+func later(what:Callable)->void:
+	if _keep_depth>0:
+		push_error("MapBase.later must not be used inside keep()")
+		return
+	if OS.get_thread_caller_id()==OS.get_main_thread_id():
+		what.call()
+	else:
+		_later.append(what)
+
+## Diagnostics: read only on the owning builder or after its join.
+func later_pending()->int:
+	return _later.size()
+
+func _flush_later()->void:
+	var pending:=_later
+	_later=[]
+	# Nested later() calls on the main thread are immediate, as on a direct build.
+	for what:Callable in pending: what.call()
+
+func _notification(what:int)->void:
+	if what==NOTIFICATION_PREDELETE:
+		# An unused off-tree place must not create any queued resources.
+		_later.clear()
 
 func _ready():
 	make()
+	_flush_later()
 	if _shadow_atlas>0:
 		preload('res://scripts/save/Graphics.gd').apply_shadow_filter(entry_shadow_filter)
 		RenderingServer.directional_shadow_atlas_set_size(_shadow_atlas,true)
@@ -1123,7 +1160,7 @@ static func _channel(c:int)->Vector4:
 	return Vector4(1,1,1,0)/3.0
 ## One of the procedural fishing props in assets/Props.gd.
 func prop(id,pos:Vector3,angle:=0.0):
-	for item in Props.catalog():
+	for item in Props.catalog(self):
 		if item.id==id:
 			var o=item.make.call()
 			add_child(o)
@@ -1611,7 +1648,7 @@ var _splash:AudioStreamPlayer3D
 func emitter(path:String,pos:Vector3,unit_size:=8.0,volume_db:=0.0,max_distance:=0.0,parent:Node=null)->AudioStreamPlayer3D:
 	var s=AudioStreamPlayer3D.new()
 	s.stream=load(path)
-	s.stream.loop=true
+	if not s.stream.loop: s.stream.loop=true
 	s.unit_size=unit_size
 	s.volume_db=volume_db
 	s.max_distance=max_distance

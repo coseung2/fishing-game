@@ -251,27 +251,30 @@ func _scale(place, at: Vector3) -> void:
 	Timber.put(self, marks, place.paint("1c1c1a", .6), Transform3D.IDENTITY, 14.0)
 	for k in 5:
 		var a := TAU * k / 5.0
-		_figure("%d" % (k * 4), face + Vector3(sin(a) * .094, cos(a) * .094, .0014), .024, Color("20211f"))
-	_figure("20 kg", face + Vector3(0, -.036, .0014), .015, Color("20211f"))
+		_figure(place,"%d" % (k * 4), face + Vector3(sin(a) * .094, cos(a) * .094, .0014), .024, Color("20211f"))
+	_figure(place,"20 kg", face + Vector3(0, -.036, .0014), .015, Color("20211f"))
 	var needle := Mesher.surface()
 	Timber.piece(needle, Transform3D(Basis(), face + Vector3(0, .040, .006)), Vector3(.0044, .136, .0014), .0006)
 	Mesher.lathe(needle, face + Vector3(0, 0, .002), PackedVector2Array([Vector2(.011, 0), Vector2(.010, .006), Vector2(.0006, .008)]), 18, out)
 	Timber.put(self, needle, place.paint("b23a2e", .5), Transform3D.IDENTITY, 14.0)
 
 
-func _figure(words: String, at: Vector3, high: float, ink: Color) -> void:
-	var l := Label3D.new()
-	l.text = words
-	l.font = preload("res://maps/PlaceFont.gd").font()
-	l.font_size = 64
-	l.pixel_size = high / 64.0
-	l.modulate = ink
-	l.outline_size = 0
-	l.shaded = true
-	l.double_sided = false
-	l.position = at
-	l.visibility_range_end = 9.0
-	add_child(l)
+func _figure(place, words: String, at: Vector3, high: float, ink: Color) -> void:
+	var anchor:=Props.label_anchor(self)
+	place.later(func():
+		var l := Label3D.new()
+		l.text = words
+		l.font = preload("res://maps/PlaceFont.gd").font()
+		l.font_size = 64
+		l.pixel_size = high / 64.0
+		l.modulate = ink
+		l.outline_size = 0
+		l.shaded = true
+		l.double_sided = false
+		l.position = at
+		l.visibility_range_end = 9.0
+		Props.attach_label(self,l,anchor)
+	)
 
 
 ## The day book lying open on its boards, its leaves curling, a pencil across it.

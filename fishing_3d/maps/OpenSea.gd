@@ -580,7 +580,7 @@ func _reef_head()->void:
 	_skirt=Offshore.foot(arrays[Mesh.ARRAY_VERTEX])
 	# It breaks where the swell comes from.
 	var weather_side:=int(fposmod(atan2(-wind_dir.y,-wind_dir.x)/TAU,1.0)*48.0)
-	var spray:=RockKit.spray(ISLET+Vector3(-wind_dir.x,0,-wind_dir.y)*(_skirt[weather_side]-.3)+Vector3(0,.1,0),1.15)
+	var spray:=RockKit.spray(ISLET+Vector3(-wind_dir.x,0,-wind_dir.y)*(_skirt[weather_side]-.3)+Vector3(0,.1,0),1.15,Callable(self,'later'))
 	sea_root.add_child(spray)
 	_reef_light(ISLET+REEF_BASE_AT)
 
@@ -722,7 +722,7 @@ func charter_boat():
 		_boat_visual.add_child(boat_root)
 		_weather(boat_root)
 	# The upper helm stands on the wheelhouse roof and turns and leans with her.
-	_upper_helm=UpperHelm.build(_boat_visual,UpperHelm.ROOT_DEFAULT,DECK)
+	_upper_helm=UpperHelm.build(_boat_visual,UpperHelm.ROOT_DEFAULT,DECK,Callable(self,'later'))
 	# The engine's own loop at her stern: the helm's revs set its note.
 	_engine=emitter('res://maps/audio/engine.ogg',Vector3(0,1.0,5.4),6.0,-80.0,60.0,_boat_visual)
 	# The angler walks on the deck and is kept aboard by the bulwarks. Deck
@@ -759,17 +759,23 @@ func charter_boat():
 	var flag_o=flag(c+Vector3(0,4.6,.9),0.0,Vector2(.8,.5),Color('d8262c'),Color('f2d23a'),4.0)
 	_to_visual(flag_o)
 	for side in [-1.0,1.0]:
-		var name_plate:=Label3D.new()
-		name_plate.font=preload('res://maps/PlaceFont.gd').font()
-		name_plate.text='푸른여호'
-		name_plate.font_size=64
-		name_plate.pixel_size=.006
-		name_plate.modulate=Color('1f4f93')
-		name_plate.outline_size=0
-		name_plate.double_sided=false
-		name_plate.position=c+Vector3(side*1.48,1.05,0)
-		name_plate.rotation.y=PI*.5*side
-		_boat_visual.add_child(name_plate)
+		var parent:=_boat_visual
+		var anchor:=Props.label_anchor(parent)
+		var at:=c+Vector3(side*1.48,1.05,0)
+		var yaw:float=PI*.5*side
+		later(func():
+			var name_plate:=Label3D.new()
+			name_plate.font=preload('res://maps/PlaceFont.gd').font()
+			name_plate.text='푸른여호'
+			name_plate.font_size=64
+			name_plate.pixel_size=.006
+			name_plate.modulate=Color('1f4f93')
+			name_plate.outline_size=0
+			name_plate.double_sided=false
+			name_plate.position=at
+			name_plate.rotation.y=yaw
+			Props.attach_label(parent,name_plate,anchor)
+		)
 	# A rod holder rail along the stern, as on charter boats.
 	var holder=CylinderMesh.new()
 	holder.top_radius=.035
@@ -890,20 +896,23 @@ func _names(parent:Node3D,called:String,port:String,ink:=Color('1c3f6e'))->void:
 	_letters(parent,called,Transform3D(Basis.IDENTITY,Vector3(0,CharterBoat.DECK+.02,CharterBoat.STERN+.006)),.0050,ink)
 	_letters(parent,port,Transform3D(Basis.IDENTITY,Vector3(0,CharterBoat.DECK-.30,CharterBoat.STERN+.006)),.0032,ink)
 func _letters(parent:Node3D,text:String,at:Transform3D,size:float,ink:Color)->void:
-	var o:=Label3D.new()
-	o.font=preload('res://maps/PlaceFont.gd').font()
-	o.text=text
-	o.font_size=72
-	o.pixel_size=size
-	o.modulate=ink
-	o.outline_modulate=Color(ink,.9)
-	o.outline_size=5
-	o.shaded=true
-	o.double_sided=false
-	o.alpha_cut=Label3D.ALPHA_CUT_OPAQUE_PREPASS
-	o.transform=at
-	o.layers=2
-	parent.add_child(o)
+	var anchor:=Props.label_anchor(parent)
+	later(func():
+		var o:=Label3D.new()
+		o.font=preload('res://maps/PlaceFont.gd').font()
+		o.text=text
+		o.font_size=72
+		o.pixel_size=size
+		o.modulate=ink
+		o.outline_modulate=Color(ink,.9)
+		o.outline_size=5
+		o.shaded=true
+		o.double_sided=false
+		o.alpha_cut=Label3D.ALPHA_CUT_OPAQUE_PREPASS
+		o.transform=at
+		o.layers=2
+		Props.attach_label(parent,o,anchor)
+	)
 
 ## A rod with its reel, as few meshes as it has finishes: [mesh, material].
 ## Along -z from the butt at the origin.
@@ -1027,7 +1036,7 @@ func other_boat():
 	d.position=Vector3(140,0,60)
 	d.rotation.y=2.4
 	float_on_water(d,1.0)
-	for boat_at in [b,c,d]: boat_at.add_child(RockKit.spray(Vector3(0,.3,-4.2),.9))
+	for boat_at in [b,c,d]: boat_at.add_child(RockKit.spray(Vector3(0,.3,-4.2),.9,Callable(self,'later')))
 
 ## Gulls about the boat and the reef head, the brown birds that tell of fish
 ## (boil), and now and then a lone fish breaking the surface.
@@ -1088,7 +1097,7 @@ func wake():
 	o.scale=Vector3(HALF_BEAM+.4,1,(STERN_Z-BOW_Z)*.5+.4)
 	o.position.z=(STERN_Z+BOW_Z)*.5
 	o.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	_boat_visual.add_child(RockKit.spray(Vector3(0,.4,BOW_Z-.8),1.2))
+	_boat_visual.add_child(RockKit.spray(Vector3(0,.4,BOW_Z-.8),1.2,Callable(self,'later')))
 	rods()
 
 ## A rock islet on the reef's edge: black rock stacks, foam round its foot
@@ -1110,7 +1119,7 @@ func islet():
 	for k in 3: batch(shapes[k],poses[k],m,sea_root)
 	var foam=draw_mesh(sea_root,RockKit.foam_ring(12.0,3.5,48,1.0),ISLET+Vector3(0,.06,0),shaded('res://maps/Foam.gdshader',{'length_m':60.0}))
 	foam.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	sea_root.add_child(RockKit.spray(ISLET+Vector3(9,.6,6),3.0))
+	sea_root.add_child(RockKit.spray(ISLET+Vector3(9,.6,6),3.0,Callable(self,'later')))
 	var white=paint('f1efe9',.5)
 	var tower:=lathe([Vector2(1.2,0),Vector2(1.0,1.0),Vector2(.85,6.0),Vector2(1.05,6.2),Vector2(1.05,6.5),Vector2(.6,6.6),Vector2(.6,7.5),Vector2(0,8.0)],16,white)
 	draw_mesh(sea_root,tower,ISLET+Vector3(0,5.5,0),white)

@@ -16,7 +16,7 @@ const WHEEL_AXIS := Vector3(0,0.438,0.899)
 const THROTTLE_AXIS := Vector3.RIGHT
 const NEEDLE_AXIS := WHEEL_AXIS
 
-static func _material(tint:Color, rough:float, metal:float, seed:int, frequency:float, grain:float) -> StandardMaterial3D:
+static func _material(tint:Color, rough:float, metal:float, seed:int, frequency:float, grain:float, later:=Callable()) -> StandardMaterial3D:
 	var m:=StandardMaterial3D.new()
 	m.albedo_color=tint
 	m.roughness=rough
@@ -28,6 +28,18 @@ static func _material(tint:Color, rough:float, metal:float, seed:int, frequency:
 	var color_ramp:=Gradient.new()
 	color_ramp.set_color(0,Color(0.78,0.78,0.78))
 	color_ramp.set_color(1,Color(1.0,1.0,1.0))
+	# Auto-updating textures enqueue native work as they are constructed.
+	# Keep the CPU noise/ramp inputs finished here, but create and attach the
+	# textures on the scene thread (also immediate for standalone main use).
+	var apply:=func()->void: _attach_material_textures(m,noise,color_ramp,grain)
+	if later.is_valid(): later.call(apply)
+	else: apply.call()
+	return m
+
+static func _attach_material_textures(m:StandardMaterial3D,noise:FastNoiseLite,color_ramp:Gradient,grain:float)->void:
+	if OS.get_thread_caller_id()!=OS.get_main_thread_id():
+		push_error("UpperHelm texture attachment requires the scene thread")
+		return
 	var color_tex:=NoiseTexture2D.new()
 	color_tex.width=128
 	color_tex.height=128
@@ -54,7 +66,6 @@ static func _material(tint:Color, rough:float, metal:float, seed:int, frequency:
 	m.roughness_texture_channel=BaseMaterial3D.TEXTURE_CHANNEL_RED
 	m.uv1_triplanar=true
 	m.uv1_scale=Vector3.ONE*5.0
-	return m
 
 static func _part(p:Node3D,n:String,mesh:Mesh,at:Vector3,mat:Material) -> MeshInstance3D:
 	var o:=MeshInstance3D.new()
@@ -151,19 +162,27 @@ static func _pivot(p:Node3D,n:String,at:Vector3,axis:Vector3) -> Node3D:
 	p.add_child(o)
 	return o
 
-static func _label(p:Node3D,n:String,t:String,at:Vector3,sz:float) -> void:
-	var l:=Label3D.new()
-	l.name=n
-	l.text=t
-	l.position=at
-	l.pixel_size=sz
-	l.font_size=32
-	l.outline_size=0
-	l.modulate=Color("d7ddd3")
-	l.double_sided=false
-	p.add_child(l)
+static func _label(p:Node3D,n:String,t:String,at:Vector3,sz:float,later:Callable) -> void:
+	var anchor:=preload("res://assets/Props.gd").label_anchor(p)
+	var put:=func():
+		var l:=Label3D.new()
+		l.name=n
+		l.text=t
+		l.position=at
+		l.pixel_size=sz
+		l.font_size=32
+		l.outline_size=0
+		l.modulate=Color("d7ddd3")
+		l.double_sided=false
+		preload("res://assets/Props.gd").attach_label(p,l,anchor)
+	if later.is_valid():
+		later.call(put)
+	elif OS.get_thread_caller_id()==OS.get_main_thread_id():
+		put.call()
+	else:
+		push_error("UpperHelm labels require a place on the builder thread")
 
-static func _dial(p:Node3D,n:String,at:Vector3,caption:String,steel:Material,dark:Material,white:Material,red:Material) -> Node3D:
+static func _dial(p:Node3D,n:String,at:Vector3,caption:String,steel:Material,dark:Material,white:Material,red:Material,later:Callable) -> Node3D:
 	var gauge:=_pivot(p,n,at,NEEDLE_AXIS)
 	gauge.rotation.x=-0.453
 	_round(gauge,"SealedGaugeCase",Vector3(0,0,-.025),Vector3(.234,.234,.09),.042,steel)
@@ -183,7 +202,7 @@ static func _dial(p:Node3D,n:String,at:Vector3,caption:String,steel:Material,dar
 		var a:=deg_to_rad(220.0-260.0*i/12)
 		var d:=Vector3(cos(a),sin(a),0)
 		_pipe(gauge,"Tick%d"%i,[d*(.073 if i%3==0 else .083)+Vector3(0,0,.030),d*.093+Vector3(0,0,.030)],.0017,white,6)
-	_label(gauge,"Units",caption,Vector3(0,-.053,.032),.00042)
+	_label(gauge,"Units",caption,Vector3(0,-.053,.032),.00042,later)
 	var needle:=_pivot(gauge,"Needle",Vector3(0,0,.039),Vector3.BACK)
 	_pipe(needle,"Pointer",[Vector3(-.014,0,0),Vector3(.078,0,0)],.0028,red,8)
 	needle.rotation.z=deg_to_rad(220.0)
@@ -228,17 +247,17 @@ static func _shade(p:Node3D,mat:Material,seam:Material) -> void:
 		for z in 9: edge.append(grid[z][x])
 		_pipe(p,"SewnHem",edge,.009,seam)
 
-static func build(parent:Node3D,roof_origin:=ROOT_DEFAULT,main_deck_y:=MAIN_DECK_DEFAULT) -> Node3D:
+static func build(parent:Node3D,roof_origin:=ROOT_DEFAULT,main_deck_y:=MAIN_DECK_DEFAULT,later:=Callable()) -> Node3D:
 	var root:=Node3D.new()
 	root.name="UpperHelm"
 	root.position=roof_origin
 	parent.add_child(root)
-	var gel:=_material(Color("d9e1df"),.55,.0,11,.065,.8)
-	var steel:=_material(Color("9ba6ad"),.42,.83,12,.035,.10)
-	var dark:=_material(Color("202a32"),.72,.05,13,.17,1.1)
-	var blue:=_material(Color("1c4668"),.82,.0,14,.21,1.5)
-	var cream:=_material(Color("deddd0"),.76,.0,15,.15,.9)
-	var red:=_material(Color("d64231"),.55,.1,16,.12,.4)
+	var gel:=_material(Color("d9e1df"),.55,.0,11,.065,.8,later)
+	var steel:=_material(Color("9ba6ad"),.42,.83,12,.035,.10,later)
+	var dark:=_material(Color("202a32"),.72,.05,13,.17,1.1,later)
+	var blue:=_material(Color("1c4668"),.82,.0,14,.21,1.5,later)
+	var cream:=_material(Color("deddd0"),.76,.0,15,.15,.9,later)
+	var red:=_material(Color("d64231"),.55,.1,16,.12,.4,later)
 	var deck_y:float=main_deck_y-roof_origin.y
 	# Non-slip platform inset inside original cabin roof.
 	_round(root,"MouldedNonSlipPlatform",Vector3(0,.034,-.03),Vector3(2.85,.068,3.97),.028,dark)
@@ -278,9 +297,15 @@ static func build(parent:Node3D,roof_origin:=ROOT_DEFAULT,main_deck_y:=MAIN_DECK
 	_round(root,"HelmConsole",Vector3(.1,.84,-1.23),Vector3(1.42,.58,.63),.12,gel)
 	# Keep the shared non-slip/rubber finishes unchanged: only the dashboard
 	# uses finer three-times-density leather grain on all PBR channels.
-	var dashboard:=dark.duplicate() as StandardMaterial3D
-	dashboard.uv1_scale=dark.uv1_scale*3.0
-	var panel:=_round(root,"InsetInstrumentPanel",Vector3(.1,1.13,-.90),Vector3(1.27,.39,.06),.026,dashboard)
+	var panel:=_round(root,"InsetInstrumentPanel",Vector3(.1,1.13,-.90),Vector3(1.27,.39,.06),.026,dark)
+	# The dark finish has its textures after the earlier FIFO entry. Duplicate
+	# only then, so the dashboard shares those same texture objects and scale.
+	var dashboard_apply:=func()->void:
+		var dashboard:=dark.duplicate() as StandardMaterial3D
+		dashboard.uv1_scale=dark.uv1_scale*3.0
+		panel.material_override=dashboard
+	if later.is_valid(): later.call(dashboard_apply)
+	else: dashboard_apply.call()
 	panel.rotation.x=-.453
 	var wheel:=_pivot(root,"Wheel",WHEEL_PIVOT,WHEEL_AXIS)
 	wheel.rotation.x=-.453
@@ -291,9 +316,9 @@ static func build(parent:Node3D,roof_origin:=ROOT_DEFAULT,main_deck_y:=MAIN_DECK
 		var dir:=Vector3(cos(a),sin(a),0)
 		_pipe(wheel,"Spoke",[dir*.035,dir*.135+Vector3(0,0,-.020),dir*.177],.013,steel)
 	_round(wheel,"WheelBoss",Vector3.ZERO,Vector3(.088,.088,.060),.023,dark)
-	_dial(root,"SpeedGauge",SPEED_PIVOT,"kn",steel,dark,cream,red)
+	_dial(root,"SpeedGauge",SPEED_PIVOT,"kn",steel,dark,cream,red,later)
 	# A colour band inside the ticks marks the 4 to 7 knot trolling window, no words.
-	var band_mat:=_material(Color("2f9e6b"),.50,.0,17,.10,.3)
+	var band_mat:=_material(Color("2f9e6b"),.50,.0,17,.10,.3,later)
 	var band_pts:Array=[]
 	var a_low:float=220.0-260.0*4.0/14.0
 	var a_high:float=220.0-260.0*7.0/14.0
@@ -301,14 +326,14 @@ static func build(parent:Node3D,roof_origin:=ROOT_DEFAULT,main_deck_y:=MAIN_DECK
 		var a:=deg_to_rad(lerpf(a_low,a_high,float(i)/12.0))
 		band_pts.append(Vector3(cos(a)*.065,sin(a)*.065,.031))
 	_pipe(root.get_node("SpeedGauge"),"TrollSpeedBand",band_pts,.0042,band_mat,8)
-	_dial(root,"RPMGauge",RPM_PIVOT,"RPM",steel,dark,cream,red)
-	_dial(root,"Compass",COMPASS_PIVOT,"N",steel,dark,cream,red)
+	_dial(root,"RPMGauge",RPM_PIVOT,"RPM",steel,dark,cream,red,later)
+	_dial(root,"Compass",COMPASS_PIVOT,"N",steel,dark,cream,red,later)
 	_round(root,"ThrottleHousing",THROTTLE_PIVOT-Vector3.UP*.06,Vector3(.16,.15,.26),.04,dark)
 	var lever:=_pivot(root,"ThrottleLever",THROTTLE_PIVOT,THROTTLE_AXIS)
 	_pipe(lever,"Lever",[Vector3.ZERO,Vector3(0,.12,-.03),Vector3(0,.19,-.065)],.012,steel)
 	_round(lever,"Grip",Vector3(0,.19,-.065),Vector3(.105,.049,.040),.017,dark)
 	_round(root,"EmergencyStop",Vector3(-.49,.99,-.94),Vector3(.051,.047,.046),.014,red)
-	_label(root,"StopLabel","STOP",Vector3(-.49,.95,-.905),.00035)
+	_label(root,"StopLabel","STOP",Vector3(-.49,.95,-.905),.00035,later)
 	# Starboard leaning bolster, no aft deck obstruction or fishing-plane projection.
 	for x in [.48,1.05]:
 		_pipe(root,"BolsterLeg",[Vector3(x,.08,.85),Vector3(x,.75,.85),Vector3(x,.88,.71)],.025,steel)

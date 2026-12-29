@@ -229,20 +229,42 @@ static func mesh_lines(parent,segments,hex,alpha):
 	m.transparency=BaseMaterial3D.TRANSPARENCY_ALPHA
 	return part(parent,g,Vector3.ZERO,m)
 
-static func lettering(parent,pos,lines,px,hex,metres=1.4):
-	var l=Label3D.new()
-	l.text=lines
-	l.font=preload('res://maps/PlaceFont.gd').font()
-	l.font_size=px
-	l.pixel_size=.004
-	l.modulate=Color(hex)
-	l.width=metres/.004
-	l.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER
-	l.position=pos
-	parent.add_child(l)
-	return l
+# Remember the sibling immediately before the label was planned. On handoff,
+# put labels after that sibling and any earlier labels planned at the same spot.
+# This keeps original scene order even if the builder has added more meshes.
+static func label_anchor(parent:Node) -> Node:
+	return parent.get_child(-1) if parent.get_child_count()>0 else null
 
-static func sign_info():
+static func attach_label(parent:Node,label:Label3D,anchor:Node) -> void:
+	assert(OS.get_thread_caller_id()==OS.get_main_thread_id())
+	var index:=anchor.get_index()+1 if anchor!=null else 0
+	while index<parent.get_child_count() and parent.get_child(index) is Label3D:
+		index+=1
+	parent.add_child(label)
+	parent.move_child(label,index)
+
+static func lettering(parent,pos,lines,px,hex,metres=1.4,place=null) -> void:
+	var anchor:=label_anchor(parent)
+	var put:=func():
+		var l=Label3D.new()
+		l.text=lines
+		l.font=preload('res://maps/PlaceFont.gd').font()
+		l.font_size=px
+		l.pixel_size=.004
+		l.modulate=Color(hex)
+		l.width=metres/.004
+		l.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER
+		l.position=pos
+		attach_label(parent,l,anchor)
+	if place!=null:
+		place.later(put)
+	elif OS.get_thread_caller_id()==OS.get_main_thread_id():
+		# The stand-alone prop gallery has no MapBase.
+		put.call()
+	else:
+		push_error('Props.lettering requires a place on the builder thread')
+
+static func sign_info(place=null):
 	var n=Node3D.new()
 	var wood=finish('6b5236',.85)
 	var paint=finish('efe8d2',.75)
@@ -260,18 +282,18 @@ static func sign_info():
 	for x in [-.4,.4]:
 		tube(n,Vector3(x,1.88,.02),.03,.011,.011,iron,Vector3(PI/2,0,0))
 	box(n,Vector3(0,1.9,.052),Vector3(1.76,.07,.2),wood)
-	lettering(n,Vector3(0,1.6,.03),'산빛 저수지',54,'1d2a26')
-	lettering(n,Vector3(0,1.24,.03),'수심 위험, 수영 금지\n배수구 근처 낚시 금지',28,'3a3a34')
+	lettering(n,Vector3(0,1.6,.03),'산빛 저수지',54,'1d2a26',1.4,place)
+	lettering(n,Vector3(0,1.24,.03),'수심 위험, 수영 금지\n배수구 근처 낚시 금지',28,'3a3a34',1.4,place)
 	return n
 
-static func sign_warning():
+static func sign_warning(place=null):
 	var n=Node3D.new()
 	tube(n,Vector3(0,1.1,0),2.2,.03,.03,finish('9aa3a6',.45,.6))
 	box(n,Vector3(0,1.72,0),Vector3(.5,.64,.03),finish('f2c21b',.4))
 	box(n,Vector3(0,1.72,.017),Vector3(.44,.58,.004),finish('1c1c1a',.5))
 	box(n,Vector3(0,1.72,.02),Vector3(.4,.54,.004),finish('f2c21b',.4))
-	lettering(n,Vector3(0,1.86,.026),'위험',40,'141410',.4)
-	lettering(n,Vector3(0,1.6,.026),'물가에\n접근 금지',28,'141410',.4)
+	lettering(n,Vector3(0,1.86,.026),'위험',40,'141410',.4,place)
+	lettering(n,Vector3(0,1.6,.026),'물가에\n접근 금지',28,'141410',.4,place)
 	return n
 
 static func dam_gate():
@@ -548,10 +570,10 @@ static func drain_pipe():
 	box(n,Vector3(0,.65,-1.05),Vector3(2,1.3,.3),surface('concrete_wall_004'))
 	return n
 
-static func catalog():
+static func catalog(place=null):
 	return [
-		{'id':'sign_info','name':'저수지 안내판','zone':'진입로','make':sign_info},
-		{'id':'sign_warning','name':'물가 주의판','zone':'댐 수문','make':sign_warning},
+		{'id':'sign_info','name':'저수지 안내판','zone':'진입로','make':sign_info.bind(place)},
+		{'id':'sign_warning','name':'물가 주의판','zone':'댐 수문','make':sign_warning.bind(place)},
 		{'id':'dam_gate','name':'콘크리트 수문','zone':'댐 수문','make':dam_gate},
 		{'id':'railing','name':'녹슨 철 난간','zone':'댐 수문','make':railing},
 		{'id':'guardrail','name':'도로 가드레일','zone':'진입로','make':guardrail},

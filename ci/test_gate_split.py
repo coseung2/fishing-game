@@ -1210,5 +1210,63 @@ class BakeDependencyContract(unittest.TestCase):
             self.assertTrue(any("stale local exception " + new_path in x for x in deps.audit(fixture, manifest)))
 
 
+class BuilderDeferredContract(unittest.TestCase):
+    def _scanner(self):
+        spec = importlib.util.spec_from_file_location("deferred_resources", Path(__file__).with_name("deferred_resources.py"))
+        module = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(module)
+        return module
+
+    def test_actual_runtime_resource_constructors(self):
+        scanner = self._scanner()
+        project = ROOT / "fishing_3d"
+        reviews = json.loads((project / scanner.MANIFEST).read_text(encoding="utf-8"))
+        errors = scanner.audit(project, reviews)
+        self.assertEqual(errors, [], "\n".join(errors))
+
+    def test_builder_resource_mutations_fail(self):
+        scanner = self._scanner()
+        project = ROOT / "fishing_3d"
+        # Mutate the actual known builder source, without writing the repo or
+        # reducing scanner coverage of any other file.
+        source = project / "maps/OpenSea.gd"
+        baseline = source.read_text(encoding="utf-8")
+        reviews = json.loads((project / scanner.MANIFEST).read_text(encoding="utf-8"))
+        read_text = Path.read_text
+        def audit_with(extra):
+            with patch.object(Path, "read_text", lambda p, *a, **kw:
+                              baseline+extra if p == source else read_text(p,*a,**kw)):
+                return scanner.audit(project, reviews)
+        self.assertEqual(audit_with("\n# NoiseTexture2D.new()\nconst __probe_text = 'Label3D.new()'\n"), [])
+        for kind in sorted(scanner.DANGEROUS):
+            with self.subTest(kind=kind):
+                errors = audit_with(f"\nfunc __unsafe_worker():\n\treturn {kind}.new()\n")
+                self.assertTrue(any("__unsafe_worker|"+kind in error for error in errors), errors)
+        errors = audit_with("\nfunc __unsafe_deferred():\n\tcall_deferred(func(): Label3D.new())\n")
+        self.assertTrue(any("__unsafe_deferred|Label3D" in e for e in errors), errors)
+        errors = audit_with("\nfunc __unsafe_classdb():\n\treturn ClassDB.instantiate('NoiseTexture2D')\n")
+        self.assertTrue(any("__unsafe_classdb|NoiseTexture2D" in e for e in errors), errors)
+        self.assertEqual(audit_with("\nfunc __safe_worker():\n\tlater(func():\n\t\tvar label := Label3D.new()\n\t)\n"), [])
+        errors = audit_with("\nfunc __unsafe_keep():\n\tkeep('probe', func():\n\t\tlater(func(): Label3D.new())\n\t\treturn 0\n\t)\n")
+        self.assertTrue(any("later inside keep callback" in e for e in errors), errors)
+        # Exception counts aren't whole-file permission to add constructors.
+        original = project / "Boot.gd"
+        body = original.read_text(encoding="utf-8")
+        changed = body.replace("var sheet := GradientTexture2D.new()", "var sheet := GradientTexture2D.new(); var extra := GradientTexture2D.new()", 1)
+        self.assertNotEqual(body, changed)
+        with patch.object(Path, "read_text", lambda p,*a,**kw: changed if p == original else read_text(p,*a,**kw)):
+            errors = scanner.audit(project, reviews)
+        self.assertTrue(any("Boot.gd" in e and "_show_cover|GradientTexture2D x2" in e for e in errors), errors)
+        # Changing the same-count guarded function must also invalidate its
+        # source proof, rather than turning the exception into a bypass.
+        original = project / "maps/RockKit.gd"
+        body = original.read_text(encoding="utf-8")
+        changed = body.replace("OS.get_thread_caller_id()!=OS.get_main_thread_id()", "OS.get_thread_caller_id()==OS.get_main_thread_id()", 1)
+        self.assertNotEqual(body, changed)
+        with patch.object(Path, "read_text", lambda p,*a,**kw: changed if p == original else read_text(p,*a,**kw)):
+            errors = scanner.audit(project, reviews)
+        self.assertTrue(any("RockKit.gd" in e and "_attach_spray_ramp|GradientTexture1D x1" in e for e in errors), errors)
+
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)

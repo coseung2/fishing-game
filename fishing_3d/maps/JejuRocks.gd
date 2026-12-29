@@ -1349,9 +1349,9 @@ func surf():
 		x+=1.0
 	var band=draw_mesh(self,RockKit.foam_band(pts,outs,2.4),Vector3.ZERO,shaded('res://maps/Foam.gdshader',{'length_m':40.0,'strength':.85}))
 	band.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	for r in YEO: add_child(RockKit.spray(Vector3(r.x,.6,r.z),2.4))
-	add_child(RockKit.spray(Vector3(-4.5,.4,POINT_Z+1.0),1.6))
-	add_child(RockKit.spray(Vector3(5.0,.4,POINT_Z+1.5),1.4))
+	for r in YEO: add_child(RockKit.spray(Vector3(r.x,.6,r.z),2.4,Callable(self,'later')))
+	add_child(RockKit.spray(Vector3(-4.5,.4,POINT_Z+1.0),1.6,Callable(self,'later')))
+	add_child(RockKit.spray(Vector3(5.0,.4,POINT_Z+1.5),1.4,Callable(self,'later')))
 
 ## Jeju's dry-stone walls (batdam): loose black stones piled with gaps of
 ## light between them, winding round the fields and climbing the slope.

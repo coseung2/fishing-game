@@ -35,7 +35,7 @@ func place(scene):
 	# place's scanned paint/surface materials (see Maps/photoreal spec), with
 	# the shared prop scans for any flat wood/metal key the look leaves out.
 	Props.bind_place(scene)
-	for item in Props.catalog(): makers[item.id]=item.make
+	for item in Props.catalog(scene): makers[item.id]=item.make
 	# Keep the centre of the deck free for casting and walking.
 	# Scanned library furniture: blocky primitive props read as toy bricks.
 	model('plastic_monobloc_chair_01',.9,.58,31.6,.86,-.28)
