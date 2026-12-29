@@ -20,6 +20,12 @@ const KINDS := {
 ## Metres from the eye where the middle and the far mesh take over.
 const NEAR := 27.0
 const MIDDLE := 92.0
+## Where a tree with the finer pair (FINER) goes from its middle mesh to its far one.
+const FINER_TO := 60.0
+## A kind's finer middle and far meshes and whose leaf pictures they wear
+## (tools/scenery/trees/lod_trees.py): many small sprays on the real boughs, where
+## the old ones cover the crown with few big ones that read as daubs of paint.
+const FINER := {'broad': ['l1s', 'l1s'], 'other': ['l1n', 'l0']}
 ## How far trees cast the sun's shadow (the shadow map ends at 72 m).
 const SHADE := 86.0
 const TILE := 20.0
@@ -47,7 +53,8 @@ static func _bark(id: String) -> ShaderMaterial:
 	return m
 
 
-## The four meshes of a tree in this world's wind, dressed.
+## The four meshes of a tree in this world's wind, dressed; then its finer
+## middle and far ones, if it has them.
 static func meshes(world, id: String, turning := 0.0) -> Array:
 	var key := '%s|%.2f' % [id, turning]
 	var out: Array = _meshes.get(key, [])
@@ -60,7 +67,13 @@ static func meshes(world, id: String, turning := 0.0) -> Array:
 			var model: ArrayMesh = (scene.find_child('l%d' % level, true, false) as MeshInstance3D).mesh
 			# Levels that share a mesh still each need their own to dress.
 			models.append(model.duplicate() if model in models else model)
-		for level in 4:
+		var paints := ['l0', 'l1', 'l2', 'l3']
+		var finer: Array = FINER.get('broad' if id.begins_with('broad') else 'other')
+		var pair := [scene.find_child(finer[0], true, false), scene.find_child('l2s', true, false)]
+		if pair[0] != null and pair[1] != null:
+			models.append_array([pair[0].mesh, pair[1].mesh])
+			paints.append_array([finer[1], 'l1'])
+		for level in models.size():
 			var mesh: ArrayMesh = models[level]
 			var tall := mesh.get_aabb().end.y
 			if level == 0: _heights[id] = tall
@@ -70,7 +83,7 @@ static func meshes(world, id: String, turning := 0.0) -> Array:
 				var m: ShaderMaterial
 				if part.begins_with('bark'):
 					m = _bark(spec.bark[clampi(int(part.trim_prefix('bark')), 0, spec.bark.size() - 1)])
-					m.set_shader_parameter('flare', 1.0 if level == 0 else 0.7)
+					m.set_shader_parameter('flare', 1.0 if level in [0, 4] else 0.7)
 					if id.begins_with('pine') or id.begins_with('fir'):
 						m.set_shader_parameter('plated', 0.92)
 						m.set_shader_parameter('plate_colour', load('res://assets/photoreal/knotted_pine_bark_diff.webp'))
@@ -78,8 +91,8 @@ static func meshes(world, id: String, turning := 0.0) -> Array:
 				else:
 					m = ShaderMaterial.new()
 					m.shader = load(SHADER)
-					m.set_shader_parameter('colour', load(DIR + '%s_l%d_color.webp' % [id, level]))
-					m.set_shader_parameter('relief', load(DIR + '%s_l%d_normal.webp' % [id, level]))
+					m.set_shader_parameter('colour', load(DIR + '%s_%s_color.webp' % [id, paints[level]]))
+					m.set_shader_parameter('relief', load(DIR + '%s_%s_normal.webp' % [id, paints[level]]))
 					m.set_shader_parameter('tint_a', Color(spec.tint[0]))
 					m.set_shader_parameter('tint_b', Color(spec.tint[1]))
 					m.set_shader_parameter('gain', spec.gain)
@@ -100,6 +113,16 @@ static func meshes(world, id: String, turning := 0.0) -> Array:
 	for mesh: ArrayMesh in out:
 		for s in mesh.get_surface_count(): world.windy(mesh.surface_get_material(s))
 	return out
+
+
+## What the eye is shown of a set of meshes(), near to far: near, middle, far, hills.
+static func eye_tiers(set_: Array) -> Array:
+	return [set_[0], set_[4], set_[5], set_[3]] if set_.size() > 4 else set_
+
+
+## Where the middle one of eye_tiers() gives over to the far one.
+static func middle_to(set_: Array) -> float:
+	return FINER_TO if set_.size() > 4 else MIDDLE
 
 
 static func height(id: String) -> float:
@@ -166,16 +189,18 @@ static func plant(world, poses: Dictionary, turning := {}) -> void:
 	for id: String in poses:
 		if poses[id].is_empty(): continue
 		var set_: Array = meshes(world, id, turning.get(id, 0.0))
+		var eye := eye_tiers(set_)
+		var middle := middle_to(set_)
 		var unit := 1.0 / height(id)
 		var cells := _tiles(poses[id], TILE)
 		for c: Vector2i in cells:
 			var at := Vector3((c.x + .5) * TILE, cells[c][0].origin.y, (c.y + .5) * TILE)
 			for level in 3:
-				var node := _batch(world, set_[level], cells[c], at, unit, 'ScanTree_%s_%d_%d_%d' % [id, level, c.x, c.y])
+				var node := _batch(world, eye[level], cells[c], at, unit, 'ScanTree_%s_%d_%d_%d' % [id, level, c.x, c.y])
 				node.layers = EYE_LAYER
 				node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-				if level > 0: node.visibility_range_begin = NEAR if level == 1 else MIDDLE
-				if level < 2: node.visibility_range_end = NEAR if level == 0 else MIDDLE
+				if level > 0: node.visibility_range_begin = NEAR if level == 1 else middle
+				if level < 2: node.visibility_range_end = NEAR if level == 0 else middle
 			var shade := _batch(world, set_[2], cells[c], at, unit, 'ScanTreeShade_%s_%d_%d' % [id, c.x, c.y])
 			shade.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY
 			shade.layers = EYE_LAYER
