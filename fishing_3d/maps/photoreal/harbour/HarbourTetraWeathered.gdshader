@@ -156,8 +156,13 @@ void fragment(){
 	// Swell=.13m; Swell.gdshaderinc bounds |shape| <= 1.35,
 	// so y<=-.18 is always submerged even at a trough.
 	float submerged_growth=1.-smoothstep(-.25,-.18,wp.y);
-	float algae=submerged_growth*harbour_algae_band(wp)*smoothstep(.23,.57,fbm(wp*vec3(2.0,1.35,2.0)+41.));
-	float barnacle=submerged_growth*harbour_shell_band(wp)*harbour_shell_dots(wp,n)*smoothstep(.32,.64,fbm(wp*vec3(3.3,2.4,3.3)+13.))*.75;
+	// The noise and the shell dots are read only in their bands at the waterline.
+	float algae=submerged_growth*harbour_algae_band(wp);
+	if(algae>0.)algae*=smoothstep(.23,.57,fbm(wp*vec3(2.0,1.35,2.0)+41.));
+	float barnacle=submerged_growth*harbour_shell_band(wp);
+	float foot=length(fwidth(wp));
+	if(barnacle>0.&&foot<.034)barnacle*=harbour_shell_dots(wp,n,foot)*smoothstep(.32,.64,fbm(wp*vec3(3.3,2.4,3.3)+13.))*.75;
+	else barnacle=0.;
 	vec3 algae_tint=mix(vec3(.34,.60,.27),vec3(.48,.38,.19),smoothstep(.30,.70,grain));
 	col=mix(col,col*algae_tint,algae*.88);
 	col=mix(col,col*.72+vec3(.11,.086,.056)*(.72+.56*grain)*mix(.12,1.,smoothstep(-.12,.10,wp.y)),barnacle*.60);

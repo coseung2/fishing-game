@@ -38,10 +38,12 @@ float harbour_caps(vec2 p){
 	}
 	return m;
 }
-float harbour_shell_dots(vec3 p,vec3 n){
+// `foot` is length(fwidth(p)), taken by the caller outside any branch; past
+// .034 the dots are gone.
+float harbour_shell_dots(vec3 p,vec3 n,float foot){
 	vec3 w=pow(abs(n),vec3(4.));w/=max(dot(w,vec3(1.)),.0001);
 	vec3 q=p*31.;
 	float m=dot(vec3(harbour_caps(q.yz),harbour_caps(q.xz+40.),harbour_caps(q.xy+80.)),w);
 	float crowd=sin(p.x*3.1+p.z*1.7)*sin(p.z*4.3-p.x*2.2+p.y*5.)*.5+.5;
-	return m*smoothstep(.35,.75,crowd)*(1.-smoothstep(.012,.034,length(fwidth(p))));
+	return m*smoothstep(.35,.75,crowd)*(1.-smoothstep(.012,.034,foot));
 }

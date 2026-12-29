@@ -98,14 +98,15 @@ void fragment(){
 	vec3 col=base_color*(.72+.5*grain)*(.85+.3*broad);
 	// Gas holes of mixed sizes (about 3 mm to 4 cm), gathered in clumps and
 	// absent on some faces: cut in with normals and shade only, not albedo.
-	float cluster=smoothstep(.37,.59,fbm(wp*vec3(2.4,.9,2.4)+11.));
+	float cluster=0.;
+	if(vesicles!=0.)cluster=smoothstep(.37,.59,fbm(wp*vec3(2.4,.9,2.4)+11.));
 	float dense=smoothstep(.40,.55,broad+.22*(grain-.5));
-	float bare=smoothstep(.49,.64,fbm(wp*vec3(1.15,.8,1.15)+8.));
-	float ves=vesicles*(1.-.88*bare);
 	float hole=0.;
 	float rim=0.;
 	float p19=0.;
 	if(drums>0.){
+		float bare=smoothstep(.49,.64,fbm(wp*vec3(1.15,.8,1.15)+8.));
+		float ves=vesicles*(1.-.88*bare);
 		float p46=pits(wp*46.);
 		p19=pits(wp*19.+2.);
 		float p9=pits(wp*8.6+5.);
@@ -116,7 +117,8 @@ void fragment(){
 		float wm=cluster*(.40+.60*dense);
 		float wl=cluster*dense;
 		hole=clamp((hs*.45*ws+hm*.80*wm+hl*1.0*wl)*ves,0.,1.);
-	}else{
+	}else if(vesicles*cluster!=0.){
+		// Pits show only in clusters: 54 cells searched for nothing elsewhere.
 		float pit=min(pits(wp*13.),pits(wp*5.3+2.)*1.6);
 		hole=(1.-smoothstep(.1,.22,pit))*vesicles*cluster;
 		rim=(1.-smoothstep(.22,.3,pit))*(1.-hole)*vesicles*cluster;
@@ -171,7 +173,9 @@ void fragment(){
 	ROUGHNESS=1.;
 	float above=wp.y-wet_line;
 	// No tide or spray stops at a ruled line.
-	float ragg=drums*(fbm(wp*vec3(.5,0.,.5)+5.)-.47)*.95 + stain*(fbm(wp*vec3(.45,0.,.75)+27.)-.5)*.32;
+	float ragg=0.;
+	if(drums!=0.)ragg+=drums*(fbm(wp*vec3(.5,0.,.5)+5.)-.47)*.95;
+	if(stain!=0.)ragg+=stain*(fbm(wp*vec3(.45,0.,.75)+27.)-.5)*.32;
 	if(drums>0. || stain>0.)above-=ragg;
 	if(stain>0.){
 		float flat_here=smoothstep(.6,.9,abs(wn.y));
@@ -202,9 +206,12 @@ void fragment(){
 	}
 	col=mix(col,vec3(dot(col,vec3(.3,.6,.1)))*vec3(.97,1.,1.04),.6*drums);
 	// Weathered red-brown spreads faintly over several slabs rather than one.
-	float rust_patch=fbm(wp*vec3(.13,.08,.13)+21.)*.70+broad*.30;
-	float rust_mask=smoothstep(.46,.62,rust_patch);
-	col=mix(col,mix(col*vec3(1.46,1.14,.90),col*vec3(1.32,1.09,.92)+vec3(.006,.002,0.),drums),rust*rust_mask*.92*smoothstep(.65,1.7,above));
+	float rust_reach=smoothstep(.65,1.7,above);
+	if(rust*rust_reach!=0.){
+		float rust_patch=fbm(wp*vec3(.13,.08,.13)+21.)*.70+broad*.30;
+		float rust_mask=smoothstep(.46,.62,rust_patch);
+		col=mix(col,mix(col*vec3(1.46,1.14,.90),col*vec3(1.32,1.09,.92)+vec3(.006,.002,0.),drums),rust*rust_mask*.92*rust_reach);
+	}
 	// Where feet and weather go: a dark skin in ragged drifts, heavy in some
 	// stretches and all but gone in others.
 	if(stain>0.){
@@ -214,14 +221,25 @@ void fragment(){
 	// All wall, armour and quay contact share one bounded world tide mask.
 	float wet_top=harbour_wet_width(wp);
 	float wet=harbour_wet(wp);
-	float algae=harbour_algae_band(wp)*smoothstep(.23,.57,fbm(wp*vec3(2.0,1.35,2.0)+41.));
-	float barnacle=harbour_shell_band(wp)*harbour_shell_dots(wp,normalize(wn))*smoothstep(.32,.64,fbm(wp*vec3(3.3,2.4,3.3)+13.))*barnacles;
+	// Only at the waterline: the noise is read only where the band is.
+	float algae=harbour_algae_band(wp);
+	if(algae>0.)algae*=smoothstep(.23,.57,fbm(wp*vec3(2.0,1.35,2.0)+41.));
+	// The shell dots search 27 cells: only in their band, near enough to see.
+	float barnacle=harbour_shell_band(wp);
+	float foot=length(fwidth(wp));
+	if(barnacle>0.&&foot<.034&&barnacles!=0.)barnacle*=harbour_shell_dots(wp,normalize(wn),foot)*smoothstep(.32,.64,fbm(wp*vec3(3.3,2.4,3.3)+13.))*barnacles;
+	else barnacle=0.;
 	// Salt-bleached band just above the wet strip, then lichen on upward faces.
 	float salt=smoothstep(.0,.25,wp.y-wet_top)*(1.-smoothstep(.25,1.0,wp.y-wet_top));
 	float up=clamp(wn.y,0.,1.);
-	float li=lichen*smoothstep(1.0,2.6,wp.y-wet_line)*smoothstep(.55,.8,fbm(wp*1.7+9.))*(.4+.6*up);
-	li*=smoothstep(.40,.62,fbm(wp*13.+5.))*.8; // Crusts of a few centimetres, never a sheet.
-	vec3 lichen_col=mix(vec3(.78,.74,.62),vec3(.78,.46,.18),smoothstep(.56,.72,fbm(wp*2.3)));
+	// Lichen starts a metre above the wet line: no noise for it below.
+	float li=lichen*smoothstep(1.0,2.6,wp.y-wet_line);
+	vec3 lichen_col=vec3(0.);
+	if(li!=0.){
+		li=li*smoothstep(.55,.8,fbm(wp*1.7+9.))*(.4+.6*up);
+		li*=smoothstep(.40,.62,fbm(wp*13.+5.))*.8; // Crusts of a few centimetres, never a sheet.
+		lichen_col=mix(vec3(.78,.74,.62),vec3(.78,.46,.18),smoothstep(.56,.72,fbm(wp*2.3)));
+	}
 	col=mix(col,col*1.2+vec3(.02),salt*.25);
 	col=mix(col,lichen_col,li*.7);
 	col=mix(col,col*vec3(.43,.45,.41),wet);
@@ -235,74 +253,83 @@ void fragment(){
 	col=mix(col,col*weed_tint*(.70+.90*scan_lum+.30*grain),under*.88);
 	float wet_gloss=wet*(1.-.75*algae)*(1.-.6*under);
 	// Standing water in the dished heads: flat dark mirror with sky gloss.
-	float pb=COLOR.b+.28*(fbm(wp*vec3(17.,13.,17.))-.5);
-	float puddle=puddles*smoothstep(.28,.62,pb)*smoothstep(.12,.40,normalize(wn).y);
+	float puddle=0.;
+	if(puddles!=0.){
+		float pb=COLOR.b+.28*(fbm(wp*vec3(17.,13.,17.))-.5);
+		puddle=puddles*smoothstep(.28,.62,pb)*smoothstep(.12,.40,normalize(wn).y);
+	}
 	col=mix(col,vec3(.014,.018,.020),puddle*.60);
 	float lying=0.;
 	if(traces>0.){
 		float flat_top=smoothstep(.80,.96,normalize(wn).y);
-		vec4 at4[4]=vec4[4](pitch_0,pitch_1,pitch_2,pitch_3);
-		float grub=0.,slosh=0.;
-		for(int k=0;k<4;k++){
-			vec2 to=wp.xz-at4[k].xy;
-			to.y*=.62;
-			float far=length(to)/max(at4[k].z,.01)+.55*(fbm(vec3(wp.xz*2.6,at4[k].w))-.5);
-			float near_=1.-smoothstep(.15,1.,far);
-			float crumbs=smoothstep(.60,.78,vn(vec3(wp.xz*62.,at4[k].w))*.55+vn(vec3(wp.xz*23.,at4[k].w+3.))*.45+.26*near_-.10);
-			float cake=smoothstep(.52,.74,fbm(vec3(wp.xz*7.5,at4[k].w+9.))+.30*near_-.12);
-			grub=max(grub,near_*max(crumbs*.9,cake*.55));
-			// It runs to the edge where it was thrown out.
-			float run=1.-smoothstep(.10,.34,abs(wp.z-at4[k].y-.35-.12*sin(wp.x*4.+at4[k].w))+.22*(fbm(vec3(wp.xz*5.,at4[k].w+21.))-.5));
-			slosh=max(slosh,run*smoothstep(at4[k].x-.35,at4[k].x+.1,wp.x)*.9);
+		// Everything here lies on level tops.
+		if(flat_top>0.){
+			vec4 at4[4]=vec4[4](pitch_0,pitch_1,pitch_2,pitch_3);
+			float grub=0.,slosh=0.;
+			for(int k=0;k<4;k++){
+				vec2 to=wp.xz-at4[k].xy;
+				to.y*=.62;
+				float far=length(to)/max(at4[k].z,.01)+.55*(fbm(vec3(wp.xz*2.6,at4[k].w))-.5);
+				float near_=1.-smoothstep(.15,1.,far);
+				float crumbs=smoothstep(.60,.78,vn(vec3(wp.xz*62.,at4[k].w))*.55+vn(vec3(wp.xz*23.,at4[k].w+3.))*.45+.26*near_-.10);
+				float cake=smoothstep(.52,.74,fbm(vec3(wp.xz*7.5,at4[k].w+9.))+.30*near_-.12);
+				grub=max(grub,near_*max(crumbs*.9,cake*.55));
+				// It runs to the edge where it was thrown out.
+				float run=1.-smoothstep(.10,.34,abs(wp.z-at4[k].y-.35-.12*sin(wp.x*4.+at4[k].w))+.22*(fbm(vec3(wp.xz*5.,at4[k].w+21.))-.5));
+				slosh=max(slosh,run*smoothstep(at4[k].x-.35,at4[k].x+.1,wp.x)*.9);
+			}
+			grub*=flat_top*traces;slosh*=flat_top*traces;
+			col=mix(col,mix(vec3(.115,.060,.038),vec3(.20,.125,.080),vn(vec3(wp.xz*90.,2.))),grub*.82);
+			// Low places are the last to dry.
+			float low=fbm(vec3(wp.x*.75,3.7,wp.z*.42))+.10*(fbm(vec3(wp.xz*6.,1.))-.5);
+			float damp_=.55*smoothstep(.575,.625,low)*flat_top*traces;
+			damp_=max(damp_,slosh);lying=slosh*.30;
+			col*=mix(1.,.56,damp_);
+			// Chewing gum, bait spots and trodden tar.
+			float spots=smoothstep(.80,.86,vn(vec3(wp.xz*34.,41.)))*smoothstep(.45,.65,vn(vec3(wp.xz*1.3,17.)));
+			col*=1.-.14*spots*flat_top*traces;
 		}
-		grub*=flat_top*traces;slosh*=flat_top*traces;
-		col=mix(col,mix(vec3(.115,.060,.038),vec3(.20,.125,.080),vn(vec3(wp.xz*90.,2.))),grub*.82);
-		// Low places are the last to dry.
-		float low=fbm(vec3(wp.x*.75,3.7,wp.z*.42))+.10*(fbm(vec3(wp.xz*6.,1.))-.5);
-		float damp_=.55*smoothstep(.575,.625,low)*flat_top*traces;
-		damp_=max(damp_,slosh);lying=slosh*.30;
-		col*=mix(1.,.56,damp_);
-		// Chewing gum, bait spots and trodden tar.
-		float spots=smoothstep(.80,.86,vn(vec3(wp.xz*34.,41.)))*smoothstep(.45,.65,vn(vec3(wp.xz*1.3,17.)));
-		col*=1.-.14*spots*flat_top*traces;
 	}
 	if(forms>0.){
 		float face=smoothstep(.75,.95,abs(normalize(wn).x));
-		vec2 q=vec2(wp.z+.004*sin(wp.y*9.),wp.y);
-		float panel_x=abs(fract(q.x/1.8+.5)-.5)*1.8;
-		float seam=(1.-smoothstep(.003,.010,panel_x));
-		float tone_=h(vec3(floor(q.x/1.8),4.,9.));
-		vec2 tie=vec2(abs(fract(q.x/.9)-.5)*.9,abs(q.y-2.95));
-		float hole=.6*(1.-smoothstep(.008,.014,length(tie)))*step(.45,h(vec3(floor(q.x/.9),7.,1.)));
-		// Lime: pale curtains under seams and ties, thickest where they start.
-		float down=2.95-q.y;
-		float ragged=fbm(vec3(q.x*26.,q.y*2.2,2.));
-		float run_=.18+.75*h(vec3(floor(q.x/.9),3.,8.));
-		float curtain=smoothstep(.0,.05,down)*(1.-smoothstep(run_*.25,run_,down))*(1.-smoothstep(.0,.030+.10*down,tie.x+.10*(ragged-.42)))*step(.62,h(vec3(floor(q.x/.9),7.,5.)))*smoothstep(.30,.62,ragged);
-		float lime=max(curtain,(1.-smoothstep(.0,.13,panel_x+.12*(ragged-.4)))*smoothstep(.50,.74,fbm(vec3(q.x*4.,q.y*1.1,8.)))*smoothstep(.30,.60,ragged)*.8);
-		// Splash and boots along the foot, black damp under the coping.
-		float foot=(1.-smoothstep(.0,.55,q.y-2.35+.35*(fbm(vec3(q.x*1.7,q.y*3.,5.))-.5)));
-		col*=mix(1.,mix(.90,1.07,tone_),face*forms);
-		col*=1.-.30*foot*face*forms;
-		col=mix(col,vec3(.40,.39,.36)*(.85+.3*grain),lime*.16*face*forms);
-		col*=1.-(.55*seam+.75*hole)*face*forms;
-		// The arris along the top is knocked off in places, down to the stones.
-		float crown=2.0+1.22;
-		float lip=max(1.-smoothstep(.0,.11,crown-wp.y+.10*(fbm(vec3(wp.xz*vec2(9.,5.),2.))-.5))*face,0.)*face;
-		float gone=lip*smoothstep(.54,.66,fbm(vec3(q.x*1.7,3.,1.))+.22*(fbm(vec3(q.x*13.,q.y*13.,4.))-.5));
-		// Rough inside, a little darker than the skin: turned off the axes so no
-		// lattice shows, and never paler than the wall round it.
-		vec3 tw=mat3(vec3(.36,.48,-.80),vec3(-.80,.60,0.),vec3(.48,.64,.60))*wp;
-		float grit=fbm(tw*31.)*.6+fbm(tw*83.+5.)*.4;
-		col=mix(col,col*mix(.52,.98,smoothstep(.34,.64,grit)),gone*.9*forms);
-		// Soot and black lichen run from the top in ragged tongues, and stand
-		// on it where the wet stays.
 		float topside=smoothstep(.75,.95,normalize(wn).y)*step(2.9,wp.y);
-		float tongue=smoothstep(.50,.72,fbm(vec3(q.x*2.1,q.y*.35,17.))+.10*(fbm(vec3(q.x*21.,q.y*4.,3.))-.5))*(1.-smoothstep(.12,.95,crown-wp.y+.4*(vn(vec3(q.x*3.3,8.,2.))-.5)));
-		vec2 aslant=mat2(vec2(.8,.6),vec2(-.6,.8))*wp.xz;
-		float crusts=smoothstep(.46,.72,fbm(vec3(aslant*vec2(3.1,2.3),29.)))*smoothstep(.36,.66,fbm(vec3(aslant*23.,3.)));
-		col*=1.-.52*tongue*face*forms;
-		col=mix(col,col*vec3(.42,.43,.40),crusts*topside*.75*forms);
+		// The cap's marks are on its x faces and its top edge only.
+		if(face>0.||topside>0.){
+			vec2 q=vec2(wp.z+.004*sin(wp.y*9.),wp.y);
+			float panel_x=abs(fract(q.x/1.8+.5)-.5)*1.8;
+			float seam=(1.-smoothstep(.003,.010,panel_x));
+			float tone_=h(vec3(floor(q.x/1.8),4.,9.));
+			vec2 tie=vec2(abs(fract(q.x/.9)-.5)*.9,abs(q.y-2.95));
+			float hole=.6*(1.-smoothstep(.008,.014,length(tie)))*step(.45,h(vec3(floor(q.x/.9),7.,1.)));
+			// Lime: pale curtains under seams and ties, thickest where they start.
+			float down=2.95-q.y;
+			float ragged=fbm(vec3(q.x*26.,q.y*2.2,2.));
+			float run_=.18+.75*h(vec3(floor(q.x/.9),3.,8.));
+			float curtain=smoothstep(.0,.05,down)*(1.-smoothstep(run_*.25,run_,down))*(1.-smoothstep(.0,.030+.10*down,tie.x+.10*(ragged-.42)))*step(.62,h(vec3(floor(q.x/.9),7.,5.)))*smoothstep(.30,.62,ragged);
+			float lime=max(curtain,(1.-smoothstep(.0,.13,panel_x+.12*(ragged-.4)))*smoothstep(.50,.74,fbm(vec3(q.x*4.,q.y*1.1,8.)))*smoothstep(.30,.60,ragged)*.8);
+			// Splash and boots along the foot, black damp under the coping.
+			float foot=(1.-smoothstep(.0,.55,q.y-2.35+.35*(fbm(vec3(q.x*1.7,q.y*3.,5.))-.5)));
+			col*=mix(1.,mix(.90,1.07,tone_),face*forms);
+			col*=1.-.30*foot*face*forms;
+			col=mix(col,vec3(.40,.39,.36)*(.85+.3*grain),lime*.16*face*forms);
+			col*=1.-(.55*seam+.75*hole)*face*forms;
+			// The arris along the top is knocked off in places, down to the stones.
+			float crown=2.0+1.22;
+			float lip=max(1.-smoothstep(.0,.11,crown-wp.y+.10*(fbm(vec3(wp.xz*vec2(9.,5.),2.))-.5))*face,0.)*face;
+			float gone=lip*smoothstep(.54,.66,fbm(vec3(q.x*1.7,3.,1.))+.22*(fbm(vec3(q.x*13.,q.y*13.,4.))-.5));
+			// Rough inside, a little darker than the skin: turned off the axes so no
+			// lattice shows, and never paler than the wall round it.
+			vec3 tw=mat3(vec3(.36,.48,-.80),vec3(-.80,.60,0.),vec3(.48,.64,.60))*wp;
+			float grit=fbm(tw*31.)*.6+fbm(tw*83.+5.)*.4;
+			col=mix(col,col*mix(.52,.98,smoothstep(.34,.64,grit)),gone*.9*forms);
+			// Soot and black lichen run from the top in ragged tongues, and stand
+			// on it where the wet stays.
+			float tongue=smoothstep(.50,.72,fbm(vec3(q.x*2.1,q.y*.35,17.))+.10*(fbm(vec3(q.x*21.,q.y*4.,3.))-.5))*(1.-smoothstep(.12,.95,crown-wp.y+.4*(vn(vec3(q.x*3.3,8.,2.))-.5)));
+			vec2 aslant=mat2(vec2(.8,.6),vec2(-.6,.8))*wp.xz;
+			float crusts=smoothstep(.46,.72,fbm(vec3(aslant*vec2(3.1,2.3),29.)))*smoothstep(.36,.66,fbm(vec3(aslant*23.,3.)));
+			col*=1.-.52*tongue*face*forms;
+			col=mix(col,col*vec3(.42,.43,.40),crusts*topside*.75*forms);
+		}
 	}
 	float cast_gain=mix(mix(.60,.78,wet),mix(.90,.78,wet),inner_face);
 	vec3 joint_tint=mix(vec3(1.),COLOR.rgb,.65);

@@ -125,8 +125,13 @@ void fragment(){
 	float tar=spray*(1.-smoothstep(wet_top+.05,wet_top+.60,wp.y+.35*(runny-.5)))*smoothstep(.30,.62,fbm(p*5.5+47.));
 	col=mix(col,col*vec3(.50,.53,.47),tar*.8);
 	// Identical world wet boundary; material tint remains tied to scan.
-	float algae=harbour_algae_band(wp)*smoothstep(.23,.57,fbm(wp*vec3(2.0,1.35,2.0)+41.));
-	float barnacle=harbour_shell_band(wp)*harbour_shell_dots(wp,n)*smoothstep(.32,.64,fbm(wp*vec3(3.3,2.4,3.3)+13.))*.75;
+	// The noise and the shell dots are read only in their bands at the waterline.
+	float algae=harbour_algae_band(wp);
+	if(algae>0.)algae*=smoothstep(.23,.57,fbm(wp*vec3(2.0,1.35,2.0)+41.));
+	float barnacle=harbour_shell_band(wp);
+	float foot=length(fwidth(wp));
+	if(barnacle>0.&&foot<.034)barnacle*=harbour_shell_dots(wp,n,foot)*smoothstep(.32,.64,fbm(wp*vec3(3.3,2.4,3.3)+13.))*.75;
+	else barnacle=0.;
 	vec3 algae_tint=mix(vec3(.34,.60,.27),vec3(.48,.38,.19),smoothstep(.30,.70,grain));
 	col=mix(col,col*algae_tint,algae*.88);
 	col=mix(col,col*.72+vec3(.11,.086,.056)*(.72+.56*grain)*mix(.12,1.,smoothstep(-.12,.10,wp.y)),barnacle*.60);
