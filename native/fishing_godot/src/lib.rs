@@ -1,4 +1,4 @@
-use fishing_core::{Action, Config, Fight, Input, Outcome, Species, Temperament, Vec3, Water};
+use fishing_core::{Action, Config, Fight, GearStages, Input, Outcome, Species, Temperament, Vec3, Water};
 use godot::prelude::*;
 
 struct FishingExtension;
@@ -6,7 +6,7 @@ struct FishingExtension;
 unsafe impl ExtensionLibrary for FishingExtension {}
 
 const G: f64 = 9.80665;
-const ABI_VERSION: i64 = 2;
+const ABI_VERSION: i64 = 3;
 
 #[derive(GodotClass)]
 #[class(init, base=RefCounted)]
@@ -43,7 +43,7 @@ impl RustFishingFight {
         self.fight = None;
         let Some(species) = Self::legacy_species(&species) else { return false };
         self.begin_config(species, seed, mass, force_kgf, limits_kgf, start, depth, drag,
-            wear, chafe, Config::default().capacity, Temperament::default())
+            wear, chafe, Config::default().capacity, Temperament::default(), None)
     }
 
     /// v2: cast-confirmed spool capacity in meters; neutral temperament until the
@@ -73,7 +73,50 @@ impl RustFishingFight {
         };
         let temperament = Temperament { run, turn, dive, rest, shake };
         self.begin_config(species, seed, mass, force_kgf, limits_kgf, start, depth, drag,
-            wear, chafe, capacity, temperament)
+            wear, chafe, capacity, temperament, None)
+    }
+
+    /// v3 accepts independent line (1..4), rod (1..3), reel (1..2) grades.
+    /// v1/v2 remain exact older solvers, never silently select rated damage.
+    #[allow(clippy::too_many_arguments)]
+    #[func]
+    fn begin_v3(
+        &mut self,
+        species: GString,
+        seed: i64,
+        mass: f64,
+        force_kgf: f64,
+        limits_kgf: Vector3,
+        start: Vector3,
+        depth: f64,
+        drag: i64,
+        wear: PackedFloat64Array,
+        chafe: f64,
+        capacity: f64,
+        temperament: PackedFloat64Array,
+        stages: Vector3i,
+    ) -> bool {
+        self.fight = None;
+        if species.to_string().is_empty() { return false; }
+        let species = Self::legacy_species(&species).unwrap_or(Species::Generic);
+        let Ok([run, turn, dive, rest, shake]): Result<[f64; 5], _> = temperament.as_slice().try_into() else { return false; };
+        let Some(gear) = Self::stages(stages) else { return false; };
+        if !limits_kgf.y.is_finite() || limits_kgf.y <= 0. { return false; }
+        self.begin_config(species, seed, mass, force_kgf, limits_kgf, start, depth, drag,
+            wear, chafe, capacity, Temperament {run, turn, dive, rest, shake}, Some(gear))
+    }
+
+    /// Rating parity/readback for the host. No fight or storage mutation.
+    #[func]
+    fn gear_ratings(&self, stages: Vector3i) -> VarDictionary {
+        let mut result = VarDictionary::new();
+        let Some(r) = Self::stages(stages).and_then(|gear| gear.ratings()) else { return result; };
+        result.set("line_kgf",r.line_kgf);
+        result.set("rod_nm",r.rod_nm);
+        result.set("handle_nm",r.handle_nm);
+        result.set("brake_scale",r.brake_scale);
+        result.set("breakaway",r.breakaway);
+        result
     }
 
     #[allow(clippy::too_many_arguments)]
@@ -172,6 +215,16 @@ impl RustFishingFight {
 
 
 impl RustFishingFight {
+    fn stages(v: Vector3i) -> Option<GearStages> {
+        let gear = GearStages {
+            line: u8::try_from(v.x).ok()?,
+            rod: u8::try_from(v.y).ok()?,
+            reel: u8::try_from(v.z).ok()?,
+        };
+        gear.ratings()?;
+        Some(gear)
+    }
+
     fn legacy_species(species: &GString) -> Option<Species> {
         match species.to_string().as_str() {
             "mid_latitude_carp" => Some(Species::Carp),
@@ -196,6 +249,7 @@ impl RustFishingFight {
         chafe: f64,
         capacity: f64,
         temperament: Temperament,
+        gear: Option<GearStages>,
     ) -> bool {
         let Ok(drag) = u8::try_from(drag) else { return false };
         if !depth.is_finite() || depth < 0.1 { return false; }
@@ -216,6 +270,7 @@ impl RustFishingFight {
             knot: 1.,
             chafe,
             strain_n: f64::from(limits_kgf.z) * G,
+            gear,
             ..Config::default()
         };
         self.depth = depth;

@@ -515,7 +515,11 @@ func reference_bank(f,player,world,anchor:Vector3)->Vector3:
 	return planar(feet+dir*distance) if distance>=0.0 else Vector3.INF
 
 func direct_terminal_anchor()->void:
-	check(force_giant(.5,4,"crucian_carp",35),"canonical anchor: actual native small fish")
+	# The preceding real 100m run may now actually break the rated leader.
+	# Fresh tackle is needed for this independent bank-anchor experiment.
+	if g.f.RustTug.rated_available():
+		g.f.equipment.renew(g.camp.hand)
+	check(force_giant(.5,6 if g.f.RustTug.rated_available() else 4,"crucian_carp",35),"canonical anchor: actual native small fish")
 	if not g.f.native_fight():return
 	var f=g.f
 	var t=f.tug

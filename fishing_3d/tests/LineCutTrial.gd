@@ -146,6 +146,7 @@ func interrupt(kind:String)->void:
 
 func secured_finish()->void:
 	var f=g.f
+	if f.rust_enabled and f.RustTug.rated_available(): f.tug_drag=6
 	check(cast('float') and strike('crucian_carp',35.0),"small fish continue")
 	for i in 4800:
 		f.held=true;f.pulling=false
@@ -183,10 +184,10 @@ func secured_finish()->void:
 ## bottom temperament changes which physical limit is reached first. Keep
 ## the original seed7 break and a separate actual full-spool case, rather
 ## than accepting either result from either seed.
-func native_continue(cm:float,seed_value:int,expected:String)->PackedFloat64Array:
+func native_continue(cm:float,seed_value:int,expected:String,drag_step:=2)->PackedFloat64Array:
 	var f=g.f
 	var captures_before:=captures
-	f.tug_drag=2
+	f.tug_drag=drag_step
 	check(cast('bottom') and strike('pirarucu',cm,seed_value) and f.native_fight(),"15kg continued native seed "+str(seed_value))
 	if not f.native_fight(): return PackedFloat64Array()
 	var t=f.tug
@@ -227,9 +228,12 @@ func native_spool_compare()->void:
 	var f=g.f
 	var row:Dictionary=f.catalog[f.catalog.find_custom(func(r):return r.species_id=='pirarucu')]
 	var cm:float=pow(15000.0/float(row.grams_per_cm3),1.0/3.0)
-	var continued:=native_continue(cm,7,'leader_break')
+	# ABI3 low drag preserves energy: seed7 at 2 clicks now pays out all 100m.
+	# 6 clicks still gives an actual pre-capacity leader break on that seed.
+	var break_drag:=6 if f.RustTug.rated_available() else 2
+	var continued:=native_continue(cm,7,'leader_break',break_drag)
 	repair()
-	f.tug_drag=2
+	f.tug_drag=break_drag
 	check(cast('bottom') and strike('pirarucu',cm,7) and f.native_fight(),"15kg cut matched native trial")
 	var before:=ledger()
 	var accrued:PackedFloat64Array=f.tug.wear.duplicate()
@@ -373,6 +377,7 @@ func run():
 
 	# Native and Classic each reach real bank using existing game ticks.
 	# One fish deliberately cut at the bank, another actually landed.
+	if f.rust_enabled and f.RustTug.rated_available(): f.tug_drag=6
 	check(cast('float') and strike('crucian_carp',35.0),"real bank candidate")
 	var bank_q:=false
 	for i in 4800:
