@@ -23,10 +23,10 @@ const MIDDLE := 92.0
 ## The finer trees (FINER) go from their middle mesh to a lighter one here, and at
 ## MIDDLE to their far one.
 const FINER_TO := 60.0
-## A kind's finer middle mesh and whose leaf pictures it and the lighter one (l1f)
-## wear (tools/scenery/trees/lod_trees.py, lod_far.py): many small sprays on the real
-## boughs, where the old ones cover the crown with few big ones that read as daubs of paint.
-const FINER := {'broad': ['l1s', 'l1s'], 'other': ['l1n', 'l0']}
+## Whose leaf pictures a kind's finer middle (l1p) and lighter (l1f) meshes wear
+## (tools/scenery/trees/lod_trees.py, lod_far.py): many small sprays on the real boughs,
+## where the old ones cover the crown with few big ones that read as daubs of paint.
+const FINER := {'broad': 'l1s', 'other': 'l0'}
 ## How far trees cast the sun's shadow (the shadow map ends at 72 m).
 const SHADE := 86.0
 const TILE := 20.0
@@ -69,11 +69,11 @@ static func meshes(world, id: String, turning := 0.0) -> Array:
 			# Levels that share a mesh still each need their own to dress.
 			models.append(model.duplicate() if model in models else model)
 		var paints := ['l0', 'l1', 'l2', 'l3']
-		var finer: Array = FINER.get('broad' if id.begins_with('broad') else 'other')
-		var fine := [finer[0], 'l1f', 'l2s'].map(func(n: String) -> Node: return scene.find_child(n, true, false))
+		var finer: String = FINER.get('broad' if id.begins_with('broad') else 'other')
+		var fine := ['l1p', 'l1f', 'l2s'].map(func(n: String) -> Node: return scene.find_child(n, true, false))
 		if not null in fine:
 			models.append_array(fine.map(func(n: Node) -> Mesh: return n.mesh))
-			paints.append_array([finer[1], finer[1], 'l1'])
+			paints.append_array([finer, finer, 'l1'])
 		for level in models.size():
 			var mesh: ArrayMesh = models[level]
 			var tall := mesh.get_aabb().end.y

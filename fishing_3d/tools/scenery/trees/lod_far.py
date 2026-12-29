@@ -1,5 +1,6 @@
 """Lighter leaves for the two far distances, picked from strips a tree already has.
 
+  'l1p' 27-60 m: the same strips as 'l1f', pruned as seen from 36 m
   'l1f' 60-92 m: from 'l1s' (broadleaf) or 'l1n' (conifer), made by lod_trees.py
   'l3s' hills:   from 'l2', over l3's wood; up to 2 x l3's triangles
 
@@ -18,11 +19,12 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from lod_cover import GLB, components, decimated, picture
 
 ALL = ('fir_a', 'fir_b', 'pine_a', 'pine_b', 'broad_a', 'broad_b')
-AWAY = {'l1f': 72.0, 'l3s': 280.0}
+AWAY = {'l1p': 36.0, 'l1f': 72.0, 'l3s': 280.0}
 ROWS = {'l2': 6, 'l3': 4}
 ap = argparse.ArgumentParser()
 ap.add_argument('root'); ap.add_argument('--trees', default=','.join(ALL)); ap.add_argument('--steps', default='l1f,l3s')
 ap.add_argument('--cover', type=float, default=.95); ap.add_argument('--tris', type=int, default=3000, help='most triangles of l1f')
+ap.add_argument('--wood', type=int, default=500, help='wood of l1p and l1f')
 ap.add_argument('--dry', action='store_true'); A = ap.parse_args(sys.argv[sys.argv.index('--') + 1:] if '--' in sys.argv else sys.argv[1:])
 bpy.ops.wm.read_factory_settings(use_empty=True)
 
@@ -174,14 +176,14 @@ def wood_of(g, prims, budget):
 def build(tree, g, step):
     if g.node(step): return print('LOD %s already has %s' % (tree, step))
     bark = lambda p: g.doc['materials'][p['material']]['name'].startswith('bark')
-    source = ('l1s' if tree.startswith('broad') else 'l1n') if step == 'l1f' else 'l2'
+    source = ('l1s' if tree.startswith('broad') else 'l1n') if step in ('l1p', 'l1f') else 'l2'
     if not g.node(source): return print('LOD %s %s: needs %s first (lod_trees.py)' % (tree, step, source))
     atlas = 'l0' if source == 'l1n' else source
     tex = picture('%s/trees/%s_%s_color.webp' % (A.root, tree, atlas)); alpha = mips(tex)
-    if step == 'l1f':
+    if step in ('l1p', 'l1f'):
         leaf = next(p for p in g.prims(source) if not bark(p))
         d, I = g.arrays(leaf)
-        wood = wood_of(g, [p for p in g.prims(source) if bark(p)], 500)
+        wood = wood_of(g, [p for p in g.prims(source) if bark(p)], A.wood)
         most_tris = A.tris
     else:       # far meshes keep wood and leaves in one primitive; wood wears the bottom row
         leaf = g.prims(source)[0]; d, I = g.arrays(leaf)
@@ -209,7 +211,7 @@ def build(tree, g, step):
     most = max((most_tris - wn) // 2, 1)     # 2 triangles a strip
     # l1f: strips their own size, enlarged only if they cannot cover enough otherwise.
     # l3s: the smallest l2 strips that still cover within the budget, for a finer outline.
-    for k in ((1, 1.1, 1.2, 1.3, 1.45, 1.6) if step == 'l1f' else (.5, .6, .7, .8, .9, 1, 1.15, 1.3, 1.5)):
+    for k in ((1, 1.1, 1.2, 1.3, 1.45, 1.6) if step in ('l1p', 'l1f') else (.5, .6, .7, .8, .9, 1, 1.15, 1.3, 1.5)):
         Q = scaled(P, I, lab, k) if k != 1 else P
         _, sets = by_strip(Q, I, eyes.pixels(Q, U, I, alpha))
         full_set = solid.copy()
@@ -229,7 +231,7 @@ def build(tree, g, step):
     mean, worst = layers(eyes, sets, taken)
     print('LOD %s %s: tris %d (leaf %d wood %d) | strips %d of %d, x%.2f | cover of l0 %.2f (worst %.2f) | leaf layers %.1f (worst %.1f), all strips %.1f' % (
         tree, step, len(lI) + wn, len(lI), wn, len(taken), len(sets), k, got.sum() / truth.sum(), ratio.min(), mean, worst, before[0]))
-    if step == 'l1f':
+    if step in ('l1p', 'l1f'):
         prims = [g.primitive(ld, lI, leaf['material'])] + [g.primitive(w, J, m) for w, J, m in wood]
     else:       # one primitive, as l2 and l3 are
         both = {key: np.concatenate([ld[key], wood[0][0][key]]) for key in ld}
