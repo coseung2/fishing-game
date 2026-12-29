@@ -395,7 +395,11 @@ static func _riprap(w) -> void:
 		return out)
 	for k in 3:
 		var rock := _broken_stone(9100 + k * 37)
-		var skin: ShaderMaterial = (Cover.skin(w, 'grey_a') as ShaderMaterial).duplicate()
+		# These stones have their own procedural meshes. Borrowing a scan's
+		# live material would load its unused geometry, reset the shared
+		# material through renderer uniform queries, then duplicate it.
+		# For grey_a the stone material is independent of model height.
+		var skin: ShaderMaterial = Cover._material('grey_a', 1.0) as ShaderMaterial
 		skin.set_shader_parameter('tint', Color('b2b8b9'))
 		skin.set_shader_parameter('saturation', .02)
 		skin.set_shader_parameter('water_y', 0.0)
@@ -409,6 +413,14 @@ static func _riprap(w) -> void:
 
 ## The same mesh in at most about `most` triangles.
 static func thinned(mesh: Mesh, most: int) -> ArrayMesh:
+	var out := ArrayMesh.new()
+	out.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, thinned_arrays(mesh, most))
+	return out
+
+
+## Exact pre-upload data of thinned(): callers may keep these arrays instead
+## of reading the newly uploaded result back and quantizing it a second time.
+static func thinned_arrays(mesh: Mesh, most: int) -> Array:
 	var from := ImporterMesh.new()
 	var read := mesh.surface_get_arrays(0) # Once: each reading waits.
 	from.add_surface(Mesh.PRIMITIVE_TRIANGLES, read)
@@ -417,9 +429,7 @@ static func thinned(mesh: Mesh, most: int) -> ArrayMesh:
 	for i in from.get_surface_lod_count(0):
 		arrays[Mesh.ARRAY_INDEX] = from.get_surface_lod_indices(0, i)
 		if arrays[Mesh.ARRAY_INDEX].size() / 3 <= most: break
-	var out := ArrayMesh.new()
-	out.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
-	return out
+	return arrays
 
 
 ## Many of one thing in tiles, a lighter mesh taking over at each of `ends`.

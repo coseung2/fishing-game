@@ -100,6 +100,78 @@ static func _leaf(st: SurfaceTool, at: Vector3, way: Vector3, long: float, thick
 		Wetland._tri(st, end, ring[k], ring[(k + 1) % 3])
 
 
+## Keep the exact arrays read from the original mesh BEFORE the final upload.
+## Reading the final mesh and re-uploading rounds packed normals a second time.
+## These four small compressed records replace renderer readbacks on valid bakes.
+const FAR_SEEPWEED_MAX_BYTES := 256 * 1024
+static func _far_seepweed_arrays(kind: int) -> Array:
+	return Works.thinned_arrays(_plant(kind, 1, 7.2, 0, 0.85, 11), 70)
+
+
+static func _far_seepweed_digest(blob: PackedByteArray) -> PackedByteArray:
+	var hash := HashingContext.new()
+	hash.start(HashingContext.HASH_SHA256)
+	hash.update(blob)
+	return hash.finish()
+
+
+static func _pack_far_seepweed(arrays: Array) -> Dictionary:
+	var plain := var_to_bytes(arrays)
+	if plain.size() > FAR_SEEPWEED_MAX_BYTES: return {}
+	var blob := plain.compress(FileAccess.COMPRESSION_ZSTD)
+	return {"size": plain.size(), "blob": blob, "digest": _far_seepweed_digest(blob)}
+
+
+static func _valid_far_seepweed(a: Variant) -> bool:
+	if not a is Array or a.size() != Mesh.ARRAY_MAX: return false
+	var v: Variant = a[Mesh.ARRAY_VERTEX]
+	if not v is PackedVector3Array or v.size() < 3 or v.size() > 4096: return false
+	var n: int = v.size()
+	for pair in [[Mesh.ARRAY_NORMAL, TYPE_PACKED_VECTOR3_ARRAY, n], [Mesh.ARRAY_TANGENT, TYPE_PACKED_FLOAT32_ARRAY, n * 4],
+			[Mesh.ARRAY_COLOR, TYPE_PACKED_COLOR_ARRAY, n], [Mesh.ARRAY_TEX_UV, TYPE_PACKED_VECTOR2_ARRAY, n]]:
+		var data: Variant = a[pair[0]]
+		if typeof(data) != pair[1] or data.size() != pair[2]: return false
+	for slot in range(Mesh.ARRAY_TEX_UV2, Mesh.ARRAY_INDEX):
+		if a[slot] != null: return false
+	var ix: Variant = a[Mesh.ARRAY_INDEX]
+	if ix == null:
+		if n % 3 != 0: return false
+	else:
+		if not ix is PackedInt32Array or ix.is_empty() or ix.size() % 3 != 0 or ix.size() > 16384: return false
+		for i: int in ix:
+			if i < 0 or i >= n: return false
+	for i in n:
+		var c: Color = a[Mesh.ARRAY_COLOR][i]
+		if not v[i].is_finite() or not a[Mesh.ARRAY_NORMAL][i].is_finite() or not a[Mesh.ARRAY_TEX_UV][i].is_finite(): return false
+		if not is_finite(c.r) or not is_finite(c.g) or not is_finite(c.b) or not is_finite(c.a): return false
+	for t: float in a[Mesh.ARRAY_TANGENT]:
+		if not is_finite(t): return false
+	return true
+
+
+static func _unpack_far_seepweed(record: Variant) -> Array:
+	if not record is Dictionary or not record.get("size") is int or record["size"] <= 0 or record["size"] > FAR_SEEPWEED_MAX_BYTES: return []
+	if not record.get("blob") is PackedByteArray or record.blob.size() > FAR_SEEPWEED_MAX_BYTES: return []
+	if record.get("digest") != _far_seepweed_digest(record.blob): return []
+	var plain: PackedByteArray = record.blob.decompress(record["size"], FileAccess.COMPRESSION_ZSTD)
+	if plain.size() != record["size"]: return []
+	var arrays: Variant = bytes_to_var(plain)
+	return arrays if _valid_far_seepweed(arrays) else []
+
+
+static func _far_seepweed(w, kind: int) -> ArrayMesh:
+	var live: Array = [[]]
+	var make := func() -> Dictionary:
+		live[0] = _far_seepweed_arrays(kind)
+		return _pack_far_seepweed(live[0]) if preload("res://maps/Baked.gd").recording else {}
+	var record: Variant = w.keep("seepweed_far_" + str(kind), make)
+	var arrays: Array = live[0] if not live[0].is_empty() else _unpack_far_seepweed(record)
+	if arrays.is_empty(): arrays = _far_seepweed_arrays(kind)
+	var mesh := ArrayMesh.new()
+	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
+	return mesh
+
+
 static func _seepweed(w) -> void:
 	var spots: PackedFloat32Array = w.keep('seepweed', func() -> PackedFloat32Array:
 		var rng := RandomNumberGenerator.new()
@@ -148,8 +220,7 @@ static func _seepweed(w) -> void:
 		return out)
 	for i in range(0, spots.size(), 6): Mud.stand(spots[i], spots[i + 2], .14 + .34 * spots[i + 4], .55 + .45 * minf(spots[i + 4], 1.0))
 	for k in 4:
-		var levels := [_plant(k, 6, 1.0, 4, 1.0, 10), _plant(k, 2, 1.9, 3, 0.75, 6), _plant(k, 1, 7.2, 0, 0.85, 11)]
-		levels[2] = Works.thinned(levels[2], 70)
+		var levels := [_plant(k, 6, 1.0, 4, 1.0, 10), _plant(k, 2, 1.9, 3, 0.75, 6), _far_seepweed(w, k)]
 		var poses := []
 		for i in range(0, spots.size(), 6):
 			if int(spots[i + 5]) != k: continue

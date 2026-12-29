@@ -646,12 +646,24 @@ func _keep_crabs(dt: float) -> void:
 
 
 const SKIPPERS := 30
+# The thinned meshes have no per-world material or pose state. Keep only these
+# two immutable results in a shipped, valid-bake session; source runs always
+# use the live import. The first visit still uses the exact original readback.
+static var _skipper_meshes: Dictionary = {}
 func _set_skippers() -> void:
-	var scene: Node = load('res://catch/models/jjangttungeo.glb').instantiate()
+	var cache_ok:bool = world.bake != null and not world.bake.parts.is_empty() and not FileAccess.file_exists((get_script() as Script).resource_path)
+	var hit := cache_ok and _skipper_meshes.has('Body') and _skipper_meshes.has('Fins')
+	var scene: Node = null if hit else load('res://catch/models/jjangttungeo.glb').instantiate()
+	var made: Dictionary = {}
 	for part in ['Body', 'Fins']:
-		var node: MeshInstance3D = scene.find_child(part, true, false)
-		if node == null: continue
-		var mesh := Works.thinned(node.mesh, 900)
+		var mesh: ArrayMesh
+		if hit:
+			mesh = _skipper_meshes[part]
+		else:
+			var node: MeshInstance3D = scene.find_child(part, true, false)
+			if node == null: continue
+			mesh = Works.thinned(node.mesh, 900)
+			made[part] = mesh
 		var m := StandardMaterial3D.new()
 		m.albedo_texture = load('res://catch/models/jjangttungeo_' + ('fins' if part == 'Fins' else 'body') + '.webp')
 		m.albedo_color = Color(.62, .60, .58)
@@ -666,7 +678,8 @@ func _set_skippers() -> void:
 		o.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
 		_skipper_mm.append(o.multimesh)
 		_skipper_nodes.append(o)
-	scene.free()
+	if scene != null: scene.free()
+	if cache_ok and not hit and made.size() == 2: _skipper_meshes = made
 	for i in SKIPPERS:
 		var at := Vector3.ZERO
 		for t in 60:
