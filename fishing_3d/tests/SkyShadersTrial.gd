@@ -1,22 +1,23 @@
 extends SceneTree
 ## CI: SKY_SHADERS failures=0
-## Every sky a photoreal place wears is in SkyShaders.ALL, and Boot makes them
+## Every sky shader of the game is in SkyShaders.ALL, and Boot makes them
 ## ready, and lets a frame pass, before it builds a place on another thread.
 ##   godot --headless --path . --script res://tests/SkyShadersTrial.gd
 
 const Skies := preload('res://maps/SkyShaders.gd')
-const DIR := 'res://maps/photoreal/'
+const DIRS := ['res://', 'res://maps/', 'res://maps/photoreal/']
 
 
 func _initialize() -> void:
 	var failures := 0
 	var found := 0
-	for file: String in ResourceLoader.list_directory(DIR):
-		if not file.ends_with('.gdshader') or not (load(DIR + file) as Shader).code.contains('shader_type sky'): continue
-		found += 1
-		if not DIR + file in Skies.ALL:
-			failures += 1
-			printerr('SKY_SHADERS %s is not made ready before a place is built' % file)
+	for dir: String in DIRS:
+		for file: String in ResourceLoader.list_directory(dir):
+			if not file.ends_with('.gdshader') or not (load(dir + file) as Shader).code.contains('shader_type sky'): continue
+			found += 1
+			if not dir + file in Skies.ALL:
+				failures += 1
+				printerr('SKY_SHADERS %s is not made ready before a place is built' % (dir + file))
 	if found != Skies.ALL.size():
 		failures += 1
 		printerr('SKY_SHADERS %d skies found, %d listed' % [found, Skies.ALL.size()])
