@@ -10,7 +10,7 @@ const MapCatalog := preload("res://maps/MapCatalog.gd")
 const ARRIVAL_PARTS := {
 	"amazon_blackwater": ["bank_trees_0", "shrubs_0", "thicket_0", "floor_plants_0"],
 	"casimbu_riffle": ["crevice_shrubs_0", "ridge_field_0", "rapids_bed_0"],
-	"cypress_bayou": ["cypress_yoyo_0", "cypress_forest_floor_0"],
+	"cypress_bayou": ["cypress_yoyo_0", "cypress_forest_floor_0", "cypress_duck_geometry_0"],
 	"estuary_breakwater": ["harbour_letters_0", "harbour_forest_floor_0", "harbour_fishery_AuctionHall_0", "harbour_shop_preflight_0", "harbour_shop_plan_0"],
 	"jeju_rocks": ["gap_floor_0", "jeju_field_grass_layout_0", "jeju_boundary_gravel_layout_0", "jeju_fracture_gravel_layout_0",
 		"jeju_island_seated_trees_11_0", "jeju_island_seated_trees_23_0", "jeju_island_seated_trees_37_0"],
