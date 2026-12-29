@@ -10,13 +10,13 @@ const NextGoal := preload("res://scripts/records/NextGoal.gd")
 const Baits := preload("res://scripts/fishing/Baits.gd")
 const Pictures := preload("res://ui/TacklePictures.gd")
 const BAGS := ["paste", "maggot", "corn", "shrimp", "chum"]
-const SIZES := [3, 7, 9, 12]
+const SIZES := [3, 7, 9, 12, 16]
 const WIRE := "wire"
 ## One line each: who takes it.
 const ABOUT := {"paste": "붕어와 잉어. 물고기를 모아요", "maggot": "빙어와 몰개 같은 작은 물고기",
 	"corn": "잉어와 초어. 입질은 더뎌요", "shrimp": "메기와 배스, 쏘가리", "chum": "제주 갯바위. 물살에 태워 흘려요"}
 ## How much of its picture a hook fills, so that a bigger one looks bigger.
-const FILLS := {3: .46, 5: .56, 7: .66, 9: .80, 12: 1.0}
+const FILLS := {3: .42, 5: .50, 7: .59, 9: .71, 12: .86, 16: 1.0}
 
 var purse: Purse
 ## The hook on the rod in the hand.
@@ -260,14 +260,14 @@ func _build() -> void:
 ## 5 kg carp / 9.8 kg gar routes. These are matching suggestions, not a
 ## guarantee from a single component: the leader, wear and drag still matter.
 static func _gear_about(kind:StringName,grade:int)->String:
-	var weights:Dictionary={&"line":["","1~2kg","3~5kg","10kg"],&"rod":["","1~5kg","10kg"],&"reel":["","3~10kg"]}
+	var weights:Dictionary={&"line":["","1~2kg","3~5kg","10kg","50kg"],&"rod":["","1~5kg","10kg","50kg"],&"reel":["","3~10kg","50kg"]}
 	return "%s급 물고기에 어울려요"%weights[kind][grade-1]
 
 ## The shop uses the same progression weight as each line stage. The detailed
 ## hook/leader limits on the tackle bench have their own unchanged wording.
 static func _hook_about(size:int)->String:
 	if size==3: return "입이 작은 물고기에 어울려요"
-	return _gear_about(&"line",{7:2,9:3,12:4}[size])
+	return _gear_about(&"line",{7:2,9:3,12:4,16:5}[size])
 
 func _column(title: String) -> VBoxContainer:
 	var column := VBoxContainer.new()

@@ -151,7 +151,9 @@ func _native_capacity_m() -> float:
 	var value:Variant=_cast_loadout.get('line_capacity_m')
 	if typeof(value) not in [TYPE_FLOAT,TYPE_INT] or not is_finite(float(value)):
 		return 0.0
-	return float(value) if float(value)>=1.0 and float(value)<=1000.0 else 0.0
+	if float(value)<1.0 or float(value)>1000.0: return 0.0
+	if not RustTug.rated_available(): return float(value)
+	return GearStages.capacity_m(_cast_gear_stages if GearStages.valid(_cast_gear_stages) else effective_gear_stages(),float(value))
 
 func _native_teaching() -> bool:
 	var host:=get_parent()
