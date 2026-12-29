@@ -6,6 +6,7 @@ extends "res://ui/Page.gd"
 
 const Stage := preload("res://ui/RodStage.gd")
 const Pictures := preload("res://ui/TacklePictures.gd")
+const Purse := preload("res://scripts/shop/Purse.gd")
 const Rigs := preload("res://scripts/fishing/Rigs.gd")
 const Hooks := preload("res://scripts/fishing/Hooks.gd")
 const RigGuide := preload("res://scripts/fishing/RigGuide.gd")
@@ -332,7 +333,7 @@ func _options(kind: StringName) -> Array:
 			var wire_state: Dictionary = base.duplicate()
 			wire_state["wire"] = true
 			out.append({"id": WIRE, "title": "와이어 목줄", "about": "이빨에 끊기지 않아요" if owned_wire else BUY_WHERE,
-				"extra": "다른 고기는 덜 물어요" if owned_wire else "관리소 300점", "state": wire_state,
+				"extra": "다른 고기는 덜 물어요" if owned_wire else "관리소 " + Purse.won(Purse.WIRE_PRICE), "state": wire_state,
 				"owned": owned_wire, "selectable": owned_wire and _ashore(), "chosen": fitted})
 		&"hook":
 			for size: int in Hooks.ORDER:

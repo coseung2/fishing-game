@@ -131,7 +131,7 @@ func _run() -> void:
 	var poor_path := root_dir.path_join("poor.purse-v1.json")
 	_write(poor_path, {"version": 1, "points": 299, "bait": {}, "hooks": [5], "paid": [], "settled": {}})
 	var poor := Purse.new(poor_path)
-	_check(poor.buy_wire() == "1점이 모자라요" and not poor.has_wire() and poor.points == 299, "299 points cannot buy it")
+	_check(poor.buy_wire() == "100원이 모자라요" and not poor.has_wire() and poor.points == 299, "299 points cannot buy it")
 	var bad_path := root_dir.path_join("bad-wire.purse-v1.json")
 	_write(bad_path, {"version": 1, "points": 1, "bait": {}, "hooks": [5], "paid": [], "settled": {}, "wire": false, "wire_on": true})
 	_check(Purse._read(bad_path).is_empty(), "a fitted wire without ownership is not a purse")

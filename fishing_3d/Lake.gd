@@ -182,7 +182,6 @@ var clock=GameClock.new()
 var weather=Weathers.new()
 const ExtendedCollectionStore=preload('res://scripts/save/ExtendedCollectionStore.gd')
 const SizeClass=preload('res://scripts/data/SizeClass.gd')
-const SizeLimit=preload('res://scripts/data/SizeLimit.gd')
 const Feeding=preload('res://scripts/fishing/Feeding.gd')
 const SanbitCatchProfile=preload('res://scripts/data/SanbitCatchProfile.gd')
 var journal
@@ -276,6 +275,7 @@ func label(size,x,y,wide,high):
 	return l
 func _ready():
 	_ground_rng.randomize()
+	_mobile_cue_rng.randomize()
 	# Asked before anything is written beside the save.
 	var first_visit:=(greets_aloud or (get_tree().get_script()==null and DisplayServer.get_name()!='headless')) and Preferences.first_visit(save_path)
 	graphics=Graphics.new(Graphics.path_for(save_path))
@@ -575,7 +575,7 @@ func present():
 	if _can_offer_catch_reward():
 		card.show_shop_rewards(ShopCatalog.receipt_value('bag'),ShopCatalog.receipt_value('tank'))
 	elif f.purse!=null and not f.purse.locked:
-		card.show_shop_rewards(_worth('bag'),_worth('tank'))
+		card.show_shop_rewards(_worth('bag'),_worth('tank'),_worth('release'))
 ## What the fish on the card brings when it is kept there.
 func _worth(place: String) -> int:
 	var sum:=0
@@ -589,11 +589,11 @@ func _paid_for(place: String) -> String:
 	var sum:=_worth(place)
 	var got: Dictionary=f.purse.settle(_kept_fish(),f.catalog)
 	if sum<=0: return ''
-	if got.is_empty(): return '  지갑 파일을 읽지 못해 점수는 그대로예요'
-	if not got.saved: return '  점수는 저장하지 못해서 나중에 다시 더할게요'
-	var told:='  +%d점' % sum
-	if got.points>sum: told+='  밀린 +%d점' % (got.points-sum)
-	told+='  모두 %d점' % f.purse.points
+	if got.is_empty(): return '  지갑 파일을 읽지 못해 돈은 그대로예요'
+	if not got.saved: return '  돈은 저장하지 못해서 나중에 다시 더할게요'
+	var told:='  +'+Purse.won(sum)
+	if got.points>sum: told+='  밀린 +'+Purse.won(got.points-sum)
+	told+='  모두 '+Purse.won(f.purse.points)
 	if got.live>0: told+='  미끼통 %d마리' % f.purse.left(f.Baits.LIVE)
 	return told
 
@@ -616,7 +616,7 @@ func _pay_what_is_owed() -> void:
 	_pay_hauls()
 	var got: Dictionary=f.purse.settle(_kept_fish(),f.catalog)
 	if not got.is_empty() and got.saved and got.points>0:
-		_later_notices.append('밀린 점수 +%d점  모두 %d점' % [got.points,f.purse.points])
+		_later_notices.append('밀린 돈 +%s  모두 %s' % [Purse.won(got.points),Purse.won(f.purse.points)])
 
 ## Between casts: writes down the bait that was used, and tries again what the
 ## disk refused. Tells of trouble once.
@@ -627,7 +627,7 @@ func _mind_purse() -> void:
 	elif not odd_book.owed.is_empty() and wrote and odd_book.flush(): _pay_hauls()
 	elif f.purse.trouble and not _told_purse:
 		_told_purse=true
-		_later_notices.append('미끼와 점수를 저장하지 못했어요. 저장 공간을 확인해 주세요')
+		_later_notices.append('미끼와 돈을 저장하지 못했어요. 저장 공간을 확인해 주세요')
 
 ## Rings the result card's bell for a new species or a new personal best.
 ## The clip is set even when sound is off, so the choice can be checked.
@@ -648,7 +648,6 @@ func _ring_catch_news(kind: StringName) -> void:
 	if audible and chime.stream!=null: chime.play()
 func decide(place):
 	if screen!='result' or pending.is_empty() or card.confirming_unrecorded or place not in ['bag','tank','release']: return
-	if place!='release' and SizeLimit.why_any(f.catalog[int(pending.id)],[pending.cm]+strung.map(func(one): return one.cm))!='': return
 	if ExtendedCollectionStore.is_extended(int(pending.id)):
 		_decide_extended(place)
 		return
@@ -1668,7 +1667,7 @@ func _open_shop() -> void:
 			station_shop.set_purse(f.purse,f.hook_size)
 			# Requests done before there was a purse, or while it could not be saved.
 			var owed: int=0 if f.catch_log==null else f.purse.pay_requests(Requests.done_ids(f.catch_log,f.catalog))
-			if owed>0: station_shop.shelf.say('끝낸 의뢰의 몫 +%d점' % owed)
+			if owed>0: station_shop.shelf.say('끝낸 의뢰의 몫 +'+Purse.won(owed))
 		menu('shop')
 
 ## What the lodge's page shows beside its goods (StationShop.TABS): rows of
@@ -1712,7 +1711,7 @@ func _station_page(tab: StringName) -> Array:
 						text='%d/%d종' % [mini(f.catch_log.species().size(),int(request.kinds)),int(request.kinds)]
 					if not done and not counted and not request.has('kinds') and not request.has('home') and text!='': text='잘 무는 곳: '+text
 					rows.append({'title':Requests.title(f.catalog,request),'text':text,'done':done})
-					if f.purse!=null: rows[-1].pay='' if done else '+%d점' % Purse.REQUESTS[request.id]
+					if f.purse!=null: rows[-1].pay='' if done else '+'+Purse.won(Purse.REQUESTS[request.id])
 		&"records":
 			if f.catch_log==null: rows.append({'title':'조과 일지','text':LOG_UNAVAILABLE})
 			else:
@@ -2240,7 +2239,10 @@ func _tend_ground_cue(dt: float) -> void:
 var _school_cue := 5.0
 var _bubbles: Array = []
 func _tend_schools(dt: float) -> void:
-	if not f.Schools.stations_at(map_id): return
+	if not f.Schools.stations_at(map_id):
+		if f.Schools.enabled(map_id) and f.schools.smelt == null:
+			_tend_mobile_schools(dt)
+		return
 	while not _bubbles.is_empty() and _bubbles[0][0] <= 0.0:
 		var up: Vector2 = _bubbles.pop_front()[1]
 		w.splash_burst(Vector3(up.x, w.swell_at(up.x, up.y), up.y), .035, .05)
@@ -2263,6 +2265,57 @@ func _tend_schools(dt: float) -> void:
 				_bubbles.append([_ground_rng.randf_range(.12, .4) * (n + 1), at + Vector2.from_angle(_ground_rng.randf() * TAU) * .16])
 			_bubbles.sort_custom(func(a: Array, b: Array) -> bool: return a[0] < b[0])
 		_: w.splash_burst(Vector3(at.x, w.swell_at(at.x, at.y), at.y), .06, .08)
+
+## The new maps use the same surface cue effects, but take the current school
+## centre from the bite model, never a stationary grid point or a decorative fish.
+## This timer and RNG are independent of both the legacy Sanbit and bite paths.
+var _mobile_cue_rng := RandomNumberGenerator.new()
+var _mobile_cue := 8.0
+var _mobile_bubbles: Array = []
+const QUIET_SCHOOL_PLACES := ["tidal_flat", "casimbu_riffle", "solgae_bend", "mist_valley"]
+
+func _mobile_cue_interval() -> float:
+	return _mobile_cue_rng.randf_range(9.0, 16.0) if map_id in QUIET_SCHOOL_PLACES else _mobile_cue_rng.randf_range(6.0, 11.0)
+
+func _mobile_cue_at(at: Vector2) -> bool:
+	return at.distance_to(Vector2(p.position.x, p.position.z)) < 34.0 and w.height(at.x, at.y) <= -f.Schools.SHALLOWEST and not w.cast_blocked(Vector3(at.x, 0, at.y))
+
+func _mobile_cue_water(at: Vector2, force: float, share: float) -> void:
+	w.splash_burst(Vector3(at.x, w.swell_at(at.x, at.y), at.y), force, share)
+
+func _tend_mobile_schools(dt: float) -> void:
+	var schools = f.schools
+	var eye := Vector2(p.position.x, p.position.z)
+	var period: String = clock.period()
+	while not _mobile_bubbles.is_empty() and _mobile_bubbles[0][0] <= 0.0:
+		var bubble: Array = _mobile_bubbles.pop_front()
+		# A queued string belongs to its own school; it follows the live centre
+		# until it surfaces, or is discarded if the water has dried or the player left.
+		for rec: Dictionary in schools.schools_near(bubble[2].x, bubble[2].y, period, clock.minute, 9.0):
+			if rec.id != bubble[1]: continue
+			var up: Vector2 = rec.at + bubble[3]
+			if _mobile_cue_at(up): _mobile_cue_water(up, .035, .05)
+			break
+	for bubble in _mobile_bubbles: bubble[0] -= dt
+	_mobile_cue -= dt
+	if _mobile_cue > 0.0: return
+	_mobile_cue = _mobile_cue_interval()
+	var near: Array = schools.schools_near(eye.x, eye.y, period, clock.minute, 34.0)
+	near = near.filter(func(rec: Dictionary) -> bool: return rec.slot == 0 and _mobile_cue_at(rec.at))
+	if near.is_empty(): return
+	var chosen: Dictionary = near[_mobile_cue_rng.randi() % near.size()]
+	var at: Vector2 = chosen.at
+	match chosen.column:
+		"surface":
+			_mobile_cue_water(at, .10, .12)
+		"bottom":
+			for n in _mobile_cue_rng.randi_range(4, 7):
+				var offset := Vector2.from_angle(_mobile_cue_rng.randf() * TAU) * .16
+				_mobile_bubbles.append([_mobile_cue_rng.randf_range(.12, .4) * (n + 1), chosen.id, at, offset])
+			_mobile_bubbles.sort_custom(func(a: Array, b: Array) -> bool: return a[0] < b[0])
+		_:
+			_mobile_cue_water(at, .06, .08)
+
 
 ## The five things at hand: three rods, the stool and the torch.
 func press_slot(slot:int) -> void:
@@ -2587,7 +2640,7 @@ func _arrive() -> void:
 	weather.arrive(map_id)
 	f.schools.forget(f._bite_traits)
 	if f.Schools.enabled(map_id):
-		f.schools.settle(w,f.catalog,f.species_weights,_day_out())
+		f.schools.settle(w,f.catalog,f.species_weights,_day_out(),f.reach_of(f.POWER_CAST))
 	f.read_sea(f.Boils.new() if f.Boils.enabled(map_id) else null)
 	_tend_boils()
 	if f.schools.smelt!=null: w.add_child(SmeltShoals.of(w,f.schools))
@@ -2603,6 +2656,8 @@ func _arrive() -> void:
 	f.chum.clear()
 	camp.learn_baits(f.Baits.at_place(map_id))
 	_ground_cue=_ground_rng.randf_range(6.0,14.0)
+	_mobile_bubbles.clear()
+	_mobile_cue = _mobile_cue_interval()
 	if field_map.is_inside_tree(): _field_arrive()
 	# On the first call gear is not set up yet; _ready attaches it after setup.
 	if gear.world!=null: _attach_gyeonji()

@@ -474,7 +474,7 @@ func records(folder: String) -> void:
 			g.landing._process(1.2)
 		check(g.screen == "play" and g.pending.is_empty() and g.strung.is_empty() and g.landing.more.is_empty(), "one choice puts them all away")
 		check(g.message.text.begins_with({"bag": "보관 완료 3마리", "tank": "수족관 입수 3마리", "release": "방생 완료 3마리"}[place]), "and says how many: %s" % g.message.text)
-		if worth > 0: check("+%d점" % worth in g.message.text, "and what they brought: %s" % g.message.text)
+		if worth > 0: check("+" + Purse.won(worth) in g.message.text, "and what they brought: %s" % g.message.text)
 		var rows: Array = g.ext_records.slice(had[0])
 		check(rows.size() == 3 and rows.map(func(row: Dictionary) -> float: return snappedf(row.cm, .1)) == [12.4, 10.0, 8.6] and rows.all(func(row: Dictionary) -> bool: return row.place == place and int(row.id) == bingeo), "three records, each its own fish: %s" % [rows])
 		check(f.catch_log.count() == had[1] + 3, "three in the log")
@@ -506,7 +506,7 @@ func records(folder: String) -> void:
 	failing.left = 9
 	g.decide("bag")
 	check(g.screen == "play" and g.ext_records.size() == had + 3 and f.catch_log.count() == logged + 3 and purse.points >= points + worth, "choosing again keeps the rest: %d %d" % [g.ext_records.size() - had, purse.points - points])
-	check("+%d점" % worth in g.message.text and not "밀린" in g.message.text, "and pays for all three: %s" % g.message.text)
+	check("+" + Purse.won(worth) in g.message.text and not "밀린" in g.message.text, "and pays for all three: %s" % g.message.text)
 	g.collection = Store.new(Store.path_for(g.save_path), Store.keys_for(f.catalog))
 
 
