@@ -16,7 +16,8 @@ const SHARED := ['res://maps/MapBase.gd', 'res://maps/photoreal/GroundPatch.gd',
 
 ## And what one place alone is worked out from, beside its own script and look.
 ## Text only: bake a place again by hand when a model its parts stand on changes.
-const ALSO := {'amazon_blackwater': ['res://maps/photoreal/IgapoTrees.gd', 'res://maps/photoreal/AmazonRidges.gd'],
+const ALSO := {'sanbit_reservoir': ['res://maps/photoreal/SanbitHeadland.gd'],
+	'amazon_blackwater': ['res://maps/photoreal/IgapoTrees.gd', 'res://maps/photoreal/AmazonRidges.gd'],
 	'tidal_flat': ['res://maps/photoreal/TidalShape.gd', 'res://maps/photoreal/TidalPlants.gd',
 		'res://maps/photoreal/TidalWorks.gd', 'res://maps/photoreal/TidalNetMotor.gd', 'res://maps/photoreal/TidalNear.gd',
 		'res://maps/photoreal/TidalOuter.gd', 'res://maps/photoreal/Ecotope.gd', 'res://maps/TidalWeir.gd', 'res://maps/photoreal/weir_wall.json',

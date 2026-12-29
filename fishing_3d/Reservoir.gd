@@ -59,8 +59,21 @@ func spot_at(x: float, z: float) -> String:
 			best = str(point[3]) if d <= float(point[2]) else ''
 	return best
 
+## The wooded headland on the west shore (maps/photoreal/SanbitHeadland.gd).
+const Head:=preload('res://maps/photoreal/SanbitHeadland.gd')
+## Set while the ground is painted: the back's top is wood's floor, not bank,
+## and the trodden way goes round behind it. The scatter keeps the old answers.
+var painting:=false
+
 func shore(x,z):
-	return Vector2(x,z).length()-37+noise.get_noise_2d(x,z)*minf(9,absf(x)*.83)
+	var d:float=Vector2(x,z).length()-37+noise.get_noise_2d(x,z)*minf(9,absf(x)*.83)
+	if painting and Head.ridge(x,z,d,noise)>1.2: return maxf(d,9.0)
+	return d
+
+## How fast the ground climbs round the headland, metres a metre; 0 elsewhere.
+func steepness(x:float,z:float)->float:
+	if not Head.near(x,z): return 0.0
+	return Vector2(height(x+.5,z)-height(x-.5,z),height(x,z+.5)-height(x,z-.5)).length()
 ## The noise's broad swells alone: its fine octaves stood the wood's floor up
 ## in cones.
 var _swell:FastNoiseLite
@@ -73,6 +86,11 @@ func height(x,z):
 	h += smoothstep(4,21,d)*_swell.get_noise_2d(x*2,z*2)*1.15
 	# Across the water the wood climbs a hillside, crown over crown.
 	if scanned: h += maxf(0.0,d-11.0)*.34*(1.0-smoothstep(-8.0,34.0,z))*(1.0-.45*smoothstep(38.0,80.0,d))
+	var back:=Head.ridge(x,z,d,noise)
+	if back>h-.8: h=maxf(h,back)+pow(maxf(.8-absf(h-back),0.0),2)/3.2
+	# The ledge the sitting rock lies on, to cast from.
+	var sit:=Head.ROCK.distance_to(Vector2(x,z))
+	if sit<3.0: h=lerpf(h,.24,1.0-smoothstep(1.2,2.8,sit))
 	return lerpf(h,.57,1-smoothstep(0,4,maxf(absf(x-4)-8,absf(z-42)-4)))
 func terrain():
 	noise.seed = 1287
@@ -114,7 +132,7 @@ func terrain():
 ## Photoreal tier: scanned forest floor and stony bank with the fine relief
 ## over them (ScanDress.lay), lower under the lodge's floor and the pier's boards.
 func _terrain_scan()->bool:
-	if dress==null: dress=preload('res://maps/photoreal/ScanDress.gd').new(self)
+	if dress==null: dress=Head.new(self)
 	return dress.lay(240,'forest_leaves_03','forest_ground_04',.43,.32,Vector2(.075,.085),
 		[[Rect2(4,38.4,8.4,7.2),.2],[Rect2(-1.8,20,3.6,20),.3]])
 func ground_color(x,z)->Color:
@@ -400,6 +418,7 @@ func forest():
 		var h=_build_randf_range(4.0,13.2)
 		var p=Vector3(x,height(x,z)-.44,z)
 		var tr=Transform3D(Basis(Vector3.UP,_build_randf()*TAU).scaled(Vector3.ONE*h),p)
+		if Head.on_way(x,z,1.9): continue
 		if d<36:
 			near.append(tr)
 			solid(p+Vector3.UP*2,Vector3(.34,5,.34))
@@ -490,7 +509,8 @@ func doorway(x:float,z:float,wide:float)->bool:
 func paved(x:float,_z:float)->bool:
 	return absf(x)<2.0
 ## The ring path round the basin (d ~ 5 m).
-func trail(x:float,_z:float,d:float)->float:
+func trail(x:float,z:float,d:float)->float:
+	if painting and Head.near(x,z) and absf(z)<16.0: return Head.way_off(x,z)
 	return d-5.0+sin(x*.3)*.8
 ## The far side as the pier sees it.
 func across(_x:float,z:float)->bool:
@@ -549,6 +569,10 @@ func kit_clear(x:float,z:float,margin:float)->bool:
 ## The ring path round the reservoir.
 func kit_path(x:float,z:float)->bool:
 	return absf(trail(x,z,shore(x,z)))<1.6
+## Nothing of the kit's cover stands on the way round or on the rock face.
+func kit_keep(_piece:String,at:Vector2,_scale:float)->bool:
+	return not (Head.on_way(at.x,at.y,1.3) or (Head.near(at.x,at.y) and steepness(at.x,at.y)>1.15))
+
 func kit_rock_ok(at:Vector3,tall:float)->bool:
 	if _landmarks.is_empty():
 		for a in LANDMARK_ROCKS: _landmarks.append(round_shore(a,.05))
@@ -577,6 +601,8 @@ func _tree_spots()->Array:
 		else: kind=3
 		# Mixed broadleaves stand inland; the bank keeps pines and firs.
 		if d<13.0 and (kind==1 or kind==3): kind=2 if pick<.5 else 0
+		# Left out after its rolls, so every other tree stands where it did.
+		if Head.on_way(x,z,1.9) or (Head.near(x,z) and steepness(x,z)>1.3) or Head.OLD_PINE.distance_to(Vector2(x,z))<4.5: continue
 		groups[kind].append(Transform3D(Basis(Vector3.UP,rot).scaled(Vector3.ONE*h),p))
 		if d<36: solid(p+Vector3.UP*2,Vector3(.34,5,.34))
 	return groups

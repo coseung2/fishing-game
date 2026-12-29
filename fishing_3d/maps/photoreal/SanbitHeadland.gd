@@ -1,0 +1,165 @@
+extends 'res://maps/photoreal/ScanDress.gd'
+## The wooded headland on the reservoir's west shore: one broad back that comes
+## down from the hill to the lake and cuts the walk along the water. The way goes
+## round behind it over its low neck, where the lake is out of sight, and comes
+## out facing the north bay.
+##
+## The reservoir's own scatter is left to roll exactly as it did: what stands on
+## the new way or on the rock is taken out only where it is set down, so the rest
+## of the shore is unchanged.
+
+## The ridge line as (x, z, height of the top above the water).
+const RIDGE := [Vector3(-36, -1, 3.6), Vector3(-41, -1, 5.6), Vector3(-46, -1.5, 4.8), Vector3(-52, -2, 2.4), Vector3(-60, -3, 5.6), Vector3(-70, -4, 8.5)]
+## The way round behind it, meeting the lake path again at both ends.
+const WAY := [Vector2(-38.5, 16.5), Vector2(-46, 11.5), Vector2(-51, 4), Vector2(-52, -3), Vector2(-50, -10), Vector2(-39.5, -17)]
+## A short lane off the first bend to the sitting rock at its foot.
+const LANE := [Vector2(-46, 11.5), Vector2(-41, 9.2), Vector2(-37.4, 8.2)]
+const ROCK := Vector2(-36.6, 8.0)
+## A tall old pine on the north bank: the far mark from the arrival spot.
+const OLD_PINE := Vector2(-13.5, -38.5)
+
+
+static func near(x: float, z: float) -> bool:
+	return x < -26.0 and absf(z) < 26.0
+
+
+static func _off(line: Array, x: float, z: float) -> float:
+	var p := Vector2(x, z)
+	var best := INF
+	for i in line.size() - 1: best = minf(best, p.distance_to(Geometry2D.get_closest_point_to_segment(p, line[i], line[i + 1])))
+	return best
+
+
+## Metres from the middle of the way round, or of the lane.
+static func way_off(x: float, z: float) -> float:
+	return minf(_off(WAY, x, z), _off(LANE, x, z))
+
+
+## Whether (x, z) is kept clear: within `wide` metres of the way, narrower on
+## the lane, or on the sitting rock.
+static func on_way(x: float, z: float, wide: float) -> bool:
+	if not near(x, z): return false
+	return _off(WAY, x, z) < wide or _off(LANE, x, z) < wide * .7 or ROCK.distance_to(Vector2(x, z)) < 2.4
+
+
+## How high the back stands at (x, z), d metres from the water; -INF out of reach.
+static func ridge(x: float, z: float, d: float, noise: FastNoiseLite) -> float:
+	if not near(x, z): return -INF
+	var p := Vector2(x, z)
+	var off := INF
+	var top := 0.0
+	for i in RIDGE.size() - 1:
+		var a := Vector2(RIDGE[i].x, RIDGE[i].y)
+		var b := Vector2(RIDGE[i + 1].x, RIDGE[i + 1].y)
+		var q := Geometry2D.get_closest_point_to_segment(p, a, b)
+		if p.distance_to(q) < off:
+			off = p.distance_to(q)
+			top = lerpf(RIDGE[i].z, RIDGE[i + 1].z, a.distance_to(q) / a.distance_to(b))
+	# A rock face toward the water, easy flanks from the neck inland.
+	var fall := lerpf(1.9, .36, smoothstep(8.0, 13.0, d))
+	return top - maxf(0.0, off - 2.2) * fall + noise.get_noise_2d(x * 2.4, z * 2.4) * .55
+
+
+func colour(x: float, z: float) -> Color:
+	if not near(x, z): return super(x, z)
+	place.painting = true
+	var c: Color = super(x, z)
+	place.painting = false
+	# Bare granite where the back breaks off.
+	var steep: float = place.steepness(x, z)
+	if steep > .8: c = c.lerp(Color(.66, .65, .61, 0.0), smoothstep(.8, 1.4, steep))
+	return c
+
+
+func _grow(poses: Dictionary, stand: FastNoiseLite, own_rows: Dictionary) -> void:
+	super(poses, stand, own_rows)
+	for id: String in poses:
+		poses[id] = poses[id].filter(func(t: Transform3D) -> bool:
+			return not on_way(t.origin.x, t.origin.z, 1.9) and OLD_PINE.distance_to(Vector2(t.origin.x, t.origin.z)) > 4.0)
+
+
+func _spread(id: String, poses: Array, from: float, to: float, shade := false, hard := 0.0) -> void:
+	if id != 'litter':
+		var tall := not (id.begins_with('weed') or id == 'branch')
+		poses = poses.filter(func(t: Transform3D) -> bool:
+			var x := t.origin.x
+			var z := t.origin.z
+			return not on_way(x, z, 1.1) and not (tall and near(x, z) and place.steepness(x, z) > 1.15))
+	if not poses.is_empty(): super(id, poses, from, to, shade, hard)
+
+
+## The reservoir's own wood, then the pines along the back and the old pine.
+func wood(groups: Array) -> void:
+	super(groups)
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 5120
+	var poses := {'pine_a': [], 'pine_b': []}
+	var stood: Array[Vector2] = []
+	for i in 600:
+		if stood.size() >= 34: break
+		var along := rng.randi_range(0, RIDGE.size() - 3)
+		var at := Vector2(RIDGE[along].x, RIDGE[along].y).lerp(Vector2(RIDGE[along + 1].x, RIDGE[along + 1].y), rng.randf())
+		at += Vector2(rng.randf_range(-1.5, 1.5), rng.randf_range(-6.0, 6.0))
+		var tall := rng.randf_range(5.0, 8.5)
+		var turn := rng.randf() * TAU
+		if on_way(at.x, at.y, 2.3) or place.steepness(at.x, at.y) > 1.2 or float(place.height(at.x, at.y)) < .7: continue
+		if stood.any(func(q: Vector2) -> bool: return q.distance_to(at) < 2.1): continue
+		var root := Vector3(at.x, place.drawn_height(at.x, at.y) - .2, at.y)
+		poses['pine_a' if stood.size() % 3 != 0 else 'pine_b'].append(Transform3D(Basis(Vector3.UP, turn).scaled(Vector3.ONE * tall), root))
+		stood.append(at)
+		place.solid(root + Vector3.UP * 2, Vector3(.34, 5, .34))
+	var foot := Vector3(OLD_PINE.x, place.drawn_height(OLD_PINE.x, OLD_PINE.y) - .15, OLD_PINE.y)
+	# It has grown out toward the light over the water.
+	var lean := Basis(Vector3.RIGHT, .09)
+	poses.pine_a.append(Transform3D(lean * Basis(Vector3.UP, 2.1).scaled(Vector3(1.15, 1, 1.15) * 15.0), foot))
+	place.solid(foot + Vector3.UP * 2, Vector3(.6, 5, .6))
+	Trees.plant(place, poses, {})
+
+
+## Undergrowth on the back, granite set into its face, the sitting rock and the
+## stones at the old pine's foot, all of them the reservoir's own.
+func cover() -> void:
+	super()
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 5121
+	var green := {'grass': [], 'fern': [], 'shrub': []}
+	for i in 1500:
+		var along := rng.randi_range(0, RIDGE.size() - 2)
+		var x := lerpf(RIDGE[along].x, RIDGE[along + 1].x, rng.randf()) + rng.randf_range(-1.0, 1.0)
+		var z := lerpf(RIDGE[along].y, RIDGE[along + 1].y, rng.randf()) + rng.randf_range(-7.0, 7.0)
+		var roll := rng.randf()
+		var size := rng.randf_range(.6, 1.1)
+		var turn := rng.randf() * TAU
+		if on_way(x, z, 1.2) or place.steepness(x, z) > 1.1 or float(place.height(x, z)) < .25: continue
+		var id := 'grass' if roll < .55 else ('fern' if roll < .9 else 'shrub')
+		green[id].append(Transform3D(Basis(Vector3.UP, turn).scaled(Vector3.ONE * size), Vector3(x, place.drawn_height(x, z) - .04, z)))
+	_spread('grass', green.grass, 15.0, 105.0)
+	_spread('fern', green.fern, 20.0, 85.0)
+	_spread('shrub', green.shrub, 20.0, 130.0, true)
+	var stones := {'grey_a': [], 'grey_b': [], 'moss_a': []}
+	var kinds := ['grey_a', 'grey_b', 'grey_a', 'moss_a', 'grey_b']
+	var laid: Array[Vector2] = []
+	for i in 2600:
+		var x := rng.randf_range(-56.0, -33.0)
+		var z := rng.randf_range(-13.0, 11.0)
+		var size := rng.randf_range(.8, 2.1)
+		var turn := rng.randf() * TAU
+		var tip := rng.randf_range(-.3, .3)
+		if on_way(x, z, 1.6 + size * .5) or place.steepness(x, z) < 1.1 or float(place.height(x, z)) < -.35: continue
+		var at := Vector2(x, z)
+		if laid.any(func(q: Vector2) -> bool: return q.distance_to(at) < .9 + size * .35): continue
+		laid.append(at)
+		var up := Vector2(place.height(x + .5, z) - place.height(x - .5, z), place.height(x, z + .5) - place.height(x, z - .5)).normalized()
+		var bed := at + up * size * .22
+		stones[kinds[laid.size() % kinds.size()]].append(Transform3D(
+			(Basis(Vector3.UP, turn) * Basis(Vector3.RIGHT, tip)).scaled_local(Vector3(1, rng.randf_range(.75, 1.25), 1) * size),
+			Vector3(bed.x, place.drawn_height(bed.x, bed.y) - .42 * size, bed.y)))
+	# The sitting rock: broad and flat, its top just over the ledge.
+	stones.grey_a.append(Transform3D(Basis(Vector3.UP, .4).scaled_local(Vector3(2.6, .55, 2.2)), Vector3(ROCK.x, .02, ROCK.y)))
+	for spot: Array in [[.9, .5, 1.5], [-1.0, .2, 1.2], [.2, -.9, 1.0]]:
+		var x: float = OLD_PINE.x + spot[0]
+		var z: float = OLD_PINE.y + spot[1]
+		stones.grey_b.append(Transform3D(Basis(Vector3.UP, spot[0] * 3.0).scaled_local(Vector3.ONE * float(spot[2])),
+			Vector3(x, place.drawn_height(x, z) - .4 * float(spot[2]), z)))
+	for id: String in stones:
+		if not stones[id].is_empty(): Cover.spread(place, id, stones[id], 30.0, 170.0, true, .45)
