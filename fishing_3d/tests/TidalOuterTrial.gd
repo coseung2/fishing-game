@@ -88,6 +88,21 @@ func run() -> void:
 		var held := false
 		for c: Dictionary in beds: held = held or v.distance_to(c.at) <= c.r * 1.1 + .01
 		test(held, "suaeda inside a clump")
+	var spaced := {}
+	var crowded := 0
+	for k: String in ["suaeda", "glasswort"]:
+		for t: Transform3D in planned.get(k, []):
+			var v := Vector2(t.origin.x, t.origin.z)
+			if not Outer._clear(spaced, v, Outer.MIN_GAP - .001): crowded += 1
+			Outer._note(spaced, v)
+	test(crowded == 0, "salt plants at least 0.22 m apart, %d closer" % crowded)
+	var stand_ins := 0
+	for n in map.get_children():
+		if not n.has_meta(&"tidal_outer_kind") or not n.get_meta(&"tidal_outer_kind") in ["suaeda", "glasswort"]: continue
+		if n.visibility_range_begin < Outer.SALT_NEAR[1]: continue
+		stand_ins += 1
+		test(n.multimesh.mesh.get_faces().size() == 18, "far salt plant is six triangles")
+	test(stand_ins > 0, "far stand-ins built")
 	var timings := []
 	var generated: Dictionary
 	for i in 7:
