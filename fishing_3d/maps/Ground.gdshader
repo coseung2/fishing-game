@@ -127,12 +127,22 @@ float strand_fbm(vec2 p){
 // berm, rippled by the wind in patches, and the prints of two who walked by.
 float strand_relief(vec2 p,float d,float near_eye){
 	float dry=smoothstep(4.2,6.0,d);
-	float h=dry*(.030*(strand_fbm(p*1.9)-.5)+.020*(strand_fbm(p*4.6+17.)-.5)*near_eye);
-	// Wind ripples run in parallel ridges, broken into patches; the old warped
-	// phase could close on itself and draw bullseye rings on dry sand.
-	float wind=p.x*.55+p.y*.83;
-	float ripple=sin(wind*11.5+1.2*strand_fbm(p*.35+31.)+.6*strand_fbm(p*1.7+12.));
-	h+=dry*near_eye*.0027*ripple*smoothstep(.40,.64,strand_fbm(p*.45+50.))*smoothstep(.34,.62,strand_fbm(p*1.9+23.));
+	float h=0.;
+	// Ripples, fine grain and footprints are nothing past 24 m (near_eye 0),
+	// and the dry sand's own relief below 4.2 m from the water (dry 0).
+	if(dry>0.){
+		float fine=0.;
+		if(near_eye>0.)fine=(strand_fbm(p*4.6+17.)-.5)*near_eye;
+		h=dry*(.030*(strand_fbm(p*1.9)-.5)+.020*fine);
+		if(near_eye>0.){
+			// Wind ripples run in parallel ridges, broken into patches; the old warped
+			// phase could close on itself and draw bullseye rings on dry sand.
+			float wind=p.x*.55+p.y*.83;
+			float ripple=sin(wind*11.5+1.2*strand_fbm(p*.35+31.)+.6*strand_fbm(p*1.7+12.));
+			h+=dry*near_eye*.0027*ripple*smoothstep(.40,.64,strand_fbm(p*.45+50.))*smoothstep(.34,.62,strand_fbm(p*1.9+23.));
+		}
+	}
+	if(near_eye<=0.)return h;
 	for(int k=0;k<2;k++){
 		float line=5.1+.9*float(k)+.7*sin(p.x*.21+float(k)*2.)+.35*sin(p.x*.57);
 		float step_=.70+.06*float(k);
