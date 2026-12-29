@@ -644,14 +644,19 @@ func _cedar_places()->Array:
 			if shore(px,pz)<1.2 or _on_scarp(px,pz) or _near_path(px,pz,PATH_ROOM) or Vector2(px,pz).distance_to(GREAT_CEDAR)<3.5: continue
 			if _in_view(px,pz):
 				# Young growth, its tops under the line from the crest to the lake.
-				var under:float=STAIR_TOP+.6-Vector2(px,pz).distance_to(STAIR[1])*.08-drawn_height(px,pz)
-				tall=minf(tall*.55,under)
+				var under:float=STAIR_TOP+.6-Vector2(px,pz).distance_to(STAIR[1])*.04-drawn_height(px,pz)
+				tall=minf(tall*.65,under)
 				if tall<2.0: continue
 			if absf(px-30.0)<3.0 or Vector2(px,pz).distance_to(ISLAND)<ISLAND_CLEAR: continue
 			# Mostly cedar, with maples turned red and gold among them.
 			var kind:=(0 if pick<.33 else 1) if pick<.65 else (2 if pick<.83 else 3)
 			if belt and by_stair.x<9.0: kind=kind%2
 			trees.append([Transform3D(Basis(Vector3.UP,turn)*Basis.from_scale(Vector3.ONE*tall),Vector3(px,drawn_height(px,pz),pz)),kind])
+			if not _in_view(px,pz): continue
+			# Young growth stands close: a second one beside each.
+			var by:=Vector2(px,pz)+Vector2.from_angle(turn*1.7)*1.6
+			if shore(by.x,by.y)<1.0 or _on_scarp(by.x,by.y) or _near_path(by.x,by.y,PATH_ROOM): continue
+			trees.append([Transform3D(Basis(Vector3.UP,turn*2.3)*Basis.from_scale(Vector3.ONE*tall*.7),Vector3(by.x,drawn_height(by.x,by.y),by.y)),(kind+1)%4])
 		z+=3.4
 	return trees
 
@@ -785,7 +790,7 @@ func _stair_stones()->void:
 			var yaw:=atan2(way.x,way.y)+rng.randf_range(-.14,.14)
 			poses[rng.randi()%3].append(Transform3D(Basis(Vector3.UP,yaw).scaled(Vector3(rng.randf_range(.75,1.05),1.0,rng.randf_range(.85,1.15))),Vector3(p.x,drawn_height(p.x,p.y)-.12,p.y)))
 			run+=.6
-	var mat:Material=Fidelity.scan_material('mossy_rock',.9,Color(1.7,1.75,1.55)) if scanned else null
+	var mat:Material=Fidelity.scan_material('mossy_rock',.9,Color(1.0,1.05,.95)) if scanned else null
 	if mat==null: mat=paint('8f9080',.95)
 	for k in 3:
 		if not poses[k].is_empty(): batch(Timber.outcrop(Vector3(2.3,.17,.5),41+k,.9),poses[k],mat)
@@ -814,7 +819,7 @@ func _headland_rocks()->void:
 				var rise:=rng.randf_range(-.15,.25)
 				if high-low<.8 or _along(STAIR,q.x,q.y).x<size+1.5: continue
 				rocks.append(Transform3D(Basis(Vector3.UP,turn).scaled(Vector3(.85,.8,1.35)*size),Vector3(q.x,maxf(low,0.0)+(high-low)*tier+size*.15+rise,q.y)))
-	boulders(rocks,Color('aaa596'))
+	boulders(rocks,Color(1.2,1.2,1.1))
 	var wet:=[]
 	for i in range(1,LEDGE.size()-1):
 		var a:Vector2=LEDGE[i]
@@ -830,7 +835,7 @@ func _headland_rocks()->void:
 			run+=rng.randf_range(.35,.9)
 			if _along(SCARP,p.x,p.y).x<1.2: continue
 			wet.append(Transform3D(Basis(Vector3.UP,turn).scaled(Vector3(1.2,.7,1.0)*size),Vector3(p.x,maxf(float(height(p.x,p.y)),-.12),p.y)))
-	boulders(wet,Color('8d887b'))
+	boulders(wet,Color('b4ae9f'))
 
 ## Whether turning (-way.y, way.x) from p along the path goes away from the
 ## rock face, out to the water.
@@ -858,6 +863,15 @@ func _headland_cover()->void:
 			run+=rng.randf_range(.5,.9)
 			if _near_path(p.x,p.y,1.7) or height(p.x,p.y)<1.0: continue
 			_lay(sets[pick],rng,Vector3(p.x,0,p.y),0.0,0.0,size)
+	# Ferns on the banks the stairs are cut through.
+	for i in 500:
+		var at:=rng.randf_range(0.0,1.0)
+		var way:=(STAIR[1] as Vector2)-(STAIR[0] as Vector2)
+		var off:=rng.randf_range(2.1,4.5)*(1.0 if rng.randf()<.5 else -1.0)
+		var p:Vector2=(STAIR[0] as Vector2)+way*at+way.normalized().orthogonal()*off
+		var size:=rng.randf_range(.7,1.3)
+		var pick:String=['fern','fern','weed_bushy','grass','weed_moss'][rng.randi()%5]
+		if shore(p.x,p.y)>1.0: _lay(sets[pick],rng,Vector3(p.x,0,p.y),0.0,0.0,size)
 	for i in 4200:
 		var x:=rng.randf_range(38.0,90.0)
 		var z:=rng.randf_range(-27.0,28.0)
