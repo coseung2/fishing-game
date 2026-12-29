@@ -2163,7 +2163,8 @@ func _plant_kit_ferns()->void:
 	Cover.spread(self,'fern',poses,16.0,float(look.kit.get('cover_range',140.0)),true)
 
 func life():
-	flock(Vector3(10,22,-40),40,2,2.2,Color('4a3c30'),Color('2a221c'),1.8)
+	var kites=flock(Vector3(10,22,-40),40,2,2.2,Color('4a3c30'),Color('2a221c'),1.8)
+	if scanned: preload('res://maps/photoreal/FlockLooks.gd').kites(self,kites)
 	flock(Vector3(-30,12,30),14,5,.9,Color('1a1a1c'),Color('0c0c0d'),4.4)
 	drift('motes',Vector3(-4,3,4),Vector3(12,2.5,8),40,{'blink':0.0,'color':Color('fff4dc'),'size':.02,'wander':.8,'rise':.6,'strength':.35})
 	fish_rises(scan_rise_spots(100,3.0,-.8),11.0,.22,Color('6a7466'))
