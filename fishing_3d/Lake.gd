@@ -405,7 +405,6 @@ func _ready():
 		market=FishMarket.new(FishMarket.path_for(save_path),f.purse)
 		market_stamps=MarketStamps.new(MarketStamps.path_for(save_path))
 		market.attach_stamps(market_stamps)
-		f.purse.reconcile_sale_stamps(market_stamps)
 		if f.purse.notice!='': _later_notices.append(f.purse.notice)
 		f.catch_log.purse=f.purse
 		f.purse.begin(_kept_fish())
@@ -580,7 +579,13 @@ func present():
 ## What the fish on the card brings when it is kept there.
 func _worth(place: String) -> int:
 	var sum:=0
-	for one: Dictionary in _put+[pending]+strung: sum+=Purse.worth(f.catalog[int(one.id)],float(one.cm),str(one.get('place',place)))
+	var bait_room:int=maxi(0,Purse.BUCKET-f.purse.left(f.Baits.LIVE)) if f.purse!=null else 0
+	for one: Dictionary in _put+[pending]+strung:
+		var choice:=str(one.get('place',place))
+		if choice=='bag' and float(one.cm)<=Purse.LIVE_CM and bait_room>0:
+			bait_room-=1
+			continue
+		sum+=Purse.worth(f.catalog[int(one.id)],float(one.cm),choice)
 	return sum
 
 ## Pays for the fish just kept, once its record is safe; how the card's own
@@ -712,7 +717,7 @@ func _complete_catch(target, rec: Dictionary, replayed: bool) -> void:
 	if adopted or (rec.place=='tank' and not replayed):
 		_sync_tank_from_journal(records.back() if rec.place=='tank' else null)
 	_log_kept_catch()
-	var notice: String = ({'tank':'수족관 입수','bag':'어망에 담음','release':'방생 완료'})[rec.place]
+	var notice: String = ({'tank':'수족관 입수','bag':'어망에 담음' if f.purse!=null else '보관 완료','release':'방생 완료'})[rec.place]
 	if rec.has('receipt_id'):
 		var credit := _credit_committed_catch(rec)
 		if credit>0: notice+='  포인트 +%d점' % credit
@@ -1666,7 +1671,7 @@ func _open_shop() -> void:
 			display_bait=f.chosen_bait()
 		station_shop.set_legacy_bait_display(display_bait)
 		if f.purse!=null:
-			station_shop.set_purse(f.purse,f.hook_size)
+			station_shop.set_purse(f.purse,f.hook_size,f.catalog)
 			# Requests done before there was a purse, or while it could not be saved.
 			var owed: int=0 if f.catch_log==null else f.purse.pay_requests(Requests.done_ids(f.catch_log,f.catalog))
 			if owed>0: station_shop.shelf.say('끝낸 의뢰의 몫 +'+Purse.won(owed))
@@ -2865,7 +2870,7 @@ func _decide_extended(place: String) -> void:
 		_put.append(pending.merged({'place':place}))
 		pending=strung.pop_front()
 		if not _keep_extended(place): return
-	var words: String=({'tank':'수족관 입수','bag':'어망에 담음','release':'방생 완료'})[place]
+	var words: String=({'tank':'수족관 입수','bag':'어망에 담음' if f.purse!=null else '보관 완료','release':'방생 완료'})[place]
 	if not _put.is_empty(): words+=' %d마리' % (_put.size()+1)
 	_finish_catch(place,words+_paid_for(place))
 

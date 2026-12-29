@@ -23,7 +23,7 @@ const PROMPT_DRAG_RADIUS_SQ := 64.0 # Eight logical viewport pixels.
 ## The lodge's page: its tabs, in order. The goods are this script's own; the
 ## rest are rows the game hands over (desk_source). Without a source (the
 ## shop's own trials) there is only the shop, as before.
-const TABS := [[&"today", "오늘의 저수지"], [&"goods", "낚시용품"], [&"requests", "의뢰"], [&"records", "나의 기록"]]
+const TABS := [[&"today", "오늘의 저수지"], [&"goods", "낚시용품"], [&"sell", "어망 판매"], [&"requests", "의뢰"], [&"records", "나의 기록"]]
 const LINKS := [[&"book", "어류 도감"], [&"log", "조과 일지"], [&"tank", "수족관"], [&"travel", "낚시터 이동"]]
 ## Callable(tab) -> Array of {title, text, done}.
 var desk_source := Callable()
@@ -39,6 +39,9 @@ var _goods: Array[Control] = []
 ## The shelf of the ordinary game, which stands in for the ledger's goods.
 const Shelf := preload("res://ui/ShopShelf.gd")
 var shelf: Shelf
+const KeepnetSalePanel := preload("res://ui/KeepnetSalePanel.gd")
+var _sales: KeepnetSalePanel
+var _sale_catalog: Array=[]
 var _wallet: Wallet
 var _permitted := false
 var _access_reason := ""
@@ -163,7 +166,7 @@ func set_writes_allowed(allowed: bool) -> void:
 
 
 ## The ordinary game's goods, bought with its own purse (Purse).
-func set_purse(purse: RefCounted, hook := 0) -> void:
+func set_purse(purse: RefCounted, hook := 0, catalog: Array=[]) -> void:
 	if purse == null or not is_instance_valid(_root): return
 	if shelf == null:
 		shelf = Shelf.new()
@@ -171,6 +174,19 @@ func set_purse(purse: RefCounted, hook := 0) -> void:
 		for part in _goods: part.hide()
 		_goods = [shelf]
 	shelf.open(purse, hook)
+	_sale_catalog=catalog
+	if _sales==null:
+		_sales=KeepnetSalePanel.new()
+		_body.add_child(_sales)
+		_sales.hide()
+	_sales.configure(_station_sale_rows,func():return shelf.purse.sale_total(_sale_catalog),
+		func(key:String):return shelf.purse.sell([key],_sale_catalog),
+		func():return shelf.purse.sell_all(_sale_catalog))
+
+func _station_sale_rows() -> Array:
+	var rows:=shelf.purse.sale_rows(_sale_catalog)
+	for rec in rows: rec.name=str(_sale_catalog[int(rec.id)].name)
+	return rows
 
 
 ## The caller establishes distance, facing, screen, and an idle fishing rod.
@@ -204,16 +220,22 @@ func set_opened(opened: bool) -> void:
 func show_tab(tab: StringName) -> void:
 	if not _sku.is_empty() or _busy:
 		return
+	if tab==&"sell" and _sales==null: return
 	_tab = tab
 	_tabs.visible = desk_source.is_valid()
+	_tab_buttons[&"sell"].visible=_sales!=null
 	var goods := tab == &"goods"
 	for part in _goods:
 		part.visible = goods
-	_desk.visible = not goods
+	_desk.visible = not goods and tab!=&"sell"
+	if _sales!=null:
+		_sales.visible=tab==&"sell"
+		if _sales.visible: _sales.refresh()
 	_links.visible = tab == &"records"
 	_subheading.text = "낚시용품 / 실제 결제 없음" if goods else "저수지지기의 책상"
 	if shelf != null:
-		if goods: _subheading.text = "보관한 물고기가 돈이 돼요. 미끼는 산빛, 밑밥은 제주에서 줄고, 바늘은 장비(U)에서 달아요"
+		if goods: _subheading.text = "어망의 물고기를 팔아 돈을 벌어요. 미끼는 산빛, 밑밥은 제주에서 줄고, 바늘은 장비(U)에서 달아요"
+		elif tab==&"sell": _subheading.text="어망의 물고기를 신선도에 맞는 값으로 사요"
 		elif tab == &"requests": _subheading.text = "조건에 맞게 낚으면 저절로 끝나요"
 		_subheading.add_theme_color_override(&"font_color", MUTED)
 	if tab != _painted_tab:
@@ -223,7 +245,7 @@ func show_tab(tab: StringName) -> void:
 			Kit.dress(button, "leather" if id == tab else "wood")
 			button.add_theme_color_override(&"font_color", CREAM if id == tab else MUTED)
 		_painted_tab = tab
-	if goods or not desk_source.is_valid():
+	if goods or tab==&"sell" or not desk_source.is_valid():
 		return
 	# Read current weather, requests and records on every visit. Only reuse
 	# the rendered rows if their full display data still matches.
@@ -275,7 +297,9 @@ func _turn_tab(step: int) -> void:
 	var at := 0
 	for i in TABS.size():
 		if TABS[i][0] == _tab: at = i
-	show_tab(TABS[posmod(at + step, TABS.size())][0])
+	var to:=posmod(at+step,TABS.size())
+	if TABS[to][0]==&"sell" and _sales==null: to=posmod(to+step,TABS.size())
+	show_tab(TABS[to][0])
 
 
 func clear_input() -> void:

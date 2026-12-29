@@ -57,6 +57,7 @@ var _backup_hurt := false
 ## The stamp book beside the save, once the game has made it. A failed stamp
 ## write leaves its entries in the day's book, and this fills them later.
 var _stamps = null
+var _sale_purse: Purse
 
 
 static func path_for(journal_path: String) -> String:
@@ -66,12 +67,15 @@ static func path_for(journal_path: String) -> String:
 ## The stamp book's pending entries are filled on the next start or weighing.
 func attach_stamps(stamps) -> bool:
 	_stamps = stamps
-	return _reconcile_stamps(stamps)
+	var old_ok:=_reconcile_stamps(stamps)
+	var new_ok:=true if _sale_purse==null else _sale_purse.reconcile_sale_stamps(stamps)
+	return old_ok and new_ok
 
 
 ## Made before anything is written to the purse: a weighing cut off between the two
 ## files is told by whether the purse has changed since.
 func _init(at := "", purse: Purse = null) -> void:
+	_sale_purse=purse
 	path = at
 	_load()
 	if locked or not _day.has("open"): return
@@ -184,29 +188,29 @@ func mind_day(day: int, purse: Purse, records: Dictionary = {}) -> void:
 
 
 ## The daily board still supplies the same three premium multipliers.
-## Every keepnet fish is eligible; the older size and quantity calls are no
-## longer sale gates. Fish held through midnight takes today's quote.
-static func multipliers(day: int, catalog: Array) -> Dictionary:
+## Every keepnet fish is eligible. Only premium prices use the board
+## size and daily count; the rest sell at base value. A clock rewind does not reset counts.
+static func offers(day: int, catalog: Array) -> Dictionary:
 	var prices := {}
 	for want: Dictionary in board(day, catalog).scarce:
-		prices[str(want.species)] = float(want.times)
+		prices[str(want.species)] = {"times":float(want.times),"most":int(want.most),"min_cm":float(want.min_cm)}
 	return prices
 
 
 func sale_rows(day: int, catalog: Array, purse: Purse) -> Array[Dictionary]:
 	if locked or purse == null: return []
-	return purse.sale_rows(catalog, multipliers(day, catalog))
+	return purse.sale_rows(catalog, offers(day,catalog), day)
 
 
 ## Keep the existing three board portraits and offer details as a read-only
 ## premium summary. Neither catch history nor the day's book is inventory.
 func lines(day: int, _records: Dictionary, catalog: Array, purse: Purse) -> Array:
-	var rows := sale_rows(day, catalog, purse)
+	var rows := purse.sale_plan(purse.keepnet.map(func(rec: Dictionary):return rec.key),catalog,offers(day,catalog),day) if purse!=null and not locked else []
 	var out := []
 	for want: Dictionary in board(day, catalog).scarce:
-		want.done = 0
+		want.done = purse.premium_count(day,str(want.species)) if purse!=null else 0
 		want.small = 0
-		want.ready = rows.filter(func(one: Dictionary) -> bool: return int(one.id) == int(want.row))
+		want.ready = rows.filter(func(one: Dictionary) -> bool: return int(one.id) == int(want.row) and one.premium)
 		want.points = 0
 		for one: Dictionary in want.ready: want.points += int(one.value)
 		out.append(want)
@@ -224,7 +228,7 @@ func sell(day: int, keys: Array, catalog: Array, purse: Purse, stamps = null) ->
 	if book != null:
 		_reconcile_stamps(book)
 		purse.reconcile_sale_stamps(book)
-	var result := purse.sell(keys, catalog, multipliers(day, catalog), day)
+	var result := purse.sell(keys,catalog,offers(day,catalog),day)
 	if int(result.count) > 0 and book != null:
 		purse.reconcile_sale_stamps(book)
 	return result

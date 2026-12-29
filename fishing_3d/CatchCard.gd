@@ -109,7 +109,7 @@ func _draw():
 		if not offers(i): continue
 		var ordinary: bool = game.f.purse != null
 		var extra := '  +'+Purse.won(gains[i]) if gains[i]>0 else ''
-		if ordinary and i==0 and gains[i]>0: extra='  판매 '+Purse.won(gains[i])
+		if ordinary and i==0 and gains[i]>0: extra='  '+Purse.won(gains[i])
 		option(rect(i),['어망에 담기' if ordinary else '보관하기','풀어주기','수족관에 넣기','사진 찍기'][i],['1','2','3','P'][i],hover==i,extra)
 	if can_release_unrecorded:
 		draw_style_box(Kit.skin('leather' if hover==4 else 'wood'),unrecorded_rect())

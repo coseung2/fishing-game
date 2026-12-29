@@ -286,7 +286,7 @@ func run() -> void:
 
 	# The lodge's shelf, by the pointer.
 	purse.earn(1000)
-	g.station_shop.set_purse(purse)
+	g.station_shop.set_purse(purse, f.hook_size, f.catalog)
 	g.menu("shop")
 	g.station_shop.show_tab(&"goods")
 	await process_frame
@@ -300,6 +300,26 @@ func run() -> void:
 	click(shelf._rows[9].buy.get_global_rect().get_center())
 	check(purse.has_hook(9) and not shelf._rows[9].buy.visible and shelf._rows[9].had.text == "가지고 있음", "and a hook, once")
 	check(shelf._points.text == Purse.won(purse.points) and shelf._rows["paste"].had.text == "10번 남음", "the shelf says what is left")
+	var history_count:int=g.records.size()+g.ext_records.size()
+	g.station_shop.show_tab(&"sell")
+	await process_frame
+	var sales=g.station_shop._sales
+	check(sales.is_visible_in_tree() and sales._rows.get_child_count()==2 and not sales._all.disabled,"real station sale page shows both fish")
+	var all_value:int=purse.sale_total(f.catalog)
+	var balance:int=purse.points
+	var first_button:Button=sales._rows.get_child(0).get_node("SellOne")
+	click(first_button.get_global_rect().get_center())
+	await process_frame
+	check(purse.keepnet.size()==1 and purse.points>balance,"one clicked sale")
+	click(sales._all.get_global_rect().get_center())
+	await process_frame
+	check(purse.keepnet.is_empty() and purse.points==balance+all_value and sales._all.disabled,"all clicked sale and exact total")
+	check(g.records.size()+g.ext_records.size()==history_count,"station sales do not remove catch records")
+	g.menu("play")
+	g.menu("bag")
+	await process_frame
+	check(g.bag_page._kept.is_empty(),"bag no longer shows sold fish")
+
 	g.menu("play")
 	check(f.set_hook(9) and not f.set_hook(12), "the hook can be put on")
 
