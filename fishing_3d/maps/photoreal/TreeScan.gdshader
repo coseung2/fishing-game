@@ -76,6 +76,9 @@ uniform float spray_columns = 8.0;
 // Middle distance, 1: deeper shade inside the crown and brighter tips, from the
 // vertex colours (r open to the sky, g how far out). 0 turns it off.
 uniform float far_hollow = 1.0;
+// Middle distance, 1: the sprays of one tree come near one another in colour,
+// the trees differ, and the turned leaves are less loud. 0 turns it off.
+uniform float far_even = 1.0;
 // 1 for trees that stand in a wood.
 uniform float wooded = 0.0;
 varying float rise;
@@ -157,14 +160,18 @@ void fragment() {
 	float green = smoothstep(-0.012, 0.02, base.g - max(base.b, base.r * 0.9));
 	base *= mix(vec3(stem), mix(tint_a, tint_b, own.x) * gain, green);
 	base = mix(base, dot(base, vec3(0.3, 0.59, 0.11)) * vec3(1.22, 1.04, 0.36), season * green);
+	float even = far_look * far_even;
 	if (turning > 0.0) {
 		// The top and the outside of a crown turn first.
-		float turn = smoothstep(1.0 - turning, 1.0 - turning * 0.35, own.y + (COLOR.b - 0.5) * 0.4 + (rise - 0.5) * 0.25) * green;
-		float hue = fract(own.x * 3.1 + own.y) + (COLOR.b - 0.5) * 0.25;
+		float turn = smoothstep(1.0 - turning, 1.0 - turning * 0.35, own.y + (COLOR.b - 0.5) * mix(0.4, 0.08, even) + (rise - 0.5) * 0.25) * green;
+		float hue = fract(own.x * 3.1 + own.y) + (COLOR.b - 0.5) * mix(0.25, 0.05, even);
 		vec3 autumn = mix(mix(turned_c, turned_a, smoothstep(0.30, 0.65, hue)), turned_b, smoothstep(0.76, 1.02, hue)) * (dot(base, vec3(0.3, 0.59, 0.11)) * 4.2 + 0.02);
+		autumn = mix(autumn, vec3(dot(autumn, vec3(0.3, 0.59, 0.11))), 0.18 * even);
 		base = mix(base, autumn, turn * 0.85);
 	}
-	base *= 0.84 + 0.32 * COLOR.b;
+	base *= mix(0.84 + 0.32 * COLOR.b, 1.0, 0.75 * even);
+	// Tree by tree, a warmer or a cooler green.
+	base *= mix(vec3(1.0), mix(vec3(1.08, 1.0, 0.86), vec3(0.90, 1.0, 1.08), fract(own.x * 5.7 + own.y * 2.3)), even * green);
 	// No two trees are the same green, and a wood is dark under its lit tops.
 	base *= mix(0.68, 1.26, fract(own.x * 7.31 + own.y * 3.7));
 	base *= mix(1.0, mix(0.52, 1.08, smoothstep(0.05, 0.75, rise)) * mix(0.50, 1.16, hollow), wooded);
