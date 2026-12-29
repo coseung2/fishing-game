@@ -33,7 +33,11 @@ const ALSO := {'amazon_blackwater': ['res://maps/photoreal/IgapoTrees.gd'],
 		'res://maps/photoreal/CypressLooseRoots.gd', 'res://assets/photoreal/cypress/trees/sprays.json'],
 	'estuary_breakwater': ['res://maps/photoreal/harbour/HarbourChannelLetters.gd',
 		'res://maps/photoreal/harbour/HarbourHinterland.gd', 'res://maps/photoreal/ScanCover.gd',
-		'res://assets/AquariumMeshes.gd']} # The letter masks, forest placement and salt.
+		'res://assets/AquariumMeshes.gd', 'res://maps/photoreal/Harbour.gd',
+		'res://maps/photoreal/harbour/HarbourDockGear.gd', 'res://maps/photoreal/harbour/HarbourFisheryModel.gd',
+		'res://maps/photoreal/harbour/HarbourVillage.gd', 'res://assets/photoreal/harbour_village_facade_862/FacadeFit862.gd',
+		'res://maps/photoreal/harbour/HarbourBake.gd', 'res://maps/photoreal/harbour/HarbourRailWeld.gd',
+		'res://maps/photoreal/Timber.gd', 'res://maps/photoreal/harbour/HarbourConcreteWear.gd']} # Solbaram geometry, placement and surface generators.
 
 ## Set by the tool: parts are kept for writing instead of read.
 static var recording := false

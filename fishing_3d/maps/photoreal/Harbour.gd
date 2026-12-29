@@ -132,23 +132,24 @@ static func quay_things(world, at: Vector3, seed_value: int) -> void:
 	var net_size:=Vector3(rng.randf_range(1.3,2.1),rng.randf_range(.35,.5),rng.randf_range(.9,1.3))
 	var noise:=DockGear.net_noise(seed_value+3)
 	var net:=MeshInstance3D.new()
-	net.mesh=DockGear.net_body(net_size,noise)
+	net.mesh=DockGear.net_body(net_size,noise,world)
 	net.material_override=DockGear.net_material(Color('597765' if seed_value%2 else '657e91'))
 	net.position=at+Vector3(rng.randf_range(1.6,2.6),.0,rng.randf_range(-.4,.6))
 	net.visibility_range_end=90.
 	net.name='DockNetHeap_%d'%seed_value
 	world.add_child(net)
-	DockGear.add_twine(net,net_size,noise,Color('597765' if seed_value%2 else '657e91'))
+	DockGear.add_twine(net,net_size,noise,Color('597765' if seed_value%2 else '657e91'),20,20,world)
 	var floats:=Mesher.surface()
 	var ties:=Mesher.surface()
 	var float_contacts:Array=[]
+	var float_seats:=DockGear.float_samples(net_size,noise)
 	for k in 14:
 		var way:=Vector2.from_angle(rng.randf()*TAU)*rng.randf_range(.2,.75)
 		var old_turn:=Vector2(rng.randf()-.5,rng.randf()-.5)
 		if old_turn.length_squared()<.001:old_turn=Vector2.RIGHT
-		var contact:=DockGear.seat_float(net_size,noise,Vector2(way.x,way.y*.6))
+		var contact:=DockGear.seat_from_samples(float_seats,Vector2(way.x,way.y*.6))
 		var tangent:=old_turn.normalized()
-		var sample:=DockGear.seat_float(net_size,noise,Vector2(contact.x,contact.z)+tangent*.08)
+		var sample:=DockGear.seat_from_samples(float_seats,Vector2(contact.x,contact.z)+tangent*.08)
 		var direction:=(sample-contact).normalized()
 		if direction.length_squared()<.01:direction=Vector3(tangent.x,0,tangent.y)
 		var a:=contact-direction*.076+Vector3.UP*.043
@@ -796,11 +797,11 @@ static func boat(world, trim: String, seed_value: int) -> Node3D:
 	var colour:=Color('3f8f78') if rng.randf() < .5 else Color('5f6f8f')
 	var net_size:=Vector3(1.25,.34,.9)
 	var net_noise:=DockGear.net_noise(seed_value+5)
-	heap.mesh=DockGear.net_body(net_size,net_noise)
+	heap.mesh=DockGear.net_body(net_size,net_noise,world)
 	heap.material_override=DockGear.net_material(colour)
 	heap.name='FishingNetHeap'
 	root.add_child(heap)
-	DockGear.add_twine(heap,net_size,net_noise,colour,16,12)
+	DockGear.add_twine(heap,net_size,net_noise,colour,16,12,world)
 	var pennant: MeshInstance3D = world.flag(Vector3(0, 5.1, house_z + .8), 0.0, Vector2(.75, .5), [Color('27508f'), Color('b98f1f'), Color('b98f1f'), Color('2c7560')][seed_value % 4], [Color('27508f'), Color('b98f1f'), Color('b98f1f'), Color('2c7560')][seed_value % 4], 0.0)
 	pennant.material_override.set_shader_parameter('worn', 1.0)
 	pennant.reparent(root, false)
