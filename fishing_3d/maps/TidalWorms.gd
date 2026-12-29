@@ -498,6 +498,14 @@ static func _pit_yaw(key: String) -> float:
 
 ## 맵 전체의 지렁이 무리와 헛자리(게·짱뚱어 구멍). 같은 맵이면 늘 같다.
 ## 원소: {key, kind, pos(Vector2), xf, radius, traces[...]} / {key, kind, pos, xf, variant, mark}
+## The search takes six seconds and always ends the same: the place keeps what
+## it found, so that find_sites() for it only hands that out.
+static func prime(map: Node3D) -> void:
+	_sites_cache = map.keep("worm_sites", find_sites.bind(map))
+	_sites_map_id = map.get_instance_id()
+	_sites_ready = true
+
+
 static func find_sites(map: Node3D) -> Array:
 	var mid := map.get_instance_id()
 	if _sites_ready and _sites_map_id == mid:

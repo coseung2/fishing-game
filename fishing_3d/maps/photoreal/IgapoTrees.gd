@@ -272,6 +272,29 @@ static func _seat(world, id: String, poses: Array, forms: Array) -> void:
 ## some young and slender, some leaning under vines, and at the edge of the wood
 ## the form with low boughs, with arapari among them.
 static func bank(world, ordinary: Array, tall: Array) -> void:
+	var set_out: Array = world.keep('bank_trees', _stand_out.bind(world, ordinary, tall))
+	var poses: Array = set_out[0]
+	var forms: Array = set_out[1]
+	var low: Array = set_out[2]
+	var low_forms: Array = set_out[3]
+	var broad: Array = set_out[4]
+	var broad_forms: Array = set_out[5]
+	var stems: Array = set_out[6]
+	var feet := PackedVector3Array()
+	for t: Transform3D in poses + low + broad: feet.append(t.origin)
+	world.set_meta(&'igapo_feet', feet)
+	world.set_meta(&'igapo_stems', stems)
+	world.set_meta(&'ucuuba', [broad, broad_forms])
+	grove(world, 'jacareuba', poses, forms)
+	grove(world, 'arapari', low, low_forms)
+	grove(world, 'ucuuba', broad, broad_forms)
+	planks(world, broad, broad_forms)
+	boles(world, 'jacareuba', poses, forms)
+	boles(world, 'arapari', low, low_forms)
+
+
+## Which trees stand where, each with its form: worked out the same every time.
+static func _stand_out(world, ordinary: Array, tall: Array) -> Array:
 	var poses := []
 	var forms := []
 	var low := []
@@ -321,16 +344,7 @@ static func bank(world, ordinary: Array, tall: Array) -> void:
 		forms.append(form)
 	_seat(world, 'jacareuba', poses, forms)
 	_seat(world, 'arapari', low, low_forms)
-	var feet := PackedVector3Array()
-	for t: Transform3D in poses + low + broad: feet.append(t.origin)
-	world.set_meta(&'igapo_feet', feet)
-	world.set_meta(&'igapo_stems', stems)
-	grove(world, 'jacareuba', poses, forms)
-	grove(world, 'arapari', low, low_forms)
-	grove(world, 'ucuuba', broad, broad_forms)
-	planks(world, broad, broad_forms)
-	boles(world, 'jacareuba', poses, forms)
-	boles(world, 'arapari', low, low_forms)
+	return [poses, forms, low, low_forms, broad, broad_forms, stems]
 
 
 ## The ucuuba among the places forest() set out: one every six metres or so
@@ -357,7 +371,6 @@ static func _broad(world, places: Array, forms: Array) -> Array:
 		out.append(Transform3D(Basis(Vector3.UP, set_in.x).scaled(Vector3.ONE * k), Vector3(p.x, world.drawn_height(p.x, p.z) - .05 - set_in.y, p.z)))
 		forms.append(kind)
 	# For the trials: a headless renderer gives no pose back.
-	world.set_meta(&'ucuuba', [out, forms])
 	return out
 
 
@@ -533,6 +546,14 @@ static func palms(world, stems: Array, fronds: Array) -> void:
 ## of the wood, wherever the bank's own noise runs high, with open white sand
 ## between them. None where the dock's angler, the canoe or the boat need room.
 static func shrubs(world) -> void:
+	var laid: Array = world.keep('shrubs', _shrubs_places.bind(world))
+	var poses: Array = laid[0]
+	var forms: Array = laid[1]
+	grove(world, 'camu', poses, forms)
+	thicket(world)
+
+
+static func _shrubs_places(world) -> Array:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 90611
 	var thick := FastNoiseLite.new()
@@ -562,13 +583,20 @@ static func shrubs(world) -> void:
 		if crowded: continue
 		poses.append(Transform3D(Basis(Vector3.UP, yaw).scaled(Vector3(size, size, size)), Vector3(x, world.drawn_height(x, z) - .04, z)))
 		forms.append(form)
-	grove(world, 'camu', poses, forms)
-	thicket(world)
+	return [poses, forms]
 
 
 ## Eugenia closing the front of the wood: an unbroken double row over the river,
 ## where the eye looks in under the crowns; broken thickets on the near bank.
 static func thicket(world) -> void:
+	var laid: Array = world.keep('thicket', _thicket_places.bind(world))
+	var poses: Array = laid[0]
+	var forms: Array = laid[1]
+	grove(world, 'eugenia', poses, forms)
+	jara(world, poses)
+
+
+static func _thicket_places(world) -> Array:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 90613
 	var thick := FastNoiseLite.new()
@@ -608,8 +636,7 @@ static func thicket(world) -> void:
 		if crowded: continue
 		poses.append(Transform3D(Basis(Vector3.UP, yaw).scaled(Vector3(size, size, size)), Vector3(x, world.drawn_height(x, z) - .06, z)))
 		forms.append(form)
-	grove(world, 'eugenia', poses, forms)
-	jara(world, poses)
+	return [poses, forms]
 
 
 ## Jara palms in the shade of the high wood, in companies of a dozen or two on
@@ -783,6 +810,12 @@ static func _strew(world, kind: String, form: int, poses: Array, near: float, fa
 ## Aruma on the floor of the wood, in drifts with bare leaf litter between them:
 ## thickest on the damp ground behind the sand, thinning up the slope.
 static func floor_plants(world) -> void:
+	var poses: Array = world.keep('floor_plants', _floor_plants_places.bind(world))
+	grove(world, 'aruma', poses)
+	deadfall(world)
+
+
+static func _floor_plants_places(world) -> Array:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 90612
 	var drift := FastNoiseLite.new()
@@ -804,8 +837,7 @@ static func floor_plants(world) -> void:
 		if near and (absf(x) < 1.7 and z < world.HOUSE_Z or Vector2(x, z - world.HOUSE_Z).length() < 7.0 or off_trail(world, x, z) < .8): continue
 		var turn := Basis(Vector3.RIGHT, tip.x) * Basis(Vector3.BACK, tip.y) * Basis(Vector3.UP, yaw)
 		poses.append(Transform3D(turn.scaled(Vector3(size, size, size)), Vector3(x, world.drawn_height(x, z) - .02, z)))
-	grove(world, 'aruma', poses)
-	deadfall(world)
+	return poses
 
 
 ## The great kapok: one whole tree standing on the ground at its middle, and

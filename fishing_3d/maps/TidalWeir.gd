@@ -648,6 +648,24 @@ func _build_spill_shadows() -> void:
 	sh.code = "shader_type spatial;\nrender_mode unshaded, blend_mix, depth_draw_never, cull_back, shadows_disabled;\nvoid fragment() { ALBEDO = COLOR.rgb; ALPHA = COLOR.a; }\n"
 	_spill_shade_mat = ShaderMaterial.new()
 	_spill_shade_mat.shader = sh
+	var shades: Dictionary = _world.keep("spill_shades", _spill_shapes)
+	for slot in shades:
+		var mesh := ArrayMesh.new()
+		mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, shades[slot])
+		var node := MeshInstance3D.new()
+		node.name = "Weir_spill_shade_%d" % int(slot)
+		node.mesh = mesh
+		node.material_override = _spill_shade_mat
+		node.layers = 4
+		node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		node.visible = false
+		add_child(node)
+		_spill_shade_nodes[int(slot)] = node
+
+
+## The mesh arrays of those decals, by slot.
+func _spill_shapes() -> Dictionary:
+	var out := {}
 	for slot in _slot_spills:
 		var verts := PackedVector3Array()
 		var cols := PackedColorArray()
@@ -713,17 +731,8 @@ func _build_spill_shadows() -> void:
 		arrays[Mesh.ARRAY_NORMAL] = norms
 		arrays[Mesh.ARRAY_COLOR] = cols
 		arrays[Mesh.ARRAY_INDEX] = idx
-		var mesh := ArrayMesh.new()
-		mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
-		var node := MeshInstance3D.new()
-		node.name = "Weir_spill_shade_%d" % int(slot)
-		node.mesh = mesh
-		node.material_override = _spill_shade_mat
-		node.layers = 4
-		node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		node.visible = false
-		add_child(node)
-		_spill_shade_nodes[int(slot)] = node
+		out[slot] = arrays
+	return out
 
 
 func _stone_box_world(xf: Transform3D, box: AABB) -> AABB:

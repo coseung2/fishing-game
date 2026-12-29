@@ -16,7 +16,11 @@ const SHARED := ['res://maps/MapBase.gd', 'res://maps/photoreal/GroundPatch.gd',
 	'res://maps/photoreal/ScanTrees.gd']
 
 ## And what one place alone is worked out from, beside its own script and look.
-const ALSO := {'tidal_flat': ['res://maps/photoreal/TidalShape.gd'],
+const ALSO := {'amazon_blackwater': ['res://maps/photoreal/IgapoTrees.gd'],
+	'tidal_flat': ['res://maps/photoreal/TidalShape.gd', 'res://maps/photoreal/TidalPlants.gd',
+		'res://maps/photoreal/TidalWorks.gd', 'res://maps/photoreal/TidalNetMotor.gd', 'res://maps/photoreal/TidalNear.gd',
+		'res://maps/photoreal/TidalOuter.gd', 'res://maps/photoreal/Ecotope.gd', 'res://maps/TidalWeir.gd', 'res://maps/photoreal/weir_wall.json',
+		'res://maps/TidalWorms.gd', 'res://scripts/fishing/WormDig.gd', 'res://scripts/fishing/Weir.gd'],
 	'estuary_breakwater': ['res://maps/photoreal/harbour/HarbourChannelLetters.gd',
 		'res://maps/photoreal/harbour/HarbourHinterland.gd', 'res://maps/photoreal/ScanCover.gd',
 		'res://assets/AquariumMeshes.gd']} # The letter masks, forest placement and salt.
@@ -87,5 +91,6 @@ func keep(part: String, make: Callable) -> Variant:
 	var name := '%s_%d' % [part, nth]
 	if parts.has(name): return parts[name]
 	var made: Variant = make.call()
-	if recording: parts[name] = made
+	# A copy: the place may go on working on what it was given.
+	if recording: parts[name] = bytes_to_var(var_to_bytes(made))
 	return made

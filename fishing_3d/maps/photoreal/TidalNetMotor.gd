@@ -20,8 +20,8 @@ static func _cord(colour:Color)->ShaderMaterial:
 	m.set_shader_parameter("base_color",colour)
 	return m
 
-# Closed tube, including finite-radius caps. UV follows actual rope arc.
-static func _tube(tool:SurfaceTool,path:Array,radii:Array,sides:int=6,tint:Color=Color.WHITE)->void:
+# Closed tube, including finite-radius caps unless both ends lie in a knot. UV follows actual rope arc.
+static func _tube(tool:SurfaceTool,path:Array,radii:Array,sides:int=6,tint:Color=Color.WHITE,capped:=true)->void:
 	var rings:Array=[]
 	var length:float=0.0
 	var previous_u:=Vector3.ZERO
@@ -49,6 +49,7 @@ static func _tube(tool:SurfaceTool,path:Array,radii:Array,sides:int=6,tint:Color
 				var uv:Vector2=vertex[2]
 				if q==0 and k in [1,2]: uv.x=1.0
 				Mesher._vert(tool,vertex[0],vertex[1],uv,tint)
+	if not capped: return
 	var first:Vector3=(path[0]-path[1]).normalized()
 	var last:Vector3=(path[-1]-path[-2]).normalized()
 	for s in sides:
@@ -117,7 +118,7 @@ static func _knotted(tool:SurfaceTool,p:Vector3,q:Vector3,r:float,tint:Color)->v
 	var delta:Vector3=q-p
 	if delta.length_squared()<.0000001:return
 	# A small knot thickens the junction without a visible bead.
-	_tube(tool,[p,p+delta*.12,p+delta*.88,q],[r*1.55,r,r,r*1.55],4,tint)
+	_tube(tool,[p,p+delta*.12,p+delta*.88,q],[r*1.55,r,r,r*1.55],4,tint,false)
 
 static func _span(tool:SurfaceTool,entry:Array,near:bool)->void:
 	var a:Vector3=entry[0];var b:Vector3=entry[1];var seed:int=entry[2]
@@ -144,7 +145,7 @@ static func _span(tool:SurfaceTool,entry:Array,near:bool)->void:
 				if t<0.0 or t>1.0:continue
 				var q:Vector3=span_point(a,b,t,w,seed)
 				if near: _knotted(tool,p,q,.0024,tint)
-				else: _line(tool,[p,q],.0031,4,tint)
+				else: _tube(tool,[p,q],[.0031,.0031],4,tint,false)
 	# Ties around poles (actual world centers); loops encircle roughly 5cm
 	# radius, both ends embedded into the head-rope itself.
 	for end in 2:
@@ -208,6 +209,27 @@ static func _algae(tool:SurfaceTool,entry:Array,near:bool)->void:
 				path[j].y=maxf(path[j].y,Shape.height(path[j].x,path[j].z)+.008)
 			_ribbon(tool,path,[.006,.025,.017,.0015],.0022,side,Color(.71+.1*sin(k),.92,.48))
 
+static func _centre(cell:Vector2i)->Vector3:
+	return Vector3((cell.x+.5)*22.0,0,(cell.y+.5)*22.0)
+
+## The mesh arrays of every cell, near then far.
+static func _woven(cells:Dictionary)->Array:
+	var out:Array=[]
+	for cell in cells:
+		var centre:=_centre(cell)
+		for tier in 2:
+			var tool:=Mesher.surface()
+			for entry in cells[cell]:
+				_span(tool,entry,tier==0)
+			# Mesh coordinates are local to cell so visibility ranges evaluate
+			# each cell rather than all at the world's origin.
+			var arrays:=Mesher.finish(tool).surface_get_arrays(0)
+			var pts:PackedVector3Array=arrays[Mesh.ARRAY_VERTEX]
+			for i in pts.size():pts[i]-=centre
+			arrays[Mesh.ARRAY_VERTEX]=pts
+			out.append(arrays)
+	return out
+
 ## Each 22m cell is culled as a unit. Near-to-far geometry (not a card)
 ## shares exact anchors; distance fade disabled to avoid double depth.
 static func spans(w,pairs:Array)->void:
@@ -218,21 +240,15 @@ static func spans(w,pairs:Array)->void:
 		if not cells.has(cell):cells[cell]=[]
 		cells[cell].append(entry)
 	var mat=_cord(Color("3b554b"))
+	# Knotting every cord takes ten seconds, and always comes out the same.
+	var woven:Array=w.keep("nets",_woven.bind(cells))
+	var nth:=0
 	for cell in cells:
-		var centre:=Vector3((cell.x+.5)*22.0,0,(cell.y+.5)*22.0)
+		var centre:=_centre(cell)
 		for tier in 2:
-			var tool:=Mesher.surface()
-			for entry in cells[cell]:
-				_span(tool,entry,tier==0)
-			# Mesh coordinates are local to cell so visibility ranges evaluate
-			# each cell rather than all at the world's origin.
-			var mesh:=Mesher.finish(tool)
-			var arrays:=mesh.surface_get_arrays(0)
-			var pts:PackedVector3Array=arrays[Mesh.ARRAY_VERTEX]
-			for i in pts.size():pts[i]-=centre
-			arrays[Mesh.ARRAY_VERTEX]=pts
 			var local_mesh:=ArrayMesh.new()
-			local_mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES,arrays)
+			local_mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES,woven[nth])
+			nth+=1
 			var n:=MeshInstance3D.new()
 			n.name="TidalKnotNetNear" if tier==0 else "TidalKnotNetFar"
 			n.mesh=local_mesh;n.material_override=mat;n.position=centre

@@ -282,7 +282,13 @@ func cover() -> void:
 	for id in ['weed_plantain', 'weed_clover', 'weed_dandelion', 'weed_sorrel', 'weed_nettle', 'weed_sedge', 'weed_stems', 'weed_moss',
 			'bank', 'grass', 'meadow', 'fern', 'shrub', 'herb', 'dock', 'branch', 'litter']: _sets[id] = []
 	_green(float(rows.get('green', 0.0)))
-	_sow(stand)
+	# Every spot is asked for its height five times over, seconds on a big
+	# place, and always comes out the same; so does the chance left after it.
+	var sown: Array = place.keep('sown', func() -> Array:
+		_sow(stand)
+		return [_sets.duplicate(true), _rng.state])
+	_sets = sown[0].duplicate(true)
+	_rng.state = sown[1]
 	if soil != null: _plant_feet()
 	for id in rows.get('without', []): _sets[id] = []
 	for row in [['grass', 'bank', 17.0, 115.0], ['grass', 'grass', 15.0, 105.0], ['meadow', 'meadow', 17.0, 90.0], ['fern', 'fern', 20.0, 85.0],

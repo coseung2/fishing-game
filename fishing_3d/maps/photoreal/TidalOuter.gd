@@ -211,7 +211,7 @@ static func prepare(w, sets: Array) -> void:
 	var trees := PackedVector2Array()
 	for group: Array in sets:
 		for t: Transform3D in group: trees.append(Vector2(t.origin.x, t.origin.z))
-	w.set_meta(&"tidal_outer_layout", layout(trees))
+	w.set_meta(&"tidal_outer_layout", w.keep("outer_layout", layout.bind(trees)))
 
 static func field(w, kind: String, meshes: Array, ends: Array, skin: Material) -> void:
 	if not w.has_meta(&"tidal_outer_layout"): return
