@@ -343,38 +343,7 @@ func toro(at:Vector3):
 	solid(at+Vector3(0,.9,0),Vector3(.6,1.8,.6))
 
 func shrine_island():
-	var red=paint('c23b22',.55)
-	# Taiko bridge: a high arch of planks from the promenade to the island.
-	var steps=18
-	for i in steps:
-		var t=(i+.5)/steps
-		var z=lerpf(9.0,-11.0,t)
-		var y=WALK-.1+sin(t*PI)*1.6
-		var slope=cos(t*PI)*1.6*PI/20.0
-		slab(Transform3D(Basis(Vector3.RIGHT,slope),Vector3(30,y,z)),Vector3(2.4,.14,20.0/steps+.05),material(PLANKS[1]))
-		if i%3==0:
-			for x in [-1.25,1.25]:
-				box(Vector3(30+x,y+.5,z),Vector3(.12,1.0,.12),'c23b22',false)
-	for x in [-1.25,1.25]:
-		var pts=[]
-		for i in 25:
-			var t=i/24.0
-			pts.append(Vector3(30+x,WALK+.9+sin(t*PI)*1.6,lerpf(9,-11,t)))
-		for i in 24:
-			var a:Vector3=pts[i]
-			var b:Vector3=pts[i+1]
-			var rail=BoxMesh.new()
-			rail.size=Vector3(.1,.1,a.distance_to(b)+.02)
-			var o=draw_mesh(self,rail,(a+b)*.5,red)
-			o.look_at_from_position((a+b)*.5,b,Vector3.UP)
-		solid(Vector3(30+x,WALK+1.4,-1),Vector3(.15,1.6,20))
-	for z in [3.0,-5.0]:
-		for x in [-1.1,1.1]:
-			var leg=CylinderMesh.new()
-			leg.top_radius=.12
-			leg.bottom_radius=.14
-			leg.height=3.2
-			draw_mesh(self,leg,Vector3(30+x,0,z),red)
+	_taiko_bridge()
 	# The island: rocks, stepping stones, a hokora, moss and two pines.
 	var rocks=[]
 	for i in 26:
@@ -755,24 +724,246 @@ func torii(at:Vector3,yaw:float):
 		c.rotation.z=t*.18
 
 func jetty():
-	var plank=material(PLANKS[0])
-	slab(Transform3D(Basis(),Vector3(-24,WALK-.35,0)),Vector3(2.2,.14,12),plank)
-	var post=CylinderMesh.new()
-	post.top_radius=.09
-	post.bottom_radius=.1
-	post.height=2.6
-	var posts=[]
-	for z in [-5.5,-2.5,.5,3.5]:
-		for x in [-1.0,1.0]: posts.append(Transform3D(Basis(),Vector3(-24+x,-.6,z)))
-	batch(post,posts,material(PLANKS[5]))
+	_jetty_timber()
+	var fittings:=_row_fittings()
 	for i in 3:
 		var b=boat('row')
-		b.position=Vector3(-26.6+(i%2)*5.2,0,-4+i*3.2)
+		b.position=Vector3(JETTY_X+(3.2 if i%2==1 else -3.2),0,-4+i*3.2)
 		b.rotation.y=PI*.5+_build_randf_range(-.1,.1)
 		float_on_water(b,.6)
+		draw_mesh(b,fittings,Vector3.ZERO,material(PLANKS[3]))
+		for x:float in [-1.0,1.0]:
+			# The oars' blades (boat() lays the looms).
+			var blade:=BoxMesh.new()
+			blade.size=Vector3(.13,.36,.018)
+			var loom:=Transform3D(Basis.from_euler(Vector3(PI/2,x*.25,x*.22)),Vector3(x*.55,.28,.1))
+			draw_mesh(b,blade,Vector3.ZERO,material(PLANKS[1])).transform=loom*Transform3D(Basis(),Vector3(0,1.32,0))
+		_moor(b)
 	# A lone angler rowing a slow circuit far out on the lake.
 	var rower=boat('row')
 	sail(rower,[Vector3(-30,0,-60),Vector3(10,0,-82),Vector3(50,0,-70),Vector3(30,0,-110),Vector3(-20,0,-118),Vector3(-50,0,-90)],.9,.3)
+
+# --- Timber over the water ----------------------------------------------------
+## The taiko bridge runs along BRIDGE_X from the promenade (z 9) to the island
+## (z -11), of the shrine's own timber. Its collision is eighteen flat slabs
+## and a wall each side, and its boards lie on the slabs' tops.
+const BRIDGE_X:=30.0
+const BRIDGE_STEPS:=18
+## The bents' places: a pair of piles down to the ground or the bed, a cap
+## beam under the girders and, over water, a tie.
+const BRIDGE_BENTS:=[4.6,1.2,-2.3,-5.8,-8.9,-10.75]
+const JETTY_X:=-24.0
+
+func _deck_y(z:float)->float:
+	return WALK-.1+sin((9.0-z)/20.0*PI)*1.6
+
+## A squared beam from a to b.
+func _beam(tool:SurfaceTool,a:Vector3,b:Vector3,wide:float,tall:float)->void:
+	Timber.piece(tool,Transform3D(Basis.looking_at(b-a),(a+b)*.5),Vector3(wide,tall,snappedf(a.distance_to(b),.01)+.01),minf(wide,tall)*.14)
+
+## A round pile from under the ground at (x, z) up to `top`, a mesh of its own
+## so that a line goes between the piles (WaterBlocks).
+func _pile(x:float,z:float,top:float,radius:float,mat:Material)->void:
+	var tool:=Mesher.surface()
+	var foot:=drawn_height(x,z)-.35
+	Timber.pole(tool,PackedVector3Array([Vector3(0,foot-top,0),Vector3.ZERO]),radius*1.1,radius,int(x*31.0+z*17.0),14,.08)
+	Timber.put(self,tool,mat,Transform3D(Basis(),Vector3(x,top,z)))
+
+func _taiko_bridge()->void:
+	var red:=Timber.finish('wood_peeling_paint_weathered',.9,Color('b24a30'),.8)
+	var wood:=Timber.finish('weathered_brown_planks',.7,Color('9c8670'),.9)
+	var dark:=Timber.finish('old_wood_floor',.8,Color('4a3b30'),.95)
+	var boards:=Mesher.surface()
+	var frame:=Mesher.surface()
+	var caps:=Mesher.surface()
+	var long:=20.0/BRIDGE_STEPS
+	for i in BRIDGE_STEPS:
+		var t:=(i+.5)/BRIDGE_STEPS
+		var z:=lerpf(9.0,-11.0,t)
+		var slope:=cos(t*PI)*1.6*PI/20.0
+		var slab_at:=Transform3D(Basis(Vector3.RIGHT,slope),Vector3(BRIDGE_X,_deck_y(z),z))
+		solid_at(slab_at,Vector3(2.4,.14,long+.05))
+		for j in 5:
+			var jog:=Mesher.salt(i*5.0+j)-.5
+			Timber.piece(boards,slab_at*Transform3D(Basis(),Vector3(jog*.04,.04,-long*.5+(j+.5)*long/5.0)),Vector3(2.42,.06,long/5.0-.012),.008)
+		for x:float in [-1.08,1.08]:
+			Timber.piece(frame,slab_at*Transform3D(Basis(),Vector3(x,-.11,0)),Vector3(.16,.24,long+.04),.022)
+	# The railing: posts every third slab, two rails and a short strut between.
+	for x:float in [-1.23,1.23]:
+		for k in BRIDGE_STEPS:
+			var z0:=9.0-k*long
+			var z1:=z0-long
+			var a:=Vector3(BRIDGE_X+x,_deck_y(z0),z0)
+			var b:=Vector3(BRIDGE_X+x,_deck_y(z1),z1)
+			_beam(frame,a+Vector3(0,.96,0),b+Vector3(0,.96,0),.11,.09)
+			_beam(frame,a+Vector3(0,.55,0),b+Vector3(0,.55,0),.06,.08)
+			var mid:=(a+b)*.5
+			Timber.piece(frame,Transform3D(Basis(),mid+Vector3(0,.34,0)),Vector3(.06,.5,.06),.01)
+		for k in range(0,BRIDGE_STEPS+1,3):
+			var z:=9.0-k*long
+			var at:=Vector3(BRIDGE_X+x,_deck_y(z),z)
+			Timber.piece(frame,Transform3D(Basis(),at+Vector3(0,.42,0)),Vector3(.13,1.34,.13),.018)
+			Mesher.lathe(caps,at+Vector3(0,1.09,0),PackedVector2Array([Vector2(.085,0),Vector2(.085,.035),Vector2(.052,.06),Vector2(.052,.085),Vector2(.078,.13),Vector2(.06,.17),Vector2(.012,.215),Vector2(0,.22)]),14)
+	for z:float in BRIDGE_BENTS:
+		var cap:=_deck_y(z)-.32
+		Timber.piece(frame,Transform3D(Basis(),Vector3(BRIDGE_X,cap,z)),Vector3(2.55,.18,.2),.022)
+		for x:float in [-.92,.92]: _pile(BRIDGE_X+x,z,cap,.125,red)
+		if cap>.78 and drawn_height(BRIDGE_X,z)<.0:
+			Timber.piece(frame,Transform3D(Basis(),Vector3(BRIDGE_X,.38,z)),Vector3(2.3,.1,.08),.012)
+	Timber.put(self,boards,wood)
+	Timber.put(self,frame,red)
+	Timber.put(self,caps,dark)
+	for x:float in [-1.25,1.25]:
+		solid(Vector3(BRIDGE_X+x,WALK+1.4,-1),Vector3(.15,1.6,20))
+	_island_steps(red,wood,dark)
+
+## Wooden steps from the deck's island end down to dry ground: the bank there
+## lies under the walker's water limit, and the deck stands a metre over it.
+## The walker goes on a plain ramp through the treads' middles, too gentle to
+## need a hop; unseen walls keep the sides of it.
+func _island_steps(red:Material,wood:Material,dark:Material)->void:
+	var high:=Vector3(BRIDGE_X,_deck_y(-11.0)+.07,-11.0)
+	var foot:=Vector3(BRIDGE_X,.1,-13.3)
+	var rise:=Basis(Vector3.RIGHT,-atan2(high.y-foot.y,high.z-foot.z))
+	var run:=foot.distance_to(high)
+	var mid:=(high+foot)*.5
+	# Thick downwards, so there is nothing to crawl under.
+	solid_at(Transform3D(rise,mid-rise.y*.35),Vector3(2.4,.7,run))
+	var guard:=StaticBody3D.new()
+	guard.name='BridgeStepsGuard'
+	guard.collision_layer=Walker.BODY_ONLY
+	guard.collision_mask=0
+	add_child(guard)
+	var boards:=Mesher.surface()
+	var frame:=Mesher.surface()
+	var caps:=Mesher.surface()
+	var tread:=(high.z-foot.z)/5.0
+	for i in 5:
+		var z:=high.z-(i+.5)*tread
+		var top:=lerpf(foot.y,high.y,(z-foot.z)/(high.z-foot.z))
+		for j in 2:
+			Timber.piece(boards,Transform3D(Basis(),Vector3(BRIDGE_X,top-.035,z+(.5-j)*tread*.5)),Vector3(2.34,.07,snappedf(tread*.5-.008,.01)),.01)
+	for x:float in [-1.21,1.21]:
+		_guard(guard,Transform3D(rise,mid+Vector3(x*1.033,.5,0)),Vector3(.15,1.6,run))
+		_beam(frame,high+Vector3(x,-.07,0),foot+Vector3(x,-.07,0),.1,.34)
+		var end:=Vector3(BRIDGE_X+x*1.017,lerpf(foot.y,high.y,.08),lerpf(foot.z,high.z,.08))
+		var head:=high+Vector3(x*1.017,0,0)
+		_beam(frame,head+Vector3(0,.89,0),end+Vector3(0,.89,0),.11,.09)
+		_beam(frame,head+Vector3(0,.48,0),end+Vector3(0,.48,0),.06,.08)
+		Timber.piece(frame,Transform3D(Basis(),end+Vector3(0,.4,0)),Vector3(.13,1.3,.13),.018)
+		Mesher.lathe(caps,end+Vector3(0,1.05,0),PackedVector2Array([Vector2(.085,0),Vector2(.085,.035),Vector2(.052,.06),Vector2(.052,.085),Vector2(.078,.13),Vector2(.06,.17),Vector2(.012,.215),Vector2(0,.22)]),14)
+	var under:=lerpf(foot.y,high.y,(-12.0-foot.z)/(high.z-foot.z))-.3
+	Timber.piece(frame,Transform3D(Basis(),Vector3(BRIDGE_X,under,-12.0)),Vector3(2.4,.14,.16),.018)
+	for x:float in [-.92,.92]: _pile(BRIDGE_X+x,-12.0,under,.11,red)
+	Timber.put(self,boards,wood)
+	Timber.put(self,frame,red)
+	Timber.put(self,caps,dark)
+
+## The jetty: boards with gaps and ragged ends on two stringers and piles, and
+## a gangway from the promenade. Its own collision is the old slab; the
+## gangway adds one, and unseen walls keep the walker out of the water (they
+## stop no line or cast: those rays ask for other layers).
+func _jetty_timber()->void:
+	var wood:=Timber.finish('weathered_brown_planks',.7,Color('9c8670'),.9)
+	var dark:=Timber.finish('old_wood_floor',.8,Color('4a3b30'),.95)
+	var boards:=Mesher.surface()
+	var frame:=Mesher.surface()
+	var rope:=Mesher.surface()
+	var top:=WALK-.28
+	solid_at(Transform3D(Basis(),Vector3(JETTY_X,WALK-.35,0)),Vector3(2.2,.14,12))
+	for i in 46:
+		var z:=-6.0+(i+.5)*12.0/46.0
+		var half:=1.1+(Mesher.salt(i*3.1)-.45)*.13
+		var other:=1.1+(Mesher.salt(i*7.7)-.45)*.13
+		Timber.piece(boards,Transform3D(Basis(Vector3.UP,(Mesher.salt(i*1.7)-.5)*.012),Vector3(JETTY_X+(other-half)*.5,top-.03+(Mesher.salt(i*5.3)-.5)*.007,z)),Vector3(snappedf(half+other,.02),.055,.246),.008)
+	for x:float in [-.8,.8]:
+		Timber.piece(frame,Transform3D(Basis(),Vector3(JETTY_X+x,top-.14,0)),Vector3(.12,.16,12.0),.016)
+	for z:float in [-5.6,-2.5,.5,3.5,5.8]:
+		Timber.piece(frame,Transform3D(Basis(),Vector3(JETTY_X,top-.27,z)),Vector3(2.3,.11,.12),.014)
+		for x:float in [-.98,.98]: _pile(JETTY_X+x,z,top-.06,.095,dark)
+	# The gangway, from the jetty up to the paving.
+	var low:=Vector3(JETTY_X,top,5.95)
+	var high:=Vector3(JETTY_X,WALK+.07,10.1)
+	var rise:=Basis(Vector3.RIGHT,-atan2(high.y-low.y,high.z-low.z))
+	var run:=low.distance_to(high)
+	var lay:=Transform3D(rise,(low+high)*.5)
+	solid_at(lay*Transform3D(Basis(),Vector3(0,-.07,0)),Vector3(1.4,.14,run))
+	for i in 15:
+		var half:=.7+(Mesher.salt(i*9.1)-.5)*.07
+		Timber.piece(boards,lay*Transform3D(Basis(),Vector3(0,-.028,-run*.5+(i+.5)*run/15.0)),Vector3(snappedf(half*2.0,.02),.05,run/15.0-.014),.008)
+		if i%3==1: Timber.piece(frame,lay*Transform3D(Basis(),Vector3(0,.004,-run*.5+(i+.5)*run/15.0)),Vector3(1.3,.016,.04),.004)
+	for x:float in [-.55,.55]:
+		Timber.piece(frame,lay*Transform3D(Basis(),Vector3(x,-.12,0)),Vector3(.1,.13,run),.014)
+		_pile(JETTY_X+x,8.0,lay.origin.y-.1,.085,dark)
+	var guard:=StaticBody3D.new()
+	guard.name='JettyGuard'
+	guard.collision_layer=Walker.BODY_ONLY
+	guard.collision_mask=0
+	add_child(guard)
+	for x:float in [-1.14,1.14]:
+		_guard(guard,Transform3D(Basis(),Vector3(JETTY_X+x,top+.55,0)),Vector3(.08,1.1,12.0))
+	_guard(guard,Transform3D(Basis(),Vector3(JETTY_X,top+.55,-6.08)),Vector3(2.36,1.1,.08))
+	for x:float in [-.95,.95]:
+		_guard(guard,Transform3D(Basis(),Vector3(JETTY_X+x,top+.55,6.05)),Vector3(.4,1.1,.08))
+	for x:float in [-.75,.75]:
+		_guard(guard,Transform3D(rise,Vector3(JETTY_X+x,(top+WALK+.07)*.5+.54,7.8)),Vector3(.08,1.1,3.6))
+	# A mooring post beside each boat (jetty()).
+	for i in 3:
+		var side:float=1.0 if i%2==1 else -1.0
+		_pile(JETTY_X+side*1.19,-4.0+i*3.2,top+.34,.07,dark)
+	Timber.put(self,boards,wood)
+	Timber.put(self,frame,dark)
+
+func _guard(body:StaticBody3D,xf:Transform3D,size:Vector3)->void:
+	var piece:=CollisionShape3D.new()
+	var box:=BoxShape3D.new()
+	box.size=size
+	piece.shape=box
+	piece.transform=xf
+	body.add_child(piece)
+
+## A slack line from a boat's near end to its mooring post.
+func _moor(b:Node3D)->void:
+	var side:=signf(b.position.x-JETTY_X)
+	var lie:=Transform3D(Basis(Vector3.UP,b.rotation.y),b.position)
+	var end:=lie*Vector3(0,.33,1.78)
+	var other:=lie*Vector3(0,.42,-1.78)
+	if absf(other.x-JETTY_X)<absf(end.x-JETTY_X): end=other
+	var post:=Vector3(JETTY_X+side*1.19,WALK+.0,b.position.z)
+	var path:=PackedVector3Array()
+	for i in 9:
+		var t:=i/8.0
+		path.append(post.lerp(end,t)-Vector3(0,.22*sin(t*PI),0))
+	var tool:=Mesher.surface()
+	Mesher.rod(tool,path,.016,6)
+	for turn in 3:
+		var ring:=PackedVector3Array()
+		for k in 13: ring.append(Vector3(post.x+cos(k*TAU/12.0)*.085,post.y-turn*.034,post.z+sin(k*TAU/12.0)*.085))
+		Mesher.rod(tool,ring,.016,6)
+	Timber.put(self,tool,paint('b39a62',.95))
+
+## Floor boards, ribs and a gunwale for boat('row')'s hull (MapBase.hull(3.7,
+## 1.35, .5, .2), set .18 down), in the boat's own space.
+func _row_fittings()->ArrayMesh:
+	var tool:=Mesher.surface()
+	for x:float in [-.11,.11]: Timber.piece(tool,Transform3D(Basis(),Vector3(x,-.115,.05)),Vector3(.2,.025,2.5),.006)
+	for x:float in [-.33,.33]: Timber.piece(tool,Transform3D(Basis(),Vector3(x,-.115,.4)),Vector3(.2,.025,1.6),.006)
+	var rows:=[]
+	for i in 13:
+		var t:=i/12.0
+		var z:=lerpf(1.85,-1.85,t)
+		var w:=.675*(1.0-pow(maxf(0.0,(t-.55)/.45),1.7))*(.86+.14*sin(t*PI))
+		var sheer:=.5*(1.0+.35*pow(t,3))-.18
+		var chine:=-.075*sin(t*PI)+.09-.18
+		rows.append([Vector3(-w*1.2,sheer,z),Vector3(-w*.72,chine,z),Vector3(w*.72,chine,z),Vector3(w*1.2,sheer,z)])
+	for i in 12:
+		for k:int in [0,3]: _beam(tool,rows[i][k],rows[i+1][k],.07,.05)
+	_beam(tool,rows[0][0],rows[0][3],.07,.05)
+	var inward:=Vector3(.95,1,1)
+	for i:int in [2,5,7,9]:
+		_beam(tool,rows[i][0]*inward,rows[i][1]*inward,.05,.045)
+		_beam(tool,rows[i][3]*inward,rows[i][2]*inward,.05,.045)
+	return Mesher.finish(tool)
 
 func woods():
 	var pines=[]
