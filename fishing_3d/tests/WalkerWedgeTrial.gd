@@ -134,6 +134,10 @@ func _walk(p: Node3D, from: Vector2, to: Vector2, seconds: float) -> float:
 
 
 func _run() -> void:
+	# Eight times the pace; each step is still a sixtieth of a second.
+	Engine.physics_ticks_per_second = 480
+	Engine.max_physics_steps_per_frame = 64
+	Engine.time_scale = 8.0
 	var faces := PackedVector3Array()
 	for j in 9:
 		for i in 6:

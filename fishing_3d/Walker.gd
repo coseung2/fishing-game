@@ -29,6 +29,7 @@ const WEDGE_LIFT := .03
 const WEDGE_STEP := .12
 var _wedged_for := 0.0
 var _wedged_at := Vector3.INF
+var _hanging := false
 var wait_for_keys := false
 ## On the camp stool: the eye is low and the feet stay put.
 var seated := false
@@ -66,6 +67,11 @@ func _supported_at(at: Vector3, walking_layers_only := false) -> bool:
 	var hit := get_world_3d().direct_space_state.intersect_ray(query)
 	return not hit.is_empty() and hit.position.y >= minf(0.0, .04 - wade) and hit.normal.y >= cos(floor_max_angle)
 
+func _roofed(lift: float) -> bool:
+	var ray := PhysicsRayQueryParameters3D.create(global_position+Vector3.UP*.89, global_position+Vector3.UP*(1.77+lift), collision_mask, [get_rid()])
+	return not get_world_3d().direct_space_state.intersect_ray(ray).is_empty()
+
+
 ## Touching a stone's corner while standing on the ground, the capsule can be
 ## refused ways that are open a finger's breadth higher, a hop too. It is then
 ## carried that little over. A wall is as shut higher up: nothing happens there.
@@ -73,6 +79,8 @@ func _supported_at(at: Vector3, walking_layers_only := false) -> bool:
 ## any way out will do, from as high as a step.
 func _unwedge(dir: Vector3, hanging: bool) -> void:
 	for lift: float in ([WEDGE_LIFT, .1, .2, .3, .45] if hanging else [WEDGE_LIFT]):
+		# Refused every way, even up is no use to ask: a ray looks for a roof.
+		if hanging and _roofed(lift): return
 		var lifted := global_transform.translated(Vector3.UP*lift)
 		for turn: float in ([0.0, .6, -.6, 1.1, -1.1, 1.7, -1.7, 2.4, -2.4, PI] if hanging else [0.0, .6, -.6, 1.1, -1.1]):
 			var step := dir.rotated(Vector3.UP, turn)*WEDGE_STEP
@@ -128,10 +136,12 @@ func step(dt, can_walk, stance = null, landing_support := false):
 	move_and_slide()
 	if can_walk and not planted and dir.length_squared()>.5 and position.distance_to(_wedged_at)<WEDGE_LIFT:
 		_wedged_for += dt
-		var hanging := not is_on_floor()
-		if _wedged_for>=(HANGING_TIME if hanging else WEDGED_TIME):
+		if _hanging==is_on_floor():
+			_hanging = not _hanging
 			_wedged_for = 0.0
-			_unwedge(dir, hanging)
+		if _wedged_for>=(HANGING_TIME if _hanging else WEDGED_TIME):
+			_wedged_for = 0.0
+			_unwedge(dir, _hanging)
 	else:
 		_wedged_for = 0.0
 		_wedged_at = position
