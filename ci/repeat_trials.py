@@ -54,6 +54,8 @@ def ensure_hashlib_file_digest():
         return
 
     def file_digest(fileobj, digest):
+        if isinstance(digest, str):
+            digest = hashlib.new(digest)
         while block := fileobj.read(1024 * 1024):
             digest.update(block)
         return digest
