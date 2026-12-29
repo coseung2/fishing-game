@@ -10,6 +10,10 @@ shader_type spatial;
 render_mode cull_disabled, alpha_to_coverage;
 global uniform float rain_wet; // 0 dry, 1 soaked: WeatherLook.gd
 global uniform vec3 day_light; // WeatherLook.gd
+// How many mip levels sharper than usual the view reads (Graphics.gd), which
+// far leaves do without: read so, they crawl. far_soft 0 turns that off.
+global uniform float leaf_mip_back;
+uniform float far_soft = 1.0;
 // Place-set night fill: keeps a wood readable without raising ambient light.
 uniform float night_lift = 0.0;
 #include "res://maps/Wind.gdshaderinc"
@@ -131,7 +135,9 @@ void vertex() {
 void fragment() {
 	// Colour a little sharper than the renderer's own pick, so that leaves are
 	// leaves and not blots; the cut a little softer, or a far wood crawls.
-	vec4 c = vec4(texture(colour, UV, -0.2).rgb, texture(colour, UV, 0.3).a);
+	// Not the mirror's trees, whose view is not sharpened, nor the shade's.
+	float soft = mirror_only || gaps > 0.0 ? 0.0 : leaf_mip_back * far_look * far_soft;
+	vec4 c = vec4(texture(colour, UV, soft - 0.2).rgb, texture(colour, UV, soft + 0.3).a);
 	vec3 base = c.rgb;
 	float open = COLOR.r;
 	// Cut-outs thin away in the far mips; give back what they lose.
@@ -203,7 +209,7 @@ void fragment() {
 	NORMAL = normalize(mix(NORMAL, sky_up, 0.55 * smoothstep(0.35, -0.5, dot(NORMAL, sky_up))));
 	// The upper half turns to the sky and the lower from it, for the sun too.
 	NORMAL = normalize(NORMAL + sky_up * higher * 1.2);
-	NORMAL_MAP = texture(relief, UV).rgb;
+	NORMAL_MAP = texture(relief, UV, soft).rgb;
 	float night_lift_mix = 1.0 - smoothstep(0.22, 0.70, dot(day_light, vec3(0.333333)));
 	float far_k = night_lift_mix * night_far
 			* smoothstep(night_far_start, night_far_end, length(CAMERA_POSITION_WORLD - leaf_wp));

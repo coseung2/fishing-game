@@ -15,6 +15,10 @@ rain_wet={
 "type": "float",
 "value": 0.0
 }
+leaf_mip_back={
+"type": "float",
+"value": 0.0
+}
 day_light={
 "type": "vec3",
 "value": Vector3(1, 1, 1)

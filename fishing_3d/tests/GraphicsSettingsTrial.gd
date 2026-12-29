@@ -77,6 +77,7 @@ func run() -> void:
 	check(plan.ssao and plan.ssil and plan.sdfgi == false and plan.volumetric_fog, "default keeps the map's own effects")
 	check(plan.adjustment and is_equal_approx(plan.brightness, 1.0), "default keeps the map's adjustment")
 	check(plan.anisotropic == Viewport.ANISOTROPY_4X and is_equal_approx(plan.mipmap_bias, 0.0), "default anisotropy 4x and no mip bias")
+	check(is_equal_approx(plan.leaf_mip_back, 0.0), "nothing to give the far leaves back")
 	check(is_equal_approx(plan.scaling_scale, 1.0) and plan.scaling_mode == Viewport.SCALING_3D_MODE_BILINEAR, "default scale 100% bilinear")
 
 	# Save and load round trip.
@@ -276,6 +277,7 @@ func run() -> void:
 	check(moved.msaa == Viewport.MSAA_DISABLED and moved.screen_aa == Viewport.SCREEN_SPACE_AA_FXAA, "map move puts the chosen FXAA on the new map")
 	check(moved.shadow_atlas == 2048 and moved.shadow_quality == RenderingServer.SHADOW_QUALITY_SOFT_LOW, "map move puts the low shadow atlas on the new map")
 	check(is_equal_approx(moved.scaling_scale, 0.75) and moved.anisotropic == Viewport.ANISOTROPY_8X and is_equal_approx(moved.mipmap_bias, -0.25), "map move puts scale, anisotropy and mips")
+	check(is_equal_approx(moved.leaf_mip_back, 0.25), "a sharpened view is given back on far leaves")
 	check(is_equal_approx(moved.reflection_scale, 0.75), "map move puts the medium mirror scale")
 	check(second_env.ssao_enabled and second_env.ssil_enabled and second_env.sdfgi_enabled, "the new map keeps the effects it enabled")
 	check(not second_env.volumetric_fog_enabled, "the new map's missing fog is not turned on")
