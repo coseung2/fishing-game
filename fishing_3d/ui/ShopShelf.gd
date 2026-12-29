@@ -260,7 +260,7 @@ func _build() -> void:
 ## 5 kg carp / 9.8 kg gar routes. These are matching suggestions, not a
 ## guarantee from a single component: the leader, wear and drag still matter.
 static func _gear_about(kind:StringName,grade:int)->String:
-	var weights:Dictionary={&"line":["","1~2kg","3~5kg","10kg","50kg"],&"rod":["","1~5kg","10kg","50kg"],&"reel":["","3~10kg","50kg"]}
+	var weights:Dictionary={&"line":["","1~2kg","3~5kg","10kg","40~90kg"],&"rod":["","1~5kg","10kg","40~90kg"],&"reel":["","3~10kg","40~90kg"]}
 	return "%s급 물고기에 어울려요"%weights[kind][grade-1]
 
 ## The shop uses the same progression weight as each line stage. The detailed
