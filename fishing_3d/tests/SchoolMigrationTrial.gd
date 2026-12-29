@@ -13,6 +13,7 @@ var survey := false
 var baseline: Variant
 var samples := 20
 var seed_value := 7183
+var seen_cues := {}
 
 
 func _initialize() -> void:
@@ -39,10 +40,14 @@ func run() -> void:
 		check(g.travel(place), "travel "+place)
 		if g.map_id != place: continue
 		visit(place)
+		if place != Schools.RESERVOIR: cues(place)
+		else: excluded_cues(place)
 		await process_frame
 	check(g.travel("fuji_lake") and g.f.schools.smelt != null and g.f.schools._sites.is_empty(), "Fuji owns smelt")
+	excluded_cues("fuji_lake")
 	if survey:wider("fuji_lake",105.)
 	check(g.travel("open_sea") and g.f.boils != null and g.f.schools._sites.is_empty(), "sea owns boils")
+	excluded_cues("open_sea")
 	print("SchoolMigration: 9 station maps, %d failures" % errors)
 	quit(1 if errors else 0)
 
@@ -118,6 +123,70 @@ func visit(place: String) -> void:
 	if survey:
 		balance(place)
 		if place in ["amazon_blackwater","jeju_rocks"]:wider(place,115. if place=="amazon_blackwater" else 80.)
+
+
+## Drive the real play callback on the newly traveled map, then accelerate only
+## the visual cue clock to sample repeatable signals, not gameplay randomness.
+func cues(place: String) -> void:
+	var s = g.f.schools
+	g.menu("play")
+	g.clock.set_minute(435.)
+	g._sync_bite_conditions()
+	var bursts: Array = []
+	var capture := func(at: Vector3, force: float) -> void:
+		bursts.append([at, force, g.clock.minute])
+	g.w.splashed.connect(capture)
+	check(g._mobile_bubbles.is_empty(), "old-map bubbles "+place)
+	g._mobile_cue_rng.seed = 91041
+	g._mobile_cue = 0.
+	g._physics_process(1./60.)
+	check(g._mobile_cue > 0., "live play cue callback "+place)
+	g.clock.set_minute(435.)
+	g._sync_bite_conditions()
+	for i in 50:
+		g._mobile_cue = 0.
+		var ground_state: int = g._ground_rng.state
+		seed(7123)
+		var wanted := randi()
+		seed(7123)
+		var before: Dictionary = s.shares(s._sites[0][0].x,s._sites[0][0].y,"day")
+		g._tend_schools(.001)
+		check(g._mobile_cue >= (9. if place in g.QUIET_SCHOOL_PLACES else 6.),"cue frequency "+place)
+		# Re-time the game clock before releasing any queued bubble; its centre
+		# must follow the actual school rather than the earlier captured grid.
+		g.clock.set_minute(436. if i%2==0 else 435.)
+		g._sync_bite_conditions()
+		for bubble in g._mobile_bubbles: bubble[0]=0.
+		g._tend_schools(.001)
+		g.clock.set_minute(435.)
+		g._sync_bite_conditions()
+		check(before==s.shares(s._sites[0][0].x,s._sites[0][0].y,"day") and wanted==randi() and ground_state==g._ground_rng.state, "visual cue changes bite RNG/weights "+place)
+		# Immediate cue at t=435 and queued bubble at t=436 share the same
+		# public school centres; only the string's small lateral offset is allowed.
+		var eye := Vector2(g.p.position.x,g.p.position.z)
+		var centers: Dictionary = {}
+		for event:Array in bursts:
+			var pos: Vector2 = Vector2(event[0].x,event[0].z)
+			var stamp:float=event[2]
+			if not centers.has(stamp): centers[stamp]=s.schools_near(eye.x,eye.y,"day",stamp,34.)
+			var nearest:=INF
+			for rec:Dictionary in centers[stamp]:
+				if rec.slot==0: nearest=minf(nearest, pos.distance_to(rec.at))
+			check(nearest <= .161 and g._mobile_cue_at(pos),"cue off school/water %s %.3f"%[place,nearest])
+		if not bursts.is_empty(): seen_cues[place]=int(seen_cues.get(place,0))+bursts.size()
+		bursts.clear()
+	check(seen_cues.has(place),"no surface cue "+place)
+	# Travel must clear even a future scheduled string.
+	g._mobile_bubbles.append([100., "old", Vector2.ZERO, Vector2.ZERO])
+	g.w.splashed.disconnect(capture)
+	print("SCHOOL_CUES %s emitted=%d"%[place,seen_cues.get(place,0)])
+
+func excluded_cues(place:String) -> void:
+	var before:float=g._mobile_cue
+	var state:int=g._mobile_cue_rng.state
+	check(g._mobile_bubbles.is_empty(),"queued cues leaked across travel "+place)
+	g._tend_schools(1.0)
+	check(g._mobile_cue==before and g._mobile_cue_rng.state==state,"special map mobile cue "+place)
 
 
 ## Synthetic input at the map contract boundary; geometry/resources never change.
