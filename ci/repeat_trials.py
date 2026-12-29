@@ -27,6 +27,7 @@ from concurrent.futures import FIRST_COMPLETED, ThreadPoolExecutor, wait
 ROOT = Path(__file__).resolve().parents[1]
 TRIAL_TIMEOUT = 180
 IMPORT_TIMEOUT = 600
+SEED_IMPORT_TIMEOUT = 1200
 DEFAULT_ROUNDS = 20
 DEFAULT_BASELINE_ROUNDS = 3
 DEFAULT_FLAKY_REPEATS = 30
@@ -198,12 +199,13 @@ def classify(log_path, outcome, markers):
 
 
 class Campaign:
-    def __init__(self, args, gate, results, root, archive, seed, faketime_lib=None):
+    def __init__(self, args, gate, results, root, archive, snapshot, seed, faketime_lib=None):
         self.args = args
         self.gate = gate
         self.results = results
         self.root = root
         self.archive = archive
+        self.snapshot = snapshot
         self.seed = seed
         self.faketime_lib = faketime_lib
 
@@ -251,6 +253,7 @@ class Campaign:
     def bootstrap(self, work, phase, round_id, fake_date=None, deadline=None):
         with open(os.devnull, "w") as sink, contextlib.redirect_stdout(sink):
             self.gate.copy_project(work)
+            self.gate.restore_snapshot(work, self.snapshot, self.gate.project_tree())
             self.gate.install(work, self.archive, templates=False)
         env = self.env(work, fake_date)
         engine = work / self.gate.ENGINE
@@ -269,6 +272,33 @@ class Campaign:
             if row["status"] in ("fail", "timeout", "budget_cutoff"):
                 return False, env
         return True, env
+
+    def prepare_snapshot(self):
+        with tempfile.TemporaryDirectory(prefix="import-seed-", dir=self.root) as tmp:
+            work = Path(tmp)
+            with open(os.devnull, "w") as sink, contextlib.redirect_stdout(sink):
+                self.gate.copy_project(work)
+            project = work / "fishing_3d"
+            original = {name: self.gate.file_sha(path) for name, path in self.gate.recipes(project).items()}
+            with open(os.devnull, "w") as sink, contextlib.redirect_stdout(sink):
+                self.gate.install(work, self.archive, templates=False)
+            env = self.env(work)
+            engine = work / self.gate.ENGINE
+            for mode, command, limit, markers in (
+                ("version", [engine, "--headless", "--audio-driver", "Dummy", "--version"],
+                 TRIAL_TIMEOUT, (self.gate.VERSION_MARKER,)),
+                ("import", [engine, "--headless", "--audio-driver", "Dummy", "--import"],
+                 SEED_IMPORT_TIMEOUT, ()),
+            ):
+                row = self.record_process(phase="snapshot", round_id=1, trial=None, mode=mode, attempt=1,
+                                          command=command, work=work, env=env, timeout=limit, markers=markers)
+                if row["status"] != "pass":
+                    return False
+            with open(os.devnull, "w") as sink, contextlib.redirect_stdout(sink):
+                self.gate.snapshot_import(work, self.snapshot, original, self.gate.project_tree())
+        self.results.write({"kind": "phase", "phase": "snapshot", "status": "verified",
+                            "directory": str(self.snapshot), "engine": self.gate.BUILD})
+        return True
 
     def trial_order(self, trials, round_id):
         names = list(trials)
@@ -511,7 +541,10 @@ def main():
         results.write({"kind": "date_tool", "status": "available" if faketime_lib else "unavailable",
                        "library": str(faketime_lib) if faketime_lib else None,
                        "reason": None if faketime_lib else "libfaketime.so.1 was not found"})
-        campaign = Campaign(args, gate, results, root, archive, seed, faketime_lib)
+        snapshot = root / "gate-import-v2"
+        campaign = Campaign(args, gate, results, root, archive, snapshot, seed, faketime_lib)
+        if not campaign.prepare_snapshot():
+            raise RuntimeError(f"Could not prepare the CI-style import snapshot (see {results.path})")
         for round_id in range(1, args.baseline_rounds + 1):
             outcome = campaign.round("baseline", round_id)
             print(f"BASELINE_ROUND_DONE round={round_id}/{args.baseline_rounds} result={outcome}", flush=True)
