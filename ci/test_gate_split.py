@@ -26,14 +26,19 @@ MARK = r"(?m)^SHADER_CHECK forward_plus drawn=191 skipped=0 files=191$"
 PASS = "SHADER_CHECK forward_plus drawn=191 skipped=0 files=191"
 
 
+def yaml_workflow():
+    import yaml
+    return yaml.load((ROOT/".github/workflows/godot-desktop.yml").read_text(encoding="utf-8"), Loader=yaml.BaseLoader)["jobs"]
+
+
 class Plan(unittest.TestCase):
     def test_exact_split_plan(self):
         all_plans = {}
         with contextlib.redirect_stdout(io.StringIO()):
             for mode in (*g.INDEPENDENT_PHASES, "shaders-export"):
                 plan = []
-                g.verify(ROOT, shaders=mode in ("shader-check", "look", "shaders-export"),
-                         look=ROOT / "fixture-look" if mode in ("look", "shaders-export") else None,
+                g.verify(ROOT, shaders=mode in ("shader-check", "look", *g.LOOK_SHARDS, "shaders-export"),
+                         look=ROOT / "fixture-look" if mode in ("look", *g.LOOK_SHARDS, "shaders-export") else None,
                          only=mode, plan=plan)
                 all_plans[mode] = plan
         shader = all_plans["shader-check"]
@@ -50,6 +55,27 @@ class Plan(unittest.TestCase):
         self.assertEqual(combined[2]["markers"],[rf"(?m)^SHADER_CHECK forward_plus drawn={len(paths)} skipped=0 files={len(paths)}$"])
         self.assertEqual(combined[2]["limit"],120+8*len(paths))
         self.assertEqual(combined[3:],all_plans["look"][2:]+all_plans["export"][2:])
+        # Exact command plan, not just PNG names: includes both non-PNG probes,
+        # render settings, every marker, limit and output.
+        canonical = lambda step: json.dumps(step, sort_keys=True)
+        full = all_plans["look"]
+        shards = [all_plans[mode] for mode in g.LOOK_SHARDS]
+        for shard in shards:
+            self.assertEqual(shard[:2], full[:2])
+        self.assertEqual(collections.Counter(canonical(x) for x in full[2:]),
+                         collections.Counter(canonical(x) for shard in shards for x in shard[2:]))
+        for shard in shards:
+            self.assertTrue(any(a.endswith(".png") for x in shard for a in x["args"]))
+        look_job = yaml_workflow()["look"]
+        self.assertEqual(look_job["strategy"]["fail-fast"], "false")
+        self.assertEqual([f"look-{i}" for i in look_job["strategy"]["matrix"]["shard"]], list(g.LOOK_SHARDS))
+        self.assertEqual(set(look_job["strategy"]["matrix"]), {"shard"})
+        self.assertTrue(any("--only look-${{ matrix.shard }} --shaders --look" in x.get("run", "") for x in look_job["steps"]))
+        for name in ("look", "gate-evidence-look"):
+            self.assertTrue(any(x.get("with", {}).get("name") == name + "-${{ matrix.shard }}-${{ github.run_attempt }}" for x in look_job["steps"]))
+        download = next(x for x in yaml_workflow()["verify"]["steps"] if x.get("with", {}).get("path") == "gate-look")
+        self.assertEqual(download["with"]["pattern"], "look-*-${{ github.run_attempt }}")
+        self.assertEqual(download["with"]["merge-multiple"], "false")
         self.assertEqual(len(all_plans["tests"]), 3 + len(g.select_checks(ROOT/"fishing_3d")) + 2)
         self.assertEqual(len(all_plans["export"]), 3)
 
@@ -136,7 +162,7 @@ class Plan(unittest.TestCase):
 
 
 class TrialShards(unittest.TestCase):
-    """Every gated trial runs in exactly one of the two CI halves."""
+    """Every gated trial runs in exactly one weighted CI shard."""
     def plan(self, only):
         steps = []
         with contextlib.redirect_stdout(io.StringIO()):
@@ -155,9 +181,21 @@ class TrialShards(unittest.TestCase):
             self.assertEqual(x["limit"], 180)
             self.assertEqual(x["args"], ["--script", x["args"][1], "--verbose"])
         sizes = [len(gated(steps)) for steps in shards]
-        self.assertLessEqual(max(sizes) - min(sizes), 1)
+        self.assertTrue(all(sizes))
+        weights = json.loads((ROOT/"ci/trial_timings.json").read_text())["seconds"]
+        self.assertTrue(all(isinstance(v, (int, float)) and v > 0 for v in weights.values()))
+        loads = [sum(weights.get(Path(x["args"][1]).stem, 30) for x in gated(steps)) + extra
+                 for steps, extra in zip(shards, [30, 0, 0, 20], strict=True)]
+        self.assertLessEqual(max(loads)-min(loads), max(weights.values()))
+        # New declarations absent from history still run once; dictionary
+        # insertion order cannot change the membership.
+        new = {**trials, "UnseenFutureTrial": ["future proof"]}
+        allocated = [g.shard_trials(new, mode) for mode in g.TEST_SHARDS]
+        self.assertEqual(collections.Counter(n for a in allocated for n in a), collections.Counter(new.keys()))
+        for mode, a in zip(g.TEST_SHARDS, allocated, strict=True):
+            self.assertEqual(a, g.shard_trials(dict(reversed(list(new.items()))), mode))
         print("TRIAL_SHARDS", " ".join(f"{only}={n}" for only, n in zip(g.TEST_SHARDS, sizes)), f"total={len(trials)}")
-        # The notice test's two phases run once, and each half boots the game.
+        # The notice test's two phases run once, and each shard boots the game.
         full = self.plan("tests")
         notice = lambda steps: [x for x in steps if x["args"][:2] == ["--script", g.DECOR_NOTICE]]
         self.assertEqual(len(notice(full)), 2)
@@ -172,10 +210,10 @@ class TrialShards(unittest.TestCase):
                          for script, extra, _, _ in g.native_runtime_proofs(ROOT/"fishing_3d")])
         self.assertEqual([x["markers"] for x in native], [[marker] for _, _, marker, _ in g.native_runtime_proofs(ROOT/"fishing_3d")])
         self.assertEqual(shards[0][-len(native):], native)
-        self.assertFalse(proof(shards[1]))
+        self.assertTrue(all(not proof(shard) for shard in shards[1:]))
         self.assertFalse(proof(full))
 
-    def test_workflow_runs_both_shards_and_verify_waits(self):
+    def test_workflow_runs_all_shards_and_verify_waits(self):
         import yaml
         jobs = yaml.load((ROOT/".github/workflows/godot-desktop.yml").read_text(encoding="utf-8"), Loader=yaml.BaseLoader)["jobs"]
         job = jobs["trials"]
@@ -328,8 +366,8 @@ class ImportSnapshot(unittest.TestCase):
         for mode in g.REQUIRED_PHASES:
             plan=[]
             with contextlib.redirect_stdout(io.StringIO()):
-                g.verify(ROOT, shaders=mode in ("shader-check","look"), only=mode,
-                         look=ROOT/"fixture-look" if mode == "look" else None, plan=plan)
+                g.verify(ROOT, shaders=mode in ("shader-check",*g.LOOK_SHARDS), only=mode,
+                         look=ROOT/"fixture-look" if mode in g.LOOK_SHARDS else None, plan=plan)
             self.assertEqual(plan[1]["args"], ["--import"]); self.assertEqual(plan[1]["limit"],600)
 
 
@@ -834,7 +872,10 @@ class Evidence(unittest.TestCase):
     identity={"head":"a"*40,"tree":"b"*40,"run":"123","attempt":"2","engine":g.BUILD}
     def make(self, out, look, manifest):
         look.mkdir()
-        (look/"sample.png").write_bytes(b"\x89PNG\r\n\x1a\nfixture")
+        for mode in g.LOOK_SHARDS:
+            directory = look/f"{mode}-2"
+            directory.mkdir()
+            # Real planned look filenames are populated below.
         plans={}
         for mode in g.REQUIRED_PHASES:
             p=out/f"gate-evidence-{mode}-2"
@@ -858,6 +899,42 @@ class Evidence(unittest.TestCase):
                         guard.write_text("".join(json.dumps({**x,"group_scope":plan["group"]["scope"]})+"\n" for x in rows))
                     ev.accept(raw,plan,guard)
                 ev.extra["shader_groups"]=g.group_summary(paths,5)
+            elif mode in g.LOOK_SHARDS:
+                # Exercise the actual path normalization and complete command
+                # plans, not mocked miniature look plans. Outputs are fixtures.
+                directory=look/f"{mode}-2"
+                plans[mode]=[]
+                g.verify(ROOT,shaders=True,look=directory,only=mode,plan=plans[mode])
+                for plan in plans[mode]:
+                    args=plan["args"]; lines=[]
+                    if args==["--version"]:
+                        lines=[g.BUILD]
+                    elif "--script" in args:
+                        script=args[args.index("--script")+1]
+                        if script=="tools/fish/preview.gd":
+                            lines=["PREVIEW fixture OK"]
+                        elif script=="tools/scenery/nature_preview.gd":
+                            lines=["NATURE_PREVIEW 1 pieces OK"]
+                        elif script=="tools/scenery/plant_sway_preview.gd":
+                            lines=["PLANT_SWAY 1 plants OK"]
+                        elif script=="tools/scenery/place_kit_preview.gd":
+                            place=args[args.index("++")+1]
+                            n=int(g.kit_asks(place)[1])
+                            lines=[f"PLACE_PREVIEW_SHALLOW {place} at=fixture depth=0.1 light=0.1 lit=0.1 peak=1",
+                                   f"PLACE_PREVIEW_SWASH {place} at=fixture rise=1.0cm travel=1.0cm",
+                                   f"PLACE_PREVIEW_HOLD {place} pieces={n} least=3 out=0 seen=0/1/1",
+                                   f"PLACE_PREVIEW {place} cover=1 pieces={n} OK"]
+                        elif script=="tools/scenery/shore_swash_preview.gd":
+                            lines=[f"SHORE_SWASH {place} at=fixture rise=1.0cm travel=1.0cm" for place in g.SHORE_PLACES]
+                            if "estuary_breakwater" in g.SHORE_PLACES:
+                                lines.append("SHORE_CONTACT estuary_breakwater on terrain and swell")
+                            lines.append(f"SHORE_SWASH {len(g.SHORE_PLACES)} places OK")
+                        else:
+                            self.assertEqual(script,"tools/scenery/water_ab_probe.gd")
+                    for a in args:
+                        if a.startswith("$LOOK/") and a.endswith(".png"):
+                            (directory/a.removeprefix("$LOOK/")).write_bytes(b"\x89PNG\r\n\x1a\nfixture")
+                    raw=ev.begin(plan);raw.write_text("\n".join(lines or ["fixture"])+"\n");ev.accept(raw,plan)
             elif mode==g.NATIVE_SHARD:
                 plans[mode]=[]
                 for (script,extra,marker,_),line in zip(g.NATIVE_PROOFS,("CHECK_NATIVE ok abi=3","RUST_CI_SMOKE cases=1 checks=13 failures=0 abi=3 captures=1 species=crucian_carp","RATED_CI_SMOKE cases=1 checks=7 failures=0 abi=3 captures=1 species=pirarucu"),strict=True):
@@ -866,12 +943,11 @@ class Evidence(unittest.TestCase):
                     raw=ev.begin(plan);raw.write_text(line+"\n");ev.accept(raw,plan)
             else:
                 plan=g.step_plan(ROOT,look,{"XDG_DATA_HOME":str(ROOT/"data")},["--script","fixture"],marker=r"(?m)^OK$")
-                if mode=="look":plan["args"].append("$LOOK/sample.png")
                 plans[mode]=[plan]
                 raw=ev.begin(plan);raw.write_text("OK\n")
                 ev.accept(raw,plan)
             if mode==g.NATIVE_SHARD:ev.extra["native_fight"]=g.native_receipt(manifest)
-            if mode=="look":ev.extra["look"]=g.look_files(look,ev.steps)
+            if mode in g.LOOK_SHARDS:ev.extra["look"]=g.look_files(look/f"{mode}-2",ev.steps)
             if mode=="export":ev.extra["export"]={"EveningAngler.exe":{"bytes":100,"sha256":"a"*64,"format":"PE32+ x86-64"},"EveningAngler.pck":{"bytes":100,"sha256":"b"*64,"format":"GDPC v4 4.8.0"}}
             ev.finish(True)
         return plans
@@ -880,7 +956,7 @@ class Evidence(unittest.TestCase):
         def edit(path,fn):
             x=json.loads(path.read_text());fn(x);path.write_text(json.dumps(x))
         mutations=[
-            ("missing_phase",lambda out,look:(out/"gate-evidence-look-2").rename(out/"gate-evidence-look-1")),
+            ("missing_phase",lambda out,look:(out/"gate-evidence-look-2-2").rename(out/"gate-evidence-look-2-1")),
             ("missing_shard",lambda out,look:(out/"gate-evidence-tests-2-2").rename(out.parent/"gone")),
             ("missing_receipt",lambda out,look:(out/"gate-evidence-tests-1-2/receipt.json").unlink()),
             ("mixed_attempt",lambda out,look:(out/"gate-evidence-tests-1-1").mkdir()),
@@ -902,13 +978,22 @@ class Evidence(unittest.TestCase):
             ("wrong_scope",lambda out,look:edit(out/"gate-evidence-shader-check-2/receipt.json",lambda x:x["steps"][-1]["plan"]["group"].update(identity="c"*64))),
             ("global_budget",lambda out,look:edit(out/"gate-evidence-shader-check-2/receipt.json",lambda x:x["extra"]["shader_groups"].update(wall_s=1649))),
 
-            ("look_changed",lambda out,look:(look/"sample.png").write_bytes(b"\x89PNG\r\n\x1a\nchanged")),
+            ("look_changed",lambda out,look:next((look/"look-1-2").glob("*.png")).write_bytes(b"\x89PNG\r\n\x1a\nchanged")),
+            ("look_missing_artifact",lambda out,look:(look/"look-2-2").rename(look/"look-2-1")),
+            ("look_extra_artifact",lambda out,look:(look/"look-3-2").mkdir()),
+            ("look_cross_shard",lambda out,look:next((look/"look-1-2").glob("*.png")).rename(look/"look-2-2/cross.png")),
+            ("look_missing_shard",lambda out,look:(out/"gate-evidence-look-1-2").rename(out.parent/"gone")),
+            ("trials_missing_fourth",lambda out,look:(out/"gate-evidence-tests-4-2").rename(out.parent/"gone")),
             ("export_hash_missing",lambda out,look:edit(out/"gate-evidence-export-2/receipt.json",lambda x:x["extra"]["export"]["EveningAngler.pck"].update(sha256=""))),
         ]
         for name,mutate in [("valid",None),*mutations]:
             with self.subTest(name=name),tempfile.TemporaryDirectory() as td:
                 d=Path(td);out=d/"out";look=d/"look";out.mkdir();native=d/"native";manifest=native_fixture(native,self.identity);plans=self.make(out,look,manifest)
-                def planned(_work,shaders=False,look=None,only=None,evidence=None,plan=None,identity=None):plan.extend(plans[only])
+                real_verify=g.verify
+                def planned(_work,shaders=False,look=None,only=None,evidence=None,plan=None,identity=None):
+                    if only in g.LOOK_SHARDS:
+                        return real_verify(_work,shaders=shaders,look=look,only=only,plan=plan,identity=identity)
+                    plan.extend(plans[only])
                 if mutate:mutate(out,look)
                 with patch.object(g,"verify",planned),patch.object(g,"gate_identity",lambda:self.identity),contextlib.redirect_stdout(io.StringIO()):
                     if mutate:
