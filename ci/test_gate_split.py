@@ -1120,5 +1120,95 @@ class Evidence(unittest.TestCase):
             self.assertLess(res["effective_available"], g.SHADER_RSS_LIMIT + g.SHADER_RESERVE)
 
 
+class BakeDependencyContract(unittest.TestCase):
+    def test_real_bake_dependency_coverage(self):
+        spec = importlib.util.spec_from_file_location("bake_dependencies", Path(__file__).with_name("bake_dependencies.py"))
+        deps = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(deps)
+        project = ROOT / "fishing_3d"
+        manifest = json.loads((project / "maps/bake_dependency_exceptions.json").read_text(encoding="utf-8"))
+        errors = deps.audit(project, manifest)
+        self.assertEqual(errors, [], "\n".join(errors))
+
+    def test_bake_dependency_mutations_fail(self):
+        spec = importlib.util.spec_from_file_location("bake_dependencies", Path(__file__).with_name("bake_dependencies.py"))
+        deps = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(deps)
+        project = ROOT / "fishing_3d"
+        manifest = json.loads((project / "maps/bake_dependency_exceptions.json").read_text(encoding="utf-8"))
+        with tempfile.TemporaryDirectory(prefix="bake-dependency-contract-") as folder:
+            fixture = Path(folder)
+            # Only scripts, no import cache, LFS models or generated bakes.
+            for path in project.rglob("*.gd"):
+                rel = path.relative_to(project)
+                if any(part.startswith(".") for part in rel.parts): continue
+                dst = fixture / rel
+                dst.parent.mkdir(parents=True, exist_ok=True)
+                dst.write_bytes(path.read_bytes())
+                uid = path.with_suffix(".gd.uid")
+                if uid.is_file(): dst.with_suffix(".gd.uid").write_bytes(uid.read_bytes())
+            self.assertEqual(deps.audit(fixture, manifest), [])
+            baked = fixture / "maps/Baked.gd"
+            original = baked.read_text(encoding="utf-8")
+            # An actual map ground dependency, removed from SHARED. No
+            # exception exists for it and the real scanner must discover it.
+            self.assertIn("'res://maps/MapBase.gd'", original)
+            baked.write_text(original.replace("'res://maps/MapBase.gd',", "", 1), encoding="utf-8")
+            errors = deps.audit(fixture, manifest)
+            self.assertTrue(any("uncovered dependency res://maps/MapBase.gd" in x for x in errors), errors)
+            baked.write_text(original, encoding="utf-8")
+            # Exact incident regression: remove only Solgae's StreamCourse
+            # key from the parsed source. Keep the physical Baked.gd intact.
+            stream_course = "'res://maps/StreamCourse.gd',"
+            self.assertEqual(original.count(stream_course), 1)
+            reduced = original.replace(stream_course, "", 1)
+            read_text = Path.read_text
+            with patch.object(Path, "read_text", lambda path, *args, **kwargs:
+                              reduced if path == baked else read_text(path, *args, **kwargs)):
+                errors = deps.audit(fixture, manifest)
+            self.assertIn("solgae_bend: uncovered dependency res://maps/StreamCourse.gd", errors)
+            self.assertEqual(baked.read_text(encoding="utf-8"), original)
+            # Reachability through an actual pre-existing script, not a
+            # test-specific list returned by a stub. Comments/prose do not
+            # create edges. The new dependency must be caught.
+            source = fixture / "maps/MapBase.gd"
+            baseline = source.read_text(encoding="utf-8")
+            new_path = "res://maps/DependencyDriftProbe.gd"
+            (fixture / "maps/DependencyDriftProbe.gd").write_text("extends RefCounted\n", encoding="utf-8")
+            source.write_text(baseline + "\n# preload('" + new_path + "')\nvar __probe_text = 'example " + new_path + "'\n", encoding="utf-8")
+            self.assertEqual(deps.audit(fixture, manifest), [])
+            source.write_text(baseline + "\nconst DriftProbe = preload('" + new_path + "')\n", encoding="utf-8")
+            errors = deps.audit(fixture, manifest)
+            self.assertTrue(any("uncovered dependency " + new_path in x for x in errors), errors)
+            source.write_text(baseline + "\nconst DriftAlias = 'DependencyDriftProbe.gd'\nfunc __drift_alias(): return load(DriftAlias)\n", encoding="utf-8")
+            errors = deps.audit(fixture, manifest)
+            self.assertTrue(any("uncovered dependency " + new_path in x for x in errors), errors)
+            source.write_text(baseline + "\nfunc __drift(path): return load(path)\n", encoding="utf-8")
+            self.assertTrue(any("unreviewed dynamic load" in x and "__drift" in x for x in deps.audit(fixture, manifest)))
+            source.write_text(baseline, encoding="utf-8")
+            # UID script path resolution is based on actual .gd.uid sidecars;
+            # an unknown UID inheritance expression is not silently accepted.
+            (fixture / "maps/DependencyDriftProbe.gd.uid").write_text("uid://driftprobe\n", encoding="utf-8")
+            source.write_text(baseline + "\nconst DriftUID = preload('uid://driftprobe')\n", encoding="utf-8")
+            errors = deps.audit(fixture, manifest)
+            self.assertTrue(any("uncovered dependency " + new_path in x for x in errors), errors)
+            source.write_text(baseline + "\nconst DriftUID = preload('uid://unknownprobe')\n", encoding="utf-8")
+            self.assertTrue(any("unreviewed dynamic load" in x and "unknownprobe" in x for x in deps.audit(fixture, manifest)))
+            source.write_text(baseline, encoding="utf-8")
+            # A reviewed runtime-only path still contributes its transitive
+            # class_name references: exceptions must not prune graph traversal.
+            specimen = fixture / "Specimen.gd"
+            specimen_baseline = specimen.read_text(encoding="utf-8")
+            self.assertIn("res://Specimen.gd", manifest["common"])
+            (fixture / "maps/DependencyDriftProbe.gd").write_text(
+                "class_name DependencyDriftProbe\nextends RefCounted\n", encoding="utf-8")
+            specimen.write_text(specimen_baseline + "\nvar __drift: DependencyDriftProbe\n", encoding="utf-8")
+            errors = deps.audit(fixture, manifest)
+            self.assertTrue(any("uncovered dependency " + new_path in x for x in errors), errors)
+            specimen.write_text(specimen_baseline, encoding="utf-8")
+            manifest["maps"].setdefault("sanbit_reservoir", {})[new_path] = "stale probe"
+            self.assertTrue(any("stale local exception " + new_path in x for x in deps.audit(fixture, manifest)))
+
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)
