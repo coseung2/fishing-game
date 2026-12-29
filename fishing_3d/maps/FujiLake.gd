@@ -819,8 +819,8 @@ func _headland_rocks()->void:
 				var turn:=atan2(way.x,way.y)+PI*.5+rng.randf_range(-.5,.5)
 				var rise:=rng.randf_range(-.15,.25)
 				if high-low<.8 or _along(STAIR,q.x,q.y).x<size+1.5: continue
-				rocks.append(Transform3D(Basis(Vector3.UP,turn).scaled(Vector3(.85,.8,1.35)*size),Vector3(q.x,maxf(low,0.0)+(high-low)*tier+size*.15+rise,q.y)))
-	_mossed_rocks(rocks,Color('aaa596'))
+				rocks.append(Transform3D(Basis(Vector3.UP,turn).scaled(Vector3(.9,.62,1.6)*size),Vector3(q.x,maxf(low,0.0)+(high-low)*tier+size*.15+rise,q.y)))
+	_mossed_rocks(rocks,Color('77736a'),Color(.62,.63,.55))
 	var wet:=[]
 	for i in range(1,LEDGE.size()-1):
 		var a:Vector2=LEDGE[i]
@@ -836,12 +836,12 @@ func _headland_rocks()->void:
 			run+=rng.randf_range(.35,.9)
 			if _along(SCARP,p.x,p.y).x<1.2: continue
 			wet.append(Transform3D(Basis(Vector3.UP,turn).scaled(Vector3(1.2,.7,1.0)*size),Vector3(p.x,maxf(float(height(p.x,p.y)),-.12),p.y)))
-	_mossed_rocks(wet,Color('8d887b'))
+	_mossed_rocks(wet,Color('55524b'),Color(.4,.4,.36))
 
 ## The same pale mossed stone as the stairs: the place's own stone reads black
 ## on a face turned from the sun.
-func _mossed_rocks(poses:Array,plain:Color)->void:
-	var mat:Material=Fidelity.scan_material('mossy_rock',.8,Color(1.15,1.2,1.05)) if scanned else null
+func _mossed_rocks(poses:Array,plain:Color,tint:Color)->void:
+	var mat:Material=Fidelity.scan_material('mossy_rock',.8,tint) if scanned else null
 	if mat==null:
 		boulders(poses,plain)
 		return
