@@ -222,7 +222,7 @@ func _faces() -> void:
 			rocks = BankFace.crag(foot, high, row[5])
 			for id: String in rocks: load('res://maps/photoreal/ScanCover.gd').spread(self, id, rocks[id], 60.0, 190.0, true, .5)
 		else:
-			BankFace.roots(self, row[0], foot, high, 170, 8)
+			preload('res://maps/photoreal/SolgaeBankRoots.gd').roots(self, row[0], foot, high, 170, 8)
 			_slump(foot, high)
 		if dress != null: _grow(BankFace.ledges(face, .13 if row[1] == 'soil' else .02), row[1], row[5])
 
@@ -251,7 +251,7 @@ func _terrace_face() -> void:
 			var under := roundi((at.x - part[1]) / (part[2] - part[1]) * steps)
 			var from := maxi(under - 4, 0)
 			var to := mini(under + 5, foot.size())
-			BankFace.roots(self, '%s_%d' % [part[0], k], foot.slice(from, to), high.slice(from, to), 26, 520 + k)
+			preload('res://maps/photoreal/SolgaeBankRoots.gd').roots(self, '%s_%d' % [part[0], k], foot.slice(from, to), high.slice(from, to), 26, 520 + k)
 	if dress == null: return
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 521

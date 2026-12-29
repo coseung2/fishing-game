@@ -775,12 +775,7 @@ func _edge_gravel()->void:
 
 ## Small basalt shingle gathered inside the big fractures, so they read as
 ## broken joints with grit rather than black slots.
-func _fracture_gravel()->void:
-	var local:=RandomNumberGenerator.new()
-	local.seed=64279
-	var pebble:=RockKit.rock(726,.09,.035,2,true)
-	var mat:=_lava_mat(Color('191a1c'),.4,1.0,.0,'dark_rock',.45)
-	mat.set_shader_parameter('detail_mix',.12)
+func _fracture_gravel_layout(local:RandomNumberGenerator)->Array:
 	var poses:Array=[]
 	for fi in JejuColumns.FRACTURES.size():
 		var a:Vector2=JejuColumns.FRACTURES[fi][0]
@@ -802,6 +797,16 @@ func _fracture_gravel()->void:
 				var sz:=local.randf_range(.018,.058)
 				var bb:=Basis(Vector3.UP,local.randf()*TAU)*Basis(Vector3.RIGHT,local.randf_range(-.4,.4)).scaled(Vector3(sz*1.3,sz*.6,sz))
 				poses.append(Transform3D(bb,Vector3(px,_gap_floor(px,pz)+sz*.18,pz)))
+	return poses
+
+
+func _fracture_gravel()->void:
+	var local:=RandomNumberGenerator.new()
+	local.seed=64279
+	var pebble:=RockKit.rock(726,.09,.035,2,true)
+	var mat:=_lava_mat(Color('191a1c'),.4,1.0,.0,'dark_rock',.45)
+	mat.set_shader_parameter('detail_mix',.12)
+	var poses:Array=keep('jeju_fracture_gravel_layout',_fracture_gravel_layout.bind(local))
 	if not poses.is_empty(): batch(pebble,poses,mat).visibility_range_end=56.0
 
 ## Loose scanned basalt piled stably below steps and cliff feet, overlapping
@@ -834,16 +839,7 @@ func _talus_piles()->void:
 
 ## Small rounded basalt gravel scattered only in the soil strip where the rock
 ## meets the turf; smooth and low so it reads as shingle, not black clumps.
-func _boundary_gravel()->void:
-	# Real little meshes, 1-14 cm, half sunk in the soil band and spilling a
-	# little into the column joints either side: light angular basalt pebbles
-	# (1-6 cm) and scanned stone pieces (5-14 cm). No shader droplet pattern.
-	var local:=RandomNumberGenerator.new()
-	local.seed=64261
-	var pebbles:=[]
-	for v in 4: pebbles.append(RockKit.rock(724+v*13,.08,.03,2,true))
-	var pmat:=_lava_mat(Color('4c4a45'),.4,1.0,.0,'dark_rock',.45)
-	pmat.set_shader_parameter('detail_mix',.12)
+func _boundary_gravel_layout(local:RandomNumberGenerator)->Array:
 	var small:=[[],[],[],[]]
 	var big:=[[],[]]
 	var x:=-68.0
@@ -868,6 +864,22 @@ func _boundary_gravel()->void:
 				var s:=lerpf(.018,.085,pow(r/0.82,1.6))*(1.0-.25*absf(pz-z+.2))
 				var b:=Basis(Vector3.UP,local.randf()*TAU)*Basis(Vector3.RIGHT,local.randf_range(-.4,.4))*Basis(Vector3.FORWARD,local.randf_range(-.25,.25)).scaled(Vector3(s*1.3,s*.72,s))
 				small[local.randi()%4].append(Transform3D(b,Vector3(px,gy-s*.12,pz)))
+	return [small,big]
+
+
+func _boundary_gravel()->void:
+	# Real little meshes, 1-14 cm, half sunk in the soil band and spilling a
+	# little into the column joints either side: light angular basalt pebbles
+	# (1-6 cm) and scanned stone pieces (5-14 cm). No shader droplet pattern.
+	var local:=RandomNumberGenerator.new()
+	local.seed=64261
+	var pebbles:=[]
+	for v in 4: pebbles.append(RockKit.rock(724+v*13,.08,.03,2,true))
+	var pmat:=_lava_mat(Color('4c4a45'),.4,1.0,.0,'dark_rock',.45)
+	pmat.set_shader_parameter('detail_mix',.12)
+	var rows:Array=keep('jeju_boundary_gravel_layout',_boundary_gravel_layout.bind(local))
+	var small:Array=rows[0]
+	var big:Array=rows[1]
 	for v in 4:
 		if not small[v].is_empty(): batch(pebbles[v],small[v],pmat).visibility_range_end=44.0
 	if _basalt_ready() and _basalt.stones.size()>=2:
@@ -1118,9 +1130,9 @@ func build():
 		hala_r=980.0; hala_top=150.0; hala_jag=.38
 	if scanned:
 		# Beomseom, Munseom and Seopseom off Seogwipo: sheer, green on top.
-		JejuOffshoreIslands.add(self,Vector3(-430,0,-560),82.0,74.0,11)
-		JejuOffshoreIslands.add(self,Vector3(300,0,-820),74.0,66.0,23)
-		JejuOffshoreIslands.add(self,Vector3(560,0,-470),66.0,58.0,37)
+		JejuOffshoreIslands.add(self,Vector3(-430,0,-560),82.0,74.0,11,keep)
+		JejuOffshoreIslands.add(self,Vector3(300,0,-820),74.0,66.0,23,keep)
+		JejuOffshoreIslands.add(self,Vector3(560,0,-470),66.0,58.0,37,keep)
 	else:
 		ridges(Vector3.ZERO,420,-PI*.75,-PI*.62,46,far1,.7,90,3.0)
 		ridges(Vector3.ZERO,560,-PI*.36,-PI*.28,30,far2,.6,70,8.0)
@@ -1428,10 +1440,7 @@ func _low_grass_pose(x:float,z:float,rng:RandomNumberGenerator,wide:=1.0)->Trans
 	var gy:=_gap_floor(x,z) if _turf(x,z)<.90 else drawn_height(x,z)
 	return Transform3D(b,Vector3(x,gy-.01,z))
 
-func _fields_scanned():
-	var wetland=load('res://maps/photoreal/Wetland.gd')
-	var local:=RandomNumberGenerator.new()
-	local.seed=64195
+func _fields_grass_layout(local:RandomNumberGenerator)->Array:
 	var field_grass:Array=[]
 	for wall in 5:
 		for i in 30:
@@ -1507,6 +1516,18 @@ func _fields_scanned():
 			if shelf(tx,tz)>.05 or _turf(tx,tz)<.09 or drawn_height(tx,tz)<.45: continue
 			field_grass.append(_low_grass_pose(tx,tz,lowrng,lowrng.randf_range(.55,1.3)))
 		if field_grass.size()>3600: break
+	return [field_grass,local.state]
+
+
+func _fields_scanned():
+	var wetland=load('res://maps/photoreal/Wetland.gd')
+	var local:=RandomNumberGenerator.new()
+	local.seed=64195
+	var layout:Array=keep('jeju_field_grass_layout',_fields_grass_layout.bind(local))
+	# Field shrubs and trees continue this same RNG stream. Their placements and
+	# the boulder-foot tufts must not depend on a cache hit.
+	local.state=layout[1]
+	var field_grass:Array=layout[0].duplicate()
 	var shrubs:=['shrub_01','shrub_02','shrub_03','shrub_04']
 	for i in 54:
 		var x:=local.randf_range(-68.0,68.0)
