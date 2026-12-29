@@ -127,6 +127,9 @@ func run():
 			elif owned_seen: grouped=false
 		check(grouped and marks==1,"all unowned first, exactly one recommendation")
 		check(shelf._rows["gear:rod:2"].hint.text!=shelf._rows["gear:rod:3"].hint.text and shelf._rows["gear:line:2"].hint.text.contains("kg급") and shelf._rows["gear:reel:2"].hint.text.contains("kg급"),"distinct nominal fish weight hints without kgf")
+		check(shelf._rows[3].hint.text=="입이 작은 물고기에 어울려요" and shelf._rows[7].hint.text==shelf._rows["gear:line:2"].hint.text and shelf._rows[9].hint.text==shelf._rows["gear:line:3"].hint.text and shelf._rows[12].hint.text==shelf._rows["gear:line:4"].hint.text,"hook hints share the same stage weights")
+		var hint:Label=shelf._rows[7].hint
+		check(hint.get_theme_font("font").get_string_size(hint.text,HORIZONTAL_ALIGNMENT_LEFT,-1,hint.get_theme_font_size("font_size")).x<=hint.size.x,"recommended hook hint fits the actual scroll row")
 	else:
 		shelf._rows["gear:line:2"].buy.pressed.emit()
 		check(not p.has_gear(&"line",2),"older driver cannot purchase")

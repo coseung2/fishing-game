@@ -6,7 +6,6 @@ extends VBoxContainer
 
 const Kit := preload("res://ui/Kit.gd")
 const Purse := preload("res://scripts/shop/Purse.gd")
-const Hooks := preload("res://scripts/fishing/Hooks.gd")
 const Baits := preload("res://scripts/fishing/Baits.gd")
 const Pictures := preload("res://ui/TacklePictures.gd")
 const BAGS := ["paste", "maggot", "corn", "shrimp", "chum"]
@@ -14,8 +13,7 @@ const SIZES := [3, 7, 9, 12]
 const WIRE := "wire"
 ## One line each: who takes it.
 const ABOUT := {"paste": "붕어와 잉어. 물고기를 모아요", "maggot": "빙어와 몰개 같은 작은 물고기",
-	"corn": "잉어와 초어. 입질은 더뎌요", "shrimp": "메기와 배스, 쏘가리", "chum": "제주 갯바위. 물살에 태워 흘려요",
-	3: "도감용 작은 물고기", 7: "한 뼘 넘는 물고기", 9: "팔뚝만 한 물고기", 12: "아주 큰 물고기"}
+	"corn": "잉어와 초어. 입질은 더뎌요", "shrimp": "메기와 배스, 쏘가리", "chum": "제주 갯바위. 물살에 태워 흘려요"}
 ## How much of its picture a hook fills, so that a bigger one looks bigger.
 const FILLS := {3: .46, 5: .56, 7: .66, 9: .80, 12: 1.0}
 
@@ -249,7 +247,7 @@ func _build() -> void:
 			_gear_list.add_child(_row(id,Purse.GEAR_NAMES[kind][grade-1],about,null,Pictures.key_of(kind,_gear_state())))
 	for size: int in SIZES:
 		_gear_order.append(size)
-		_gear_list.add_child(_row(size, "%d호 바늘" % size, "%s, %s까지 버텨요" % [ABOUT[size], Hooks.made_for(size)], null, Pictures.key_of(&"hook", _state(size))))
+		_gear_list.add_child(_row(size, "%d호 바늘" % size, _hook_about(size), null, Pictures.key_of(&"hook", _state(size))))
 	_gear_order.append(WIRE)
 	_gear_list.add_child(_row(WIRE, "와이어 목줄", "이빨에 강해요, 다른 고기는 덜 물어요", null, Pictures.key_of(&"leader", _leader_state())))
 
@@ -260,6 +258,12 @@ func _build() -> void:
 static func _gear_about(kind:StringName,grade:int)->String:
 	var weights:Dictionary={&"line":["","1~2kg","3~5kg","10kg"],&"rod":["","1~5kg","10kg"],&"reel":["","3~10kg"]}
 	return "%s급 물고기에 어울려요"%weights[kind][grade-1]
+
+## The shop uses the same progression weight as each line stage. The detailed
+## hook/leader limits on the tackle bench have their own unchanged wording.
+static func _hook_about(size:int)->String:
+	if size==3: return "입이 작은 물고기에 어울려요"
+	return _gear_about(&"line",{7:2,9:3,12:4}[size])
 
 func _column(title: String) -> VBoxContainer:
 	var column := VBoxContainer.new()
