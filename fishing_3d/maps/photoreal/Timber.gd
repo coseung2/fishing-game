@@ -34,9 +34,45 @@ static func put(world: Node3D, tool: SurfaceTool, mat: Material, at := Transform
 
 ## A bevelled piece turned by `pose`.
 static func piece(tool: SurfaceTool, pose: Transform3D, size: Vector3, bevel: float) -> void:
+	var one := Held.new()
+	one.arrays = _cut_box(size, bevel)
+	tool.append_from(one, 0, pose)
+
+
+## Arrays handed to SurfaceTool.append_from as they stand. A mesh made by the
+## renderer has to be asked for them back, which waits.
+class Held extends Mesh:
+	var arrays: Array
+	func _get_surface_count() -> int: return 1
+	func _surface_get_arrays(_surface: int) -> Array: return arrays
+	func _surface_get_primitive_type(_surface: int) -> int: return Mesh.PRIMITIVE_TRIANGLES
+
+
+## Pieces already cut, by size and bevel: the same few come up over and over.
+static var _cut := {}
+static var _cut_lock := Mutex.new()
+
+
+static func _cut_box(size: Vector3, bevel: float) -> Array:
+	var key := [size, bevel]
+	_cut_lock.lock()
+	var found: Array = _cut.get(key, [])
+	_cut_lock.unlock()
+	if not found.is_empty(): return found
 	var one := Mesher.surface()
 	Mesher.box(one, Vector3.ZERO, size, bevel, 1.0, 2)
-	tool.append_from(one.commit(), 0, pose)
+	found = one.commit_to_arrays()
+	# As the renderer handed them back: it keeps a normal in two 16-bit numbers.
+	var normals: PackedVector3Array = found[Mesh.ARRAY_NORMAL]
+	for i in normals.size():
+		var packed := (normals[i].octahedron_encode() * 65535.0).floor()
+		normals[i] = Vector3.octahedron_decode(packed / 65535.0)
+	found[Mesh.ARRAY_NORMAL] = normals
+	_cut_lock.lock()
+	if _cut.size() >= 256: _cut.clear()
+	_cut[key] = found
+	_cut_lock.unlock()
+	return found
 
 
 ## A pole along `path` as cut from a young tree: thicker at its foot, a little

@@ -9,6 +9,7 @@ extends RefCounted
 ## near geometry; rows 2..4 use the low geometry. This is static staging, not a
 ## camera-distance LOD system. Check actual play camera and Windows Forward+.
 
+const Bake := preload("res://maps/photoreal/harbour/HarbourBake.gd")
 const GlassShader := preload("res://maps/photoreal/harbour/HarbourBuildingGlass.gdshader")
 const ROOT := "res://assets/photoreal/harbour_village/"
 const WINDOW_ROOT := "res://assets/photoreal/harbour_village_windows/"
@@ -204,6 +205,11 @@ class Batch:
 				indices[offset + i] = first + ix[i]
 
 	func as_mesh() -> ArrayMesh:
+		var result := ArrayMesh.new()
+		result.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, packed())
+		return result
+
+	func packed() -> Array:
 		var arrays := []
 		arrays.resize(Mesh.ARRAY_MAX)
 		arrays[Mesh.ARRAY_VERTEX] = vertices
@@ -213,9 +219,7 @@ class Batch:
 			arrays[Mesh.ARRAY_TEX_UV2] = room_field
 		arrays[Mesh.ARRAY_COLOR] = colors
 		arrays[Mesh.ARRAY_INDEX] = indices
-		var result := ArrayMesh.new()
-		result.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
-		return result
+		return arrays
 
 
 # Optional #862 facade kit. No dependency on those assets if absent or partial.
@@ -224,6 +228,13 @@ var _facade862: RefCounted
 var _masonry_kit_active := false
 var _assets: Dictionary = {}
 var _batches: Dictionary = {}
+## The world whose baked file keeps the finished batches. Unset, each piece is
+## batched as it comes (the kit's own trials look at the batches then).
+var keeper: Node = null
+## With a keeper, what goes into the batches, in order: [finish, arrays, pose,
+## roof, room groups, window states, wall detail]. Worked through in finish(),
+## and not at all when the baked file already holds the result.
+var _jobs: Array = []
 var _material_cache: Dictionary = {}
 var _finish_shader: Shader
 var _ready := false
@@ -569,10 +580,66 @@ func _collect(node: Node, parent_pose: Transform3D, result: Array[Dictionary]) -
 	return true
 
 
-func _bucket(key: String) -> Batch:
+func _queue(key: String, arrays: Array, pose: Transform3D, roof: Dictionary = {}, room_groups: Array = [], window_states: Array = [], wall_detail: bool = false) -> void:
+	if keeper != null:
+		_jobs.append([key, arrays, pose, roof, room_groups, window_states, wall_detail])
+		return
 	if not _batches.has(key):
 		_batches[key] = Batch.new()
-	return _batches[key] as Batch
+	(_batches[key] as Batch).append(arrays, pose, roof, room_groups, window_states, wall_detail)
+
+
+func _built(jobs: Array) -> Dictionary:
+	var by := {}
+	for job: Array in jobs:
+		if not by.has(job[0]):
+			by[job[0]] = Batch.new()
+		(by[job[0]] as Batch).append(job[1], job[2], job[3], job[4], job[5], job[6])
+	return _filled(by)
+
+
+static func _filled(by: Dictionary) -> Dictionary:
+	var rows := {}
+	for key: String in by:
+		if not (by[key] as Batch).indices.is_empty():
+			rows[key] = (by[key] as Batch).packed()
+	return rows
+
+
+## {finish: surface arrays}. The facade kit brings its own walls when `walls_done`.
+func _rows(world: Node, walls_done: bool) -> Dictionary:
+	if keeper == null:
+		var by := _batches.duplicate()
+		if walls_done:
+			by.erase("wall")
+		return _filled(by)
+	var jobs := _jobs.filter(func(job: Array) -> bool: return not (walls_done and job[0] == "wall"))
+	if not Bake.available(world):
+		return _built(jobs)
+	# What the result depends on: each job, and each imported surface once.
+	var surfaces: Array = []
+	var what: Array = []
+	for job: Array in jobs:
+		var at := -1
+		for i in surfaces.size():
+			if is_same(surfaces[i], job[1]):
+				at = i
+				break
+		if at < 0:
+			at = surfaces.size()
+			surfaces.append(job[1])
+		what.append([job[0], at, job[2], job[3], job[4], job[5], job[6]])
+	var stamp := HashingContext.new()
+	stamp.start(HashingContext.HASH_SHA256)
+	stamp.update(var_to_bytes(what))
+	for arrays: Array in surfaces:
+		stamp.update(var_to_bytes(arrays))
+	var key := stamp.finish()
+	var make := func() -> Dictionary: return {"key": key, "rows": _built(jobs)}
+	var part: Variant = world.keep("harbour_village_batches", make)
+	if part is Dictionary and part.get("key") == key and part.get("rows") is Dictionary:
+		return part.rows
+	return _built(jobs)
 
 
 func _append(id: String, lod: String, pose: Transform3D, serial: int, wall_idx: int = -1, roof_style: String = "", window_states: Array = []) -> void:
@@ -589,15 +656,15 @@ func _append(id: String, lod: String, pose: Transform3D, serial: int, wall_idx: 
 		var child_pose: Transform3D = slice["pose"]
 		if house:
 			if tag == "wall":
-				_bucket("wall").append(slice["arrays"], pose * child_pose, _wall_paint(WALL_COLORS[wall_idx], float(entry["wall_ref"])), [], [], true)
+				_queue("wall", slice["arrays"], pose * child_pose, _wall_paint(WALL_COLORS[wall_idx], float(entry["wall_ref"])), [], [], true)
 			elif tag == "roof":
-				_bucket("roof").append(slice["arrays"], pose * child_pose, _roof_paint(roof_style, float(entry["roof_ref"])))
+				_queue("roof", slice["arrays"], pose * child_pose, _roof_paint(roof_style, float(entry["roof_ref"])))
 			elif tag == "joinery":
-				_bucket("joinery").append(slice["arrays"], pose * child_pose, {}, entry["room_groups"], window_states)
+				_queue("joinery", slice["arrays"], pose * child_pose, {}, entry["room_groups"], window_states)
 			else:
-				_bucket(tag).append(slice["arrays"], pose * child_pose)
+				_queue(tag, slice["arrays"], pose * child_pose)
 		else:
-			_bucket(tag).append(slice["arrays"], pose * child_pose)
+			_queue(tag, slice["arrays"], pose * child_pose)
 
 
 func _roof_paint(style: String, ref_luminance: float) -> Dictionary:
@@ -1045,7 +1112,7 @@ func _yard_top(at: Vector3, w: float, front: float, rear: float) -> void:
 	arrays[Mesh.ARRAY_TEX_UV] = uv
 	arrays[Mesh.ARRAY_COLOR] = PackedColorArray([c,c,c,c])
 	arrays[Mesh.ARRAY_INDEX] = PackedInt32Array([0,1,2,0,2,3])
-	_bucket("roof").append(arrays, Transform3D.IDENTITY)
+	_queue("roof", arrays, Transform3D.IDENTITY)
 
 
 ## Retain each raised pad on downhill and side edges. Old _yard collision
@@ -1242,11 +1309,11 @@ func add_window_insert_758(wall_pose: Transform3D, aperture: Vector2, style: int
 		var tag := String(slice["tag"])
 		var t: Transform3D = fitted * (slice["pose"] as Transform3D)
 		if tag == "glass":
-			_bucket("glass").append(slice["arrays"], t)
+			_queue("glass", slice["arrays"], t)
 		elif tag == "joinery":
-			_bucket("joinery").append(slice["arrays"], t, {}, spec["groups"], [light_state])
+			_queue("joinery", slice["arrays"], t, {}, spec["groups"], [light_state])
 		else:
-			_bucket("joinery").append(slice["arrays"], t) # mineral reveal on the removable insert
+			_queue("joinery", slice["arrays"], t) # mineral reveal on the removable insert
 	return true
 
 
@@ -1320,24 +1387,24 @@ func finish(world: Node3D) -> Dictionary:
 	var calls := 0
 	# Stage first: legacy surfaces remain intact if any component of the add-on fails.
 	var facade: Dictionary = _facade862.seal(world) if _facade862 != null else {}
+	var rows := _rows(world, not facade.is_empty())
 	if not facade.is_empty():
-		_batches["wall"] = facade["static"] # real invariant shell, not an invisible backer
-	var keys := _batches.keys()
+		rows["wall"] = (facade["static"] as Batch).packed() # real invariant shell, not an invisible backer
+	var keys := rows.keys()
 	keys.sort()
 	for key: String in keys:
-		var b := _batches[key] as Batch
-		if b.indices.is_empty():
-			continue
 		var instance := MeshInstance3D.new()
 		instance.name = "HarbourVillageBatch_" + key
-		instance.mesh = b.as_mesh()
+		var mesh := ArrayMesh.new()
+		mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, rows[key])
+		instance.mesh = mesh
 		instance.material_override = facade["wall_material"] if key == "wall" and not facade.is_empty() else _material(key)
 		if key == "wall" and not facade.is_empty():
 			instance.add_child(facade["detail"]) # all mesh vertices are in village-local metric coordinates
 		instance.gi_mode = GeometryInstance3D.GI_MODE_STATIC
 		instance.visibility_range_end = 260.0
 		world.add_child(instance)
-		triangles += floori(float(b.indices.size()) / 3.0)
+		triangles += floori(float((rows[key][Mesh.ARRAY_INDEX] as PackedInt32Array).size()) / 3.0)
 		calls += 1
 	if _legacy_mortar != null and not _legacy_mortar.indices.is_empty():
 		var mortar := MeshInstance3D.new()
