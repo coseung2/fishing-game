@@ -5,7 +5,7 @@ const TugSurfaceCue:=preload("res://scripts/fishing/TugSurfaceCue.gd")
 const Net:=preload('res://assets/LandingNet.gd')
 var game
 var specimen
-var net=Node3D.new()
+var net: Node3D
 var origin=Vector3.ZERO
 var elapsed=0.0
 var jumping=false
@@ -103,6 +103,14 @@ func show_left(count:int)->void:
 		specimen.queue_free()
 		specimen=more.pop_front()
 		real_size=specimen.get_meta('long')
+## A small fish may be put into the bait bucket even if the fish before it
+## cannot fit. Remove that particular specimen, not a different one.
+func remove_kept(index:int)->void:
+	if index==0:
+		if not more.is_empty(): show_left(more.size())
+	elif index<=more.size():
+		more.pop_at(index-1).queue_free()
+
 ## While a catch is looked at the water behind it is a little darker.
 var _veil: MeshInstance3D
 func _stand_out(on: bool):

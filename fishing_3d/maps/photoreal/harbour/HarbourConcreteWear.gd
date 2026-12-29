@@ -5,6 +5,7 @@ extends RefCounted
 const Timber=preload('res://maps/photoreal/Timber.gd')
 const Mesher=preload('res://assets/AquariumMeshes.gd')
 const Fidelity=preload('res://maps/Fidelity.gd')
+const Bake=preload('res://maps/photoreal/harbour/HarbourBake.gd')
 const MAX_BARN:=850
 const MAX_ALGAE:=500
 static func _edge_value(h:float,i:int,ct:int)->float:
@@ -280,17 +281,41 @@ static func _crust_source(src:Mesh,poses:Array,barn:SurfaceTool,alg:SurfaceTool,
 		if state.has("samples"):state.samples.append([at,n,r,row[4],row[5],row[6],is_alg])
 	state.barn=int(state.get('barn',0))+nb
 	state.alg=int(state.get('alg',0))+na
+static func _crust_arrays(sources:Array)->Dictionary:
+	var barn:=Mesher.surface();var alg:=Mesher.surface()
+	var counted:={'barn':0,'alg':0}
+	for i in sources.size():
+		var src:Array=sources[i];_crust_source(src[0],src[1],barn,alg,counted,613+i*31)
+	var out:={'barn':counted.barn,'alg':counted.alg,'barn_arrays':[],'alg_arrays':[]}
+	for row:Array in [[barn,'barn'],[alg,'alg']]:
+		if out[row[1]]<=0:continue
+		var tool:SurfaceTool=row[0]
+		tool.index();tool.generate_tangents()
+		out[row[1]+'_arrays']=tool.commit_to_arrays()
+	return out
 static func encrust(world,sources:Array)->Dictionary:
 	var m:=Fidelity.scan_material('concrete_wall_007',1.8,Color('e9e7d7'))
 	var a:=Fidelity.scan_material('concrete_wall_007',2.1,Color('4b5940'))
 	var state:={'barn':0,'alg':0}
 	if m==null or a==null:return state
-	var barn:=Mesher.surface();var alg:=Mesher.surface()
-	for i in sources.size():
-		var src:Array=sources[i];_crust_source(src[0],src[1],barn,alg,state,613+i*31)
-	for row:Array in [[barn,m,state.barn,'SolbaramBarnacles'],[alg,a,state.alg,'SolbaramAlgaeCrust']]:
+	# Thousands of little shells, the same every time: kept in the baked file.
+	var part:Dictionary
+	if Bake.available(world):
+		var of:=[]
+		for src:Array in sources:of.append([(src[0] as Mesh).get_aabb(),src[1]])
+		var make:=func()->Dictionary:
+			var made:=_crust_arrays(sources)
+			made.input=of
+			return made
+		part=world.keep('harbour_crust',make)
+		if part.get('input')!=of:part=_crust_arrays(sources)
+	else:part=_crust_arrays(sources)
+	state.barn=part.barn;state.alg=part.alg
+	for row:Array in [[part.barn_arrays,m,state.barn,'SolbaramBarnacles'],[part.alg_arrays,a,state.alg,'SolbaramAlgaeCrust']]:
 		if row[2]<=0:continue
-		var node:=Timber.put(world,row[0],row[1],Transform3D.IDENTITY,52.)
+		var mesh:=ArrayMesh.new()
+		mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES,row[0])
+		var node:=Bake.install(world,mesh,row[1],Transform3D.IDENTITY,52.)
 		node.name=row[3];node.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		row[1].vertex_color_use_as_albedo=true;row[1].roughness=.88
 		state[row[3]+'_tris']=node.mesh.surface_get_array_index_len(0)/3

@@ -467,33 +467,35 @@ func records(folder: String) -> void:
 		land([12.4, 10.0, 8.6])
 		check(g.screen == "result" and g.strung.size() == 2 and g.landing.more.size() == 2, "three are on the card")
 		var worth: int = g._worth(place)
-		check(worth == [12.4, 10.0, 8.6].reduce(func(sum: int, cm: float) -> int: return sum + Purse.worth(f.catalog[bingeo], cm, place), 0), "its price is that of all three: %d" % worth)
+		var expected: int = [12.4,10.0,8.6].reduce(func(sum,cm): return sum+Purse.live_reward(f.catalog[bingeo],cm),0) if place=="bag" else 0
+		check(worth==expected and (g.card._live_count==3 and g.card._live_value==expected if place=="bag" else true),"three small fish pay half only when put into the bait bucket")
 		g.decide(place)
 		if place == "release":
 			check(g.screen == "release" and g.landing.more.size() == 2, "all three go back")
 			g.landing._process(1.2)
 		check(g.screen == "play" and g.pending.is_empty() and g.strung.is_empty() and g.landing.more.is_empty(), "one choice puts them all away")
-		check(g.message.text.begins_with({"bag": "보관 완료 3마리", "tank": "수족관 입수 3마리", "release": "방생 완료 3마리"}[place]), "and says how many: %s" % g.message.text)
-		if worth > 0: check("+" + Purse.won(worth) in g.message.text, "and what they brought: %s" % g.message.text)
+		check(g.message.text.begins_with({"bag": "어망에 담음 3마리", "tank": "수족관 입수 3마리", "release": "방생 완료 3마리"}[place]), "and says how many: %s" % g.message.text)
+		check(("반값 +"+Purse.won(expected) in g.message.text) if place=="bag" else "원" not in g.message.text, "only bait half-reward shown: %s" % g.message.text)
 		var rows: Array = g.ext_records.slice(had[0])
 		check(rows.size() == 3 and rows.map(func(row: Dictionary) -> float: return snappedf(row.cm, .1)) == [12.4, 10.0, 8.6] and rows.all(func(row: Dictionary) -> bool: return row.place == place and int(row.id) == bingeo), "three records, each its own fish: %s" % [rows])
 		check(f.catch_log.count() == had[1] + 3, "three in the log")
 		var asked := 0
 		for id: String in purse.paid.slice(had[3]): asked += int(Purse.REQUESTS[id])
-		check(purse.points == had[2] + worth + asked, "paid once each: %d, %d, %d" % [had[2], worth, purse.points])
+		check(purse.points == had[2] + asked + expected, "paid once each: %d, %d, %d" % [had[2], worth, purse.points])
 		await process_frame
 	var last: Dictionary = f.catch_log.recent()[-1]
 	check(last.cm == 8.6 and last.rig == Rigs.STRING.rig and last.place == PLACE and last.bait == "worm" and last.spot == "deep", "the log knows how each was caught: %s" % last)
 	# One alone is as it always was.
 	land([10.4])
 	g.decide("bag")
-	check(g.message.text.begins_with("보관 완료  +"), "one alone is counted for nobody: %s" % g.message.text)
+	check(g.message.text.begins_with("어망에 담음") and ("반값 +"+Purse.won(Purse.live_reward(f.catalog[bingeo],10.4))) in g.message.text, "one alone also receives the bait reward: %s" % g.message.text)
 	# The file is the same kind of file: an untouched reader takes it whole.
 	var again := Store.new(Store.path_for(g.save_path), Store.keys_for(f.catalog))
 	check(again.readable() and again.rows.size() == g.ext_records.size() and again.rows.all(func(row: Dictionary) -> bool: return row.keys().all(func(key: String) -> bool: return key in ["id", "species", "cm10", "grams", "place", "appearance_seed"])), "the save's form is unchanged")
 	# A disk that gives out in the middle loses nothing and writes nothing twice.
 	var had: int = g.ext_records.size()
 	var points: int = purse.points
+	var bait_before:int=purse.left("minnow")
 	var logged: int = f.catch_log.count()
 	var failing := Failing.new(Store.path_for(g.save_path), Store.keys_for(f.catalog))
 	failing.left = 1
@@ -505,8 +507,8 @@ func records(folder: String) -> void:
 	check(g.ext_records.size() == had + 1 and f.catch_log.count() == logged + 1, "and only that one is written down")
 	failing.left = 9
 	g.decide("bag")
-	check(g.screen == "play" and g.ext_records.size() == had + 3 and f.catch_log.count() == logged + 3 and purse.points >= points + worth, "choosing again keeps the rest: %d %d" % [g.ext_records.size() - had, purse.points - points])
-	check("+" + Purse.won(worth) in g.message.text and not "밀린" in g.message.text, "and pays for all three: %s" % g.message.text)
+	check(g.screen == "play" and g.ext_records.size() == had + 3 and f.catch_log.count() == logged + 3 and purse.points == points+worth and purse.left("minnow")==bait_before+3, "choosing again keeps the rest: %d %d" % [g.ext_records.size() - had, purse.points - points])
+	check(worth>0 and ("반값 +"+Purse.won(worth)) in g.message.text and "미끼통" in g.message.text, "all three add bait, paid once including first partial receipt: %s" % g.message.text)
 	g.collection = Store.new(Store.path_for(g.save_path), Store.keys_for(f.catalog))
 
 

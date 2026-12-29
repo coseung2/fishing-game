@@ -244,10 +244,18 @@ static func lily(k:int,lod:int)->ArrayMesh:
 	if k!=1:_flower(m,Vector2(.018,.057),PHASES[k],lod)
 	return m.mesh()
 
-static func forms()->Dictionary:
-	var result:={"lily":[],"duckweed":[]}
+static func lilies()->Array:
+	var result := []
 	for k in 3:
-		var li:=[];var du:=[]
-		for lod in 3:li.append(lily(k,lod));du.append(duck(k,lod))
-		result.lily.append(li);result.duckweed.append(du)
+		var seq := []
+		for lod in 3: seq.append(lily(k,lod))
+		result.append(seq)
+	return result
+
+static func forms()->Dictionary:
+	var result:={"lily":lilies(),"duckweed":[]}
+	for k in 3:
+		var du:=[]
+		for lod in 3:du.append(duck(k,lod))
+		result.duckweed.append(du)
 	return result

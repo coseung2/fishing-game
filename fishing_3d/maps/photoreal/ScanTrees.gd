@@ -52,10 +52,16 @@ static func meshes(world, id: String, turning := 0.0) -> Array:
 	var key := '%s|%.2f' % [id, turning]
 	var out: Array = _meshes.get(key, [])
 	if out.is_empty():
-		var scene: Node = load(DIR + id + '.glb').instantiate()
+		# Read afresh, not copied: a copy reads each mesh back from the renderer.
+		var scene: Node = (ResourceLoader.load(DIR + id + '.glb', '', ResourceLoader.CACHE_MODE_IGNORE) as PackedScene).instantiate()
 		var spec: Dictionary = KINDS[id]
+		var models := []
 		for level in 4:
-			var mesh: ArrayMesh = (scene.find_child('l%d' % level, true, false) as MeshInstance3D).mesh.duplicate()
+			var model: ArrayMesh = (scene.find_child('l%d' % level, true, false) as MeshInstance3D).mesh
+			# Levels that share a mesh still each need their own to dress.
+			models.append(model.duplicate() if model in models else model)
+		for level in 4:
+			var mesh: ArrayMesh = models[level]
 			var tall := mesh.get_aabb().end.y
 			if level == 0: _heights[id] = tall
 			for s in mesh.get_surface_count():
@@ -215,6 +221,7 @@ static func plant_far(world, rows: Array, turning := {}) -> void:
 		node.multimesh = mm
 		node.position = at
 		node.name = 'ScanTreeFar_%s_%d_%d' % [id, row[1].x, row[1].y]
+		node.set_meta(&'laid_rows', row[4]) # Read in place of the buffer.
 		# The lake never mirrors the farthest hills' trees over the near ones.
 		if away > MIRRORED: node.layers = EYE_LAYER
 		node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF

@@ -96,7 +96,7 @@ func exercise(folder: String) -> void:
 		"a fish on the card is not logged yet")
 	lake.decide("bag")
 	check(lake.screen == "play" and book.count() == 1 and FileAccess.file_exists(book._path), "keeping the carp logs it")
-	check(str(lake.message.text).begins_with("보관 완료"), "the card's own line comes first: %s" % lake.message.text)
+	check(str(lake.message.text).begins_with("어망에 담음"), "the card's own line comes first: %s" % lake.message.text)
 	check(lake._later_notices.size() == 2 and lake._later_notices[0] == "기록: %s 첫 조과 24.0cm" % carp_name
 		and lake._later_notices[1] == "의뢰 완료: 붕어 한 마리 낚기  +2,000원", "the log's news waits behind it: %s" % str(lake._later_notices))
 	lake._next_later_notice()

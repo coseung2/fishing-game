@@ -545,8 +545,8 @@ static func _clods(life) -> void:
 		node.visibility_range_fade_mode = GeometryInstance3D.VISIBILITY_RANGE_FADE_SELF
 
 
-static func build(life) -> void:
-	_clods(life)
+## Where every burrow, pellet and shell lies: tile -> six lists of poses.
+static func _strewn() -> Dictionary:
 	var tiles := {}
 	var x0 := int(floor(-BOUND / CELL))
 	var x1 := int(ceil(BOUND / CELL))
@@ -556,6 +556,12 @@ static func build(life) -> void:
 		for ix in range(x0, x1):
 			var c := center_at(ix, iz)
 			if c.is_finite(): _grow(ix, iz, c.x, c.y, tiles)
+	return tiles
+
+
+static func build(life) -> void:
+	_clods(life)
+	var tiles: Dictionary = life.world.keep('near', _strewn)
 	if tiles.is_empty(): return
 	var meshes: Array = [_hole(), _pellet(), _clam(), _oyster(), _shard(), _shell_rim()]
 	var names := ['burrow', 'pellet', 'clam', 'oyster', 'shard', 'shellrim']

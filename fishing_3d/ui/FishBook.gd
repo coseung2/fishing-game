@@ -526,7 +526,6 @@ func _build() -> void:
 	spread.add_theme_constant_override(&"separation", 24)
 	body.add_child(spread)
 
-	_left = VBoxContainer.new()
 	_left.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_left.add_theme_constant_override(&"separation", 8)
 	spread.add_child(_left)

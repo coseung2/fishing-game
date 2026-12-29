@@ -107,6 +107,12 @@ static func _card(st: SurfaceTool, base: Vector3, way: Vector3, up: Vector3, wid
 
 
 static func _crown(sockets: Array, plant: String, level: int, metre: float, seed_value: int, sculpted:=false) -> ArrayMesh:
+	var m := ArrayMesh.new()
+	m.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, _crown_arrays(sockets, plant, level, metre, seed_value, sculpted))
+	return m
+
+
+static func _crown_arrays(sockets: Array, plant: String, level: int, metre: float, seed_value: int, sculpted:=false) -> Array:
 	var far := level >= 2
 	var page := _page(plant, far)
 	var cells: Array = page.cells.values()
@@ -139,7 +145,7 @@ static func _crown(sockets: Array, plant: String, level: int, metre: float, seed
 			_card(st,from,d,up,long,long,cell,Blades.ownership(seed_value,n,k) if sculpted else number,2 if level==0 else 1,flip,middle,radii,sculpted)
 	st.index()
 	st.generate_tangents()
-	return st.commit()
+	return st.commit_to_arrays()
 
 
 ## Casimbu gallery-only middle distance, physical-length alternate leaf twigs.
@@ -151,7 +157,13 @@ static func _mid_page()->Dictionary:
 	return _mid_book
 
 const MID_MANY:=[15,12]
+## What commit() would tell the mesh about CUSTOM0.
+const MID_FORMAT:=Mesh.ARRAY_CUSTOM_RGBA_FLOAT<<Mesh.ARRAY_FORMAT_CUSTOM0_SHIFT
 static func _mid_crown(sockets:Array,level:int,metre:float,seed_value:int)->ArrayMesh:
+	var m:=ArrayMesh.new()
+	m.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES,_mid_arrays(sockets,level,metre,seed_value),[],{},MID_FORMAT)
+	return m
+static func _mid_arrays(sockets:Array,level:int,metre:float,seed_value:int)->Array:
 	var page:=_mid_page()
 	var cells:Array=page.cells.values()
 	# Twigs at the large end of what grows there: at their middle size a crown
@@ -178,7 +190,7 @@ static func _mid_crown(sockets:Array,level:int,metre:float,seed_value:int)->Arra
 			var own:float=Blades.ownership(seed_value,n,k)
 			var flip:bool=rng.randf()<.5
 			_card(st,from,direction,up.normalized(),size,size,cell,own,2 if level==0 else 1,flip,middle,radii,level==0,true)
-	st.index();st.generate_tangents();return st.commit()
+	st.index();st.generate_tangents();return st.commit_to_arrays()
 
 static func _mid_skin(world,reach:Vector4,tints:Array,metre:float)->ShaderMaterial:
 	var m:=ShaderMaterial.new();m.shader=preload("res://maps/photoreal/CasimbuMidSpray.gdshader")
@@ -245,6 +257,13 @@ const KINDS := [
 	['pinnate', ['f4ffe0', 'ffe9a8'], .95], ['palmate', ['ffffff', 'dfe8b8'], .95]]
 
 
+## A mesh whose arrays are worked out once and kept in the place's baked file.
+static func _kept(world, part: String, make: Callable, flags := 0) -> ArrayMesh:
+	var mesh := ArrayMesh.new()
+	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, world.keep(part, make), [], {}, flags)
+	return mesh
+
+
 static func gallery(world) -> void:
 	var meshes := {}
 	var skins := {}
@@ -258,8 +277,8 @@ static func gallery(world) -> void:
 		var near_key:='r%d_%s'%[v,tall]
 		var mid_key:='m%d_%s'%[v,tall]
 		var seed_value:int=v+(10 if tall else 0)
-		if not meshes.has(near_key):meshes[near_key]=Blades.mesh(node.get_meta('leaf_sockets'),kind[0],metre,seed_value)
-		if not meshes.has(mid_key):meshes[mid_key]=_mid_crown(node.get_meta('leaf_sockets'),0,metre,seed_value)
+		if not meshes.has(near_key):meshes[near_key]=_kept(world,'leaf_'+near_key,func()->Array: return Blades.arrays(node.get_meta('leaf_sockets'),kind[0],metre,seed_value))
+		if not meshes.has(mid_key):meshes[mid_key]=_kept(world,'leaf_'+mid_key,func()->Array: return _mid_arrays(node.get_meta('leaf_sockets'),0,metre,seed_value),MID_FORMAT)
 		if not skins.has(near_key):skins[near_key]=Blades.skin(world,kind[0],REAL_NEAR,kind[1])
 		if not skins.has(mid_key):skins[mid_key]=_mid_skin(world,CURVED_MID,kind[1],metre)
 		var tight:Dictionary={}
@@ -273,7 +292,7 @@ static func gallery(world) -> void:
 		for level in range(1,7):
 			if level==1:
 				var k1:='t%d_%s'%[v,tall]
-				if not meshes.has(k1):meshes[k1]=_mid_crown(node.get_meta('leaf_sockets'),1,metre,seed_value)
+				if not meshes.has(k1):meshes[k1]=_kept(world,'leaf_'+k1,func()->Array: return _mid_arrays(node.get_meta('leaf_sockets'),1,metre,seed_value),MID_FORMAT)
 				if not skins.has(k1):skins[k1]=_mid_skin(world,LEVELS[1],kind[1],metre)
 				_hang(world,meshes[k1],skins[k1],poses,node.position,'%s_leaves_1'%node.name,LEVELS[1],EYE,false,true,1.5)
 				continue
@@ -281,7 +300,7 @@ static func gallery(world) -> void:
 			var form: int = [0, 1, 2, 3, 2, 2, 3][level]
 			var reach: Vector4 = LEVELS[level] if level < 4 else [Vector4(-1, 1, LEVELS[2].x, LEVELS[2].y), Vector4(-1, 1, 54, 3), Vector4(54, 3, 72, 3)][level-4]
 			var key := '%d_%s_%d' % [v, tall, form]
-			if not meshes.has(key): meshes[key] = _crown(node.get_meta('leaf_sockets'), kind[0], form, metre, v + (10 if tall else 0))
+			if not meshes.has(key): meshes[key] = _kept(world, 'leaf_' + key, func() -> Array: return _crown_arrays(node.get_meta('leaf_sockets'), kind[0], form, metre, v + (10 if tall else 0)))
 			var dress := '%d_%s_%d' % [v, tall, level]
 			if not skins.has(dress): skins[dress] = _skin(world, kind[0], form >= 2, 1.0, reach, kind[1], level == 4)
 			_hang(world, meshes[key], skins[dress], poses, node.position, '%s_leaves_%d' % [node.name, level], reach, EYE if level < 2 or level >= 5 else BOTH, level >= 5)

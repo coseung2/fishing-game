@@ -410,9 +410,10 @@ static func _riprap(w) -> void:
 ## The same mesh in at most about `most` triangles.
 static func thinned(mesh: Mesh, most: int) -> ArrayMesh:
 	var from := ImporterMesh.new()
-	from.add_surface(Mesh.PRIMITIVE_TRIANGLES, mesh.surface_get_arrays(0))
+	var read := mesh.surface_get_arrays(0) # Once: each reading waits.
+	from.add_surface(Mesh.PRIMITIVE_TRIANGLES, read)
 	from.generate_lods(80.0, 60.0, [])
-	var arrays := mesh.surface_get_arrays(0)
+	var arrays := read.duplicate()
 	for i in from.get_surface_lod_count(0):
 		arrays[Mesh.ARRAY_INDEX] = from.get_surface_lod_indices(0, i)
 		if arrays[Mesh.ARRAY_INDEX].size() / 3 <= most: break
@@ -894,6 +895,11 @@ static func _inland(w) -> void:
 	# Not on the water mirror's layer: its camera draws layer 1, so the wires
 	# stay in the sky without being mirrored as bright threads on the mud.
 	cables.layers = 2
+	load('res://maps/photoreal/TidalPlants.gd').windbreak(w, windbreak_poses())
+
+
+## CPU placements shared by the windbreak and its headless layout trial.
+static func windbreak_poses() -> Array:
 	var pines := [[], [], []]
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 5220
@@ -908,7 +914,7 @@ static func _inland(w) -> void:
 		if crowded: continue
 		var tall := rng.randf_range(.78, 1.35)
 		pines[rng.randi() % 3].append(Transform3D(Basis(Vector3.UP, rng.randf_range(-.7, .7)).scaled(Vector3(tall * rng.randf_range(.9, 1.15), tall, tall * rng.randf_range(.9, 1.15))), Vector3(x, Shape.height(x, z) - .15, z)))
-	load('res://maps/photoreal/TidalPlants.gd').windbreak(w, pines)
+	return pines
 
 
 ## A far ridge, `long` metres across the view and `high` at its best: worn old

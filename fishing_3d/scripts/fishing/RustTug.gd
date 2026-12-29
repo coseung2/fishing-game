@@ -3,16 +3,26 @@ extends 'res://scripts/fishing/TugFight.gd'
 ## The inherited solver is never stepped. Coordinates here are (right, away, depth).
 const RustTemperament := preload("res://scripts/fishing/RustTemperament.gd")
 const LEGACY_SPECIES := RustTemperament.LEGACY_SPECIES
-const ABI_VERSION := 2
+const ABI_VERSION := 3
+const LEGACY_ABI := 2
 const NATIVE_CLASS := &'RustFishingFight'
-# An older installed DLL still has begin/advance, but not the new validated
-# capacity/profile ABI. Never call its old method with the new argument list.
-static func available() -> bool:
-	if not ClassDB.class_exists(NATIVE_CLASS) or not ClassDB.can_instantiate(NATIVE_CLASS): return false
-	if not ClassDB.class_has_method(NATIVE_CLASS,&'abi_version') or not ClassDB.class_has_method(NATIVE_CLASS,&'begin_v2'):
-		return false
+const GearStages := preload('res://scripts/fishing/GearStages.gd')
+# The earlier v2 DLL is safe on its exact old path. A v3 DLL accepts the new
+# independent gear stages. Unknown/v1 ABIs must fall back to Classic.
+static func native_version() -> int:
+	if not ClassDB.class_exists(NATIVE_CLASS) or not ClassDB.can_instantiate(NATIVE_CLASS): return 0
+	if not ClassDB.class_has_method(NATIVE_CLASS,&'abi_version') or not ClassDB.class_has_method(NATIVE_CLASS,&'begin_v2'): return 0
 	var probe:Variant=ClassDB.instantiate(NATIVE_CLASS)
-	return probe!=null and probe.abi_version()==ABI_VERSION
+	if probe==null: return 0
+	var version:int=probe.abi_version()
+	if version==ABI_VERSION: return version if ClassDB.class_has_method(NATIVE_CLASS,&'begin_v3') else 0
+	return version if version==LEGACY_ABI else 0
+
+static func available() -> bool:
+	return native_version()!=0
+
+static func rated_available() -> bool:
+	return native_version()==ABI_VERSION
 ## The spool's line holds this much more than the leader tied to it.
 const LINE_OVER:=1.12
 var core
@@ -26,14 +36,21 @@ var remaining_m:=0.0
 var spool_bound:=false
 var broken_part:=''
 var _origin:=Vector2.ZERO
+# ZERO explicitly retains the v2 API for existing direct callers.
+var gear_stages:=Vector3i.ZERO
+var main_limit_kgf:=0.0
 
 ## fray: strength the leader loses in a second at full load (Hooks.fray).
-func begin_native(species:String, seed_value:int, feet:Vector2, fray:float, capacity:float, mass:float, speed:float, catalog_row:Dictionary={}) -> bool:
-	if not available(): return false
+func begin_native(species:String, seed_value:int, feet:Vector2, fray:float, capacity:float, mass:float, speed:float, catalog_row:Dictionary={}, stages:=Vector3i.ZERO) -> bool:
+	var version:=native_version()
+	if version==0: return false
 	if not is_finite(capacity) or capacity<1.0 or capacity>1000.0 or not is_finite(mass) or mass<=0.0 or not is_finite(speed):
 		return false
 	core=ClassDB.instantiate(NATIVE_CLASS)
-	if core==null or core.abi_version()!=ABI_VERSION: return false
+	if core==null or core.abi_version()!=version: return false
+	if stages!=Vector3i.ZERO and not GearStages.valid(stages): core=null; return false
+	gear_stages=stages if version==ABI_VERSION else Vector3i.ZERO
+	main_limit_kgf=GearStages.line_kgf(gear_stages) if GearStages.valid(gear_stages) else line_limit*LINE_OVER
 	# Preserve the exact original three profiles and their historical minimum
 	# mass/force setup. Generic fish use the actual catalog weight, including
 	# true small fish, and the same established thrust formula.
@@ -45,7 +62,9 @@ func begin_native(species:String, seed_value:int, feet:Vector2, fray:float, capa
 	var at:=Vector3(-feet.x,-fz,feet.y-fy)
 	# One catalog-only preference mapping per strike, not per physics tick.
 	var temperament:=RustTemperament.preferences(species,catalog_row,mass)
-	if not core.begin_v2(species,seed_value,weight,force,Vector3(line_limit*LINE_OVER,line_limit,strain_load()),at,depth_max,drag_step,wear,fray,capacity,temperament):
+	var ratings:=Vector3(main_limit_kgf,line_limit,strain_load())
+	var begun:bool=core.begin_v3(species,seed_value,weight,force,ratings,at,depth_max,drag_step,wear,fray,capacity,temperament,gear_stages) if GearStages.valid(gear_stages) else core.begin_v2(species,seed_value,weight,force,ratings,at,depth_max,drag_step,wear,fray,capacity,temperament)
+	if not begun:
 		core=null
 		return false
 	line=at.distance_to(Vector3(0,1.4,0)+Vector3(0,sin(.18),-cos(.18))*2.16)
@@ -56,11 +75,17 @@ func begin_native(species:String, seed_value:int, feet:Vector2, fray:float, capa
 	return true
 
 ## The load that tires this fish at the full rate (kgf). Not a limit: the hook holds.
-func strain_load() -> float: return minf(5.0,1.3+.9*weight)
+func strain_load() -> float:
+	return GearStages.strain_kgf(weight) if GearStages.valid(gear_stages) else minf(5.0,1.3+.9*weight)
+
+func drag() -> float:
+	return GearStages.drag_kgf(drag_step,gear_stages,capacity_m,line) if GearStages.valid(gear_stages) else super.drag()
 
 ## What the tackle still holds, as a part of what it holds new.
 func holds() -> float:
-	return 1.0 if wear.size()!=7 else clampf(minf(LINE_OVER*(1.0-wear[1]),1.0-wear[2]),0.0,1.0)
+	if wear.size()!=7: return 1.0
+	var line_share:=main_limit_kgf/maxf(line_limit,.001) if GearStages.valid(gear_stages) else LINE_OVER
+	return clampf(minf(line_share*(1.0-wear[1]),1.0-wear[2]),0.0,1.0)
 
 func advance_native(dt:float, wind:bool, lift:bool, notches:int, yaw:float, opened:bool, feet:Vector2, wind_scale:float) -> bool:
 	if core==null: return false

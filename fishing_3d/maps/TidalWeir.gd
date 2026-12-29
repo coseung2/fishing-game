@@ -381,6 +381,27 @@ func _load_kinds(defs: Array) -> void:
 		_kinds.append({"name": nm, "mesh": near, "far": far, "shadow": sh,
 			"box": near.get_aabb(), "mat": _wall_mat, "large": bool(d.get("large", true))})
 		_kind_stones.append([])
+	# Reading a mesh back waits on the renderer: kept in the baked file.
+	var read: Array = _world.keep("stone_points", _kind_readings)
+	if read.size() != _kinds.size(): read = _kind_readings()
+	for k in _kinds.size():
+		_kinds[k]["verts"] = read[k][0]
+		_kinds[k]["norms"] = read[k][1]
+
+
+## [vertices, normals] of each stone kind's near mesh.
+func _kind_readings() -> Array:
+	var out := []
+	for kind: Dictionary in _kinds:
+		var mesh: Mesh = kind.mesh
+		var arr: Array = mesh.surface_get_arrays(0) if mesh.get_surface_count() > 0 else []
+		var verts := PackedVector3Array()
+		var norms := PackedVector3Array()
+		if arr.size() > 0:
+			if arr[Mesh.ARRAY_VERTEX] != null: verts = arr[Mesh.ARRAY_VERTEX]
+			if arr[Mesh.ARRAY_NORMAL] != null: norms = arr[Mesh.ARRAY_NORMAL]
+		out.append([verts, norms])
+	return out
 
 
 func _make_wall_mat() -> ShaderMaterial:
@@ -623,9 +644,7 @@ func _spill_cross(a: Vector2, b: Vector2, c: Vector2) -> float:
 ## Unique local vertices of a stone kind, to project its real footprint.
 func _spill_local_pts(k: int) -> PackedVector3Array:
 	if _spill_shade_pts.has(k): return _spill_shade_pts[k]
-	var mesh: Mesh = _kinds[k].mesh
-	var arr: Array = mesh.surface_get_arrays(0)
-	var soup: PackedVector3Array = arr[Mesh.ARRAY_VERTEX]
+	var soup: PackedVector3Array = _kinds[k].verts
 	var seen := {}
 	var out := PackedVector3Array()
 	for p in soup:
@@ -648,6 +667,24 @@ func _build_spill_shadows() -> void:
 	sh.code = "shader_type spatial;\nrender_mode unshaded, blend_mix, depth_draw_never, cull_back, shadows_disabled;\nvoid fragment() { ALBEDO = COLOR.rgb; ALPHA = COLOR.a; }\n"
 	_spill_shade_mat = ShaderMaterial.new()
 	_spill_shade_mat.shader = sh
+	var shades: Dictionary = _world.keep("spill_shades", _spill_shapes)
+	for slot in shades:
+		var mesh := ArrayMesh.new()
+		mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, shades[slot])
+		var node := MeshInstance3D.new()
+		node.name = "Weir_spill_shade_%d" % int(slot)
+		node.mesh = mesh
+		node.material_override = _spill_shade_mat
+		node.layers = 4
+		node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		node.visible = false
+		add_child(node)
+		_spill_shade_nodes[int(slot)] = node
+
+
+## The mesh arrays of those decals, by slot.
+func _spill_shapes() -> Dictionary:
+	var out := {}
 	for slot in _slot_spills:
 		var verts := PackedVector3Array()
 		var cols := PackedColorArray()
@@ -713,17 +750,8 @@ func _build_spill_shadows() -> void:
 		arrays[Mesh.ARRAY_NORMAL] = norms
 		arrays[Mesh.ARRAY_COLOR] = cols
 		arrays[Mesh.ARRAY_INDEX] = idx
-		var mesh := ArrayMesh.new()
-		mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
-		var node := MeshInstance3D.new()
-		node.name = "Weir_spill_shade_%d" % int(slot)
-		node.mesh = mesh
-		node.material_override = _spill_shade_mat
-		node.layers = 4
-		node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		node.visible = false
-		add_child(node)
-		_spill_shade_nodes[int(slot)] = node
+		out[slot] = arrays
+	return out
 
 
 func _stone_box_world(xf: Transform3D, box: AABB) -> AABB:
@@ -744,8 +772,7 @@ func _find_perch() -> void:
 
 func _kind_points(k: int) -> PackedVector3Array:
 	if not _kind_verts.has(k):
-		var arr: Array = _kinds[k].mesh.surface_get_arrays(0) if _kinds[k].mesh != null else []
-		_kind_verts[k] = arr[Mesh.ARRAY_VERTEX] if arr.size() > 0 and arr[Mesh.ARRAY_VERTEX] != null else PackedVector3Array()
+		_kind_verts[k] = _kinds[k].verts
 	return _kind_verts[k]
 
 
@@ -848,9 +875,8 @@ func _shell_points(si: int, tide: float) -> Array:
 	var xf := _stones[si]
 	var mesh: Mesh = _kinds[_stone_kind[si]].mesh
 	if mesh == null or mesh.get_surface_count() == 0: return []
-	var arr: Array = mesh.surface_get_arrays(0)
-	var verts: PackedVector3Array = arr[Mesh.ARRAY_VERTEX]
-	var norms: PackedVector3Array = arr[Mesh.ARRAY_NORMAL]
+	var verts: PackedVector3Array = _kinds[_stone_kind[si]].verts
+	var norms: PackedVector3Array = _kinds[_stone_kind[si]].norms
 	if norms.size() != verts.size(): return []
 	var tw: float = tide + (_stone_wobble[si] * 2.0 - 1.0) * WET_WOBBLE
 	var out: Array = []

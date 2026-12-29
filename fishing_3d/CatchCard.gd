@@ -21,6 +21,8 @@ var snap_name=''
 var previous_save_uncertain := false
 var _shop_rewards := Vector2i.ZERO
 var _freed_reward := 0
+var _live_count := 0
+var _live_value := 0
 func _ready():
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	mouse_filter=MOUSE_FILTER_IGNORE
@@ -33,15 +35,19 @@ func open(best,first:=false,known:={}):
 	note=''
 	_shop_rewards=Vector2i.ZERO
 	_freed_reward=0
+	_live_count=0
+	_live_value=0
 	previous_save_uncertain=false
 	can_release_unrecorded=false
 	confirming_unrecorded=false
 	hover=-1
 	show()
 	queue_redraw()
-func show_shop_rewards(bag: int, tank: int, freed := 0) -> void:
+func show_shop_rewards(bag: int, tank: int, freed := 0, live_count := 0, live_value := 0) -> void:
 	_shop_rewards=Vector2i(bag,tank)
 	_freed_reward=freed
+	_live_count=live_count
+	_live_value=live_value
 	queue_redraw()
 
 func save_failed(text):
@@ -57,13 +63,13 @@ func rect(i): return Rect2(size.x*.5-374+i*190,size.y-104,178,62)
 func unrecorded_rect(): return Rect2(size.x*.5-119,size.y-36,238,29)
 func confirmation_rect(i): return Rect2(size.x*.5-232+i*240,size.y-104,224,62)
 ## A button: its word, and under it in the accent its key and what it brings.
-func option(bounds, text, key, active, extra:=''):
+func option(bounds, text, key, active, extra:='', enabled:=true):
 	# On a dark ground of its own: whatever lies behind, the words stay clear.
 	draw_rect(bounds,Color(Kit.DARK,.82))
-	draw_style_box(Kit.skin('leather' if active else 'wood',Color(1.2,1.2,1.2) if active else Color.WHITE),bounds)
+	draw_style_box(Kit.skin('leather' if active else 'wood',Color(1.2,1.2,1.2) if active else Color.WHITE if enabled else Color(.55,.55,.55)),bounds)
 	var pos=bounds.get_center()
-	label_at(pos.x,pos.y-3,text,19,Kit.CREAM)
-	label_at(pos.x,pos.y+20,'[ %s ]'%key+extra,14,Kit.GOLD)
+	label_at(pos.x,pos.y-3,text,19,Kit.CREAM if enabled else Kit.CREAM_SOFT)
+	label_at(pos.x,pos.y+20,'[ %s ]'%key+extra,14,Kit.GOLD if enabled else Kit.CREAM_SOFT)
 ## A figure on a pane of its own: the value large, what it is under it.
 func tile(i, count, value, called, bright:=false):
 	var wide:=164.0
@@ -104,10 +110,15 @@ func _draw():
 		option(confirmation_rect(1),'기록 없이 방생','Y',hover==1)
 		return
 	if note!='': label_at(x,size.y-114,note,16,Kit.INK_WARM)
+	elif _live_count>0: label_at(x,size.y-114,'미끼통 %d마리 · 반값 +%s'%[_live_count,Purse.won(_live_value)],16,Kit.CREAM_SOFT)
 	var gains:=[_shop_rewards.x,_freed_reward,_shop_rewards.y,0]
 	for i in 4:
-		if not offers(i): continue
-		option(rect(i),['보관하기','풀어주기','수족관에 넣기','사진 찍기'][i],['1','2','3','P'][i],hover==i,'  +'+Purse.won(gains[i]) if gains[i]>0 else '')
+		var enabled:=offers(i)
+		var ordinary: bool = game.f.purse != null
+		var extra := '  +'+Purse.won(gains[i]) if gains[i]>0 else ''
+		if ordinary and i==0:
+			extra='  가득 참' if not enabled else '  '+Purse.won(gains[i]) if gains[i]>0 else ''
+		option(rect(i),['어망에 담기' if ordinary else '보관하기','풀어주기','수족관에 넣기','사진 찍기'][i],['1','2','3','P'][i],hover==i and enabled,extra,enabled)
 	if can_release_unrecorded:
 		draw_style_box(Kit.skin('leather' if hover==4 else 'wood'),unrecorded_rect())
 		label_at(x,size.y-16,'기록 없이 방생  [ X ]',14,Kit.CREAM)
@@ -171,7 +182,7 @@ func handle(e):
 	if choice==3: photo()
 	elif offers(choice): game.decide(['bag','release','tank'][choice])
 func offers(i: int) -> bool:
-	return i>=0
+	return i>=0 and i<4 and (i!=0 or game==null or game.can_bag_current())
 func photo():
 	busy=true
 	dragging=false

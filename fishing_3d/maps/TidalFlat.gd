@@ -140,6 +140,7 @@ func build():
 	var had:=get_child_count()
 	waterside_kit()
 	# The kit's tufts are midsummer green; here the year is nearly out.
+	var cut:={}
 	for i in range(had,get_child_count()):
 		if get_child(i) is GeometryInstance3D:
 			var gi:=get_child(i) as GeometryInstance3D
@@ -149,14 +150,17 @@ func build():
 			if gm==null and gi is MultiMeshInstance3D and (gi as MultiMeshInstance3D).multimesh.mesh!=null:
 				gm=(gi as MultiMeshInstance3D).multimesh.mesh.surface_get_material(0)
 			if gm is ShaderMaterial and (gm as ShaderMaterial).shader!=null and (gm as ShaderMaterial).shader.resource_path.ends_with('NatureFoliage.gdshader'):
-				var fm:ShaderMaterial=(gm as ShaderMaterial).duplicate() as ShaderMaterial
-				fm.set_shader_parameter('tide_cut',.06)
-				gi.material_override=fm
+				if not cut.has(gm):
+					var fm:ShaderMaterial=(gm as ShaderMaterial).duplicate() as ShaderMaterial
+					fm.set_shader_parameter('tide_cut',.06)
+					cut[gm]=fm
+				gi.material_override=cut[gm]
 	if scanned:
 		Plants.own_tufts(self,get_children().slice(had))
 		preload('res://maps/photoreal/TidalMud.gd').settle(_mud)
 	Props.release()
 	wade=.48
+	if scanned: load('res://maps/TidalWorms.gd').prime(self)
 	_tide_bind()
 
 ## The ground, on its own so the kit sheet (tools/scenery/place_kit_preview.gd)
@@ -196,20 +200,28 @@ func _weir_floor()->void:
 					var cs := (ch as CollisionShape3D).shape
 					if cs is ConcavePolygonShape3D:
 						var old := (cs as ConcavePolygonShape3D).get_faces()
+						# The runs of corners that stay, start and end in turn.
+						var runs:PackedInt32Array=keep('weir_cut',func()->PackedInt32Array:
+							var out:=PackedInt32Array()
+							for t in range(0, old.size(), 3):
+								var cen := (old[t] + old[t + 1] + old[t + 2]) / 3.0
+								if absf(cen.x - Shape.WEIR_AT.x) <= HALF - 0.2 and absf(cen.z - Shape.WEIR_AT.y) <= HALF - 0.2: continue
+								if out.is_empty() or out[-1]!=t: out.append_array([t,t])
+								out[-1]=t+3
+							return out)
 						var kept := PackedVector3Array()
-						for t in range(0, old.size(), 3):
-							var cen := (old[t] + old[t + 1] + old[t + 2]) / 3.0
-							if absf(cen.x - Shape.WEIR_AT.x) <= HALF - 0.2 and absf(cen.z - Shape.WEIR_AT.y) <= HALF - 0.2: continue
-							kept.append_array([old[t], old[t + 1], old[t + 2]])
+						for r in range(0,runs.size(),2): kept.append_array(old.slice(runs[r],runs[r+1]))
 						(cs as ConcavePolygonShape3D).set_faces(kept)
 	var n:=int(HALF*2.0/STEP)
-	var verts:=PackedVector3Array()
+	var verts:PackedVector3Array=keep('weir_floor',func()->PackedVector3Array:
+		var out:=PackedVector3Array()
+		for j in n+1:
+			for i in n+1:
+				var x:=Shape.WEIR_AT.x-HALF+float(i)*STEP
+				var z:=Shape.WEIR_AT.y-HALF+float(j)*STEP
+				out.append(Vector3(x,float(height(x,z)),z))
+		return out)
 	var idx:=PackedInt32Array()
-	for j in n+1:
-		for i in n+1:
-			var x:=Shape.WEIR_AT.x-HALF+float(i)*STEP
-			var z:=Shape.WEIR_AT.y-HALF+float(j)*STEP
-			verts.append(Vector3(x,float(height(x,z)),z))
 	var row:=n+1
 	for j in n:
 		for i in n:

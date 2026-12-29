@@ -11,7 +11,7 @@ static func _bins(world)->Dictionary:
 	if not world.has_meta('mist_granite_prepared'):return bins
 	var parts:Array=world.get_meta('mist_granite_prepared').parts
 	for part:Dictionary in parts:
-		var ar:Array=part.mesh.surface_get_arrays(0)
+		var ar:Array=part.arrays if part.has('arrays') else part.mesh.surface_get_arrays(0)
 		var v:PackedVector3Array=ar[Mesh.ARRAY_VERTEX]
 		var idx:PackedInt32Array=ar[Mesh.ARRAY_INDEX]
 		for i in range(0,idx.size(),3):
@@ -43,13 +43,13 @@ static func _target(world,p:Vector3)->bool:
 static func _feet(mesh:Mesh)->PackedVector3Array:
 	var aabb:=mesh.get_aabb();var out:=PackedVector3Array();var low:float=INF
 	var r:float=maxf(.015,maxf(aabb.size.x,aabb.size.z)*.27)
-	for s in mesh.get_surface_count():
-		var v:PackedVector3Array=mesh.surface_get_arrays(s)[Mesh.ARRAY_VERTEX]
+	var surfaces:=[]
+	for s in mesh.get_surface_count():surfaces.append(mesh.surface_get_arrays(s)[Mesh.ARRAY_VERTEX])
+	for v:PackedVector3Array in surfaces:
 		for p in v:
 			if Vector2(p.x,p.z).length()<=r:low=minf(low,p.y)
 	if not is_finite(low):return out
-	for s in mesh.get_surface_count():
-		var v:PackedVector3Array=mesh.surface_get_arrays(s)[Mesh.ARRAY_VERTEX]
+	for v:PackedVector3Array in surfaces:
 		for p in v:
 			if Vector2(p.x,p.z).length()<=r and p.y<=low+.045:out.append(p)
 	if out.size()>48:
@@ -57,6 +57,10 @@ static func _feet(mesh:Mesh)->PackedVector3Array:
 		for i in 48:small.append(out[int(i*out.size()/48)])
 		return small
 	return out
+static func _all_feet(forms:Array)->Array:
+	var feet:=[]
+	for pair:Array in forms:feet.append([_feet(pair[0]),_feet(pair[1])])
+	return feet
 static func seat(world,id:String,poses:Array)->Array:
 	if not id in IDS or poses.is_empty():return poses
 	if not world.has_meta('mist_granite_prepared'):return poses
@@ -65,8 +69,8 @@ static func seat(world,id:String,poses:Array)->Array:
 	var forms:Array=Cover.forms(world,id)
 	world._windy.resize(old_wind)
 	if forms.is_empty():return poses
-	var feet:Array=[]
-	for pair:Array in forms:feet.append([_feet(pair[0]),_feet(pair[1])])
+	# Finding them reads the scans' meshes back: kept in the baked file.
+	var feet:Array=world.keep('seat_feet_'+id,_all_feet.bind(forms))
 	var out:Array=poses.duplicate()
 	var report:Dictionary=world.get_meta('mist_plant_seat_report',{'scanned':0,'moved':0,'unresolved':0,'max_before':0.,'max_after':0.,'max_move':0.})
 	for i in poses.size():

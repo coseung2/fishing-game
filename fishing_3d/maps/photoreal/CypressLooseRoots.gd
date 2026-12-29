@@ -82,6 +82,18 @@ static func plant(world, stands: Dictionary, others: Array) -> void:
 		Trees._batch(world, 'loose_' + id + '_near', _mesh(id, 0, NEAR), laid[id], NEAR, 14.0, Trees.BOTH, GeometryInstance3D.SHADOW_CASTING_SETTING_ON)
 		Trees._batch(world, 'loose_' + id + '_far', _mesh(id, 1, FAR), laid[id], FAR, 14.0, Trees.BOTH, Trees.OFF)
 
+	# 외곽 군락도 같은 밑동 색인을 쓴다.
+	# The 220 outer pines were planted separately; use only their retained
+	# CPU first-LOD transforms, never read a renderer buffer or duplicate LODs.
+	var outer_feet := near
+	for node:Node in world.find_children("ScanTree_pine_?_0_*","MultiMeshInstance3D",false,false):
+		for t:Transform3D in node.get_meta(&"laid",[]):
+			var at:Vector3=node.position+t.origin
+			var c:=Vector2i(floori(at.x/4.),floori(at.z/4.))
+			if not outer_feet.has(c): outer_feet[c]=[]
+			outer_feet[c].append(Vector3(at.x,at.z,.65))
+	world.set_meta(&"_cypress_outer_feet", outer_feet)
+
 
 ## Roots run on from the ridges of the foot, where it reaches out furthest.
 static func _foot(world, laid: Dictionary, dice: RandomNumberGenerator, tree: Transform3D, girth: Array, near: Dictionary) -> void:

@@ -733,7 +733,7 @@ static func _embed_depths(tree: Dictionary, root_xf: Transform3D, tail: PackedVe
 ## 줄기에서 2.4~4.8 m인 자리 전부. {index, key, trunk, bark, anchor, stand,
 ## water, tag, pivot, dir, depth, spot, label, hang_y, reach, form ...} 목록.
 ## forms는 가지 모델의 수형들. 비우면 선언된 두 수형(3 m, 4.5 m)을 쓴다.
-static func find_sites(map: Node3D, forms := []) -> Array:
+static func find_sites(map: Node3D, forms := [], fresh := false) -> Array:
 	if map == null or not map.has_method("height") or map.get("_trunks") == null or map.get("CENTER") == null:
 		return []
 	var use_forms: Array = forms
@@ -747,6 +747,12 @@ static func find_sites(map: Node3D, forms := []) -> Array:
 			float(f.get("hang_local", Vector3.ZERO).y), float(f.get("span", 0.0))])
 	var trunks: PackedVector3Array = map.get("_trunks")
 	var sig := "%s:%d:%d:%s:%s" % [str(map.get("scanned")), trunks.size(), _trunks_hash(trunks), str(map.walk_radius), str(form_sig)]
+	if fresh:
+		# A bake or a mismatch must not be hidden by a previous map's RAM hit.
+		_sites_cache.erase(sig)
+		_tree_map_id = 0
+		_props_map = 0
+		_cell_cache_map = 0
 	if _sites_cache.has(sig):
 		return (_sites_cache[sig] as Array).duplicate(true)
 	_reset_trees_for(map)
@@ -1010,7 +1016,9 @@ static func _props(map: Node3D) -> Array:
 		var shape: CollisionShape3D = node as CollisionShape3D
 		if shape == null or not (shape.shape is CylinderShape3D):
 			continue
-		var at: Vector3 = shape.global_position if shape.is_inside_tree() else shape.position
+		# Build runs before the map enters the tree. The shape may be
+		# on a raised/rotated body; its local position alone isn't its place.
+		var at: Vector3 = shape.global_position if shape.is_inside_tree() else preload("res://maps/MapBase.gd").within(shape,map).origin
 		out.append(Vector3(at.x, at.z, (shape.shape as CylinderShape3D).radius))
 	_props_map = map.get_instance_id()
 	_props_cache = out
@@ -1084,6 +1092,26 @@ static func _nearest_open(map: Node3D, px: float, pz: float) -> Vector2i:
 	return best
 
 
+## Binary bark and bough inputs are fingerprinted by Baked. Also compare the
+## actual planted stand and cylinders on arrival: added or moved obstacles
+## cannot silently reuse a site selected for another layout.
+static func _site_inputs(map:Node3D, forms:Array) -> PackedByteArray:
+	var shape_data: Array = []
+	for f:Dictionary in forms:
+		shape_data.append([f.index, f.hang_local, f.span, f.tail])
+	var digest := HashingContext.new()
+	digest.start(HashingContext.HASH_SHA256)
+	digest.update(var_to_bytes([map.walk_radius, map._trunks, map._tree_poses, _props(map), shape_data]))
+	return digest.finish()
+
+
+static func bake_sites(map:Node3D) -> Dictionary:
+	if not model_override.is_empty() or not models_ready(): return {}
+	var forms := _bough_forms()
+	var positions := find_sites(map,forms,true)
+	return {'inputs':_site_inputs(map,forms), 'sites':positions}
+
+
 ## 호수에 붙일 때 한 번.
 func setup(owner_game, owner_world, owner_log) -> void:
 	game = owner_game
@@ -1094,7 +1122,13 @@ func setup(owner_game, owner_world, owner_log) -> void:
 	var forms := _bough_forms()
 	if forms.is_empty():
 		forms = _nominal_forms()
-	sites = find_sites(world, forms)
+	var stored:Dictionary = world.baked_yoyo if "baked_yoyo" in world and model_override.is_empty() else {}
+	if not stored.is_empty():
+		_props_map = 0 # Check actual arrival obstacles even on a second setup.
+	if stored.get('sites') is Array and stored.get('inputs') == _site_inputs(world,forms):
+		sites = stored.sites.duplicate(true)
+	else:
+		sites = find_sites(world, forms, not stored.is_empty())
 	_views = []
 	for i in sites.size():
 		_build_view(sites[i], i, forms)

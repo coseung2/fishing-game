@@ -46,7 +46,7 @@ func fish(want: Dictionary, cm: float, tag: int) -> Dictionary:
 
 
 func size_for(want: Dictionary) -> float:
-	return maxf(float(catalog[want.row].nominal_cm), want.min_cm)
+	return maxf(14.,maxf(float(catalog[want.row].nominal_cm), want.min_cm))
 
 
 func run() -> void:
@@ -167,10 +167,10 @@ func recover() -> void:
 	check(done.why == "" and done.count == 1 and done.points > 0, "a failed stamp write still weighs the fish: %s" % done)
 	check(purse.points == had + int(done.points), "its points are given once")
 	check(st.stamped.is_empty() and not FileAccess.file_exists(stamps_path), "the stamp was not saved")
-	var kept: Dictionary = FishMarket._read(book_path)
-	check(kept.get("pending_stamps") is Array and kept.pending_stamps.size() == 1, "the day's book keeps the failed stamp's values: %s" % kept.get("pending_stamps"))
-	if kept.get("pending_stamps") is Array and not kept.pending_stamps.is_empty():
-		var pending: Dictionary = kept.pending_stamps[0]
+	var kept: Dictionary = Purse._read(purse.path)
+	check(kept.get("keepnet_stamps") is Array and kept.keepnet_stamps.size() == 1, "purse keeps the failed stamp receipt: %s" % kept.get("keepnet_stamps"))
+	if kept.get("keepnet_stamps") is Array and not kept.keepnet_stamps.is_empty():
+		var pending: Dictionary = kept.keepnet_stamps[0]
 		check(pending.get("species") == str(want.species) and int(pending.get("day", -1)) == day and is_equal_approx(float(pending.get("cm", 0.0)), cm), "with kind, day and real length: %s" % pending)
 	# Reopen the game: the stamp comes back from the book, points do not.
 	var again := Purse.new(Purse.path_for(save))
@@ -178,7 +178,7 @@ func recover() -> void:
 	var st2 := MarketStamps.new(stamps_path)
 	check(hall2.attach_stamps(st2) and same(st2, str(want.species), day, cm), "reopening fills the stamp with its first day and length: %s" % st2.stamp(str(want.species)))
 	check(st2.stamped.size() == 1 and again.points == had + int(done.points), "one kind stamped and no points again")
-	check(not FishMarket._read(book_path).has("pending_stamps"), "the recovered stamp is cleared from the book")
+	check(not Purse._read(again.path).has("keepnet_stamps"), "recovered receipt cleared from purse")
 	check(hall2.weigh(day, records, catalog, again, st2).count == 0 and again.points == had + int(done.points) and st2.stamped.size() == 1, "a restart neither weighs nor stamps it again")
 
 
@@ -217,7 +217,7 @@ func next_weigh() -> void:
 	var second: Dictionary = hall.weigh(day, records, catalog, purse, st)
 	check(second.why == "" and second.count == 1 and second.points > 0, "the next weighing goes on: %s" % second)
 	check(purse.points == after_keep + int(second.points) and same(st, str(want.species), day, cm2), "the waiting stamp is filled then, with the longer real length: %s" % st.stamp(str(want.species)))
-	check(st.stamped.size() == 1 and not FishMarket._read(book_path).has("pending_stamps"), "one stamp and nothing left pending")
+	check(st.stamped.size() == 1 and not Purse._read(purse.path).has("keepnet_stamps"), "one stamp and nothing left pending")
 
 
 ## A stamp saved before the book's pending entry was cleared is not stamped twice.
@@ -242,16 +242,15 @@ func replayed() -> void:
 	var before_text := FileAccess.get_file_as_string(stamps_path)
 	# As if the stamp was written and the game closed before the book dropped
 	# the pending entry.
-	var ledger: Dictionary = FishMarket._read(book_path)
-	var mark: String = str(ledger.weighed[0].mark)
-	ledger["pending_stamps"] = [{"mark": mark, "species": str(want.species), "day": day, "cm": cm}]
-	write(book_path, JSON.stringify(ledger, "", true, true))
+	var ledger: Dictionary = Purse._read(purse.path)
+	ledger["keepnet_stamps"] = [{"species": str(want.species), "day": day, "cm": cm}]
+	write(purse.path, JSON.stringify(ledger, "", true, true))
 	var again := Purse.new(Purse.path_for(save))
 	var hall2 := FishMarket.new(book_path, again)
 	var st2 := MarketStamps.new(stamps_path)
 	check(hall2.attach_stamps(st2) and st2.stamped.size() == 1 and same(st2, str(want.species), day, cm), "a stamp already saved stays one stamp")
 	check(FileAccess.get_sha256(stamps_path) == before_hash and FileAccess.get_file_as_string(stamps_path) == before_text, "and the stamp file is not written again")
-	check(not FishMarket._read(book_path).has("pending_stamps"), "the replayed pending entry is cleared")
+	check(not Purse._read(again.path).has("keepnet_stamps"), "replayed receipt cleared")
 	check(again.points == purse.points, "replaying a stamp adds no points")
 
 
@@ -334,6 +333,7 @@ func pages() -> void:
 	page.open()
 	await process_frame
 	await process_frame
+	if not page._show_board: page._toggle_sale_board()
 	check(page._row_stamps.size() == 3, "the page keeps a stamp place on each of the three lines")
 	check(page._row_stamps.get(str(scarce.species), null) != null and not page._row_stamps[str(scarce.species)].stamp().is_empty(), "the weighed kind's line shows its stamp")
 	var empty_slots := 0

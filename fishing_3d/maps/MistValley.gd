@@ -182,7 +182,7 @@ func _cascade()->void:
 	var Flow:=preload("res://maps/photoreal/mist/MistFallsFlow.gd")
 	var wet:Dictionary=Flow.add(self,cliff.grid,x,FALL_Z,LEDGE,face,legs)
 	# Only the part actually struck picks up the shelf kick. UV/UV2 and R2 shaders are untouched.
-	preload("res://maps/photoreal/mist/MistFallsHalfShelf.gd").apply(wet.main,wet.main_route,face.mesh,legs.mesh,FALL_Z,wet,cliff.grid)
+	preload("res://maps/photoreal/mist/MistFallsHalfShelf.gd").apply(wet.main,wet.main_route,face.mesh,legs.mesh,FALL_Z,wet,cliff.grid,self)
 	preload("res://maps/photoreal/mist/MistFallsCollision.gd").attach(self,face.mesh,legs.mesh,cliff.face_grid.x,cliff.face_grid.y,Massif.FRONT_N,Massif.RIM_N)
 	preload("res://maps/photoreal/mist/MistFallsCover.gd").add(self,x,FALL_Z,face,wet)
 
@@ -310,6 +310,13 @@ func footbridge():
 ## poles, split planks nailed over them, and a pole rail on each side.
 func _log_bridge(x0:float,x1:float,deck_y:float)->void:
 	var Timber:=load('res://maps/photoreal/Timber.gd')
+	var made:Array=keep('log_bridge',_bridge_shapes.bind(x0,x1,deck_y))
+	Timber.stand(self,made[0],Timber.finish('rough_wood',.6,Color('9a8d7c'),.95))
+	Timber.stand(self,made[1],Timber.finish('weathered_planks',.5,Color('b5aca0'),.95))
+
+## The poles and the boards, cut and joined: the same every time.
+func _bridge_shapes(x0:float,x1:float,deck_y:float)->Array:
+	var Timber:=load('res://maps/photoreal/Timber.gd')
 	var rng:=RandomNumberGenerator.new()
 	rng.seed=2404
 	var z:=BRIDGE_Z
@@ -353,8 +360,7 @@ func _log_bridge(x0:float,x1:float,deck_y:float)->void:
 		if row!=ends[0]:
 			for off:float in [-.5,.5]:
 				Timber.pole(poles,PackedVector3Array([Vector3(row[0],row[2]-.12,z+off),Vector3(row[1],row[3]-.12,z+off)]),.09,.085,int(off*4.0)+int(row[0])+200)
-	Timber.put(self,poles,Timber.finish('rough_wood',.6,Color('9a8d7c'),.95))
-	Timber.put(self,boards,Timber.finish('weathered_planks',.5,Color('b5aca0'),.95))
+	return [Timber.done(poles),Timber.done(boards)]
 
 func pavilion():
 	# 정자: granite plinth, eight red-brown posts and a tiled hip roof.
@@ -656,6 +662,13 @@ func woods():
 ## beds of three to seven, thick under the wood and thin on the steepest ground.
 func _slopes()->void:
 	var Cover:=load('res://maps/photoreal/mist/MistPlantSeat.gd')
+	var beds:Dictionary=keep('slope_beds',_slope_beds)
+	Cover.spread(self,'fern',beds.fern,13.0,72.0)
+	Cover.spread(self,'shrub',beds.shrub,14.0,110.0,true)
+	Cover.spread(self,'grass',beds.grass,11.0,48.0)
+	Cover.spread(self,'herb',beds.herb,11.0,44.0)
+
+func _slope_beds()->Dictionary:
 	var local:=RandomNumberGenerator.new()
 	local.seed=71993
 	var beds:={'fern':[],'shrub':[],'grass':[],'herb':[]}
@@ -697,10 +710,7 @@ func _slopes()->void:
 		if d>5.0 and pick>.93: id='shrub'
 		var size:=local.randf_range(.45,1.1)
 		beds[id].append(Transform3D(Basis(Vector3.UP,local.randf()*TAU).scaled(Vector3.ONE*size),Vector3(x,float(drawn_height(x,z))-.04,z)))
-	Cover.spread(self,'fern',beds.fern,13.0,72.0)
-	Cover.spread(self,'shrub',beds.shrub,14.0,110.0,true)
-	Cover.spread(self,'grass',beds.grass,11.0,48.0)
-	Cover.spread(self,'herb',beds.herb,11.0,44.0)
+	return beds
 
 # --- What the dresser asks ------------------------------------------------------
 
@@ -866,6 +876,17 @@ func current_at(x:float,z:float)->Vector2:
 func _run_water(m:ShaderMaterial)->void:
 	const HALF:=104
 	const ROW:=HALF*2+1
+	var kept:Array=keep('water_maps',_water_maps.bind(HALF))
+	var map:=Image.create_from_data(ROW,ROW,false,Image.FORMAT_RGF,kept[0])
+	m.set_shader_parameter('run_map',ImageTexture.create_from_image(map))
+	m.set_shader_parameter('run_width',float(ROW))
+	m.set_shader_parameter('running',1.0)
+	m.set_shader_parameter('white_hour',1.0)
+	m.set_shader_parameter('break_map',ImageTexture.create_from_image(Image.create_from_data(ROW*4,ROW*4,false,Image.FORMAT_L8,kept[1])))
+
+## [the stream's run, its white water] as image bytes.
+func _water_maps(HALF:int)->Array:
+	var ROW:=HALF*2+1
 	var map:=Image.create_empty(ROW,ROW,false,Image.FORMAT_RGF)
 	for j in ROW:
 		var z:=float(j-HALF)
@@ -875,11 +896,7 @@ func _run_water(m:ShaderMaterial)->void:
 	# Boiling under the fall.
 	for j in range(int(FALL_Z)+HALF+2,int(FALL_Z)+HALF+10):
 		for i in range(roundi(cx(FALL_Z))+HALF-4,roundi(cx(FALL_Z))+HALF+5): map.set_pixel(i,j,Color(0,.9,0))
-	m.set_shader_parameter('run_map',ImageTexture.create_from_image(map))
-	m.set_shader_parameter('run_width',float(ROW))
-	m.set_shader_parameter('running',1.0)
-	m.set_shader_parameter('white_hour',1.0)
-	m.set_shader_parameter('break_map',ImageTexture.create_from_image(_breaks(map,HALF)))
+	return [map.get_data(),_breaks(map,HALF).get_data()]
 
 ## White water: a cushion before each stone that breaks the stream, a line off
 ## its shoulders and a torn tail; the broken crests of the RIFFLES; and the boil
@@ -1011,7 +1028,7 @@ func life():
 			'color_a':Color('6f8a3a'),'color_b':Color('93a04a'),'fall_height':9.0,'fall_speed':.45,'size':.034})
 	drift('motes',Vector3(27,5,-14),Vector3(6,3.5,14),70,{'blink':0.0,'color':Color('fff2cf'),'size':.022,'wander':.7,'rise':.6,'strength':.55})
 	if dress==null: flock(Vector3(cx(30),15,30),22,2,1.9,Color('b9bec2'),Color('3b3f45'),2.4)
-	fish_rises(scan_rise_spots(80,2.5,-.45),9.0,.3,Color('6d7462'))
+	fish_rises(keep('rise_spots',scan_rise_spots.bind(80,2.5,-.45)),9.0,.3,Color('6d7462'))
 	# The falls roar from upstream; each riffle chatters as you pass it.
 	emitter('res://maps/audio/waterfall.ogg',Vector3(cx(FALL_Z),2.5,FALL_Z+2),18,3.0,140)
 	for z:float in RIFFLES:

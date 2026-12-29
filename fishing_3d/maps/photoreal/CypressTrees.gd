@@ -86,7 +86,15 @@ static func _finish(world,src:ArrayMesh,id:String,level:int,high:float,r:Vector4
 		var material:=m.surface_get_material(2)
 		m.surface_remove(2)
 		var hosts:Dictionary=_book.moss_curtain.hosts[id]
-		MOSS_CURTAIN.append(m,hosts.groups,_book.moss_curtain.near.cells,level,material)
+		# All trunk variants (and the mirror pass) of one host use identical
+		# moss vertices at the same LOD, but retain their own material.
+		var key: String = 'cypress_moss_%s_l%d' % [id,level]
+		var surfaces: Dictionary = world.get_meta(&'_cypress_moss_surfaces',{})
+		if not surfaces.has(key):
+			var make := MOSS_CURTAIN.surface.bind(hosts.groups,_book.moss_curtain.near.cells,level)
+			surfaces[key] = world.keep(key,make) if world.has_method('keep') else make.call()
+			world.set_meta(&'_cypress_moss_surfaces',surfaces)
+		MOSS_CURTAIN.attach(m,surfaces[key],material)
 	return m
 
 static func _cells(poses:Array,tile:float)->Dictionary:

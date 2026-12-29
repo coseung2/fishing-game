@@ -53,7 +53,7 @@ static func _tree_batch(world,poses:Array,variant:int,tall:bool,shrub:bool,name_
 		fallback.albedo_color=Color('5d5041')
 		fallback.roughness=.94
 		bark=fallback
-	var stem:MultiMeshInstance3D=world.batch(Trees._wood(variant,tall,3),poses,bark)
+	var stem:MultiMeshInstance3D=world.batch(Trees._wood(variant,tall,3,world),poses,bark)
 	stem.name=name_str+'_wood'
 	stem.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	var leaves:MultiMeshInstance3D=world.batch(_foliage(variant,tall,shrub),poses,Bank._foliage(world,1.0,Color.WHITE,'oak_leaf_color.webp'))

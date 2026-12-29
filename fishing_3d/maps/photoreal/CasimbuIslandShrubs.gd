@@ -112,17 +112,19 @@ static func _finish(st:SurfaceTool,leaf_lod:=false)->ArrayMesh:
 	st.index();st.generate_tangents()
 	var m:=st.commit()
 	if not leaf_lod:return m
-	# Each LOD retains entire eight-triangle closed leaves.
 	var a:=m.surface_get_arrays(0)
-	var ix:PackedInt32Array=a[Mesh.ARRAY_INDEX]
+	var lod:=ArrayMesh.new()
+	lod.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES,a,[],_lods(a[Mesh.ARRAY_INDEX]))
+	return lod
+
+## Each LOD retains entire eight-triangle closed leaves.
+static func _lods(ix:PackedInt32Array)->Dictionary:
 	var middle:=PackedInt32Array();var far:=PackedInt32Array()
 	for i in range(0,ix.size(),24):
 		var ordinal:=floori(float(i)/24.)
 		if ordinal%3!=2:middle.append_array(ix.slice(i,i+24))
 		if ordinal%3==0:far.append_array(ix.slice(i,i+24))
-	var lod:=ArrayMesh.new()
-	lod.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES,a,[],{0.035:middle,0.12:far})
-	return lod
+	return {0.035:middle,0.12:far}
 
 ## Tapered closed branch loft. All vertices use actual shape normals;
 ## root and branch tips are solid caps, not open pipes.
@@ -257,29 +259,44 @@ static func plant(wood:SurfaceTool,leaves:SurfaceTool,rec:Dictionary,offset:Vect
 					footprint=maxf(footprint,Vector2(pt.x-root.x,pt.z-root.z).length()+length_m)
 	return {"id":rec.id,"species":SPECIES[k],"roots":count_roots,"leaves":leaf_count,"min_leaf":min_leaf,"max_leaf":max_leaf,"height":maxf(top_y-root.y,h),"footprint_radius":footprint}
 
+## Each island's wood and leaf surfaces and what was measured of its shrubs.
+## Draws on no shared stream: every shrub has its own seed.
+static func _shapes(world,rocks:Array,shrubs:Array)->Array:
+	var records:Array=placements(world,rocks,shrubs).records
+	var made:=[]
+	for island in 4:
+		var wood:=_surface();var leaves:=_surface()
+		var records_here:Array=records.filter(func(r):return r.island==island)
+		if records_here.is_empty():continue
+		var offset:=Vector3(records_here[0].origin.x,0.,records_here[0].origin.z)
+		var measured:=[]
+		for rec in records_here:
+			var stats:=plant(wood,leaves,rec,offset)
+			stats["origin"]=rec.origin;stats["island"]=rec.island;stats["source_origin"]=rec.source_origin
+			stats["root_paths"]=rec.root_paths;stats["recipe"]=rec.duplicate(true)
+			measured.append(stats)
+		wood.index();wood.generate_tangents()
+		var green:=_finish(leaves).surface_get_arrays(0)
+		made.append({"island":island,"offset":offset,"stats":measured,"wood":wood.commit_to_arrays(),"leaf":green,"lods":_lods(green[Mesh.ARRAY_INDEX])})
+	return made
+
 static func add(world,rocks:Array,shrubs:Array)->void:
 	if not world.scanned:return
-	var plan:=placements(world,rocks,shrubs)
-	var records:Array=plan.records
+	var islands:Array=world.keep('crevice_shrubs',func()->Array: return _shapes(world,rocks,shrubs))
 	var bark:Material=Fidelity.scan_material('jolcham_oak_bark_01',.46,Color('b1a38c'))
 	if bark==null:
 		var fallback:=StandardMaterial3D.new();fallback.albedo_color=Color('5d5141');fallback.roughness=.94;bark=fallback
 	var leaf_mat:=Bank._foliage(world,2.5,Color.WHITE,'oak_leaf_color.webp')
 	var meta:=[]
 	var roots:=[]
-	for island in 4:
-		var wood:=_surface();var leaves:=_surface()
-		var records_here:Array=records.filter(func(r):return r.island==island)
-		if records_here.is_empty():continue
-		var offset:=Vector3(records_here[0].origin.x,0.,records_here[0].origin.z)
-		for rec in records_here:
-			var stats:=plant(wood,leaves,rec,offset)
-			stats["origin"]=rec.origin;stats["island"]=rec.island;stats["source_origin"]=rec.source_origin
-			stats["root_paths"]=rec.root_paths;stats["recipe"]=rec.duplicate(true)
-			meta.append(stats);roots.append(rec.origin)
-		for q in [[wood,bark,"wood"],[leaves,leaf_mat,"leaf"]]:
-			var node:MeshInstance3D=world.draw_mesh(world,_finish(q[0],q[2]=="leaf"),offset,q[1])
-			node.name="CasimbuCreviceShrub_%d_%s"%[island,q[2]]
+	for one:Dictionary in islands:
+		for stats:Dictionary in one.stats:
+			meta.append(stats);roots.append(stats.origin)
+		for q in [["wood",bark,{}],["leaf",leaf_mat,one.lods]]:
+			var mesh:=ArrayMesh.new()
+			mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES,one[q[0]],[],q[2])
+			var node:MeshInstance3D=world.draw_mesh(world,mesh,one.offset,q[1])
+			node.name="CasimbuCreviceShrub_%d_%s"%[one.island,q[0]]
 			node.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 			node.set_meta("casimbu_forest_layer",true)
 	world.set_meta("casimbu_crevice_roots",roots)

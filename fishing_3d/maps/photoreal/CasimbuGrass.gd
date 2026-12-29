@@ -133,18 +133,29 @@ static func material(map, band:int) -> ShaderMaterial:
 	m.set_shader_parameter("stiffness",STIFFNESS[band])
 	return map.windy(m)
 
+## Every pose of every band seated on the ground, skipped ones too.
+static func _seat_all(map, bands:Array) -> Array:
+	var out:Array=[]
+	for band in 3:
+		var rows:Array=[]
+		for i in bands[band].size():
+			rows.append(seated(map,bands[band][i],i%3,band))
+		out.append(rows)
+	return out
+
 ## Returns the measured batch metadata; tests inspect the actual world nodes.
 static func install(map, bands:Array) -> Dictionary:
 	var results:Dictionary={"source_counts":[],"placed_counts":[],"skipped":{}}
 	var construction_state:int=map._construction_rng.state if map._construction_rng!=null else 0
 	var motion_state:int=map.motion_rng.state
+	# Seating asks the ground under every root; it draws on no stream.
+	var seats:Array=map.keep('grass_seats',func()->Array: return _seat_all(map,bands))
 	for band in 3:
 		var old:Array=bands[band]
 		results.source_counts.append(old.size())
 		var groups:Dictionary={}
 		var placed:=0
-		for i in old.size():
-			var row:Dictionary=seated(map,old[i],i%3,band)
+		for row:Dictionary in seats[band]:
 			if row.has("skip"):
 				results.skipped[row.skip]=int(results.skipped.get(row.skip,0))+1
 				continue
