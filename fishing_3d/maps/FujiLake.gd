@@ -651,6 +651,7 @@ func headland()->void:
 	_stair_stones()
 	_headland_rocks()
 	_face_wall()
+	_stair_rail()
 	var trees:Array=keep('headland_wood',_cedar_places)
 	var foot:=Vector3(GREAT_CEDAR.x,drawn_height(GREAT_CEDAR.x,GREAT_CEDAR.y),GREAT_CEDAR.y)
 	for row:Array in trees:
@@ -702,9 +703,11 @@ func _face_wall()->void:
 		while run<a.distance_to(b):
 			var p:=a+way*run
 			run+=1.0
+			# Where the face stands, and also where the stairs' bank has worn
+			# it down beside their foot.
 			var low:float=height(p.x-into.x*.2,p.y-into.y*.2)
-			var high:float=height(p.x+into.x*1.2,p.y+into.y*1.2)
-			if high-low<1.0 or _along(STAIR,p.x,p.y).x<2.2: continue
+			var high:float=maxf(height(p.x+into.x*1.2,p.y+into.y*1.2),low+.8)
+			if _lip(p.x,p.y,_lie(p.x,p.y),_along(SCARP,p.x,p.y))<1.0 or _along(STAIR,p.x,p.y).x<2.2: continue
 			var piece:=CollisionShape3D.new()
 			var box:=BoxShape3D.new()
 			box.size=Vector3(.3,high-low+.9,1.15)
@@ -712,6 +715,51 @@ func _face_wall()->void:
 			piece.position=Vector3(p.x+into.x*.35,(low+high+.9)*.5,p.y+into.y*.35)
 			piece.rotation.y=atan2(way.x,way.y)
 			body.add_child(piece)
+
+## A wooden rail on the headland side of the stairs, from the rock face to the
+## crest, so the climb is by the stairs.
+func _stair_rail()->void:
+	var a:Vector2=STAIR[0]
+	var b:Vector2=STAIR[1]
+	var way:=(b-a).normalized()
+	var side:=Vector2(way.y,-way.x)
+	var posts:=[]
+	var run:=0.0
+	while run<a.distance_to(b)-2.0:
+		var p:=a+way*run+side*1.85
+		run+=1.6
+		if not _inland_at(p+way*2.4): continue
+		posts.append(Vector3(p.x,drawn_height(p.x,p.y),p.y))
+	if posts.size()<2: return
+	var body:=StaticBody3D.new()
+	add_child(body)
+	var stakes:=[]
+	var rails:=[]
+	for i in posts.size():
+		stakes.append(Transform3D(Basis(Vector3.UP,atan2(way.x,way.y)),posts[i]+Vector3(0,.45,0)))
+		if i==0: continue
+		var from:Vector3=posts[i-1]
+		var to:Vector3=posts[i]
+		var turn:=Basis.looking_at(to-from)
+		var long:=from.distance_to(to)
+		for up:float in [.5,.86]:
+			rails.append(Transform3D(turn*Basis.from_scale(Vector3(1,1,long)),(from+to)*.5+Vector3(0,up,0)))
+		var piece:=CollisionShape3D.new()
+		var box:=BoxShape3D.new()
+		box.size=Vector3(.12,1.7,long+.1)
+		piece.shape=box
+		piece.transform=Transform3D(turn,(from+to)*.5+Vector3(0,.65,0))
+		body.add_child(piece)
+	var wood:Material=paint('6b4836',.9)
+	var stake:=BoxMesh.new()
+	stake.size=Vector3(.13,1.1,.13)
+	var bar:=BoxMesh.new()
+	bar.size=Vector3(.06,.08,1.0)
+	batch(stake,stakes,wood)
+	batch(bar,rails,wood)
+
+func _inland_at(p:Vector2)->bool:
+	return _inland(p.x,p.y,_along(SCARP,p.x,p.y))
 
 ## Mossed flat stones laid up the stairs; one walks on the slope under them.
 func _stair_stones()->void:
