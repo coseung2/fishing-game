@@ -10,7 +10,6 @@ const Spots := preload("res://scripts/fishing/Spots.gd")
 const Feeding := preload("res://scripts/fishing/Feeding.gd")
 const Rigs := preload("res://scripts/fishing/Rigs.gd")
 const Spinning := preload("res://scripts/fishing/Spinning.gd")
-const SizeLimit := preload("res://scripts/data/SizeLimit.gd")
 const MapCatalog := preload("res://maps/MapCatalog.gd")
 var checks := 0
 var failures := 0
@@ -212,8 +211,6 @@ func keeping(folder: String) -> void:
 	var guarded: Array = lake.f.catalog.filter(is_protected).map(func(row): return str(row.species_id))
 	check(guarded.size() == 13 and "yeolmogeo" in guarded and "kkochi_dongjagae" in guarded, "thirteen kinds the law guards: %s" % str(guarded))
 	check(not is_protected.call(lake.f.catalog[row_of.call("pirarucu")]), "a trade rule abroad is not one of them")
-	for row in lake.f.catalog.filter(is_protected):
-		check(SizeLimit.why(row, 25.0).is_empty(), "%s is met like any catch" % str(row.species_id))
 	# A protected fish may be put in the bag or the aquarium.
 	for kind in ["yeolmogeo", "kkochi_dongjagae"]:
 		var row: int = row_of.call(kind)
@@ -235,44 +232,17 @@ func keeping(folder: String) -> void:
 	var before_tank: int = lake.catch_view().size()
 	lake.decide("tank")
 	check(lake.screen == "play" and lake.catch_view().size() == before_tank + 1 and lake.catch_view().back().place == "tank", "a protected fish also goes in the aquarium")
-	for case in [["mandarin_fish", 18.0, false], ["mandarin_fish", 18.1, true], ["sancheoneo", 25.0, true]]:
-		var kind: String = case[0]
-		var row: int = row_of.call(kind)
-		lake.menu("play")
-		lake.f.index = row
-		lake.f.hooked_cm = case[1]
-		lake.landed(row, case[1])
-		lake.landing._process(2.1)
-		var free: bool = SizeLimit.why(lake.f.catalog[row], case[1]).is_empty()
-		check(free == case[2], "%s of %.1f cm" % [kind, case[1]])
-		check(lake.card.offers(0) == free and lake.card.offers(2) == free and lake.card.offers(1) and lake.card.offers(3), "the card offers what may be done with %s" % kind)
-		if free:
-			var kept: int = lake.catch_view().size()
-			lake.decide("bag")
-			check(lake.screen == "play" and lake.catch_view().size() == kept + 1 and lake.catch_view().back().place == "bag", "%s of %.1f cm is kept" % [kind, case[1]])
-			continue
-		var held: int = lake.catch_view().size()
-		lake.decide("bag")
-		lake.decide("tank")
-		check(lake.screen == "result" and not lake.pending.is_empty() and lake.catch_view().size() == held, "and refuses to keep it")
-		lake.decide("release")
-		var last: Dictionary = lake.catch_view().back()
-		check(lake.catch_view().size() == held + 1 and int(last.id) == row and last.place == "release", "let go, it is in the records: %s" % str(last))
-		if lake.screen == "release": lake.landing._process(1.2)
-	# One too small among several on one line sends the whole string back.
-	var many_row: int = row_of.call("mandarin_fish")
-	check(SizeLimit.why_any(lake.f.catalog[many_row], [22.0, 17.5]) == "18cm 이하는 놓아줘요", "any fish too small sends the string back")
+	# A small one may be kept as well.
+	var little: int = row_of.call("mandarin_fish")
 	lake.menu("play")
-	lake.f.index = many_row
-	lake.f.hooked_cm = 22.0
-	lake.f.strung.assign([{"cm": 17.5, "seed": 9}])
-	lake.landed(many_row, 22.0)
+	lake.f.index = little
+	lake.f.hooked_cm = 17.5
+	lake.landed(little, 17.5)
 	lake.landing._process(2.1)
-	check(lake.strung.size() == 1 and not lake.card.offers(0) and not lake.card.offers(2) and lake.card.offers(1), "a string with a too-small fish may only be let go")
+	check(lake.card.offers(0) and lake.card.offers(1) and lake.card.offers(2), "no fish is too small to keep")
 	var held: int = lake.catch_view().size()
 	lake.decide("bag")
-	lake.decide("tank")
-	check(lake.screen == "result" and lake.pending.cm == 22.0 and lake.catch_view().size() == held, "and refuses to keep the string")
+	check(lake.screen == "play" and lake.catch_view().size() == held + 1 and lake.catch_view().back().place == "bag", "and a small one goes in the bag")
 	lake.f.strung.clear()
 	lake.strung.clear()
 	lake.pending = {}

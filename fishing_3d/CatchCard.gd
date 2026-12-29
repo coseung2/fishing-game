@@ -1,7 +1,7 @@
 extends Control
 const Kit=preload('res://ui/Kit.gd')
 const SizeClass=preload('res://scripts/data/SizeClass.gd')
-const SizeLimit=preload('res://scripts/data/SizeLimit.gd')
+const Purse=preload('res://scripts/shop/Purse.gd')
 const FONT=preload('res://Gowun.ttf')
 const BOLD=preload('res://ui/BoldFont.tres')
 const HomeWater=preload('res://scripts/records/HomeWater.gd')
@@ -20,6 +20,7 @@ var again:={}
 var snap_name=''
 var previous_save_uncertain := false
 var _shop_rewards := Vector2i.ZERO
+var _freed_reward := 0
 func _ready():
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	mouse_filter=MOUSE_FILTER_IGNORE
@@ -31,14 +32,16 @@ func open(best,first:=false,known:={}):
 	dragging=false
 	note=''
 	_shop_rewards=Vector2i.ZERO
+	_freed_reward=0
 	previous_save_uncertain=false
 	can_release_unrecorded=false
 	confirming_unrecorded=false
 	hover=-1
 	show()
 	queue_redraw()
-func show_shop_rewards(bag: int, tank: int) -> void:
+func show_shop_rewards(bag: int, tank: int, freed := 0) -> void:
 	_shop_rewards=Vector2i(bag,tank)
+	_freed_reward=freed
 	queue_redraw()
 
 func save_failed(text):
@@ -53,14 +56,14 @@ func label_at(x,y,s,px,col,font:Font=FONT):
 func rect(i): return Rect2(size.x*.5-374+i*190,size.y-104,178,62)
 func unrecorded_rect(): return Rect2(size.x*.5-119,size.y-36,238,29)
 func confirmation_rect(i): return Rect2(size.x*.5-232+i*240,size.y-104,224,62)
-## A button: its word, and its key under it in the accent.
+## A button: its word, and under it in the accent its key and what it brings.
 func option(bounds, text, key, active, extra:=''):
 	# On a dark ground of its own: whatever lies behind, the words stay clear.
 	draw_rect(bounds,Color(Kit.DARK,.82))
 	draw_style_box(Kit.skin('leather' if active else 'wood',Color(1.2,1.2,1.2) if active else Color.WHITE),bounds)
 	var pos=bounds.get_center()
-	label_at(pos.x,pos.y-3,text+extra,19,Kit.CREAM)
-	label_at(pos.x,pos.y+20,'[ %s ]'%key,14,Kit.GOLD)
+	label_at(pos.x,pos.y-3,text,19,Kit.CREAM)
+	label_at(pos.x,pos.y+20,'[ %s ]'%key+extra,14,Kit.GOLD)
 ## A figure on a pane of its own: the value large, what it is under it.
 func tile(i, count, value, called, bright:=false):
 	var wide:=164.0
@@ -101,11 +104,10 @@ func _draw():
 		option(confirmation_rect(1),'기록 없이 방생','Y',hover==1)
 		return
 	if note!='': label_at(x,size.y-114,note,16,Kit.INK_WARM)
-	elif _must_go(): label_at(x,size.y-114,_why_to_go(),16,Kit.CREAM)
-	var gains:=[_shop_rewards.x,0,_shop_rewards.y,0]
+	var gains:=[_shop_rewards.x,_freed_reward,_shop_rewards.y,0]
 	for i in 4:
 		if not offers(i): continue
-		option(rect(i),['보관하기','풀어주기','수족관에 넣기','사진 찍기'][i],['1','2','3','P'][i],hover==i,'  +%d점'%gains[i] if gains[i]>0 else '')
+		option(rect(i),['보관하기','풀어주기','수족관에 넣기','사진 찍기'][i],['1','2','3','P'][i],hover==i,'  +'+Purse.won(gains[i]) if gains[i]>0 else '')
 	if can_release_unrecorded:
 		draw_style_box(Kit.skin('leather' if hover==4 else 'wood'),unrecorded_rect())
 		label_at(x,size.y-16,'기록 없이 방생  [ X ]',14,Kit.CREAM)
@@ -168,14 +170,8 @@ func handle(e):
 			game.landing.zoom=clampf(game.landing.zoom*(1.11 if e.button_index==4 else .9),.55,1.85)
 	if choice==3: photo()
 	elif offers(choice): game.decide(['bag','release','tank'][choice])
-## Too small to keep goes back, whatever the angler would like: one too small
-## fish sends the whole string back, since one choice is made for it.
-func _must_go() -> bool:
-	return _why_to_go()!=''
-func _why_to_go() -> String:
-	return SizeLimit.why_any(game.f.catalog[int(game.pending.id)],[game.pending.cm]+game.strung.map(func(one): return one.cm))
 func offers(i: int) -> bool:
-	return i>=0 and (i in [1,3] or not _must_go())
+	return i>=0
 func photo():
 	busy=true
 	dragging=false
