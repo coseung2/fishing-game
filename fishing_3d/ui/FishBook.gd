@@ -45,7 +45,7 @@ var _stamp
 var _filters := {}
 var _grid := GridContainer.new()
 var _empty := Label.new()
-var _left: VBoxContainer
+var _left := VBoxContainer.new()
 var _previous: Button
 var _next: Button
 var _page_text := Label.new()
