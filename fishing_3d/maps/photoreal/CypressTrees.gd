@@ -35,6 +35,11 @@ static func _leaf(world,id:String,moss:bool,level:int,high:float,r:Vector4,mirro
 	var page:='near' if level<2 or moss else 'far'
 	var stem:=DIR+('moss_curtain' if moss else plant+'_'+page)
 	var spec:Dictionary=LEAVES[plant]
+	# Only identical uniforms share a material, and only inside this world.
+	# The moss gain does not use tone. Wind is a single world-wide state.
+	var key: Array = ["leaf",plant,moss,page,high,r,mirror,0.0 if moss else tone]
+	var pool:Dictionary=world.get_meta(&'_cypress_tree_materials',{})
+	if pool.has(key): return pool[key]
 	var mat:=ShaderMaterial.new()
 	mat.shader=LEAF
 	mat.set_shader_parameter('tissue',2 if moss else 1)
@@ -51,9 +56,14 @@ static func _leaf(world,id:String,moss:bool,level:int,high:float,r:Vector4,mirro
 		mat.set_shader_parameter('gain',spec.gain*tone)
 		mat.set_shader_parameter('through',spec.through)
 		mat.set_shader_parameter('waxy',spec.waxy)
-	return world.windy(mat)
+	pool[key]=world.windy(mat)
+	world.set_meta(&'_cypress_tree_materials',pool)
+	return mat
 
 static func _bark(world,id:String,high:float,r:Vector4,mirror:bool,tone:=1.0,modeled:=false)->ShaderMaterial:
+	var key: Array = ["bark",id=="water_oak",high,r,mirror,tone,modeled]
+	var pool:Dictionary=world.get_meta(&'_cypress_tree_materials',{})
+	if pool.has(key): return pool[key]
 	var mat:=ShaderMaterial.new()
 	mat.shader=SHADER
 	mat.set_shader_parameter('water_stem',id!='water_oak')
@@ -67,10 +77,16 @@ static func _bark(world,id:String,high:float,r:Vector4,mirror:bool,tone:=1.0,mod
 	mat.set_shader_parameter('base_map',load(prefix+'_diff.webp'))
 	mat.set_shader_parameter('relief_map',load(prefix+'_nor.webp'))
 	mat.set_shader_parameter('orm_map',load(prefix+'_arm.webp'))
-	return world.windy(mat)
+	pool[key]=world.windy(mat)
+	world.set_meta(&'_cypress_tree_materials',pool)
+	return mat
 
+## Stand-alone art tools may pass a shared imported mesh. The live arrival
+## path uses _finish_owned, having acquired its own uncached mesh instead.
 static func _finish(world,src:ArrayMesh,id:String,level:int,high:float,r:Vector4,mirror:bool,tone:=1.0,modeled:=false,palette:Dictionary={})->ArrayMesh:
-	var m:=src.duplicate(false) as ArrayMesh
+	return _finish_owned(world,src.duplicate(false) as ArrayMesh,id,level,high,r,mirror,tone,modeled,palette)
+
+static func _finish_owned(world,m:ArrayMesh,id:String,level:int,high:float,r:Vector4,mirror:bool,tone:=1.0,modeled:=false,palette:Dictionary={})->ArrayMesh:
 	for s in m.get_surface_count():
 		var orig:=m.surface_get_material(s)
 		var key:=orig.resource_name.to_lower() if orig else 'bark'
@@ -297,8 +313,8 @@ static func _geometry(src:ArrayMesh,id:String,form:int)->ArrayMesh:
 ## over crown: no fleck of it reached the ground of the wood. A cypress is
 ## feathery: it is let through in patches, whole twigs of them.
 const OPEN:=.68
-static func _open(mesh:ArrayMesh)->ArrayMesh:
-	var arrays:=mesh.surface_get_arrays(0)
+static func _open(mesh:ArrayMesh,owned:=false,submitted:Array=[])->ArrayMesh:
+	var arrays:Array=mesh.surface_get_arrays(0) if submitted.is_empty() else submitted
 	var at:PackedVector3Array=arrays[Mesh.ARRAY_VERTEX];var index:PackedInt32Array=arrays[Mesh.ARRAY_INDEX]
 	var patches:=FastNoiseLite.new()
 	patches.seed=5;patches.frequency=.42;patches.fractal_octaves=2
@@ -311,7 +327,7 @@ static func _open(mesh:ArrayMesh)->ArrayMesh:
 		if c.y>crown and Vector2(c.x,c.z).length()>.55:
 			v=patches.get_noise_3dv(c);leaves.append(v)
 		values.append(v)
-	if leaves.is_empty():return mesh.duplicate(false) as ArrayMesh
+	if leaves.is_empty():return mesh if owned else mesh.duplicate(false) as ArrayMesh
 	leaves.sort()
 	var least:=leaves[int(leaves.size()*OPEN)]
 	var kept:=PackedInt32Array()
@@ -323,34 +339,85 @@ static func _open(mesh:ArrayMesh)->ArrayMesh:
 	open.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES,out)
 	return open
 
+## Imported meshes are owned by this load rather than the shared scene cache.
+## In particular, never set surface materials on a cached GLB instance.
+static func _own_meshes(key:String)->Array[ArrayMesh]:
+	var asset:=ResourceLoader.load(DIR+key+'.glb','',ResourceLoader.CACHE_MODE_IGNORE) as PackedScene
+	assert(asset!=null,'Missing Caddo model: '+key)
+	if not asset:return []
+	var scene:=asset.instantiate()
+	var owned:Array[ArrayMesh]=[]
+	for part in ['l0','l1','l2','l3','shade']:
+		var node:=scene.find_child(part,true,false) as MeshInstance3D
+		assert(node!=null and node.mesh is ArrayMesh,'Missing Caddo mesh: '+key+'/'+part)
+		if node==null or not node.mesh is ArrayMesh:scene.free();return []
+		owned.append(node.mesh)
+	scene.free()
+	return owned
+
+static func _shade(world,high:float)->ShaderMaterial:
+	var key: Array=["shade",high]
+	var pool:Dictionary=world.get_meta(&'_cypress_tree_materials',{})
+	if pool.has(key):return pool[key]
+	var dark:=ShaderMaterial.new()
+	dark.shader=CASTER
+	dark.set_shader_parameter('model_height',high)
+	pool[key]=world.windy(dark)
+	world.set_meta(&'_cypress_tree_materials',pool)
+	return dark
+
+## Six passes for a form and tone, made once per map. Separate eye/mirror meshes
+## keep their own materials; the geometry sources themselves are never mutated
+## via the shared ResourceLoader cache.
+static func _dressed(world,id:String,form:int,tone:float,palette:Dictionary)->Array[ArrayMesh]:
+	var slot: Array=[id,form,tone]
+	var done:Dictionary=world.get_meta(&'_cypress_dressed',{})
+	if done.has(slot):return done[slot]
+	var key:=id if form<0 else id+'_root'+str(form)
+	var own:=_own_meshes(key)
+	if own.size()!=5:return []
+	var raw:Array[ArrayMesh]=[]
+	var mirror_raw:ArrayMesh
+	var deform:=form<0 and id!="water_oak"
+	for i in 4:
+		if i==2 and deform:
+			var copies:=ROOTS.tree_copies(own[i],id,2)
+			raw.append(copies[0]);mirror_raw=copies[1]
+		else:
+			raw.append(_geometry(own[i],id,form))
+	if mirror_raw==null:
+		var extra:=_own_meshes(key)
+		if extra.size()!=5:return []
+		mirror_raw=extra[2]
+	var high:=raw[0].get_aabb().end.y
+	var passes:Array[ArrayMesh]=[]
+	for lv in 4:
+		passes.append(_finish_owned(world,raw[lv],id,lv,high,LEVELS[lv],false,tone,form>=0,palette))
+	var near:=Vector4(-1,1,LEVELS[2].x,LEVELS[2].y)
+	passes.append(_finish_owned(world,mirror_raw,id,2,high,near,true,tone,form>=0,palette))
+	var caster:ArrayMesh
+	if deform:
+		var submitted:Array=[]
+		var shape:=ROOTS.tree_copies(own[4],id,1,submitted)[0]
+		caster=_open(shape,true,submitted[0])
+	else:
+		caster=_open(own[4],true)
+	caster.surface_set_material(0,_shade(world,high))
+	passes.append(caster)
+	done[slot]=passes
+	world.set_meta(&'_cypress_dressed',done)
+	return passes
+
 static func _emit_form(world,id:String,trees:Array,inland:bool,tone:float,form:int,palette:Dictionary)->void:
 	if trees.is_empty():return
 	var key:=id if form<0 else id+'_root'+str(form)
-	var asset:=load(DIR+key+'.glb') as PackedScene
-	assert(asset!=null, 'Missing Caddo model: '+id)
-	if not asset:return
-	var scene:=asset.instantiate()
-	var raw:Array[ArrayMesh]=[]
-	for i in 4:
-		var out:=scene.find_child('l%d'%i,true,false) as MeshInstance3D
-		assert(out!=null && out.mesh is ArrayMesh,'Missing Caddo LOD: '+id+str(i))
-		if out==null or not out.mesh is ArrayMesh:scene.free();return
-		raw.append(_geometry(out.mesh,id,form))
-	var high:=raw[0].get_aabb().end.y
+	var passes:=_dressed(world,id,form,tone,palette)
+	if passes.size()!=6:return
 	for lv in 4:
-		_batch(world,key+'_l'+str(lv),_finish(world,raw[lv],id,lv,high,LEVELS[lv],false,tone,form>=0,palette),trees,LEVELS[lv],[9.,11.,16.,24.][lv],EYE if lv<2 else BOTH,OFF,inland)
+		_batch(world,key+'_l'+str(lv),passes[lv],trees,LEVELS[lv],[9.,11.,16.,24.][lv],EYE if lv<2 else BOTH,OFF,inland)
 	var near:=Vector4(-1,1,LEVELS[2].x,LEVELS[2].y)
-	_batch(world,key+'_mirror',_finish(world,raw[2],id,2,high,near,true,tone,form>=0,palette),trees,near,20.,BOTH,OFF,inland)
-	var caster:=_open(_geometry((scene.find_child('shade',true,false) as MeshInstance3D).mesh,id,form))
-	var shade_slot:=['shade',high]
-	if not palette.has(shade_slot):
-		var dark:=ShaderMaterial.new()
-		dark.shader=CASTER
-		dark.set_shader_parameter('model_height',high)
-		palette[shade_slot]=world.windy(dark)
-	caster.surface_set_material(0,palette[shade_slot])
-	_batch(world,key+'_shade',caster,trees,Vector4(-1,1,72,3),20.,EYE,SHADE,inland)
-	scene.free()
+	_batch(world,key+'_mirror',passes[4],trees,near,20.,BOTH,OFF,inland)
+	_batch(world,key+'_shade',passes[5],trees,Vector4(-1,1,72,3),20.,EYE,SHADE,inland)
 
 static func wet(world,poses:Array,knees:Array)->void:
 	var trees:=[[],[]]
@@ -379,10 +446,10 @@ static func wet(world,poses:Array,knees:Array)->void:
 		for i in 2:
 			var lv:=1 if i==0 else 3;var r:=Vector4(-1,1,24,4) if i==0 else Vector4(24,4,92,6)
 			var m:=ROOTS.knee(kind,i==0)
-			_batch(world,'knee_v%d_l%d'%[kind,lv],_finish(world,m,'knee',lv,.8,r,false),variants[kind],r,13.,BOTH,OFF)
+			_batch(world,'knee_v%d_l%d'%[kind,lv],_finish_owned(world,m,'knee',lv,.8,r,false),variants[kind],r,13.,BOTH,OFF)
 		var r:=Vector4(-1,1,45,2)
 		var m:=ROOTS.knee(kind,false)
-		_batch(world,'knee_v%d_shade'%kind,_finish(world,m,'knee',3,.8,Vector4(-1,1,-1,1),false),variants[kind],r,13.,EYE,SHADE)
+		_batch(world,'knee_v%d_shade'%kind,_finish_owned(world,m,'knee',3,.8,Vector4(-1,1,-1,1),false),variants[kind],r,13.,EYE,SHADE)
 
 static func inland(world,poses:Array,tone:=.86)->void:
 	var trees:=[]
@@ -433,12 +500,11 @@ static func far(world,id:String,near:bool,tone:=1.0)->Array:
 	# that draw budget; no per-tree variant split beyond the playable shore.
 	# The ridges stand in water too, where the bell foot is out of place.
 	var form:=0 if id=='water_oak' and _has_forms(id) else -1
-	var asset:=load(_modeled(id,0) if form==0 else DIR+id+'.glb') as PackedScene
-	if not asset:return []
-	var scene:=asset.instantiate()
-	var high:float=(scene.find_child('l0',true,false) as MeshInstance3D).mesh.get_aabb().end.y
+	var key:=id+'_root0' if form==0 else id
+	var own:=_own_meshes(key)
+	if own.size()!=5:return []
+	var high:float=own[0].get_aabb().end.y
 	var level:=2 if near else 3
-	var full:=_finish(world,_geometry((scene.find_child('l%d'%level,true,false) as MeshInstance3D).mesh,id,form),id,level,high,Vector4(-1,1,-1,1),false,tone,form>=0)
-	scene.free()
+	var full:=_finish_owned(world,_geometry(own[level],id,form),id,level,high,Vector4(-1,1,-1,1),false,tone,form>=0)
 	full.surface_remove(2)
 	return [full,high]

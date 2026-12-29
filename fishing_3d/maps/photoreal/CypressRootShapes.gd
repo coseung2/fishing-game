@@ -52,8 +52,17 @@ static func _basis_normal(p:Vector3,n:Vector3,t:Vector3,hand:float,kind:int)->Ar
 
 static func tree(src:ArrayMesh,id:String)->ArrayMesh:
 	if id=="water_oak":return src
+	return tree_copies(src,id,1)[0]
+
+## The eye and mirror each own their surface/material state. Deform the
+## authored bark once and submit the same CPU arrays to both meshes; don't
+## read the newly submitted surface back just to make the second pass.
+## For the shadow opening, capture the first submitted arrays as well.
+static func tree_copies(src:ArrayMesh,id:String,count:int,first_arrays:Variant=null)->Array[ArrayMesh]:
+	assert(id!="water_oak" and count>0)
 	var kind:=1 if id=="bald_fork" else 0
-	var out:=ArrayMesh.new()
+	var copies:Array[ArrayMesh]=[]
+	for i in count: copies.append(ArrayMesh.new())
 	for s in src.get_surface_count():
 		var arrays:=src.surface_get_arrays(s)
 		# First surface is the authored bark (or combined shadow caster).
@@ -84,10 +93,14 @@ static func tree(src:ArrayMesh,id:String)->ArrayMesh:
 			arrays[Mesh.ARRAY_VERTEX]=vertices
 			arrays[Mesh.ARRAY_NORMAL]=normals
 			arrays[Mesh.ARRAY_TANGENT]=tangents
-		out.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES,arrays)
-		out.surface_set_material(s,src.surface_get_material(s))
-		out.surface_set_name(s,src.surface_get_name(s))
-	return out
+		if s==0 and first_arrays is Array: first_arrays.append(arrays)
+		var material:=src.surface_get_material(s)
+		var surface_name:=src.surface_get_name(s)
+		for out in copies:
+			out.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES,arrays)
+			out.surface_set_material(s,material)
+			out.surface_set_name(s,surface_name)
+	return copies
 
 static func variant(pose:Transform3D)->int:
 	# Stable discretized placement, independent from traversal and RNG.
