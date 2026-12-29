@@ -17,6 +17,28 @@ const GROUND := [
 	-0.292500, -0.293300, -0.290100, -0.284300, -0.278700, -0.294200, -0.336000,
 	-0.326000, -0.318000, -0.303800, -0.294700, -0.303100, -0.315800, -0.338000,
 	-0.326000, -0.330600, -0.316500, -0.311700, -0.314000, -0.317600, -0.338000]
+## The near side of a round stone in Mist Valley, x y z about its middle. A hop
+## down along it left the capsule hanging there, refused every way.
+const ROUND_STONE := [
+	-1.0164, -0.0734, 0.0000, -0.9957, 0.1584, 0.0000, -0.9768, -0.3611, 0.0000,
+	-0.9585, 0.3570, 0.0000, -0.9392, -0.0734, -0.4852, -0.9152, -0.6261, -0.4727,
+	-0.9099, -0.3611, -0.4700, -0.9041, 0.3554, -0.4670, -0.8758, -0.6261, 0.0000,
+	-0.8302, 0.1484, -0.4288, -0.7865, -0.8517, 0.0000, -0.7647, -0.8517, -0.3950,
+	-0.6518, -1.0239, -0.3367, -0.6290, -1.0239, 0.0000, -0.5424, 0.1577, -0.8405,
+	-0.5383, -0.0734, -0.8341, -0.5255, 0.3567, -0.8144, -0.5224, -0.3611, -0.8096,
+	-0.5049, -0.6261, -0.7825, -0.4611, -1.1317, 0.0000, -0.4392, -0.8517, -0.6806,
+	-0.4313, -1.1317, -0.2228, -0.3715, -1.0239, -0.5757, -0.2407, -1.1317, -0.3730,
+	0.0000, -1.1684, 0.0000, -0.0000, -1.1317, -0.3988, -0.0000, -1.0239, -0.5857,
+	-0.0000, -0.8517, -0.6985, -0.0000, -0.6261, -0.7701, -0.0000, -0.3611, -0.8016,
+	-0.0000, -0.0734, -0.8867, -0.0000, 0.1521, -0.8215, -0.0000, 0.3518, -0.8328,
+	0.2554, -1.1317, -0.3958, 0.3642, -1.0239, -0.5645, 0.4140, -0.8517, -0.6415,
+	0.4472, -1.1317, -0.2310, 0.4602, -0.6261, -0.7132, 0.4624, -1.1317, 0.0000,
+	0.4958, 0.1508, -0.7683, 0.5003, -0.3611, -0.7754, 0.5067, 0.3502, -0.7852,
+	0.5096, -0.0734, -0.7898, 0.6295, -1.0239, -0.3252, 0.7033, -1.0239, 0.0000,
+	0.7309, -0.8517, -0.3775, 0.7588, -0.8517, 0.0000, 0.8161, -0.6261, -0.4216,
+	0.8711, 0.3489, -0.4500, 0.8715, -0.3611, -0.4502, 0.9076, 0.1550, -0.4689,
+	0.9104, -0.0734, -0.4703, 0.9146, -0.6261, 0.0000, 0.9197, 0.3497, 0.0000,
+	0.9228, 0.1525, 0.0000, 0.9482, -0.0734, 0.0000, 0.9659, -0.3611, 0.0000]
 var checks := 0
 var failures := 0
 
@@ -47,6 +69,39 @@ func _solid(shape: Shape3D, at: Transform3D) -> void:
 	body.add_child(piece)
 	body.transform = at
 	root.add_child(body)
+
+
+## Drops the walker along the stone from many spots; how many times it was left
+## hanging, and how many of those it could not get away from.
+func _hang(p: Node3D) -> Vector2i:
+	var points := PackedVector3Array()
+	for i in range(0, ROUND_STONE.size(), 3): points.append(Vector3(ROUND_STONE[i], ROUND_STONE[i + 1], ROUND_STONE[i + 2]))
+	var hull := ConvexPolygonShape3D.new()
+	hull.points = points
+	var at := Vector3(40, 0, 0)
+	_solid(hull, Transform3D(Basis(Vector3.UP, .43633), at + Vector3(0, .275, 0)))
+	await physics_frame
+	var hung := 0
+	var kept := 0
+	for i in 40:
+		p.position = at + Vector3(.4 + (i % 8 - 4) * .01, .3, -1.19 + (i / 8 - 2) * .01)
+		p.velocity = Vector3.ZERO
+		for q in 40:
+			await physics_frame
+			p.step(DT, true)
+		if p.position.y < -1.0: continue
+		hung += 1
+		var from := p.position
+		_press(true)
+		for h in 8:
+			p.rotation.y = h * TAU / 8.0
+			for q in 30:
+				await physics_frame
+				p.step(DT, true)
+		_press(false)
+		await physics_frame
+		if from.distance_to(p.position) < .3: kept += 1
+	return Vector2i(hung, kept)
 
 
 func _press(down: bool) -> void:
@@ -108,5 +163,9 @@ func _run() -> void:
 	var near: float = await _walk(p, Vector2(-1.0, 0.0), Vector2(-4.0, 0.0), 3.0)
 	check(p.position.x > -2.5 + .3 and near > 1.7, "the wall was passed: %s" % p.position)
 	check(absf(p.position.y - _height(p.position.x, p.position.z)) < .06, "lifted at the wall: %s" % p.position)
+	p.wade = 50.0
+	var hung: Vector2i = await _hang(p)
+	check(hung.x > 0, "the round stone no longer catches anyone: this case checks nothing")
+	check(hung.y == 0, "left hanging at the round stone %d times of %d" % [hung.y, hung.x])
 	print("WALKER_WEDGE_TRIAL checks=%d, failures=%d" % [checks, failures])
 	quit(1 if failures else 0)

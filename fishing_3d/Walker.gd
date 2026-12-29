@@ -23,6 +23,8 @@ var wade := .04
 const SUBMERGED_STALL_TIME := .15
 ## Pushing this long and getting less than WEDGE_LIFT away: perhaps wedged.
 const WEDGED_TIME := .15
+## In the air it must be longer than a hop hangs at its top.
+const HANGING_TIME := .4
 const WEDGE_LIFT := .03
 const WEDGE_STEP := .12
 var _wedged_for := 0.0
@@ -67,13 +69,16 @@ func _supported_at(at: Vector3, walking_layers_only := false) -> bool:
 ## Touching a stone's corner while standing on the ground, the capsule can be
 ## refused ways that are open a finger's breadth higher, a hop too. It is then
 ## carried that little over. A wall is as shut higher up: nothing happens there.
-func _unwedge(dir: Vector3) -> void:
-	var lifted := global_transform.translated(Vector3.UP*WEDGE_LIFT)
-	for turn: float in [0.0, .6, -.6, 1.1, -1.1]:
-		var step := dir.rotated(Vector3.UP, turn)*WEDGE_STEP
-		if test_move(lifted, step): continue
-		global_position = lifted.origin + step
-		return
+## Caught against a stone in the air there is no floor to hop from either, so
+## any way out will do, from as high as a step.
+func _unwedge(dir: Vector3, hanging: bool) -> void:
+	for lift: float in ([WEDGE_LIFT, .1, .2, .3, .45] if hanging else [WEDGE_LIFT]):
+		var lifted := global_transform.translated(Vector3.UP*lift)
+		for turn: float in ([0.0, .6, -.6, 1.1, -1.1, 1.7, -1.7, 2.4, -2.4, PI] if hanging else [0.0, .6, -.6, 1.1, -1.1]):
+			var step := dir.rotated(Vector3.UP, turn)*WEDGE_STEP
+			if test_move(lifted, step): continue
+			global_position = lifted.origin + step
+			return
 
 func _ready():
 	var col = CollisionShape3D.new()
@@ -121,11 +126,12 @@ func step(dt, can_walk, stance = null, landing_support := false):
 	velocity.y -= dt*14
 	var old: Vector3 = position
 	move_and_slide()
-	if can_walk and not planted and is_on_floor() and dir.length_squared()>.5 and position.distance_to(_wedged_at)<WEDGE_LIFT:
+	if can_walk and not planted and dir.length_squared()>.5 and position.distance_to(_wedged_at)<WEDGE_LIFT:
 		_wedged_for += dt
-		if _wedged_for>=WEDGED_TIME:
+		var hanging := not is_on_floor()
+		if _wedged_for>=(HANGING_TIME if hanging else WEDGED_TIME):
 			_wedged_for = 0.0
-			_unwedge(dir)
+			_unwedge(dir, hanging)
 	else:
 		_wedged_for = 0.0
 		_wedged_at = position
