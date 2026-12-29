@@ -47,6 +47,7 @@ func in_open_air() -> void:
 
 func motion(speed: float, strength: float) -> void:
 	var cycle := &"Hover" if strength <= .05 else &"Swim"
+	if _player == null or not _player.has_animation(cycle): return
 	if _player.current_animation != cycle:
 		_player.play(cycle, .12)
 	_player.speed_scale = speed * _player.get_animation(cycle).length / TAU # speed: radians per second.
@@ -61,6 +62,48 @@ func _process(dt: float) -> void:
 	if face != null: face.live(dt)
 
 
+## Let the two swimming clips loop without changing an imported Animation.
+## PackedScene instances may share their library with the aquarium (on the main
+## thread). Changing a shared clip signals every connected mixer to clear its
+## track caches, even if that particular fish is not being shown.
+static func _own_swimming_loops(player: AnimationPlayer) -> bool:
+	# This is for the newly instantiated, off-tree player, before any playback.
+	if player == null or player.is_inside_tree() or player.is_playing() or not player.has_animation_library(&""):
+		return false
+	var source := player.get_animation_library(&"")
+	var cycles := [&"Swim", &"Hover"]
+	var needs_copy := false
+	for cycle: StringName in cycles:
+		if not source.has_animation(cycle): return false
+		if source.get_animation(cycle).loop_mode != Animation.LOOP_LINEAR:
+			needs_copy = true
+	if not needs_copy: return true
+
+	# Build a new library before swapping it in. Only clips whose loop mode
+	# differs are duplicated; other animations, names and metadata stay intact.
+	var owned := AnimationLibrary.new()
+	owned.resource_name = source.resource_name
+	for key: StringName in source.get_meta_list():
+		owned.set_meta(key, source.get_meta(key))
+	for name_: StringName in source.get_animation_list():
+		var clip := source.get_animation(name_)
+		if name_ in cycles and clip.loop_mode != Animation.LOOP_LINEAR:
+			clip = clip.duplicate(true) as Animation
+			if clip == null: return false
+			clip.loop_mode = Animation.LOOP_LINEAR
+		if owned.add_animation(name_, clip) != OK: return false
+	var autoplay := player.autoplay
+	var assigned := player.assigned_animation
+	player.remove_animation_library(&"")
+	var swapped := player.add_animation_library(&"", owned) == OK
+	if not swapped:
+		player.add_animation_library(&"", source)
+	player.autoplay = autoplay
+	if not assigned.is_empty() and player.has_animation(assigned):
+		player.assigned_animation = assigned
+	return swapped
+
+
 func _mount_model(path: String, look := {}, own := {}, stout := 1.) -> void:
 	var scene := load(path + ".glb") as PackedScene
 	if scene == null:
@@ -69,9 +112,14 @@ func _mount_model(path: String, look := {}, own := {}, stout := 1.) -> void:
 	_model = scene.instantiate()
 	_skeleton = _model.find_child("Skeleton3D", true, false)
 	_player = _model.find_child("AnimationPlayer", true, false)
+	if _skeleton == null or not _own_swimming_loops(_player):
+		push_error("Invalid swimming clips or skeleton: " + path)
+		_model.free()
+		_model = null
+		_player = null
+		_skeleton = null
+		return
 	_lip = _skeleton.find_bone("lip")
-	for cycle in [&"Swim", &"Hover"]:
-		_player.get_animation(cycle).loop_mode = Animation.LOOP_LINEAR
 	var parts := {"Body": _skin(path, "body", 1., .62), "Eyes": _skin(path, "fins", 0., .3),
 		"Fins": _skin(path, "fins", 0., .12, .75)}
 	parts.Fins.set_shader_parameter("fin", 1.) # Light passes through on Forward+.
