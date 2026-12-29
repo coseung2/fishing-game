@@ -1,6 +1,7 @@
 extends RefCounted
 ## Summer Caddo shore. Pure, private-seed placement over the original collision.
 ## Axes/metres: Vector2.x = world x, Vector2.y = world z; water rests at y=0.
+const Outer := preload("res://maps/photoreal/CypressOuterEcotopes.gd")
 const Patch := preload("res://maps/photoreal/GroundPatch.gd")
 const Gate := preload("res://assets/photoreal/cypress/ground/CypressNearBank.gd")
 const HERE := "res://assets/photoreal/cypress/ground/"
@@ -236,6 +237,8 @@ static func plan(world) -> Dictionary:
 	return d
 
 static func apply(world,land:MeshInstance3D) -> Node3D:
+	var outer_feet:Dictionary=world.get_meta(&"_cypress_outer_feet",{})
+	if world.has_meta(&"_cypress_outer_feet"): world.remove_meta(&"_cypress_outer_feet")
 	if not world.scanned or str(world.place_id)!="cypress_bayou" or land==null or not land.material_override is ShaderMaterial: return null
 	if not Patch.ready_for(MAIN,ALT): return null
 	var calm := [[Rect2(-2.,-2.,4.,41.),.09],[Rect2(-5.3,-4.,10.6,12.),.08],[Rect2(6.,36.,10.,11.5),.17]]
@@ -262,6 +265,7 @@ static func apply(world,land:MeshInstance3D) -> Node3D:
 	holder.add_child(gate)
 	gate.setup(world,skin)
 	var d:=plan(world)
+	Outer.dress(world,d,outer_feet,true)
 	for f:Array in d.feet: skin.foot(f[0],Vector2.ZERO,0.,f[1],f[2],f[3],f[4])
 	# Contact shade and banked soil at the foot of the bait shop stairs.
 	skin.foot(Vector2(11.0,39.28),Vector2(.92,.34),0.0,0.0,.55,.82,.98)
@@ -313,7 +317,7 @@ static func apply(world,land:MeshInstance3D) -> Node3D:
 			_batch(holder,key,d[key],models[key],reed,RANGES[i],true)
 			continue
 		_batch(holder,key,d[key],models[key],(duck if key=="duckweed" else aqu) if i<2 else emergent,RANGES[i],key=="cattail" or key=="sedge" or key=="lily")
-	understory(world,skin)
+	understory(world,skin,outer_feet)
 	# Mud splashed up the stilt posts and the lower stairs, fading within reach.
 	var shop_node=world.get_node_or_null('Caddo_bait_shop')
 	if shop_node!=null: skin.stain(shop_node)
@@ -321,7 +325,7 @@ static func apply(world,land:MeshInstance3D) -> Node3D:
 
 ## The wood's floor back from the water: ferns, saplings and shrubs standing in
 ## leaf litter and dead branches, thickest under the oaks' edge. Its own seed.
-static func understory(world,skin=null) -> void:
+static func understory(world,skin=null,outer_feet:Dictionary={}) -> void:
 	var cover := load("res://maps/photoreal/ScanCover.gd")
 	if not cover.ready(): return
 	var rng := RandomNumberGenerator.new()
@@ -532,6 +536,7 @@ static func understory(world,skin=null) -> void:
 		var heart := smoothstep(.47,.70,damp if kind=="fern" else loose)
 		var size:float = {"fern":lerpf(.65,1.30,heart),"shrub":lerpf(.6,1.7,heart*beds.randf()),"herb":lerpf(.8,1.5,heart),"grass":lerpf(.6,1.1,heart)}[kind]*beds.randf_range(.8,1.2)
 		by[kind].append(_pose(p,y-.03,size,beds.randf()*TAU,beds.randf_range(.85,1.15)))
+	Outer.dress(world,by,outer_feet,false)
 	if not litter_poses.is_empty() and skin!=null:
 		cover.spread(world,"litter",litter_poses,9.0,30.0,true)
 		# Its own copy: the scan's material outlives the place, and the reservoir's
