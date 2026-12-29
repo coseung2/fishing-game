@@ -374,11 +374,12 @@ func _toro(stone:SurfaceTool,panes:SurfaceTool,at:Vector3,seed_value:float)->voi
 	for k in 6:
 		var corner:=k*TAU/6.0
 		Timber.piece(stone,Transform3D(Basis(Vector3.UP,PI/2-corner),at+Vector3(cos(corner)*.222,1.335,sin(corner)*.222)),Vector3(.06,.29,.055),.012)
-		# Its windows look up and down the path and aslant; two sides are solid.
+		# The two solid sides face the water and the hill: walking the path
+		# one sees the bars.
 		var face:=corner+TAU/12.0
 		var out:=Vector3(cos(face),0,sin(face))
 		var turn:=Basis(Vector3.UP,PI/2-face)
-		if k==0 or k==3:
+		if k==1 or k==4:
 			Timber.piece(stone,Transform3D(turn,at+out*.185+Vector3(0,1.335,0)),Vector3(.2,.29,.035),.008)
 		else:
 			for x:float in [-.04,.04]: Timber.piece(stone,Transform3D(turn,at+out*.197+turn.x*x+Vector3(0,1.335,0)),Vector3(.018,.29,.022),.004)
@@ -504,7 +505,9 @@ func _stepping_stones()->void:
 			var p:=a.move_toward(b,run)+Vector2(rng.randf_range(-.09,.09),rng.randf_range(-.09,.09))
 			var top:=maxf(drawn_height(p.x,p.y),-.02)+rng.randf_range(.04,.065)
 			var size:=Vector3(rng.randf_range(.26,.36),.09,rng.randf_range(.22,.31))
-			poses[k%3].append(Transform3D(Basis(Vector3.UP,rng.randf()*TAU)*Basis.from_scale(size),Vector3(p.x,top-.085,p.y)))
+			var yaw:=rng.randf()*TAU
+			# The first few would lie buried under the bridge's steps.
+			if p.y<STEPS_FOOT.z-.2: poses[k%3].append(Transform3D(Basis(Vector3.UP,yaw)*Basis.from_scale(size),Vector3(p.x,top-.085,p.y)))
 			run+=rng.randf_range(.66,.78)
 			k+=1
 	var mat:Material=Fidelity.scan_material('mossy_rock',.9,Color('c2bcae')) if scanned else null
@@ -974,6 +977,8 @@ const BRIDGE_STEPS:=18
 ## beam under the girders and, over water, a tie.
 const BRIDGE_BENTS:=[4.6,1.2,-2.3,-5.8,-8.9,-10.75]
 const JETTY_X:=-24.0
+## Where the steps at the island end reach dry ground.
+const STEPS_FOOT:=Vector3(BRIDGE_X,.1,-13.3)
 
 func _deck_y(z:float)->float:
 	return WALK-.1+sin((9.0-z)/20.0*PI)*1.6
@@ -1044,7 +1049,7 @@ func _taiko_bridge()->void:
 ## need a hop; unseen walls keep the sides of it.
 func _island_steps(red:Material,wood:Material,dark:Material)->void:
 	var high:=Vector3(BRIDGE_X,_deck_y(-11.0)+.07,-11.0)
-	var foot:=Vector3(BRIDGE_X,.1,-13.3)
+	var foot:=STEPS_FOOT
 	var rise:=Basis(Vector3.RIGHT,-atan2(high.y-foot.y,high.z-foot.z))
 	var run:=foot.distance_to(high)
 	var mid:=(high+foot)*.5
