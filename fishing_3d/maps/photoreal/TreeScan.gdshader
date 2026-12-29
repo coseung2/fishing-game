@@ -62,6 +62,12 @@ uniform float gaps = 0.0;
 uniform float stem = 1.0;
 varying float sky;
 varying flat vec2 own;
+// How far the middle distance's looks have come in on this tree: 0 for one near
+// by, which is drawn as it always was, 1 from far_full metres. Only the trees
+// of a wood take it (not ground cover).
+uniform float far_from = 27.0;
+uniform float far_full = 40.0;
+varying flat float far_look;
 // 1 for trees that stand in a wood.
 uniform float wooded = 0.0;
 varying float rise;
@@ -84,6 +90,7 @@ uniform float parting = 0.0;
 void vertex() {
 	vec3 root = MODEL_MATRIX[3].xyz;
 	own = vec2(rand(floor(root.xz * 7.0)), rand(floor(root.zx * 5.0) + 3.7));
+	far_look = step(0.5, wooded) * smoothstep(far_from, far_full, distance(root, MAIN_CAM_INV_VIEW_MATRIX[3].xyz));
 	float scale_y = length(MODEL_MATRIX[1].xyz);
 	lift = VERTEX.y * scale_y - (pruned * smoothstep(4.0, 8.0, piece_height * scale_y) + prune_floor * smoothstep(2.5, 4.0, piece_height * scale_y)) * (0.7 + 0.6 * own.y) - prune_world;
 	sky_up = (VIEW_MATRIX * vec4(0.0, 1.0, 0.0, 0.0)).xyz;
