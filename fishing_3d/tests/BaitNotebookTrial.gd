@@ -13,6 +13,7 @@ const GOLDEN_AFFINITIES := [[2, 2, 1, 1, 1, 2, 2, 1, 2], [2, 2, 2, 1, 1, 2, 1, 2
 const BAITS := ["worm", "shrimp", "minnow", "lure"]
 var lake: Node
 var checks := 0
+var capacity_sales := 0
 var failures := 0
 var species_count := 0
 
@@ -235,7 +236,7 @@ func exercise(path: String) -> void:
 	check(lake.fish_book.page_text().contains("최고 47.3 cm") and lake.fish_book.page_text().contains("송어/연어") and not lake.fish_book.page_text().contains("메기"), "longest, released and absent species")
 	enter()
 	tap(KEY_I)
-	check(lake.screen == "bag" and lake.bag_page.note.text == "보관한 물고기 1마리", "I remains bag-only")
+	check(lake.screen == "bag" and lake.bag_page.note.text == "1 / 100", "I remains bag-only")
 	check(lake.bag_page.page_text().contains("잉어     39.2 cm") and not lake.bag_page.page_text().contains("47.3 cm"), "the bag leaves out the stocked catch")
 	check(FileAccess.get_sha256(path) == digest, "viewing leaves the save untouched")
 	if species_count > GOLDEN_COUNT:
@@ -270,6 +271,14 @@ func exercise_new_species(path: String) -> void:
 	var discovered := 3
 	var expected_records := 4
 	for id in range(GOLDEN_COUNT, species_count):
+		# The catalogue coverage fixture records more than 100 successive
+		# species. Sell the existing live inventory instead of bypassing
+		# the new capacity guard; prior discovery/records must stay unchanged.
+		if lake.f.purse.keepnet.size()>=lake.f.purse.KEEPNET_CAPACITY:
+			var before_count:int=lake.catch_view().size()
+			var sold:Dictionary=lake.f.purse.sell_all(lake.f.catalog)
+			capacity_sales+=1
+			check(sold.count>0 and lake.f.purse.keepnet.is_empty() and lake.catch_view().size()==before_count,"sale frees bag space without altering discoveries")
 		var cm := species_height(id)
 		result(id, cm)
 		tap(KEY_1)
@@ -326,7 +335,7 @@ func run() -> void:
 		if FileAccess.file_exists(market): DirAccess.remove_absolute(market)
 	check(DirAccess.remove_absolute(folder) == OK, "remove trial directory")
 	var extra := species_count - GOLDEN_COUNT
-	var expected_checks: int = GOLDEN_CHECKS + (10 * extra + 7 if extra > 0 else 0)
+	var expected_checks: int = GOLDEN_CHECKS + (10 * extra + 7 if extra > 0 else 0) + capacity_sales
 	if checks != expected_checks:
 		failures += 1
 		printerr("BAIT_BOOK_FAIL: incomplete exercise %d != %d" % [checks, expected_checks])

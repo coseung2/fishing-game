@@ -6,6 +6,7 @@ extends "res://ui/Page.gd"
 ## points and of weighing, never of selling (FishMarket says why). The page
 ## also minds the key shown before the board.
 
+const KeepnetSalePanel := preload("res://ui/KeepnetSalePanel.gd")
 const FishMarket := preload("res://scripts/shop/FishMarket.gd")
 const BookHints := preload("res://scripts/records/BookHints.gd")
 const Purse := preload("res://scripts/shop/Purse.gd")
@@ -14,7 +15,7 @@ const TackleSounds := preload("res://scripts/audio/TackleSounds.gd")
 const FishStamp := preload("res://ui/FishStamp.gd")
 const MarketStall := preload("res://maps/photoreal/MarketStall.gd")
 ## The columns after the fish itself: title, width.
-const COLUMNS := [["오늘 시세", 104], ["받는 수", 104], ["크기", 128], ["오늘 잡은 것", 132], ["더 받는 돈", 104]]
+const COLUMNS := [["오늘 시세", 104], ["받는 수", 104], ["크기", 128], ["할증 대상", 132], ["할증 판매값", 104]]
 const PICTURE := 236
 ## How near the board, before it and facing it, the key is offered.
 const REACH := 2.6
@@ -31,9 +32,15 @@ var day := 0
 var _rows: Array = []
 var _row_stamps := {}
 var _list := VBoxContainer.new()
+var _headings: Control
+var _sales: KeepnetSalePanel
+var _show_board:=false
+var _sale_tab:Button
+var _board_tab:Button
 var _said: Label
 var _sum: Label
 var _plenty: Label
+var _premium_hint:Label
 var _weigh: Button
 ## The day the breakwater's odds were last taken for.
 var _odds_day := FishMarket.today()
@@ -64,13 +71,28 @@ func setup(owner_game, pictures, hall: FishMarket, earned_stamps = null) -> void
 	var column := VBoxContainer.new()
 	column.add_theme_constant_override(&"separation", 14)
 	body.add_child(column)
-	column.add_child(_heads())
+	var tabs:=HBoxContainer.new()
+	tabs.add_theme_constant_override("separation",8)
+	column.add_child(tabs)
+	_sale_tab=button("어망 판매",_show_sales)
+	_board_tab=button("오늘 시세",_show_prices)
+	for tab:Button in [_sale_tab,_board_tab]:
+		tab.custom_minimum_size.x=144
+		tab.size_flags_horizontal=SIZE_SHRINK_BEGIN
+		tab.toggle_mode=true
+		tabs.add_child(tab)
+	_headings=_heads()
+	column.add_child(_headings)
 	_list.add_theme_constant_override(&"separation", 14)
 	_list.size_flags_vertical = SIZE_EXPAND_FILL
 	column.add_child(_list)
+	_sales=KeepnetSalePanel.new()
+	column.add_child(_sales)
 	_plenty = say("", 14, Kit.CREAM_SOFT)
 	_plenty.name = &"Plenty"
 	column.add_child(_plenty)
+	_premium_hint=say("신선도 80% 이상만 오늘 시세로 사요",14,Kit.CREAM_SOFT)
+	column.add_child(_premium_hint)
 	column.add_child(_foot())
 	# Its three portraits take a while to draw, so ask before the page opens.
 	_warm()
@@ -79,8 +101,50 @@ func setup(owner_game, pictures, hall: FishMarket, earned_stamps = null) -> void
 func open() -> void:
 	_warm()
 	day = FishMarket.today()
+	_show_board=false
+	_sales.configure(_sale_rows,_sale_total,_sell_one,func():return _sell_keys([]),false,portraits)
+	_set_board_visibility()
 	tell("")
 	show()
+
+func _toggle_sale_board() -> void:
+	_show_board=not _show_board
+	_set_board_visibility()
+	refresh()
+
+func _show_sales() -> void:
+	if _show_board: _toggle_sale_board()
+	else: _set_board_visibility()
+
+func _show_prices() -> void:
+	if not _show_board: _toggle_sale_board()
+	else: _set_board_visibility()
+
+func _set_board_visibility() -> void:
+	_sale_tab.set_pressed_no_signal(not _show_board)
+	_board_tab.set_pressed_no_signal(_show_board)
+	Kit.dress(_sale_tab,"wood" if _show_board else "leather")
+	Kit.dress(_board_tab,"leather" if _show_board else "wood")
+	_headings.visible=_show_board
+	_list.visible=_show_board
+	_plenty.visible=_show_board
+	_premium_hint.visible=_show_board
+	_sales.visible=not _show_board
+
+func _sale_rows() -> Array:
+	var rows:=market.sale_rows(day,game.f.catalog,game.f.purse)
+	var offers:=FishMarket.offers(day,game.f.catalog)
+	for rec in rows:
+		var species:Dictionary=game.f.catalog[int(rec.id)]
+		rec.name=str(species.name)
+		rec.multiple=float(offers.get(str(species.species_id),{}).get("times",1.0)) if rec.premium else 1.0
+	return rows
+
+func _sale_total() -> int:
+	return game.f.purse.sale_total(game.f.catalog,FishMarket.offers(day,game.f.catalog),day) if not market.locked else 0
+
+func _sell_one(key:String) -> Dictionary:
+	return _sell_keys([key])
 
 
 func close() -> void:
@@ -117,38 +181,47 @@ func handle_input(event: InputEvent) -> bool:
 
 
 func weigh() -> void:
-	if FishMarket.today() != day:
-		day = FishMarket.today()
+	_sell_keys([])
+
+func _sell_keys(keys:Array) -> Dictionary:
+	if FishMarket.today()!=day:
+		day=FishMarket.today()
 		tell("날이 바뀌어 시세판을 새로 썼어요")
-		return
-	if _ready_count() == 0: return
+		return {"count":0,"points":0,"why":"날이 바뀌어 시세판을 새로 썼어요"}
+	if _ready_count()==0: return {"count":0,"points":0,"why":""}
 	var before := {}
 	if stamps != null:
 		for row: Dictionary in _rows: before[str(row.species)] = stamps.stamp(str(row.species)).duplicate()
-	var done: Dictionary = market.weigh(day, game._kept_fish(), game.f.catalog, game.f.purse, stamps)
-	if done.why != "":
-		tell(done.why, true)
-		return
-	_bell.stream = _bell.stream if _bell.stream != null else MarketBell.clip()
+	var done:Dictionary
+	if keys.is_empty():
+		done=market.weigh(day,game._kept_fish(),game.f.catalog,game.f.purse,stamps)
+	else:
+		done=market.sell(day,keys,game.f.catalog,game.f.purse,stamps)
+	if done.why!="":
+		tell(done.why,true)
+		return done
+	if done.count==0: return done
+	_bell.stream=_bell.stream if _bell.stream!=null else MarketBell.clip()
 	if game.audible: _bell.play()
-	var stamped_now := []
-	for species: String in before:
-		if not _same_stamp(before[species], stamps.stamp(species)): stamped_now.append(species)
-	tell("%d마리를 팔았어요  오늘 시세로 +%s" % [done.count, Purse.won(done.points)])
+	var stamped_now:=[]
+	for species:String in before:
+		if not _same_stamp(before[species],stamps.stamp(species)): stamped_now.append(species)
+	tell("%d마리를 팔았어요  +%s"%[done.count,Purse.won(done.points)])
 	if not stamped_now.is_empty():
 		if game.audible:
-			if _stamp_sound.stream == null: _stamp_sound.stream = TackleSounds.clip(TackleSounds.TAP)
+			if _stamp_sound.stream==null: _stamp_sound.stream=TackleSounds.clip(TackleSounds.TAP)
 			_stamp_sound.play()
-		for species: String in stamped_now:
-			var mark = _row_stamps.get(species)
-			if mark != null: mark.reveal(0.3)
+		for species:String in stamped_now:
+			var mark=_row_stamps.get(species)
+			if mark!=null: mark.reveal(.3)
+	return done
 
 
 func tell(words: String, warn := false) -> void:
 	if words == "" and market.locked:
 		words = FishMarket.UNREAD
 		warn = true
-	_said.text = words if words != "" else "오늘 잡아 가방에 보관한 물고기만 사요"
+	_said.text = words if words != "" else "어망의 물고기를 사요"
 	_said.add_theme_color_override(&"font_color", Kit.INK_WARM if warn else Kit.CREAM_SOFT if words == "" else Kit.CREAM)
 	refresh()
 
@@ -160,10 +233,10 @@ func refresh() -> void:
 	for old in _list.get_children():
 		_list.remove_child(old)
 		old.queue_free()
-	var sum := 0
+	var sum := _sale_total()
 	for row: Dictionary in _rows:
 		_list.add_child(_line(row))
-		sum += row.points
+	_sales.refresh()
 	_sum.text = "+" + Purse.won(sum) if sum > 0 else Purse.won(0)
 	_sum.add_theme_color_override(&"font_color", Kit.GOLD if sum > 0 else Kit.CREAM_SOFT)
 	_weigh.disabled = _ready_count() == 0
@@ -215,7 +288,7 @@ func _place_key() -> void:
 
 
 func _ready_count() -> int:
-	return _rows.reduce(func(sum: int, row: Dictionary) -> int: return sum + row.ready.size(), 0)
+	return market.sale_rows(day,game.f.catalog,game.f.purse).size()
 
 
 ## Where the fish bites, for one that has to be brought from somewhere.
@@ -301,7 +374,7 @@ func _line(row: Dictionary) -> Control:
 	var full: bool = row.done >= row.most
 	var cells := ["%s배" % String.num(row.times, 1).trim_suffix(".0"), "%d마리" % row.most if row.done == 0 else "%d / %d마리" % [row.done, row.most],
 		"%dcm 이상" % row.min_cm if row.min_cm > 0 else "가리지 않아요",
-		"다 팔았어요" if full else "%d마리" % row.ready.size() if not row.ready.is_empty() else "작아서 안 사요" if row.small > 0 else "없어요", "+" + Purse.won(row.points) if row.points > 0 else ""]
+		"한도 완료" if full else "%d마리" % row.ready.size() if not row.ready.is_empty() else "작아서 안 사요" if row.small > 0 else "없어요", "+" + Purse.won(row.points) if row.points > 0 else ""]
 	for i in COLUMNS.size():
 		line.add_child(_cell(cells[i], COLUMNS[i][1], 17, Kit.CREAM_SOFT if i == 3 and row.ready.is_empty() else Kit.CREAM))
 	pane.accessibility_name = "%s     %s" % [species.name, "     ".join(PackedStringArray(cells))]
@@ -320,7 +393,7 @@ func _foot() -> Control:
 	_sum = say("", 26, Kit.GOLD, true)
 	_sum.name = &"Sum"
 	line.add_child(_sum)
-	_weigh = button("[ Enter ]  팔기", weigh, Vector2(22, 9), "leather")
+	_weigh = button("[ Enter ]  모두 팔기", weigh, Vector2(22, 9), "leather")
 	_weigh.name = &"Weigh"
 	_weigh.add_theme_font_size_override(&"font_size", 17)
 	line.add_child(_weigh)
