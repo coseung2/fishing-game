@@ -132,6 +132,9 @@ def append_hang_row(path: Path, status: dict, seed: int, elapsed: float) -> None
         "node_count": int(metrics.get("node_count", 0)),
         "orphan_node_count": int(metrics.get("orphan_node_count", 0)),
         "resource_count": int(metrics.get("resource_count", 0)),
+        "map_visit": int(status.get("map_visit", 1)),
+        "unique_maps_seen": int(status.get("unique_maps_seen", 0)),
+        "total_maps": int(status.get("total_maps", 0)),
         "status": "HANG",
     }
     with path.open("a", newline="", encoding="utf-8") as stream:
@@ -197,6 +200,7 @@ def analyze(out: Path, metadata: dict, events: list[dict]) -> str:
     by_map = defaultdict(list)
     for row in successful:
         by_map[row["map"]].append(row)
+    expected_maps = max((int(row.get("total_maps", 0)) for row in successful), default=0)
     hang_events = [e for e in events if e["reason"] == "HANG"]
     crashes = [e for e in events if e["reason"] == "game_crash"]
     memory_kills = [e for e in events if e["reason"] == "resource_or_external_kill"]
@@ -208,6 +212,7 @@ def analyze(out: Path, metadata: dict, events: list[dict]) -> str:
         f"- Godot: {metadata['godot_version']}",
         f"- Seeds started / workers peak: {metadata['seeds_started']} / {metadata['workers_peak']}",
         f"- Moves recorded: {len(rows)} total; {len(successful)} completed",
+        f"- Map coverage: {len(by_map)} / {expected_maps} places",
         f"- HANG: {len(hang_events)} ({', '.join(str(e['seed']) for e in hang_events) or 'none'})",
         f"- Abnormal game exits: {len(crashes)} ({', '.join(str(e['seed']) for e in crashes) or 'none'})",
         f"- SIGKILL/resource terminations (excluded from game crashes): {len(memory_kills)}",
@@ -224,31 +229,48 @@ def analyze(out: Path, metadata: dict, events: list[dict]) -> str:
         "",
         "## Per-map memory and node trends",
         "",
-        "First sample is shown separately from the median of later samples; slopes use only visits after the first, per 100 revisits.",
+        "First-visit cache use is separated from fully warmed revisits: later medians and slopes use only visits after all places have been loaded, per 100 revisits.",
         "",
-        "| Map | Visits | Static memory first / later median (MiB) | Memory slope (MiB/100) | Nodes first / later median | Node slope (/100) | Orphans slope (/100) | Resources slope (/100) |",
+        "| Map | Visits | Static memory first / warm median (MiB) | Memory slope (MiB/100) | Nodes first / warm median | Node slope (/100) | Orphans slope (/100) | Resources slope (/100) |",
         "|---|---:|---:|---:|---:|---:|---:|---:|",
     ]
-    metric_fields = ("static_memory_bytes", "node_count", "orphan_node_count", "resource_count")
     for map_id in sorted(by_map):
         samples = by_map[map_id]
-        metric_values = {field: [float(row[field]) for row in samples] for field in metric_fields}
-        memory = metric_values["static_memory_bytes"]
-        nodes = metric_values["node_count"]
-        first_later_memory = f"{memory[0] / MIB:.1f} / {statistics.median(memory[1:]) / MIB:.1f}" if len(memory) > 1 else f"{memory[0] / MIB:.1f} / n/a"
-        first_later_nodes = f"{nodes[0]:.0f} / {statistics.median(nodes[1:]):.0f}" if len(nodes) > 1 else f"{nodes[0]:.0f} / n/a"
+        first = [row for row in samples if int(row.get("map_visit", 0)) == 1]
+        warmed = [row for row in samples
+                  if int(row.get("total_maps", 0)) > 0
+                  and int(row.get("unique_maps_seen", 0)) == int(row.get("total_maps", 0))
+                  and int(row.get("map_visit", 0)) > 1]
+        memory_first = [float(row["static_memory_bytes"]) for row in first]
+        memory_warm = [float(row["static_memory_bytes"]) for row in warmed]
+        nodes_first = [float(row["node_count"]) for row in first]
+        nodes_warm = [float(row["node_count"]) for row in warmed]
+
+        def warm_slope(field: str) -> float | None:
+            slopes = []
+            seeds = {int(row["seed"]) for row in warmed}
+            for seed in seeds:
+                series = [float(row[field]) for row in sorted(warmed, key=lambda row: int(row["trip"]))
+                          if int(row["seed"]) == seed]
+                slope = slope_per_hundred(series)
+                if slope is not None:
+                    slopes.append(slope)
+            return statistics.mean(slopes) if slopes else None
+
+        first_later_memory = f"{statistics.median(memory_first) / MIB:.1f} / {statistics.median(memory_warm) / MIB:.1f}" if memory_first and memory_warm else f"{statistics.median(memory_first) / MIB:.1f} / n/a" if memory_first else "n/a"
+        first_later_nodes = f"{statistics.median(nodes_first):.0f} / {statistics.median(nodes_warm):.0f}" if nodes_first and nodes_warm else f"{statistics.median(nodes_first):.0f} / n/a" if nodes_first else "n/a"
         lines.append("| %s | %d | %s | %s | %s | %s | %s | %s |" % (
             map_id, len(samples), first_later_memory,
-            format_value(slope_per_hundred(memory), MIB), first_later_nodes,
-            format_value(slope_per_hundred(nodes)),
-            format_value(slope_per_hundred(metric_values["orphan_node_count"])),
-            format_value(slope_per_hundred(metric_values["resource_count"])),
+            format_value(warm_slope("static_memory_bytes"), MIB), first_later_nodes,
+            format_value(warm_slope("node_count")),
+            format_value(warm_slope("orphan_node_count")),
+            format_value(warm_slope("resource_count")),
         ))
     if not by_map:
         lines.append("| No completed map visits | 0 | n/a | n/a | n/a | n/a | n/a | n/a |")
     lines += [
         "",
-        "A later median lower than the first measurement is consistent with one-time caching/warm-up settling; a persistent positive post-first slope is a candidate leak, not proof by itself.",
+        "A first-to-warm difference is consistent with one-time resource loading; a persistent positive post-warm slope is a candidate leak, not proof by itself.",
         "",
     ]
     return "\n".join(lines)
@@ -385,8 +407,15 @@ def main() -> int:
 
             if now - last_progress >= 600:
                 elapsed = args.duration_hours * 3600 - max(0.0, deadline - now)
+                move_count = 0
+                for path in out.glob("seed-*.csv"):
+                    try:
+                        with path.open(encoding="utf-8") as stream:
+                            move_count += max(0, sum(1 for _ in stream) - 1)
+                    except OSError:
+                        continue
                 print(f"TRAVEL_SOAK_PROGRESS elapsed_s={elapsed:.0f} active={len(active)} "
-                      f"moves={sum(1 for p in out.glob('seed-*.csv') if p.stat().st_size > 0)} "
+                      f"moves={move_count} "
                       f"memory_available_mib={available / MIB:.0f}", flush=True)
                 last_progress = now
             if now >= deadline:

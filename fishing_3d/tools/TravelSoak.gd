@@ -3,7 +3,7 @@ extends SceneTree
 const MapCatalog = preload("res://maps/MapCatalog.gd")
 const MOVE_TIMEOUT_SECONDS := 60.0
 const DWELL_MAX_SECONDS := 20.0
-const CSV_HEADER := "seed,trip,map,elapsed_seconds,static_memory_bytes,node_count,orphan_node_count,resource_count,status"
+const CSV_HEADER := "seed,trip,map,elapsed_seconds,static_memory_bytes,node_count,orphan_node_count,resource_count,map_visit,unique_maps_seen,total_maps,status"
 
 var _rng := RandomNumberGenerator.new()
 var _seed := 1
@@ -14,6 +14,8 @@ var _temp_dir := ""
 var _lake
 var _csv: FileAccess
 var _trip := 0
+var _map_visits := {}
+var _maps_seen := {}
 var _order: Array[String] = []
 var _order_at := 0
 var _last_metrics := {}
@@ -90,9 +92,12 @@ func _run() -> void:
 			return
 		await process_frame
 		var elapsed := float(Time.get_ticks_usec() - move_started_usec) / 1000000.0
+		var map_visit := int(_map_visits.get(target, 0)) + 1
+		_map_visits[target] = map_visit
+		_maps_seen[target] = true
 		_last_metrics = _metrics()
 		var move_status := "HANG" if elapsed >= MOVE_TIMEOUT_SECONDS else "OK"
-		_write_csv(target, elapsed, move_status, _last_metrics)
+		_write_csv(target, elapsed, move_status, _last_metrics, map_visit, _maps_seen.size())
 		if move_status == "HANG":
 			push_error("HANG: seed=%d trip=%d map=%s elapsed=%.3f" % [_seed, _trip, target, elapsed])
 			_write_status("hang", target, source, move_started_usec)
@@ -140,17 +145,25 @@ func _metrics() -> Dictionary:
 	}
 
 
-func _write_csv(map_id: String, elapsed: float, status: String, metrics: Dictionary) -> void:
-	_csv.store_line("%d,%d,%s,%.3f,%d,%d,%d,%d,%s" % [
+func _write_csv(map_id: String, elapsed: float, status: String, metrics: Dictionary,
+		map_visit: int, unique_maps_seen: int) -> void:
+	_csv.store_line("%d,%d,%s,%.3f,%d,%d,%d,%d,%d,%d,%d,%s" % [
 		_seed, _trip, map_id, elapsed,
 		metrics.static_memory_bytes, metrics.node_count,
-		metrics.orphan_node_count, metrics.resource_count, status,
+		metrics.orphan_node_count, metrics.resource_count, map_visit,
+		unique_maps_seen, MapCatalog.ids().size(), status,
 	])
 	_csv.flush()
 
 
 func _write_status(phase: String, target := "", source := "", move_started_usec := 0) -> void:
 	var now := Time.get_ticks_usec()
+	var reported_visit := int(_map_visits.get(target, 0))
+	var reported_unique := _maps_seen.size()
+	if phase == "travel":
+		reported_visit += 1
+		if not _maps_seen.has(target):
+			reported_unique += 1
 	var payload := {
 		"seed": _seed,
 		"trip": _trip,
@@ -158,6 +171,9 @@ func _write_status(phase: String, target := "", source := "", move_started_usec 
 		"map": str(_lake.map_id) if is_instance_valid(_lake) else "",
 		"from_map": source,
 		"target_map": target,
+		"map_visit": reported_visit,
+		"unique_maps_seen": reported_unique,
+		"total_maps": MapCatalog.ids().size(),
 		"temp_dir": _temp_dir,
 		"trip_started_unix": Time.get_unix_time_from_system() - float(now - move_started_usec) / 1000000.0 if move_started_usec > 0 else 0.0,
 		"updated_unix": Time.get_unix_time_from_system(),
