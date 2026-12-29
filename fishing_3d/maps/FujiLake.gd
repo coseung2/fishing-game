@@ -16,9 +16,17 @@ const ISLAND_R:=7.5
 const ISLAND_CLEAR:=9.0
 ## Room round the torii in the shallows.
 const TORII_CLEAR:=3.0
+## On the island: the hokora (x, z) and its turn, facing the stepping stones
+## that come in from the bridge's end.
+const SHRINE:=Vector2(36,-21)
+const SHRINE_YAW:=-.55
+const ISLAND_PATH:=[Vector2(30.1,-12.0),Vector2(31.0,-13.7),Vector2(32.4,-15.1),Vector2(33.5,-16.7),Vector2(34.3,-18.3),Vector2(35.2,-19.7)]
 ## Half the width of the built ground (ground(220, 1.1)).
 const GROUND_HALF:=121.0
 const Walker:=preload('res://Walker.gd')
+const Timber:=preload('res://maps/photoreal/Timber.gd')
+const Mesher:=preload('res://assets/AquariumMeshes.gd')
+const WornStone:=preload('res://maps/photoreal/WornStone.gd')
 ## The wooded headland on the east shore: one broad back that comes down from
 ## the hill to the lake and cuts the straight way along the water. Its ridge
 ## line as (x, z, height of the top above the lake).
@@ -108,6 +116,7 @@ func _lie(x,z)->float:
 	h+=maxf(0,s-24)*(.5+.3*noise.get_noise_2d(x*.25,z*.25))
 	return minf(h,60)+smoothstep(10,20,s)*noise.get_noise_2d(x*.8,z*.8)*.8
 func ground_color(x,z)->Color:
+	if Vector2(x,z).distance_to(ISLAND)<ISLAND_R+.6: return _island_color(x,z)
 	var s:=_bank(x,z)
 	var n=noise.get_noise_2d(x*2,z*2)
 	var high:=0.0
@@ -133,7 +142,6 @@ func ground_color(x,z)->Color:
 	if s<0 and high<=.3:
 		var bed=Color('a49a84').lerp(Color('6e6a5c'),clampf(-s/10,0,1))
 		return Color(bed.r,bed.g,bed.b,0)
-	if _on_island(x,z): return Color('8a8a5a')
 	# Pale granite chippings on the promenade, leaf litter under the trees.
 	var paved=(1.0-smoothstep(8.5,10.5,s))*smoothstep(-18.0,-10.0,z)
 	var c=Color('d9d4c8').lerp(Color('cdc7b8'),.5+n*.5).lerp(Color('6b7a44').lerp(Color('8a7a46'),.5+n*.5)*(.95+.08*n),1.0-paved)
@@ -143,6 +151,20 @@ func ground_color(x,z)->Color:
 		var wet=1.0-smoothstep(.05,1.25,s+noise.get_noise_2d(x*2.1,z*2.1)*.3)
 		c=c.lerp(Color('433b30'),wet*.62)
 	return Color(c.r,c.g,c.b,1.0-paved)
+## The island: the lake's gravel under water, wet stones at the waterline,
+## moss and fallen leaves inland. Alpha 0 is the gravel scan, 1 the forest floor.
+func _island_color(x:float,z:float)->Color:
+	var h:float=height(x,z)
+	var n=noise.get_noise_2d(x*2.6,z*2.6)
+	if h<-.06:
+		var s:=_bank(x,z)
+		var bed:=Color('a49a84').lerp(Color('6e6a5c'),clampf(-s/10,0,1))
+		return Color(bed.r,bed.g,bed.b,0)
+	var wet:=Color('4a4438').lerp(Color('6a6354'),clampf(.5+n,0,1))
+	var floor_:=Color('566232').lerp(Color('7a6440'),clampf(.5+noise.get_noise_2d(x*5.0,z*5.0)*1.6,0,1))
+	var inland:=smoothstep(.12,.45,h+n*.2)
+	var c:=wet.lerp(floor_,inland)
+	return Color(c.r,c.g,c.b,inland)
 func spawn()->Dictionary:
 	return {'position':Vector3(-3,WALK+.62,12.5),'yaw':.12,'pitch':-.1}
 func reset_point()->Dictionary:
@@ -322,7 +344,6 @@ func toro(at:Vector3):
 
 func shrine_island():
 	var red=paint('c23b22',.55)
-	var black=paint('1d1b1a',.6)
 	# Taiko bridge: a high arch of planks from the promenade to the island.
 	var steps=18
 	for i in steps:
@@ -354,7 +375,7 @@ func shrine_island():
 			leg.bottom_radius=.14
 			leg.height=3.2
 			draw_mesh(self,leg,Vector3(30+x,0,z),red)
-	# The island: rocks, a stone path, a small shrine with a copper roof.
+	# The island: rocks, stepping stones, a hokora, moss and two pines.
 	var rocks=[]
 	for i in 26:
 		var a=_build_randf()*TAU
@@ -371,18 +392,241 @@ func shrine_island():
 			at=at.move_toward(ISLAND,.2)
 		rocks.append(Transform3D(turned,Vector3(at.x,minf(drawn_height(at.x,at.y)+.15,lift),at.y)))
 	boulders(rocks,Color('8b857a'))
-	var shrine=Vector3(36,height(36,-21),-21)
-	slab(Transform3D(Basis(),shrine+Vector3(0,.3,0)),Vector3(3.2,.6,2.8),stone(Color('aaa496'),false))
-	slab(Transform3D(Basis(),shrine+Vector3(0,1.6,0)),Vector3(2.2,2.0,1.8),material(PLANKS[9]))
-	var roof=surface('rusty_metal_03',.6,Color('5f9a86'))
-	for side in [-1.0,1.0]:
-		slab(Transform3D(Basis(Vector3.FORWARD,side*.55),shrine+Vector3(side*.85,2.95,0)),Vector3(2.0,.1,2.9),roof,false)
-	var ridge_cap=BoxMesh.new()
-	ridge_cap.size=Vector3(.2,.2,3.0)
-	draw_mesh(self,ridge_cap,shrine+Vector3(0,3.45,0),black)
-	scenery('wooden_lantern_01',shrine+Vector3(-1.8,.6,-1.6),.55)
-	scenery('wooden_lantern_01',shrine+Vector3(1.8,.6,-1.6),.55)
+	_stepping_stones()
+	_hokora()
+	_island_shore()
+	_island_growth()
 	torii(TORII,PI*.15)
+
+## Flat stones from the bridge's end to the shrine's step, the first of them
+## standing out of the shallows.
+func _stepping_stones()->void:
+	var rng:=RandomNumberGenerator.new()
+	rng.seed=3791
+	var poses:=[[],[],[]]
+	var k:=0
+	for i in ISLAND_PATH.size()-1:
+		var a:Vector2=ISLAND_PATH[i]
+		var b:Vector2=ISLAND_PATH[i+1]
+		var run:=0.0
+		while run<a.distance_to(b):
+			var p:=a.move_toward(b,run)+Vector2(rng.randf_range(-.09,.09),rng.randf_range(-.09,.09))
+			var top:=maxf(drawn_height(p.x,p.y),-.02)+rng.randf_range(.04,.065)
+			var size:=Vector3(rng.randf_range(.26,.36),.09,rng.randf_range(.22,.31))
+			poses[k%3].append(Transform3D(Basis(Vector3.UP,rng.randf()*TAU)*Basis.from_scale(size),Vector3(p.x,top-.085,p.y)))
+			run+=rng.randf_range(.66,.78)
+			k+=1
+	var mat:Material=Fidelity.scan_material('mossy_rock',.9,Color('c2bcae')) if scanned else null
+	if mat==null: mat=stone(Color('9a948a'),false)
+	for j in 3:
+		if not poses[j].is_empty(): batch(WornStone.of(j),poses[j],mat)
+
+## A small hokora: a stone base in two steps, a wooden cell with vermilion posts
+## and a lattice door, and a deep-eaved roof of weathered copper.
+func _hokora()->void:
+	var turn:=Basis(Vector3.UP,SHRINE_YAW)
+	var at:=Vector3(SHRINE.x,drawn_height(SHRINE.x,SHRINE.y),SHRINE.y)
+	var low:=at.y
+	for cx in [-1.15,0.0,1.15]:
+		for cz in [-1.0,0.0,1.0]:
+			var q:Vector3=at+turn*Vector3(cx,0,cz)
+			low=minf(low,drawn_height(q.x,q.z))
+	low-=at.y+.1
+	var pose:=Transform3D(turn,at)
+	var rock:=Mesher.surface()
+	var red:=Mesher.surface()
+	var wood:=Mesher.surface()
+	var dark:=Mesher.surface()
+	var straw:=Mesher.surface()
+	var paper:=Mesher.surface()
+	Timber.masonry(rock,Vector3(0,low,0),Vector3(2.2,.3-low,1.9),.17,7)
+	Timber.masonry(rock,Vector3(0,.3,-.06),Vector3(1.6,.28,1.35),.14,11)
+	Timber.piece(rock,Transform3D(Basis(),Vector3(0,.06,1.12)),Vector3(.8,.16,.32),.03)
+	# Floor, posts and the beams they carry.
+	Timber.piece(dark,Transform3D(Basis(),Vector3(0,.62,0)),Vector3(1.24,.08,1.0),.012)
+	for x in [-.52,.52]:
+		for z in [-.41,.41]: Timber.piece(red,Transform3D(Basis(),Vector3(x,1.12,z)),Vector3(.11,.92,.11),.016)
+		Timber.piece(red,Transform3D(Basis(),Vector3(x,1.625,0)),Vector3(.12,.1,.98),.014)
+		# The gable's boards.
+		Timber.piece(wood,Transform3D(Basis(),Vector3(x,1.80,0)),Vector3(.03,.26,.52),.008)
+		Timber.piece(wood,Transform3D(Basis(),Vector3(x,1.98,0)),Vector3(.03,.14,.24),.008)
+	for z in [-.41,.41]: Timber.piece(red,Transform3D(Basis(),Vector3(0,1.625,z)),Vector3(1.22,.1,.12),.014)
+	# Plank walls behind and at the sides.
+	for i in 8:
+		var along:=-.405+i*.116
+		Timber.piece(wood,Transform3D(Basis(),Vector3(along,1.12,-.43)),Vector3(.108,.92,.035),.006)
+		if i<7:
+			for x in [-.53,.53]: Timber.piece(wood,Transform3D(Basis(),Vector3(x,1.12,-.35+i*.116)),Vector3(.035,.92,.108),.006)
+	# The dark within, and the lattice door before it.
+	Timber.piece(dark,Transform3D(Basis(),Vector3(0,1.12,.37)),Vector3(.93,.92,.02),.004)
+	for x in [-.45,0.0,.45]: Timber.piece(wood,Transform3D(Basis(),Vector3(x,1.12,.425)),Vector3(.05,.9,.045),.008)
+	for y in [.70,1.02,1.54]: Timber.piece(wood,Transform3D(Basis(),Vector3(0,y,.425)),Vector3(.94,.05,.045),.008)
+	for i in 8:
+		var x:=-.3925+i*.112
+		if absf(x)>.04: Timber.piece(wood,Transform3D(Basis(),Vector3(x,1.28,.42)),Vector3(.02,.5,.022),.004)
+	for y in [1.15,1.28,1.41]: Timber.piece(wood,Transform3D(Basis(),Vector3(0,y,.415)),Vector3(.9,.018,.018),.003)
+	# The offering box on the lower step, slats over its mouth.
+	Timber.piece(wood,Transform3D(Basis(),Vector3(0,.43,.82)),Vector3(.5,.24,.24),.014)
+	for i in 4: Timber.piece(dark,Transform3D(Basis(),Vector3(0,.565,.73+i*.06)),Vector3(.5,.03,.028),.006)
+	# A straw rope across the front, folded paper hung from it.
+	var rope:=PackedVector3Array()
+	for i in 13:
+		var t:=i/12.0*2.0-1.0
+		rope.append(Vector3(t*.57,1.57-.07*(1.0-t*t),.5))
+	Mesher.rod(straw,rope,.028,8)
+	for x in [-.3,0.0,.3]:
+		for j in 3:
+			Timber.piece(paper,Transform3D(Basis(),Vector3(x+(j%2)*.045,1.47-.07*(1.0-pow(x/.57,2.0))-j*.062,.505)),Vector3(.055,.068,.006),.001)
+	var skin:={
+		rock:Timber.finish('mossy_rock',.8,Color('b9b4a6'),.95),
+		red:Timber.finish('wood_peeling_paint_weathered',.9,Color('b24a30'),.8),
+		wood:Timber.finish('weathered_brown_planks',.7,Color('9c8670'),.9),
+		dark:Timber.finish('old_wood_floor',.8,Color('4a3b30'),.95),
+		straw:paint('b39a62',.95),
+		paper:paint('e8e2d4',.85),
+	}
+	for tool:SurfaceTool in skin: Timber.put(self,tool,skin[tool],pose)
+	_hokora_roof(pose,skin[dark])
+	solid_at(Transform3D(turn,at+Vector3(0,.55,0)),Vector3(2.2,1.5,1.9))
+	for x in [-.86,.86]: scenery('wooden_lantern_01',pose*Vector3(x,.3,.72),.42,SHRINE_YAW)
+
+## Height of the hokora's roof: hollow like a hung cloth from the ridge (v 0)
+## to the eave (v 1), the eave's ends lifted. u runs along it, -1 to 1.
+func _hokora_eave(u:float,v:float,front:bool)->Vector3:
+	var eave:=1.63 if front else 1.74
+	var y:float=eave+(2.22-eave)*pow(1.0-v,1.5)+.07*pow(absf(u),3.0)*v*v
+	return Vector3(u*.98,y,v*(1.02 if front else -.8))
+
+func _hokora_roof(pose:Transform3D,trim:Material)->void:
+	var copper=surface('rusty_metal_03',.9,Color('55806c'))
+	var tiles:=Mesher.surface()
+	var edge:=Mesher.surface()
+	for front:bool in [true,false]:
+		var top:=[]
+		var under:=[]
+		for j in 11:
+			var row:=[]
+			var low:=[]
+			for i in 17:
+				var p:=_hokora_eave(i/8.0-1.0,j/10.0,front)
+				row.append(p)
+				low.append(p-Vector3(0,.075,0))
+			top.append(row)
+			under.append(low)
+		Timber.put(self,_skinned(top,false),copper,pose)
+		Timber.put(self,_skinned(under,true),trim,pose)
+		# Boards close the eave and the two verges.
+		for i in 16: _board(edge,_hokora_eave(i/8.0-1.0,1.0,front),_hokora_eave((i+1)/8.0-1.0,1.0,front),Vector2(.045,.1))
+		for u:float in [-1.0,1.0]:
+			for j in 8: _board(edge,_hokora_eave(u,j/8.0,front),_hokora_eave(u,(j+1)/8.0,front),Vector2(.055,.12))
+		# Standing seams down the sheets.
+		for i in 9:
+			var seam:=PackedVector3Array()
+			for j in 9: seam.append(_hokora_eave(i/4.6-.87,j/8.0,front)+Vector3(0,.012,0))
+			Mesher.rod(tiles,seam,.016,6)
+	Timber.piece(edge,Transform3D(Basis(),Vector3(0,2.25,0)),Vector3(2.08,.12,.17),.03)
+	# Billets across the ridge and the forked finials at its ends.
+	for x in [-.6,-.2,.2,.6]: Mesher.rod(edge,PackedVector3Array([Vector3(x,2.35,-.2),Vector3(x,2.35,.2)]),.052,10)
+	for x in [-1.0,1.0]:
+		for lean:float in [-.72,.72]:
+			Timber.piece(edge,Transform3D(Basis(Vector3.RIGHT,lean),Vector3(x,2.4,0)),Vector3(.045,.66,.075),.01)
+	Timber.put(self,tiles,copper,pose)
+	Timber.put(self,edge,trim,pose)
+
+## A sheet of the roof as a tool Timber.put() takes.
+func _skinned(rows:Array,under:bool)->SurfaceTool:
+	var tool:=Mesher.surface()
+	tool.append_from(Timber.skin(rows,false,under),0,Transform3D())
+	return tool
+
+## A bevelled board from a to b: size across and up.
+func _board(tool:SurfaceTool,a:Vector3,b:Vector3,size:Vector2)->void:
+	var along:=b-a
+	Timber.piece(tool,Transform3D(Basis.looking_at(along.normalized()),(a+b)*.5),Vector3(size.x,size.y,along.length()+.012),.008)
+
+## Where something may stand on the island: between the two radii, clear of the
+## stones and the shrine by `room`, and out of the water. INF if none was found.
+func _island_spot(rng:RandomNumberGenerator,from:float,to:float,room:float)->Vector2:
+	for i in 10:
+		var p:=ISLAND+Vector2.from_angle(rng.randf()*TAU)*sqrt(rng.randf_range(from*from,to*to))
+		if _along(ISLAND_PATH,p.x,p.y).x<room+.3 or p.distance_to(SHRINE)<1.45+room: continue
+		if drawn_height(p.x,p.y)<.04: continue
+		return p
+	return Vector2.INF
+
+## Wet gravel round the water's edge and mossed stones above it.
+func _island_shore()->void:
+	var rng:=RandomNumberGenerator.new()
+	rng.seed=3793
+	var pebbles:=[[],[],[]]
+	for i in 420:
+		var p:=ISLAND+Vector2.from_angle(rng.randf()*TAU)*rng.randf_range(5.6,7.35)
+		var size:=rng.randf_range(.05,.13)+(.1 if rng.randf()<.06 else 0.0)
+		var turn:=rng.randf()*TAU
+		var g:=drawn_height(p.x,p.y)
+		if g<-.3 or _along(ISLAND_PATH,p.x,p.y).x<.45: continue
+		pebbles[i%3].append(Transform3D(Basis(Vector3.UP,turn)*Basis.from_scale(Vector3(size*1.2,size*.55,size)),Vector3(p.x,g+size*.12,p.y)))
+	var gravel:=WornStone.finish(Color('8f877a'),.9,.1,.3)
+	for k in 3:
+		if pebbles[k].is_empty(): continue
+		batch(WornStone.of(k,true),pebbles[k],gravel).visibility_range_end=75.0
+	if not scanned or not Cover.ready(): return
+	for row:Array in [['moss_b',22,.28,.55],['grey_b',14,.45,.95]]:
+		var poses:=[]
+		for i in int(row[1]):
+			var p:=_island_spot(rng,4.6,6.9,.3)
+			var size:=rng.randf_range(row[2],row[3])
+			var turn:=rng.randf()*TAU
+			if p==Vector2.INF: continue
+			poses.append(Transform3D(Basis(Vector3.UP,turn)*Basis.from_scale(Vector3.ONE*size),Vector3(p.x,drawn_height(p.x,p.y)-size*.22,p.y)))
+		Cover.spread(self,row[0],poses,26.0,90.0)
+
+## Two pines on the far side, moss, leaves, low shrubs and tufts. The pines
+## stand well right of the torii and the mountain as one arrives.
+func _island_growth()->void:
+	if not scanned: return
+	var pines:={'pine_a':[_pine(Vector2(38.6,-19.0),6.4,.7,.13)],'pine_b':[_pine(Vector2(34.4,-23.9),5.0,2.9,.19)]}
+	for id:String in pines:
+		var foot:Vector3=pines[id][0].origin
+		solid(foot+Vector3(0,1.1,0),Vector3(.35,2.2,.35))
+	if HillTrees.ready():
+		for id:String in pines: TreeFeet.seat(self,id,pines[id])
+		HillTrees.plant(self,pines)
+	if not Cover.ready(): return
+	var rng:=RandomNumberGenerator.new()
+	rng.seed=3797
+	var sets:={}
+	# [piece, how many, from and to the island's middle, size, room to the path]
+	for row:Array in [['weed_moss',110,0.0,5.6,.9,1.7,0.0],['litter',34,0.0,4.6,.4,.75,.35],['weed_clover',26,.5,5.2,.6,1.1,.05],
+			['grass',34,2.5,5.9,.26,.48,.45],['fern',18,1.8,5.3,.4,.7,.5],['weed_bushy',14,2.0,5.6,.5,.9,.45]]:
+		var poses:=[]
+		for i in int(row[1]):
+			var p:=_island_spot(rng,row[2],row[3],row[6])
+			var size:=rng.randf_range(row[4],row[5])
+			if p!=Vector2.INF: _lay(poses,rng,Vector3(p.x,0,p.y),0.0,0.0,size)
+		sets[row[0]]=poses
+	# Low shrubs behind the shrine and under the pines, none toward the bridge.
+	var shrubs:=[]
+	for at:Vector2 in [Vector2(38.3,-21.6),Vector2(37.4,-23.3),Vector2(35.9,-23.9),Vector2(39.0,-18.2),Vector2(38.9,-16.4),
+			Vector2(33.6,-22.9),Vector2(39.7,-20.3),Vector2(32.4,-22.0),Vector2(37.3,-15.2)]:
+		_lay(shrubs,rng,Vector3(at.x,0,at.y),0.0,0.0,rng.randf_range(.38,.66))
+	var before:=get_child_count()
+	for id:String in sets: Cover.spread(self,id,sets[id],24.0,90.0)
+	Cover.spread(self,'shrub',shrubs,24.0,100.0,true)
+	# No GroundPatch lies here for the leaves to hug: they take the flat skin,
+	# and names of their own.
+	var leaf:=_leaf_skin()
+	for i in range(before,get_child_count()):
+		var node:=get_child(i) as GeometryInstance3D
+		if node==null: continue
+		if str(node.name).begins_with('ScanCover_litter'): node.material_override=leaf
+		node.name='IslandCover_%d'%i
+
+## A pine `tall` metres high, turned and leaning a little out over the water.
+func _pine(at:Vector2,tall:float,yaw:float,lean:float)->Transform3D:
+	var out:=(at-ISLAND).normalized()
+	var tilt:=Basis(Vector3(out.y,0,-out.x),lean)
+	return Transform3D((tilt*Basis(Vector3.UP,yaw))*Basis.from_scale(Vector3.ONE*tall),Vector3(at.x,drawn_height(at.x,at.y),at.y))
 
 func torii(at:Vector3,yaw:float):
 	var root=Node3D.new()
