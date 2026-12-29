@@ -54,6 +54,7 @@ func run() -> void:
 		directory.remove(filename)
 	DirAccess.remove_absolute(folder)
 	print_summary()
+	await let_sounds_go()
 	quit(0 if failures == 0 and fuji_failures == 0 else 1)
 
 func print_summary() -> void:
