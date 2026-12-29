@@ -7,11 +7,10 @@ extends RefCounted
 ## unchanged; otherwise the place is worked out afresh and looks as its code
 ## says. An exported game carries no sources and trusts the file, so
 ## tests/BakedPlacesTrial.gd fails on one that is out of date.
+## The source fingerprint is kept in the accompanying <id>.key; baking one
+## place never rewrites another place's key.
 
 const DIR := 'res://maps/baked/'
-## The state of the sources each file was made from. Kept apart, so a file only
-## changes when what is in it does.
-const KEYS := DIR + 'keys.json'
 const SHARED := ['res://maps/MapBase.gd', 'res://maps/photoreal/GroundPatch.gd', 'res://maps/photoreal/ScanDress.gd', 'res://maps/photoreal/ScanHills.gd',
 	'res://maps/photoreal/ScanTrees.gd']
 
@@ -59,8 +58,12 @@ var parts := {}
 var _counts := {}
 
 
-static func path_of(id: String) -> String:
-	return DIR + id + '.bin'
+static func path_of(id: String, dir: String = DIR) -> String:
+	return dir.path_join(id + '.bin')
+
+
+static func key_path_of(id: String, dir: String = DIR) -> String:
+	return dir.path_join(id + '.key')
 
 
 ## One number for everything a place's parts are worked out from. Line endings
@@ -73,9 +76,9 @@ static func key_of(id: String, script_path: String) -> String:
 	return all.sha256_text()
 
 
-static func read(id: String) -> Dictionary:
-	if not FileAccess.file_exists(path_of(id)): return {}
-	var file := FileAccess.open(path_of(id), FileAccess.READ)
+static func read(id: String, dir: String = DIR) -> Dictionary:
+	if not FileAccess.file_exists(path_of(id, dir)): return {}
+	var file := FileAccess.open(path_of(id, dir), FileAccess.READ)
 	if file == null or file.get_length() < 8: return {}
 	# Read the size prefix separately so the compressed map is never copied by slice().
 	var size := file.get_64()
@@ -84,31 +87,60 @@ static func read(id: String) -> Dictionary:
 	return data if data is Dictionary else {}
 
 
-static func keys() -> Dictionary:
-	var all: Variant = JSON.parse_string(FileAccess.get_file_as_string(KEYS)) if FileAccess.file_exists(KEYS) else null
-	return all if all is Dictionary else {}
+## Read only the requested place's fingerprint on the arrival path.
+## Missing or malformed files are never accepted, in either source or export.
+static func stored_key(id: String, dir: String = DIR) -> String:
+	if not id.is_valid_identifier(): return ""
+	var path := key_path_of(id, dir)
+	if not FileAccess.file_exists(path): return ""
+	var value := FileAccess.get_file_as_string(path).strip_edges()
+	if value.length() != 64: return ""
+	for digit: int in value.to_utf8_buffer():
+		if not (digit >= 48 and digit <= 57 or digit >= 97 and digit <= 102): return ""
+	return value
 
 
-static func write(id: String, script_path: String, made: Dictionary) -> int:
-	DirAccess.make_dir_recursive_absolute(DIR)
-	var all := keys()
-	all[id] = key_of(id, script_path)
-	FileAccess.open(KEYS, FileAccess.WRITE).store_string(JSON.stringify(all, '\t', true) + '\n')
+## Inventory for the bake verification tools, not a shared update file.
+static func keys(dir: String = DIR) -> Dictionary:
+	var all := {}
+	if not DirAccess.dir_exists_absolute(dir): return all
+	for filename: String in DirAccess.get_files_at(dir):
+		if not filename.ends_with('.key'): continue
+		var id := filename.trim_suffix('.key')
+		var value := stored_key(id, dir)
+		if not value.is_empty(): all[id] = value
+	return all
+
+
+## The optional directory is used by isolated tests with synthetic parts.
+static func write(id: String, script_path: String, made: Dictionary, dir: String = DIR) -> int:
+	if not id.is_valid_identifier() or DirAccess.make_dir_recursive_absolute(dir) != OK: return 0
 	var plain := var_to_bytes(made)
 	var out := PackedByteArray()
 	out.resize(8)
 	out.encode_s64(0, plain.size())
 	out.append_array(plain.compress(FileAccess.COMPRESSION_ZSTD))
-	var file := FileAccess.open(path_of(id), FileAccess.WRITE)
+	var file := FileAccess.open(path_of(id, dir), FileAccess.WRITE)
+	if file == null: return 0
 	file.store_buffer(out)
-	return out.size()
+	file.flush()
+	if file.get_error() != OK: return 0
+	file.close()
+	# Publish the source fingerprint only after its own binary was written.
+	var receipt := FileAccess.open(key_path_of(id, dir), FileAccess.WRITE)
+	if receipt == null: return 0
+	receipt.store_line(key_of(id, script_path))
+	receipt.flush()
+	return out.size() if receipt.get_error() == OK else 0
 
 
-static func for_place(id: String, script_path: String) -> RefCounted:
+static func for_place(id: String, script_path: String, dir: String = DIR) -> RefCounted:
 	var bake: RefCounted = new()
 	if recording: return bake
-	if FileAccess.file_exists(script_path) and keys().get(id, '') != key_of(id, script_path): return bake
-	bake.parts = read(id)
+	var key := stored_key(id, dir)
+	if key.is_empty(): return bake
+	if FileAccess.file_exists(script_path) and key != key_of(id, script_path): return bake
+	bake.parts = read(id, dir)
 	return bake
 
 

@@ -30,8 +30,11 @@ func check(ok: bool, words: String) -> void:
 
 func _initialize() -> void:
 	var keys := Baked.keys()
+	check(keys.size() == MapCatalog.PLACES.size(), "one valid fingerprint for each map")
+	check(not FileAccess.file_exists(Baked.DIR + "keys.json"), "no legacy shared key manifest")
 	for place: Dictionary in MapCatalog.PLACES:
-		check(keys.get(place.id, "") == Baked.key_of(place.id, place.script),
+		check(FileAccess.file_exists(Baked.key_path_of(place.id)), "%s has its own key" % place.id)
+		check(Baked.stored_key(place.id) == keys.get(place.id, "") and keys.get(place.id, "") == Baked.key_of(place.id, place.script),
 			"%s has changed since it was baked: run tools/BakePlaces.gd" % place.id)
 		var parts := Baked.read(place.id)
 		check(parts.has("ground_0") and (parts.get("ground_0", []) as Array).size() == Mesh.ARRAY_MAX
@@ -44,6 +47,8 @@ func _initialize() -> void:
 		if (row[3] as PackedFloat32Array).size() != int(row[2]) * 16:
 			check(false, "a tile of stones is cut short")
 			break
+	# Exercise the writer and loader on disposable tiny inputs, not real map files.
+	_test_independent_keys()
 	# What has not been baked is worked out, and a second one is another part.
 	var bake := Baked.new()
 	bake.parts = {"thing_0": 7}
@@ -51,3 +56,50 @@ func _initialize() -> void:
 	check(bake.keep("thing", func() -> int: return 1) == 1, "the next of its name is worked out")
 	print("BAKED_PLACES_TRIAL: %d checks, %d failures" % [checks, failures])
 	quit(1 if failures else 0)
+
+
+func _test_independent_keys() -> void:
+	var dir := "user://baked_key_trial_%d_%d" % [OS.get_process_id(), Time.get_ticks_usec()]
+	if DirAccess.dir_exists_absolute(dir):
+		check(false, "refuse preexisting test directory")
+		return
+	var a := "key_trial_a"
+	var b := "key_trial_b"
+	var script_a := "res://tests/BakedPlacesTrial.gd"
+	var script_b := "res://tools/BakePlaces.gd"
+	var key_a := Baked.key_of(a, script_a)
+	var key_b := Baked.key_of(b, script_b)
+	check(key_a != key_b, "fixture uses distinguishable source keys")
+	check(Baked.write(a, script_a, {"probe_0": 7}, dir) > 0, "write first map")
+	var a_bin := FileAccess.get_file_as_bytes(Baked.path_of(a, dir))
+	var a_key := FileAccess.get_file_as_bytes(Baked.key_path_of(a, dir))
+	check(Baked.write(b, script_b, {"probe_0": 9}, dir) > 0, "write second map")
+	check(FileAccess.get_file_as_bytes(Baked.path_of(a, dir)) == a_bin and FileAccess.get_file_as_bytes(Baked.key_path_of(a, dir)) == a_key, "second map keeps both first-map files")
+	var b_bin := FileAccess.get_file_as_bytes(Baked.path_of(b, dir))
+	var b_key := FileAccess.get_file_as_bytes(Baked.key_path_of(b, dir))
+	check(Baked.keys(dir) == {a: key_a, b: key_b}, "independent keys inventoried")
+	check(not FileAccess.file_exists(dir.path_join("keys.json")), "writing either map creates no shared manifest")
+	check(Baked.for_place(a, script_a, dir).parts == {"probe_0": 7}, "matching key loads its own binary")
+	check(Baked.for_place(a, script_b, dir).parts.is_empty(), "changed sources reject old binary")
+	check(Baked.for_place(a, "res://absent_export_source.gd", dir).parts == {"probe_0": 7}, "packaged binary accepted with valid key and no source")
+	check(Baked.write(a, script_b, {"probe_0": 11}, dir) > 0, "update only the first map")
+	check(FileAccess.get_file_as_bytes(Baked.path_of(b, dir)) == b_bin and FileAccess.get_file_as_bytes(Baked.key_path_of(b, dir)) == b_key, "updating first map preserves second map bytes")
+	check(Baked.for_place(a, script_b, dir).parts == {"probe_0": 11}, "updated matching key loads new binary")
+	check(Baked.for_place(a, script_a, dir).parts.is_empty(), "old source fingerprint no longer accepted")
+	Baked.recording = true
+	check(Baked.for_place(a, script_b, dir).parts.is_empty(), "recording still builds from scratch")
+	Baked.recording = false
+	DirAccess.remove_absolute(Baked.key_path_of(a, dir))
+	check(Baked.stored_key(a, dir).is_empty() and not Baked.keys(dir).has(a), "missing key excluded from inventory")
+	check(Baked.for_place(a, script_b, dir).parts.is_empty(), "missing key rejects source bake")
+	check(Baked.for_place(a, "res://absent_export_source.gd", dir).parts.is_empty(), "missing key rejects exported bake")
+	var malformed := FileAccess.open(Baked.key_path_of(a, dir), FileAccess.WRITE)
+	if malformed != null:
+		malformed.store_line("-" + "f".repeat(63))
+		malformed.close()
+	check(Baked.stored_key(a, dir).is_empty() and Baked.for_place(a, script_b, dir).parts.is_empty(), "malformed digest rejected")
+	check(Baked.for_place(b, script_b, dir).parts == {"probe_0": 9}, "second map still reads correctly")
+	for filename: String in DirAccess.get_files_at(dir):
+		DirAccess.remove_absolute(dir.path_join(filename))
+	DirAccess.remove_absolute(dir)
+	check(not DirAccess.dir_exists_absolute(dir), "removed only the test fixture")
