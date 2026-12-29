@@ -147,7 +147,10 @@ func _troll_native_context(world)->Dictionary:
 		return {}
 	if world==null or str(world.get('place_id'))!='open_sea' or proof.get('place_id')!='open_sea' or world.get_instance_id()!=proof.get('world_id'):
 		return {}
-	if hand_slot()<0 or hand_slot()>=3 or hand_slot()!=proof.get('slot') or index!=proof.get('index') or hook_size!=proof.hook_size or not equipment.broken(hand_slot()).is_empty():
+	# Gear may be found broken after a valid mount. Keep the identity and
+	# snapshot so an otherwise eligible native strike can refuse it, not
+	# silently fall back to the Classic fight.
+	if hand_slot()<0 or hand_slot()>=3 or hand_slot()!=proof.get('slot') or index!=proof.get('index') or hook_size!=proof.hook_size:
 		return {}
 	if proof.get('species_id') not in TROLL_NATIVE_SPECIES or not catalog is Array or index<0 or index>=catalog.size() or not catalog[index] is Dictionary or str(catalog[index].get('species_id',''))!=proof.get('species_id'):
 		return {}
@@ -266,6 +269,38 @@ func _native_target(world=null) -> bool:
 	# retain their historical native first-fish sequence.
 	if not legacy and _native_teaching(): return false
 	return RustTug.available()
+
+## Only a genuine, unconsumed stern-holder bite can enter the rated offshore
+## path. Validate the actual strike geometry before touching cast state; an
+## ineligible route retains the original lure/Classic path.
+func _native_troll_start(player,world)->Dictionary:
+	if _troll_handoff.is_empty(): return {}
+	if not rust_enabled or tug_mode or hands_full>0.0 or Engine.physics_ticks_per_second!=60 or not RustTug.rated_available(): return {}
+	var proof:=_troll_native_context(world)
+	if proof.is_empty() or proof.species_id not in TROLL_NATIVE_SPECIES or _native_teaching(): return {}
+	if player==null or not player.global_position.is_finite() or not target.is_finite() or not is_zero_approx(target.y): return {}
+	# The moving hull can reach a previously open lure before the strike.
+	if not world.has_method('cast_blocked') or world.cast_blocked(target): return {}
+	var eye:Vector3=player.eye.global_position
+	if not eye.is_finite(): return {}
+	var cast_m:=Vector2(target.x-eye.x,target.z-eye.z).length()
+	if not is_finite(cast_m) or cast_m<=0.0: return {}
+	var column:float=proof.water_depth_m
+	var depth:float=proof.lure_depth_m
+	if column<.1 or column>1000.0 or depth<=0.0 or depth>=column: return {}
+	var loaded:Variant=proof.loadout.get('line_capacity_m')
+	if typeof(loaded) not in [TYPE_FLOAT,TYPE_INT] or not is_finite(float(loaded)) or float(loaded)<1.0 or float(loaded)>1000.0: return {}
+	var capacity:=GearStages.capacity_m(proof.gear_stages,float(loaded))
+	if not is_finite(capacity) or capacity<1.0 or capacity>1000.0: return {}
+	var away:=Vector3(target.x-eye.x,0.0,target.z-eye.z).normalized()
+	var offset:Vector3=player.global_position-eye
+	var feet:=Vector2(offset.dot(away.cross(Vector3.UP)),offset.dot(away))
+	var at:=Vector3(-feet.x,-depth,feet.y-cast_m)
+	var length:=RustTug.initial_line_m(at)
+	if not is_finite(length) or length<.25 or length>capacity: return {}
+	proof.merge({'strike_eye':eye,'cast_m':cast_m,'capacity_m':capacity})
+	return proof
+
 ## Seed of the next tug fight; -1 draws one.
 var tug_seed:=-1
 ## Length of the next hooked fish in tug mode, for preview tools; 0 rolls it.
@@ -1216,7 +1251,30 @@ func click(pressed,player,world,rod_strike:=false,allow_continue:=true):
 		if nominal_cm<=0 or not catalog is Array or index>=catalog.size() or not catalog[index] is Dictionary or catalog[index].is_empty():
 			cancel()
 			return
+		# The phase transition consumes the handoff, including a Classic strike.
+		# Capture the validated real trolling take while it is still a bite.
+		var native_troll:=_native_troll_start(player,world)
+		if not native_troll.is_empty():
+			var failed:=equipment.broken(hand_slot())
+			if not failed.is_empty():
+				cancel(failed+' 교체 필요 · U 장비')
+				return
 		phase='fight'
+		if not native_troll.is_empty():
+			_cast_loadout=native_troll.loadout
+			_cast_gear_stages=native_troll.gear_stages
+			_cast_rated_drag=native_troll.rated_drag
+			_spot_place='open_sea'
+			_cast_spotted=false
+			# The take was drawn before pickup; HUD and catch entry use that
+			# same time/weather/tide/run, not a later clock while hands were free.
+			bite_conditions={}
+			for key in ['time','weather','tide','run']:
+				if native_troll.bite_conditions.has(key): bite_conditions[key]=native_troll.bite_conditions[key]
+			cast_depth_m=native_troll.water_depth_m
+			start=native_troll.strike_eye
+			cast_from=start
+			_tug_cast_m=native_troll.cast_m
 		cast_yaw=atan2(cast_from.x-target.x,cast_from.z-target.z)
 		hook=target
 		# A bait hooked there also startles the fish behind the stone: its lie empties too.
@@ -1240,10 +1298,10 @@ func click(pressed,player,world,rod_strike:=false,allow_continue:=true):
 		_bank_m=_bank_from(world,player)
 		_sway=0.0
 		_sunk=0.0
-		var native:=_native_target(world)
+		var native:=not native_troll.is_empty() or _native_target(world)
 		if tug_mode or native:
 			# No strike window: the hook is set the same whenever it is pressed.
-			_begin_tug(player if native else null)
+			_begin_tug(player if native else null,native_troll)
 			if tug==null: return
 		else:
 			var fish_kg:float=CatchPressure.weight_kg(catalog[index],hooked_cm)
@@ -1933,7 +1991,7 @@ func _fray(dt:float)->void:
 		state.weakest='leader'
 
 ## A tug fight starts where the float was taken, with the cast's line out.
-func _begin_tug(native_player=null) -> void:
+func _begin_tug(native_player=null,native_troll:Dictionary={}) -> void:
 	_tug_visual.reset()
 	_tug_legacy_bob=Vector3.INF
 	_tug_near=false
@@ -1961,6 +2019,12 @@ func _begin_tug(native_player=null) -> void:
 	tug.setup(fight_seed,grams*.001,float(row.get('speed',1.0)),float(row.get('difficulty',24.0)),
 		str(row.get('pattern','steady')),strength,maxf(_tug_cast_m,4.0),
 		cast_depth_m if cast_depth_m>0.0 else 3.0,initial_drag)
+	if not native_troll.is_empty():
+		# v3 accepts a fixed sea column and exact initial submerged fish point.
+		# Do not use the freshwater default .8 m or the 12 m Classic clamp.
+		tug.fy=native_troll.cast_m
+		tug.fz=native_troll.lure_depth_m
+		tug.depth_max=native_troll.water_depth_m
 	if native_player!=null:
 		var away:=Vector3(target.x-start.x,0,target.z-start.z).normalized()
 		var offset:Vector3=native_player.global_position-start
@@ -1972,15 +2036,16 @@ func _begin_tug(native_player=null) -> void:
 			cancel('채비를 확인하세요 · U 장비')
 			return
 		tug.wear=equipment.rows[wear_slot].duplicate()
+		var capacity:float=_native_capacity_m() if native_troll.is_empty() else native_troll.capacity_m
 		if GearStages.valid(stages):
 			# Recheck the retained drag for the actual cast's wound radius and
 			# weakest remaining line. The wheel can deliberately exceed it later.
 			var at:=Vector3(-feet.x,-tug.fz,feet.y-tug.fy)
-			var length:=at.distance_to(Vector3(0,1.4,0)+Vector3(0,sin(.18),-cos(.18))*2.16)
+			var length:=RustTug.initial_line_m(at)
 			var remaining:=minf(tug.line_limit*(1.0-tug.wear[2]),GearStages.line_kgf(stages)*(1.0-tug.wear[1]))
 			# For this fight only: a new leader gets the angler's own clicks back.
-			tug.drag_step=mini(initial_drag,GearStages.safe_step(stages,remaining,_native_capacity_m(),length,.85))
-		if not tug.begin_native(row.species_id,fight_seed,feet,Hooks.fray(hook_size,grams*.001),_native_capacity_m(),grams*.001,float(row.get('speed',1.0)),row,stages):
+			tug.drag_step=mini(initial_drag,GearStages.safe_step(stages,remaining,capacity,length,.85))
+		if not tug.begin_native(row.species_id,fight_seed,feet,Hooks.fray(hook_size,grams*.001),capacity,grams*.001,float(row.get('speed',1.0)),row,stages,not native_troll.is_empty()):
 			wear_slot=-1
 			tug=null
 			cancel('채비를 초기화하지 못했어요')

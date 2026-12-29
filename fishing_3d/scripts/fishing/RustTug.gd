@@ -40,10 +40,15 @@ var _origin:=Vector2.ZERO
 var gear_stages:=Vector3i.ZERO
 var main_limit_kgf:=0.0
 
+## ABI3 starts with a straight 2.16 m rod at pitch .18, hand y=1.4.
+## Wear scales stiffness, not initial rod length (fishing_core/src/rod.rs).
+static func initial_line_m(at:Vector3)->float:
+	return at.distance_to(Vector3(0,1.4,0)+Vector3(0,sin(.18),-cos(.18))*2.16)
+
 ## fray: strength the leader loses in a second at full load (Hooks.fray).
-func begin_native(species:String, seed_value:int, feet:Vector2, fray:float, capacity:float, mass:float, speed:float, catalog_row:Dictionary={}, stages:=Vector3i.ZERO) -> bool:
+func begin_native(species:String, seed_value:int, feet:Vector2, fray:float, capacity:float, mass:float, speed:float, catalog_row:Dictionary={}, stages:=Vector3i.ZERO, require_rated:=false) -> bool:
 	var version:=native_version()
-	if version==0: return false
+	if version==0 or (require_rated and (version!=ABI_VERSION or not GearStages.valid(stages))): return false
 	if not is_finite(capacity) or capacity<1.0 or capacity>1000.0 or not is_finite(mass) or mass<=0.0 or not is_finite(speed):
 		return false
 	core=ClassDB.instantiate(NATIVE_CLASS)
@@ -60,6 +65,11 @@ func begin_native(species:String, seed_value:int, feet:Vector2, fray:float, capa
 	_origin=feet
 	stance=feet
 	var at:=Vector3(-feet.x,-fz,feet.y-fy)
+	if require_rated:
+		var length:=initial_line_m(at)
+		if not at.is_finite() or not is_finite(depth_max) or depth_max<.1 or depth_max>1000.0 or fz<=0.0 or fz>=depth_max or not is_finite(length) or length<.25 or length>capacity:
+			core=null
+			return false
 	# One catalog-only preference mapping per strike, not per physics tick.
 	var temperament:=RustTemperament.preferences(species,catalog_row,mass)
 	var ratings:=Vector3(main_limit_kgf,line_limit,strain_load())
@@ -67,7 +77,7 @@ func begin_native(species:String, seed_value:int, feet:Vector2, fray:float, capa
 	if not begun:
 		core=null
 		return false
-	line=at.distance_to(Vector3(0,1.4,0)+Vector3(0,sin(.18),-cos(.18))*2.16)
+	line=initial_line_m(at)
 	capacity_m=capacity
 	remaining_m=maxf(0.0,capacity_m-line)
 	spool_bound=false

@@ -272,6 +272,13 @@ func _troll_ready() -> bool:
 
 
 func _lay(slot: int, troll := false) -> bool:
+	# Starting a stern-holder cast has the same broken-tackle gate as a
+	# physical cast. Refuse before moving the hand, stand or held bite.
+	if troll and hand>=0 and hand<SLOTS:
+		var failed:String=game.f.equipment.broken(hand)
+		if not failed.is_empty():
+			game.f.notice.emit(failed+' 교체 필요 · U 장비')
+			return false
 	# Relaying or a failed lay must not leave a native take in the hand.
 	game.f._clear_troll_handoff()
 	_troll_mounts[slot]={}
@@ -532,6 +539,9 @@ func _troll_water(tr)->Dictionary:
 	if w==null or str(w.get('place_id'))!='open_sea' or not tr.at.is_finite() or not is_finite(tr.depth):
 		return {}
 	var local:Vector2=tr.at-w.helm.pos
+	# The seabed can be wet underneath a hull or island; only an open
+	# surface point can supply native trolling provenance.
+	if not local.is_finite() or not w.has_method('cast_blocked') or w.cast_blocked(Vector3(local.x,0.0,local.y)): return {}
 	var water_depth:float=-w.height(local.x,local.y)
 	if not is_finite(water_depth) or tr.depth<=0.0 or water_depth<=tr.depth: return {}
 	return {'sea_at':tr.at,'lure_depth_m':tr.depth,'water_depth_m':water_depth}
