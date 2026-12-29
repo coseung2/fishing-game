@@ -42,9 +42,31 @@ instance uniform vec3 cover_lod = vec3(0.0);
 // Tidal flat only: clumps whose top stands less than this height (metres)
 // above the water plane (y=0) are hidden; 0 leaves every other place as it was.
 uniform float tide_cut = 0.0;
+// The fallen log only: its bake painted moss over the whole upper half in
+// vertex colours. At 1 the bark is wet brown and the moss stays in patches on
+// top and in the furrows. 0 leaves every other piece as it was.
+uniform float moss_patches : hint_range(0.0, 1.0) = 0.0;
+varying float up_facing;
 varying flat float coverage;
 varying vec3 world_at;
 varying float world_top;
+
+float moss_hash(vec3 q) {
+	q = fract(q * 0.1031);
+	q += dot(q, q.zyx + 31.32);
+	return fract((q.x + q.y) * q.z);
+}
+
+float moss_noise(vec3 q) {
+	vec3 i = floor(q);
+	vec3 f = fract(q);
+	f = f * f * (3.0 - 2.0 * f);
+	float low = mix(mix(moss_hash(i), moss_hash(i + vec3(1.0, 0.0, 0.0)), f.x),
+		mix(moss_hash(i + vec3(0.0, 1.0, 0.0)), moss_hash(i + vec3(1.0, 1.0, 0.0)), f.x), f.y);
+	float high = mix(mix(moss_hash(i + vec3(0.0, 0.0, 1.0)), moss_hash(i + vec3(1.0, 0.0, 1.0)), f.x),
+		mix(moss_hash(i + vec3(0.0, 1.0, 1.0)), moss_hash(i + vec3(1.0, 1.0, 1.0)), f.x), f.y);
+	return mix(low, high, f.z);
+}
 
 void vertex() {
 	float along = clamp(VERTEX.y / max(piece_height, 0.01), 0.0, 1.0);
@@ -56,6 +78,7 @@ void vertex() {
 		coverage = cover_lod.z < 0.0 ? 1.0 - mid : mid * (1.0 - smoothstep(cover_lod.y - 10.0, cover_lod.y, d));
 	}
 	float tall = piece_height * length(MODEL_MATRIX[1].xyz);
+	up_facing = normalize(mat3(MODEL_MATRIX) * NORMAL).y;
 	vec2 push = wind_sway(root, tall, TIME, stiffness) * along * along * tall * 0.22;
 	vec3 wp = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
 	float g = wind_gust(root, TIME);
@@ -86,8 +109,20 @@ void fragment() {
 		float grey = dot(leaf, vec3(0.3, 0.59, 0.11));
 		leaf = mix(leaf, grey * vec3(1.42, 1.12, 0.42), season * smoothstep(-0.01, 0.03, leaf.g - leaf.r));
 	}
+	float sheen = 1.0;
+	// Bark and baked moss are darker than this; the sawn ends are lighter.
+	if (moss_patches > 0.0 && COLOR.r < 0.22) {
+		vec3 bare = c.rgb * tint.rgb * vec3(0.150, 0.090, 0.050);
+		vec3 green = c.rgb * tint.rgb * vec3(0.040, 0.062, 0.012);
+		float furrow = 1.0 - smoothstep(0.15, 0.35, c.r);
+		float room = max(smoothstep(0.35, 0.9, up_facing), 0.7 * furrow * smoothstep(-0.1, 0.4, up_facing));
+		float spots = moss_noise(world_at * 6.0) * 0.65 + moss_noise(world_at * 17.0) * 0.35;
+		float mossy = room * smoothstep(0.46, 0.60, spots);
+		leaf = mix(leaf, mix(bare, green, mossy), moss_patches);
+		sheen = mix(1.0, mix(0.62, 1.0, mossy), moss_patches);
+	}
 	ALBEDO = leaf;
-	ROUGHNESS = roughness * dot(texture(roughness_map, UV), roughness_channel);
+	ROUGHNESS = roughness * dot(texture(roughness_map, UV), roughness_channel) * sheen;
 	NORMAL_MAP = texture(relief, UV).rgb;
 	NORMAL_MAP_DEPTH = relief_strength;
 	BACKLIGHT = backlight;

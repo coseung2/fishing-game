@@ -1,6 +1,7 @@
 extends RefCounted
 ## Summer Caddo shore. Pure, private-seed placement over the original collision.
 ## Axes/metres: Vector2.x = world x, Vector2.y = world z; water rests at y=0.
+const Outer := preload("res://maps/photoreal/CypressOuterEcotopes.gd")
 const Patch := preload("res://maps/photoreal/GroundPatch.gd")
 const Gate := preload("res://assets/photoreal/cypress/ground/CypressNearBank.gd")
 const HERE := "res://assets/photoreal/cypress/ground/"
@@ -236,6 +237,8 @@ static func plan(world) -> Dictionary:
 	return d
 
 static func apply(world,land:MeshInstance3D) -> Node3D:
+	var outer_feet:Dictionary=world.get_meta(&"_cypress_outer_feet",{})
+	if world.has_meta(&"_cypress_outer_feet"): world.remove_meta(&"_cypress_outer_feet")
 	if not world.scanned or str(world.place_id)!="cypress_bayou" or land==null or not land.material_override is ShaderMaterial: return null
 	if not Patch.ready_for(MAIN,ALT): return null
 	var calm := [[Rect2(-2.,-2.,4.,41.),.09],[Rect2(-5.3,-4.,10.6,12.),.08],[Rect2(6.,36.,10.,11.5),.17]]
@@ -313,7 +316,17 @@ static func apply(world,land:MeshInstance3D) -> Node3D:
 			_batch(holder,key,d[key],models[key],reed,RANGES[i],true)
 			continue
 		_batch(holder,key,d[key],models[key],(duck if key=="duckweed" else aqu) if i<2 else emergent,RANGES[i],key=="cattail" or key=="sedge" or key=="lily")
-	understory(world,skin)
+	# 기존 물가 타일의 중심과 부들 곁순까지 확정된 뒤 외곽만 별도로 묶는다.
+	var outer := Outer.new()
+	var fringe := Node3D.new()
+	fringe.name = "OuterMarsh"
+	holder.add_child(fringe)
+	var starts := {"cattail": d.cattail.size(), "sedge": d.sedge.size(), "grass": d.grass.size()}
+	outer.dress(world, d, outer_feet, true, _channel, _leaf_pose)
+	for key: String in starts:
+		var material := reed if key == "cattail" and reed != null else emergent
+		_batch(fringe, key, d[key].slice(starts[key]), models[key], material, RANGES[KINDS.find(key)], key != "grass")
+	understory(world,skin,outer_feet,outer)
 	# Mud splashed up the stilt posts and the lower stairs, fading within reach.
 	var shop_node=world.get_node_or_null('Caddo_bait_shop')
 	if shop_node!=null: skin.stain(shop_node)
@@ -321,7 +334,7 @@ static func apply(world,land:MeshInstance3D) -> Node3D:
 
 ## The wood's floor back from the water: ferns, saplings and shrubs standing in
 ## leaf litter and dead branches, thickest under the oaks' edge. Its own seed.
-static func understory(world,skin=null) -> void:
+static func understory(world,skin=null,outer_feet:Dictionary={},outer:=Outer.new()) -> void:
 	var cover := load("res://maps/photoreal/ScanCover.gd")
 	if not cover.ready(): return
 	var rng := RandomNumberGenerator.new()
@@ -532,6 +545,9 @@ static func understory(world,skin=null) -> void:
 		var heart := smoothstep(.47,.70,damp if kind=="fern" else loose)
 		var size:float = {"fern":lerpf(.65,1.30,heart),"shrub":lerpf(.6,1.7,heart*beds.randf()),"herb":lerpf(.8,1.5,heart),"grass":lerpf(.6,1.1,heart)}[kind]*beds.randf_range(.8,1.2)
 		by[kind].append(_pose(p,y-.03,size,beds.randf()*TAU,beds.randf_range(.85,1.15)))
+	by["litter"] = litter_poses
+	outer.dress(world, by, outer_feet, false, _channel, _leaf_pose)
+	outer.draw_wood(world)
 	if not litter_poses.is_empty() and skin!=null:
 		cover.spread(world,"litter",litter_poses,9.0,30.0,true)
 		# Its own copy: the scan's material outlives the place, and the reservoir's
