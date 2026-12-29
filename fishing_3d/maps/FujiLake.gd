@@ -47,6 +47,21 @@ const GREAT_CEDAR:=Vector2(79,24)
 const GREAT_CEDAR_TALL:=19.0
 const CEDAR_NEAR:=130.0
 
+## Photoreal tier: 2K scans for the bridge's, shrine's, jetty's and rowboats'
+## repeated flat wood and vermilion/black paint colours (merged into
+## look.paint in _ready; the web tier keeps its flat materials).
+const PAINTS={
+	'855841':{'scan':'weathered_brown_planks','scale':.45,'tint':.32,'rough':.87},
+	'704d3b':{'scan':'weathered_brown_planks','scale':.45,'tint':.28,'rough':.86},
+	'936447':{'scan':'weathered_brown_planks','scale':.45,'tint':.3,'rough':.86},
+	'432e27':{'scan':'old_wood_floor','scale':.5,'tint':.22,'rough':.9},
+	'6b4836':{'scan':'weathered_brown_planks','scale':.5,'tint':.32,'rough':.86},
+	'c23b22':{'scan':'wood_peeling_paint_weathered','scale':.55,'tint':.55,'rough':.7},
+	'd0401f':{'scan':'wood_peeling_paint_weathered','scale':.55,'tint':.55,'rough':.65},
+	'1d1b1a':{'scan':'old_wood_floor','scale':.5,'detail_only':true,'rough':.6},
+	'1c1b1b':{'scan':'old_wood_floor','scale':.5,'detail_only':true,'rough':.55},
+}
+
 func _init():
 	super()
 	walk_radius=105.0
