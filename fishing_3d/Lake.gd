@@ -24,6 +24,8 @@ var _ground_rng := RandomNumberGenerator.new()
 var _ground_cue := 6.0
 var _travel_to:=''
 var _travel_at:=0
+# Keep the same main-thread sky safeguard as the ordinary builder.
+var _script_card:=preload('res://maps/ScriptOnCard.gd').new(null,func():preload('res://maps/SkyShaders.gd').ready())
 ## The next place, building on its own thread while this one is still shown
 ## (Forward+; elsewhere travel() builds it on the spot).
 var _ahead=null
@@ -955,6 +957,7 @@ func _angling_notice(text: String) -> void:
 	else:
 		notify(text)
 func menu(next, capture_click=false):
+	if next not in ['intro','pause']: _forget_script_card()
 	if next=='play': _played=true
 	var was_visit: bool = screen in ['tank','shop']
 	var is_visit: bool = next in ['tank','shop']
@@ -1124,6 +1127,7 @@ func _still_place() -> void:
 
 ## The way is over, there or not: a place that was not left goes on as before.
 func _end_trip() -> void:
+	_forget_script_card()
 	if not _stilled.is_empty() and is_instance_valid(_stilled[0]) and _stilled[0]==w:
 		w.process_mode=_stilled[1]
 		for one:Array in _stilled[2]:
@@ -1149,15 +1153,24 @@ func _tend_travel() -> void:
 		if _ahead_id!=_travel_to: # Another card was turned up meanwhile.
 			_ahead.free()
 			_ahead=null
+			_forget_script_card() # the abandoned builder has joined
 			_settle_plants()
 	if _travel_to=='' or screen not in ['intro','pause']:
+		_forget_script_card()
 		if not _stilled.is_empty(): _end_trip() # Called off on the way.
 		return
-	if Time.get_ticks_msec()<_travel_at: return
-	# Looking at a card builds nothing: the places share leaf and water
-	# materials, and a place only looked at would leave its wind in them.
-	if not _start_when_ready: return
-	if _ahead==null and _builds_ahead() and _travel_to!=map_id:
+	var away:=_ahead==null and _builds_ahead() and _travel_to!=map_id
+	# A visible card reads only the script after a stable dwell. No place
+	# is constructed before the player explicitly chooses to go.
+	if not _start_when_ready:
+		if away and chrome.travel_open and not chrome.settings_open and picker.is_visible_in_tree():
+			_script_card.browse(MapCatalog.find(picker.chosen()).get('script',''),Time.get_ticks_msec(),-1,_travel_at)
+		else: _forget_script_card()
+		return
+	if away:
+		# Explicit click bypasses dwell, not asynchronous reading. A stale
+		# read may drain concurrently but cannot hold up this selected path.
+		if not _script_card.ready_for_travel(MapCatalog.find(_travel_to).get('script','')): return
 		preload('res://maps/SkyShaders.gd').ready() # Boot has, if it ran.
 		_ahead_id=_travel_to
 		_ahead=MapCatalog.create(_ahead_id)
@@ -1167,6 +1180,12 @@ func _tend_travel() -> void:
 	_start_when_ready=false
 	if travel(_travel_to): menu('play',_start_click)
 	_end_trip()
+
+# The current script is retained until the active builder joins and the map
+# takes ownership. Closing cards while a builder winds down cannot drop it.
+func _forget_script_card() -> void:
+	if _ahead_work!=null: return
+	_script_card.cancel()
 
 ## The place in sight has its own plants' colours, ground and wind again,
 ## whatever was built ahead of it.
@@ -2212,6 +2231,7 @@ func _exit_tree():
 	# Safety net for an externally removed scene or a direct tree quit.
 	_save_before_exit()
 	_drop_ahead()
+	_script_card.shutdown()
 	pointer.stop()
 	if _owns_quit_policy:
 		get_tree().auto_accept_quit=_auto_accept_quit_before
@@ -2497,6 +2517,7 @@ func play_tackle(kind:StringName) -> void: _play_tackle(kind)
 
 func _process(_dt):
 	if leaving: return
+	_script_card.poll()
 	_tend_travel()
 	if screen in ['intro','shop','pause'] and (_shop_recovery_due or not _shop_recovery.is_empty()) and Time.get_ticks_msec()>=_shop_next_replay_msec:
 		_shop_next_replay_msec=Time.get_ticks_msec()+120
@@ -2751,6 +2772,13 @@ func leave() -> void:
 	_quit_game()
 
 func _quit_game() -> void:
+	# Keep #442's save-before-sound-before-quit order. Native script reads
+	# must finish and be collected to release their tokens cleanly; do so
+	# on normal process frames, with at most two seconds' wait on close.
+	_forget_script_card()
+	if _script_card.pending_count()>0:
+		var drained:bool=await _script_card.drain_before_quit(get_tree())
+		if not drained: push_warning('Exit: script prefetch drain timed out')
 	get_tree().quit()
 
 func _step_back() -> void:
@@ -2769,6 +2797,7 @@ func _toggle_keys() -> void:
 	else: chrome.open_settings('controls')
 
 func _forget_choice() -> void:
+	_forget_script_card()
 	_travel_to=''
 	_start_when_ready=false
 
@@ -2971,7 +3000,9 @@ func _show_place_cards() -> void:
 func choose_place(step: int) -> void:
 	var ids:=MapCatalog.ids()
 	var from:=ids.find(_travel_to if _travel_to!='' else map_id)
-	_travel_to=ids[posmod(from+step,ids.size())]
+	var next_id:String=ids[posmod(from+step,ids.size())]
+	if next_id!=picker.chosen(): _forget_script_card()
+	_travel_to=next_id
 	_travel_at=Time.get_ticks_msec()+350
 	picker.refresh()
 
@@ -2979,10 +3010,13 @@ func choose_place(step: int) -> void:
 ## landed or decided, so a catch is never carried between places.
 func travel(id: String) -> bool:
 	if MapCatalog.find(id).is_empty() or not pending.is_empty() or screen in ['lift','release','result','haul']:
+		_forget_script_card()
 		_travel_to=''
 		return false
 	_travel_to=''
-	if id==map_id: return true
+	if id==map_id:
+		_forget_script_card()
+		return true
 	if map_id==WormDig.PLACE and worm_session!=null: worm_session.clear_basket()
 	_helm_up=false
 	p.eye_height=p.EYE_HEIGHT
@@ -3017,6 +3051,7 @@ func travel(id: String) -> bool:
 	_arrive()
 	warmup.arrive()
 	chum_drift.arrive()
+	_forget_script_card() # new map holds its ordinary script
 	if screen in ['intro','pause']: menu(screen)
 	return true
 
