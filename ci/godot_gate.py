@@ -7,6 +7,7 @@ import ctypes
 import hashlib
 import io
 import json
+import math
 import os
 from pathlib import Path
 import re
@@ -128,6 +129,121 @@ def select_checks(project):
 
 # CI runs the gated trials in two parallel jobs: in name order, taken in turns.
 TEST_SHARDS = ("tests-1", "tests-2")
+NATIVE_SHARD = TEST_SHARDS[0]
+NATIVE_LIBRARY = "libfishing_godot.so"
+NATIVE_MANIFEST = "manifest.json"
+NATIVE_DESCRIPTOR = "native/fishing_godot/fishing.gdextension"
+NATIVE_TARGET = "x86_64-unknown-linux-gnu"
+NATIVE_RUST = "1.101.0"
+NATIVE_PROOFS = (
+    ("tools/CheckNative.gd", (), r"(?m)^CHECK_NATIVE ok abi=3$", "CHECK_NATIVE"),
+    ("tests/RustFightTrial.gd", ("++", "--rust-fight", "--ci-smoke"),
+     r"(?m)^RUST_CI_SMOKE cases=1 checks=[1-9]\d* failures=0 abi=3 captures=1 species=crucian_carp$", "RUST_CI_SMOKE"),
+    ("tests/RatedGearRouteTrial.gd", ("++", "--rust-fight", "--ci-smoke"),
+     r"(?m)^RATED_CI_SMOKE cases=1 checks=[1-9]\d* failures=0 abi=3 captures=1 species=pirarucu$", "RATED_CI_SMOKE"),
+)
+
+
+def native_json(raw):
+    def unique(pairs):
+        result = {}
+        for key, value in pairs:
+            if key in result:
+                raise ValueError("duplicate native evidence key")
+            result[key] = value
+        return result
+    def nonfinite(_):
+        raise ValueError("non-finite native evidence value")
+    return json.loads(raw, object_pairs_hook=unique, parse_constant=nonfinite)
+
+
+def native_artifact(directory, identity):
+    """Validate the exact same-run/attempt Linux cdylib, not a cached DLL."""
+    if directory is None or directory.is_symlink() or not directory.is_dir():
+        raise SystemExit("Missing native-fight artifact directory")
+    if set(p.name for p in directory.iterdir()) != {NATIVE_LIBRARY, NATIVE_MANIFEST}:
+        raise SystemExit("Missing/extra native-fight artifact files")
+    manifest, library = directory / NATIVE_MANIFEST, directory / NATIVE_LIBRARY
+    if any(p.is_symlink() or not p.is_file() for p in (manifest, library)):
+        raise SystemExit("Non-regular native-fight artifact files")
+    try:
+        if manifest.stat().st_size > 4096:
+            raise ValueError("oversized manifest")
+        obj = native_json(manifest.read_text(encoding="utf-8"))
+        expected = {"schema": 1, **{k: identity[k] for k in ("head", "tree", "run", "attempt")},
+                    "target": NATIVE_TARGET, "rust": NATIVE_RUST}
+        if (not isinstance(obj, dict) or set(obj) != set(expected) | {"bytes", "sha256"}
+                or any(obj[k] != v or type(obj[k]) is not type(v) for k, v in expected.items())
+                or type(obj["bytes"]) is not int or obj["bytes"] < 64
+                or library.stat().st_size != obj["bytes"]
+                or not isinstance(obj["sha256"], str) or not re.fullmatch(r"[0-9a-f]{64}", obj["sha256"])
+                or file_sha(library) != obj["sha256"]):
+            raise ValueError("manifest identity, size or digest mismatch")
+        with library.open("rb") as f:
+            elf = f.read(64)
+        # ELF64 little-endian current-version x86_64 shared object.
+        if (elf[:7] != b"\x7fELF\x02\x01\x01" or
+                struct.unpack_from("<HHI", elf, 16) != (3, 62, 1) or
+                struct.unpack_from("<H", elf, 52)[0] != 64):
+            raise ValueError("not ELF64 x86-64 shared object")
+    except (OSError, ValueError, TypeError, KeyError, struct.error) as exc:
+        raise SystemExit(f"Invalid native-fight artifact: {exc}") from None
+    return obj
+
+
+def native_descriptor():
+    """Use HEAD's descriptor with the Windows mapping replaced for Linux tests."""
+    source = git("show", f"HEAD:{NATIVE_DESCRIPTOR}")
+    if (not re.search(rb'(?m)^entry_symbol\s*=\s*"fishing_init"\s*$', source)
+            or not re.search(rb'(?m)^\[libraries\]\s*$', source)
+            or re.search(rb'(?m)^linux\.', source)):
+        raise SystemExit("Unexpected tracked native extension descriptor")
+    linux, count = re.subn(rb'(?m)^windows\.x86_64\s*=\s*"res://native/fishing_godot\.dll"[^\S\n]*$',
+                           b'linux.x86_64 = "res://native/libfishing_godot.so"', source)
+    if count != 1:
+        raise SystemExit("Unexpected tracked Windows extension mapping")
+    return linux
+
+
+def native_receipt(manifest):
+    return {"manifest": manifest, "descriptor_sha256": hashlib.sha256(native_descriptor()).hexdigest()}
+
+
+def stage_native(work, directory, manifest):
+    # The original tracked project and classic trials remain native-free. The
+    # single native stage is introduced only after their existing commands.
+    dest = work / "fishing_3d/native"
+    if dest.exists() or dest.is_symlink():
+        raise SystemExit("Native stage destination is not empty")
+    dest.mkdir()
+    shutil.copyfile(directory / NATIVE_LIBRARY, dest / NATIVE_LIBRARY)
+    library = dest / NATIVE_LIBRARY
+    if library.stat().st_size != manifest["bytes"] or file_sha(library) != manifest["sha256"]:
+        raise SystemExit("Copied native-fight library differs from the verified artifact")
+    descriptor = dest / "fishing.gdextension"
+    descriptor.write_bytes(native_descriptor())
+    # The prior editor import already prepared the classic project. Godot
+    # reads this ordinary resource list on startup; don't regenerate or touch
+    # the downloaded import snapshot or register extensions outside this copy.
+    godot = work / "fishing_3d/.godot"
+    if godot.is_symlink() or not godot.is_dir():
+        raise SystemExit("Missing isolated Godot import directory")
+    extensions = godot / "extension_list.cfg"
+    if extensions.is_symlink() or (extensions.exists() and not extensions.is_file()):
+        raise SystemExit("Unsafe isolated extension list")
+    current = extensions.read_bytes() if extensions.exists() else b""
+    entry = b"res://native/fishing.gdextension"
+    if any(line.strip() == entry for line in current.splitlines()):
+        raise SystemExit("Native extension was already registered before native stage")
+    with extensions.open("ab") as f:
+        if current and not current.endswith(b"\n"):
+            f.write(b"\n")
+        f.write(entry + b"\n")
+    receipt = native_receipt(manifest)
+    if file_sha(descriptor) != receipt["descriptor_sha256"]:
+        raise SystemExit("Native descriptor differs from expected HEAD-derived content")
+    return receipt
+
 
 
 def shard_trials(trials, only):
@@ -1045,12 +1161,92 @@ def validate_group(log, group):
     return log
 
 
+TROLL_MATRIX_PROOF = ("tests/TrollingNativeLandingMatrixTrial.gd",
+    ("++", "--rust-fight", "--matrix-from=0", "--matrix-rounds=1", "--matrix-only-rail=stern", "--matrix-only-species=dotsaechi"),
+    r"(?m)^TROLLING_NATIVE_LANDING_MATRIX: [1-9]\d* checks, 0 failures$", "TROLLING_NATIVE_LANDING_MATRIX:")
+
+
+def native_runtime_proofs(project):
+    """Activate when #411 is present; source signals forbid partial additions."""
+    angling = (project / "Angling.gd").read_text(encoding="utf-8")
+    camp = (project / "Camp.gd").read_text(encoding="utf-8")
+    signals = (
+        bool(re.search(r"(?m)^func _native_troll_start\(", angling)),
+        bool(re.search(r"(?m)^func _troll_native_context\(", angling)),
+        bool(re.search(r"(?m)^func _troll_water\(", camp)),
+        (project / TROLL_MATRIX_PROOF[0]).is_file(),
+    )
+    if any(signals) and not all(signals):
+        raise SystemExit("Partial native trolling feature: required production routes/matrix are missing")
+    return (*NATIVE_PROOFS, TROLL_MATRIX_PROOF) if all(signals) else NATIVE_PROOFS
+
+
+def native_proof_for(args):
+    for script, extra, marker, prefix in (*NATIVE_PROOFS, TROLL_MATRIX_PROOF):
+        if args == ["--script", script, "--verbose", "--fixed-fps", "60", *extra]:
+            return marker, prefix
+    return None
+
+
+def validate_troll_matrix(log):
+    """One real full-Lake sailfish route, enabled when #411 lands."""
+    lines = log.splitlines()
+    mode = [line for line in lines if line.lstrip().startswith("TROLLING_NATIVE_LANDING_MATRIX_MODE")]
+    if mode != ["TROLLING_NATIVE_LANDING_MATRIX_MODE ABI3_RUNTIME actual_abi=3"]:
+        raise SystemExit("Trolling proof lacks exact loaded ABI3 mode")
+    def unique_record(prefix):
+        found = [line for line in lines if line.lstrip().startswith(prefix)]
+        if len(found) != 1 or not found[0].startswith(prefix):
+            raise ValueError("missing/duplicate trolling matrix record")
+        result = native_json(found[0][len(prefix):])
+        if not isinstance(result, dict):
+            raise ValueError("invalid trolling record")
+        return result
+    def number(value):
+        return type(value) in (float, int) and math.isfinite(value)
+    def require(condition):
+        if not condition:
+            raise ValueError("invalid trolling route evidence")
+    try:
+        row = unique_record("TROLL_MATRIX ")
+        summary = unique_record("TROLL_MATRIX_SUMMARY ")
+        require(row["species"] == "dotsaechi" and row["rail"] == "stern" and type(row["seed_index"]) is int and row["seed_index"] == 0
+                and row["mode"] == "full_lake_60hz" and row["status"] == "accepted" and row["native_result"] == "landed")
+        require(number(row["native_time_s"]) and row["native_time_s"] > 0
+                and type(row["space_tick"]) is int and 0 <= row["space_tick"] <= 300
+                and number(row["walk_m"]) and 0 <= row["walk_m"] <= 2)
+        require(all(row[k] is True for k in ("timely_open_water_net", "net_water", "journal_saved"))
+                and all(type(row[k]) is int and row[k] == 0 for k in
+                        ("unsupported_ticks", "dry_nonhull_ticks", "dry_reach_ticks", "dry_net_ticks", "net_bad_frames"))
+                and type(row["landing_signals"]) is int and row["landing_signals"] == 1 and type(row["journal_before"]) is int
+                and type(row["journal_after"]) is int and row["journal_after"] == row["journal_before"] + 1
+                and re.fullmatch(r"[0-9a-f]{64}", row["journal_sha256"]))
+        require(type(summary["rounds"]) is int and summary["rounds"] == 1 and type(summary["from"]) is int and summary["from"] == 0 and summary["rails"] == [0] and type(summary["rails"][0]) is int
+                and summary["species"] == ["dotsaechi"]
+                and type(summary["rows"]) is int and summary["rows"] == 1
+                and type(summary["realized"]) is int and summary["realized"] == 1
+                and summary["counts"] == {"accepted": 1} and type(summary["counts"]["accepted"]) is int)
+        require(lines.index(mode[0]) < next(i for i, line in enumerate(lines) if line.startswith("TROLL_MATRIX "))
+                < next(i for i, line in enumerate(lines) if line.startswith("TROLL_MATRIX_SUMMARY "))
+                < next(i for i, line in enumerate(lines) if line.startswith("TROLLING_NATIVE_LANDING_MATRIX:")))
+    except (ValueError, TypeError, KeyError, StopIteration) as exc:
+        raise SystemExit(f"Invalid native trolling evidence: {exc}") from None
+
+
 def strict_log(raw, plan):
     log = re.sub(r"\x1b\[[\d;]*m", "", raw)
     if "ERROR:" in log or "\ufffd" in log or any(not re.search(m, log) for m in plan["markers"]):
         raise SystemExit("Evidence log has ERROR or missing required marker")
     if "group" in plan:
         return validate_group(log, plan["group"])
+    proof = native_proof_for(plan["args"])
+    if proof is not None:
+        marker, prefix = proof
+        lines = [line for line in log.splitlines() if line.lstrip().startswith(prefix)]
+        if len(lines) != 1 or not re.fullmatch(marker, lines[0]):
+            raise SystemExit("Native runtime marker is absent, duplicate or malformed")
+        if prefix == TROLL_MATRIX_PROOF[3]:
+            validate_troll_matrix(log)
     if plan["stream_shader"]:
         lines = [x for x in log.splitlines() if combined_marker(x)]
         if len(lines) != 1 or not re.fullmatch(plan["markers"][0], lines[0]):
@@ -1292,8 +1488,9 @@ def verify_guard(path, limit=1648, shard=False, scope=None):
         return terminal["elapsed_s"]
 
 
-def verify_evidence(directory, look):
+def verify_evidence(directory, look, native_directory):
     identity = gate_identity()
+    manifest = native_artifact(native_directory, identity)
     work = Path.cwd().resolve()
     attempt = identity["attempt"]
     wanted = {f"gate-evidence-{mode}-{attempt}" for mode in REQUIRED_PHASES}
@@ -1357,6 +1554,9 @@ def verify_evidence(directory, look):
             if set(extra) != {"shader_groups"}:
                 raise SystemExit("Unexpected shader group metadata")
             print(f"SHADER_GROUPS_VERIFIED files={len(paths)} groups=4 simultaneous=false: {len(paths)} shaders checked in four groups, NOT simultaneous full-layout render ({len(paths)}개를 네 그룹에서 검사; 전체 동시 렌더링 아님)", flush=True)
+        elif mode == NATIVE_SHARD:
+            if extra != {"native_fight": native_receipt(manifest)}:
+                raise SystemExit("Native fight evidence differs from the same-attempt artifact")
         elif extra:
             raise SystemExit("Unexpected phase metadata")
         print(f"Verified same-attempt {mode}: {len(steps)} strict command logs", flush=True)
@@ -1436,7 +1636,7 @@ def runner(work, default_env, evidence=None, look=None):
             "xvfb-run", "-a", "-s", f"-screen 0 {SCREEN}", work / ENGINE]
         command = [*engine, *([] if display else ["--headless"]), "--audio-driver", "Dummy", *args]
         plan = step_plan(work, look, default_env, args, marker=marker, limit=limit, env=env,
-                         display=display, show=show, stream_shader=stream_shader, guarded_shader=guarded_shader, group=group) if evidence is not None or group is not None else None
+                         display=display, show=show, stream_shader=stream_shader, guarded_shader=guarded_shader, group=group) if evidence is not None or group is not None or native_proof_for(list(map(str, args))) is not None else None
         raw_path = evidence.begin(plan) if evidence is not None else None
         if stream_shader:
             if group is not None and raw_path is None:
@@ -1496,6 +1696,8 @@ def runner(work, default_env, evidence=None, look=None):
             note = re.search(pattern, log)
             if note:
                 print(note.group())
+        if plan is not None and native_proof_for(plan["args"]) is not None:
+            strict_log(log, plan)
         if evidence is not None:
             evidence.accept(raw_path, plan)
         return log
@@ -1503,13 +1705,16 @@ def runner(work, default_env, evidence=None, look=None):
     return run
 
 
-def verify(work, shaders=False, look=None, only=None, evidence=None, plan=None, identity=None):
+def verify(work, shaders=False, look=None, only=None, evidence=None, plan=None, identity=None, native_directory=None, native_manifest=None):
     """The gate. Keep the combined CLI and fight-video behavior; CI may run
     the required phases in independent jobs. plan is an in-memory
     expected-command recorder only: it never launches or writes a project.
     Each trial shard boots the main scene; the notice test runs in the last."""
     project = work / "fishing_3d"
     trials = select_checks(project)
+    if only == NATIVE_SHARD and plan is None and (native_directory is None or native_manifest is None):
+        raise SystemExit("Native fight stage requires the verified same-attempt artifact")
+    native_proofs = native_runtime_proofs(project) if only == NATIVE_SHARD else ()
     env = gate_env(work) if plan is None else {"HOME": str(work), "XDG_DATA_HOME": str(work / "data")}
 
     if plan is not None:
@@ -1536,6 +1741,16 @@ def verify(work, shaders=False, look=None, only=None, evidence=None, plan=None, 
         run("--quit-after", "5")  # configured main scene, not a test wrapper
         for name, marker in shard_trials(trials, only).items():
             run("--script", f"tests/{name}.gd", "--verbose", marker=marker)
+    if only == NATIVE_SHARD:
+        if plan is None:
+            receipt = stage_native(work, native_directory, native_manifest)
+            if evidence is not None:
+                evidence.extra["native_fight"] = receipt
+        # Assert actual loaded ABI and real smoke paths (never Classic fallback).
+        for script, extra, marker, _ in native_proofs:
+            if not (project / script).is_file():
+                raise SystemExit(f"Missing native runtime proof script: {script}")
+            run("--script", script, "--verbose", "--fixed-fps", "60", *extra, marker=marker, limit=180)
     if check_shaders:
         # Every shader compiled and drawn on Forward+, the game's renderer.
         # This is only the temporary gate work copy, not the product setting.
@@ -1709,11 +1924,13 @@ def main():
     parser.add_argument("--shaders", action="store_true",
                         help="Also compile every shader on Forward+ and draw the look sheets (needs xvfb-run and Mesa)")
     parser.add_argument("--only", choices=("tests", *TEST_SHARDS, "shaders-export", "shader-check", "look", "export"),
-                        help="Run tests (or one CI half, tests-1/tests-2), an independent shader-check/look/export phase, or legacy shaders-export "
+                        help="Run legacy Classic tests (or CI halves: tests-1 also requires the native artifact), an independent shader-check/look/export phase, or legacy shaders-export "
                              "(shader check, optional look sheets and Windows export; give --shaders too)")
     parser.add_argument("--evidence", type=Path, help="Persist strict per-phase logs and terminal receipt outside the temporary work copy")
     parser.add_argument("--verify-evidence", type=Path, help="Verify downloaded same-attempt required phase artifacts without running Godot")
     parser.add_argument("--look-artifact", type=Path, help="Downloaded review PNG directory for --verify-evidence")
+    parser.add_argument("--native-fight-artifact", type=Path, metavar="DIR",
+                        help="Exact same-attempt Linux native artifact for tests-1 or evidence verification")
     parser.add_argument("--import-cache", type=Path, metavar="DIR",
                         help="Start from the .godot import cache in DIR and write the run's refreshed .godot back there")
     group = parser.add_mutually_exclusive_group()
@@ -1728,7 +1945,7 @@ def main():
     args = parser.parse_args()
     if args.seed_import_snapshot:
         if any((args.only, args.look, args.shaders, args.evidence, args.verify_evidence, args.look_artifact,
-                args.import_cache, args.fight_video, args.fight_case)):
+                args.import_cache, args.fight_video, args.fight_case, args.native_fight_artifact)):
             parser.error("--seed-import-snapshot accepts only --archives")
         dest = args.seed_import_snapshot.absolute()
         if dest.exists() or dest.is_symlink():
@@ -1748,12 +1965,16 @@ def main():
     if args.read_import_snapshot and (args.import_cache or args.verify_evidence or args.only not in INDEPENDENT_PHASES):
         parser.error("--read-import-snapshot requires an independent phase and no legacy import cache")
     if args.verify_evidence:
-        if not args.look_artifact or any((args.archives, args.only, args.look, args.shaders, args.evidence, args.import_cache, args.fight_video, args.fight_case)):
-            parser.error("--verify-evidence requires --look-artifact and no other gate options")
-        verify_evidence(args.verify_evidence.resolve(), args.look_artifact.resolve())
+        if not args.look_artifact or not args.native_fight_artifact or any((args.archives, args.only, args.look, args.shaders, args.evidence, args.import_cache, args.fight_video, args.fight_case)):
+            parser.error("--verify-evidence requires --look-artifact and --native-fight-artifact and no other gate options")
+        verify_evidence(args.verify_evidence.resolve(), args.look_artifact.resolve(), args.native_fight_artifact.absolute())
         return
     if args.look_artifact:
         parser.error("--look-artifact is only for --verify-evidence")
+    if bool(args.native_fight_artifact) != (args.only == NATIVE_SHARD):
+        parser.error("--native-fight-artifact is mandatory for tests-1 and otherwise only for --verify-evidence")
+    if args.native_fight_artifact and args.import_cache:
+        parser.error("Native fight cannot publish the isolated extension registration to a legacy import cache")
     if args.evidence and args.only not in INDEPENDENT_PHASES:
         parser.error("--evidence requires one independent phase")
     if args.only == "shader-check" and (not args.shaders or args.look):
@@ -1784,6 +2005,8 @@ def main():
 
 def execute_gate(args, evidence=None):
     cache = args.import_cache.resolve() if args.import_cache else None
+    native_directory = args.native_fight_artifact.absolute() if args.native_fight_artifact else None
+    manifest = native_artifact(native_directory, gate_identity()) if args.only == NATIVE_SHARD else None
     with tempfile.TemporaryDirectory(prefix="fishing-gate-") as tmp:
         work = Path(tmp)
         copy_project(work)
@@ -1806,9 +2029,9 @@ def execute_gate(args, evidence=None):
             else:
                 install(work, args.archives)
             if evidence is None:
-                verify(work, args.shaders, args.look.resolve() if args.look else None, args.only)
+                verify(work, args.shaders, args.look.resolve() if args.look else None, args.only, native_directory=native_directory, native_manifest=manifest)
             else:
-                verify(work, args.shaders, args.look.resolve() if args.look else None, args.only, evidence=evidence)
+                verify(work, args.shaders, args.look.resolve() if args.look else None, args.only, evidence=evidence, native_directory=native_directory, native_manifest=manifest)
         finally:
             if cache is not None:
                 keep_import_cache(work, cache)

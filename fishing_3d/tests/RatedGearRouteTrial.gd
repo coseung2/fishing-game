@@ -1,4 +1,5 @@
 extends "res://tools/CheckedTree.gd"
+## ++ --rust-fight --ci-smoke selects only the existing successful giant case.
 const Land := preload('res://tests/Land.gd')
 const GearStages := preload('res://scripts/fishing/GearStages.gd')
 const RustTug := preload('res://scripts/fishing/RustTug.gd')
@@ -24,7 +25,12 @@ func run():
 	var folder := 'user://rated-gear-route-'+Crypto.new().generate_random_bytes(12).hex_encode()
 	if DirAccess.make_dir_absolute(folder)!=OK: quit(2);return
 	var failures:=0
-	for i in Cases.size():
+	var smoke:=OS.get_cmdline_user_args().has("--ci-smoke")
+	var selected: Array=[8] if smoke else range(Cases.size())
+	var smoke_checks:=0
+	var smoke_completed:=0
+	var smoke_captures:=0
+	for i in selected:
 		var c:Array=Cases[i]
 		var sub:=folder.path_join(str(i))
 		DirAccess.make_dir_absolute(sub)
@@ -78,6 +84,7 @@ func run():
 		f.click(true,lake.p,lake.w)
 		if not f.native_fight():
 			printerr('BRIDGE_CASE_FAIL native ', i,' ',f.phase);failures+=1;lake.queue_free();await process_frame;continue
+		var native_tug=f.tug
 		var expected_stages:=GearStages.from_hook(int(c[3]))
 		if f.tug.gear_stages!=expected_stages or not is_equal_approx(f.tug.main_limit_kgf,float(c[4])) or not is_equal_approx(f.tug.line_limit,float(c[5])):
 			printerr('BRIDGE_CASE_FAIL ratings ', i,' ',f.tug.gear_stages,' ',f.tug.main_limit_kgf,' ',f.tug.line_limit)
@@ -121,9 +128,31 @@ func run():
 		if i==5 and result!='spool_out': failures+=1
 		if i in [2,7,9] and result!='leader_break': failures+=1
 		if i==10 and result!='spool_out': failures+=1
+		if smoke:
+			var proof: Dictionary={
+				'selected giant':i==8 and lake.map_id=='amazon_blackwater' and str(f.catalog[idx].species_id)=='pirarucu' and is_equal_approx(float(c[2]),180.0),
+				'actual ABI3 core':native_tug is RustTug and native_tug.core!=null and native_tug.core.abi_version()==3,
+				'giant ratings and capacity':native_tug.gear_stages==Vector3i(5,4,3) and is_equal_approx(native_tug.main_limit_kgf,37.5) and is_equal_approx(native_tug.line_limit,30.0) and is_equal_approx(native_tug.capacity_m,250.0),
+				'actual giant fight':mass>40.0 and ticks>0 and native_tug.time>0.0 and first_drag==14,
+				'physical terminal':result=='landed' and reached,
+				'actual net and receipt':netted and complete and got[0]==1}
+			for label in proof:
+				smoke_checks+=1
+				if not proof[label]:
+					failures+=1
+					printerr('BRIDGE_SMOKE_FAIL ',label)
+			smoke_completed+=1
+			smoke_captures+=int(got[0])
 		print('GEAR_BRIDGE ',JSON.stringify({'candidate':'hybrid_C_floor30','case':i,'map':c[0],'species':c[1],'cm':c[2],'mass_kg':mass,'hook':c[3],'drag':first_drag,'target':c[8],'cast_m':cast,'core':result,'ticks':ticks,'bank':reached,'net_or_hand':netted,'land_signal':got[0],'screen':lake.screen,'result_card':complete}))
 		lake.queue_free()
 		await process_frame
 		await process_frame
+	if smoke:
+		smoke_checks+=1
+		if smoke_completed!=1 or smoke_captures!=1 or smoke_checks<=1:
+			failures+=1
+			printerr('BRIDGE_SMOKE_FAIL one completed case and one real capture')
 	print('RATED_GEAR_ROUTE failures=',failures)
+	if smoke and failures==0:
+		print('RATED_CI_SMOKE cases=',smoke_completed,' checks=',smoke_checks,' failures=0 abi=3 captures=',smoke_captures,' species=pirarucu')
 	quit(0 if failures==0 else 1)
