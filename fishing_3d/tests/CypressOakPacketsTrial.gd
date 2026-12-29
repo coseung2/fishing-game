@@ -1,4 +1,5 @@
 extends "res://tools/CheckedTree.gd"
+## CI: (?m)^CYPRESS_OAK_PACKETS [1-9]\d* checks, 0 failures$
 ## CYPRESS_OAK_PACKETS <checks> checks, 0 failures
 const OAK=preload("res://maps/photoreal/CypressTrees.gd")
 var checks:=0
