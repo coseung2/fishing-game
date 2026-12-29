@@ -243,16 +243,24 @@ static func attach_label(parent:Node,label:Label3D,anchor:Node) -> void:
 	parent.add_child(label)
 	parent.move_child(label,index)
 
+## `px` is the letters' height in fours of a millimetre. They are drawn from
+## glyphs four times that fine, and without Label3D's own black rim of twelve
+## pixels, which filled the counters of anything this small.
 static func lettering(parent,pos,lines,px,hex,metres=1.4,place=null) -> void:
 	var anchor:=label_anchor(parent)
 	var put:=func():
 		var l=Label3D.new()
 		l.text=lines
-		l.font=preload('res://maps/PlaceFont.gd').font()
-		l.font_size=px
-		l.pixel_size=.004
+		# A sign painter's stroke; the hand-written font alone is too thin to read from the path.
+		var bold:=FontVariation.new()
+		bold.base_font=preload('res://maps/PlaceFont.gd').font()
+		bold.variation_embolden=.8
+		l.font=bold
+		l.font_size=px*4
+		l.pixel_size=.001
+		l.outline_size=0
 		l.modulate=Color(hex)
-		l.width=metres/.004
+		l.width=metres/.001
 		l.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER
 		l.position=pos
 		attach_label(parent,l,anchor)
@@ -288,12 +296,13 @@ static func sign_info(place=null):
 
 static func sign_warning(place=null):
 	var n=Node3D.new()
-	tube(n,Vector3(0,1.1,0),2.2,.03,.03,finish('9aa3a6',.45,.6))
+	# The post stands behind the plate, not through it.
+	tube(n,Vector3(0,1.1,-.045),2.2,.03,.03,finish('9aa3a6',.45,.6))
 	box(n,Vector3(0,1.72,0),Vector3(.5,.64,.03),finish('f2c21b',.4))
 	box(n,Vector3(0,1.72,.017),Vector3(.44,.58,.004),finish('1c1c1a',.5))
 	box(n,Vector3(0,1.72,.02),Vector3(.4,.54,.004),finish('f2c21b',.4))
 	lettering(n,Vector3(0,1.86,.026),'위험',40,'141410',.4,place)
-	lettering(n,Vector3(0,1.6,.026),'물가에\n접근 금지',28,'141410',.4,place)
+	lettering(n,Vector3(0,1.6,.026),'물가에\n접근 금지',24,'141410',.4,place)
 	return n
 
 static func dam_gate():
