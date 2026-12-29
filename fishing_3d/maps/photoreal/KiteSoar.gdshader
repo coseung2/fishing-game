@@ -51,7 +51,7 @@ void fragment() {
 	vec3 col = back * (.82 + .36 * mottle);
 	if (COLOR.r > .75) {
 		float bar = mix(.5, smoothstep(.35, .65, abs(fract(z * 15.) - .5) * 2.), fine);
-		col = mix(mix(back, brown, .35), dark, bar * .75);
+		col = mix(mix(back, brown, .35), dark, bar * .45);
 		col = mix(col, mix(brown, pale, .35), under * .45 * (1. - bar * .6));
 	} else if (COLOR.r > .25) {
 		// How far back across the wing: its front edge swings out from the body.
@@ -65,7 +65,7 @@ void fragment() {
 		col = mix(col, mix(brown, pale, .4) * (.8 + .4 * streak), band * .7 * (1. - under));
 		// Below: warm coverts, barred grey flight feathers, the pale window.
 		vec3 lining = mix(back, brown, .55 * streak + .15);
-		vec3 quills = mix(mix(pale, back, .45), dark, bar * .8);
+		vec3 quills = mix(mix(pale, back, .55), dark, bar * .42);
 		vec3 below = mix(lining, quills, flight);
 		float win = 1. - smoothstep(.6, 1.15, length(vec2((x - .63) / .095, (z + .025) / .095)) + (mottle - .5) * .5);
 		below = mix(below, mix(window, pale, bar * .65), win);
@@ -80,6 +80,7 @@ void fragment() {
 		col = mix(col, wax, 1. - smoothstep(.006, .010, abs(z + .268)));
 		col = mix(col, dark * .6, 1. - smoothstep(-.284, -.278, z));
 	}
+	col *= .66; // A dark bird: full sun on it bleached the plumage to sand.
 	ALBEDO = col;
 	ROUGHNESS = .78;
 	SPECULAR = .14;

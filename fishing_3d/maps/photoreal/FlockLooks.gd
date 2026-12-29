@@ -25,7 +25,7 @@ static func wear(world, node: MultiMeshInstance3D, mesh: ArrayMesh, mat: Materia
 static func kites(world, node: MultiMeshInstance3D) -> void:
 	var mat := ShaderMaterial.new()
 	mat.shader = load('res://maps/photoreal/KiteSoar.gdshader')
-	wear(world, node, kite(), mat, 1.0)
+	wear(world, node, kite(), mat, 1.35)
 
 
 ## The Amazon's scarlet macaw, quieter under this sky.
@@ -118,11 +118,12 @@ static func _skin(points: PackedVector3Array, colours: PackedColorArray, indices
 			points.append(p)
 			colours.append(Color(part, 0, 0))
 	for j in loops.size() - 1:
-		var mid := Vector3.ZERO
-		for p: Vector3 in loops[j]: mid += p / around
-		for p: Vector3 in loops[j + 1]: mid += p / around
-		mid *= .5
 		for i in around:
+			# Inside is halfway to the other face right here: a quill is bent more
+			# than it is thick, and its middle as a whole lies outside it.
+			var mid := Vector3.ZERO
+			for loop: Array in [loops[j], loops[j + 1]]:
+				for k: int in [i, i + 1, around - i, around - i - 1]: mid += loop[k % around] / 8.0
 			var a := first + j * around + i
 			var b := first + j * around + (i + 1) % around
 			_face(points, indices, a, b, b + around, mid)
