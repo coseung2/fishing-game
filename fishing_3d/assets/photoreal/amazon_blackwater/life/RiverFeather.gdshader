@@ -2,6 +2,8 @@ shader_type spatial;
 render_mode cull_back;
 uniform float half_span = 0.252;
 uniform float beat = 5.7;
+// 1 takes the edge off the colours, where a sky makes them glare.
+uniform float muted = 0.0;
 varying float extent;
 varying vec3 at;
 void vertex() {
@@ -31,6 +33,8 @@ void fragment(){
 	if (!OUTPUT_IS_SRGB) {
 		swatch=mix(swatch/12.92,pow((swatch+.055)/1.055,vec3(2.4)),step(vec3(.04045),swatch));
 	}
+	float grey=dot(swatch,vec3(.2126,.7152,.0722));
+	swatch=mix(swatch,vec3(grey),.35*muted)*(1.0-.3*muted);
 	ALBEDO=swatch*(1.0+.042*barb+shoulder);
 	ROUGHNESS=clamp(.85+.053*barb+shoulder,.72,.98);
 	SPECULAR=.13;
