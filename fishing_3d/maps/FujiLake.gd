@@ -21,12 +21,12 @@ const GROUND_HALF:=121.0
 ## The wooded headland on the east shore, which cuts the straight way along
 ## the water: its crest as (x, z, height of the top above the lake).
 const RIDGE:=[Vector3(56,-22,3.8),Vector3(64,-12,6.6),Vector3(72,-2,8.6),Vector3(76,10,10.4),
-	Vector3(75,18,11.0),Vector3(74,28,12.4),Vector3(74,38,13.0)]
+	Vector3(75,18,11.0),Vector3(74,28,15.6),Vector3(74,46,22.0)]
 ## Half the width of the crest, metres.
 const RIDGE_CORE:=1.6
 ## Behind this line the headland runs out into the hill, so one can also go
 ## the long way round its back.
-const RIDGE_FADE:=Vector2(27.0,37.0)
+const RIDGE_FADE:=Vector2(35.0,45.0)
 ## The stairs over it: foot by the lake path, the crest, the foot beyond.
 const STAIR:=[Vector2(56,11),Vector2(75,18),Vector2(87,3)]
 ## The crest the stairs reach, where the mountain opens again.
@@ -509,7 +509,7 @@ func woods():
 # --- The headland ------------------------------------------------------------
 ## Everything the headland touches lies in this box.
 func _by_headland(x,z)->bool:
-	return x>33.0 and x<93.0 and z>-30.0 and z<43.0
+	return x>33.0 and x<93.0 and z>-30.0 and z<50.0
 
 ## Distance in plan to a line of points: x the distance, y the segment, z how
 ## far along that segment (0 to 1).
@@ -556,11 +556,13 @@ func _ridge(x:float,z:float,under:float)->float:
 ## The stairs' own even slope, cut and banked through whatever lies there.
 func _stairs(x:float,z:float,h:float)->float:
 	var at:=_along(STAIR,x,z)
-	if at.x>=3.0: return h
+	if at.x>=5.0: return h
 	var foot:Vector2=STAIR[0] if at.y<.5 else STAIR[2]
 	var low:float=_lie(foot.x,foot.y)
 	var up:=at.z if at.y<.5 else 1.0-at.z
-	return lerpf(h,lerpf(low,STAIR_TOP,up),1.0-smoothstep(1.7,3.0,at.x))
+	# Wide soft banks at the feet, a narrow cut up through the headland.
+	var bank:=lerpf(5.0,3.0,smoothstep(.0,.6,up))
+	return lerpf(h,lerpf(low,STAIR_TOP,up),1.0-smoothstep(1.7,bank,at.x))
 
 func _ledge(x:float,z:float,h:float)->float:
 	var at:=_along(LEDGE,x,z)
