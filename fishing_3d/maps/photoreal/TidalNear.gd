@@ -461,18 +461,25 @@ static func _grow(ix: int, iz: int, cx: float, cz: float, tiles: Dictionary) -> 
 ## pool rims and the creek bank, in patches by terrain noise, over all the
 ## walkable mud and never by view. Real MultiMesh lumps in 6 m tiles; the
 ## shader's clod relief carries the same ground farther off.
-static func _clod_ok(x: float, z: float) -> bool:
+static func _clod_berths() -> Array:
+	var out := []
+	for k in Shape.BERTHS.size():
+		var b: Array = Shape.BERTHS[k]
+		out.append([Shape.berth(k),Vector2(-sin(b[4]), -cos(b[4])), b[5] * .62 + 1.3,b[6] * .5 + .9])
+	return out
+
+
+static func _clod_ok(x: float, z: float, berths := []) -> bool:
 	if Weir.in_pool(x, z, .3): return false
 	if x * x + z * z > BOUND * BOUND: return false
 	if z > LAND_Z: return false
 	if absf(x) < 9.2 and z > 13.0: return false
 	if z > -34.0 and z < 24.0 and absf(x - (24.0 + z * .12)) <= 1.35: return false
-	for k in Shape.BERTHS.size():
-		var b: Array = Shape.BERTHS[k]
-		var at := Shape.berth(k)
-		var way := Vector2(-sin(b[4]), -cos(b[4]))
+	for b: Array in (_clod_berths() if berths.is_empty() else berths):
+		var at: Vector2 = b[0]
+		var way: Vector2 = b[1]
 		var off := Vector2(x - at.x, z - at.y)
-		if absf(off.dot(way)) < b[5] * .62 + 1.3 and absf(off.cross(way)) < b[6] * .5 + .9: return false
+		if absf(off.dot(way)) < b[2] and absf(off.cross(way)) < b[3]: return false
 	if Shape.shore(x, z) < .45: return false
 	if Shape.marsh(x, z) > .55: return false
 	if Shape.height(x, z) < .06 or Shape.cut(x, z) > .11: return false
@@ -495,6 +502,7 @@ static func _clod_chance(x: float, z: float) -> float:
 
 static func _clods(life) -> void:
 	var tiles := {}
+	var berths := _clod_berths()
 	var x0 := int(floor(-BOUND / CELL))
 	var x1 := int(ceil(BOUND / CELL))
 	var z0 := int(floor(-BOUND / CELL))
@@ -504,14 +512,14 @@ static func _clods(life) -> void:
 			var cx := (float(ix) + .12 + .76 * _rnd(ix, iz, 21)) * CELL
 			var cz := (float(iz) + .12 + .76 * _rnd(ix, iz, 22)) * CELL
 			if _rnd(ix, iz, 23) > _clod_chance(cx, cz): continue
-			if not _clod_ok(cx, cz): continue
+			if not _clod_ok(cx, cz, berths): continue
 			var count := 1 + (1 if _rnd(ix, iz, 24) < .45 else 0) + (1 if _rnd(ix, iz, 25) < .22 else 0)
 			for k in count:
 				var a := _rnd(ix, iz, 26 + k) * TAU
 				var r := _rnd(ix, iz, 30 + k) * .52
 				var x := cx + cos(a) * r
 				var z := cz + sin(a) * r
-				if not _clod_ok(x, z): continue
+				if not _clod_ok(x, z, berths): continue
 				var s := .038 + .075 * _rnd(ix, iz, 34 + k)
 				var squash := .44 + .34 * _rnd(ix, iz, 38 + k)
 				var wide := .82 + .40 * _rnd(ix, iz, 42 + k)

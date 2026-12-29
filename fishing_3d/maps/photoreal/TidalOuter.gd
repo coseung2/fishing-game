@@ -224,7 +224,10 @@ static func field(w, kind: String, meshes: Array, ends: Array, skin: Material) -
 	if kind == "suaeda" or kind == "glasswort":
 		works.field(w, meshes.slice(0, 2), SALT_NEAR, poses, skin, SALT_TILE, false)
 		var far: int = w.get_child_count()
-		works.field(w, [_stand_in(meshes[-1])], [ends[-1]], poses, skin, SALT_TILE, false)
+		# Mean colour is measured after the original far mesh upload (8-bit
+		# packed colours), not from pristine SurfaceTool input.
+		var tone: Variant = w.keep("outer_salt_tone_" + kind, _stand_tone.bind(meshes[-1]))
+		works.field(w, [_stand_in(meshes[-1], tone)], [ends[-1]], poses, skin, SALT_TILE, false)
 		for i in range(far, w.get_child_count()): w.get_child(i).visibility_range_begin = SALT_NEAR[1]
 	else:
 		works.field(w, meshes, ends, poses, skin, 14.0, false)
@@ -233,12 +236,16 @@ static func field(w, kind: String, meshes: Array, ends: Array, skin: Material) -
 
 ## Three upright diamonds in the plant's own mean colour and height: six
 ## triangles where the lightest plant mesh has several hundred.
-static func _stand_in(from: Mesh) -> ArrayMesh:
+static func _stand_tone(from: Mesh) -> Color:
 	var painted: Variant = from.surface_get_arrays(0)[Mesh.ARRAY_COLOR]
 	var tones: PackedColorArray = painted if painted != null else PackedColorArray([Color.WHITE])
 	var tone := Color(0, 0, 0)
 	for c in tones: tone += c
-	tone /= float(maxi(1, tones.size()))
+	return tone / float(maxi(1, tones.size()))
+
+
+static func _stand_in(from: Mesh, saved: Variant = null) -> ArrayMesh:
+	var tone: Color = saved if saved is Color and is_finite(saved.r) and is_finite(saved.g) and is_finite(saved.b) and is_finite(saved.a) else _stand_tone(from)
 	var box := from.get_aabb()
 	var tall := box.end.y
 	var half := maxf(box.size.x, box.size.z) * .34
