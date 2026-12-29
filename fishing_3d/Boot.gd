@@ -27,6 +27,10 @@ var _line: Control
 var _goal := 0.0
 var _shown := 0.0
 var _building := -1.0
+var _builder: Thread
+var _hurried := false
+var _cap := 0
+var _pace := DisplayServer.VSYNC_ENABLED
 var _card := RenderingServer.get_video_adapter_name()
 var _first := first_time(_card)
 
@@ -44,29 +48,40 @@ func _ready() -> void:
 	graphics.new(graphics.path_for(SAVE)).apply_display()
 	_show_cover()
 	await _frames(2)
-	# Parse the scene scripts and their imported preloads on the main thread
-	# under the cover. The worker-thread GDScript parser cannot resolve them.
-	if load("res://Lake.gd") == null or load("res://scripts/fishing/CatchPressure.gd") == null:
-		var fallback := load(GAME) as PackedScene
-		if fallback == null:
-			_stage("물가를 불러오지 못했어요", 0.0)
-			return
-		_layer.queue_free()
-		set_process(false)
-		_begin.call_deferred(fallback.instantiate())
-		return
+	# Read on a thread, so the line keeps moving (Godot 4.8 can: 4.6 could not
+	# resolve the scripts' imported files there).
+	_cap = Engine.max_fps
+	_pace = DisplayServer.window_get_vsync_mode()
+	_hurried = true
+	# The reader and the frames want the same locks: few frames, a quicker read.
+	Engine.max_fps = 60
 	ResourceLoader.load_threaded_request(GAME)
 	var read := []
 	while ResourceLoader.load_threaded_get_status(GAME, read) == ResourceLoader.THREAD_LOAD_IN_PROGRESS:
 		_goal = READ * float(read[0])
 		await get_tree().process_frame
+	var scene := ResourceLoader.load_threaded_get(GAME) as PackedScene
+	if scene == null:
+		_give_back()
+		_stage("물가를 불러오지 못했어요", 0.0)
+		return
 	_stage("물가를 만드는 중", READ)
 	_building = 0.0
-	var game: Node = (ResourceLoader.load_threaded_get(GAME) as PackedScene).instantiate()
+	var game: Node = scene.instantiate()
 	await _frames(1)
 	# Its own stream of chance, so the shared global RNG keeps its own state.
 	game.w.enable_private_construction_rng()
-	game.w.make()
+	# One after the other, never beside the reading: two builders at once came to
+	# a standstill now and then. This one waits for a frame each time it asks the
+	# renderer for something, so the frames come as quickly as they can.
+	Engine.max_fps = 0
+	DisplayServer.window_set_vsync_mode(DisplayServer.VSYNC_DISABLED)
+	_builder = Thread.new()
+	_builder.start(game.w.make)
+	while _builder.is_alive(): await get_tree().process_frame
+	_builder.wait_to_finish()
+	_builder = null
+	_give_back()
 	_building = -1.0
 	_stage("물고기를 풀어놓는 중", BUILT)
 	await _frames(1)
@@ -90,6 +105,21 @@ func _reveal_prepared() -> void:
 	await fade.finished
 	_layer.queue_free()
 	set_process(false)
+
+
+## The frames' own pace again, once.
+func _give_back() -> void:
+	if not _hurried: return
+	_hurried = false
+	Engine.max_fps = _cap
+	DisplayServer.window_set_vsync_mode(_pace)
+
+
+## Closed while the place is still being built: the builder is waited for.
+func _exit_tree() -> void:
+	if _builder != null: _builder.wait_to_finish()
+	_builder = null
+	_give_back()
 
 
 func _begin(game: Node) -> void:
