@@ -66,12 +66,7 @@ static func _part(p:Node3D,n:String,mesh:Mesh,at:Vector3,mat:Material) -> MeshIn
 	return o
 
 static func _round(p:Node3D,n:String,at:Vector3,size:Vector3,r:float,m:Material) -> MeshInstance3D:
-	var src:=BoxMesh.new()
-	src.size=size
-	src.subdivide_width=6
-	src.subdivide_height=6
-	src.subdivide_depth=6
-	var arr:=src.get_mesh_arrays()
+	var arr:=preload('res://maps/PlainShapes.gd').box(size,6)
 	var vv:PackedVector3Array=arr[Mesh.ARRAY_VERTEX]
 	var nn:PackedVector3Array=arr[Mesh.ARRAY_NORMAL]
 	var half:=size*.5
