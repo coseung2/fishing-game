@@ -1,4 +1,5 @@
 extends RefCounted
+const SOURCE_SHA := "4acde3a66a7b7959f3771fec862054b64243baa4"
 ## Isolated diagnosis only. No RS get_buffer/sync or logging during travel.
 static var active := false
 static var phase := "off"
@@ -22,7 +23,7 @@ static func begin(from_id: String, to_id: String) -> void:
 	if disabled: return
 	started = Time.get_ticks_usec()
 	faded = 0
-	meta = {"from": from_id, "to": to_id, "start_ticks_us": started, "start_unix_s": Time.get_unix_time_from_system(), "pid": OS.get_process_id(), "engine": Engine.get_version_info().get("string", ""), "source": "4acde3a66a7b7959f3771fec862054b64243baa4", "quick": quick}
+	meta = {"from": from_id, "to": to_id, "start_ticks_us": started, "start_unix_s": Time.get_unix_time_from_system(), "pid": OS.get_process_id(), "engine": Engine.get_version_info().get("string", ""), "source": SOURCE_SHA, "quick": quick}
 	rows = []
 	seen = {}
 	phase = "covered_pending"

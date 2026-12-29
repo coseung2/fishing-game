@@ -41,4 +41,42 @@ class QuickTest(unittest.TestCase):
                 f.run_quick_process([sys.executable,str(script)],root,output,"sanbit_reservoir","mist_valley",1,seconds)
     def test_completed(self): self.run_case("finish.py",5,0,4)
     def test_timeout_partial(self): self.run_case("timeout.py",0.75,4,1)
+
+class CommitGuardTest(unittest.TestCase):
+    def test_exact_sha_marker(self):
+        cold="99abc4cec06fc4e7aff6611ba3d6c169d8469319"
+        self.assertIn('const SOURCE_SHA := "'+cold+'"',f.target_script("TravelTrace.gd",cold))
+        self.assertIn('const SOURCE_SHA := "'+f.SHA+'"',f.target_script("TravelTrace.gd",f.SHA))
+        for invalid in ("main","99abc4c","HEAD^","../bad","A"*40):
+            with self.assertRaises(ValueError): f.full_commit(invalid)
+    def test_source_bundle_fail_closed(self):
+        from unittest.mock import patch
+        known="1"*40; unknown="2"*40
+        with tempfile.TemporaryDirectory() as tmp:
+            d=pathlib.Path(tmp)
+            files={"Boot.gd":"func ready():\n pass\n","Lake.gd":"a\n"}
+            (d/"patches.json").write_text(json.dumps({"Boot.gd":[[" pass\n"," new\n"]],"Lake.gd":[["a\n","b\n"]]}))
+            (d/"source_sha256.json").write_text(json.dumps({known:{k:f.sha(v) for k,v in files.items()}}))
+            def fake_show(args): return files[args[-1].split("fishing_3d/")[1]].encode()
+            with patch.object(f,"HERE",d),patch.object(f.subprocess,"check_output",side_effect=fake_show):
+                profile,originals,changes=f.source_bundle(d,unknown)
+                self.assertEqual(profile,known)
+                self.assertEqual(changes["Boot.gd"],"func ready():\n new\n")
+                files["Boot.gd"]+="new_changed_but_same_anchor\n"
+                with self.assertRaisesRegex(ValueError,"unreviewed"):
+                    f.source_bundle(d,unknown)
+                with self.assertRaisesRegex(ValueError,"unreviewed"):
+                    f.source_bundle(d,known)
+    def test_quick_source_identity(self):
+        cold="99abc4cec06fc4e7aff6611ba3d6c169d8469319"
+        with tempfile.TemporaryDirectory() as tmp:
+            root=pathlib.Path(tmp); exe=root/"finish.py";exe.write_text(FAKE.replace(f.SHA,cold))
+            with contextlib.redirect_stdout(io.StringIO()):
+                self.assertEqual(f.run_quick_process([sys.executable,str(exe)],root,root/"good","sanbit_reservoir","mist_valley",1,5,cold),0)
+                self.assertEqual(f.run_quick_process([sys.executable,str(exe)],root,root/"wrong","sanbit_reservoir","mist_valley",1,5,f.SHA),4)
+            result=json.loads((root/"wrong"/"quick-result.json").read_text())
+            self.assertEqual(result["completed_legs"],0)
+            self.assertFalse(result["success"])
+
+
 if __name__=="__main__": unittest.main()
