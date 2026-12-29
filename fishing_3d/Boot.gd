@@ -71,8 +71,15 @@ func _ready() -> void:
 	await game.aquarium.rehearse()
 	game.p.eye.current = game.screen != 'tank'
 	note_prepared(_card)
+	await _reveal_prepared()
+
+
+## All preparation and the covered rehearsal have finished. Show that fact
+## now, instead of waiting for the estimated progress to catch up before fading.
+func _reveal_prepared() -> void:
 	_goal = 1.0
-	while _shown < .995: await get_tree().process_frame
+	_shown = _goal
+	_show_share()
 	var fade := create_tween()
 	fade.tween_property(_cover, "modulate:a", 0.0, FADE)
 	await fade.finished
