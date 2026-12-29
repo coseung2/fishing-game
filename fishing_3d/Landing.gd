@@ -424,6 +424,64 @@ const TAKEN:=Vector3(-.10,-.20,-.80)
 var _kicked:=false
 var _across:=0.0
 var _carried:=Vector3.ZERO
+## Beside the boat the water is right under the rail, and a fish as long as a
+## man lying across it would be inside the hull. It is drawn along the rail
+## instead, as far out as its body needs and the angler can see it over the
+## side: metres out from its true place.
+const OFF_MOST:=2.7
+const CharterBoat:=preload('res://maps/photoreal/CharterBoat.gd')
+var _off:=0.0
+var _rail_out:=Vector3.ZERO
+var _rail_yaw:=NAN
+var _lies:=Vector2.ZERO
+var _lies_wait:=0.0
+var _unseen:=true
+func _lies_off(low:Vector3,yaw:float)->float:
+	var f=game.f
+	var eye_y:float=game.p.eye.global_position.y
+	var nose:Vector3=Basis(Vector3.UP,yaw)*Vector3.RIGHT*real_size
+	var reach:float=((low-game.p.global_position)*Vector3(1,0,1)).dot(_rail_out)
+	var off:=clampf(_over_side()+real_size*.12+.25-reach,0.0,OFF_MOST)
+	while off<=OFF_MOST:
+		var at:=low+_rail_out*off
+		var clear:=true
+		# Close enough together that no corner of the hull slips between.
+		for i in 9:
+			var point:=nose*(i-4)*.14
+			if f._sea_hull_at(at+point,eye_y,game.w,game.p) or f._sea_hull_at(at+point-_rail_out*(real_size*.1+.06),eye_y,game.w,game.p):
+				clear=false
+				break
+		if clear: return off
+		off+=.14
+	return OFF_MOST
+## How far out the water comes into the angler's sight over the boat's side:
+## the eye's line past the outer edge of the capping, carried down to the sea.
+func _over_side()->float:
+	var eye:Vector3=game.p.eye.global_position
+	var turned:=Basis(Vector3.UP,-game.w.helm.yaw)
+	var from:=turned*eye
+	var way:=turned*_rail_out
+	var edge:=INF
+	if absf(way.x)>.001: edge=minf(edge,(CharterBoat.HALF-from.x*signf(way.x))/absf(way.x))
+	if way.z>.001: edge=minf(edge,(CharterBoat.STERN-from.z)/way.z)
+	var top:=CharterBoat.sheer(CharterBoat.along(from.z))
+	if edge<=0.0 or not is_finite(edge) or eye.y<top+.2: return 0.0
+	return edge*eye.y/(eye.y-top)
+## Along the rail, the side or the stern, whichever lets it lie nearest; it
+## keeps the way it has unless another is much nearer. (yaw, metres out)
+func _lies_along(low:Vector3)->Vector2:
+	var best:=Vector2(NAN,INF)
+	var ways:Array[float]=[]
+	if not is_nan(_rail_yaw): ways.append(_rail_yaw)
+	var along:=_rail_out.cross(Vector3.UP)
+	ways.append(atan2(-along.z,along.x))
+	ways.append(game.w.helm.yaw)
+	ways.append(game.w.helm.yaw+PI*.5)
+	for yaw in ways:
+		if (Basis(Vector3.UP,yaw)*Vector3.RIGHT).dot(_nose)<0.0 and yaw!=_rail_yaw: yaw+=PI
+		var off:=_lies_off(low,yaw)
+		if off<best.y-.25: best=Vector2(yaw,off)
+	return best
 func _beside_bank(dt:float)->void:
 	var f=game.f
 	if _tug_surface!=null: _tug_surface.clear()
@@ -433,6 +491,7 @@ func _beside_bank(dt:float)->void:
 		if f._sea_hull_at(fish_at,game.p.eye.global_position.y,game.w,game.p):
 			# The dry terminal projection is under the deck until its
 			# logical fish has swum to open water. No surface fish or wake.
+			_unseen=true
 			specimen.hide()
 			net.hide()
 			game.gear.bob.hide()
@@ -440,9 +499,27 @@ func _beside_bank(dt:float)->void:
 			game.gear._hide_leader()
 			_kicked=f.kicking
 			return
-	if at_sea: specimen.show()
 	var swell:float=game.w.swell_at(f.bob.x,f.bob.z)
 	var low:Vector3=f.bob+Vector3.UP*(swell-.045)
+	var rail_yaw:=NAN
+	if at_sea:
+		var out:Vector3=((f.bank_at-game.p.global_position)*Vector3(1,0,1)).normalized()
+		if f.gap<.6 and out!=Vector3.ZERO:
+			_rail_out=out
+			_lies_wait-=dt
+			if _lies_wait<=0.0 or _unseen:
+				_lies_wait=.2
+				_lies=_lies_along(low)
+			# Out from under the hull it comes up where there is room for it.
+			_off=_lies.y if _unseen else move_toward(_off,_lies.y,dt*1.5)
+			_rail_yaw=_lies.x if _unseen or is_nan(_rail_yaw) else lerp_angle(_rail_yaw,_lies.x,1.0-exp(-dt*5.0))
+			rail_yaw=_rail_yaw
+		else:
+			_off=move_toward(_off,0.0,dt*1.5)
+			_rail_yaw=NAN
+		low+=_rail_out*_off
+		_unseen=false
+		specimen.show()
 	if f.kicking!=_kicked:
 		_kicked=f.kicking
 		if _kicked: ripple(Vector3(low.x,0,low.z))
@@ -458,6 +535,7 @@ func _beside_bank(dt:float)->void:
 	# Spent, it lies across the line, its side showing.
 	_across=move_toward(_across,0.0 if f.kicking else .95,dt*(4.0 if f.kicking else 1.1))
 	var turn:=Vector3(_pose,atan2(-_nose.z,_nose.x)+_across+(.35*sin(t*15.0) if f.kicking else .05*sin(t*1.7)),0)
+	if not is_nan(rail_yaw): turn.y=rail_yaw+(.12*sin(t*15.0) if f.kicking else .04*sin(t*1.7))
 	var at:=low
 	if f.raised>0.0 or f.reached>=0.0:
 		# Out of the water nose first, on the line from the rod tip.
@@ -476,6 +554,11 @@ func _beside_bank(dt:float)->void:
 		# Only the net and its pole: they come in from below the view.
 		var hand:=eye.to_global(Vector3(-.42,-.80,-.22))
 		var away_:=eye.to_global(Vector3(-.75,-1.05,-.55))
+		if at_sea:
+			# Aboard, the pole goes over the rail and not through the side.
+			var level:=Basis(Vector3.UP,eye.global_rotation.y)
+			hand=eye.global_position+level*Vector3(-.55,-.26,-.10)
+			away_=eye.global_position+level*Vector3(-1.0,-.30,-.60)
 		var under_it:=low+Vector3.DOWN*.16
 		var hoop:Vector3
 		if f.netted>=0.0:
@@ -508,6 +591,7 @@ func _beside_bank(dt:float)->void:
 		var eye_y:float=game.p.eye.global_position.y
 		for point in [Vector3.ZERO,Vector3(.47,0,0),Vector3(-.47,0,0),Vector3(0,0,.19),Vector3(0,0,-.19)]:
 			if f._sea_hull_at(specimen.to_global(point),eye_y,game.w,game.p):
+				_unseen=true
 				specimen.hide()
 				game.gear.line.hide()
 				game.gear._hide_leader()
@@ -527,6 +611,9 @@ func lift():
 		specimen.position=game.p.eye.to_global(TAKEN)
 	specimen.feel(&'held')
 	specimen.motion(4,.038)
+	_off=0.0
+	_rail_yaw=NAN
+	_unseen=true
 	elapsed=0
 	netted=game.f.needs_net()
 	zoom=1

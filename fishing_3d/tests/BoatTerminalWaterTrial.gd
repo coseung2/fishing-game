@@ -4,6 +4,7 @@ extends "res://tools/CheckedTree.gd"
 ## beneath the open-sea deck. This is a geometry fixture, not a native fight.
 const DT:=1.0/60.0
 const WaterBlocks:=preload("res://maps/WaterBlocks.gd")
+const Hull:=preload("res://maps/photoreal/CharterBoat.gd")
 var g
 var f
 var p
@@ -114,6 +115,21 @@ func port_case(id:String,cm:float,center:Vector3,starts_dry:bool):
 	check(elapsed<=5.0 and f.net_in>=0.0 and wet(fish_at()),id+" wet SPACE accepted within 5 seconds without another step")
 	check(maximum<=2.2*DT+.001 and invalid==0 and visible_under_hull==0 and net_while_dry==0,id+" continuous actual hull/water path, no warp or wrong net")
 	check(dry_ticks>0,id+" actual hull crossing exercised")
+	await ticks(2)
+	var drawn:Node3D=g.landing.specimen
+	check(drawn!=null and drawn.visible,id+" the fish shows while the net goes in")
+	if drawn!=null:
+		# Where the line from the eye to the fish leaves the boat, it passes
+		# over the capping (the fence that keeps one aboard is not seen).
+		var turned:=Basis(Vector3.UP,-w.helm.yaw)
+		var eye:Vector3=turned*p.eye.global_position
+		var goal:Vector3=turned*drawn.global_position
+		var part:=1.0
+		if absf(goal.x)>Hull.HALF: part=minf(part,(Hull.HALF-eye.x*signf(goal.x))/absf(goal.x-eye.x))
+		if goal.z>Hull.STERN: part=minf(part,(Hull.STERN-eye.z)/(goal.z-eye.z))
+		var passes:=eye.lerp(goal,part)
+		print("BOAT_TERMINAL port seen ",id," line over the side at ",passes.y," capping ",Hull.sheer(Hull.along(passes.z)))
+		check(part<1.0 and passes.y>Hull.sheer(Hull.along(passes.z)),id+" and the boat's side does not hide it from the angler")
 	if id=="chamdarangeo": await interrupt_native_net()
 
 ## The real scoop has started but a subsequent physics ray can no longer
