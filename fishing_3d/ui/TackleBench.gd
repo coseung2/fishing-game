@@ -28,7 +28,7 @@ const WIRE := "wire"
 ## The cell each quick key opens.
 const CELL_OF := {&"hook": 4, &"rig": 5, &"bait": 6, &"alarm": 7}
 ## How much of its picture a hook fills, so that a bigger one looks bigger.
-const HOOK_FILLS := {3: .46, 5: .56, 7: .66, 9: .80, 12: 1.0}
+const HOOK_FILLS := {3: .42, 5: .50, 7: .59, 9: .71, 12: .86, 16: 1.0}
 const Baits := preload("res://scripts/fishing/Baits.gd")
 const BUY_WHERE := "산빛 저수지 관리소에서 사요"
 const ALARMS := {BiteAlarm.NONE: "초릿대만 보고 입질을 읽어요", BiteAlarm.BELL: "내려놓은 낚싯대 끝에서 울려요",

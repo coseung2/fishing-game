@@ -1480,7 +1480,14 @@ def runner(work, default_env, evidence=None, look=None):
         markers = [marker] if isinstance(marker, str) else marker or []
         missing = [m for m in markers if not re.search(m, log)]
         if result.returncode or errors or missing:
-            for line in (errors[:25] + log.splitlines()[-30:]):
+            # A verbose shutdown report can list many leaked objects before
+            # the last 30 lines. Keep their identities even on an otherwise
+            # quiet trial failure; leave successful console output unchanged.
+            tail = log.splitlines()[-30:]
+            leak_details = [line for line in log.splitlines()
+                            if line.startswith(("Leaked instance: ", "Resource still in use: "))
+                            and line not in tail]
+            for line in (errors[:25] + leak_details + tail):
                 print("  " + line.replace("::", ": :"), flush=True)
             raise SystemExit(f"Godot gate failed (exit {result.returncode}, missing {missing!r})")
         for m in markers:
@@ -1528,7 +1535,7 @@ def verify(work, shaders=False, look=None, only=None, evidence=None, plan=None, 
     if tests:
         run("--quit-after", "5")  # configured main scene, not a test wrapper
         for name, marker in shard_trials(trials, only).items():
-            run("--script", f"tests/{name}.gd", marker=marker)
+            run("--script", f"tests/{name}.gd", "--verbose", marker=marker)
     if check_shaders:
         # Every shader compiled and drawn on Forward+, the game's renderer.
         # This is only the temporary gate work copy, not the product setting.
@@ -1628,7 +1635,7 @@ def verify(work, shaders=False, look=None, only=None, evidence=None, plan=None, 
             raise SystemExit(f"Missing aquarium backup notice test: {DECOR_NOTICE}")
         notice_home = work / "aquarium-read-only-qa-gate"
         for phase, checks in (("seed", 58), ("reopen", 54)):
-            run("--script", DECOR_NOTICE, "--", phase, notice_home / "godot/app_userdata/Evening Angler",
+            run("--script", DECOR_NOTICE, "--verbose", "--", phase, notice_home / "godot/app_userdata/Evening Angler",
                 marker=rf"(?m)^AQUARIUM_DECOR_BACKUP_NOTICE {phase} pid=\d+ checks={checks} failures=0 ",
                 env={**env, "XDG_DATA_HOME": str(notice_home)})
 

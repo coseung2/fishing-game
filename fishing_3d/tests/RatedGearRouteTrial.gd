@@ -11,7 +11,11 @@ const Cases := [
 	['sanbit_reservoir','mid_latitude_carp',66.5,9,8.1,6.5,2.25/1.495514125,14,0.95,155.0,16.0],
 	['cypress_bayou','alligator_gar',120.0,12,11.3,9.0,2.25/1.495514125,6,0.30,215.0,16.0],
 	['cypress_bayou','alligator_gar',120.0,12,11.3,9.0,2.25/1.495514125,15,0.75,215.0,16.0],
-	['cypress_bayou','alligator_gar',120.0,12,11.3,9.0,2.25/1.495514125,19,0.95,215.0,16.0]
+	['cypress_bayou','alligator_gar',120.0,12,11.3,9.0,2.25/1.495514125,19,0.95,215.0,16.0],
+	# The giants: held right, screwed down, and left loose until the spool is bare.
+	['amazon_blackwater','pirarucu',180.0,16,37.5,30.0,6.0/1.495514125,14,0.7,700.0,60.0],
+	['amazon_blackwater','pirarucu',210.0,16,37.5,30.0,6.0/1.495514125,20,0.95,700.0,60.0],
+	['amazon_blackwater','pirarucu',210.0,16,37.5,30.0,6.0/1.495514125,4,0.2,700.0,60.0]
 ]
 func _initialize(): run.call_deferred()
 func run():
@@ -40,7 +44,7 @@ func run():
 		var got := [0]
 		f.landed.connect(func(_id,_cm): got[0] += 1)
 		var gear:Vector3i=GearStages.from_hook(c[3])
-		f.purse.earn(1000)
+		f.purse.earn(1000 if c[3]!=16 else 4000)
 		if c[3]!=5: f.purse.buy_hook(c[3])
 		for j in 3:
 			if gear[j]>1: f.purse.buy_gear(f.purse.GEAR_KINDS[j],gear[j])
@@ -112,10 +116,11 @@ func run():
 		var complete:bool=got[0]==1 and lake.screen=='result' and int(lake.pending.get('id',-1))==idx
 		if first_drag!=int(c[7]): failures+=1
 		if reached and not complete: failures+=1
-		if i in [0,1,3,4,6] and not complete: failures+=1
-		if i in [2,5,7] and complete: failures+=1
-		if i==5 and result!='timeout': failures+=1
-		if i in [2,7] and result!='leader_break': failures+=1
+		if i in [0,1,3,4,6,8] and not complete: failures+=1
+		if i in [2,5,7,9,10] and complete: failures+=1
+		if i==5 and result!='spool_out': failures+=1
+		if i in [2,7,9] and result!='leader_break': failures+=1
+		if i==10 and result!='spool_out': failures+=1
 		print('GEAR_BRIDGE ',JSON.stringify({'candidate':'hybrid_C_floor30','case':i,'map':c[0],'species':c[1],'cm':c[2],'mass_kg':mass,'hook':c[3],'drag':first_drag,'target':c[8],'cast_m':cast,'core':result,'ticks':ticks,'bank':reached,'net_or_hand':netted,'land_signal':got[0],'screen':lake.screen,'result_card':complete}))
 		lake.queue_free()
 		await process_frame

@@ -3,6 +3,9 @@ extends RefCounted
 ## GLB sources; its immutable baked records have already passed strict CI.
 ## Manual export bypassing CI is not an equivalent stale-data guarantee.
 const SCHEMA:=4
+const PREFETCH_META:="harbour_import_prefetched"
+const MAX_PREFETCH_THREADS:=4
+const MAX_PREFETCH_BYTES:=32*1024*1024
 const ID:="estuary_breakwater"
 const MAP_SOURCE:="res://maps/EstuaryBreakwater.gd"
 const Baked:=preload("res://maps/Baked.gd")
@@ -88,7 +91,7 @@ static func source_files(path:String)->Dictionary:
 			hashes[dep]=sha
 	return _canonical(hashes)
 
-static func stamp(path:String)->String:
+static func stamp(path:String,receipts:Variant=null)->String:
 	var target:=_target(path)
 	if target.is_empty() or not FileAccess.file_exists(path):return ""
 	var info:=ConfigFile.new()
@@ -108,6 +111,9 @@ static func stamp(path:String)->String:
 		# Godot's import checksum file stores root-level names.
 		if freshness.get_value("","source_md5","")!=FileAccess.get_md5(path) or freshness.get_value("","dest_md5","")!=FileAccess.get_md5(target):return ""
 	else:return ""
+	if receipts is Array:
+		for src:String in hashes.keys()+[path+".import",target,receipt]:
+			receipts.append([src,FileAccess.get_modified_time(src)])
 	return fingerprint({"files":hashes,"settings":settings,"engine":Engine.get_version_info().get("hash","")}).hex_encode()
 
 static func _place_key(world:Node)->String:
@@ -131,11 +137,15 @@ static func _proof(world:Node,path:String)->Dictionary:
 	return {"schema":SCHEMA,"engine":Engine.get_version_info().get("hash",""),"path":path,"source":source,"place_key":_place_key(world)}
 
 static func _matches(world:Node,path:String,proof:Variant)->bool:
+	return _matches_key(path,proof,_place_key(world))
+
+# No world/node access in the data worker. Exact v4 proof, including actual
+# editor source and receipt bytes, is unchanged.
+static func _matches_key(path:String,proof:Variant,place_key:String,receipts:Variant=null)->bool:
 	if not proof is Dictionary or proof.get("schema")!=SCHEMA or proof.get("engine")!=Engine.get_version_info().get("hash","") or proof.get("path")!=path:return false
-	var place_key:=_place_key(world)
 	if not _valid_key(place_key) or proof.get("place_key")!=place_key or not _valid_key(String(proof.get("source",""))):return false
 	if FileAccess.file_exists(path):
-		return proof.source==stamp(path)
+		return proof.source==stamp(path,receipts)
 	# A missing source in an editor is never a hit. A packaged release is
 	# immutable and its source identity is verified by the strict CI trial.
 	if FileAccess.file_exists("res://project.godot") or not FileAccess.file_exists("res://project.binary"):return false
@@ -146,6 +156,88 @@ static func _note(world:Node,is_hit:bool)->void:
 		var stats:Dictionary=world.get_meta("harbour_import_probe")
 		var field:="hits" if is_hit else "reads"
 		stats[field]=int(stats.get(field,0))+1
+
+static func _record_key(bucket:String,path:String)->String:
+	return "harbour_import_"+bucket+"_"+path.sha256_text()
+
+static func _decoded(part:Variant,path:String,place_key:String,receipts:Variant=null)->Dictionary:
+	if not part is Dictionary or not part.get("size") is int or part["size"]<=0 or part["size"]>32*1024*1024 or not part.get("blob") is PackedByteArray or not _matches_key(path,part.get("proof"),place_key,receipts):return {}
+	if part.get("digest")!=fingerprint({"proof":part.proof,"size":part["size"],"blob":part.blob}):return {}
+	var plain:PackedByteArray=part.blob.decompress(part["size"],FileAccess.COMPRESSION_ZSTD)
+	if plain.size()!=part["size"]:return {}
+	var data:Variant=bytes_to_var(plain)
+	return data if data is Dictionary and not data.is_empty() else {}
+
+# The exact source closure is hashed in this construction stage; this cheap
+# follow-up guard catches normal editor changes before consumption without
+# treating timestamps as proof. On a mismatch checked() hashes again.
+static func _receipts_current(path:String,receipts:Array)->bool:
+	if receipts.is_empty():return not FileAccess.file_exists(path) and not FileAccess.file_exists("res://project.godot") and FileAccess.file_exists("res://project.binary")
+	for row:Array in receipts:
+		if not FileAccess.file_exists(row[0]) or FileAccess.get_modified_time(row[0])!=row[1]:return false
+	return true
+
+# Batch only existing plain-data records. We never load scenes, create
+# materials/meshes, use RNG or touch the world from these worker threads.
+# Every result is consumed by checked() in the original deterministic order;
+# missing/corrupt/unsupported sources still go through its normal live path.
+static func prefetch(world:Node,requests:Array)->void:
+	clear_prefetch(world)
+	if not Bake.available(world) or Baked.recording:return
+	var bake=world.get("bake")
+	var items:Array=[]
+	var budget:=0
+	for request:Array in requests:
+		var bucket:String=request[0];var path:String=request[1]
+		var key:=_record_key(bucket,path)
+		var part:Variant=bake.parts.get(key+"_0")
+		if part is Dictionary and part.get("proof") is Dictionary and part.get("blob") is PackedByteArray and part.get("digest") is PackedByteArray and part.digest.size()==32 and part.get("size") is int and part["size"]>0 and part["size"]<=MAX_PREFETCH_BYTES:
+			var bytes:int=part["size"]+part.blob.size()
+			if budget+bytes>MAX_PREFETCH_BYTES:continue
+			budget+=bytes
+			# Own the exact checked payload; later in-place changes cannot poison
+			# a prefetched result. All of this dies with this one prepare stage.
+			var snapshot:Dictionary=part.duplicate(true)
+			snapshot.blob=part.blob.duplicate()
+			snapshot.digest=part.digest.duplicate()
+			items.append([key,path,snapshot])
+	if items.size()<4:return
+	var current_key:=_place_key(world)
+	var results:Array=[];results.resize(items.size())
+	var lanes:=mini(mini(MAX_PREFETCH_THREADS,OS.get_processor_count()),items.size())
+	if lanes<2:return
+	var work:=func(shard:int)->void:
+		for i in range(shard,items.size(),lanes):
+			var item:Array=items[i]
+			var receipts:Array=[]
+			var data:=_decoded(item[2],item[1],current_key,receipts)
+			if not data.is_empty():
+				results[i]={"part":item[2],"data":data,"receipts":receipts}
+	var threads:Array[Thread]=[]
+	for shard in lanes:
+		var worker:=Thread.new()
+		if worker.start(work.bind(shard))==OK:threads.append(worker)
+		else:work.call(shard)
+	for worker:Thread in threads:worker.wait_to_finish()
+	var staged:Dictionary={}
+	for i in items.size():
+		if results[i] is Dictionary:staged[items[i][0]]=results[i]
+	if not staged.is_empty():world.set_meta(PREFETCH_META,staged)
+
+static func clear_prefetch(world:Node)->void:
+	if world!=null and world.has_meta(PREFETCH_META):world.remove_meta(PREFETCH_META)
+
+static func _take_prefetched(world:Node,kind:String,path:String,part:Variant)->Dictionary:
+	if not world.has_meta(PREFETCH_META):return {}
+	var staged:Dictionary=world.get_meta(PREFETCH_META)
+	var value:Variant=staged.get(kind)
+	staged.erase(kind)
+	if value is Dictionary and value.part==part and _receipts_current(path,value.receipts):
+		if world.has_meta("harbour_import_probe"):
+			var stats:Dictionary=world.get_meta("harbour_import_probe")
+			stats["prefetched"]=int(stats.get("prefetched",0))+1
+		return value.data
+	return {}
 
 static func checked(world:Node,bucket:String,path:String,make:Callable)->Dictionary:
 	if not Bake.available(world):return make.call()
@@ -160,16 +252,14 @@ static func checked(world:Node,bucket:String,path:String,make:Callable)->Diction
 		var plain:=var_to_bytes(data)
 		var blob:=plain.compress(FileAccess.COMPRESSION_ZSTD)
 		return {"proof":proof,"size":plain.size(),"blob":blob,"digest":fingerprint({"proof":proof,"size":plain.size(),"blob":blob})}
-	var part:Variant=world.keep("harbour_import_"+bucket+"_"+path.sha256_text(),pack)
+	var kind:=_record_key(bucket,path)
+	var part:Variant=world.keep(kind,pack)
 	if live[0]!=null:return live[0]
-	if part is Dictionary and part.get("size") is int and part["size"]>0 and part["size"]<=32*1024*1024 and part.get("blob") is PackedByteArray and _matches(world,path,part.get("proof")):
-		if part.get("digest")==fingerprint({"proof":part.proof,"size":part["size"],"blob":part.blob}):
-			var plain:PackedByteArray=part.blob.decompress(part["size"],FileAccess.COMPRESSION_ZSTD)
-			if plain.size()==part["size"]:
-				var data:Variant=bytes_to_var(plain)
-				if data is Dictionary and not data.is_empty():
-					_note(world,true)
-					return data
+	var data:=_take_prefetched(world,kind,path,part)
+	if data.is_empty():data=_decoded(part,path,_place_key(world))
+	if not data.is_empty():
+		_note(world,true)
+		return data
 	_note(world,false)
 	return make.call()
 

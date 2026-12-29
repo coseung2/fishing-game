@@ -1,13 +1,28 @@
 extends RefCounted
 ## Casimbu rocky-island pioneer shrubs only; original island stones, snags,
-## physics, gameplay RNG and water untouched. True closed branches, roots
-## and individual leaves, batched per island. All dimensions in metres.
+## physics, gameplay RNG and water untouched. Flood-combed rheophyte clumps:
+## two branch specimens of the scanned shrub the river banks already grow
+## (shrub_02: narrow willow leaves, alpha cut), laid downstream and drawn as
+## MultiMeshes, on roots that follow the rock. All dimensions in metres.
 const Stone=preload("res://maps/photoreal/WornStone.gd")
 const Support=preload("res://maps/photoreal/CasimbuTurtleBody.gd")
-const Bank=preload("res://maps/photoreal/BankTrunks.gd")
 const Fidelity=preload("res://maps/Fidelity.gd")
+const Cover=preload("res://maps/photoreal/ScanCover.gd")
 const CELL:=.30
 const SPECIES:=["Myrciaria floribunda","Couepia cataractae","Eugenia patens"]
+## Geometry from the plant scenery() loads; leaf colour with its alpha and the
+## relief from the understory's copy of the same scan (same UVs).
+const MODEL:="res://assets/models/shrub_02.glb"
+const SCAN:="res://assets/photoreal/understory/shrub_02_"
+## The model holds four specimens side by side along x, apart at these.
+const CUTS:=[-.66,.70,2.73]
+## The wide low fan and the small spray: file counts 1,573 and 858 vertices.
+const BOUGHS:=[2,3]
+## Which of the two each shrub is made of: 5,720 vertices a shrub in
+## the file, 6,434 once imported.
+const CLUMP:=[0,0,1,1,1]
+## The river runs toward +z (the falls are upstream, at FALL_Z).
+const DOWNSTREAM:=Vector3(0.,0.,1.)
 
 static func support_sets(world,rocks:Array)->Array:
 	var forms:Array=[]
@@ -108,23 +123,6 @@ static func _surface()->SurfaceTool:
 	var st:=SurfaceTool.new();st.begin(Mesh.PRIMITIVE_TRIANGLES);return st
 static func _put(st:SurfaceTool,p:Vector3,n:Vector3,uv:Vector2,c:Color)->void:
 	st.set_normal(n);st.set_uv(uv);st.set_color(c);st.add_vertex(p)
-static func _finish(st:SurfaceTool,leaf_lod:=false)->ArrayMesh:
-	st.index();st.generate_tangents()
-	var m:=st.commit()
-	if not leaf_lod:return m
-	var a:=m.surface_get_arrays(0)
-	var lod:=ArrayMesh.new()
-	lod.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES,a,[],_lods(a[Mesh.ARRAY_INDEX]))
-	return lod
-
-## Each LOD retains entire eight-triangle closed leaves.
-static func _lods(ix:PackedInt32Array)->Dictionary:
-	var middle:=PackedInt32Array();var far:=PackedInt32Array()
-	for i in range(0,ix.size(),24):
-		var ordinal:=floori(float(i)/24.)
-		if ordinal%3!=2:middle.append_array(ix.slice(i,i+24))
-		if ordinal%3==0:far.append_array(ix.slice(i,i+24))
-	return {0.035:middle,0.12:far}
 
 ## Tapered closed branch loft. All vertices use actual shape normals;
 ## root and branch tips are solid caps, not open pipes.
@@ -162,141 +160,176 @@ static func _tube(st:SurfaceTool,path:PackedVector3Array,radii:Array,sides:int,c
 			for k in ([j,(j+1)%sides] if e==0 else [(j+1)%sides,j]):
 				_put(st,rows[e][k],n,Vector2(.5+.5*cos(k*TAU/sides),.5+.5*sin(k*TAU/sides)),col)
 
-static func _leaf_face(st:SurfaceTool,a:Vector3,b:Vector3,c:Vector3,center:Vector3,col:Color,origin:Vector3,along:Vector3,side:Vector3,size:float,width:float)->void:
-	var n:=(c-a).cross(b-a)
-	if n.dot((a+b+c)/3.-center)<0.:
-		var t:=b;b=c;c=t;n=-n
-	n=n.normalized()
-	for p in [a,b,c]:
-		var d:Vector3=p-origin
-		_put(st,p,n,Vector2(d.dot(side)/width+.5,d.dot(along)/size),col)
+## One specimen cut out of the model, its stem base at the origin, with the
+## vertex colours TreeScan reads (as tools/scenery/trees/understory.py paints
+## them): r open to the sky, g how far up, b a number of its own.
+static func _specimen(src:Array,which:int)->Dictionary:
+	var at:PackedVector3Array=src[Mesh.ARRAY_VERTEX]
+	var index:PackedInt32Array=src[Mesh.ARRAY_INDEX]
+	var normals:PackedVector3Array=src[Mesh.ARRAY_NORMAL]
+	var uvs:PackedVector2Array=src[Mesh.ARRAY_TEX_UV]
+	var tangents:PackedFloat32Array=src[Mesh.ARRAY_TANGENT]
+	var moved:={};var used:=PackedInt32Array();var ix:=PackedInt32Array()
+	for i in range(0,index.size(),3):
+		var x:=(at[index[i]].x+at[index[i+1]].x+at[index[i+2]].x)/3.
+		var k:=0
+		for cut:float in CUTS:
+			if x>cut:k+=1
+		if k!=which:continue
+		for j in 3:
+			var from:=index[i+j]
+			if not moved.has(from):
+				moved[from]=used.size();used.append(from)
+			ix.append(moved[from])
+	var low:=INF;var top:=0.
+	for from in used:
+		low=minf(low,at[from].y);top=maxf(top,at[from].y)
+	var base:=Vector3.ZERO;var count:=0
+	for from in used:
+		if at[from].y<low+.06:
+			base+=at[from];count+=1
+	base/=float(maxi(1,count));base.y=0.
+	var wide:=.01
+	for from in used:wide=maxf(wide,Vector2(at[from].x-base.x,at[from].z-base.z).length())
+	var p:=PackedVector3Array();var n:=PackedVector3Array();var uv:=PackedVector2Array()
+	var t:=PackedFloat32Array();var c:=PackedColorArray()
+	for from in used:
+		var q:=at[from]-base
+		var h:=clampf(q.y/top,0.,1.)
+		var r:=Vector2(q.x,q.z).length()/wide
+		var own:=sin(q.x*41.+q.z*57.)*43758.5453
+		p.append(q)
+		# Lit as one soft clump: normals lean up and outward.
+		var out:=Vector3(q.x,top*.35,q.z).normalized()
+		n.append((normals[from]*.55+(out*.45+Vector3.UP*.55)*.45).normalized())
+		uv.append(uvs[from])
+		for j in 4:t.append(tangents[from*4+j])
+		c.append(Color(.45+.55*minf(1.,h*.8+r*.55),h,(own-floorf(own))*.6+.2,1.))
+	var arrays:=[];arrays.resize(Mesh.ARRAY_MAX)
+	arrays[Mesh.ARRAY_VERTEX]=p;arrays[Mesh.ARRAY_NORMAL]=n;arrays[Mesh.ARRAY_TANGENT]=t
+	arrays[Mesh.ARRAY_TEX_UV]=uv;arrays[Mesh.ARRAY_COLOR]=c;arrays[Mesh.ARRAY_INDEX]=ix
+	return {"arrays":arrays,"tall":top}
 
-## A closed eight-face leaf volume, with a real raised midrib and
-## curved tip. Per-leaf size and orientation, no quads/imposters.
-static func _leaf(st:SurfaceTool,at:Vector3,dir:Vector3,length_m:float,width_ratio:float,col:Color)->void:
-	var d:=dir.normalized()
-	var s:=d.cross(Vector3.UP).normalized()
-	if s.length_squared()<.1:s=d.cross(Vector3.RIGHT).normalized()
-	var n:=s.cross(d).normalized()
-	var mid:=at+d*length_m*.46
-	var half_width:=length_m*width_ratio*.5
-	var left:=mid+s*half_width
-	var right:=mid-s*half_width
-	var tip:=at+d*length_m-Vector3.UP*length_m*.12
-	var crest:=mid+n*length_m*.057
-	var lower:=mid-n*length_m*.022
-	var center:=(at+left+right+tip+crest+lower)/6.
-	for f in [[at,left,crest],[left,tip,crest],[tip,right,crest],[right,at,crest]]:
-		_leaf_face(st,f[0],f[1],f[2],center,col,at,d,s, length_m,half_width*2.)
-	for f in [[left,at,lower],[tip,left,lower],[right,tip,lower],[at,right,lower]]:
-		_leaf_face(st,f[0],f[1],f[2],center,col.lerp(Color("768258"),.17),at,d,s,length_m,half_width*2.)
+static func specimens()->Array:
+	var scene:=Cover.own_scene(MODEL)
+	var node:MeshInstance3D=scene.find_children("*","MeshInstance3D",true,false)[0]
+	var src:Array=node.mesh.surface_get_arrays(0)
+	scene.free()
+	var out:=[]
+	for which:int in BOUGHS:out.append(_specimen(src,which))
+	return out
 
-static func _mid(a:Vector3,b:Vector3,f:float)->Vector3:return a.lerp(b,f)
-
-static func plant(wood:SurfaceTool,leaves:SurfaceTool,rec:Dictionary,offset:Vector3)->Dictionary:
+## Where one shrub's boughs stand: [[form, transform about `offset`], ...].
+## Each is turned and sized on its own, then pressed down and combed
+## downstream (a shear, so the base stays on the rock and nothing dips under).
+static func boughs(rec:Dictionary,offset:Vector3)->Array:
 	var rng:=RandomNumberGenerator.new();rng.seed=881347+int(rec.id)*7937
-	var h:float=rec.height;var k:int=rec.species
-	var root:Vector3=rec.origin-offset
-	var bark:Color=[Color("736b58"),Color("6a5948"),Color("72634f")][k]
-	var color:Color=[Color("48643c"),Color("53623b"),Color("425c38")][k]
-	var count_roots:=0
-	# Root radius tapers to a partly embedded tip. Actual contact
-	# paths are retained as metadata for the independent fixture.
-	for item in rec.root_paths:
-		var p:=PackedVector3Array()
-		var rr:=[]
-		for j in item.path.size():
-			p.append(item.path[j]-offset)
-			rr.append(lerpf(.024,.0038,float(j)/(item.path.size()-1)))
-		_tube(wood,p,rr,5,bark.darkened(.13));count_roots+=1
-	var stem_count:int=[4,3,4][k]
-	var stems:=[]
-	for j in stem_count:
-		var angle:float=rec.phase+j*TAU/stem_count+rng.randf_range(-.32,.32)
-		var d:=Vector3(cos(angle),0.,sin(angle))
-		var height:=h*rng.randf_range(.78,1.0)
-		if j==0:height=h
-		var base:=root+d*.020-Vector3.UP*.020
-		var end:=root+d*(h*rng.randf_range(.15,.31))+Vector3(0.,height,h*.055)
-		var p:=PackedVector3Array([base,root+d*h*.055+Vector3.UP*(height*.27),root+d*h*.14+Vector3.UP*(height*.57),end])
-		_tube(wood,p,[.026 if k!=1 else .034,.019,.011,.003],7,bark)
-		stems.append(p)
-	var leaf_count:=0;var min_leaf:=INF;var max_leaf:=0.
-	var top_y:=root.y;var footprint:=0.
-	for j in 12:
-		var stem:PackedVector3Array=stems[j%stem_count]
-		var f:=rng.randf_range(.41,.93)
-		var f2:=clampf((f-.27)/.30,0.,1.)
-		var base:=stem[1].lerp(stem[2],f2) if f<.57 else stem[2].lerp(stem[3],(f-.57)/.43)
-		var angle:float=rec.phase+j*2.399963+rng.randf_range(-.39,.39)
-		var d:=Vector3(cos(angle),0.,sin(angle))
-		var s:=Vector3(-d.z,0.,d.x)
-		var reach:=h*rng.randf_range(.40 if k==0 else .43,.62 if k==0 else .68)*sqrt(maxf(.18,1.-f*f))
-		var mid:=base+d*reach*.48+Vector3.UP*h*rng.randf_range(.015,.048)
-		var tip:=base+d*reach+s*h*rng.randf_range(-.024,.024)+Vector3.UP*h*rng.randf_range(.028,.075)
-		_tube(wood,PackedVector3Array([base,mid,tip]),[.014,.008,.0023],5,bark)
-		for twig in 3:
-			var frac:=.42+twig*.25
-			var q:=base.lerp(mid,frac/.48) if frac<.48 else mid.lerp(tip,(frac-.48)/.52)
-			var side:=1. if (twig+j)%2==0 else -1.
-			var te:=q+d*(h*rng.randf_range(.09,.16))+s*side*h*rng.randf_range(.10 if k==0 else .12,.19 if k==0 else .21)+Vector3.UP*h*rng.randf_range(.03,.085)
-			var tm:=q.lerp(te,.47)
-			_tube(wood,PackedVector3Array([q,te]),[.0055,.0012],3,bark)
-			var pairs:=21 if k==0 else 15
-			for l in pairs:
-				var u:=lerpf(.14,.98,float(l)/maxi(1,pairs-1))
-				var pt:=q.lerp(tm,u/.47) if u<.47 else tm.lerp(te,(u-.47)/.53)
-				var td:=(te-tm).normalized()
-				var lateral:=td.cross(Vector3.UP).normalized()
-				for sign_value:float in [-1.,1.]:
-					var length_m:float=3.*rng.randf_range([.039,.078,.051][k],[.076,.123,.092][k])
-					var width_ratio:float=rng.randf_range([.29,.36,.39][k],[.37,.47,.49][k])
-					var way:=(td*rng.randf_range(.23,.62)+lateral*sign_value*rng.randf_range(.66,1.0)+Vector3.UP*rng.randf_range(-.32,.40)).normalized()
-					var tone:=color.lerp(Color("73834c"),rng.randf_range(.0,.28)).darkened(rng.randf_range(0.,.12))
-					_leaf(leaves,pt,way,length_m,width_ratio,tone)
-					leaf_count+=1;min_leaf=minf(min_leaf,length_m);max_leaf=maxf(max_leaf,length_m)
-					top_y=maxf(top_y,pt.y+maxf(0.,way.y)*length_m+.008)
-					footprint=maxf(footprint,Vector2(pt.x-root.x,pt.z-root.z).length()+length_m)
-	return {"id":rec.id,"species":SPECIES[k],"roots":count_roots,"leaves":leaf_count,"min_leaf":min_leaf,"max_leaf":max_leaf,"height":maxf(top_y-root.y,h),"footprint_radius":footprint}
+	var size:float=[1.15,1.45,1.30][int(rec.species)]*rng.randf_range(.90,1.10)
+	var at:Vector3=rec.origin-offset-Vector3.UP*.015
+	var out:=[]
+	for j in CLUMP.size():
+		var form:int=CLUMP[j]
+		# The wide fan's long side lies along the current, either end first.
+		var yaw:float=PI*.5+(PI if rng.randf()<.5 else 0.)+rng.randf_range(-.6,.6)
+		var s:=size*rng.randf_range(.94,1.06)
+		if form==1:
+			yaw=float(rec.phase)+j*2.399963+rng.randf_range(-.5,.5)
+			s*=rng.randf_range(.82,1.02)
+		var flat:=rng.randf_range(.76,.92)
+		var lean:=rng.randf_range(.25,.60)
+		var comb:=Basis(Vector3.RIGHT,Vector3(0.,flat,0.)+DOWNSTREAM*lean,Vector3.BACK)
+		var turned:=Basis(Vector3.UP,yaw).scaled(Vector3.ONE*s)
+		out.append([form,Transform3D(comb*turned,at)])
+	return out
 
-## Each island's wood and leaf surfaces and what was measured of its shrubs.
+## Each island's roots and bough poses, and the two shared specimens.
 ## Draws on no shared stream: every shrub has its own seed.
-static func _shapes(world,rocks:Array,shrubs:Array)->Array:
+static func _shapes(world,rocks:Array,shrubs:Array)->Dictionary:
 	var records:Array=placements(world,rocks,shrubs).records
+	var shared:=specimens()
 	var made:=[]
 	for island in 4:
-		var wood:=_surface();var leaves:=_surface()
+		var wood:=_surface()
 		var records_here:Array=records.filter(func(r):return r.island==island)
 		if records_here.is_empty():continue
 		var offset:=Vector3(records_here[0].origin.x,0.,records_here[0].origin.z)
-		var measured:=[]
+		var poses:=BOUGHS.map(func(_k):return []);var measured:=[]
 		for rec in records_here:
-			var stats:=plant(wood,leaves,rec,offset)
-			stats["origin"]=rec.origin;stats["island"]=rec.island;stats["source_origin"]=rec.source_origin
-			stats["root_paths"]=rec.root_paths;stats["recipe"]=rec.duplicate(true)
-			measured.append(stats)
+			var bark:Color=[Color("5f5949"),Color("574a3c"),Color("5e5342")][int(rec.species)]
+			# Root radius tapers to a partly embedded tip on the rock.
+			for item in rec.root_paths:
+				var p:=PackedVector3Array()
+				var rr:=[]
+				for j in item.path.size():
+					p.append(item.path[j]-offset)
+					rr.append(lerpf(.024,.0038,float(j)/(item.path.size()-1)))
+				_tube(wood,p,rr,5,bark)
+			var top:=0.;var vertices:=0
+			for pair in boughs(rec,offset):
+				var form:Dictionary=shared[pair[0]]
+				var xf:Transform3D=pair[1]
+				poses[pair[0]].append(xf)
+				for q:Vector3 in form.arrays[Mesh.ARRAY_VERTEX]:top=maxf(top,(xf*q).y+offset.y-rec.origin.y)
+				vertices+=form.arrays[Mesh.ARRAY_VERTEX].size()
+			measured.append({"id":rec.id,"island":rec.island,"species":SPECIES[int(rec.species)],"origin":rec.origin,
+				"source_origin":rec.source_origin,"root_paths":rec.root_paths,"recipe":rec.duplicate(true),
+				"roots":rec.root_paths.size(),"boughs":CLUMP.size(),"height":top,"vertices":vertices})
 		wood.index();wood.generate_tangents()
-		var green:=_finish(leaves).surface_get_arrays(0)
-		made.append({"island":island,"offset":offset,"stats":measured,"wood":wood.commit_to_arrays(),"leaf":green,"lods":_lods(green[Mesh.ARRAY_INDEX])})
-	return made
+		made.append({"island":island,"offset":offset,"stats":measured,"wood":wood.commit_to_arrays(),"poses":poses})
+	return {"forms":shared,"islands":made}
+
+## Dusty dark olive; wind from the place's shared gusts.
+static func _leaves(world,tall:float)->ShaderMaterial:
+	var m:=ShaderMaterial.new()
+	m.shader=preload("res://maps/photoreal/TreeScan.gdshader")
+	m.set_shader_parameter("colour",load(SCAN+"color.webp"))
+	m.set_shader_parameter("relief",load(SCAN+"normal.webp"))
+	m.set_shader_parameter("piece_height",tall)
+	m.set_shader_parameter("stiffness",2.6)
+	m.set_shader_parameter("bend",.22)
+	m.set_shader_parameter("tint_a",Color("c3d8a4"))
+	m.set_shader_parameter("tint_b",Color("a9bd86"))
+	m.set_shader_parameter("gain",1.05)
+	m.set_shader_parameter("season",.02)
+	m.set_shader_parameter("stem",.7)
+	return world.windy(m)
 
 static func add(world,rocks:Array,shrubs:Array)->void:
 	if not world.scanned:return
-	var islands:Array=world.keep('crevice_shrubs',func()->Array: return _shapes(world,rocks,shrubs))
-	var bark:Material=Fidelity.scan_material('jolcham_oak_bark_01',.46,Color('b1a38c'))
+	var made:Dictionary=world.keep('crevice_shrubs',func()->Dictionary: return _shapes(world,rocks,shrubs))
+	var bark:Material=Fidelity.scan_material('jolcham_oak_bark_01',.46,Color('8f8371'))
 	if bark==null:
-		var fallback:=StandardMaterial3D.new();fallback.albedo_color=Color('5d5141');fallback.roughness=.94;bark=fallback
-	var leaf_mat:=Bank._foliage(world,2.5,Color.WHITE,'oak_leaf_color.webp')
+		var fallback:=StandardMaterial3D.new();fallback.albedo_color=Color('4d4336');fallback.roughness=.94;bark=fallback
+	var meshes:=[];var skins:=[]
+	for form:Dictionary in made.forms:
+		var mesh:=ArrayMesh.new()
+		mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES,form.arrays)
+		meshes.append(mesh);skins.append(_leaves(world,form.tall))
 	var meta:=[]
 	var roots:=[]
-	for one:Dictionary in islands:
+	for one:Dictionary in made.islands:
 		for stats:Dictionary in one.stats:
 			meta.append(stats);roots.append(stats.origin)
-		for q in [["wood",bark,{}],["leaf",leaf_mat,one.lods]]:
-			var mesh:=ArrayMesh.new()
-			mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES,one[q[0]],[],q[2])
-			var node:MeshInstance3D=world.draw_mesh(world,mesh,one.offset,q[1])
-			node.name="CasimbuCreviceShrub_%d_%s"%[one.island,q[0]]
+		var wood:=ArrayMesh.new()
+		wood.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES,one.wood)
+		var nodes:Array=[world.draw_mesh(world,wood,one.offset,bark)]
+		nodes[0].name="CasimbuCreviceShrub_%d_wood"%one.island
+		for k in meshes.size():
+			var poses:Array=one.poses[k]
+			var mm:=MultiMesh.new()
+			mm.transform_format=MultiMesh.TRANSFORM_3D
+			mm.mesh=meshes[k]
+			mm.instance_count=poses.size()
+			for i in poses.size():mm.set_instance_transform(i,poses[i])
+			var node:=MultiMeshInstance3D.new()
+			node.multimesh=mm
+			node.material_override=skins[k]
+			node.position=one.offset
+			node.name="CasimbuCreviceShrub_%d_bough%d"%[one.island,k]
+			node.set_meta("new_poses",poses.duplicate())
+			world.add_child(node)
+			nodes.append(node)
+		for node in nodes:
 			node.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 			node.set_meta("casimbu_forest_layer",true)
 	world.set_meta("casimbu_crevice_roots",roots)

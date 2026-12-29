@@ -110,12 +110,18 @@ func prepare(_host) -> bool:
 	if not _uniform(sh_wall,&"plaster_exposure") or not _uniform(sh_fit,&"exposed_metal"):return false
 	var staged:Dictionary={}
 	var keep_world:Node=_host.keeper if _host is Village else null
+	var stage:Array=[]
+	for key:String in names:stage.append(["facade862",ROOT+key+".glb"])
+	ImportMemo.prefetch(keep_world,stage)
 	for key:String in names:
 		var path:=ROOT+key+".glb"
 		var allowed:Array=names[key]
 		var entry:=ImportMemo.checked(keep_world,"facade862",path,func()->Dictionary: return _load_entry(path,allowed))
-		if entry.is_empty():return false
+		if entry.is_empty():
+			ImportMemo.clear_prefetch(keep_world)
+			return false
 		staged[key]=entry
+	ImportMemo.clear_prefetch(keep_world)
 	# A mislabeled or half-built kit must not silently disable prior walls.
 	for id:String in IDS:
 		for family:String in ["wall","roof","equipment"]:

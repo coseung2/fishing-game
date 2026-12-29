@@ -136,15 +136,23 @@ static func _sound(seconds: float, wave: Callable) -> AudioStreamWAV:
 static func _curlew() -> AudioStreamWAV:
 	var notes := [[0.0, .30, 1150.0, 1350.0], [.42, .30, 1180.0, 1420.0], [.86, .42, 1250.0, 2150.0], [1.36, .42, 1300.0, 2250.0], [1.86, .46, 1320.0, 2180.0]]
 	var turn := [0.0]
+	var next := [0]
 	return _sound(2.5, func(t: float) -> float:
 		var out := 0.0
-		for n: Array in notes:
+		# The five notes are chronological and disjoint. Samples arrive in
+		# chronological order, so a finished note cannot sound again.
+		while next[0] < notes.size():
+			var n: Array = notes[next[0]]
 			var u: float = (t - n[0]) / n[1]
-			if u < 0.0 or u > 1.0: continue
+			if u < 0.0: break
+			if u > 1.0:
+				next[0] += 1
+				continue
 			var f := lerpf(n[2], n[3], u * u) * (1.0 + .012 * sin(TAU * 27.0 * t))
 			turn[0] += TAU * f / RATE
 			var loud := pow(sin(PI * u), .6)
 			out += (sin(turn[0]) + .16 * sin(turn[0] * 2.0) + .05 * sin(turn[0] * 3.0)) * loud * .55
+			break
 		return out)
 
 
@@ -163,13 +171,28 @@ static func _tick() -> AudioStreamWAV:
 	r.seed = 77
 	var pops := []
 	for i in 13: pops.append([r.randf_range(0.0, 1.3), r.randf_range(700.0, 2100.0), r.randf_range(.10, .5), r.randf_range(90.0, 220.0)])
-	return _sound(1.5, func(t: float) -> float:
-		var out := 0.0
-		for p: Array in pops:
-			var s: float = t - p[0]
+	# A pop is silent outside its 60 ms window. Accumulate the active
+	# samples in the same pop order as the former full-sample scan.
+	var count := int(1.5 * RATE)
+	var samples := PackedFloat64Array()
+	samples.resize(count)
+	for p: Array in pops:
+		# Include a sample beyond each rounded boundary, then apply the
+		# original floating-point interval check.
+		var first := maxi(0, int(floor(p[0] * RATE)) - 1)
+		var end := mini(count, int(ceil((p[0] + .06) * RATE)) + 2)
+		for i in range(first, end):
+			var s: float = i / float(RATE) - p[0]
 			if s < 0.0 or s > .06: continue
-			out += sin(TAU * p[1] * s * (1.0 + 9.0 * s)) * exp(-s * p[3]) * p[2]
-		return out)
+			samples[i] += sin(TAU * p[1] * s * (1.0 + 9.0 * s)) * exp(-s * p[3]) * p[2]
+	var data := PackedByteArray()
+	data.resize(count * 2)
+	for i in count: data.encode_s16(i * 2, int(clampf(samples[i], -1.0, 1.0) * 30000.0))
+	var out := AudioStreamWAV.new()
+	out.format = AudioStreamWAV.FORMAT_16_BITS
+	out.mix_rate = RATE
+	out.data = data
+	return out
 
 
 func _voice(tune: String, at: Vector3, db: float) -> void:
@@ -394,10 +417,17 @@ func _stand(at: Vector3) -> Vector3:
 
 
 func _set_birds() -> void:
+	# Each species and pose has identical geometry; only the flock's
+	# MultiMesh transforms/custom data and material are mutable. Keep the
+	# six meshes local to this setup, never across worlds.
+	var bodies := {}
 	for p: Dictionary in PARTIES:
+		if not bodies.has(p.kind):
+			bodies[p.kind] = [_bird(p.kind, false), _bird(p.kind, true)]
+		var pair: Array = bodies[p.kind]
 		var spec: Dictionary = BIRDS[p.kind]
 		var party := {'kind': p.kind, 'homes': p.homes, 'home': 0, 'at': _spot(p.homes[0]), 'spread': p.spread, 'up': 0.0, 'birds': [], 'spec': spec,
-			'ground': _animal(_bird(p.kind, false), p.count, {'neck': spec.neck, 'dip': spec.dip, 'mottled': 0.0 if p.kind == 'egret' else 1.0}), 'air': _animal(_bird(p.kind, true), p.count, {'kind': 1.0, 'mottled': 0.0 if p.kind == 'egret' else 1.0})}
+			'ground': _animal(pair[0], p.count, {'neck': spec.neck, 'dip': spec.dip, 'mottled': 0.0 if p.kind == 'egret' else 1.0}), 'air': _animal(pair[1], p.count, {'kind': 1.0, 'mottled': 0.0 if p.kind == 'egret' else 1.0})}
 		for i in p.count:
 			var off: Vector3 = Vector3(rng.randfn(0.0, .5), 0, rng.randfn(0.0, .5)) * float(p.spread)
 			party.birds.append({'off': off, 'at': _stand(party.at + off), 'yaw': rng.randf() * TAU, 'goal': _stand(party.at + off), 'dip': 0.0, 'want': 0.0, 'wait': rng.randf() * 3.0, 'step': 0.0, 'go': 0.0, 'size': rng.randf_range(.84, .98), 'seed': rng.randf(), 'lag': rng.randf() * .9, 'flying': false, 'v': Vector3.ZERO})

@@ -29,6 +29,7 @@ var _travel_at:=0
 var _ahead=null
 var _ahead_id:=''
 var _ahead_work:Thread
+var _kept_shaders := preload('res://maps/KeptShaders.gd').new()
 ## Start fishing as soon as it is ready: the player has already asked to.
 var _start_when_ready:=false
 var _start_click:=false
@@ -2945,6 +2946,7 @@ func travel(id: String) -> bool:
 		retired_sanbit.retire_sanbit_weather()
 	var old=w
 	_drop_gyeonji()
+	_kept_shaders.hold()
 	remove_child(old)
 	old.free()
 	# The factory installs a private construction stream before _ready.

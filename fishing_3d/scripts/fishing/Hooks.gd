@@ -11,15 +11,16 @@ extends RefCounted
 
 ## The size on every rod to begin with: right for a crucian carp.
 const DEFAULT := 5
-const ORDER := [3, 5, 7, 9, 12]
+const ORDER := [3, 5, 7, 9, 12, 16]
 ## The length of an ordinary-mouthed fish (cm) each size fits best.
-const FITS := {3: 8.0, 5: 19.0, 7: 30.0, 9: 43.0, 12: 60.0}
+const FITS := {3: 8.0, 5: 19.0, 7: 30.0, 9: 43.0, 12: 60.0, 16: 120.0}
 const HINTS := {
 	3: "입이 작은 물고기에 맞아요",
 	5: "붕어만 한 물고기에 맞아요",
 	7: "한 뼘 넘는 물고기에 맞아요",
 	9: "팔뚝만 한 물고기에 맞아요",
 	12: "아주 큰 입에 맞아요",
+	16: "사람만 한 물고기에 맞아요",
 }
 ## How fast the share falls as a mouth and a hook part ways, by the logarithm
 ## of their ratio, and the share that is always left.
@@ -43,8 +44,8 @@ const SMALL_MOUTHS := ["misgurnus_anguillicaudatus", "misgurnus_mizolepis", "pse
 ## Each size comes tied on the leader that goes with it: what that holds (kgf),
 ## and the heaviest fish (kg) it is made for. A heavier one frays it for as long
 ## as it is worked, so it fights first and breaks off after.
-const LEADER := {3: 1.5, 5: 3.06, 7: 4.5, 9: 6.5, 12: 9.0}
-const MADE_FOR := {3: .12, 5: .5, 7: 1.3, 9: 3.5, 12: 10.0}
+const LEADER := {3: 1.5, 5: 3.06, 7: 4.5, 9: 6.5, 12: 9.0, 16: 30.0}
+const MADE_FOR := {3: .12, 5: .5, 7: 1.3, 9: 3.5, 12: 10.0, 16: 90.0}
 
 
 ## The same weight as it is written on the tackle page. It holds in every

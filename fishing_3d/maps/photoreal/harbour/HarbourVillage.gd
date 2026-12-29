@@ -271,6 +271,12 @@ func prepare() -> bool:
 	_finish_shader = load(FINISH_SHADER) as Shader
 	if _finish_shader == null:
 		return false
+	var stage:Array=[]
+	for id:String in HOUSE_IDS:
+		for lod:String in ["near","far"]:stage.append(["village_true",WINDOW_ROOT+id+"_"+lod+".glb"])
+	for id:String in MASONRY_IDS:
+		for lod:String in ["near","mid","far"]:stage.append(["village_false",MASONRY_ROOT+id+"_"+lod+".glb"])
+	ImportMemo.prefetch(keeper,stage)
 	for id: String in HOUSE_IDS:
 		for lod: String in ["near", "far"]:
 			if not _load_asset(id, lod, true):
@@ -283,6 +289,7 @@ func prepare() -> bool:
 		_assets.clear()
 		push_warning("HarbourVillage: complete marked window kit unavailable; retaining original houses")
 	_masonry_kit_active = _prepare_masonry()
+	ImportMemo.clear_prefetch(keeper)
 	var required_ids: Array = [] if _window_kit_active else HOUSE_IDS.duplicate()
 	if not _masonry_kit_active:
 		required_ids.append_array(MODULE_IDS)
