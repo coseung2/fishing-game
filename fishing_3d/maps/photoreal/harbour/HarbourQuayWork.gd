@@ -80,23 +80,57 @@ static func layout()->Dictionary:
 	_place(a,"PackedChair",4.19,.003,35.55,.24)
 	_place(a,"BaitScatter",4.32,0.,34.97)
 	return a
-static func add(apron:MeshInstance3D)->Node3D:
-	var root:=Node3D.new();root.name="QuayWorkPockets"
-	apron.add_child(root)
-	var catalog:=MODEL.instantiate() as Node3D
+## These finishes contain only fixed scan/LOOK parameters, with no map state.
+## Retain the dressed geometry (not any of its scene nodes or placements).
+static var _dressed: Dictionary={}
+
+static func _complete(meshes:Dictionary,groups:Dictionary)->bool:
+	if meshes.size()!=groups.size():return false
+	for part:String in groups:
+		if not meshes.has(part):return false
+	return true
+
+static func _dressed_meshes(groups:Dictionary)->Dictionary:
+	if _complete(_dressed,groups):return _dressed
+	# The normal imported scene is also used by tools. Read a private scene
+	# instead of duplicating its surfaces (which reads them back from the GPU).
+	# Check the actual source identities and subresource paths before dressing.
+	var original:=MODEL.instantiate() as Node3D
+	var normal:Dictionary={}
+	for node:MeshInstance3D in original.find_children("*","MeshInstance3D",true,false):
+		if groups.has(String(node.name)):normal[node.mesh]=true
+	var owned:=ResourceLoader.load(MODEL.resource_path,"",ResourceLoader.CACHE_MODE_IGNORE) as PackedScene
+	var catalog:=owned.instantiate() as Node3D if owned!=null else original
+	var uses:Dictionary={}
+	for node:MeshInstance3D in catalog.find_children("*","MeshInstance3D",true,false):
+		if groups.has(String(node.name)):uses[node.mesh]=int(uses.get(node.mesh,0))+1
 	var meshes:Dictionary={};var materials:Dictionary={};var scans:Dictionary={}
-	var groups:=layout()
+	var all_private:=owned!=null
 	for node:MeshInstance3D in catalog.find_children("*","MeshInstance3D",true,false):
 		var shape_name:=String(node.name)
 		if not groups.has(shape_name):continue
-		var mesh:=node.mesh.duplicate(false) as ArrayMesh
+		var src:=node.mesh as ArrayMesh
+		# An external/shared/aliased mesh must keep the old isolated-copy path.
+		var private_mesh:bool=owned!=null and src!=null and not normal.has(src) and uses.get(src,0)==1 and src.resource_path.begins_with(MODEL.resource_path+"::")
+		all_private=all_private and private_mesh
+		var mesh:=src if private_mesh else node.mesh.duplicate(false) as ArrayMesh
 		for k in mesh.get_surface_count():
 			var source:=mesh.surface_get_material(k)
 			var id:=String(source.resource_name)
 			if not materials.has(id):materials[id]=_finish(id,scans)
 			mesh.surface_set_material(k,materials[id])
 		meshes[shape_name]=mesh
-	catalog.free()
+	if catalog!=original:catalog.free()
+	original.free()
+	# Partial/missing models still take the old error path on every call.
+	if all_private and _complete(meshes,groups):_dressed=meshes
+	return meshes
+
+static func add(apron:MeshInstance3D)->Node3D:
+	var root:=Node3D.new();root.name="QuayWorkPockets"
+	apron.add_child(root)
+	var groups:=layout()
+	var meshes:=_dressed_meshes(groups)
 	for part:String in groups:
 		if not meshes.has(part):
 			push_error("QuayWork: imported profile missing: "+part)
