@@ -79,6 +79,8 @@ func _ready() -> void:
 	# The scene loader is finished. Resolve the selected map's resources now,
 	# before launching its builder; never build a discarded reservoir.
 	game.prepare_resume(_arrival_id, _saved_position)
+	# Never first compiled by the builder: that closes the game (SkyShaders).
+	preload("res://maps/SkyShaders.gd").ready()
 	await _frames(1)
 	# Its own stream of chance, so the shared global RNG keeps its own state.
 	game.w.enable_private_construction_rng()
