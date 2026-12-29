@@ -21,6 +21,8 @@ func _initialize() -> void:
 	kept.hold()
 	check(kept._paths.size() > 100, "the shaders are not found: %d" % kept._paths.size())
 	check(kept._paths.has(USED) and kept._paths.has(UNUSED), "the two of this trial are not listed")
+	for path: String in ["res://CrownLit.gdshader", "res://Water.gdshader", "res://ui/Backdrop.gdshader"]:
+		check(kept._paths.has(path), "not listed: " + path)
 	check(not ResourceLoader.has_cached(USED) and not ResourceLoader.has_cached(UNUSED), "loaded before anything used them")
 	var material := ShaderMaterial.new()
 	material.shader = load(USED)
