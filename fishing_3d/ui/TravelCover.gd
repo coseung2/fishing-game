@@ -28,6 +28,9 @@ var _line: Control
 var _going := -1.0
 var _shown := 0.0
 var _cap := 0
+var _trip := 0
+var _fade: Tween
+var _vsync := DisplayServer.VSYNC_ENABLED
 
 
 static func picture_of(id: String) -> Texture2D:
@@ -102,13 +105,20 @@ func open(id: String, title: String, catalog: Array) -> void:
 	_turn_tip()
 	_picture.texture = picture_of(id)
 	_called.text = title
+	var fresh := not covers()
+	_trip += 1
+	if _fade != null: _fade.kill() # Off again before it had gone.
 	_going = 0.0
 	_shown = 0.0
 	_whole.modulate.a = 1.0
 	visible = true
-	_cap = Engine.max_fps
-	# The builder hands its meshes over between frames: let them come quickly.
+	if fresh:
+		_cap = Engine.max_fps
+		_vsync = DisplayServer.window_get_vsync_mode()
+	# The builder waits for a frame each time it asks the renderer for something:
+	# let them come as quickly as they can, not at the screen's own pace.
 	Engine.max_fps = 0
+	DisplayServer.window_set_vsync_mode(DisplayServer.VSYNC_DISABLED)
 	get_viewport().disable_3d = true
 	set_process(true)
 	_draw_line(0.0)
@@ -117,24 +127,29 @@ func open(id: String, title: String, catalog: Array) -> void:
 ## The place stands: draw it a few times out of sight, then let it through.
 func lift() -> void:
 	_give_back()
+	var trip := _trip
 	for i in SETTLE:
 		_shown = lerpf(_shown, 1.0, .5)
 		_draw_line(_shown)
 		await get_tree().process_frame
+		if trip != _trip: return
 	_draw_line(1.0)
 	_going = -1.0
 	set_process(false)
 	_whole.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	var fade := create_tween()
-	fade.tween_property(_whole, "modulate:a", 0.0, FADE)
-	await fade.finished
-	if covers(): return # Off again before it had gone.
+	_fade = create_tween()
+	_fade.tween_property(_whole, "modulate:a", 0.0, FADE)
+	_fade.tween_callback(_gone)
+
+
+func _gone() -> void:
 	visible = false
 	_picture.texture = null
 
 
 func _give_back() -> void:
 	Engine.max_fps = _cap
+	DisplayServer.window_set_vsync_mode(_vsync)
 	get_viewport().disable_3d = false
 
 

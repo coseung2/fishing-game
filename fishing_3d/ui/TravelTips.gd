@@ -90,7 +90,7 @@ static func of(kind: String, place: String, catalog: Array) -> Array:
 static func about(row: Dictionary, place: String) -> Array:
 	var id := str(row.species_id)
 	var here := Baits.at_place(place)
-	var baits := Baits.liked(row).filter(func(bait: String) -> bool: return bait == "lure" or bait in here)
+	var baits := Baits.liked(row).filter(func(bait: String) -> bool: return bait in ["lure", Baits.LIVE] or bait in here)
 	baits.sort_custom(func(a: String, b: String) -> bool: return _telling(id, a) > _telling(id, b))
 	var said := baits.slice(0, 2).map(func(bait: String) -> String: return str(Baits.WORDS[bait]))
 	if said.is_empty(): said = [str(Baits.WORDS.worm)]

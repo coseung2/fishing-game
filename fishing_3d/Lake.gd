@@ -1047,8 +1047,7 @@ func start_from_title(capture_click:=false) -> void:
 			_travel_cover().open(_travel_to,MapCatalog.find(_travel_to).title,f.catalog)
 			# The old place is out of sight and about to go: it stands still, so
 			# that the frames the builder waits on come quicker.
-			w.process_mode=Node.PROCESS_MODE_DISABLED
-			for view: SubViewport in w.find_children('*','SubViewport',true,false): view.render_target_update_mode=SubViewport.UPDATE_DISABLED
+			_still_place()
 			return
 		travel(_travel_to)
 	menu('play',capture_click)
@@ -1058,6 +1057,26 @@ func start_from_title(capture_click:=false) -> void:
 ## trials go at once.
 func _builds_ahead() -> bool:
 	return preload('res://maps/Fidelity.gd').photoreal()
+
+## The place left behind, stood still while the next is built: [place, its
+## mode, [view, its mode] of each mirror].
+var _stilled:=[]
+func _still_place() -> void:
+	if not _stilled.is_empty(): return
+	_stilled=[w,w.process_mode,[]]
+	for view: SubViewport in w.find_children('*','SubViewport',true,false):
+		_stilled[2].append([view,view.render_target_update_mode])
+		view.render_target_update_mode=SubViewport.UPDATE_DISABLED
+	w.process_mode=Node.PROCESS_MODE_DISABLED
+
+## The way is over, there or not: a place that was not left goes on as before.
+func _end_trip() -> void:
+	if not _stilled.is_empty() and is_instance_valid(_stilled[0]) and _stilled[0]==w:
+		w.process_mode=_stilled[1]
+		for one:Array in _stilled[2]:
+			if is_instance_valid(one[0]): one[0].render_target_update_mode=one[1]
+	_stilled=[]
+	if _cover_node!=null and _cover_node.covers(): _cover_node.lift()
 
 var _cover_node:CanvasLayer
 func _travel_cover() -> CanvasLayer:
@@ -1077,7 +1096,10 @@ func _tend_travel() -> void:
 		if _ahead_id!=_travel_to: # Another card was turned up meanwhile.
 			_ahead.free()
 			_ahead=null
-	if _travel_to=='' or screen not in ['intro','pause'] or Time.get_ticks_msec()<_travel_at: return
+	if _travel_to=='' or screen not in ['intro','pause']:
+		if not _stilled.is_empty(): _end_trip() # Called off on the way.
+		return
+	if Time.get_ticks_msec()<_travel_at: return
 	# Looking at a card builds nothing: the places share leaf and water
 	# materials, and a place only looked at would leave its wind in them.
 	if not _start_when_ready: return
@@ -1089,7 +1111,7 @@ func _tend_travel() -> void:
 		return
 	_start_when_ready=false
 	if travel(_travel_to): menu('play',_start_click)
-	if _cover_node!=null and _cover_node.covers(): _cover_node.lift()
+	_end_trip()
 
 func _drop_ahead() -> void:
 	if _ahead_work!=null: _ahead_work.wait_to_finish()
