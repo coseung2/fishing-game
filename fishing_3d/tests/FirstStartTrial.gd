@@ -13,6 +13,32 @@ var checks := 0
 var failures := 0
 
 
+## Exercise the real cover and its release without starting a whole game or
+## requiring a display. No graphics preparation or save is emulated here.
+class PreparedCover extends "res://Boot.gd":
+	func _ready() -> void:
+		_show_cover()
+
+
+func prepared_cover() -> void:
+	var cover := PreparedCover.new()
+	root.add_child(cover)
+	var layer := cover._layer
+	cover._shown = .86
+	cover._goal = .95
+	cover._show_share()
+	check(cover._share.text == "86%", "unfinished progress remains an estimate")
+	cover._reveal_prepared()
+	check(cover._share.text == "100%" and is_equal_approx(cover._line.get_child(1).anchor_right, 1.0),
+		"the finished label and bar agree without an extra frame")
+	check(not layer.is_queued_for_deletion() and is_equal_approx(cover._cover.modulate.a, 1.0),
+		"completion starts the fade; it does not remove the cover early")
+	await create_timer(cover.FADE + .2).timeout
+	check(not is_instance_valid(layer) and not cover.is_processing(), "the normal fade releases the cover")
+	cover.queue_free()
+	await process_frame
+
+
 func _initialize() -> void:
 	run.call_deferred()
 
@@ -69,5 +95,6 @@ func run() -> void:
 	boot.note_prepared("card A", note)
 	check(not boot.first_time("card A", note), "the same card is a later one")
 	check(boot.first_time("card B", note), "another card is a first start again")
+	await prepared_cover()
 	print("FIRST_START_TRIAL: %d checks, %d failures" % [checks, failures])
 	quit(0 if failures == 0 else 1)
