@@ -70,7 +70,7 @@ static func meshes(world, id: String, turning := 0.0) -> Array:
 			models.append(model.duplicate() if model in models else model)
 		var paints := ['l0', 'l1', 'l2', 'l3']
 		var finer: String = FINER.get('broad' if id.begins_with('broad') else 'other')
-		var fine := ['l1p', 'l1f', 'l2s'].map(func(n: String) -> Node: return scene.find_child(n, true, false))
+		var fine := ['l1p', 'l1f', 'l2f'].map(func(n: String) -> Node: return scene.find_child(n, true, false))
 		if not null in fine:
 			models.append_array(fine.map(func(n: Node) -> Mesh: return n.mesh))
 			paints.append_array([finer, finer, 'l1'])
@@ -233,7 +233,7 @@ static func far_rows(poses: Dictionary) -> Array:
 
 ## Where the woods beyond those planted tree by tree, but not yet the hills, change
 ## for the eye: a tile's nearest trees stand half a tile and more before its middle.
-const WOODS := [0.0, 120.0, 160.0]
+const WOODS := [0.0, 120.0]
 
 ## Draws far_rows(): the far mesh alone, and to the eye, short of the hills, the
 ## finer ones by how far off they are. By the place's middle alone, trees a short
@@ -261,8 +261,8 @@ static func plant_far(world, rows: Array, turning := {}) -> void:
 		if away >= HILL or set_.size() <= 4: continue
 		node.layers = MIRROR_LAYER
 		node.material_override = _mirrored(world, set_[2])
-		var seen := [set_[5], set_[6], set_[2]]
-		for level in 3:
+		var seen := [set_[5], set_[6]]
+		for level in WOODS.size():
 			var near := MultiMeshInstance3D.new()
 			var trees := MultiMesh.new()
 			trees.transform_format = MultiMesh.TRANSFORM_3D
@@ -276,5 +276,5 @@ static func plant_far(world, rows: Array, turning := {}) -> void:
 			near.layers = EYE_LAYER
 			near.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 			near.visibility_range_begin = WOODS[level]
-			if level < 2: near.visibility_range_end = WOODS[level + 1]
+			if level == 0: near.visibility_range_end = WOODS[1]
 			world.add_child(near)
