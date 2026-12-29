@@ -1041,6 +1041,15 @@ func map_checks(folder: String) -> void:
 	check(Shape.height(Weir.POOL.x, Weir.POOL.y) > 0.05, "the mud's own shape function still stands at the pool (only the weir cuts it)")
 	# Wall geometry from the node: stone poses from the physics tool.
 	var w = b._weir
+	# Compare the actual loop delivered to the positional player, after setup
+	# has applied the loop points. This is the PCM of the original dense mix.
+	var leak: AudioStreamWAV = w._leak_player.stream
+	var pcm := HashingContext.new()
+	pcm.start(HashingContext.HASH_SHA256)
+	pcm.update(leak.data)
+	check(leak.mix_rate == 22050 and leak.format == AudioStreamWAV.FORMAT_16_BITS and not leak.stereo and leak.data.size() == 114660, "the leak is the original 57,330 mono samples")
+	check(leak.loop_mode == AudioStreamWAV.LOOP_FORWARD and leak.loop_begin == 0 and leak.loop_end == 57329, "the whole leak loops with the same endpoints")
+	check(pcm.finish().hex_encode() == "ea1b5a1411ed288d4b43e2a77657ffc7d34e3754f68b369fdbb3337c347c95a2", "flood/ebb leak PCM is bit-for-bit unchanged")
 	var stone_n: int = w._stones.size()
 	check(stone_n >= 900 and stone_n <= 1600, "the wall is %d stones (900-1600)" % stone_n)
 	check(w._kinds.size() == 16 and w._shadow_nodes.size() == 16 and w._sectors.size() >= 4, "the wall uses the sixteen Doksal pieces in MultiMeshes with L1 far LOD and L2 shadows")

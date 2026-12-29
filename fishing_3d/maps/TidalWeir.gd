@@ -1123,6 +1123,8 @@ static func _clip_leak(seed_value: int, seconds: float) -> AudioStreamWAV:
 	var count := int(seconds * RATE)
 	var raw := PackedFloat32Array()
 	raw.resize(count)
+	var mix := PackedFloat64Array()
+	mix.resize(count)
 	var lp := 0.0
 	var hp := 0.0
 	var bubbles: Array = []
@@ -1135,12 +1137,25 @@ static func _clip_leak(seed_value: int, seconds: float) -> AudioStreamWAV:
 		hp = lerpf(hp, n, 0.04)
 		var band := lp - hp
 		var lfo := 0.62 + 0.38 * sin(TAU * t / seconds * 3.0 + 1.1) * sin(TAU * t / seconds * 7.0)
-		var v := band * 0.55 * lfo
-		for b: Array in bubbles:
-			var s: float = t - (float(b[0]) if float(b[0]) <= t else float(b[0]) - seconds)
-			if s >= 0.0 and s < float(b[2]):
-				v += sin(TAU * float(b[1]) * (1.0 + 3.0 * s) * s) * exp(-s * (18.0 / maxf(float(b[2]), .02))) * float(b[3])
-		raw[i] = clampf(v, -.95, .95)
+		mix[i] = band * 0.55 * lfo
+	# Add each bubble only to the samples it can reach. Two spans cover
+	# wrapping across the loop point. Preserve the original bubble order
+	# and double precision until the same final Float32 conversion.
+	for b: Array in bubbles:
+		var start := float(b[0])
+		var span := float(b[2])
+		for wrap in 2:
+			var anchor := start if wrap == 0 else start - seconds
+			var first := maxi(0, floori(anchor * RATE) - 1)
+			var last := mini(count, ceili((anchor + span) * RATE) + 1)
+			for i in range(first, last):
+				var t := i / float(RATE)
+				if (t < start) != (wrap == 1): continue
+				var s := t - anchor
+				if s >= 0.0 and s < span:
+					mix[i] += sin(TAU * float(b[1]) * (1.0 + 3.0 * s) * s) * exp(-s * (18.0 / maxf(span, .02))) * float(b[3])
+	for i in count:
+		raw[i] = clampf(mix[i], -.95, .95)
 	var fade := mini(int(0.12 * RATE), count / 4)
 	for i in fade:
 		var u := i / float(fade)
