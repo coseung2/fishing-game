@@ -238,12 +238,25 @@ func _weir_floor()->void:
 	patch.mesh=mesh
 	patch.visible=false
 	_land.add_child(patch)
-	patch.create_trimesh_collision()
-	for c in patch.get_children():
-		if c is StaticBody3D:
-			for ch in c.get_children():
-				if ch is CollisionShape3D and (ch as CollisionShape3D).shape is ConcavePolygonShape3D:
-					((ch as CollisionShape3D).shape as ConcavePolygonShape3D).backface_collision = true
+	# The collision-only grid already has its CPU positions and topology.
+	# Do not ask the renderer to reconstruct the same triangles from its RID.
+	# Match TriangleMesh::create's 0.1 mm vertex lattice; the collision and
+	# visual surfaces remain distinct and the vertices read from the bake unchanged.
+	var snapped:=PackedVector3Array()
+	snapped.resize(verts.size())
+	for k in verts.size(): snapped[k]=verts[k].snappedf(0.0001)
+	var faces:=PackedVector3Array()
+	faces.resize(idx.size())
+	for k in idx.size():
+		faces[k]=snapped[idx[k]]
+	var surface:=ConcavePolygonShape3D.new()
+	surface.backface_collision=true
+	surface.set_faces(faces)
+	var body:=StaticBody3D.new()
+	var collider:=CollisionShape3D.new()
+	collider.shape=surface
+	body.add_child(collider)
+	patch.add_child(body)
 
 # --- The evening ---------------------------------------------------------------
 
