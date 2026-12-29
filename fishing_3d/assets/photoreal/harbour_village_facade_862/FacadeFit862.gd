@@ -2,6 +2,7 @@ extends RefCounted
 ## Hill-house facades only. This optional helper is loaded by HarbourVillage at
 ## runtime. It never builds collisions, calls RNG, observes a camera, or touches
 ## nets/lanes/row 0. Visibility-range selection runs in Godot on the 3D device.
+const ImportMemo := preload("res://maps/photoreal/harbour/HarbourImportMemo.gd")
 const Village := preload("res://maps/photoreal/harbour/HarbourVillage.gd")
 const ROOT := "res://assets/photoreal/harbour_village_facade_862/"
 const WALL_SHADER := ROOT + "FacadeWall862.gdshader"
@@ -108,8 +109,11 @@ func prepare(_host) -> bool:
 	var sh_fit:=load(FITTING_SHADER) as Shader
 	if not _uniform(sh_wall,&"plaster_exposure") or not _uniform(sh_fit,&"exposed_metal"):return false
 	var staged:Dictionary={}
+	var keep_world:Node=_host.keeper if _host is Village else null
 	for key:String in names:
-		var entry:=_load_entry(ROOT+key+".glb",names[key])
+		var path:=ROOT+key+".glb"
+		var allowed:Array=names[key]
+		var entry:=ImportMemo.checked(keep_world,"facade862",path,func()->Dictionary: return _load_entry(path,allowed))
 		if entry.is_empty():return false
 		staged[key]=entry
 	# A mislabeled or half-built kit must not silently disable prior walls.

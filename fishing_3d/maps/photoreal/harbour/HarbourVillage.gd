@@ -9,6 +9,7 @@ extends RefCounted
 ## near geometry; rows 2..4 use the low geometry. This is static staging, not a
 ## camera-distance LOD system. Check actual play camera and Windows Forward+.
 
+const ImportMemo := preload("res://maps/photoreal/harbour/HarbourImportMemo.gd")
 const Bake := preload("res://maps/photoreal/harbour/HarbourBake.gd")
 const GlassShader := preload("res://maps/photoreal/harbour/HarbourBuildingGlass.gdshader")
 const ROOT := "res://assets/photoreal/harbour_village/"
@@ -323,17 +324,24 @@ func _load_asset(id: String, lod: String, window_kit := false) -> bool:
 	var key := id + "_" + lod
 	var dir := MASONRY_ROOT if id in MASONRY_IDS else (WINDOW_ROOT if window_kit else ROOT)
 	var path := dir + key + ".glb"
+	var entry:=ImportMemo.checked(keeper,"village_"+str(window_kit),path,func()->Dictionary: return _read_asset(path,id,lod,window_kit,key))
+	if entry.is_empty(): return false
+	_assets[key]=entry
+	return true
+
+
+func _read_asset(path:String,id:String,lod:String,window_kit:bool,key:String)->Dictionary:
 	if not ResourceLoader.exists(path):
-		return false
+		return {}
 	var scene := load(path) as PackedScene
 	if scene == null:
-		return false
+		return {}
 	var root := scene.instantiate()
 	var slices: Array[Dictionary] = []
 	var ok := _collect(root, Transform3D.IDENTITY, slices)
 	root.free()
 	if not ok or slices.is_empty():
-		return false
+		return {}
 	var bounds := AABB()
 	var first := true
 	var tags: Dictionary = {}
@@ -355,15 +363,15 @@ func _load_asset(id: String, lod: String, window_kit := false) -> bool:
 			ix = arrays[Mesh.ARRAY_INDEX]
 		triangles += floori(float(vs.size() if ix.is_empty() else ix.size()) / 3.0)
 	if triangles == 0 or triangles > (15000 if lod == "near" else 2000) or tags.size() > 4:
-		return false
+		return {}
 	if HOUSE_SIZE.has(id):
 		if not tags.has("wall") or not tags.has("roof") or not tags.has("joinery") or not tags.has("glass"):
-			return false
+			return {}
 		var nominal: Vector2 = HOUSE_SIZE[id]
 		if not is_equal_approx(bounds.position.y, 0.0) and absf(bounds.position.y) > .15:
-			return false
+			return {}
 		if absf(bounds.size.x - nominal.x) > .20 or absf(bounds.size.z - nominal.y) > .20:
-			return false
+			return {}
 	var roof_ref := .1
 	var wall_ref := .3
 	for slice: Dictionary in slices:
@@ -382,10 +390,9 @@ func _load_asset(id: String, lod: String, window_kit := false) -> bool:
 		var marker := _marked_window_groups(slices)
 		if not marker["ok"] or (window_kit and not marker["present"]):
 			push_warning("HarbourVillage: invalid explicit room markers in " + key)
-			return false
+			return {}
 		room_groups = marker["groups"] if marker["present"] else _window_groups(slices)
-	_assets[key] = {"slices": slices, "height": bounds.end.y, "bounds": bounds, "triangles": triangles, "roof_ref": roof_ref, "wall_ref": wall_ref, "room_groups": room_groups}
-	return true
+	return {"slices": slices, "height": bounds.end.y, "bounds": bounds, "triangles": triangles, "roof_ref": roof_ref, "wall_ref": wall_ref, "room_groups": room_groups}
 
 
 func _tri_indices(arrays: Array) -> PackedInt32Array:

@@ -102,7 +102,9 @@ static func fit_bank(map:Node3D,boat:Node3D,visual:Node3D)->void:
 	visual.basis=boat.basis.inverse()*Basis(xa,up,za)
 	visual.position=Vector3.ZERO
 	var settle:float=-INF
-	for v in _foot_vertices(visual):
+	# Kept: reading the hull's mesh waits for the renderer.
+	var feet:PackedVector3Array=map.keep('canoe_feet',_foot_vertices.bind(visual)) if map.has_method('keep') else _foot_vertices(visual)
+	for v in feet:
 		var p:=boat.transform*visual.transform*v
 		settle=maxf(settle,_height(map,p)-p.y)
 	assert(is_finite(settle),'dugout missing actual contact vertices')

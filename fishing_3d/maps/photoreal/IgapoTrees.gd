@@ -143,8 +143,22 @@ static func _leaf(world, id: String, level: int) -> ShaderMaterial:
 	return world.windy(m)
 
 
+## [l0, l1, l2, l3, shade] of one form, read afresh so they are this place's to
+## dress. Copying the loaded ones instead reads them back from the renderer,
+## which a place being built on a thread has to wait for.
+static func _own_meshes(id: String, form: String) -> Array:
+	var path := DIR + id + '/' + id + '_' + form + '.glb'
+	var scene: Node = (ResourceLoader.load(path, '', ResourceLoader.CACHE_MODE_IGNORE) as PackedScene).instantiate()
+	var out := []
+	for part in ['l0', 'l1', 'l2', 'l3', 'shade']: out.append((scene.find_child(part, true, false) as MeshInstance3D).mesh)
+	scene.free()
+	return out
+
+
 ## The five meshes of every form, dressed for this world once.
 static func _dressed(world, id: String) -> Array:
+	var done: Dictionary = world.get_meta(&'igapo_dressed', {})
+	if done.has(id): return done[id]
 	var skins := []
 	for level in 4: skins.append([_wood(world, id, level), _leaf(world, id, level)])
 	var dark := ShaderMaterial.new()
@@ -155,14 +169,17 @@ static func _dressed(world, id: String) -> Array:
 	var out := []
 	for form: String in SPECIES[id].forms:
 		var set_ := []
+		var own := _own_meshes(id, form)
 		for i in 5:
-			var mesh: ArrayMesh = _meshes(id, form)[i].duplicate(false)
+			var mesh: ArrayMesh = own[i]
 			for s in mesh.get_surface_count():
-				var was: Material = _meshes(id, form)[i].surface_get_material(s)
+				var was: Material = mesh.surface_get_material(s)
 				var leafy := was != null and was.resource_name.to_lower().begins_with('foliage')
 				mesh.surface_set_material(s, dark if i == 4 else skins[i][1 if leafy else 0])
 			set_.append(mesh)
 		out.append(set_)
+	done[id] = out
+	world.set_meta(&'igapo_dressed', done)
 	return out
 
 
@@ -515,6 +532,15 @@ static func _stem(body: StaticBody3D, t: Transform3D, at: Vector4, bark: float) 
 ## Where palms() stood a stem (from its middle) and hung its fronds: one whole
 ## palm to each root, never drawn out past what such a palm grows to.
 static func palms(world, stems: Array, fronds: Array) -> void:
+	var laid: Array = world.keep('palms', _palms_places.bind(world, stems, fronds))
+	var poses: Array = laid[0]
+	var forms: Array = laid[1]
+	world.set_meta(&'wood_stems', laid[2])
+	grove(world, 'jauari', poses, forms)
+	boles(world, 'jauari', poses, forms)
+
+
+static func _palms_places(world, stems: Array, fronds: Array) -> Array:
 	var poses := []
 	var forms := []
 	var at := 0
@@ -536,10 +562,8 @@ static func palms(world, stems: Array, fronds: Array) -> void:
 		if not _clear(pose, 'jauari', form, others): continue
 		poses.append(pose)
 		forms.append(form)
-	world.set_meta(&'wood_stems', others)
 	_seat(world, 'jauari', poses, forms)
-	grove(world, 'jauari', poses, forms)
-	boles(world, 'jauari', poses, forms)
+	return [poses, forms, others]
 
 
 ## Camu-camu along both banks: thickets standing in the shallows and at the foot
@@ -643,6 +667,18 @@ static func _thicket_places(world) -> Array:
 ## the lower slope as they grow there, never where a tree fell and let the sun in.
 static func jara(world, bushes: Array) -> void:
 	if not ready('jara'): return
+	var laid: Array = world.keep('jara', _jara_places.bind(world, bushes))
+	var poses: Array = laid[0]
+	var forms: Array = laid[1]
+	grove(world, 'jara', poses, forms)
+	var body := _body(world)
+	for i in poses.size():
+		if Vector2(poses[i].origin.x, poses[i].origin.z).length() > float(world.walk_radius) + 1.0: continue
+		for stem: Array in JARA_STEMS[int(forms[i])]: _stem(body, poses[i], stem[0], stem[1])
+	world.set_meta(&'jara', [poses, forms])
+
+
+static func _jara_places(world, bushes: Array) -> Array:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 90615
 	var company := FastNoiseLite.new()
@@ -693,12 +729,7 @@ static func jara(world, bushes: Array) -> void:
 		if crowded: continue
 		poses.append(pose)
 		forms.append(form)
-	grove(world, 'jara', poses, forms)
-	var body := _body(world)
-	for i in poses.size():
-		if Vector2(poses[i].origin.x, poses[i].origin.z).length() > float(world.walk_radius) + 1.0: continue
-		for stem: Array in JARA_STEMS[int(forms[i])]: _stem(body, poses[i], stem[0], stem[1])
-	world.set_meta(&'jara', [poses, forms])
+	return [poses, forms]
 
 
 const FLOOR := 'res://assets/photoreal/amazon_blackwater/floor/'
@@ -707,14 +738,31 @@ const FLOOR := 'res://assets/photoreal/amazon_blackwater/floor/'
 ## Rotten logs, and heaps of leaves blown together against the stems, wherever
 ## the angler can walk in the wood. The logs keep the material they were made with.
 static func deadfall(world) -> void:
-	var rng := RandomNumberGenerator.new()
-	rng.seed = 90614
-	var logs := []
-	var heaps := [[], []]
+	var laid: Array = world.keep('deadfall', _deadfall_places.bind(world))
+	var logs: Array = laid[0]
+	var heaps: Array = laid[1]
 	var body := StaticBody3D.new()
 	body.name = 'IgapoLogs'
 	body.set_meta(&'footstep_surface', &'wood')
 	world.add_child(body)
+	for lie: Transform3D in logs:
+		var stem := CapsuleShape3D.new()
+		stem.radius = .21
+		stem.height = 5.0
+		var piece := CollisionShape3D.new()
+		piece.shape = stem
+		piece.transform = Transform3D(lie.basis.orthonormalized() * Basis(Vector3.BACK, PI * .5), lie * Vector3(0, .2, 0))
+		body.add_child(piece)
+	_strew(world, 'deadfall', 0, logs, 12.0, 60.0)
+	for form in 2: _strew(world, 'litter', form, heaps[form], 6.5, 19.0)
+
+
+## [logs, [leaf heaps of each form]].
+static func _deadfall_places(world) -> Array:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 90614
+	var logs := []
+	var heaps := [[], []]
 	for i in 5200:
 		var x := rng.randf_range(-78.0, 78.0)
 		var d := rng.randf_range(7.0, 46.0)
@@ -739,13 +787,6 @@ static func deadfall(world) -> void:
 			middle.y = minf(middle.y, at.y) - .05
 			var lie := Transform3D(Basis(along, side.cross(along).normalized(), side).orthonormalized().scaled_local(Vector3.ONE * lerpf(.85, 1.15, (size - .5) / .35)), middle)
 			logs.append(lie)
-			var stem := CapsuleShape3D.new()
-			stem.radius = .21
-			stem.height = 5.0
-			var piece := CollisionShape3D.new()
-			piece.shape = stem
-			piece.transform = Transform3D(lie.basis.orthonormalized() * Basis(Vector3.BACK, PI * .5), lie * Vector3(0, .2, 0))
-			body.add_child(piece)
 			continue
 		if heaps[form].size() >= 1500: continue
 		var e := .45
@@ -768,13 +809,15 @@ static func deadfall(world) -> void:
 			up = (up + Vector3(cos(a), 0, sin(a)) * .22).normalized()
 			var turn := Basis(Quaternion(Vector3.UP, up)) * Basis(Vector3.UP, rng.randf() * TAU)
 			heaps[rng.randi_range(0, 1)].append(Transform3D(turn.scaled(Vector3(size, size * 1.3, size)), Vector3(x, world.drawn_height(x, z) + .015, z)))
-	_strew(world, 'deadfall', 0, logs, 12.0, 60.0)
-	for form in 2: _strew(world, 'litter', form, heaps[form], 6.5, 19.0)
+	return [logs, heaps]
 
 
 static func _strew(world, kind: String, form: int, poses: Array, near: float, far: float) -> void:
 	if poses.is_empty() or not ResourceLoader.exists(FLOOR + '%s/%s.glb' % [kind, kind]): return
-	var scene: Node = (load(FLOOR + '%s/%s.glb' % [kind, kind]) as PackedScene).instantiate()
+	# Litter is dressed below: read afresh, so that needs no copy of its mesh.
+	var path := FLOOR + '%s/%s.glb' % [kind, kind]
+	var model := ResourceLoader.load(path, '', ResourceLoader.CACHE_MODE_IGNORE if kind == 'litter' else ResourceLoader.CACHE_MODE_REUSE) as PackedScene
+	var scene: Node = model.instantiate()
 	var tile := 7.0 if kind == 'litter' else 24.0
 	var bins := {}
 	for t: Transform3D in poses:
@@ -785,7 +828,6 @@ static func _strew(world, kind: String, form: int, poses: Array, near: float, fa
 		var mesh: Mesh = (scene.find_child('%d_l%d' % [form, level], true, false) as MeshInstance3D).mesh
 		if kind == 'litter':
 			# Scanned dry and in the open: damp and of the wood's own floor here.
-			mesh = mesh.duplicate(false)
 			var damp := mesh.surface_get_material(0).duplicate() as BaseMaterial3D
 			damp.albedo_color = Color(.36, .31, .19).linear_to_srgb()
 			mesh.surface_set_material(0, damp)

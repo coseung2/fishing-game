@@ -77,6 +77,17 @@ func run() -> void:
 	root.add_child(map)
 	await process_frame
 	await physics_frame
+	# The direct CPU-built weir patch must have the exact faces Godot's
+	# original renderer-backed create_trimesh_collision() produced.
+	var patch := map.find_child("TidalFlat_weir_floor", true, false) as MeshInstance3D
+	check(patch != null and not patch.visible, "the collision-only weir grid stays hidden")
+	if patch != null:
+		var body := patch.get_child(0) as StaticBody3D
+		var collider := body.get_child(0) as CollisionShape3D
+		var direct := collider.shape as ConcavePolygonShape3D
+		var native := patch.mesh.create_trimesh_shape()
+		check(direct != null and native != null and direct.get_faces().size() == 61206 and direct.get_faces().to_byte_array() == native.get_faces().to_byte_array(), "all 20,402 weir floor triangles match the original native shape byte-for-byte")
+		check(direct != null and direct.backface_collision and not collider.disabled and body.collision_layer == 1 and body.collision_mask == 1 and body.transform == Transform3D.IDENTITY and collider.transform == Transform3D.IDENTITY, "the CPU-built weir floor retains collision flags and transforms")
 	clock = GameClock.new()
 	# As Lake._arrive does: the sign is added after the place's build() has run
 	# _tide_bind(), then bind_weir gives the flat its clock.

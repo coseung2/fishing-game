@@ -28,6 +28,43 @@ const BEACH := Vector2(45, 55)
 const HEAD_POOL := Vector2(-3, -62)
 const RIFFLES := [Vector2(14, -57), Vector2(15, -11), Vector2(-6, -9), Vector2(-12, 37), Vector2(8, 36), Vector2(25, 83)]
 
+## Behind the south ford a river terrace, behind the middle one a drift jam,
+## each with its one way through at the far end from the other's, so the walk
+## to the head of the stream turns twice. The water is as it was.
+## The terrace's edge, before terrace_edge() breaks it.
+const TERRACE := [Vector2(-20, 28), Vector2(-12, 27), Vector2(0, 27), Vector2(12, 26.5), Vector2(20, 28)]
+## [from x, height]: the bank stands this high until the next one's x.
+const RISES := [[-21.0, 2.0], [-11.5, 2.6], [-6.0, 1.3], [-1.5, 2.2], [5.0, 1.25], [9.5, 2.5], [15.0, 1.6]]
+## The gully through the terrace: half the width of its floor, and how much
+## its sides rise each metre, gentle enough that the litter on them does not
+## stretch and the earth face runs down into them.
+const GULLY_X := -13.0
+const GULLY_HALF := 1.5
+const GULLY_SIDE := .65
+## Where the bank has come down.
+const SLUMPS := [Vector2(-8.5, 29.3), Vector2(12.0, 28.8)]
+## Runs of driftwood: the two that close the terrace's ends out into the
+## pools, then the two sides of the jam's gap.
+const JAMS := [
+	[Vector2(-19.8, 29.0), Vector2(-23.0, 34.0)],
+	[Vector2(19.8, 29.0), Vector2(24.0, 34.0)],
+	[Vector2(-16, -10), Vector2(-13, -18), Vector2(0, -19), Vector2(12, -20), Vector2(14.4, -20.5)],
+	[Vector2(17.6, -21.1), Vector2(22, -22), Vector2(26, -16)]]
+## No trunk or bush before or behind either way through.
+const OPENINGS := [Rect2(-18, 22, 10, 11), Rect2(11, -26, 10, 10)]
+## The dead pine the kites keep their nest in, seen from far down the stream.
+const SNAG := Vector2(-30, -64)
+## Where the path first shows it, past the drift jam, and half the width of
+## the lane held open through the wood between the two.
+const SNAG_VIEW := Vector2(12, -29)
+const SNAG_LANE := 7.0
+## The trodden ways, for the eye alone. PATH still places the stones, and with
+## them the fish that lie behind them.
+const TRAILS := [
+	[Vector2(-20, 74), Vector2(-4, 68), Vector2(12, 60), Vector2(17, 50), Vector2(8, 42), Vector2(0, 36), Vector2(-11, 31), Vector2(-13, 27), Vector2(-13, 23),
+		Vector2(-8, 6), Vector2(2, -2), Vector2(12, -8), Vector2(16, -17), Vector2(16, -21), Vector2(15, -26), Vector2(12, -29), Vector2(18, -36), Vector2(13, -46), Vector2(14, -57), Vector2(10, -68), Vector2(-4, -80)],
+	[Vector2(-13, 23), Vector2(-12, 17.5), Vector2(-5, 18.5), Vector2(0, 23.5), Vector2(10, 23), Vector2(13, 14), Vector2(13, 0), Vector2(12, -8)]]
+
 var course = null
 var _shore_map := PackedFloat32Array()
 var _height_map := PackedFloat32Array()
@@ -86,6 +123,7 @@ func _form(x: int, z: int) -> Vector2:
 		# The valley's sides.
 		var out := pow(pow(absf(x), 3.2) + pow(absf(z) * .96, 3.2), .3125) + noise.get_noise_2d(x * .5, z * .5) * 9.0
 		h += maxf(0.0, d - 18.0) * .16 + smoothstep(8.0, 30.0, d) * maxf(0.0, out - 60.0) * .25
+	h += _terrace(x, z, d)
 	# The spring pool and its lip.
 	var still := here.distance_to(SPRING) - SPRING_R + rough * 1.1
 	var lip := Geometry2D.get_closest_point_to_segment(here, SPRING, Vector2(-30, 33))
@@ -96,6 +134,32 @@ func _form(x: int, z: int) -> Vector2:
 		h = minf(h, low) if still < 0.0 else lerpf(low, h, smoothstep(0.0, 5.0, still)) if h > low else h
 	return Vector2(d, h)
 
+
+## The terrace's edge at x: never a straight stretch.
+static func terrace_edge(x: float) -> float:
+	var z: float = TERRACE[0].y
+	for i in TERRACE.size() - 1:
+		if x >= TERRACE[i].x: z = lerpf(TERRACE[i].y, TERRACE[i + 1].y, clampf((x - TERRACE[i].x) / (TERRACE[i + 1].x - TERRACE[i].x), 0.0, 1.0))
+	return z + sin(x * .55 + 1.3) * .7 + sin(x * 1.31) * .35
+
+## How high the bank stands at x, in stretches of four to seven metres.
+static func terrace_rise(x: float) -> float:
+	var h: float = RISES[0][1]
+	for i in range(1, RISES.size()): h = lerpf(h, RISES[i][1], smoothstep(RISES[i][0] - .5, RISES[i][0] + .5, x))
+	return h
+
+## What the terrace and its fallen soil add to the ground. `d`: metres past the
+## water's edge; nothing is added to the bed. The step is a hard one, so the
+## metre grid turns it into one steep row that cannot be walked or jumped, and
+## the back slopes down gently enough to climb.
+func _terrace(x: float, z: float, d: float) -> float:
+	if x < -20.5 or x > 20.5 or d <= 1.5: return 0.0
+	var h := 0.0
+	var n := terrace_edge(x) - z
+	var side := maxf(0.0, absf(x - GULLY_X) - GULLY_HALF) * GULLY_SIDE
+	if n >= 0.0: h = minf(terrace_rise(x), side) * (1.0 - smoothstep(1.5, 8.0, n))
+	for at: Vector2 in SLUMPS: h += .55 * exp(-Vector2(x, z).distance_squared_to(at) / 2.6)
+	return h
 
 static func _near(here: Vector2, bend: Vector2, off: Vector2, reach: float) -> float:
 	return exp(-pow(here.distance_to(bend + off) / reach, 4.0))
@@ -162,6 +226,123 @@ func _faces() -> void:
 			_slump(foot, high)
 		if dress != null: _grow(BankFace.ledges(face, .13 if row[1] == 'soil' else .02), row[1], row[5])
 
+## The terrace's earth face, a metre before the ground's step so that nothing
+## shows of the step itself, in two lengths with the gully between.
+func _terrace_face() -> void:
+	if not scanned: return
+	var BankFace := load('res://maps/photoreal/BankFace.gd')
+	for part in [['terrace_w', -20.0, -14.6, 311], ['terrace_e', -11.4, 20.0, 312]]:
+		var foot := []
+		var high := PackedFloat32Array()
+		var steps := ceili((part[2] - part[1]) * 2.0)
+		for i in steps + 1:
+			var x: float = lerpf(part[1], part[2], i / float(steps))
+			var z := terrace_edge(x)
+			foot.append([Vector2(x, z + 1.0), Vector2(0, -1)])
+			high.append(maxf(.25, float(height(x, z - 1.2)) + .05))
+		var face: MeshInstance3D = BankFace.build(self, part[0], 'soil', foot, high, 2.2, part[3])
+		# The face is what stops the feet, not only the step behind it.
+		face.create_trimesh_collision()
+		if dress != null: _grow(BankFace.ledges(face, .1), 'soil', part[3])
+		# Roots let go where it has come down.
+		for k in SLUMPS.size():
+			var at: Vector2 = SLUMPS[k]
+			if at.x < part[1] or at.x > part[2]: continue
+			var under := roundi((at.x - part[1]) / (part[2] - part[1]) * steps)
+			var from := maxi(under - 4, 0)
+			var to := mini(under + 5, foot.size())
+			BankFace.roots(self, '%s_%d' % [part[0], k], foot.slice(from, to), high.slice(from, to), 26, 520 + k)
+	if dress == null: return
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 521
+	var fallen := {'grey_b': [], 'moss_b': [], 'branch': []}
+	for at: Vector2 in SLUMPS:
+		for i in 22:
+			var id: String = ['grey_b', 'moss_b', 'branch'][i % 3]
+			var p := at + Vector2(rng.randfn(0.0, .8), rng.randfn(.2, .45))
+			var size := rng.randf_range(.18, .42)
+			var turned := Basis(Vector3(rng.randfn(), .4, rng.randfn()).normalized(), rng.randfn(0.0, .4)) * Basis(Vector3.UP, rng.randf() * TAU)
+			fallen[id].append(Transform3D(turned.scaled_local(Vector3.ONE * size), Vector3(p.x, height(p.x, p.y) - .04, p.y)))
+	for id: String in fallen: load('res://maps/photoreal/ScanCover.gd').spread(self, id, fallen[id], 26.0, 120.0, true)
+
+## Logs a flood has left, two high and crossed, never the same way twice, with
+## roots, stumps and brush caught in them. Each piece stops the feet with a
+## block over the logs, too tall to jump: from the ground, or in the water
+## from above it.
+func _drift_jams() -> void:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 907
+	var caught := {'branch': [], 'stump_a': [], 'moss_b': [], 'willow': []}
+	var k := 0
+	for run: Array in JAMS:
+		for i in run.size() - 1:
+			var a: Vector2 = run[i]
+			var b: Vector2 = run[i + 1]
+			var pieces := maxi(1, ceili(a.distance_to(b) / 4.5))
+			var long := a.distance_to(b) / pieces
+			var yaw := atan2(a.y - b.y, b.x - a.x)
+			var side := (b - a).normalized().orthogonal()
+			for j in pieces:
+				var mid := a.lerp(b, (j + .5) / pieces)
+				# A piece lies along the ground from end to end, or floats at the
+				# water's level where the bed drops away.
+				var half := (b - a).normalized() * long * .5
+				var from := maxf(float(drawn_height(mid.x - half.x, mid.y - half.y)), -.3)
+				var to := maxf(float(drawn_height(mid.x + half.x, mid.y + half.y)), -.3)
+				var rest := maxf((from + to) * .5, maxf(float(drawn_height(mid.x, mid.y)), -.3))
+				var slope := atan2(to - from, long)
+				# A run's last piece ends where the run does, short of the way through.
+				var last := (i == 0 and j == 0) or (i == run.size() - 2 and j == pieces - 1)
+				var span := long if last else long + .7
+				var turn := PI if k % 2 == 1 else 0.0
+				# The big scan climbs from its butt and its trunk lies well over its
+				# lowest root: tipped level, and sunk until the trunk itself rests.
+				var low := rng.randf_range(1.4, 1.65)
+				var high := rng.randf_range(1.1, 1.3)
+				_log('dead_tree_trunk_02', Vector3(mid.x, rest - .36 * low, mid.y), span, low, Vector3(rng.randfn(0.0, .1), yaw + turn + rng.randfn(0.0, .05), rng.randfn(-.09, .02) + (slope if turn == 0.0 else -slope)))
+				_log('dead_tree_trunk_02', Vector3(mid.x, rest + .74 - .36 * high, mid.y), span * rng.randf_range(.75, .92), high, Vector3(rng.randfn(0.0, .18), yaw + PI - turn + rng.randfn(0.0, .12), rng.randfn(-.09, .04) + (-slope if turn == 0.0 else slope)))
+				if k % 2 == 0: _log('dead_tree_trunk', Vector3(mid.x, rest + .5, mid.y), rng.randf_range(2.6, 3.6), rng.randf_range(1.5, 2.0), Vector3(rng.randfn(0.0, .3), yaw + rng.randfn(0.0, .7), rng.randf_range(.2, .45)))
+				solid_at(Transform3D(Basis(Vector3.UP, yaw) * Basis(Vector3.BACK, slope), Vector3(mid.x, rest + .35, mid.y)), Vector3(long + .1, 2.0, .8))
+				for n in 4:
+					var p := mid + (b - a).normalized() * rng.randf_range(-.5, .5) * long + side * rng.randf_range(-.45, .45)
+					caught.branch.append(Transform3D(Basis(Vector3.UP, rng.randf() * TAU).scaled(Vector3.ONE * rng.randf_range(.7, 1.15)), Vector3(p.x, rest + rng.randf_range(0.0, .8), p.y)))
+				var end := mid + side * rng.randf_range(-.3, .3)
+				var id: String = ['branch', 'moss_b', 'stump_a'][k % 3]
+				caught[id].append(Transform3D(Basis(Vector3.UP, rng.randf() * TAU).scaled(Vector3.ONE * rng.randf_range(.7, 1.1)), Vector3(end.x, rest - .1, end.y)))
+				# Pussy willows have taken root behind the jam.
+				var behind := Vector2(mid.x + rng.randf_range(-1.0, 1.0), mid.y - rng.randf_range(1.3, 2.2))
+				if i < run.size() - 1 and mid.y < 0.0 and shore(behind.x, behind.y) > 1.0 and not _by_opening(behind.x, behind.y):
+					caught.willow.append(Transform3D(Basis(Vector3.UP, rng.randf() * TAU).scaled(Vector3.ONE * rng.randf_range(.75, 1.1)), Vector3(behind.x, height(behind.x, behind.y) - .08, behind.y)))
+				k += 1
+	if dress == null: return
+	for id: String in caught:
+		if not caught[id].is_empty(): load('res://maps/photoreal/ScanCover.gd').spread(self, id, caught[id], 26.0, 140.0, true)
+
+## One scanned trunk, `span` metres long and `thick` times as stout as scanned.
+func _log(id: String, at: Vector3, span: float, thick: float, turned: Vector3) -> Node3D:
+	var made: Node3D = scenery(id, at, span, 0.0, 160.0)
+	made.scale = Vector3(made.scale.x, thick, thick)
+	made.rotation = turned
+	made.position = at
+	return made
+
+## A dead pine: the big scanned trunk stood on its butt, the nest in its head.
+func _kite_snag() -> void:
+	var foot: float = drawn_height(SNAG.x, SNAG.y)
+	var snag := _log('dead_tree_trunk_02', Vector3(SNAG.x, foot, SNAG.y), 20.0, 2.4, Vector3(0, 0, PI * .5))
+	# Lying, its middle is its origin; stood up, half of it is below that.
+	snag.position.y = foot + 9.2
+	for mesh in snag.find_children('*', 'MeshInstance3D', true, false): mesh.visibility_range_end = 400.0
+	solid(Vector3(SNAG.x - 1.2, foot + 1.5, SNAG.y), Vector3(1.6, 3.0, 1.6))
+	if dress == null: return
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 77
+	var nest := []
+	for i in 14:
+		var turned := Basis(Vector3.UP, rng.randf() * TAU) * Basis(Vector3.RIGHT, rng.randfn(0.0, .15))
+		nest.append(Transform3D(turned.scaled(Vector3.ONE * rng.randf_range(.9, 1.5)), Vector3(SNAG.x - 1.8 + rng.randfn(0.0, .3), foot + 18.4 + rng.randfn(0.0, .2), SNAG.y + rng.randfn(0.0, .3))))
+	load('res://maps/photoreal/ScanCover.gd').spread(self, 'branch', nest, 60.0, 400.0)
+
 ## What has come down off the hollow bank and lies at its foot: stones washed
 ## out of the soil and broken branches.
 func _slump(foot: Array, high: PackedFloat32Array) -> void:
@@ -225,6 +406,9 @@ func build():
 	_set_riffle_stones()
 	_set_lies()
 	if scanned: _faces()
+	_terrace_face()
+	_drift_jams()
+	_kite_snag()
 	var spots := _tree_spots()
 	if dress != null:
 		dress.wood(spots)
@@ -420,16 +604,31 @@ func current_at(x: float, z: float) -> Vector2:
 # --- What the dresser asks ------------------------------------------------------
 
 func trail(x: float, z: float, _d: float) -> float:
-	return course.path(x, z)
+	var here := Vector2(x, z)
+	var near := 1e9
+	for way: Array in TRAILS:
+		for i in way.size() - 1:
+			near = minf(near, here.distance_squared_to(Geometry2D.get_closest_point_to_segment(here, way[i], way[i + 1])))
+	return sqrt(near)
 func kit_path(x: float, z: float) -> bool:
-	return course.path(x, z) < 1.3
+	return trail(x, z, 0.0) < 1.3
 func kit_clear(x: float, z: float, margin: float) -> bool:
 	if maxf(absf(x), absf(z)) > GROUND_HALF - 4.0 - margin: return false
 	if on_face(x, z, margin): return false
+	# Grass and weeds may grow in an opening; trunks and bushes may not.
+	if margin >= 1.0 and (_by_opening(x, z) or _in_snag_view(x, z) or Vector2(x, z).distance_to(SNAG) < 3.0 + margin): return false
 	return Vector2(x - 35.0, z - 60.0).length() > 1.6 + margin
+func _by_opening(x: float, z: float) -> bool:
+	return OPENINGS.any(func(r: Rect2) -> bool: return r.has_point(Vector2(x, z)))
+func _in_snag_view(x: float, z: float) -> bool:
+	var here := Vector2(x, z)
+	return here.distance_to(Geometry2D.get_closest_point_to_segment(here, SNAG_VIEW, SNAG)) < SNAG_LANE
 ## Whether a face stands over a point, where nothing grows on the terrain.
 func on_face(x: float, z: float, margin := 0.0) -> bool:
 	var here := Vector2(x, z)
+	if absf(x) < 20.5 + margin and absf(x - GULLY_X) > GULLY_HALF:
+		var south := z - terrace_edge(x)
+		if south > -.8 - margin and south < 1.9 + margin: return true
 	if course.outer(x, z) <= .5: return false
 	var d: float = shore(x, z)
 	return (d < 5.4 + margin and _near(here, CLIFF, Vector2(8, 0), 17.0) > .3) or (d < 2.2 + margin and _near(here, UNDERCUT, Vector2(-7, 0), 14.0) > .3)
@@ -526,7 +725,7 @@ func _tree_spots() -> Array:
 		var turn := local.randf() * TAU
 		var pick := local.randf()
 		var d: float = shore(x, z)
-		if d < 2.4 or course.path(x, z) < 2.0 or on_bar(x, z) or not kit_clear(x, z, 1.5): continue
+		if d < 2.4 or trail(x, z, d) < 2.0 or on_bar(x, z) or not kit_clear(x, z, 1.5): continue
 		# Glades on the necks, close wood up the sides.
 		if noise.get_noise_2d(x * .9 + 80.0, z * .9) < lerpf(.08, -.6, smoothstep(8.0, 17.0, d)): continue
 		var kind := 0 if pick < .2 else (2 if pick < .4 else (1 if pick < .78 else 3))
@@ -543,7 +742,7 @@ func life():
 	drift('leaves', Vector3(0, 4, 10), Vector3(44, 2, 44), 60, {
 		'color_a': Color('8f8a34'), 'color_b': Color('b6913c'), 'fall_height': 10.0, 'fall_speed': .4, 'size': .055})
 	drift('motes', Vector3(16, 1.2, 44), Vector3(18, 1, 12), 40, {'blink': 0.0, 'color': Color('fff4d6'), 'size': .018, 'wander': .9, 'rise': .3, 'strength': .45})
-	flock(Vector3(0, 26, 0), 24, 2, 2.2, Color('8b6b4a'), Color('2e2620'), 1.6)
+	flock(Vector3(SNAG.x, 24, SNAG.y), 12, 2, 2.2, Color('8b6b4a'), Color('2e2620'), 1.6)
 	fish_rises(scan_rise_spots(72, 2.5, -.7), 6.0, .3, Color('6a6450'))
 	for at: Array in [[-3, -62, 5.0], [14, -57, 7.0], [15, -11, 8.0], [-6, -9, 8.0], [-12, 37, 8.0], [8, 36, 8.0], [25, 83, 7.0]]:
 		emitter('res://maps/audio/riffle_near.ogg', Vector3(at[0], .2, at[1]), at[2], -6.0, 34.0)
