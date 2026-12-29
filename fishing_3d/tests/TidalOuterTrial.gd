@@ -4,6 +4,7 @@ extends SceneTree
 ## For spatial readback use software Vulkan or a real GPU; dummy rendering
 ## does not preserve MultiMesh buffers.
 const Outer := preload("res://maps/photoreal/TidalOuter.gd")
+const Works := preload("res://maps/photoreal/TidalWorks.gd")
 const Shape := preload("res://maps/photoreal/TidalShape.gd")
 const Catalog := preload("res://maps/MapCatalog.gd")
 var fails := 0
@@ -56,10 +57,10 @@ func run() -> void:
 		elif n is MultiMeshInstance3D and n.visibility_range_begin == 0 and n.material_override is ShaderMaterial and n.material_override.shader != null and n.material_override.shader.resource_path.ends_with("TidalPlant.gdshader"):
 			var d := int(n.visibility_range_end)
 			legacy_first_by_dist[d] = int(legacy_first_by_dist.get(d, 0)) + n.multimesh.instance_count
-			if d != 48: continue
-			for i in n.multimesh.instance_count:
-				var t: Transform3D = n.global_transform * n.multimesh.get_instance_transform(i)
-				anchor.append(Vector2(t.origin.x, t.origin.z))
+	# The dummy renderer reports identity instance transforms. Use the CPU
+	# input that actually fed Outer.prepare, in its original order.
+	for group: Array in Works.windbreak_poses():
+		for t: Transform3D in group: anchor.append(Vector2(t.origin.x, t.origin.z))
 	for k: String in Outer.CAP:
 		count_by_kind[k] = low.get(k, []).size()
 		test(count_by_kind[k] > 0 and count_by_kind[k] <= int(Outer.CAP[k]), k + " budget")
@@ -111,7 +112,14 @@ func run() -> void:
 		generated = Outer.layout(anchor)
 		timings.append(snappedf((Time.get_ticks_usec() - start) / 1000.0, .01))
 	for k: String in Outer.CAP:
-		if k != "pine" or rich: test(generated[k] == planned[k], k + " deterministic")
+		# A Windows bake and a Linux calculation can differ in float roundoff.
+		var same: bool = generated[k].size() == planned[k].size()
+		if same:
+			for i in generated[k].size():
+				if not (generated[k][i] as Transform3D).is_equal_approx(planned[k][i]):
+					same = false
+					break
+		test(same, k + " baked placement matches CPU calculation")
 	# Compare complete transforms on the same inputs after moving the actual map.
 	map.preview_tide_minute(20000.0 * 1440 + 680)
 	test(Outer.layout(anchor) == generated, "tide must not enter RNG, kind, count, basis or low-water xyz")
