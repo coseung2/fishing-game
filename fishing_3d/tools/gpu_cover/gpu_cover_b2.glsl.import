@@ -1,0 +1,13 @@
+[remap]
+
+importer="glsl"
+type="RDShaderFile"
+uid="uid://dhle7ujmokcma"
+path="res://.godot/imported/gpu_cover_b2.glsl-a4455b4f88c0a8380f1dae2835e487f0.res"
+
+[deps]
+
+source_file="res://tools/gpu_cover/gpu_cover_b2.glsl"
+dest_files=["res://.godot/imported/gpu_cover_b2.glsl-a4455b4f88c0a8380f1dae2835e487f0.res"]
+
+[params]
