@@ -1150,11 +1150,13 @@ func _tend_travel() -> void:
 		if not _stilled.is_empty(): _end_trip() # Called off on the way.
 		return
 	if Time.get_ticks_msec()<_travel_at: return
-	# Looking at a card builds nothing: the places share leaf and water
-	# materials, and a place only looked at would leave its wind in them.
+	# Looking at a card reads the place's script but builds nothing: the
+	# places share leaf and water materials, and a place only looked at would
+	# leave its wind in them.
+	var away:=_ahead==null and _builds_ahead() and _travel_to!=map_id
+	if away and not _script_read(MapCatalog.find(_travel_to).script): return
 	if not _start_when_ready: return
-	if _ahead==null and _builds_ahead() and _travel_to!=map_id:
-		preload('res://maps/SkyShaders.gd').ready() # Boot has, if it ran.
+	if away:
 		_ahead_id=_travel_to
 		_ahead=MapCatalog.create(_ahead_id)
 		_ahead_work=Thread.new()
@@ -1163,6 +1165,25 @@ func _tend_travel() -> void:
 	_start_when_ready=false
 	if travel(_travel_to): menu('play',_start_click)
 	_end_trip()
+
+## A place's script, and with it every script, shader and picture it preloads,
+## read on another thread: up to a second the first time in a run, during which
+## the travel picture stood still. True once it is in; one is read at a time.
+var _read_path:=''
+var _read:Resource # Held till the next is read, or it would be let go again.
+var _read_over:=false
+func _script_read(path:String) -> bool:
+	if _read_path!='' and not _read_over:
+		if ResourceLoader.load_threaded_get_status(_read_path)==ResourceLoader.THREAD_LOAD_IN_PROGRESS: return false
+		_read=ResourceLoader.load_threaded_get(_read_path)
+		_read_over=true
+	if _read_path==path: return true
+	preload('res://maps/SkyShaders.gd').ready() # Boot has, if it ran.
+	_read=null
+	_read_path=path
+	# Not to be had this way: MapCatalog.create() reads it itself.
+	_read_over=ResourceLoader.load_threaded_request(path)!=OK
+	return _read_over
 
 ## The place in sight has its own plants' colours, ground and wind again,
 ## whatever was built ahead of it.
