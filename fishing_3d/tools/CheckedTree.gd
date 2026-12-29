@@ -28,6 +28,7 @@ var _script_errors := ScriptErrors.new()
 
 
 func _init() -> void:
+	# 작업 스레드에서도 오류가 나므로 반드시 CONNECT_DEFERRED로 메인 스레드에서 처리한다.
 	_script_errors.first_error.connect(_stop_if_running, CONNECT_DEFERRED)
 	OS.add_logger(_script_errors)
 
