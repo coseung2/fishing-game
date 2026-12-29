@@ -113,6 +113,10 @@ func ground_color(x,z)->Color:
 	if _by_headland(x,z):
 		var up:float=height(x,z)
 		var wet:=maxf(s,_head_shore(x,z))
+		# Damp earth along the foot of the rock and up its face, where the
+		# gravel of the lake bed would otherwise run up it.
+		if up>-.05 and _along(SCARP,x,z).x<2.3 and _along(STAIR,x,z).x>1.6 and _along(LEDGE,x,z).x>_ledge_half(x,z)*.8:
+			return Color('4a4430').lerp(Color('62573a'),.5+n)
 		if up>.05 and wet>0.0:
 			# Packed earth on the stairs, earth and gravel on the shore path,
 			# rock on the face, the wood's floor over the rest.
@@ -350,7 +354,20 @@ func shrine_island():
 	for i in 26:
 		var a=_build_randf()*TAU
 		rocks.append(Transform3D(Basis(Vector3.UP,_build_randf()*TAU).scaled(Vector3(1.3,.7,1.1)*_build_randf_range(.6,1.4)),Vector3(ISLAND.x+cos(a)*7.4,_build_randf_range(-.4,.3),ISLAND.y+sin(a)*7.4)))
-	boulders(rocks,Color('8b857a'))
+	for i in SCARP.size()-1:
+		var a:Vector2=SCARP[i]
+		var b:Vector2=SCARP[i+1]
+		var way:=(b-a).normalized()
+		var into:=Vector2(way.y,-way.x)
+		var run:=rng.randf_range(0.0,.4)
+		while run<a.distance_to(b):
+			var p:=a+way*run+into*rng.randf_range(-.6,.25)
+			var size:=rng.randf_range(.18,.5)
+			var turn:=rng.randf()*TAU
+			run+=rng.randf_range(.3,.8)
+			if _along(LEDGE,p.x,p.y).x<_ledge_half(p.x,p.y) or _along(STAIR,p.x,p.y).x<size+1.6 or float(height(p.x,p.y))<0.0: continue
+			rocks.append(Transform3D(Basis(Vector3.UP,turn).scaled(Vector3(1.2,.8,1.0)*size),Vector3(p.x,float(height(p.x,p.y))+size*.15,p.y)))
+	_mossed_rocks(rocks,Color('8b857a'))
 	var shrine=Vector3(36,height(36,-21),-21)
 	slab(Transform3D(Basis(),shrine+Vector3(0,.3,0)),Vector3(3.2,.6,2.8),stone(Color('aaa496'),false))
 	slab(Transform3D(Basis(),shrine+Vector3(0,1.6,0)),Vector3(2.2,2.0,1.8),material(PLANKS[9]))
@@ -791,7 +808,7 @@ func _stair_stones()->void:
 			var yaw:=atan2(way.x,way.y)+rng.randf_range(-.14,.14)
 			poses[rng.randi()%3].append(Transform3D(Basis(Vector3.UP,yaw).scaled(Vector3(rng.randf_range(.75,1.05),1.0,rng.randf_range(.85,1.15))),Vector3(p.x,drawn_height(p.x,p.y)-.12,p.y)))
 			run+=.6
-	var mat:Material=Fidelity.scan_material('mossy_rock',.9,Color(1.0,1.05,.95)) if scanned else null
+	var mat:Material=Fidelity.scan_material('mossy_rock',.9,Color(.72,.66,.82)) if scanned else null
 	if mat==null: mat=paint('8f9080',.95)
 	for k in 3:
 		if not poses[k].is_empty(): batch(Timber.outcrop(Vector3(2.3,.17,.5),41+k,.9),poses[k],mat)
