@@ -193,7 +193,7 @@ func _boughs(build: Build, fine: bool) -> void:
 		var way := Vector3(cos(s[1]), 0, sin(s[1]))
 		var from := _spine(s[0]) + way * _girth(s[0]) * .55
 		var tip := from + way * (float(s[2]) + _girth(s[0]) * .45) + up * float(s[2]) * float(s[4])
-		_limb(build, [from, from.lerp(tip, .5) + up * .05, tip], float(s[3]) * 1.3, float(s[3]) * .7, 9 if fine else 4,
+		_limb(build, [from, from.lerp(tip, .5) + up * .05, tip], float(s[3]) * 1.3, float(s[3]) * .7, 9 if fine else 3,
 			{'snapped': float(s[3]) * 1.5, 'bark': float(s[0]) < 7.0})
 
 
@@ -372,7 +372,7 @@ func _kite() -> void:
 ## across the line to the next, `x0` to `x1` off the middle; tint by normal.
 static func _loft(build: Build, sections: Array, tint: Callable, x0 := 0.0, x1 := INF) -> void:
 	if x1 == INF: x1 = x0
-	const SIDES := 12
+	const SIDES := 8
 	var first := build.points.size()
 	var rows := sections.size()
 	for i in rows:
