@@ -44,6 +44,8 @@ const TILE := 16.0
 const FAR_FROM := 32.0
 
 static var _made := {}
+## What the place before the last one had its plants wear: id: [place, values].
+static var _lent := {}
 
 
 static func ready() -> bool:
@@ -104,10 +106,36 @@ static func _material(id: String, tall: float) -> Material:
 
 ## Puts a worn material back to how `fresh` is, in place: others hold it too.
 static func _renew(worn: Material, fresh: Material) -> void:
-	if worn is not ShaderMaterial: return
-	for p: Dictionary in worn.shader.get_shader_uniform_list():
-		worn.set_shader_parameter(p.name, fresh.get_shader_parameter(p.name))
-	if worn.next_pass != null and fresh.next_pass != null: _renew(worn.next_pass, fresh.next_pass)
+	_wear(worn, _values(fresh))
+
+
+## Every value of a material and of the passes after it.
+static func _values(of: Material) -> Array:
+	var out := []
+	while of is ShaderMaterial:
+		var pass_ := {}
+		for p: Dictionary in of.shader.get_shader_uniform_list(): pass_[p.name] = of.get_shader_parameter(p.name)
+		out.append(pass_)
+		of = of.next_pass
+	return out
+
+
+static func _wear(on: Material, values: Array) -> void:
+	for pass_: Dictionary in values:
+		if on is not ShaderMaterial: return
+		for key: String in pass_: on.set_shader_parameter(key, pass_[key])
+		on = on.next_pass
+
+
+## The player is in `world`, and no other place is being built. A place built
+## ahead and then not gone to has put its own values on the plants still in
+## sight here: they get back what they wore.
+static func settle(world: Node) -> void:
+	for id: String in _lent:
+		if _lent[id][0] == world.get_instance_id():
+			_wear(_made[id][1], _lent[id][1])
+			_made[id][2] = _lent[id][0]
+	_lent.clear()
 
 
 ## A model read afresh from its file, so its meshes are the caller's to dress.
@@ -138,6 +166,7 @@ static func forms(world, id: String) -> Array:
 	elif _made[id][2] != world.get_instance_id():
 		# The meshes outlive the place, and so does what they wear. The last place
 		# may have fed it its own ground, wind and greens.
+		_lent[id] = [_made[id][2], _values(_made[id][1])]
 		_renew(_made[id][1], _material(id, maxf(_made[id][0][0][0].get_aabb().end.y, .1)))
 		_made[id][2] = world.get_instance_id()
 	if PIECES[id].has('wind') or PIECES[id].has('weed'): world.windy(_made[id][1])
