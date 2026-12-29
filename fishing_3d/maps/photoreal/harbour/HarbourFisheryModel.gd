@@ -216,23 +216,8 @@ static func _material(tag:String,shader:Shader)->Material:
 	return material
 
 
-## Include the actual imported geometry and per-surface tags in the key: the
-## same GLB path can be reimported with other vertices or node transforms.
-## Resource IDs and material instances aren't stable between boots.
-static func _hash_geometry(node:Node,h:HashingContext)->void:
-	var desc:Array=[node.get_child_count()]
-	if node is Node3D:desc.append(node.transform)
-	if node is MeshInstance3D:
-		var mesh:=node.mesh as ArrayMesh
-		if mesh!=null:
-			for i in mesh.get_surface_count():
-				var m:=mesh.surface_get_material(i)
-				desc.append([mesh.surface_get_primitive_type(i),mesh.surface_get_name(i),m.resource_name.to_lower() if m!=null else '',mesh.surface_get_arrays(i)])
-	h.update(var_to_bytes(desc))
-	for child in node.get_children():_hash_geometry(child,h)
-
-static func _part_valid(part:Variant,key:PackedByteArray)->bool:
-	if not part is Dictionary or part.get('key')!=key or not part.get('surfaces') is Dictionary:return false
+static func _part_valid(part:Variant,inputs:Array)->bool:
+	if not part is Dictionary or part.get('input')!=inputs or not part.get('surfaces') is Dictionary:return false
 	for tag:String in TAGS:
 		var a:Variant=part.surfaces.get(tag)
 		if not a is Array or a.size()!=Mesh.ARRAY_MAX:return false
@@ -255,18 +240,17 @@ static func _baked_surfaces(world:Node3D,kind:String,at:Transform3D,size:Vector2
 		return all
 	if not preload('res://maps/photoreal/harbour/HarbourBake.gd').available(world):return build.call()
 	if not can_place(kind,size,floors,storey):return {}
-	var scene:=load(ROOT+str(SPECS[kind].file)) as PackedScene
-	if scene==null:return {}
-	var source:=scene.instantiate()
-	var h:=HashingContext.new()
-	h.start(HashingContext.HASH_SHA256)
-	h.update(var_to_bytes([kind,at,size,floors,storey,strip]))
-	_hash_geometry(source,h)
-	var key:=h.finish()
-	source.free()
-	var make:=func()->Dictionary:return {'key':key,'surfaces':build.call()}
-	var part:Variant=world.keep('harbour_fishery_'+kind,make)
-	if not _part_valid(part,key):return build.call()
+	# The checked source/import/engine/place proof replaces renderer readbacks
+	# on a valid bake. Complete placement/strip inputs remain an independent
+	# guard; stale or malformed records fall back to the original geometry.
+	var inputs:=[kind,at,size,floors,storey,strip]
+	var path:=ROOT+str(SPECS[kind].file)
+	var live:=[null]
+	var make:=func()->Dictionary:
+		live[0]=build.call()
+		return {"input":inputs,"surfaces":live[0]} if not live[0].is_empty() else {}
+	var part:=preload("res://maps/photoreal/harbour/HarbourImportMemo.gd").checked(world,"fishery_"+kind,path,make)
+	if not _part_valid(part,inputs):return live[0] if live[0]!=null else build.call()
 	return part.surfaces
 
 ## Add exactly one visible mesh per finish, no new physics/RNG. Legacy names
