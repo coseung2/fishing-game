@@ -739,20 +739,22 @@ func _face_wall()->void:
 			body.add_child(piece)
 
 ## A wooden rail on the headland side of the stairs, from the rock face to the
-## crest, so the climb is by the stairs.
+## crest, so the climb is by the stairs. It starts down along the face, where the
+## stairs' bank wears it into a slope one could walk up.
 func _stair_rail()->void:
 	var a:Vector2=STAIR[0]
 	var b:Vector2=STAIR[1]
 	var way:=(b-a).normalized()
 	var side:=Vector2(way.y,-way.x)
 	var posts:=[]
+	for p:Vector2 in [Vector2(59.4,5.0),Vector2(60.6,6.6),Vector2(61.8,8.2),Vector2(63.0,9.8),Vector2(64.1,11.2)]:
+		posts.append(Vector3(p.x,drawn_height(p.x,p.y),p.y))
 	var run:=0.0
 	while run<a.distance_to(b)-2.0:
 		var p:=a+way*run+side*1.85
 		run+=1.6
-		if not _inland_at(p+way*2.4): continue
+		if p.x<65.0: continue
 		posts.append(Vector3(p.x,drawn_height(p.x,p.y),p.y))
-	if posts.size()<2: return
 	var body:=StaticBody3D.new()
 	add_child(body)
 	var stakes:=[]
