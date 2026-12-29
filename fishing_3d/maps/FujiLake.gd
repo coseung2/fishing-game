@@ -731,11 +731,14 @@ func _face_wall()->void:
 			var low:float=height(p.x-into.x*.2,p.y-into.y*.2)
 			var high:float=maxf(height(p.x+into.x*1.2,p.y+into.y*1.2),low+.8)
 			if _lip(p.x,p.y,_lie(p.x,p.y),_along(SCARP,p.x,p.y))<1.0 or _along(STAIR,p.x,p.y).x<4.0: continue
+			# Flush with the drawn ground on the uphill side.
+			var top:float=drawn_height(p.x+into.x*.8,p.y+into.y*.8)
+			if top-low<.3: continue
 			var piece:=CollisionShape3D.new()
 			var box:=BoxShape3D.new()
-			box.size=Vector3(.3,high-low,1.15)
+			box.size=Vector3(.3,top-low,1.15)
 			piece.shape=box
-			piece.position=Vector3(p.x+into.x*.65,(low+high)*.5-.05,p.y+into.y*.65)
+			piece.position=Vector3(p.x+into.x*.65,(low+top)*.5,p.y+into.y*.65)
 			piece.rotation.y=atan2(way.x,way.y)
 			body.add_child(piece)
 
