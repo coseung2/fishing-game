@@ -167,6 +167,29 @@ func _run() -> void:
 	var near: float = await _walk(p, Vector2(-1.0, 0.0), Vector2(-4.0, 0.0), 3.0)
 	check(p.position.x > -2.5 + .3 and near > 1.7, "the wall was passed: %s" % p.position)
 	check(absf(p.position.y - _height(p.position.x, p.position.z)) < .06, "lifted at the wall: %s" % p.position)
+	# Shut in on every side, however high: back to where it came from.
+	near = await _walk(p, Vector2(-1.0, 3.6), Vector2(-1.0, 1.6), 3.0)
+	check(near < .3, "did not come to be shut in: %s" % p.position)
+	var came: Vector3 = p.position
+	var pit := StaticBody3D.new()
+	for i in 8:
+		var side := CollisionShape3D.new()
+		var box := BoxShape3D.new()
+		box.size = Vector3(.5, 4, .3)
+		side.shape = box
+		side.transform = Transform3D(Basis(Vector3.UP, i * TAU / 8.0), Vector3.ZERO).translated_local(Vector3(0, 0, -.465))
+		pit.add_child(side)
+	pit.position = came
+	root.add_child(pit)
+	await physics_frame
+	_press(true)
+	for i in 90:
+		await physics_frame
+		p.step(DT, true)
+	_press(false)
+	check(p.position.distance_to(came) > .6 and p.position.distance_to(came) < 2.5, "still shut in, or put far away: %s from %s" % [p.position, came])
+	pit.queue_free()
+	await physics_frame
 	p.wade = 50.0
 	var hung: Vector2i = await _hang(p)
 	check(hung.x > 0, "the round stone no longer catches anyone: this case checks nothing")
