@@ -127,8 +127,10 @@ def select_checks(project):
     return trials
 
 
-# CI runs the gated trials in two parallel jobs: in name order, taken in turns.
-TEST_SHARDS = ("tests-1", "tests-2")
+# Four independent runners, allocated deterministically from observed runtimes.
+# Timing only influences assignment, never discovery, markers, args or limits.
+TEST_SHARDS = ("tests-1", "tests-2", "tests-3", "tests-4")
+LOOK_SHARDS = ("look-1", "look-2")
 NATIVE_SHARD = TEST_SHARDS[0]
 NATIVE_LIBRARY = "libfishing_godot.so"
 NATIVE_MANIFEST = "manifest.json"
@@ -250,7 +252,17 @@ def shard_trials(trials, only):
     """The trials of one shard; every trial for any other phase."""
     if only not in TEST_SHARDS:
         return trials
-    return {name: trials[name] for name in list(trials)[TEST_SHARDS.index(only)::len(TEST_SHARDS)]}
+    # Longest estimated jobs first; reserve time for native and notice phases.
+    # Unknown/new tests still participate and receive a conservative estimate.
+    weights = json.loads(Path(__file__).with_name("trial_timings.json").read_text(encoding="utf-8"))["seconds"]
+    loads = [30, 0, 0, 20]
+    assigned = [set() for _ in TEST_SHARDS]
+    for name in sorted(trials, key=lambda n: (-weights.get(n, 30), n)):
+        index = min(range(len(TEST_SHARDS)), key=lambda i: (loads[i], i))
+        assigned[index].add(name)
+        loads[index] += weights.get(name, 30)
+    # Retain the original name order within every runner.
+    return {name: trials[name] for name in trials if name in assigned[TEST_SHARDS.index(only)]}
 
 
 # The sea swell lives twice: maps/Swell.gdshaderinc draws it, MapBase.swell_at
@@ -964,9 +976,9 @@ def stream_shader_check(command, *, cwd, env, limit, marker,
     return report
 
 
-REQUIRED_PHASES = (*TEST_SHARDS, "shader-check", "look", "export")
-# "tests" runs both shards at once, for a local run.
-INDEPENDENT_PHASES = ("tests", *REQUIRED_PHASES)
+REQUIRED_PHASES = (*TEST_SHARDS, "shader-check", *LOOK_SHARDS, "export")
+# Local combined Classic and look commands retain their unsplit behavior.
+INDEPENDENT_PHASES = ("tests", "look", *REQUIRED_PHASES)
 LOG_LIMIT = 16 * 1024 * 1024
 MIB = 1024 * 1024
 SHADER_RSS_LIMIT = 10 * 1024 * MIB
@@ -1496,6 +1508,9 @@ def verify_evidence(directory, look, native_directory):
     wanted = {f"gate-evidence-{mode}-{attempt}" for mode in REQUIRED_PHASES}
     if {p.name for p in directory.iterdir()} != wanted:
         raise SystemExit("Missing/extra same-attempt phase artifacts")
+    look_wanted = {f"{mode}-{attempt}" for mode in LOOK_SHARDS}
+    if look.is_symlink() or not look.is_dir() or {p.name for p in look.iterdir()} != look_wanted:
+        raise SystemExit("Missing/extra same-attempt review sheet artifacts")
     for mode in REQUIRED_PHASES:
         phase = directory / f"gate-evidence-{mode}-{attempt}"
         if phase.is_symlink() or not phase.is_dir():
@@ -1508,7 +1523,10 @@ def verify_evidence(directory, look, native_directory):
         if file_sha(phase / "started.json") != receipt["started_sha256"] or file_sha(phase / "steps.jsonl") != receipt["journal_sha256"]:
             raise SystemExit(f"Invalid receipt hashes: {mode}")
         plan = []
-        verify(work, shaders=mode in ("shader-check", "look"), look=look if mode == "look" else None,
+        mode_look = look / f"{mode}-{attempt}" if mode in LOOK_SHARDS else None
+        if mode_look is not None and (mode_look.is_symlink() or not mode_look.is_dir()):
+            raise SystemExit("Invalid review sheet artifact directory")
+        verify(work, shaders=mode in ("shader-check", *LOOK_SHARDS), look=mode_look,
                only=mode, plan=plan, identity=exact)
         steps = receipt["steps"]
         if [step["plan"] for step in steps] != plan:
@@ -1538,8 +1556,8 @@ def verify_evidence(directory, look, native_directory):
         if [json.loads(x) for x in (phase / "steps.jsonl").read_text().splitlines()] != journal or {p.name for p in phase.iterdir()} != files:
             raise SystemExit(f"Missing/extra/incomplete command journal: {mode}")
         extra = receipt["extra"]
-        if mode == "look":
-            if extra != {"look": look_files(look, steps)}:
+        if mode in LOOK_SHARDS:
+            if extra != {"look": look_files(mode_look, steps)}:
                 raise SystemExit("Downloaded review PNG hashes differ")
         elif mode == "export":
             meta = extra.get("export", {})
@@ -1732,7 +1750,7 @@ def verify(work, shaders=False, look=None, only=None, evidence=None, plan=None, 
     plain = project / "override.cfg"
     tests = only in (None, "tests", *TEST_SHARDS)
     check_shaders = shaders and only in (None, "shaders-export", "shader-check")
-    draw_look = shaders and look is not None and only in (None, "shaders-export", "look")
+    draw_look = shaders and look is not None and only in (None, "shaders-export", "look", *LOOK_SHARDS)
     export = only in (None, "shaders-export", "export")
     visual_override = "[rendering]\ntextures/default_filters/anisotropic_filtering_level=0\n"
     run("--version", marker=VERSION_MARKER)
@@ -1799,27 +1817,37 @@ def verify(work, shaders=False, look=None, only=None, evidence=None, plan=None, 
             if not check_shaders:
                 plain.write_text(visual_override, encoding="utf-8")
             look.mkdir(parents=True, exist_ok=True)
+        # Balance the independent draw commands using the five successful
+        # hosted runs. All commands, including the non-PNG probes, remain in
+        # the legacy combined order when not executing a CI look shard.
+        def look_run(shard, *args, **kwargs):
+            if only not in LOOK_SHARDS or only == LOOK_SHARDS[shard - 1]:
+                run(*args, **kwargs)
+
         for fish in LOOK_FISH:
-            run("--rendering-method", "forward_plus", "--rendering-driver", "vulkan",
+            look_run(1 if fish in (1, 12) else 2, "--rendering-method", "forward_plus", "--rendering-driver", "vulkan",
                 "--script", "tools/fish/preview.gd", "++", str(fish),
                 str(look / f"fish_{fish}_forward_plus.png"), display=True, limit=300,
                 marker=r"(?m)^PREVIEW .+ OK$")
         # The nature kit (assets/photoreal/nature) is Forward+ only.
-        run("--rendering-method", "forward_plus", "--rendering-driver", "vulkan",
+        look_run(1, "--rendering-method", "forward_plus", "--rendering-driver", "vulkan",
             "--script", "tools/scenery/nature_preview.gd", "++", str(look / "nature_forward_plus.png"),
             display=True, limit=300, marker=r"(?m)^NATURE_PREVIEW \d+ pieces OK$")
         # The downloaded plants that scenery() bends in the wind (MapBase.SWAYING).
-        run("--rendering-method", "forward_plus", "--rendering-driver", "vulkan",
+        look_run(2, "--rendering-method", "forward_plus", "--rendering-driver", "vulkan",
             "--script", "tools/scenery/plant_sway_preview.gd", "++", str(look / "plant_sway_forward_plus.png"),
             display=True, limit=300, marker=r"(?m)^PLANT_SWAY [1-9]\d* plants OK$")
         # And where each place sets it (its ground and kit layer only).
         for place, sheet in LOOK_PLACES:
+            shard = 1 if place in ("tidal_flat", "amazon_blackwater", "solgae_bend") else 2
             cover, pieces = kit_asks(place)
             if not cover:
-                print(f"PLACE_PREVIEW {place} skipped: its kit asks for no cover", flush=True)
+                if only not in LOOK_SHARDS or only == LOOK_SHARDS[shard - 1]:
+                    print(f"PLACE_PREVIEW {place} skipped: its kit asks for no cover", flush=True)
                 continue
             some = r"[1-9]\d*" if pieces else "0"
-            run("--rendering-method", "forward_plus", "--rendering-driver", "vulkan",
+            look_run(shard,
+                "--rendering-method", "forward_plus", "--rendering-driver", "vulkan",
                 "--script", "tools/scenery/place_kit_preview.gd", "++", place,
                 str(look / f"{sheet}_forward_plus.png"), display=True, limit=420,
                 marker=[rf"(?m)^PLACE_PREVIEW_SHALLOW {place} at=\S+ depth=0\.\d+ light=\d\.\d+ lit=\d\.\d+ peak=\d+$",
@@ -1830,13 +1858,13 @@ def verify(work, shaders=False, look=None, only=None, evidence=None, plan=None, 
         # place five times a frame, which takes the software renderer
         # longer than this step has; it is for a graphics card. Here it
         # is only parsed, so a broken script fails the gate.
-        run("--check-only", "--script", "tools/scenery/water_ab_probe.gd", limit=120)
+        look_run(1, "--check-only", "--script", "tools/scenery/water_ab_probe.gd", limit=120)
         # And every place whose look gives its shore a swash and wet rim
         # (a kit or a "shore"), each built whole as the game builds it: checked
         # and measured, not drawn (drawing whole places on the software
         # renderer takes minutes each; pass a PNG to draw them locally).
         # The estuary couples its shore contact to real bed depth and swell.
-        run("--rendering-method", "forward_plus", "--rendering-driver", "vulkan",
+        look_run(2, "--rendering-method", "forward_plus", "--rendering-driver", "vulkan",
             "--script", "tools/scenery/shore_swash_preview.gd",
             display=True, limit=420,
             marker=[*(rf"(?m)^SHORE_SWASH {place} at=\S+ rise=\d+\.\dcm travel=\d+\.\dcm$" for place in SHORE_PLACES),
@@ -1923,8 +1951,8 @@ def main():
                         help="With --shaders, also save the fish, nature kit and placed kit sheets as PNG files in DIR")
     parser.add_argument("--shaders", action="store_true",
                         help="Also compile every shader on Forward+ and draw the look sheets (needs xvfb-run and Mesa)")
-    parser.add_argument("--only", choices=("tests", *TEST_SHARDS, "shaders-export", "shader-check", "look", "export"),
-                        help="Run legacy Classic tests (or CI halves: tests-1 also requires the native artifact), an independent shader-check/look/export phase, or legacy shaders-export "
+    parser.add_argument("--only", choices=("tests", *TEST_SHARDS, "shaders-export", "shader-check", "look", *LOOK_SHARDS, "export"),
+                        help="Run legacy Classic tests (or CI shards: tests-1 also requires the native artifact), an independent shader-check/look/export phase, or legacy shaders-export "
                              "(shader check, optional look sheets and Windows export; give --shaders too)")
     parser.add_argument("--evidence", type=Path, help="Persist strict per-phase logs and terminal receipt outside the temporary work copy")
     parser.add_argument("--verify-evidence", type=Path, help="Verify downloaded same-attempt required phase artifacts without running Godot")
@@ -1979,7 +2007,7 @@ def main():
         parser.error("--evidence requires one independent phase")
     if args.only == "shader-check" and (not args.shaders or args.look):
         parser.error("--only shader-check needs --shaders and no --look")
-    if args.only == "look" and (not args.shaders or not args.look):
+    if args.only in ("look", *LOOK_SHARDS) and (not args.shaders or not args.look):
         parser.error("--only look needs --shaders and --look")
     if args.only == "export" and (args.shaders or args.look):
         parser.error("--only export does not compile shaders or draw look sheets")
@@ -2024,7 +2052,7 @@ def execute_gate(args, evidence=None):
             swell_twins(work / "fishing_3d")
             swash_twins(work / "fishing_3d")
             # The split shader/look jobs never need release export templates.
-            if args.only in ("shader-check", "look"):
+            if args.only in ("shader-check", "look", *LOOK_SHARDS):
                 install(work, args.archives, templates=False)
             else:
                 install(work, args.archives)

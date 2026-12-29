@@ -170,9 +170,9 @@ jobs:
           path: .gate-import-v2
           key: ${{ steps.identity.outputs.key }}
 
-  # Four required jobs, each with its own renderer/temporary project and
-  # evidence artifact; trials runs as two halves side by side. verify keeps the
-  # existing required status name.
+  # Independent required jobs, each with its own temporary project and
+  # strict evidence artifact. Trial and look commands run in parallel shards;
+  # verify keeps the existing required status name.
   trials:
     needs: [import-seed, native-core]
     if: github.event_name == 'workflow_dispatch' || github.event.pull_request.head.repo.full_name == github.repository
@@ -182,7 +182,7 @@ jobs:
       fail-fast: false
       matrix:
         # Keep in step with TEST_SHARDS in ci/godot_gate.py.
-        shard: [1, 2]
+        shard: [1, 2, 3, 4]
     steps:
       - name: Check out the event revision with project LFS assets
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -281,6 +281,11 @@ jobs:
     if: github.event_name == 'workflow_dispatch' || github.event.pull_request.head.repo.full_name == github.repository
     runs-on: ubuntu-24.04
     timeout-minutes: 75
+    strategy:
+      fail-fast: false
+      matrix:
+        # Keep in step with LOOK_SHARDS in ci/godot_gate.py.
+        shard: [1, 2]
     env:
       MESA_SHADER_CACHE_DIR: ${{ github.workspace }}/.cache/mesa_shader_cache
     steps:
@@ -306,8 +311,9 @@ jobs:
         timeout-minutes: 5
         with:
           path: .cache/mesa_shader_cache
-          key: mesa-shader-cache-${{ runner.os }}-4.8-6b1d9928d-look-${{ hashFiles('fishing_3d/project.godot', 'fishing_3d/**/*.gdshader', 'fishing_3d/**/*.gdshaderinc') }}
+          key: mesa-shader-cache-${{ runner.os }}-4.8-6b1d9928d-look-${{ matrix.shard }}-${{ hashFiles('fishing_3d/project.godot', 'fishing_3d/**/*.gdshader', 'fishing_3d/**/*.gdshaderinc') }}
           restore-keys: |
+            mesa-shader-cache-${{ runner.os }}-4.8-6b1d9928d-look-${{ matrix.shard }}-
             mesa-shader-cache-${{ runner.os }}-4.8-6b1d9928d-look-
             mesa-shader-cache-${{ runner.os }}-4.8-6b1d9928d-
       - name: Install a virtual display and software GPU for the review sheets
@@ -317,12 +323,12 @@ jobs:
           sudo apt-get install -y -q --no-install-recommends xvfb xauth mesa-vulkan-drivers libvulkan1 libgl1-mesa-dri libgl1 libegl1 libglx-mesa0
       - name: Draw Forward+ review sheets
         timeout-minutes: 65
-        run: python3 -I ci/godot_gate.py --only look --shaders --look ci-look --read-import-snapshot .gate-import-v2 --evidence ci-evidence
+        run: python3 -I ci/godot_gate.py --only look-${{ matrix.shard }} --shaders --look ci-look --read-import-snapshot .gate-import-v2 --evidence ci-evidence
       - name: Keep the fish, nature kit and placed kit sheets for review
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: look-${{ github.run_attempt }}
+          name: look-${{ matrix.shard }}-${{ github.run_attempt }}
           path: ci-look/*.png
           if-no-files-found: error
           retention-days: 14
@@ -330,7 +336,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: gate-evidence-look-${{ github.run_attempt }}
+          name: gate-evidence-look-${{ matrix.shard }}-${{ github.run_attempt }}
           path: ci-evidence/
           if-no-files-found: error
           retention-days: 14
@@ -377,7 +383,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     steps:
-      - name: The native core, contract tests and all four required jobs completed
+      - name: The native core, contract tests and all required job matrices completed
         env:
           NATIVE_CORE: ${{ needs['native-core'].result }}
           CONTRACTS: ${{ needs.contracts.result }}
@@ -408,8 +414,9 @@ jobs:
       - name: Download this attempt's actual review sheets
         uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
         with:
-          name: look-${{ github.run_attempt }}
+          pattern: look-*-${{ github.run_attempt }}
           path: gate-look
+          merge-multiple: false
       - name: Download this attempt's native library for independent receipt verification
         uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
         with:

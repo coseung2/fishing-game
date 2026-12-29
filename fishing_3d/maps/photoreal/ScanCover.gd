@@ -44,6 +44,8 @@ const TILE := 16.0
 const FAR_FROM := 32.0
 
 static var _made := {}
+## What the place before the last one had its plants wear: id: [place, values].
+static var _lent := {}
 
 
 static func ready() -> bool:
@@ -102,6 +104,40 @@ static func _material(id: String, tall: float) -> Material:
 	return s
 
 
+## Puts a worn material back to how `fresh` is, in place: others hold it too.
+static func _renew(worn: Material, fresh: Material) -> void:
+	_wear(worn, _values(fresh))
+
+
+## Every value of a material and of the passes after it.
+static func _values(of: Material) -> Array:
+	var out := []
+	while of is ShaderMaterial:
+		var pass_ := {}
+		for p: Dictionary in of.shader.get_shader_uniform_list(): pass_[p.name] = of.get_shader_parameter(p.name)
+		out.append(pass_)
+		of = of.next_pass
+	return out
+
+
+static func _wear(on: Material, values: Array) -> void:
+	for pass_: Dictionary in values:
+		if on is not ShaderMaterial: return
+		for key: String in pass_: on.set_shader_parameter(key, pass_[key])
+		on = on.next_pass
+
+
+## The player is in `world`, and no other place is being built. A place built
+## ahead and then not gone to has put its own values on the plants still in
+## sight here: they get back what they wore.
+static func settle(world: Node) -> void:
+	for id: String in _lent:
+		if _lent[id][0] == world.get_instance_id():
+			_wear(_made[id][1], _lent[id][1])
+			_made[id][2] = _lent[id][0]
+	_lent.clear()
+
+
 ## A model read afresh from its file, so its meshes are the caller's to dress.
 ## Copying a loaded mesh instead reads it back from the renderer, which waits.
 static func own_scene(path: String) -> Node:
@@ -126,9 +162,15 @@ static func forms(world, id: String) -> Array:
 			if pair.size() < 2: break
 			out.append(pair)
 		scene.free()
-		_made[id] = [out, mat]
+		_made[id] = [out, mat, world.get_instance_id()]
+	elif _made[id][2] != world.get_instance_id():
+		# The meshes outlive the place, and so does what they wear. The last place
+		# may have fed it its own ground, wind and greens.
+		_lent[id] = [_made[id][2], _values(_made[id][1])]
+		_renew(_made[id][1], _material(id, maxf(_made[id][0][0][0].get_aabb().end.y, .1)))
+		_made[id][2] = world.get_instance_id()
 	if PIECES[id].has('wind') or PIECES[id].has('weed'): world.windy(_made[id][1])
-	# The material outlives the place: each place says anew how far round the
+	# Each place says for itself how far round the
 	# player its weeds lean aside (0: they stand).
 	if PIECES[id].has('wind'): _made[id][1].set_shader_parameter('parting', float(world.get('weeds_part') if world.get('weeds_part') != null else 0.0) if id in ['shrub', 'herb', 'willow'] else 0.0)
 	return _made[id][0]
