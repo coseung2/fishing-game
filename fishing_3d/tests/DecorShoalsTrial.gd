@@ -116,7 +116,12 @@ func exercise(w, life, id: String, draw: bool) -> Array:
 
 func run() -> void:
 	var actual := OS.get_cmdline_user_args().has('--actual')
-	var draw := not OS.get_cmdline_user_args().has('--no-decorative-shoals')
+	var args := OS.get_cmdline_user_args()
+	var draw := '--decorative-shoals' in args and '--no-decorative-shoals' not in args
+	var probe = preload('res://maps/LakeLife.gd').new()
+	check(probe.decorative_shoals == draw, 'launch default OFF, explicit ON, explicit OFF takes precedence')
+	probe.free()
+	print('DECOR_LAUNCH draw=', draw, ' args=', args)
 	var id_arg := ''
 	for arg: String in OS.get_cmdline_user_args():
 		if arg.begins_with('--map='): id_arg = arg.trim_prefix('--map=')
@@ -129,6 +134,8 @@ func run() -> void:
 		w.set_audible(false)
 		print('DECOR_MAP ', id, ' scanned=', w.scanned, ' us=', Time.get_ticks_usec() - began)
 		var original = life_of(w, id)
+		if original != null:
+			check(original.decorative_shoals == draw, id + ' actual place inherits launch choice')
 		if actual:
 			check(w.scanned and original != null, id + ' real scanned construction')
 			print('DECOR_WORLD ', id, ' signature=', digest([w.motion_rng.state, w._construction_rng.state, w.rise_spots, w.rise_every, w._next_rise, w.rises.size()]))

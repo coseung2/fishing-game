@@ -58,9 +58,10 @@ var _clock := 0.0
 var _seen := Vector3.ZERO
 var _speed := 0.0
 var _still := 0.0
-## Diagnostic A/B switch, read for each new place. No setting or save field.
+## Decoration is off by default. Explicit opt-in remains for repeatable A/B tests.
+## The explicit OFF flag wins if both are supplied; no setting or save field.
 ## SmeltShoals and CypressLife have their own installation paths and are unchanged.
-var decorative_shoals := not OS.get_cmdline_user_args().has("--no-decorative-shoals")
+var decorative_shoals := OS.get_cmdline_user_args().has("--decorative-shoals") and not OS.get_cmdline_user_args().has("--no-decorative-shoals")
 var _shoals := []
 var _darters := []
 var _skaters := []
