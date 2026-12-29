@@ -6,6 +6,17 @@ extends SceneTree
 const Baked := preload("res://maps/Baked.gd")
 const MapCatalog := preload("res://maps/MapCatalog.gd")
 
+# A current source key alone does not prove the expensive parts were recorded.
+const ARRIVAL_PARTS := {
+	"amazon_blackwater": ["bank_trees_0", "shrubs_0", "thicket_0", "floor_plants_0"],
+	"casimbu_riffle": ["crevice_shrubs_0", "ridge_field_0", "rapids_bed_0"],
+	"cypress_bayou": ["cypress_yoyo_0", "cypress_forest_floor_0"],
+	"estuary_breakwater": ["harbour_letters_0", "harbour_forest_floor_0", "harbour_fishery_AuctionHall_0"],
+	"jeju_rocks": ["gap_floor_0"],
+	"mist_valley": ["falls_massif_0", "falls_contacts_0", "pavilion_0", "log_bridge_0"],
+	"tidal_flat": ["nets_0", "near_0", "worm_sites_0", "outer_layout_0", "spill_shades_0"],
+}
+
 var checks := 0
 var failures := 0
 
@@ -25,6 +36,8 @@ func _initialize() -> void:
 		var parts := Baked.read(place.id)
 		check(parts.has("ground_0") and (parts.get("ground_0", []) as Array).size() == Mesh.ARRAY_MAX
 			and not (parts.ground_0[Mesh.ARRAY_VERTEX] as PackedVector3Array).is_empty(), "%s keeps its ground" % place.id)
+		for part: String in ARRIVAL_PARTS.get(place.id, []):
+			check(parts.has(part), "%s is missing %s: run tools/BakePlaces.gd" % [place.id, part])
 	var lake := Baked.read("sanbit_reservoir")
 	check(lake.has("hills_0") and lake.has("stones_0"), "the reservoir keeps its hills and stones")
 	for row: Array in lake.stones_0.rows:
