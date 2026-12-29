@@ -37,4 +37,7 @@ static func _fonts() -> Array:
 
 
 static func _read() -> FontFile:
-	return ResourceLoader.load('res://Gowun.ttf', 'FontFile', ResourceLoader.CACHE_MODE_IGNORE)
+	var font: FontFile = ResourceLoader.load('res://Gowun.ttf', 'FontFile', ResourceLoader.CACHE_MODE_IGNORE)
+	# Never the shared one instead: a sign in the engine's own font is better than a dead game.
+	if font == null: push_error('PlaceFont could not read its own Gowun.ttf')
+	return font if font != null else FontFile.new()

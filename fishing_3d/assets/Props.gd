@@ -243,16 +243,24 @@ static func attach_label(parent:Node,label:Label3D,anchor:Node) -> void:
 	parent.add_child(label)
 	parent.move_child(label,index)
 
+## `px` is the letters' height in fours of a millimetre. They are drawn from
+## glyphs four times that fine, and without Label3D's own black rim of twelve
+## pixels, which filled the counters of anything this small.
 static func lettering(parent,pos,lines,px,hex,metres=1.4,place=null) -> void:
 	var anchor:=label_anchor(parent)
 	var put:=func():
 		var l=Label3D.new()
 		l.text=lines
-		l.font=preload('res://maps/PlaceFont.gd').font()
-		l.font_size=px
-		l.pixel_size=.004
+		# A sign painter's stroke; the hand-written font alone is too thin to read from the path.
+		var bold:=FontVariation.new()
+		bold.base_font=preload('res://maps/PlaceFont.gd').font()
+		bold.variation_embolden=.8
+		l.font=bold
+		l.font_size=px*4
+		l.pixel_size=.001
+		l.outline_size=0
 		l.modulate=Color(hex)
-		l.width=metres/.004
+		l.width=metres/.001
 		l.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER
 		l.position=pos
 		attach_label(parent,l,anchor)
@@ -269,31 +277,34 @@ static func sign_info(place=null):
 	var wood=finish('6b5236',.85)
 	var paint=finish('efe8d2',.75)
 	var iron=finish('3d3128',.6,.45)
-	for x in [-.62,.62]: box(n,Vector3(x,.95,0),Vector3(.11,1.9,.11),wood)
+	# The posts stand behind the board, which carries one painted face: bare wood
+	# between three painted planks cut the words like two more posts.
+	for x in [-.62,.62]: box(n,Vector3(x,.95,-.106),Vector3(.11,1.9,.11),wood)
 	# Three board planks with joints and staggered battens on the back.
 	for k in 3:
 		var x=-.52+k*.52
 		var plank=box(n,Vector3(x,1.38,0),Vector3(.505,.98,.045),wood)
 		plank.rotation.z=(k-1)*.006
-		box(n,Vector3(x,1.38,.024),Vector3(.45,.86,.008),paint)
+	box(n,Vector3(0,1.38,.025),Vector3(1.47,.86,.008),paint)
 	for y in [1.06,1.7]:
 		box(n,Vector3(0,y,-.036),Vector3(1.58,.07,.03),wood)
 		for x in [-.52,0,.52]: tube(n,Vector3(x,y,-.058),.024,.012,.012,iron,Vector3(PI/2,0,0))
 	for x in [-.4,.4]:
 		tube(n,Vector3(x,1.88,.02),.03,.011,.011,iron,Vector3(PI/2,0,0))
-	box(n,Vector3(0,1.9,.052),Vector3(1.76,.07,.2),wood)
+	box(n,Vector3(0,1.9,-.04),Vector3(1.76,.07,.3),wood)
 	lettering(n,Vector3(0,1.6,.03),'산빛 저수지',54,'1d2a26',1.4,place)
 	lettering(n,Vector3(0,1.24,.03),'수심 위험, 수영 금지\n배수구 근처 낚시 금지',28,'3a3a34',1.4,place)
 	return n
 
 static func sign_warning(place=null):
 	var n=Node3D.new()
-	tube(n,Vector3(0,1.1,0),2.2,.03,.03,finish('9aa3a6',.45,.6))
+	# The post stands behind the plate, not through it.
+	tube(n,Vector3(0,1.1,-.045),2.2,.03,.03,finish('9aa3a6',.45,.6))
 	box(n,Vector3(0,1.72,0),Vector3(.5,.64,.03),finish('f2c21b',.4))
 	box(n,Vector3(0,1.72,.017),Vector3(.44,.58,.004),finish('1c1c1a',.5))
 	box(n,Vector3(0,1.72,.02),Vector3(.4,.54,.004),finish('f2c21b',.4))
 	lettering(n,Vector3(0,1.86,.026),'위험',40,'141410',.4,place)
-	lettering(n,Vector3(0,1.6,.026),'물가에\n접근 금지',28,'141410',.4,place)
+	lettering(n,Vector3(0,1.6,.026),'물가에\n접근 금지',24,'141410',.4,place)
 	return n
 
 static func dam_gate():
