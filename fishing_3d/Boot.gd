@@ -1,5 +1,5 @@
 extends Node
-## The first scene, the loading screen: the game's name over the reservoir's
+## The first scene, the loading screen: the game's name over the last fishing place's
 ## picture, what is being made ready and how far it is, while the game is read
 ## and its first place built behind it. Then the live view comes through; the
 ## picture is the title's own view, so it simply comes alive.
@@ -8,7 +8,11 @@ extends Node
 const Fidelity := preload("res://maps/Fidelity.gd")
 const GAME := "res://Lake.tscn"
 const SAVE := "user://reservoir_demo_v1.json" # Lake.SAVE; loading Lake here would hold up the picture.
+const Maps := preload("res://maps/MapCatalog.gd")
+const Position := preload("res://scripts/save/FishingPosition.gd")
 const PICTURE := "res://ui/art/arrival_sanbit_reservoir.webp"
+var _saved_position: Dictionary
+var _arrival_id := Maps.DEFAULT
 const SETTLE := 10 # Frames for the first pipelines, under the picture.
 const FADE := 0.7
 const Kit := preload("res://ui/Kit.gd")
@@ -36,12 +40,16 @@ var _first := first_time(_card)
 
 
 func _ready() -> void:
+	_saved_position = Position.read(SAVE)
+	_arrival_id = arrival_id(_saved_position)
 	# An exported game without the native fight quietly uses the old one, so
 	# leave that in the log. Nothing on screen, and nothing while developing.
 	if OS.has_feature("template") and not load("res://scripts/fishing/RustTug.gd").available():
 		push_error("Native fight missing: RustFishingFight (fishing_godot.dll) is not loaded or has another ABI. Using the old fight.")
 	if not Fidelity.photoreal():
-		_begin.call_deferred(load(GAME).instantiate())
+		var first: Node = load(GAME).instantiate()
+		first.prepare_resume(_arrival_id, _saved_position)
+		_begin.call_deferred(first)
 		return
 	# The window as the player left it, before the first picture is in it.
 	var graphics := preload("res://scripts/save/Graphics.gd")
@@ -68,6 +76,9 @@ func _ready() -> void:
 	_stage("물가를 만드는 중", READ)
 	_building = 0.0
 	var game: Node = scene.instantiate()
+	# The scene loader is finished. Resolve the selected map's resources now,
+	# before launching its builder; never build a discarded reservoir.
+	game.prepare_resume(_arrival_id, _saved_position)
 	await _frames(1)
 	# Its own stream of chance, so the shared global RNG keeps its own state.
 	game.w.enable_private_construction_rng()
@@ -132,13 +143,23 @@ func _frames(count: int) -> void:
 		await get_tree().process_frame
 
 
+static func arrival_id(saved: Dictionary) -> String:
+	var id: String = saved.get("place", Maps.DEFAULT)
+	return Maps.DEFAULT if Maps.find(id).is_empty() else id
+
+
+static func arrival_picture(id: String) -> String:
+	var path := "res://ui/art/arrival_%s.webp" % id
+	return path if ResourceLoader.exists(path) else PICTURE
+
+
 func _show_cover() -> void:
 	_layer.layer = 90
 	add_child(_layer)
 	_layer.add_child(_cover)
 	_cover.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	var picture := TextureRect.new()
-	picture.texture = load(PICTURE)
+	picture.texture = load(arrival_picture(_arrival_id))
 	picture.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	picture.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
 	_cover.add_child(picture)
@@ -159,7 +180,7 @@ func _show_cover() -> void:
 	shade.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	shade.anchor_top = .40
 	# The same two names as on the title screen that follows.
-	var called := _word("산빛 저수지", 66, Kit.CREAM)
+	var called := _word(Maps.find(_arrival_id).title, 66, Kit.CREAM)
 	called.offset_top = -233
 	called.offset_bottom = -148
 	var game_name := _word("Evening Angler", 22, Kit.GOLD)
