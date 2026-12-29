@@ -166,12 +166,12 @@ void fragment(){
 	vec2 b=wp.xz*alt_scale;
 	vec3 side=pow(abs(normalize(wn)),vec3(5.));
 	side/=side.x+side.y+side.z;
-	// Break the edge between the two up a little with the textures themselves.
-	float edge=COLOR.a+(texture(alt_albedo,b*.37).r-.5)*.35;
-	float w=smoothstep(.3,.7,edge);
+	float w=0.;
 	float hollow=1.;
+	bool relief=false;
 #if CURRENT_RENDERER != RENDERER_COMPATIBILITY
 	if(lift.x+lift.y>0.){
+		relief=true;
 		float stone=texture(alt_height,b).r;
 		w=ground_mix(COLOR.a,stone);
 		float leaf_h=texture(main_height,a).r;
@@ -192,6 +192,12 @@ void fragment(){
 		hollow*=1.-.5*under*under-.1*under;
 	}
 #endif
+	if(!relief){
+		// Without the relief's own blend, break the edge between the two up a
+		// little with the textures themselves.
+		float edge=COLOR.a+(texture(alt_albedo,b*.37).r-.5)*.35;
+		w=smoothstep(.3,.7,edge);
+	}
 	vec3 m=ground_scan(main_albedo,main_scale,side).rgb;
 	m=mix(vec3(dot(m,vec3(.2126,.7152,.0722))),m,main_saturation);
 	vec3 s=ground_scan(alt_albedo,alt_scale,side).rgb*alt_gain;
