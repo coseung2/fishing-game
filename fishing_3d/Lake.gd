@@ -276,6 +276,7 @@ func label(size,x,y,wide,high):
 	return l
 func _ready():
 	_ground_rng.randomize()
+	_mobile_cue_rng.randomize()
 	# Asked before anything is written beside the save.
 	var first_visit:=(greets_aloud or (get_tree().get_script()==null and DisplayServer.get_name()!='headless')) and Preferences.first_visit(save_path)
 	graphics=Graphics.new(Graphics.path_for(save_path))
@@ -2240,7 +2241,10 @@ func _tend_ground_cue(dt: float) -> void:
 var _school_cue := 5.0
 var _bubbles: Array = []
 func _tend_schools(dt: float) -> void:
-	if not f.Schools.stations_at(map_id): return
+	if not f.Schools.stations_at(map_id):
+		if f.Schools.enabled(map_id) and f.schools.smelt == null:
+			_tend_mobile_schools(dt)
+		return
 	while not _bubbles.is_empty() and _bubbles[0][0] <= 0.0:
 		var up: Vector2 = _bubbles.pop_front()[1]
 		w.splash_burst(Vector3(up.x, w.swell_at(up.x, up.y), up.y), .035, .05)
@@ -2263,6 +2267,57 @@ func _tend_schools(dt: float) -> void:
 				_bubbles.append([_ground_rng.randf_range(.12, .4) * (n + 1), at + Vector2.from_angle(_ground_rng.randf() * TAU) * .16])
 			_bubbles.sort_custom(func(a: Array, b: Array) -> bool: return a[0] < b[0])
 		_: w.splash_burst(Vector3(at.x, w.swell_at(at.x, at.y), at.y), .06, .08)
+
+## The new maps use the same surface cue effects, but take the current school
+## centre from the bite model, never a stationary grid point or a decorative fish.
+## This timer and RNG are independent of both the legacy Sanbit and bite paths.
+var _mobile_cue_rng := RandomNumberGenerator.new()
+var _mobile_cue := 8.0
+var _mobile_bubbles: Array = []
+const QUIET_SCHOOL_PLACES := ["tidal_flat", "casimbu_riffle", "solgae_bend", "mist_valley"]
+
+func _mobile_cue_interval() -> float:
+	return _mobile_cue_rng.randf_range(9.0, 16.0) if map_id in QUIET_SCHOOL_PLACES else _mobile_cue_rng.randf_range(6.0, 11.0)
+
+func _mobile_cue_at(at: Vector2) -> bool:
+	return at.distance_to(Vector2(p.position.x, p.position.z)) < 34.0 and w.height(at.x, at.y) <= -f.Schools.SHALLOWEST and not w.cast_blocked(Vector3(at.x, 0, at.y))
+
+func _mobile_cue_water(at: Vector2, force: float, share: float) -> void:
+	w.splash_burst(Vector3(at.x, w.swell_at(at.x, at.y), at.y), force, share)
+
+func _tend_mobile_schools(dt: float) -> void:
+	var schools = f.schools
+	var eye := Vector2(p.position.x, p.position.z)
+	var period: String = clock.period()
+	while not _mobile_bubbles.is_empty() and _mobile_bubbles[0][0] <= 0.0:
+		var bubble: Array = _mobile_bubbles.pop_front()
+		# A queued string belongs to its own school; it follows the live centre
+		# until it surfaces, or is discarded if the water has dried or the player left.
+		for rec: Dictionary in schools.schools_near(bubble[2].x, bubble[2].y, period, clock.minute, 9.0):
+			if rec.id != bubble[1]: continue
+			var up: Vector2 = rec.at + bubble[3]
+			if _mobile_cue_at(up): _mobile_cue_water(up, .035, .05)
+			break
+	for bubble in _mobile_bubbles: bubble[0] -= dt
+	_mobile_cue -= dt
+	if _mobile_cue > 0.0: return
+	_mobile_cue = _mobile_cue_interval()
+	var near: Array = schools.schools_near(eye.x, eye.y, period, clock.minute, 34.0)
+	near = near.filter(func(rec: Dictionary) -> bool: return rec.slot == 0 and _mobile_cue_at(rec.at))
+	if near.is_empty(): return
+	var chosen: Dictionary = near[_mobile_cue_rng.randi() % near.size()]
+	var at: Vector2 = chosen.at
+	match chosen.column:
+		"surface":
+			_mobile_cue_water(at, .10, .12)
+		"bottom":
+			for n in _mobile_cue_rng.randi_range(4, 7):
+				var offset := Vector2.from_angle(_mobile_cue_rng.randf() * TAU) * .16
+				_mobile_bubbles.append([_mobile_cue_rng.randf_range(.12, .4) * (n + 1), chosen.id, at, offset])
+			_mobile_bubbles.sort_custom(func(a: Array, b: Array) -> bool: return a[0] < b[0])
+		_:
+			_mobile_cue_water(at, .06, .08)
+
 
 ## The five things at hand: three rods, the stool and the torch.
 func press_slot(slot:int) -> void:
@@ -2587,7 +2642,7 @@ func _arrive() -> void:
 	weather.arrive(map_id)
 	f.schools.forget(f._bite_traits)
 	if f.Schools.enabled(map_id):
-		f.schools.settle(w,f.catalog,f.species_weights,_day_out())
+		f.schools.settle(w,f.catalog,f.species_weights,_day_out(),f.reach_of(f.POWER_CAST))
 	f.read_sea(f.Boils.new() if f.Boils.enabled(map_id) else null)
 	_tend_boils()
 	if f.schools.smelt!=null: w.add_child(SmeltShoals.of(w,f.schools))
@@ -2603,6 +2658,8 @@ func _arrive() -> void:
 	f.chum.clear()
 	camp.learn_baits(f.Baits.at_place(map_id))
 	_ground_cue=_ground_rng.randf_range(6.0,14.0)
+	_mobile_bubbles.clear()
+	_mobile_cue = _mobile_cue_interval()
 	if field_map.is_inside_tree(): _field_arrive()
 	# On the first call gear is not set up yet; _ready attaches it after setup.
 	if gear.world!=null: _attach_gyeonji()
