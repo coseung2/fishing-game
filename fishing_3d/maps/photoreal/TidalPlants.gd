@@ -448,7 +448,11 @@ static func _pad(st: SurfaceTool, rng: RandomNumberGenerator, at: Vector3, reach
 static func windbreak(w, sets: Array) -> void:
 	Outer.prepare(w, sets)
 	for k in sets.size():
-		var levels := [_pine(80 + k * 7, false), _pine(80 + k * 7, true)]
+		var levels := []
+		for light: bool in [false, true]:
+			var mesh := ArrayMesh.new()
+			mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, w.keep('pine', func() -> Array: return _pine(80 + k * 7, light).surface_get_arrays(0)))
+			levels.append(mesh)
 		var skin := _skin(w, 8.0, Color(.05, .06, .03), 5.0)
 		Works.field(w, levels, [48.0, 420.0], sets[k], skin, 24.0, false)
 		if k == 0: Outer.field(w, "pine", levels, [37.0, 280.0], skin)

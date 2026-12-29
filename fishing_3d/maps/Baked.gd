@@ -16,10 +16,34 @@ const SHARED := ['res://maps/MapBase.gd', 'res://maps/photoreal/GroundPatch.gd',
 	'res://maps/photoreal/ScanTrees.gd']
 
 ## And what one place alone is worked out from, beside its own script and look.
-const ALSO := {'tidal_flat': ['res://maps/photoreal/TidalShape.gd'],
+## Text only: bake a place again by hand when a model its parts stand on changes.
+const ALSO := {'amazon_blackwater': ['res://maps/photoreal/IgapoTrees.gd'],
+	'tidal_flat': ['res://maps/photoreal/TidalShape.gd', 'res://maps/photoreal/TidalPlants.gd',
+		'res://maps/photoreal/TidalWorks.gd', 'res://maps/photoreal/TidalNetMotor.gd', 'res://maps/photoreal/TidalNear.gd',
+		'res://maps/photoreal/TidalOuter.gd', 'res://maps/photoreal/Ecotope.gd', 'res://maps/TidalWeir.gd', 'res://maps/photoreal/weir_wall.json',
+		'res://maps/TidalWorms.gd', 'res://scripts/fishing/WormDig.gd', 'res://scripts/fishing/Weir.gd'],
+	'mist_valley': ['res://maps/photoreal/mist/MistFallsMassif.gd', 'res://maps/photoreal/mist/MistFallsMeshLOD.gd',
+		'res://maps/photoreal/mist/MistFallsFlow.gd', 'res://maps/photoreal/mist/MistFallsHalfShelf.gd',
+		'res://maps/photoreal/Timber.gd', 'res://maps/photoreal/MistPavilionStone.gd', 'res://assets/AquariumMeshes.gd',
+		'res://maps/photoreal/mist/MistGraniteLandform.gd'],
+	'casimbu_riffle': ['res://maps/photoreal/CasimbuIslandShrubs.gd', 'res://maps/photoreal/CasimbuGrass.gd', 'res://maps/photoreal/CasimbuGround.gd',
+		'res://maps/photoreal/CasimbuTrees.gd', 'res://maps/photoreal/CasimbuRootBase.gd', 'res://maps/photoreal/CasimbuLeaves.gd',
+		'res://maps/photoreal/CasimbuLeafBlades.gd', 'res://maps/photoreal/CasimbuOuterRidges.gd', 'res://maps/photoreal/CasimbuRapidsBed.gd',
+		'res://maps/photoreal/CasimbuTurtleBody.gd', 'res://maps/photoreal/WornStone.gd', 'res://assets/AquariumMeshes.gd',
+		'res://assets/photoreal/tropical/casimbu_mid.json', 'res://assets/photoreal/tropical/sprays.json'],
+	'cypress_bayou': ['res://maps/YoyoBayou.gd', 'res://scripts/fishing/Spots.gd', 'res://maps/photoreal/CypressGround.gd',
+		'res://maps/photoreal/CypressTrees.gd', 'res://maps/photoreal/CypressRootShapes.gd',
+		'res://maps/photoreal/CypressMossCurtain.gd', 'res://maps/photoreal/CypressProps.gd',
+		'res://maps/photoreal/CypressLooseRoots.gd', 'res://assets/photoreal/cypress/trees/sprays.json'],
 	'estuary_breakwater': ['res://maps/photoreal/harbour/HarbourChannelLetters.gd',
 		'res://maps/photoreal/harbour/HarbourHinterland.gd', 'res://maps/photoreal/ScanCover.gd',
-		'res://assets/AquariumMeshes.gd']} # The letter masks, forest placement and salt.
+		'res://assets/AquariumMeshes.gd', 'res://maps/photoreal/Harbour.gd',
+		'res://maps/photoreal/harbour/HarbourDockGear.gd', 'res://maps/photoreal/harbour/HarbourFisheryModel.gd',
+		'res://maps/photoreal/harbour/HarbourVillage.gd', 'res://assets/photoreal/harbour_village_facade_862/FacadeFit862.gd',
+		'res://maps/photoreal/harbour/HarbourBake.gd', 'res://maps/photoreal/harbour/HarbourRailWeld.gd',
+		'res://maps/photoreal/Timber.gd', 'res://maps/photoreal/harbour/HarbourConcreteWear.gd',
+		'res://maps/photoreal/harbour/HarbourFacade.gd', 'res://maps/photoreal/harbour/HarbourFishingHull.gd',
+		'res://maps/photoreal/harbour/HarbourParapet.gd']} # Solbaram geometry, placement and surface generators.
 
 ## Set by the tool: parts are kept for writing instead of read.
 static var recording := false
@@ -37,7 +61,9 @@ static func path_of(id: String) -> String:
 static func key_of(id: String, script_path: String) -> String:
 	var all := ''
 	for path: String in SHARED + [script_path, 'res://maps/photoreal/%s.json' % id] + ALSO.get(id, []):
-		if FileAccess.file_exists(path): all += FileAccess.get_file_as_string(path).replace('\r\n', '\n')
+		if not FileAccess.file_exists(path): continue
+		if path.ends_with('.glb'): all += FileAccess.get_sha256(path)
+		else: all += FileAccess.get_file_as_string(path).replace('\r\n', '\n')
 	return all.sha256_text()
 
 
@@ -87,5 +113,6 @@ func keep(part: String, make: Callable) -> Variant:
 	var name := '%s_%d' % [part, nth]
 	if parts.has(name): return parts[name]
 	var made: Variant = make.call()
-	if recording: parts[name] = made
+	# A copy: the place may go on working on what it was given.
+	if recording: parts[name] = bytes_to_var(var_to_bytes(made))
 	return made

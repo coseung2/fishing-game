@@ -46,6 +46,10 @@ static func _twig(st:SurfaceTool,base:Vector3,tip:Vector3,r:float,own:float,open
 	_twig_face(st,p,0,1,2,center,own,open)
 	for i in 3:_twig_face(st,p,i,(i+1)%3,3,center,own,open)
 static func mesh(sockets:Array,plant:String,metre:float,seed_value:int)->ArrayMesh:
+	var m:=ArrayMesh.new()
+	m.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES,arrays(sockets,plant,metre,seed_value))
+	return m
+static func arrays(sockets:Array,plant:String,metre:float,seed_value:int)->Array:
 	var rng:=RandomNumberGenerator.new();rng.seed=seed_value*3571+93911
 	var lo:=Vector3.ONE*INF;var hi:Vector3=-lo
 	for s:Dictionary in sockets:
@@ -110,7 +114,7 @@ static func mesh(sockets:Array,plant:String,metre:float,seed_value:int)->ArrayMe
 					var span:float=metre*rng.randf_range(.145,.240)
 					var leaf_up:Vector3=(normal+across*rng.randf_range(-.66,.66)+d*rng.randf_range(-.31,.31)).normalized()
 					_blade(st,start.lerp(end,t),direction,leaf_up,span,span*rng.randf_range(.49,.63),rng.randf()*TAU,own,open,radial,j in [5,10] or (b<6 and j==2))
-	st.index();return st.commit()
+	st.index();return st.commit_to_arrays()
 static func skin(world,plant:String,reach:Vector4,tints:Array)->ShaderMaterial:
 	var m:=ShaderMaterial.new();m.shader=SHADE
 	m.set_shader_parameter('ranges',reach)

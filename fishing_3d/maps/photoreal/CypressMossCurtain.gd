@@ -5,6 +5,14 @@ static func _v(a:Array)->Vector3:
 	return Vector3(float(a[0]),float(a[1]),float(a[2]))
 
 static func append(mesh:ArrayMesh,groups:Array,cells:Dictionary,level:int,material:Material)->void:
+	attach(mesh, surface(groups,cells,level),material)
+
+static func attach(mesh:ArrayMesh,arrays:Array,material:Material)->void:
+	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES,arrays)
+	mesh.surface_set_material(mesh.get_surface_count()-1,material)
+
+## Keyed by host species and LOD. The arrays contain no material or tree pose.
+static func surface(groups:Array,cells:Dictionary,level:int)->Array:
 	var verts:=PackedVector3Array()
 	var normals:=PackedVector3Array()
 	var tangents:=PackedFloat32Array()
@@ -69,5 +77,4 @@ static func append(mesh:ArrayMesh,groups:Array,cells:Dictionary,level:int,materi
 	arrays[Mesh.ARRAY_VERTEX]=verts;arrays[Mesh.ARRAY_NORMAL]=normals
 	arrays[Mesh.ARRAY_TANGENT]=tangents;arrays[Mesh.ARRAY_TEX_UV]=uv
 	arrays[Mesh.ARRAY_COLOR]=colors;arrays[Mesh.ARRAY_INDEX]=idx
-	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES,arrays)
-	mesh.surface_set_material(mesh.get_surface_count()-1,material)
+	return arrays

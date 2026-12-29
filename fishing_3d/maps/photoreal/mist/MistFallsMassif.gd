@@ -308,7 +308,10 @@ static func _surf(station:float,j:int,xc:float,fz:float,world)->Vector3:
 		y+=smoothstep(0.,.24,u)*(1.-channel)*(pplane+.08*_planar_grain(rel*.48,z*.29))
 	return Vector3(xc+x,lerpf(y,float(world.height(x+xc,z))-.24,smoothstep(.69,1.,u)),z)
 
-static func _make(p:PackedVector3Array,idx:PackedInt32Array,xc:float,stone_foot:bool,lods:Dictionary={})->ArrayMesh:
+static func _mesh(skin:Array)->ArrayMesh:
+	var out:=ArrayMesh.new();out.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES,skin[0],[],skin[1]);return out
+## [arrays, lods] of one closed skin.
+static func _make(p:PackedVector3Array,idx:PackedInt32Array,xc:float,stone_foot:bool,lods:Dictionary={})->Array:
 	var n:=PackedVector3Array();n.resize(p.size())
 	var uv:=PackedVector2Array();uv.resize(p.size())
 	var tint:=PackedColorArray();tint.resize(p.size())
@@ -334,11 +337,11 @@ static func _make(p:PackedVector3Array,idx:PackedInt32Array,xc:float,stone_foot:
 		tint[i]=Color(.92-.57*ridges,growth,lichen,1.)
 	var a:=[];a.resize(Mesh.ARRAY_MAX);a[Mesh.ARRAY_VERTEX]=p;a[Mesh.ARRAY_NORMAL]=n
 	a[Mesh.ARRAY_TEX_UV]=uv;a[Mesh.ARRAY_COLOR]=tint;a[Mesh.ARRAY_INDEX]=idx
-	var out:=ArrayMesh.new();out.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES,a,[],lods);return out
+	return [a,lods]
 static func _gridtri(ix:PackedInt32Array,a:int,b:int,c:int,d:int,flip:bool)->void:
 	if flip:ix.append_array(PackedInt32Array([a,c,b,b,c,d]))
 	else:ix.append_array(PackedInt32Array([a,d,b,a,c,d]))
-static func _mass(world,xc:float,fz:float)->ArrayMesh:
+static func _mass(world,xc:float,fz:float)->Array:
 	var p:=PackedVector3Array();var ix:=PackedInt32Array()
 	var stations:=_stations()
 	var stride:=stations.size()
@@ -414,7 +417,7 @@ static func _rounded(p:PackedVector3Array,ix:PackedInt32Array,center:Vector3,siz
 	var bot:=p.size();p.append(center+Vector3(0,-.5*size.y,0))
 	for i in nx:
 		var ni:=(i+1)%nx;ix.append_array(PackedInt32Array([top,ring+i,ring+ni,bot,ring+(ny-2)*nx+ni,ring+(ny-2)*nx+i]))
-static func _talus(world,xc:float,fz:float)->ArrayMesh:
+static func _talus(world,xc:float,fz:float)->Array:
 	var p:=PackedVector3Array();var ix:=PackedInt32Array()
 	for i in FEET.size():
 		var d:Array=FEET[i];var x:=xc+float(d[0]);var z:=fz+float(d[1])
@@ -427,14 +430,19 @@ static func _talus(world,xc:float,fz:float)->ArrayMesh:
 static func _node(world,n:StringName,shape:ArrayMesh,m:Material)->MeshInstance3D:
 	var o:=MeshInstance3D.new();o.name=n;o.mesh=shape;o.material_override=m
 	o.gi_mode=GeometryInstance3D.GI_MODE_STATIC;world.add_child(o);return o
-static func build(world,xc:float,fz:float,material:Material)->Dictionary:
-	var face:=_node(world,"MistFallsBatholith",_mass(world,xc,fz),material)
-	var talus:=_node(world,"MistFallsFootGranite",_talus(world,xc,fz),material)
+## The rock is surveyed vertex by vertex and is the same every time.
+static func _survey(world,xc:float,fz:float)->Dictionary:
+	var face:=_mass(world,xc,fz);var talus:=_talus(world,xc,fz)
 	var grid:Dictionary={}
+	_front_grid(_mesh(face),grid,xc);_front_grid(_mesh(talus),grid,xc)
+	return {"face":face,"talus":talus,"grid":grid,"stations":_stations().size()}
+static func build(world,xc:float,fz:float,material:Material)->Dictionary:
 	# _mouth uses the 25 cm skin grid; _bed and _exact cast against these
 	# same two meshes. The flow can never probe invisible legacy rock.
-	_front_grid(face.mesh,grid,xc);_front_grid(talus.mesh,grid,xc)
-	return {"face":face,"mesh":talus,"grid":grid,"face_grid":Vector2i(_stations().size(),FRONT_N+RIM_N+CAP_N+1)}
+	var made:Dictionary=world.keep('falls_massif',func()->Dictionary: return _survey(world,xc,fz))
+	var face:=_node(world,"MistFallsBatholith",_mesh(made.face),material)
+	var talus:=_node(world,"MistFallsFootGranite",_mesh(made.talus),material)
+	return {"face":face,"mesh":talus,"grid":made.grid,"face_grid":Vector2i(made.stations,FRONT_N+RIM_N+CAP_N+1)}
 
 static func _front_grid(shape:Mesh,grid:Dictionary,xc:float)->void:
 	# This is the actual two-surface skin. Restricting the grid to the near
