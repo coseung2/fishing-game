@@ -111,7 +111,12 @@ class Plan(unittest.TestCase):
         self.assertIn('[ "$CONTRACTS" = success ]',a["jobs"]["verify"]["steps"][0]["run"])
         self.assertIn("native-core", a["jobs"]["verify"]["needs"])
         self.assertIn('[ "$NATIVE_CORE" = success ]', a["jobs"]["verify"]["steps"][0]["run"])
-        self.assertIn("cargo +1.93.1 test --release --locked", a["jobs"]["native-core"]["steps"][-1]["run"])
+        core = a["jobs"]["native-core"]
+        self.assertTrue(any("cargo +1.93.1 test --release --locked" in x.get("run", "") for x in core["steps"]))
+        self.assertTrue(any("cargo +1.101.0 build --release --locked --target x86_64-unknown-linux-gnu" in x.get("run", "") for x in core["steps"]))
+        native_upload = next(x for x in core["steps"] if x.get("uses", "").startswith("actions/upload-artifact"))
+        self.assertEqual(native_upload["with"]["name"], "native-fight-linux-${{ github.run_attempt }}")
+        self.assertEqual(native_upload["with"]["if-no-files-found"], "error")
         for name in required:
             job=a["jobs"][name]
             self.assertEqual(job["if"],b["jobs"]["trials"]["if"])
@@ -126,7 +131,7 @@ class Plan(unittest.TestCase):
         verify=a["jobs"]["verify"]
         self.assertIn("always()",verify["if"])
         self.assertIn("--verify-evidence",verify["steps"][-1]["run"])
-        self.assertEqual(len([x for x in verify["steps"] if x.get("uses","").startswith("actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093")]),2)
+        self.assertEqual(len([x for x in verify["steps"] if x.get("uses","").startswith("actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093")]),3)
         self.assertNotIn("tee",now)
 
 
@@ -141,7 +146,7 @@ class TrialShards(unittest.TestCase):
     def test_each_trial_in_exactly_one_shard(self):
         trials = g.select_checks(ROOT / "fishing_3d")
         shards = [self.plan(only) for only in g.TEST_SHARDS]
-        gated = lambda steps: [x for x in steps if x["args"][0] == "--script" and x["args"][1] != g.DECOR_NOTICE]
+        gated = lambda steps: [x for x in steps if x["args"][0] == "--script" and x["args"][1] != g.DECOR_NOTICE and g.native_proof_for(x["args"]) is None]
         ran = [x for steps in shards for x in gated(steps)]
         self.assertEqual(collections.Counter(x["args"][1] for x in ran),
                          collections.Counter(f"tests/{name}.gd" for name in trials))
@@ -161,6 +166,14 @@ class TrialShards(unittest.TestCase):
         self.assertEqual([x for steps in shards for x in notice(steps)], notice(full))
         for steps in shards:
             self.assertEqual(steps[:3], full[:3])
+        proof = lambda steps: [x for x in steps if g.native_proof_for(x["args"]) is not None]
+        native = proof(shards[0])
+        self.assertEqual([x["args"] for x in native], [["--script", script, "--verbose", "--fixed-fps", "60", *extra]
+                         for script, extra, _, _ in g.native_runtime_proofs(ROOT/"fishing_3d")])
+        self.assertEqual([x["markers"] for x in native], [[marker] for _, _, marker, _ in g.native_runtime_proofs(ROOT/"fishing_3d")])
+        self.assertEqual(shards[0][-len(native):], native)
+        self.assertFalse(proof(shards[1]))
+        self.assertFalse(proof(full))
 
     def test_workflow_runs_both_shards_and_verify_waits(self):
         import yaml
@@ -171,6 +184,12 @@ class TrialShards(unittest.TestCase):
         self.assertEqual(set(job["strategy"]["matrix"]), {"shard"})
         run = next(s for s in job["steps"] if "godot_gate.py" in s.get("run", ""))
         self.assertIn("--only tests-${{ matrix.shard }} ", run["run"])
+        self.assertEqual(job["needs"], ["import-seed", "native-core"])
+        self.assertIn("--native-fight-artifact", run["run"])
+        download = next(s for s in job["steps"] if s.get("uses", "").startswith("actions/download-artifact"))
+        self.assertEqual(download["if"], "matrix.shard == 1")
+        self.assertEqual(download["with"]["name"], "native-fight-linux-${{ github.run_attempt }}")
+        self.assertIn("--native-fight-artifact", jobs["verify"]["steps"][-1]["run"])
         upload = next(s for s in job["steps"] if s.get("uses", "").startswith("actions/upload-artifact"))
         self.assertEqual(upload["with"]["name"], "gate-evidence-tests-${{ matrix.shard }}-${{ github.run_attempt }}")
         self.assertIn("trials", jobs["verify"]["needs"])
@@ -299,7 +318,7 @@ class ImportSnapshot(unittest.TestCase):
         self.assertEqual(steps[-1]["if"], "steps.probe.outputs.cache-hit != 'true'")
         self.assertIn("actions/cache/save@", steps[-1]["uses"])
         for name in (n for n in jobs["verify"]["needs"] if n not in ("contracts", "native-core")):
-            self.assertEqual(jobs[name]["needs"], "import-seed")
+            self.assertEqual(jobs[name]["needs"], ["import-seed", "native-core"] if name == "trials" else "import-seed")
             uses = [s for s in jobs[name]["steps"] if s.get("with",{}).get("path") == ".gate-import-v2"]
             self.assertEqual(len(uses),1); entry=uses[0]
             self.assertEqual(entry["with"]["key"], "${{ needs.import-seed.outputs.key }}")
@@ -688,9 +707,132 @@ class SequentialGroups(unittest.TestCase):
         self.assertTrue(all(x["deadline"]==done[0]["deadline"] and x["limit"]==1648 and x["guarded_shader"] for x in done))
 
 
+
+def native_fixture(directory, identity):
+    directory.mkdir()
+    elf = bytearray(100)
+    elf[:7] = b"\x7fELF\x02\x01\x01"
+    struct.pack_into("<HHI", elf, 16, 3, 62, 1)
+    struct.pack_into("<H", elf, 52, 64)
+    library = directory / g.NATIVE_LIBRARY
+    library.write_bytes(elf)
+    manifest = {"schema": 1, **{k:identity[k] for k in ("head","tree","run","attempt")},
+                "target":g.NATIVE_TARGET,"rust":g.NATIVE_RUST,"bytes":len(elf),"sha256":g.file_sha(library)}
+    (directory / g.NATIVE_MANIFEST).write_text(json.dumps(manifest))
+    return manifest
+
+
+class NativeFight(unittest.TestCase):
+    identity={"head":"a"*40,"tree":"b"*40,"run":"123","attempt":"2","engine":g.BUILD}
+
+    def test_artifact_identity_digest_and_elf(self):
+        for case in ("valid","missing","missing_manifest","extra","link","bad_size","corrupt",
+                     "wrong_arch","wrong_type","wrong_class","wrong_endian","wrong_head","wrong_tree",
+                     "wrong_run","wrong_attempt","wrong_target","wrong_rust","duplicate_key"):
+            with self.subTest(case=case), tempfile.TemporaryDirectory() as td:
+                d=Path(td)/"native";m=native_fixture(d,self.identity)
+                library=d/g.NATIVE_LIBRARY;manifest=d/g.NATIVE_MANIFEST
+                if case=="missing":library.unlink()
+                elif case=="missing_manifest":manifest.unlink()
+                elif case=="extra":(d/"untrusted.dll").touch()
+                elif case=="link":library.rename(d.parent/"actual");library.symlink_to(d.parent/"actual")
+                elif case=="bad_size":m["bytes"]+=1
+                elif case=="corrupt":library.write_bytes(b"x"*100)
+                elif case in ("wrong_arch","wrong_type","wrong_class","wrong_endian"):
+                    b=bytearray(library.read_bytes())
+                    if case=="wrong_arch":struct.pack_into("<H", b, 18, 183)
+                    elif case=="wrong_type":struct.pack_into("<H", b, 16, 2)
+                    elif case=="wrong_class":b[4]=1
+                    else:b[5]=2
+                    library.write_bytes(b);m["sha256"]=g.file_sha(library)
+                elif case.startswith("wrong_"):m[case.removeprefix("wrong_")]="wrong"
+                if manifest.exists():manifest.write_text(json.dumps(m) if case!="duplicate_key" else json.dumps(m)[:-1]+',"schema":1}')
+                if case=="valid":self.assertEqual(g.native_artifact(d,self.identity),m)
+                else:
+                    with self.assertRaises(SystemExit):g.native_artifact(d,self.identity)
+
+    def test_descriptor_and_isolated_registration(self):
+        for case in ("valid","preexisting_native","preexisting_registration","unsafe_list","corrupt_after_verify"):
+            with self.subTest(case=case),tempfile.TemporaryDirectory() as td:
+                root=Path(td);d=root/"download";m=native_fixture(d,self.identity);work=root/"work"
+                gd=work/"fishing_3d/.godot";gd.mkdir(parents=True)
+                ext=gd/"extension_list.cfg";ext.write_bytes(b"res://other/extension.gdextension")
+                if case=="preexisting_native":(gd.parent/"native").mkdir()
+                elif case=="preexisting_registration":ext.write_bytes(b"res://native/fishing.gdextension\n")
+                elif case=="unsafe_list":ext.unlink();ext.symlink_to(d/g.NATIVE_MANIFEST)
+                elif case=="corrupt_after_verify":(d/g.NATIVE_LIBRARY).write_bytes(b"x"*100)
+                with patch.object(g,"git",return_value=b'[configuration]\nentry_symbol = "fishing_init"\n[libraries]\nwindows.x86_64 = "res://native/fishing_godot.dll"\n'):
+                    if case!="valid":
+                        with self.assertRaises(SystemExit):g.stage_native(work,d,m)
+                    else:
+                        receipt=g.stage_native(work,d,m)
+                        self.assertEqual(receipt,g.native_receipt(m))
+                        self.assertEqual(ext.read_bytes(),b"res://other/extension.gdextension\nres://native/fishing.gdextension\n")
+                        descriptor=gd.parent/"native/fishing.gdextension"
+                        self.assertIn(b'linux.x86_64 = "res://native/libfishing_godot.so"',descriptor.read_bytes())
+                        self.assertNotIn(b"windows.x86_64",descriptor.read_bytes())
+                        self.assertEqual(g.file_sha(descriptor),receipt["descriptor_sha256"])
+                        self.assertEqual(g.file_sha(gd.parent/"native"/g.NATIVE_LIBRARY),m["sha256"])
+
+    def test_native_proofs_fail_closed(self):
+        pass_lines=["CHECK_NATIVE ok abi=3","RUST_CI_SMOKE cases=1 checks=12 failures=0 abi=3 captures=1 species=crucian_carp","RATED_CI_SMOKE cases=1 checks=22 failures=0 abi=3 captures=1 species=pirarucu"]
+        for (script,extra,marker,prefix),line in zip(g.NATIVE_PROOFS,pass_lines,strict=True):
+            plan={"args":["--script",script,"--verbose","--fixed-fps","60",*extra],"markers":[marker],"stream_shader":False}
+            for raw in (line+"\n",line+"\n"+line,line.replace("abi=3","abi=2"),line+"\nERROR: Native fail",
+                        "Classic fallback\n","quiet exit 0\n",line+"\n"+prefix+" malformed"):
+                with self.subTest(script=script,raw=raw):
+                    if raw==line+"\n":self.assertEqual(g.strict_log(raw,plan),raw)
+                    else:
+                        with self.assertRaises(SystemExit):g.strict_log(raw,plan)
+            # Local runner must reject a quiet bad exit even without receipt.
+            with patch.object(g.subprocess,"run",return_value=subprocess.CompletedProcess([],0,stdout="quiet fallback")),contextlib.redirect_stdout(io.StringIO()):
+                with self.assertRaises(SystemExit):g.runner(ROOT,{"XDG_DATA_HOME":str(ROOT/"data")})(*plan["args"],marker=marker)
+
+    def test_trolling_matrix_no_quiet_or_retried_fallback(self):
+        script,extra,marker,_=g.TROLL_MATRIX_PROOF
+        plan={"args":["--script",script,"--verbose","--fixed-fps","60",*extra],"markers":[marker],"stream_shader":False}
+        row={"species":"dotsaechi","rail":"stern","seed_index":0,"mode":"full_lake_60hz","status":"accepted",
+             "native_result":"landed","native_time_s":30.2,"space_tick":20,"walk_m":0.6,
+             "timely_open_water_net":True,"net_water":True,"journal_saved":True,
+             "unsupported_ticks":0,"dry_nonhull_ticks":0,"dry_reach_ticks":0,"dry_net_ticks":0,"net_bad_frames":0,
+             "landing_signals":1,"journal_before":0,"journal_after":1,"journal_sha256":"a"*64}
+        summary={"rounds":1,"from":0,"rails":[0],"species":["dotsaechi"],"rows":1,"realized":1,"counts":{"accepted":1}}
+        def logs(row=row,summary=summary,mode="TROLLING_NATIVE_LANDING_MATRIX_MODE ABI3_RUNTIME actual_abi=3"):
+            return [mode,"TROLL_MATRIX "+json.dumps(row),"TROLL_MATRIX_SUMMARY "+json.dumps(summary),
+                    "TROLLING_NATIVE_LANDING_MATRIX: 17 checks, 0 failures"]
+        valid=logs()
+        self.assertEqual(g.strict_log("\n".join(valid),plan),"\n".join(valid))
+        mutations=[logs(mode="TROLLING_NATIVE_LANDING_MATRIX_MODE ABI2_RUNTIME actual_abi=2"),
+                   valid[:1]+valid[2:],valid[:2]+[valid[1]]+valid[2:],
+                   valid[:2]+["TROLL_MATRIX "+json.dumps({**row,"status":"failed"})]+valid[2:],
+                   logs({**row,"status":"failed"}),logs({**row,"native_result":"line_break"}),
+                   logs({**row,"space_tick":301}),logs({**row,"walk_m":2.1}),logs({**row,"dry_net_ticks":1}),
+                   logs({**row,"journal_saved":False}),logs({**row,"journal_after":0}),
+                   logs({**row,"landing_signals":True}),logs({**row,"seed_index":False}),
+                   logs(summary={**summary,"rows":2}),logs(summary={**summary,"realized":2}),logs(summary={**summary,"counts":{"accepted":1,"setup_failed":1}}),
+                   logs(summary={**summary,"rails":[False]}),valid[1:]+valid[:1]]
+        for raw in mutations:
+            with self.subTest(raw=raw),self.assertRaises(SystemExit):
+                g.strict_log("\n".join(raw),plan)
+
+    def test_activation_is_fail_closed(self):
+        with tempfile.TemporaryDirectory() as td:
+            d=Path(td);(d/"Angling.gd").write_text("extends Node\n");(d/"Camp.gd").write_text("extends Node\n")
+            (d/"tests").mkdir()
+            self.assertEqual(g.native_runtime_proofs(d),g.NATIVE_PROOFS)
+            (d/"Angling.gd").write_text("func _native_troll_start(player,world):pass\n")
+            with self.assertRaises(SystemExit):g.native_runtime_proofs(d)
+            (d/"Angling.gd").write_text("func _native_troll_start(player,world):pass\nfunc _troll_native_context(world):pass\n")
+            (d/"Camp.gd").write_text("func _troll_water(tr):pass\n")
+            with self.assertRaises(SystemExit):g.native_runtime_proofs(d)
+            (d/g.TROLL_MATRIX_PROOF[0]).touch()
+            self.assertEqual(g.native_runtime_proofs(d),(*g.NATIVE_PROOFS,g.TROLL_MATRIX_PROOF))
+            (d/"Camp.gd").write_text("extends Node\n")
+            with self.assertRaises(SystemExit):g.native_runtime_proofs(d)
+
 class Evidence(unittest.TestCase):
     identity={"head":"a"*40,"tree":"b"*40,"run":"123","attempt":"2","engine":g.BUILD}
-    def make(self, out, look):
+    def make(self, out, look, manifest):
         look.mkdir()
         (look/"sample.png").write_bytes(b"\x89PNG\r\n\x1a\nfixture")
         plans={}
@@ -716,12 +858,19 @@ class Evidence(unittest.TestCase):
                         guard.write_text("".join(json.dumps({**x,"group_scope":plan["group"]["scope"]})+"\n" for x in rows))
                     ev.accept(raw,plan,guard)
                 ev.extra["shader_groups"]=g.group_summary(paths,5)
+            elif mode==g.NATIVE_SHARD:
+                plans[mode]=[]
+                for (script,extra,marker,_),line in zip(g.NATIVE_PROOFS,("CHECK_NATIVE ok abi=3","RUST_CI_SMOKE cases=1 checks=13 failures=0 abi=3 captures=1 species=crucian_carp","RATED_CI_SMOKE cases=1 checks=7 failures=0 abi=3 captures=1 species=pirarucu"),strict=True):
+                    plan=g.step_plan(ROOT,look,{"XDG_DATA_HOME":str(ROOT/"data")},["--script",script,"--verbose","--fixed-fps","60",*extra],marker=marker)
+                    plans[mode].append(plan)
+                    raw=ev.begin(plan);raw.write_text(line+"\n");ev.accept(raw,plan)
             else:
                 plan=g.step_plan(ROOT,look,{"XDG_DATA_HOME":str(ROOT/"data")},["--script","fixture"],marker=r"(?m)^OK$")
                 if mode=="look":plan["args"].append("$LOOK/sample.png")
                 plans[mode]=[plan]
                 raw=ev.begin(plan);raw.write_text("OK\n")
                 ev.accept(raw,plan)
+            if mode==g.NATIVE_SHARD:ev.extra["native_fight"]=g.native_receipt(manifest)
             if mode=="look":ev.extra["look"]=g.look_files(look,ev.steps)
             if mode=="export":ev.extra["export"]={"EveningAngler.exe":{"bytes":100,"sha256":"a"*64,"format":"PE32+ x86-64"},"EveningAngler.pck":{"bytes":100,"sha256":"b"*64,"format":"GDPC v4 4.8.0"}}
             ev.finish(True)
@@ -742,6 +891,8 @@ class Evidence(unittest.TestCase):
             ("missing_log",lambda out,look:(out/"gate-evidence-tests-1-2/0001.log").unlink()),
             ("raw_corrupt",lambda out,look:(out/"gate-evidence-tests-1-2/0001.log").write_text("bad")),
             ("missing_journal",lambda out,look:(out/"gate-evidence-tests-1-2/steps.jsonl").unlink()),
+            ("native_receipt_missing",lambda out,look:edit(out/"gate-evidence-tests-1-2/receipt.json",lambda x:x["extra"].pop("native_fight"))),
+            ("native_receipt_digest",lambda out,look:edit(out/"gate-evidence-tests-1-2/receipt.json",lambda x:x["extra"]["native_fight"]["manifest"].update(sha256="b"*64))),
             ("wrong_plan",lambda out,look:edit(out/"gate-evidence-tests-1-2/receipt.json",lambda x:x["steps"][0]["plan"].update(markers=[]))),
             ("extra_raw",lambda out,look:(out/"gate-evidence-tests-1-2/extra.log").touch()),
             ("no_guard",lambda out,look:(out/"gate-evidence-shader-check-2/0004.log.resource.jsonl").unlink()),
@@ -756,13 +907,13 @@ class Evidence(unittest.TestCase):
         ]
         for name,mutate in [("valid",None),*mutations]:
             with self.subTest(name=name),tempfile.TemporaryDirectory() as td:
-                d=Path(td);out=d/"out";look=d/"look";out.mkdir();plans=self.make(out,look)
+                d=Path(td);out=d/"out";look=d/"look";out.mkdir();native=d/"native";manifest=native_fixture(native,self.identity);plans=self.make(out,look,manifest)
                 def planned(_work,shaders=False,look=None,only=None,evidence=None,plan=None,identity=None):plan.extend(plans[only])
                 if mutate:mutate(out,look)
                 with patch.object(g,"verify",planned),patch.object(g,"gate_identity",lambda:self.identity),contextlib.redirect_stdout(io.StringIO()):
                     if mutate:
-                        with self.assertRaises((SystemExit,OSError,ValueError,KeyError)):g.verify_evidence(out,look)
-                    else:g.verify_evidence(out,look)
+                        with self.assertRaises((SystemExit,OSError,ValueError,KeyError)):g.verify_evidence(out,look,native)
+                    else:g.verify_evidence(out,look,native)
 
     def test_export_formats(self):
         with tempfile.TemporaryDirectory() as td:

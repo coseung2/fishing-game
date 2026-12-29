@@ -2,6 +2,7 @@ extends "res://tools/CheckedTree.gd"
 ## Actual native fights after a legal cast/real bite/strike. The bank isn't a
 ## caught fish: the existing landing controller must finish before receipt.
 ## Run with ++ --rust-fight after building and importing the native extension.
+## Add --ci-smoke to run just the existing successful starter crucian case.
 const Land:=preload("res://tests/Land.gd")
 const Native:=preload("res://scripts/fishing/RustTug.gd")
 const DT:=1./60.
@@ -31,7 +32,10 @@ func run():
 		return
 	var folder:=DirAccess.create_temp("rust-fight-XXXXXX")
 	var total:=0
-	for i in CASES.size():
+	var smoke:=OS.get_cmdline_user_args().has("--ci-smoke")
+	var selected: Array=[1] if smoke else range(CASES.size())
+	var smoke_completed:=0
+	for i in selected:
 		var c:Array=CASES[i]
 		var sub:=folder.get_current_dir().path_join(str(i))
 		DirAccess.make_dir_absolute(sub)
@@ -84,6 +88,8 @@ func run():
 		if not f.native_fight():
 			lake.queue_free();await process_frame;continue
 		var t=f.tug
+		if smoke:
+			check(t.core!=null and t.core.abi_version()==3 and t.gear_stages==Vector3i.ONE and is_equal_approx(t.capacity_m,100.0),"actual ABI3 starter ratings and capacity")
 		var before:int=t.drag_step
 		var wheel:=InputEventMouseButton.new()
 		wheel.pressed=true
@@ -129,10 +135,18 @@ func run():
 			err=maxf(err,absf(stored.rows[0][part]-f.equipment.rows[0][part]))
 		check(err<1e-12 and stored.rows[0][1]>0.0 and stored.rows[0][2]>0.0,"actual wear roundtrip")
 		total+=int(captured[0])
+		if smoke:
+			check(i==1 and c[0]=="crucian_carp" and result=="landed" and t.time>0.0 and captured[0]==1,"selected starter native case reached actual terminal and receipt")
+			smoke_completed+=1
 		print("RUST_FIGHT ",c[0]," hook=",c[2]," terminal=",result," secs=",t.time," captures=",captured[0]," wear_error=",err)
 		lake.queue_free()
 		await process_frame
 		await process_frame
-	check(total==4,"four real captured fish, one real leader failure, one teaching control")
+	if smoke:
+		check(smoke_completed==1 and total==1 and checks>0,"one completed starter smoke case and one real capture")
+	else:
+		check(total==4,"four real captured fish, one real leader failure, one teaching control")
 	print("RUST_TRIAL checks=",checks," failures=",failures)
+	if smoke and failures==0:
+		print("RUST_CI_SMOKE cases=",smoke_completed," checks=",checks," failures=0 abi=3 captures=",total," species=crucian_carp")
 	quit(0 if failures==0 else 1)
