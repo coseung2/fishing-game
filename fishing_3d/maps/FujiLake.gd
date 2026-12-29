@@ -18,6 +18,7 @@ const ISLAND_CLEAR:=9.0
 const TORII_CLEAR:=3.0
 ## Half the width of the built ground (ground(220, 1.1)).
 const GROUND_HALF:=121.0
+const Walker:=preload('res://Walker.gd')
 ## The wooded headland on the east shore: one broad back that comes down from
 ## the hill to the lake and cuts the straight way along the water. Its ridge
 ## line as (x, z, height of the top above the lake).
@@ -668,6 +669,7 @@ func _cedar_places()->Array:
 func headland()->void:
 	_stair_stones()
 	_headland_rocks()
+	_face_wall()
 	_stair_rail()
 	var trees:Array=keep('headland_wood',_cedar_places)
 	var foot:=Vector3(GREAT_CEDAR.x,drawn_height(GREAT_CEDAR.x,GREAT_CEDAR.y),GREAT_CEDAR.y)
@@ -705,6 +707,36 @@ func _great_cedar(foot:Vector3)->void:
 	for node in spare:
 		remove_child(node)
 		node.free()
+
+## Walking stops on the slope of the face itself, but a run of hops can carry
+## one up it. This stops that, set back where the ground is already steep, and
+## only the angler's body meets it: lines, casts and sight pass through.
+func _face_wall()->void:
+	var body:=StaticBody3D.new()
+	body.collision_layer=Walker.BODY_ONLY
+	body.collision_mask=0
+	add_child(body)
+	for i in SCARP.size()-1:
+		var a:Vector2=SCARP[i]
+		var b:Vector2=SCARP[i+1]
+		var way:=(b-a).normalized()
+		var into:=Vector2(way.y,-way.x)
+		var run:=.5
+		while run<a.distance_to(b):
+			var p:=a+way*run
+			run+=1.0
+			# Where the face stands, and also where the stairs' bank has worn
+			# it down beside their foot.
+			var low:float=height(p.x-into.x*.2,p.y-into.y*.2)
+			var high:float=maxf(height(p.x+into.x*1.2,p.y+into.y*1.2),low+.8)
+			if _lip(p.x,p.y,_lie(p.x,p.y),_along(SCARP,p.x,p.y))<1.0 or _along(STAIR,p.x,p.y).x<2.2: continue
+			var piece:=CollisionShape3D.new()
+			var box:=BoxShape3D.new()
+			box.size=Vector3(.3,high-low+.9,1.15)
+			piece.shape=box
+			piece.position=Vector3(p.x+into.x*.65,(low+high+.9)*.5,p.y+into.y*.65)
+			piece.rotation.y=atan2(way.x,way.y)
+			body.add_child(piece)
 
 ## A wooden rail on the headland side of the stairs, from the rock face to the
 ## crest, so the climb is by the stairs.

@@ -20,6 +20,8 @@ var work_eye_rate := 0.0
 var _work_was := false
 ## How deep the place lets the angler wade (m); water drags at the legs.
 var wade := .04
+## A collision layer only the angler's body meets (no line, cast or sight ray).
+const BODY_ONLY := 1 << 10
 const SUBMERGED_STALL_TIME := .15
 var wait_for_keys := false
 ## On the camp stool: the eye is low and the feet stay put.
@@ -59,6 +61,7 @@ func _supported_at(at: Vector3, walking_layers_only := false) -> bool:
 	return not hit.is_empty() and hit.position.y >= minf(0.0, .04 - wade) and hit.normal.y >= cos(floor_max_angle)
 
 func _ready():
+	collision_mask |= BODY_ONLY
 	var col = CollisionShape3D.new()
 	col.shape = CapsuleShape3D.new()
 	col.shape.radius = .32
