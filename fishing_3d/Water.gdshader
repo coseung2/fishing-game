@@ -132,16 +132,16 @@ void fragment() {
 		uv += swell_uv * smoothstep(0.0, 0.22, downward);
 	}
 #endif
-	vec3 refl = texture(surface, clamp(uv, vec2(0.002), vec2(0.998))).rgb;
+	vec3 refl = mirror_read(surface, uv, 0.002, 0.998);
 #if CURRENT_RENDERER != RENDERER_COMPATIBILITY
 	if (photoreal > 0.0) {
 		// Photoreal tier: a five-tap soft reflection, so mirrored rocks and
 		// hills break up into ripples instead of a hard glass silhouette.
 		vec2 px = vec2(0.0018, 0.0042);
-		vec3 ra = texture(surface, clamp(uv + px * vec2(1.0, 0.3), vec2(0.002), vec2(0.998))).rgb;
-		vec3 rb = texture(surface, clamp(uv - px * vec2(1.0, 0.3), vec2(0.002), vec2(0.998))).rgb;
-		vec3 rc = texture(surface, clamp(uv + px * vec2(-0.6, 1.0), vec2(0.002), vec2(0.998))).rgb;
-		vec3 rd = texture(surface, clamp(uv - px * vec2(-0.6, 1.0), vec2(0.002), vec2(0.998))).rgb;
+		vec3 ra = mirror_read(surface, uv + px * vec2(1.0, 0.3), 0.002, 0.998);
+		vec3 rb = mirror_read(surface, uv - px * vec2(1.0, 0.3), 0.002, 0.998);
+		vec3 rc = mirror_read(surface, uv + px * vec2(-0.6, 1.0), 0.002, 0.998);
+		vec3 rd = mirror_read(surface, uv - px * vec2(-0.6, 1.0), 0.002, 0.998);
 		refl = mix(refl, (refl * 2.0 + ra + rb + rc + rd) / 6.0, 0.9);
 	}
 #endif

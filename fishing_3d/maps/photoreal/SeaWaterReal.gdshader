@@ -444,7 +444,7 @@ void fragment() {
 			uv.y = 1.0 - uv.y;
 		}
 		uv = mix(straight, uv, turned);
-		vec3 mir = lin(texture(surface, clamp(uv, vec2(0.003), vec2(0.997))).rgb);
+		vec3 mir = lin(mirror_read(surface, uv, 0.003, 0.997));
 		// Keep the sky's own picture; the sun's road is made below on the wave
 		// faces themselves, not taken from a blown-out mirror highlight.
 		mir = min(mir, vec3(1.15));
@@ -475,8 +475,8 @@ void fragment() {
 		+ (thrown + glint_c) * mix(reflect_far, reflect_near, near_water) * (1.0 - 0.35 * dark));
 
 	// --- White water.
-	vec3 sky_avg = (texture(surface, vec2(0.25, 0.3)).rgb + texture(surface, vec2(0.75, 0.3)).rgb
-		+ texture(surface, vec2(0.25, 0.7)).rgb + texture(surface, vec2(0.75, 0.7)).rgb) * 0.25;
+	vec3 sky_avg = (textureLod(surface, mirror_tex(vec2(0.25, 0.3)), 0.0).rgb + textureLod(surface, mirror_tex(vec2(0.75, 0.3)), 0.0).rgb
+		+ textureLod(surface, mirror_tex(vec2(0.25, 0.7)), 0.0).rgb + textureLod(surface, mirror_tex(vec2(0.75, 0.7)), 0.0).rgb) * 0.25;
 	float scene_light = clamp(dot(lin(sky_avg), vec3(0.2126, 0.7152, 0.0722)) * 1.7 + 0.03, 0.03, 1.2);
 	float white = 0.0;
 	float wet_band = 0.0;

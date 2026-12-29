@@ -48,6 +48,45 @@ func drawn(picture: PlanarMirror, place: Place, cam: Camera3D, material: ShaderM
 	return told != Projection()
 
 
+## With frames between, the picture is wider than the view: the water must
+## find in it what the wide camera put there, and a turn short of the limit
+## must still find every point of the water inside it.
+func widened(place: Place, cam: Camera3D, material: ShaderMaterial, rng: RandomNumberGenerator) -> void:
+	var picture := PlanarMirror.new()
+	picture.every = PlanarMirror.GAME
+	for pose in 24:
+		cam.fov = rng.randf_range(40.0, 75.0)
+		cam.global_position = Vector3(rng.randf_range(-30, 30), rng.randf_range(.8, 6.0), rng.randf_range(-30, 30))
+		cam.global_rotation = Vector3(rng.randf_range(-.9, -.1), rng.randf_range(-PI, PI), 0)
+		var eye := cam.global_position
+		picture.due()
+		picture.aim(place, cam, PICTURE)
+		check(place.reflection.size == Vector2i((Vector2(PICTURE) * PlanarMirror.WIDEN).round()), "a larger picture")
+		check(place.mirror.fov > cam.fov, "a wider picture")
+		var narrow: float = material.get_shader_parameter('mirror_narrow')
+		check(absf(narrow - 1.0 / PlanarMirror.WIDEN) < 1e-6, "the water knows the view's share")
+		var vp: Projection = material.get_shader_parameter('mirror_vp')
+		var wide := PlanarMirror.view_projection(place.mirror, place.mirror.fov, place.reflection.size)
+		var turn := PlanarMirror.turn_limit(cam.fov) * .99
+		for yaw in [-turn, 0.0, turn]:
+			for pitch in [-turn, 0.0, turn]:
+				if yaw != 0.0 and pitch != 0.0: continue
+				var kept := cam.global_rotation
+				cam.global_rotation = kept + Vector3(pitch, yaw, 0)
+				for i in 12:
+					# The screen's corners, then anywhere.
+					var pixel := Vector2(SCREEN.x * (i % 2), SCREEN.y * ((i / 2) % 2)) if i < 4 \
+						else Vector2(rng.randf_range(0, SCREEN.x), rng.randf_range(0, SCREEN.y))
+					var ray := cam.project_ray_normal(pixel)
+					if ray.y > -.03: continue
+					var at := eye + ray * (eye.y / -ray.y)
+					if at.distance_to(eye) > 120.0: continue
+					var found := PlanarMirror.tex(PlanarMirror.uv(vp, eye, at, -1.0), narrow)
+					check(found.distance_to(PlanarMirror.uv(wide, eye, at, -1.0)) < NEAR, "found where the wide camera drew it (pose %d)" % pose)
+					check(found.x >= 0.0 and found.x <= 1.0 and found.y <= 1.0, "a turn short of the limit stays in the picture (pose %d, %s)" % [pose, found])
+				cam.global_rotation = kept
+
+
 ## As the game draws it: a new picture on every other frame, at once after a
 ## big change, and what the water is told changes with the picture only.
 func every_other_frame(place: Place, cam: Camera3D, material: ShaderMaterial) -> void:
@@ -157,6 +196,7 @@ func run() -> void:
 	# Reading by the screen would have been far off: the trial can tell.
 	check(turned > 100 and turned_apart > turned / 2, "turned views were tried (%d of %d apart)" % [turned_apart, turned])
 	await every_other_frame(place, cam, material)
+	widened(place, cam, material, rng)
 	place.free()
 	screen.free()
 	print("Mirror projection: %d checks, %d failures" % [checks, failures])

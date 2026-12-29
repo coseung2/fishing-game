@@ -530,8 +530,8 @@ void fragment() {
 
 	// How bright the scene is (the mirror's average), for the foam, so it
 	// does not glow at night.
-	vec3 sky_avg = (texture(surface, vec2(0.25, 0.3)).rgb + texture(surface, vec2(0.75, 0.3)).rgb
-		+ texture(surface, vec2(0.25, 0.7)).rgb + texture(surface, vec2(0.75, 0.7)).rgb) * 0.25;
+	vec3 sky_avg = (textureLod(surface, mirror_tex(vec2(0.25, 0.3)), 0.0).rgb + textureLod(surface, mirror_tex(vec2(0.75, 0.3)), 0.0).rgb
+		+ textureLod(surface, mirror_tex(vec2(0.25, 0.7)), 0.0).rgb + textureLod(surface, mirror_tex(vec2(0.75, 0.7)), 0.0).rgb) * 0.25;
 	float scene_light = clamp(dot(lin(sky_avg), vec3(0.2126, 0.7152, 0.0722)) * 1.6 + 0.05, 0.05, 1.2);
 
 	// Caustics on the bed: where the bent ray meets it, in world space, two
@@ -593,7 +593,7 @@ void fragment() {
 		// (It gives way softly, so a steep flank does not tear the picture.)
 		uv_m += vec2(lean.x * 0.12 / (1.0 + abs(lean.x) * 2.0), along * 0.80 / (1.0 + abs(along) * 5.5));
 	}
-	vec3 refl = lin(texture(surface, clamp(uv_m, vec2(0.002), vec2(0.998))).rgb);
+	vec3 refl = lin(mirror_read(surface, uv_m, 0.002, 0.998));
 	if (lake > 0.0) {
 		// Ripples too fine to draw still pull a reflection out downward.
 		float pull = 0.0085 * mix(0.18, 1.0, ruffled * ruffled) * mix(0.35 * running, 1.0, smoothstep(5.0, 40.0, eye_distance)) * mix(1.0, 0.14, clamp(running, 0.0, 1.0));
@@ -604,10 +604,10 @@ void fragment() {
 		if (running > 0.0) row = wp.xz * 1.15;
 		float fray = (n(row + vec2(TIME * 0.12, TIME * 0.35)) - 0.5) + 0.6 * (n(row * 2.3 - TIME * 0.28) - 0.5);
 		uv_m += vec2(0.006, 0.013) * fray * mix(0.3, 1.0, ruffled) * smoothstep(8.0, 34.0, eye_distance);
-		refl = lin(texture(surface, clamp(uv_m, vec2(0.002), vec2(0.998))).rgb);
+		refl = lin(mirror_read(surface, uv_m, 0.002, 0.998));
 		for (int i = 1; i <= 6; i++) {
 			// Away from the far bank only: above it the mirror holds no picture.
-			refl += lin(texture(surface, clamp(uv_m - vec2(0.0, pull * float(i)), vec2(0.002), vec2(0.998))).rgb);
+			refl += lin(mirror_read(surface, uv_m - vec2(0.0, pull * float(i)), 0.002, 0.998));
 		}
 		refl /= 7.0;
 		// Short wavelets, here and there: each throws its own sliver of the
@@ -622,7 +622,7 @@ void fragment() {
 		}
 		float torn = n(fleck) + 0.6 * n(fleck * 2.9 + 7.0) - 0.8;
 		float where = smoothstep(0.38 - 0.22 * running, 0.62 - 0.12 * running, n(wp.xz * 0.16 + TIME * 0.02)) * smoothstep(3.0, 10.0, eye_distance);
-		vec3 thrown = lin(texture(surface, clamp(uv_m + vec2(0.010, throw_far) * torn / (1.0 + eye_distance * 0.012), vec2(0.002), vec2(0.998))).rgb);
+		vec3 thrown = lin(mirror_read(surface, uv_m + vec2(0.010, throw_far) * torn / (1.0 + eye_distance * 0.012), 0.002, 0.998));
 		refl = mix(refl, thrown, where * 0.85);
 		// Where a breath of air lies on it the lake gives up the picture and
 		// shows the open sky above, in torn patches that drift.
@@ -634,7 +634,7 @@ void fragment() {
 		vec3 open_sky = vec3(0.0);
 		for (int i = 0; i < 6; i++) {
 			// Wide apart and always near the picture's sky edge: no trunk shows through.
-			open_sky += lin(texture(surface, clamp(vec2(0.1 + 0.16 * float(i) + (uv_m.x - 0.5) * 0.12, 0.10 + 0.03 * float(i)), vec2(0.002), vec2(0.998))).rgb);
+			open_sky += lin(mirror_read(surface, vec2(0.1 + 0.16 * float(i) + (uv_m.x - 0.5) * 0.12, 0.10 + 0.03 * float(i)), 0.002, 0.998));
 		}
 		refl = mix(refl, open_sky / 6.0, air * 0.20);
 		// The mirror's picture has been through the film curve once already,
@@ -679,7 +679,7 @@ void fragment() {
 				uv = clip.xy / clip.w * 0.5 + 0.5;
 				uv.y = 1.0 - uv.y;
 			}
-			thrown += lin(texture(surface, clamp(uv, vec2(0.003), vec2(0.997))).rgb) * w * f;
+			thrown += lin(mirror_read(surface, uv, 0.003, 0.997)) * w * f;
 			share += w * f;
 			weight += w;
 		}
