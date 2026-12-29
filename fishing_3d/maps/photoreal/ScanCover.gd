@@ -39,6 +39,9 @@ const PIECES := {
 	'grey_b': {'scan': 'namaqualand_boulder_06', 'glb': 'namaqualand_boulder_06', 'stone': true, 'tint': '9a9c98', 'saturation': .3},
 }
 const TILE := 16.0
+## From here on a piece that has one wears its far mesh (tools/scenery/trees/
+## lod_cover.py): as much cover in the same colour out of a sixth of the triangles.
+const FAR_FROM := 32.0
 
 static var _made := {}
 
@@ -105,7 +108,7 @@ static func own_scene(path: String) -> Node:
 	return (ResourceLoader.load(path, '', ResourceLoader.CACHE_MODE_IGNORE) as PackedScene).instantiate()
 
 
-## [[near, middle], ...] for every form the piece comes in.
+## [[near, middle, far if it has one], ...] for every form the piece comes in.
 static func forms(world, id: String) -> Array:
 	if not _made.has(id):
 		var scene := own_scene(PIECES[id].get('dir', DIR) + str(PIECES[id].get('glb', id)) + '.glb')
@@ -113,7 +116,7 @@ static func forms(world, id: String) -> Array:
 		var mat: Material
 		while true:
 			var pair := []
-			for level in 2:
+			for level in 3:
 				var o := scene.find_child('%d_l%d' % [out.size(), level], true, false) as MeshInstance3D
 				if o == null: break
 				var mesh: ArrayMesh = o.mesh
@@ -157,10 +160,12 @@ static func spread(world, id: String, poses: Array, near: float, far: float, sha
 				world.solid_at(Transform3D(t.basis.orthonormalized(), t * box.get_center()), size * Vector3(.74, .9, .74))
 	for c: Vector3i in cells:
 		var at := Vector3((c.x + .5) * TILE, cells[c][0].origin.y, (c.z + .5) * TILE)
-		for level in (3 if shade else 2):
+		var tail: bool = kinds[c.y].size() > 2 and far > FAR_FROM and near < FAR_FROM
+		# 0 near, 1 middle, 2 the shadow (of the middle one), 3 far.
+		for level in [0, 1] + ([2] if shade else []) + ([3] if tail else []):
 			var mm := MultiMesh.new()
 			mm.transform_format = MultiMesh.TRANSFORM_3D
-			mm.mesh = kinds[c.y][mini(level, 1)]
+			mm.mesh = kinds[c.y][2 if level == 3 else mini(level, 1)]
 			mm.instance_count = cells[c].size()
 			var there: Array = cells[c].map(func(t: Transform3D) -> Transform3D: return Transform3D(t.basis, t.origin - at))
 			for i in there.size(): mm.set_instance_transform(i, there[i])
@@ -170,6 +175,7 @@ static func spread(world, id: String, poses: Array, near: float, far: float, sha
 			node.name = 'ScanCover_%s_%d_%d_%d_%d' % [id, c.x, c.y, c.z, level]
 			node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY if level == 2 else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 			if level == 1: node.visibility_range_begin = near
+			if level == 3: node.visibility_range_begin = FAR_FROM
 			if level == 0: WaterBlocks.laid(node, there)
-			node.visibility_range_end = [near, far, minf(far, 50.0)][level]
+			node.visibility_range_end = [near, FAR_FROM if tail else far, minf(far, 50.0), far][level]
 			world.add_child(node)

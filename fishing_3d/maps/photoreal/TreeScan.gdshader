@@ -10,6 +10,10 @@ shader_type spatial;
 render_mode cull_disabled, alpha_to_coverage;
 global uniform float rain_wet; // 0 dry, 1 soaked: WeatherLook.gd
 global uniform vec3 day_light; // WeatherLook.gd
+// How many mip levels sharper than usual the view reads (Graphics.gd), which
+// far leaves do without: read so, they crawl. far_soft 0 turns that off.
+global uniform float leaf_mip_back;
+uniform float far_soft = 1.0;
 // Place-set night fill: keeps a wood readable without raising ambient light.
 uniform float night_lift = 0.0;
 #include "res://maps/Wind.gdshaderinc"
@@ -62,6 +66,12 @@ uniform float gaps = 0.0;
 uniform float stem = 1.0;
 varying float sky;
 varying flat vec2 own;
+// How far the middle distance's looks have come in on this tree: 0 for one near
+// by, which is drawn as it always was, 1 from far_full metres. Only the trees
+// of a wood take it (not ground cover).
+uniform float far_from = 27.0;
+uniform float far_full = 40.0;
+varying flat float far_look;
 // 1 for trees that stand in a wood.
 uniform float wooded = 0.0;
 varying float rise;
@@ -84,6 +94,7 @@ uniform float parting = 0.0;
 void vertex() {
 	vec3 root = MODEL_MATRIX[3].xyz;
 	own = vec2(rand(floor(root.xz * 7.0)), rand(floor(root.zx * 5.0) + 3.7));
+	far_look = step(0.5, wooded) * smoothstep(far_from, far_full, distance(root, MAIN_CAM_INV_VIEW_MATRIX[3].xyz));
 	float scale_y = length(MODEL_MATRIX[1].xyz);
 	lift = VERTEX.y * scale_y - (pruned * smoothstep(4.0, 8.0, piece_height * scale_y) + prune_floor * smoothstep(2.5, 4.0, piece_height * scale_y)) * (0.7 + 0.6 * own.y) - prune_world;
 	sky_up = (VIEW_MATRIX * vec4(0.0, 1.0, 0.0, 0.0)).xyz;
@@ -113,7 +124,9 @@ void vertex() {
 void fragment() {
 	// Colour a little sharper than the renderer's own pick, so that leaves are
 	// leaves and not blots; the cut a little softer, or a far wood crawls.
-	vec4 c = vec4(texture(colour, UV, -0.2).rgb, texture(colour, UV, 0.3).a);
+	// Not the mirror's trees, whose view is not sharpened, nor the shade's.
+	float soft = mirror_only || gaps > 0.0 ? 0.0 : leaf_mip_back * far_look * far_soft;
+	vec4 c = vec4(texture(colour, UV, soft - 0.2).rgb, texture(colour, UV, soft + 0.3).a);
 	vec3 base = c.rgb;
 	float open = COLOR.r;
 	// Cut-outs thin away in the far mips; give back what they lose.
@@ -163,7 +176,7 @@ void fragment() {
 	if (!FRONT_FACING) NORMAL = -NORMAL;
 	// Leaves are thin: one seen from below still glows with the sky above it.
 	NORMAL = normalize(mix(NORMAL, sky_up, 0.55 * smoothstep(0.35, -0.5, dot(NORMAL, sky_up))));
-	NORMAL_MAP = texture(relief, UV).rgb;
+	NORMAL_MAP = texture(relief, UV, soft).rgb;
 	float night_lift_mix = 1.0 - smoothstep(0.22, 0.70, dot(day_light, vec3(0.333333)));
 	float far_k = night_lift_mix * night_far
 			* smoothstep(night_far_start, night_far_end, length(CAMERA_POSITION_WORLD - leaf_wp));

@@ -1,11 +1,12 @@
 extends 'res://tools/CheckedTree.gd'
 ## 땅이나 다른 바위에서 0.3 m 넘게 뜬 바위를 찾아 적는다. 장소는 읽기만 한다.
-##   godot --path . --rendering-method forward_plus --script res://tests/FloatingRockTrial.gd [++ <장소 id> ...]
+##   godot --audio-driver Dummy --path . --rendering-method forward_plus --script res://tests/FloatingRockTrial.gd [++ <장소 id> ...]
 ## 헤드리스는 단순 화면(maps/Fidelity.gd)을 짓는데 바위가 달라서 CI에는 올리지 않는다.
 ## 표: builds/floating-rocks/floating-rocks.md. 끝 값: 뜬 바위 없음 0, 있음 1, 못 돌림 2.
 ##
 ## 재는 것: 바위 메시의 밑면(높이의 아래 12%) 점이 그 아래 땅이나 다른 물체에서 얼마나
-## 위에 있는가. 점의 10분의 1 이상이 LIFT보다 높으면 적는다. 물에 잠긴 점은 빼고,
+## 떨어져 있는가(비탈에서는 땅에 수직으로). 점의 10분의 1 이상이 LIFT보다 멀면 적는다.
+## 다른 물체 안에 박힌 점은 받쳐진 것이다. 물에 잠긴 점은 빼고,
 ## 지형 덩어리(절벽, 능선)와 쌓은 돌(어살, 테트라포드, 밭담)은 바위로 세지 않는다.
 
 const MapCatalog := preload('res://maps/MapCatalog.gd')
@@ -25,7 +26,7 @@ const PLANT_SHADERS := ['NatureFoliage', 'TreeScan', 'TreeBark', 'BayouTree', 'C
 const WATER_WORDS := '(?i)water|runnel|cascade|flow|foam|splash'
 
 var _meshes := {}         # Mesh -> {tri, base}
-var _solids := []         # [mesh, xform, box, water, key]
+var _solids := []         # [mesh, xform, box, water]
 var _cells := {}          # Vector2i -> [index]
 var _wide := []
 
@@ -68,6 +69,10 @@ func run() -> void:
 	var out := ProjectSettings.globalize_path('res://').path_join('../builds/floating-rocks').simplify_path()
 	DirAccess.make_dir_recursive_absolute(out)
 	var file := FileAccess.open(out.path_join('floating-rocks.md'), FileAccess.WRITE)
+	if file == null:
+		printerr('FLOATING_ROCK cannot write ', out)
+		quit(2)
+		return
 	file.store_string('\n'.join(table) + '\n')
 	file.close()
 	print('FLOATING_ROCK done: %d places, %d floating, table in %s' % [ids.size(), total, out])
@@ -105,7 +110,8 @@ func _check(map) -> Array:
 		var path := mesh.resource_path.get_slice('::', 0).get_file()
 		var label := String(node.name) + ' ' + path
 		var water: bool = node == map.water or water_words.search(shader + ' ' + String(node.name)) != null and not shader.ends_with('Stone') and not shader.ends_with('Granite')
-		var rock := not water and not_rock.search(label) == null and (files.search(path) != null
+		# 상자 모양은 받침돌 같은 구조물이다.
+		var rock := not water and not mesh is BoxMesh and not_rock.search(label) == null and (files.search(path) != null
 			or multi and shader in SCATTER_SHADERS or textures.search(texture) != null)
 		var kind := path.get_basename() if not path.is_empty() else (shader if not shader.is_empty() else texture.get_basename())
 		var count: int = node.multimesh.instance_count if multi else 1
@@ -136,7 +142,8 @@ func _check(map) -> Array:
 		var gaps := _gaps(map, r[0])
 		if gaps.is_empty(): continue
 		gaps.sort()
-		var high: float = gaps[int((gaps.size() - 1) * .9)]
+		# 가장 먼 10분의 1 가운데 제일 가까운 값: 이것이 LIFT를 넘으면 10% 이상이 넘는다.
+		var high: float = gaps[gaps.size() - ceili(gaps.size() / 10.0)]
 		if high > LIFT and not _resting(map, r[0]):
 			out.append([high, (_solids[r[0]][2] as AABB).get_center(), gaps[0], r[2], r[1]])
 	out.sort_custom(func(a, b): return a[0] > b[0])
@@ -158,24 +165,38 @@ func _resting(map, index: int) -> bool:
 func _gaps(map, index: int) -> Array:
 	var mesh: Mesh = _solids[index][0]
 	var xform: Transform3D = _solids[index][1]
+	var middle: Vector3 = (_solids[index][2] as AABB).get_center()
+	var slope := _ground_up(map, middle.x, middle.z)
 	var points := PackedVector3Array()
-	if xform.basis.y.normalized().y > .6:
+	if xform.basis.y.normalized().dot(slope) > .6:
 		for p in _mesh(mesh, true).base: points.append(xform * p)
 	else:
-		# 뒤집히듯 놓인 돌은 지금 아래를 보는 쪽이 밑면이다.
-		var world: AABB = _solids[index][2]
+		# 뒤집히듯 놓인 돌은 지금 땅 쪽을 보는 면이 밑면이다.
+		var all := PackedVector3Array()
+		var low := INF
+		var high := -INF
 		for p: Vector3 in _mesh(mesh, true).all:
 			var q := xform * p
-			if q.y <= world.position.y + world.size.y * .12: points.append(q)
+			all.append(q)
+			low = minf(low, q.dot(slope))
+			high = maxf(high, q.dot(slope))
+		for q in all:
+			if q.dot(slope) <= low + (high - low) * .12: points.append(q)
 	var gaps := []
 	for p in points:
-		var gap: float = p.y - map.drawn_height(p.x, p.z)
+		# 비탈에서는 곧게 내려 잰 높이가 아니라 땅에서 떨어진 거리다.
+		var gap: float = (p.y - map.drawn_height(p.x, p.z)) * _ground_up(map, p.x, p.z).y
 		if gap > LIFT:
 			var under := _under(p, index)
 			if under[1]: continue
-			gap = minf(gap, p.y - under[0])
+			gap = minf(gap, maxf(p.y - under[0], 0.0))
 		gaps.append(gap)
 	return gaps
+
+
+func _ground_up(map, x: float, z: float) -> Vector3:
+	return Vector3(map.drawn_height(x - .55, z) - map.drawn_height(x + .55, z), 1.1,
+		map.drawn_height(x, z - .55) - map.drawn_height(x, z + .55)).normalized()
 
 
 ## [p 아래 가장 높은 면의 y, p가 물속인가]
@@ -199,6 +220,10 @@ func _under(p: Vector3, own: int) -> Array:
 			var hit: Dictionary = tri.intersect_ray(back * from, (back.basis * toward).normalized())
 			if hit.is_empty(): continue
 			if water: return [p.y, true]
+			# 위로도 같은 물체에 닿으면 점이 그 안에 박혀 있다.
+			if not tri.intersect_ray(back * p, (back.basis * Vector3.UP).normalized()).is_empty():
+				best = maxf(best, p.y)
+				continue
 			best = maxf(best, (xform * (hit.position as Vector3)).y)
 	return [best, false]
 

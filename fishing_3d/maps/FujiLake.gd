@@ -203,8 +203,12 @@ func _bed_light()->void:
 func terrain():
 	noise.seed=2236
 	noise.frequency=.05
-	ground(220,1.1,preload('res://nature/forest_floorDiffuse.webp'),preload('res://nature/forest_floornor_gl.webp'),.25,.55,
+	var land:MeshInstance3D=ground(220,1.1,preload('res://nature/forest_floorDiffuse.webp'),preload('res://nature/forest_floornor_gl.webp'),.25,.55,
 		[preload('res://assets/materials/bicolour_gravel_diff.webp'),preload('res://assets/materials/bicolour_gravel_nor.webp'),.5,1.7])
+	# The scans are laid from the side on the steep faces too, where the plan
+	# projection drags them out into streaks.
+	var skin:=land.material_override if land.material_override!=null else land.mesh.surface_get_material(0)
+	if skin is ShaderMaterial: (skin as ShaderMaterial).set_shader_parameter('steep',1.0)
 
 ## The mountain: a concave cone, snow on its upper third in streaks down its
 ## gullies, darker volcanic rock below. Vertex colours carry the shading.
@@ -354,7 +358,18 @@ func shrine_island():
 	var rocks=[]
 	for i in 26:
 		var a=_build_randf()*TAU
-		rocks.append(Transform3D(Basis(Vector3.UP,_build_randf()*TAU).scaled(Vector3(1.3,.7,1.1)*_build_randf_range(.6,1.4)),Vector3(ISLAND.x+cos(a)*7.4,_build_randf_range(-.4,.3),ISLAND.y+sin(a)*7.4)))
+		var yaw:=_build_randf()*TAU
+		var size:=_build_randf_range(.6,1.4)
+		var turned:=Basis(Vector3.UP,yaw).scaled(Vector3(1.2,.8,1.1)*size)
+		var lift:=_build_randf_range(-.4,.3)
+		# In toward the island until the bed is near the surface: outside it
+		# the lake drops three metres and a rock would hang in the water.
+		var at:=Vector2(ISLAND.x+cos(a)*7.4,ISLAND.y+sin(a)*7.4)
+		for step in 12:
+			var rim:=at+(at-ISLAND).normalized()*size*.4
+			if drawn_height(rim.x,rim.y)>=-.6: break
+			at=at.move_toward(ISLAND,.2)
+		rocks.append(Transform3D(turned,Vector3(at.x,minf(drawn_height(at.x,at.y)+.15,lift),at.y)))
 	boulders(rocks,Color('8b857a'))
 	var shrine=Vector3(36,height(36,-21),-21)
 	slab(Transform3D(Basis(),shrine+Vector3(0,.3,0)),Vector3(3.2,.6,2.8),stone(Color('aaa496'),false))
@@ -685,6 +700,7 @@ func headland()->void:
 		HillTrees.plant(self,poses,HILL_TURNING)
 		_great_cedar(foot)
 		_headland_cover()
+		_face_growth()
 	else:
 		var crown:=[]
 		for row:Array in trees: crown.append(row[0])
@@ -810,44 +826,15 @@ func _stair_stones()->void:
 	for k in 3:
 		if not poses[k].is_empty(): batch(Timber.outcrop(Vector3(2.3,.17,.5),41+k,.9),poses[k],mat)
 
+## Where the rock of the face breaks out, in metres along SCARP from its south
+## end. Between these the face is earth, grass and fern.
+const OUTCROPS:=[13.0,31.0,45.0]
+
 ## Bare rock along the face, and wet stones where the shore path meets the lake.
 func _headland_rocks()->void:
+	_outcrop_stones(_outcrops())
 	var rng:=RandomNumberGenerator.new()
-	rng.seed=3783
-	var rocks:=[]
-	for i in SCARP.size()-1:
-		var a:Vector2=SCARP[i]
-		var b:Vector2=SCARP[i+1]
-		var way:=(b-a).normalized()
-		var into:=Vector2(way.y,-way.x)
-		var run:=rng.randf_range(0.0,.6)
-		while run<a.distance_to(b):
-			var p:=a+way*run
-			run+=rng.randf_range(.8,1.3)
-			var low:float=height(p.x-into.x*.3,p.y-into.y*.3)
-			var high:float=height(p.x+into.x*1.1,p.y+into.y*1.1)
-			# Ledges of broken rock, one above another, set into the face.
-			for tier:float in [.12,.6]:
-				var q:=p+into*(tier*.7+rng.randf_range(-.12,.2))+way*rng.randf_range(-.4,.4)
-				var size:=rng.randf_range(.6,1.15)
-				var turn:=atan2(way.x,way.y)+PI*.5+rng.randf_range(-.5,.5)
-				var rise:=rng.randf_range(-.15,.25)
-				if high-low<.8 or _along(STAIR,q.x,q.y).x<size+1.5: continue
-				rocks.append(Transform3D(Basis(Vector3.UP,turn).scaled(Vector3(.9,.62,1.6)*size),Vector3(q.x,maxf(low,0.0)+(high-low)*tier+size*.15+rise,q.y)))
-	for i in SCARP.size()-1:
-		var a:Vector2=SCARP[i]
-		var b:Vector2=SCARP[i+1]
-		var way:=(b-a).normalized()
-		var into:=Vector2(way.y,-way.x)
-		var run:=rng.randf_range(0.0,.4)
-		while run<a.distance_to(b):
-			var p:=a+way*run+into*rng.randf_range(-.6,.25)
-			var size:=rng.randf_range(.18,.5)
-			var turn:=rng.randf()*TAU
-			run+=rng.randf_range(.3,.8)
-			if _along(LEDGE,p.x,p.y).x<_ledge_half(p.x,p.y) or _along(STAIR,p.x,p.y).x<size+1.6 or float(height(p.x,p.y))<0.0: continue
-			rocks.append(Transform3D(Basis(Vector3.UP,turn).scaled(Vector3(1.2,.8,1.0)*size),Vector3(p.x,float(height(p.x,p.y))+size*.15,p.y)))
-	_mossed_rocks(rocks,Color('77736a'),Color(.62,.63,.55))
+	rng.seed=3785
 	var wet:=[]
 	for i in range(1,LEDGE.size()-1):
 		var a:Vector2=LEDGE[i]
@@ -855,15 +842,113 @@ func _headland_rocks()->void:
 		var way:=(b-a).normalized()
 		var run:=0.0
 		while run<a.distance_to(b):
-			var p:=a+way*run
+			var mid:=a+way*run
 			# The lake lies to the right going out to the tip.
-			p+=Vector2(-way.y,way.x)*(_ledge_half(p.x,p.y)+rng.randf_range(.0,.8))*(1.0 if _inland_of(p,way) else -1.0)
+			var p:=mid+Vector2(-way.y,way.x)*(_ledge_half(mid.x,mid.y)+rng.randf_range(.0,.8))*(1.0 if _inland_of(mid,way) else -1.0)
 			var size:=rng.randf_range(.16,.55)
 			var turn:=rng.randf()*TAU
 			run+=rng.randf_range(.35,.9)
 			if _along(SCARP,p.x,p.y).x<1.2: continue
-			wet.append(Transform3D(Basis(Vector3.UP,turn).scaled(Vector3(1.2,.7,1.0)*size),Vector3(p.x,maxf(float(height(p.x,p.y)),-.12),p.y)))
+			# Deep water would leave it hanging: bring it in until the bed is near.
+			for step in 8:
+				if drawn_height(p.x,p.y)>=-.45: break
+				p=p.move_toward(mid,.2)
+			var bed:=drawn_height(p.x,p.y)
+			if bed<-.45: continue
+			wet.append(Transform3D(Basis(Vector3.UP,turn).scaled(Vector3(1.1,.8,1.0)*size),Vector3(p.x,bed,p.y)))
 	_mossed_rocks(wet,Color('55524b'),Color(.4,.4,.36))
+
+## The way the drawn ground faces at (x, z).
+func _face_normal(x:float,z:float)->Vector3:
+	return Vector3(drawn_height(x-.55,z)-drawn_height(x+.55,z),1.1,drawn_height(x,z-.55)-drawn_height(x,z+.55)).normalized()
+
+## A rock set into the ground it lies on: past 35 degrees it leans with the
+## slope, its middle a little under the surface, and its underside stands out
+## no more than 0.1 m anywhere.
+func _set_in_slope(q:Vector2,size:float,turn:float,stretch:Vector3)->Transform3D:
+	var up:=_face_normal(q.x,q.y)
+	var lean:=Basis(Quaternion(Vector3.UP,up)) if up.y<cos(deg_to_rad(35.0)) else Basis()
+	var t:=Transform3D((lean*Basis(Vector3.UP,turn)).scaled_local(stretch*size),Vector3(q.x,drawn_height(q.x,q.y),q.y))
+	t.origin-=up*size*.11
+	var out:=0.0
+	for v:Vector3 in [Vector3(0,-.38,0),Vector3(.35,-.22,0),Vector3(-.35,-.22,0),Vector3(0,-.22,.35),Vector3(0,-.22,-.35),
+			Vector3(.25,-.22,.25),Vector3(-.25,-.22,.25),Vector3(.25,-.22,-.25),Vector3(-.25,-.22,-.25)]:
+		var w:=t*v
+		out=maxf(out,(w.y-drawn_height(w.x,w.z))*_face_normal(w.x,w.z).y)
+	t.origin-=up*maxf(0.0,out-.1)
+	return t
+
+## The point `run` metres along SCARP and the way it goes there.
+func _scarp_at(run:float)->Array:
+	for i in SCARP.size()-1:
+		var a:Vector2=SCARP[i]
+		var b:Vector2=SCARP[i+1]
+		if run<=a.distance_to(b) or i==SCARP.size()-2: return [a.move_toward(b,maxf(run,0.0)),(b-a).normalized()]
+		run-=a.distance_to(b)
+	return [SCARP[0],Vector2.RIGHT]
+
+## A few large blocks standing together at each outcrop, with smaller ones
+## broken off round them.
+func _outcrops()->Array:
+	var rng:=RandomNumberGenerator.new()
+	rng.seed=3783
+	var rocks:=[]
+	for centre:float in OUTCROPS:
+		# [along from the middle, up the face, size]
+		var pieces:=[Vector3(0.0,.5,rng.randf_range(1.5,1.8))]
+		for side:float in [-1.0,1.0]: pieces.append(Vector3(side*rng.randf_range(.9,1.4),rng.randf_range(.2,.55),rng.randf_range(1.0,1.35)))
+		for k in 4: pieces.append(Vector3(rng.randf_range(-2.4,2.4),rng.randf_range(0.0,.75),rng.randf_range(.55,.85)))
+		for piece:Vector3 in pieces:
+			var at:=_scarp_at(centre+piece.x)
+			var p:Vector2=at[0]
+			var way:Vector2=at[1]
+			var into:=Vector2(way.y,-way.x)
+			var size:=piece.z
+			var turn:=atan2(way.x,way.y)+PI*.5+rng.randf_range(-.35,.35)
+			var q:=p+into*(piece.y*.9)
+			var low:float=height(p.x-into.x*.3,p.y-into.y*.3)
+			var high:float=height(p.x+into.x*1.1,p.y+into.y*1.1)
+			if high-low<.8 or _along(STAIR,q.x,q.y).x<size+1.2 or _along(LEDGE,q.x,q.y).x<_ledge_half(q.x,q.y)+size*.3: continue
+			rocks.append(_set_in_slope(q,size,turn,Vector3(1.0,.8,1.2)))
+	return rocks
+
+## Dull stone for the face, rounded blocks among broken angular ones, each foot
+## stained with the earth it sits in.
+func _outcrop_stones(poses:Array)->void:
+	var mat:StandardMaterial3D=Fidelity.scan_material('dark_rock',.7,Color(1.08,1.02,.93)) if scanned else null
+	if mat==null:
+		boulders(poses,Color('5c584e'))
+		return
+	mat.vertex_color_use_as_albedo=true
+	mat.vertex_color_is_srgb=true
+	for k in 5:
+		var some:=[]
+		for i in range(k,poses.size(),5): some.append(poses[i])
+		var broken:=k%2==1
+		if not some.is_empty(): batch(RockKitScan.rock(900+k,.18 if broken else .12,.22 if broken else .14,3 if broken else 4,not broken,Color(.66,.52,.34)),some,mat)
+
+## Grass and fern on the bare face between the outcrops.
+func _face_growth()->void:
+	var rng:=RandomNumberGenerator.new()
+	rng.seed=3786
+	var sets:={'grass':[],'fern':[],'weed_bushy':[]}
+	var long:=0.0
+	for i in SCARP.size()-1: long+=(SCARP[i] as Vector2).distance_to(SCARP[i+1])
+	var run:=0.0
+	while run<long:
+		var at:=_scarp_at(run)
+		var here:=run
+		run+=rng.randf_range(.3,.6)
+		var way:Vector2=at[1]
+		var q:Vector2=at[0]+Vector2(way.y,-way.x)*rng.randf_range(.1,.9)
+		var pick:String=['grass','grass','fern','fern','weed_bushy'][rng.randi()%5]
+		var size:=rng.randf_range(.55,1.0)
+		var turn:=rng.randf()*TAU
+		if OUTCROPS.any(func(c:float)->bool: return absf(c-here)<2.6): continue
+		if _along(STAIR,q.x,q.y).x<2.0 or _along(LEDGE,q.x,q.y).x<_ledge_half(q.x,q.y) or height(q.x,q.y)<.3: continue
+		var lean:=Basis(Quaternion(Vector3.UP,Vector3.UP.slerp(_face_normal(q.x,q.y),.6).normalized()))
+		sets[pick].append(Transform3D((lean*Basis(Vector3.UP,turn)).scaled_local(Vector3.ONE*size),Vector3(q.x,drawn_height(q.x,q.y)-.06,q.y)))
+	for id:String in sets: Cover.spread(self,id,sets[id],20.0,120.0)
 
 ## The same pale mossed stone as the stairs: the place's own stone reads black
 ## on a face turned from the sun.
