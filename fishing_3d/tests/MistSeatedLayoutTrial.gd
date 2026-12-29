@@ -1,4 +1,4 @@
-extends SceneTree
+extends "res://tools/CheckedTree.gd"
 ## CI: (?m)^MIST_SEATED_LAYOUT: [1-9]\d* checks, 0 failures$
 ## Isolated cache-hit/miss contracts. The actual Mist plant/terrain regression
 ## trials exercise geometric seating; this checks that replay never recooks
