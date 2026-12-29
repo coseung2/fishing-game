@@ -15,11 +15,13 @@ impl Reel {
         let wound = c.capacity - self.length;
         let r = (0.022_f64.powi(2) + c.diameter.powi(2) * wound / (4. * 0.018 * 0.8)).sqrt();
         let hot = ((self.heat - 0.55) / 0.45).clamp(0., 1.);
+        let rating = c.gear.and_then(|gear| gear.ratings());
         let brake = (1. - 0.45 * c.parts.pad)
             * G
             * (0.1 + 0.3 * self.drag as f64)
             * 0.025
-            * (1. + 0.6 * hot * hot * (3. - 2. * hot));
+            * (1. + 0.6 * hot * hot * (3. - 2. * hot))
+            * rating.map_or(1., |r| r.brake_scale);
         let wind = if input.wind && !input.bail_open {
             let stall = 0.85 * (1. - 0.55 * c.parts.gear) * c.handle_torque / (5.2 * r);
             H * 5.2 * r * 7.854 * input.wind_scale * (1. - tension / stall).max(0.)
@@ -30,7 +32,7 @@ impl Reel {
         let speed = if input.bail_open {
             self.omega = 0.;
             (tension * 1.5).min(12.)
-        } else if self.omega > 0. || tension * r > brake {
+        } else if self.omega > 0. || tension * r > brake * rating.map_or(1., |r| r.breakaway) {
             self.omega = ((2e-5 * self.omega + H * (tension * r - 0.9 * brake))
                 / (2e-5 + H * 0.0004))
                 .clamp(0., 12. / r);
