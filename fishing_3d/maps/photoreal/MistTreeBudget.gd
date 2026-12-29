@@ -86,25 +86,26 @@ static func _remove(world, node: MultiMeshInstance3D) -> void:
 # Called by install() with the rendering server's actual buffer. The pure
 # argument is also the reproducible test path on headless dummy renderers.
 static func rebuild_eye(world, nodes: Array, set_: Array, buffer: PackedFloat32Array) -> int:
-	if nodes.size()!=3 or not valid(buffer,nodes[0].multimesh.instance_count): return 0
+	var from:=Trees.eye_from(set_)
+	if nodes.size()!=from.size() or not valid(buffer,nodes[0].multimesh.instance_count): return 0
 	for n: MultiMeshInstance3D in nodes:
 		if n.multimesh.instance_count!=nodes[0].multimesh.instance_count: return 0
 	var made:=0
-	var middle:=Trees.middle_to(set_)
-	set_=Trees.eye_tiers(set_)
+	# The eye's tiers, and past them the hills' own.
+	set_=Trees.eye_tiers(set_)+[set_[3]]
 	var groups:=partition(buffer)
 	for key: Vector2i in groups:
 		var sub: PackedFloat32Array=groups[key]
 		var box:=envelope(set_,sub)
-		var end:=minf(middle-.25,near_end(box,sub))
-		# A common, full conservative AABB center for all four tiers ensures
+		var end:=minf(from[2]-.25,near_end(box,sub))
+		# A common, full conservative AABB center for all tiers ensures
 		# no center-dependent visibility-range gap or overlap between tiers.
-		var bounds: Array[Vector2]=[Vector2(0,end),Vector2(end,middle),Vector2(middle,FAR_EYE),Vector2(FAR_EYE,0)]
+		var cuts: Array=[0.0,end]+from.slice(2)+[FAR_EYE,0.0]
 		var suffix: String='_s%d_%d' % [key.x,key.y]
-		for level in 4:
-			var old: MultiMeshInstance3D=nodes[mini(level,2)]
-			var label:=suffix+('_far3' if level==3 else '')
-			_new(world,old,set_[level],sub,box,bounds[level],label)
+		for level in set_.size():
+			var old: MultiMeshInstance3D=nodes[mini(level,nodes.size()-1)]
+			var label:=suffix+('_far3' if level==nodes.size() else '')
+			_new(world,old,set_[level],sub,box,Vector2(cuts[level],cuts[level+1]),label)
 			made+=1
 	for n: MultiMeshInstance3D in nodes:_remove(world,n)
 	return made
@@ -164,9 +165,8 @@ static func install(world, packed_source:=Callable()) -> Dictionary:
 		if name_.begins_with('ScanTree_') and part.size()==6:
 			var id:=_species(part)
 			var key:=id+'_'+part[4]+'_'+part[5]
-			if not eye.has(key): eye[key]=[id,[null,null,null]]
-			var level:=int(part[3])
-			if level in [0,1,2]:eye[key][1][level]=node
+			if not eye.has(key): eye[key]=[id,{}]
+			eye[key][1][int(part[3])]=node
 		elif name_.begins_with('ScanTreeShade_'):shade.append(node)
 		elif name_.begins_with('ScanTreeMirror_'):mirror.append(node)
 		elif name_.begins_with('ScanTreeFar_'):far.append(node)
@@ -176,8 +176,10 @@ static func install(world, packed_source:=Callable()) -> Dictionary:
 	var total:=eye.size()+shade.size()+mirror.size()+far.size()
 	var streams: Dictionary={}
 	for key in eye:
-		var nodes:Array=eye[key][1]
-		if nodes[0]==null or nodes[1]==null or nodes[2]==null:
+		var tiers:Dictionary=eye[key][1]
+		var nodes:Array=range(tiers.size()).map(func(i:int)->Variant:return tiers.get(i))
+		eye[key][1]=nodes
+		if nodes.size()<3 or null in nodes:
 			return _abort(world,summary,total,'incomplete_eye_tiers')
 		var b:=_source(nodes[0],packed_source)
 		if not _valid_node(nodes[0],b):return _abort(world,summary,total,'invalid_eye_buffer')
@@ -212,7 +214,8 @@ static func install(world, packed_source:=Callable()) -> Dictionary:
 		var id:String=eye[key][0]
 		if not Trees.KINDS.has(id):return _abort(world,summary,total,'unknown_species')
 		if not sets.has(id):sets[id]=Trees.meshes(world,id,turning.get(id,0.0))
-		for level in 3:
+		if eye[key][1].size()!=Trees.eye_tiers(sets[id]).size():return _abort(world,summary,total,'eye_mesh_mismatch')
+		for level in eye[key][1].size():
 			if eye[key][1][level].multimesh.mesh!=Trees.eye_tiers(sets[id])[level]:
 				return _abort(world,summary,total,'eye_mesh_mismatch')
 	for group:Array in [shade,mirror]:
@@ -229,7 +232,6 @@ static func install(world, packed_source:=Callable()) -> Dictionary:
 	for key in eye:
 		var id: String=eye[key][0]
 		var nodes: Array=eye[key][1]
-		if nodes[0]==null or nodes[1]==null or nodes[2]==null:summary.fallback+=1;continue
 		var buffer: PackedFloat32Array=streams[nodes[0].get_instance_id()]
 		if not valid(buffer,nodes[0].multimesh.instance_count):summary.fallback+=1;continue
 		if not sets.has(id):sets[id]=Trees.meshes(world,id,turning.get(id,0.0))
@@ -261,7 +263,7 @@ static func install(world, packed_source:=Callable()) -> Dictionary:
 		if not far_sets.has(id):far_sets[id]=Trees.meshes(world,id,far_turning.get(id,0.0))
 		var set_:Array=far_sets[id]
 		if node.multimesh.mesh!=set_[2]:summary.fallback+=1;continue
-		if rebuild_proxy(world,node,set_,buffer,FAR_EYE,0.0,null):summary.far_tiles+=1
+		if rebuild_proxy(world,node,set_,buffer,FAR_EYE,0.0,Trees._mirrored(world,set_[3]) if node.material_override!=null else null):summary.far_tiles+=1
 		else:summary.fallback+=1
 	world.set_meta('mist_tree_budget_report',summary)
 	return summary

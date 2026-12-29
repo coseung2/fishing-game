@@ -209,13 +209,21 @@ def middle(g, tree):
     wood = wood_meshes(g, barks, fill(trunk, fine, [k for k in np.argsort(-worth) if worth[k] > 0], budget), height)
     wn = sum(len(J) for _, J, _ in wood)
     shows, _ = look([leaves] + solid(wood, ns), box, ns + 1)
-    # The unseen go; over the goal, the least seen follow, never one showing over 3 x --hide.
-    v = shows[:ns]; size = np.bincount(strip, minlength=ns); drop = v <= A.hide
-    over = size[~drop].sum() + wn - A.tris
-    for s in np.argsort(v, kind='stable'):
-        if over <= 0 or v[s] > 3 * A.hide: break
-        if not drop[s]: drop[s] = True; over -= size[s]
-    kept = ~drop[strip]
+    # The unseen go; over the goal, the least seen follow, none showing over 3 x the limit.
+    # The limit starts at --hide and halves until the crown keeps its cover: a short
+    # tree's sprays show few pixels each.
+    v = shows[:ns]; size = np.bincount(strip, minlength=ns)
+    covers = lambda k: cover([seen(*take(d, I[k]), tex)] + [seen(w, J, None) for w, J, _ in wood], box, 320)[0].sum()
+    floor = min(.96 * cover(full, box, 320)[0].sum(), .985 * covers(np.ones(len(I), bool)))
+    h = A.hide
+    while True:
+        drop = v <= h; over = size[~drop].sum() + wn - A.tris
+        for s in np.argsort(v, kind='stable'):
+            if over <= 0 or v[s] > 3 * h: break
+            if not drop[s]: drop[s] = True; over -= size[s]
+        kept = ~drop[strip]
+        if h == 0 or covers(kept) >= floor: break
+        h //= 2
     ld, lI = take(d, I[kept])
     _, got = look([(*seen(ld, lI, tex), np.zeros(len(lI), int))] + solid(wood, 0), box, 1)
 
