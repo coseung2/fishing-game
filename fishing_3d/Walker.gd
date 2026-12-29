@@ -20,7 +20,8 @@ var work_eye_rate := 0.0
 var _work_was := false
 ## How deep the place lets the angler wade (m); water drags at the legs.
 var wade := .04
-## A collision layer only the angler's body meets (no line, cast or sight ray).
+## A layer the angler's body meets and the line's rays (layers 1 and 10) do not.
+## Queries with the body's own or the default mask still see it.
 const BODY_ONLY := 1 << 10
 const SUBMERGED_STALL_TIME := .15
 ## Pushing this long and getting less than WEDGE_LIFT away: perhaps wedged.

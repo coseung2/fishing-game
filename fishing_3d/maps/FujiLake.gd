@@ -710,7 +710,8 @@ func _great_cedar(foot:Vector3)->void:
 
 ## Walking stops on the slope of the face itself, but a run of hops can carry
 ## one up it. This stops that, set back where the ground is already steep, and
-## only the angler's body meets it: lines, casts and sight pass through.
+## it stops no line or cast (those rays ask for layers it is not on), and its
+## top stays under the ground above, so one can still walk off the edge.
 func _face_wall()->void:
 	var body:=StaticBody3D.new()
 	body.collision_layer=Walker.BODY_ONLY
@@ -732,9 +733,9 @@ func _face_wall()->void:
 			if _lip(p.x,p.y,_lie(p.x,p.y),_along(SCARP,p.x,p.y))<1.0 or _along(STAIR,p.x,p.y).x<4.0: continue
 			var piece:=CollisionShape3D.new()
 			var box:=BoxShape3D.new()
-			box.size=Vector3(.3,high-low+.9,1.15)
+			box.size=Vector3(.3,high-low,1.15)
 			piece.shape=box
-			piece.position=Vector3(p.x+into.x*.65,(low+high+.9)*.5,p.y+into.y*.65)
+			piece.position=Vector3(p.x+into.x*.65,(low+high)*.5-.05,p.y+into.y*.65)
 			piece.rotation.y=atan2(way.x,way.y)
 			body.add_child(piece)
 
