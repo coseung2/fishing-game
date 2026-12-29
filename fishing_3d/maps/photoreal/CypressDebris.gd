@@ -12,7 +12,7 @@ const FAR := 20.0
 const TILE := 9.0
 
 
-static func lay(world, skin) -> void:
+static func _plan(world) -> Dictionary:
 	var dice := RandomNumberGenerator.new()
 	dice.seed = SEED
 	var bins := {}
@@ -28,6 +28,11 @@ static func lay(world, skin) -> void:
 		for k in 20: _drop(world, dice, bins, cells, foot + Vector2.from_angle(dice.randf() * TAU) * (t.y * .9 + 3.2 * pow(dice.randf(), 1.4)))
 	for site in 15000:
 		_drop(world, dice, bins, cells, Ground._point(world, dice.randf() * TAU, .15 + 34.0 * pow(dice.randf(), 1.3)))
+	return bins
+
+static func lay(world, skin) -> void:
+	# This plan owns its RNG and reads only the fixed shore, trunks and knees.
+	var bins: Dictionary = world.keep("cypress_debris_bins", _plan.bind(world)) if world._construction_rng != null else _plan(world)
 	var mat := ShaderMaterial.new()
 	mat.shader = load('res://maps/photoreal/CypressDebris.gdshader')
 	mat.set_shader_parameter('base_map', load(DIR + 'taxodium_fall_basecolor.png'))
