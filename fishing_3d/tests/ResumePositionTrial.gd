@@ -1,7 +1,8 @@
 extends SceneTree
 ## CI: (?m)^RESUME_POSITION_CI: 3 cases, [1-9]\d* checks, 0 failures$
 ## With no arguments the gate starts three isolated child Godot processes.
-## Run in a new empty XDG_DATA_HOME directory named resume4427-* per case.
+## Each child uses a new empty resume4427-* profile (XDG on Linux,
+## APPDATA/LOCALAPPDATA on Windows).
 ## This uses actual Boot.tscn (including its normal headless startup branch),
 ## not a replacement scene, and will not touch the player's profile.
 const SAVE := "user://reservoir_demo_v1.json"
@@ -34,7 +35,8 @@ func _tap(key: Key) -> void:
 ## this already-running SceneTree would not isolate it: start a new process
 ## for each case, with a directory created by the test itself.
 func _run_ci() -> void:
-	var keys := ["HOME", "XDG_DATA_HOME", "XDG_CONFIG_HOME", "XDG_CACHE_HOME"]
+	var keys := ["HOME", "XDG_DATA_HOME", "XDG_CONFIG_HOME", "XDG_CACHE_HOME",
+		"APPDATA", "LOCALAPPDATA"]
 	var previous := {}
 	for key in keys:
 		previous[key] = OS.get_environment(key) if OS.has_environment(key) else null
