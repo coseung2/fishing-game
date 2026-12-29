@@ -3,22 +3,41 @@ extends SceneTree
 ## 시험이 멈춘 경우에는 종료를 예약하고, 마지막 종료 코드도 다시 확인한다.
 
 class ScriptErrors extends Logger:
-	var failed := false
+	signal first_error
+
+	var _mutex := Mutex.new()
+	var _failed := false
+
+	func failed() -> bool:
+		_mutex.lock()
+		var result := _failed
+		_mutex.unlock()
+		return result
 
 	func _log_error(_function: String, _file: String, _line: int, _code: String,
 			_message: String, _editor: bool, kind: int, _backtraces: Array[ScriptBacktrace]) -> void:
-		if kind == ERROR_TYPE_SCRIPT and not failed:
-			failed = true
-			Engine.get_main_loop().quit.call_deferred(1)
+		if kind != ERROR_TYPE_SCRIPT: return
+		_mutex.lock()
+		var first := not _failed
+		_failed = true
+		_mutex.unlock()
+		if first: first_error.emit()
 
 
 var _script_errors := ScriptErrors.new()
 
 
 func _init() -> void:
+	_script_errors.first_error.connect(_stop_if_running, CONNECT_DEFERRED)
 	OS.add_logger(_script_errors)
+
+
+func _stop_if_running() -> void:
+	# 다음 프레임에 종료하는 시험도 마무리할 기회를 준다.
+	await process_frame
+	quit(1)
 
 
 func _finalize() -> void:
 	OS.remove_logger(_script_errors)
-	if _script_errors.failed: quit(1)
+	if _script_errors.failed(): quit(1)
