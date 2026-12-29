@@ -2211,8 +2211,26 @@ func _within_hand(net:=false)->bool:
 	var fish_at:=bank_at+bank_away*gap
 	return _bank_feet.is_finite() and in_reach and gap<=WITHIN and _reachable_at(_bank_feet,fish_at,net or needs_net())
 
-func use_net()->void:
-	if phase=='land' and in_reach and net_in<0.0 and netted<0.0 and reached<0.0 and _within_hand(true) and raised<.05: net_in=0.0
+func use_net(player=null,world=null)->void:
+	if phase!='land' or not in_reach or net_in>=0.0 or netted>=0.0 or reached>=0.0 or not _within_hand(true) or raised>=.05: return
+	# The moving boat's net must reach water, not pass through its hull.
+	# Recheck on the input event: bank interpolation and the boat can move
+	# between physics ticks. The visual lip (hook) is not the fish's centre.
+	var game:=get_parent()
+	var at_sea:bool=world!=null and world.has_method('boat_at')
+	if is_instance_valid(game) and game.get('f')==self:
+		at_sea=game.get('map_id')=='open_sea'
+		if at_sea:
+			player=game.get('p')
+			world=game.get('w')
+	if at_sea:
+		if not is_instance_valid(world) or not player is Node3D or not player.is_inside_tree(): return
+		var feet:Vector3=player.global_position
+		var fish_at:=bank_at+bank_away*gap
+		if not _bank_reachable(feet) or not _reachable_at(feet,fish_at,true): return
+		var eye:float=player.eye.global_position.y
+		if not _bank_water_at(fish_at,eye,world,player.get_world_3d().direct_space_state): return
+	net_in=0.0
 
 func _at_bank(dt:float,player,world)->void:
 	var winding:bool=held and not bail_open
