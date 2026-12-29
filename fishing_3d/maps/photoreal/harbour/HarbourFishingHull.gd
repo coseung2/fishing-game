@@ -307,14 +307,18 @@ static func registration(root:Node3D,long:float,beam:float,st:int,seed_value:int
 		var label:=Label3D.new()
 		label.text="솔바람 %d호"%int(7+posmod(seed_value-70,6))
 		var bold:=FontVariation.new()
-		bold.base_font=preload("res://Gowun.ttf")
+		bold.base_font=preload("res://maps/PlaceFont.gd").font()
 		bold.variation_embolden=.8
 		label.font=bold;label.font_size=40;label.pixel_size=.0045
 		label.outline_size=0;label.modulate=Color("253342")
 		label.no_depth_test=false;label.double_sided=false
 		label.name="FishingRegistration_%d"%int(s>0)
 		var orientation:=Basis(Vector3.UP,s*PI*.5)*Basis(Vector3.RIGHT,atan(slope))
-		var span:=label.font.get_string_size(label.text,HORIZONTAL_ALIGNMENT_LEFT,-1.,label.font_size)*label.pixel_size
+		# Measured with a font no label has: the main thread may be shaping this one.
+		var ruler:=FontVariation.new()
+		ruler.base_font=preload("res://maps/PlaceFont.gd").measure()
+		ruler.variation_embolden=bold.variation_embolden
+		var span:=ruler.get_string_size(label.text,HORIZONTAL_ALIGNMENT_LEFT,-1.,label.font_size)*label.pixel_size
 		# Fit the complete glyph envelope (not just the nominal font size) against
 		# every actual sampled section. Keep a minimal 3mm ink-to-shell separation.
 		var offset:=.003

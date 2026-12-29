@@ -1316,7 +1316,7 @@ func _bough_weight(mesh: Mesh, x: float, span: float) -> float:
 ## 손전등 아래에서도 번지지 않게 한다. 미리 크기를 정하지 않아도 선명하다.
 static func _tag_font() -> FontFile:
 	if _tag_font_cache == null:
-		var f := (preload("res://Gowun.ttf") as FontFile).duplicate() as FontFile
+		var f := preload("res://maps/PlaceFont.gd").measure().duplicate() as FontFile
 		f.multichannel_signed_distance_field = true
 		_tag_font_cache = f
 	return _tag_font_cache
@@ -1325,7 +1325,7 @@ static func _tag_font() -> FontFile:
 ## 이름표 글자를 100x43 mm 빈 면 안에 실제 글자 폭으로 맞춘다. 짧은 이름은
 ## 한 줄, 길면 번호와 물고기 두 줄로 나눈다. {text, pixel_size}.
 static func _tag_layout(top: Dictionary, number: String) -> Dictionary:
-	var font: Font = preload("res://Gowun.ttf")
+	var font: Font = preload("res://maps/PlaceFont.gd").measure()
 	var fs := TAG_FONT_SIZE
 	var num := number.strip_edges()
 	var fish := ""

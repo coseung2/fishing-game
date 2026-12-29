@@ -1,0 +1,646 @@
+{
+  "common": {
+    "res://Specimen.gd": "Runtime fish specimen meshes/animation and catch presentation; no map keep callback reads fish specimen state.",
+    "res://maps/Baked.gd": "Serializer, record ordinals and key protocol; migrations must explicitly invalidate keys, not hash its own coverage table.",
+    "res://maps/MapCatalog.gd": "Map factory, labels, species weights, and own script selection; catalog dispatch is represented by each map root.",
+    "res://maps/MirrorAir.gd": "Ready-time mirror setup after map make; no serialized map geometry input.",
+    "res://maps/PlaceFont.gd": "Font of live labels only; no kept part holds a label or a text measure.",
+    "res://maps/photoreal/Bird.gd": "Runtime flocks and visual bird mesh; rise positions are generated from map terrain rather than the flock.",
+    "res://maps/photoreal/LiveWater.gd": "Runtime water compute and strike state; no bake callback reads live simulation.",
+    "res://maps/photoreal/Splash.gd": "Runtime fish rise/splash effect meshes; scan rise positions depend on map geometry, not the effect.",
+    "res://maps/photoreal/WeatherLook.gd": "Runtime sky/weather/appearance values; no cached terrain/pose generator reads weather interpolation.",
+    "res://scripts/data/Individual.gd": "Runtime catch identity and fish attributes.",
+    "res://scripts/data/SanbitCatchProfile.gd": "Runtime catch species probabilities and catalog rows, not place geometry.",
+    "res://scripts/data/SizeClass.gd": "Runtime fish size classification.",
+    "res://scripts/fishing/FishFace.gd": "Runtime fish appearance/behavior.",
+    "res://scripts/fishing/Rigs.gd": "Runtime tackle traits; baked positions do not depend on terminal rig.",
+    "res://scripts/save/Graphics.gd": "Runtime graphics state and shadow filter after build; no baked geometry changes."
+  },
+  "dynamic": {
+    "res://assets/AnglerHand.gd": {
+      "_finish|load|CLOTH % ( cloth + '_arm' )": {
+        "count": 1,
+        "reason": "CLOTH template selects PBR texture channels."
+      },
+      "_finish|load|CLOTH % ( cloth + '_diff' )": {
+        "count": 1,
+        "reason": "CLOTH template selects PBR texture channels."
+      },
+      "_finish|load|CLOTH % ( cloth + '_nor' )": {
+        "count": 1,
+        "reason": "CLOTH template selects PBR texture channels."
+      },
+      "setup|load|GLOVE % side": {
+        "count": 1,
+        "reason": "GLOVE % side selects hand GLB, not scripts."
+      }
+    },
+    "res://assets/SpinningReel.gd": {
+      "_load_knob|load|path": {
+        "count": 1,
+        "reason": "Receives the two imported knob model paths for the live reel."
+      }
+    },
+    "res://assets/photoreal/harbour_shop_facade_887/ShopFit887.gd": {
+      "_read|load|path": {
+        "count": 1,
+        "reason": "Imports the manifest-listed facade asset through its GLB path."
+      }
+    },
+    "res://assets/photoreal/harbour_village_facade_862/FacadeFit862.gd": {
+      "_load_entry|load|path": {
+        "count": 1,
+        "reason": "Manifest facade entry is an imported mesh path."
+      },
+      "prepare|load|FITTING_SHADER": {
+        "count": 1,
+        "reason": "WALL_SHADER and FITTING_SHADER are shader resources."
+      },
+      "prepare|load|WALL_SHADER": {
+        "count": 1,
+        "reason": "WALL_SHADER and FITTING_SHADER are shader resources."
+      }
+    },
+    "res://maps/CasimbuSightView.gd": {
+      "_model_mesh|load|\"res://catch/models/%s%s\" % [ species , \"_fins.webp\" if part = = \"Fins\" else \"_body.webp\" ]": {
+        "count": 1,
+        "reason": "Species Fins/Body chooses explicit texture suffix."
+      }
+    },
+    "res://maps/EstuaryBreakwater.gd": {
+      "_place_drum|load|path": {
+        "count": 1,
+        "reason": "One of the two drum PackedScene paths."
+      },
+      "_village_scan|load|front_path": {
+        "count": 1,
+        "reason": "front_path is a listed front-row GLB model."
+      }
+    },
+    "res://maps/LakeLife.gd": {
+      "_fish|load|'res://catch/models/' + skin + ( '_fins.webp' if fins else '_body.webp' )": {
+        "count": 1,
+        "reason": "Species skin Body/Fins WebP asset suffix."
+      }
+    },
+    "res://maps/MapBase.gd": {
+      "_photoreal_air|load|Fidelity . DIR + 'sky_%s.hdr' % o . hdri": {
+        "count": 1,
+        "reason": "HDR panorama asset path built from look hdri choice."
+      },
+      "crowns|load|Fidelity . DIR + 'trees_%s_color.webp' % tree_set": {
+        "count": 1,
+        "reason": "Tree atlas color/normal WebP template."
+      },
+      "crowns|load|Fidelity . DIR + 'trees_%s_normal.webp' % tree_set": {
+        "count": 1,
+        "reason": "Tree atlas color/normal WebP template."
+      },
+      "emitter|load|path": {
+        "count": 1,
+        "reason": "Audio stream path supplied by place ambience."
+      },
+      "gull_cries|load|GULL_CRY % i": {
+        "count": 1,
+        "reason": "GULL_CRY numbered OGG sound template."
+      },
+      "now_and_then|load|path": {
+        "count": 1,
+        "reason": "Audio stream path for ambient calls."
+      },
+      "shaded|load|path": {
+        "count": 1,
+        "reason": "Callers supply rendering Shader paths, not executable scripts."
+      },
+      "weather|load|REAL_WATER if real else 'res://Water.gdshader'": {
+        "count": 1,
+        "reason": "REAL_WATER or Water.gdshader only."
+      }
+    },
+    "res://maps/MapCatalog.gd": {
+      "create|load|place . script": {
+        "count": 1,
+        "reason": "Intentional runtime dispatch to PLACES.script; scanner takes each catalog entry as its own root."
+      }
+    },
+    "res://maps/SeaLife.gd": {
+      "_school|load|'res://catch/models/' + skin + ( '_fins.webp' if part = = 'Fins' else '_body.webp' )": {
+        "count": 1,
+        "reason": "Species skin chooses body/fins WebP texture."
+      }
+    },
+    "res://maps/TidalFlat.gd": {
+      "shaded|load|inc_path": {
+        "count": 1,
+        "reason": "Shader path or its ShaderInclude graph, checked against exact proof paths/source."
+      },
+      "shaded|load|path": {
+        "count": 1,
+        "reason": "Shader path or its ShaderInclude graph, checked against exact proof paths/source."
+      }
+    },
+    "res://maps/TidalLife.gd": {
+      "_set_skippers|load|'res://catch/models/jjangttungeo_' + ( 'fins' if part = = 'Fins' else 'body' ) + '.webp'": {
+        "count": 1,
+        "reason": "Mudskipper fins/body WebP skin."
+      }
+    },
+    "res://maps/TidalWeir.gd": {
+      "_load_kinds|load|far_p": {
+        "count": 1,
+        "reason": "Near/far/shadow meshes from declared art model paths."
+      },
+      "_load_kinds|load|near_p": {
+        "count": 1,
+        "reason": "Near/far/shadow meshes from declared art model paths."
+      },
+      "_load_kinds|load|sh_p": {
+        "count": 1,
+        "reason": "Near/far/shadow meshes from declared art model paths."
+      },
+      "_make_wall_mat|load|DOKSAL + \"atlas/\" + pair [ 1 ]": {
+        "count": 1,
+        "reason": "DOKSAL wall atlas material textures."
+      }
+    },
+    "res://maps/TidalWorms.gd": {
+      "_clod_vertices|load|scene_path": {
+        "count": 1,
+        "reason": "Scene geometry path for the clod model."
+      },
+      "_ensure_pull_nodes|load|WORM_WHOLE": {
+        "count": 1,
+        "reason": "WORM_WHOLE model scene."
+      },
+      "_make_pit_node|load|scene_path": {
+        "count": 1,
+        "reason": "Pit prop scene path."
+      },
+      "_make_rig|load|HOE_SCENE": {
+        "count": 1,
+        "reason": "HOE_SCENE prop PackedScene."
+      },
+      "_pit_metrics|load|scene_path": {
+        "count": 1,
+        "reason": "Scene geometry path for pit model."
+      },
+      "_place_box|load|BOX_SCENE": {
+        "count": 1,
+        "reason": "BOX_SCENE imported prop PackedScene."
+      },
+      "_refresh_worms|load|WORM_WHOLE": {
+        "count": 1,
+        "reason": "WORM_WHOLE model scene."
+      },
+      "_shader_mat|load|path": {
+        "count": 1,
+        "reason": "Visual material Shader path."
+      },
+      "_show_fragment|load|WORM_FRAGMENT": {
+        "count": 1,
+        "reason": "WORM_FRAGMENT model scene."
+      },
+      "_sync_soil_skin|load|path": {
+        "count": 1,
+        "reason": "Soil material shader resource."
+      },
+      "_warm|load|path": {
+        "count": 1,
+        "reason": "Known worm-dig model/scene/shader warm-up assets."
+      },
+      "_worm_metrics|load|scene_path": {
+        "count": 1,
+        "reason": "Scene geometry path for the worm model."
+      }
+    },
+    "res://maps/YoyoBayou.gd": {
+      "_model_node|load|MODEL_FILES [ kind ]": {
+        "count": 1,
+        "reason": "MODEL_FILES table selects yoyo GLB prop."
+      }
+    },
+    "res://maps/photoreal/AmazonLife.gd": {
+      "replace_loop|load|path": {
+        "count": 1,
+        "reason": "Ambient sound loop asset supplied by caller."
+      }
+    },
+    "res://maps/photoreal/AmazonRidges.gd": {
+      "sky|load|DIR + PANO": {
+        "count": 1,
+        "reason": "PANO selects the panorama HDR asset."
+      }
+    },
+    "res://maps/photoreal/BankTrunks.gd": {
+      "_foliage|load|'res://assets/photoreal/nature/' + scan": {
+        "count": 1,
+        "reason": "Bank-tree foliage texture scan filename."
+      }
+    },
+    "res://maps/photoreal/CasimbuGround.gd": {
+      "_scan|load|path": {
+        "count": 1,
+        "reason": "Scanned ground texture path."
+      }
+    },
+    "res://maps/photoreal/CypressDebris.gd": {
+      "lay|load|DIR + 'TaxodiumFall_%s.glb' % kind": {
+        "count": 1,
+        "reason": "Taxodium fallen log GLB variant."
+      }
+    },
+    "res://maps/photoreal/CypressLooseRoots.gd": {
+      "_mesh|ResourceLoader.load|path": {
+        "count": 1,
+        "reason": "Imported root model or root bark texture file, not a script."
+      },
+      "_mesh|load|KNEE + 'knee_bark_' + map [ 1 ]": {
+        "count": 1,
+        "reason": "Imported root model or root bark texture file, not a script."
+      }
+    },
+    "res://maps/photoreal/CypressTrees.gd": {
+      "_fetch|ResourceLoader.load|path": {
+        "count": 1,
+        "reason": "The corresponding requested tree asset path."
+      },
+      "ask_ahead|ResourceLoader.load_threaded_request|path": {
+        "count": 1,
+        "reason": "Prefetch cohort consists of known tree mesh resources."
+      },
+      "far|load|_modeled ( id , 0 ) if form = = 0 else DIR + id + '.glb'": {
+        "count": 1,
+        "reason": "_modeled or species GLB."
+      },
+      "girth|load|_modeled ( id , form )": {
+        "count": 1,
+        "reason": "_modeled resolves one species/form GLB."
+      }
+    },
+    "res://maps/photoreal/GroundPatch.gd": {
+      "_cobbles|ResourceLoader.load|COBBLES": {
+        "count": 1,
+        "reason": "COBBLES preauthored cobble model asset."
+      }
+    },
+    "res://maps/photoreal/IgapoTrees.gd": {
+      "_leaf|load|DIR + '%s/%s_%s_color.png' % [ id , id , page ]": {
+        "count": 1,
+        "reason": "Species leaf PNG/WebP channels."
+      },
+      "_leaf|load|DIR + '%s/%s_%s_nt.webp' % [ id , id , page ]": {
+        "count": 1,
+        "reason": "Species leaf PNG/WebP channels."
+      },
+      "_own_meshes|ResourceLoader.load|path": {
+        "count": 1,
+        "reason": "Imported species GLB mesh file path."
+      },
+      "_strew|ResourceLoader.load|path": {
+        "count": 1,
+        "reason": "Imported species mesh file path for scattering."
+      },
+      "_wood|load|DIR + '%s/%s_bark_%s.png' % [ id , id , map [ 1 ] ]": {
+        "count": 1,
+        "reason": "Species bark PNG channels."
+      }
+    },
+    "res://maps/photoreal/NatureKit.gd": {
+      "rock_material|load|DIR + str ( r . get ( 'detail' , 'rock_detail.webp' ) )": {
+        "count": 1,
+        "reason": "Rock detail/normal scan texture fields from the look."
+      },
+      "rock_material|load|DIR + str ( r . get ( 'normal' , 'rock_normal.webp' ) )": {
+        "count": 1,
+        "reason": "Rock detail/normal scan texture fields from the look."
+      }
+    },
+    "res://maps/photoreal/ScanCover.gd": {
+      "_material|load|'res://maps/photoreal/ScanStone.gdshader' if p . has ( 'stone' ) else 'res://maps/photoreal/TreeScan.gdshader'": {
+        "count": 1,
+        "reason": "ScanStone or TreeScan shader resource."
+      },
+      "_texture|load|path": {
+        "count": 1,
+        "reason": "Cover scan texture input."
+      },
+      "own_scene|ResourceLoader.load|path": {
+        "count": 1,
+        "reason": "Cover imported scene asset path."
+      }
+    },
+    "res://maps/photoreal/ScanTrees.gd": {
+      "meshes|load|DIR + '%s_%s_color.webp' % [ id , paints [ level ] ]": {
+        "count": 1,
+        "reason": "Species and LOD atlas WebP color/normal textures."
+      },
+      "meshes|load|DIR + '%s_%s_normal.webp' % [ id , paints [ level ] ]": {
+        "count": 1,
+        "reason": "Species and LOD atlas WebP color/normal textures."
+      }
+    },
+    "res://maps/photoreal/SeaSchools.gd": {
+      "_school|load|'res://catch/models/' + skin + ( '_fins.webp' if part = = 'Fins' else '_body.webp' )": {
+        "count": 1,
+        "reason": "Species Body/Fins WebP skin."
+      }
+    },
+    "res://maps/photoreal/harbour/HarbourFisheryModel.gd": {
+      "geometry|load|file": {
+        "count": 1,
+        "reason": "Fishery imported GLB geometry path."
+      }
+    },
+    "res://maps/photoreal/harbour/HarbourImportMemo.gd": {
+      "stamp|freshness.load|receipt": {
+        "count": 1,
+        "reason": "freshness is ConfigFile; reads source import receipt metadata, not script load."
+      }
+    },
+    "res://maps/photoreal/harbour/HarbourParapet.gd": {
+      "geometry|load|path": {
+        "count": 1,
+        "reason": "Parapet imported model path."
+      }
+    },
+    "res://maps/photoreal/harbour/HarbourQuayWork.gd": {
+      "_dressed_meshes|ResourceLoader.load|MODEL . resource_path": {
+        "count": 1,
+        "reason": "MODEL.resource_path is the imported quay work PackedScene."
+      }
+    },
+    "res://maps/photoreal/harbour/HarbourVillage.gd": {
+      "_material|load|WINDOW758_GLASS": {
+        "count": 1,
+        "reason": "Window glass/joinery Shader resources."
+      },
+      "_material|load|WINDOW758_JOINERY": {
+        "count": 1,
+        "reason": "Window glass/joinery Shader resources."
+      },
+      "_read_asset|load|path": {
+        "count": 1,
+        "reason": "Imported house/room/trim GLB path."
+      },
+      "_read_insert758|load|path": {
+        "count": 1,
+        "reason": "Imported window insert GLB."
+      },
+      "_window758_set_ok|load|WINDOW758_GLASS": {
+        "count": 1,
+        "reason": "The joinery and glass Shader resources."
+      },
+      "_window758_set_ok|load|WINDOW758_JOINERY": {
+        "count": 1,
+        "reason": "The joinery and glass Shader resources."
+      },
+      "finish|load|iron_path": {
+        "count": 1,
+        "reason": "Iron model/scan material resource path."
+      }
+    },
+    "res://scripts/save/Graphics.gd": {
+      "_read|file.load|path": {
+        "count": 1,
+        "reason": "file is ConfigFile, reads saved settings metadata."
+      },
+      "store|file.load|path": {
+        "count": 1,
+        "reason": "file is ConfigFile, reads settings metadata."
+      }
+    }
+  },
+  "maps": {
+    "amazon_blackwater": {
+      "res://assets/Props.gd": "Private prop material binding and live mesh creation; no serialized terrain/forest generator reads these live prop mesh arrays.",
+      "res://assets/photoreal/amazon_blackwater/ground/NearBankBudget.gd": "Near patch visibility only.",
+      "res://assets/photoreal/amazon_blackwater/life/NegroBirds.gd": "Runtime birds.",
+      "res://assets/photoreal/amazon_blackwater/life/NegroSoles.gd": "Runtime footsteps.",
+      "res://maps/PlainShapes.gd": "Runtime fallback primitive drawing; baked geometry uses separate authored generators.",
+      "res://maps/RockKit.gd": "Rock visual mesh/material after placement; cached pose/height rules use authored dimensions or separate kept generator.",
+      "res://maps/WaterBlocks.gd": "Laid metadata/obstacle gathering occurs after or outside stored geometry; map-specific authored cast/placement callbacks do not read runtime block gather.",
+      "res://maps/photoreal/AmazonBoto.gd": "Runtime dolphin visual.",
+      "res://maps/photoreal/AmazonGround.gd": "Live land dress; no world soil/collision mutation, root contacts only feet texture.",
+      "res://maps/photoreal/AmazonLife.gd": "Runtime wildlife/audio; rise positions independent.",
+      "res://maps/photoreal/AmazonProps.gd": "Live dock/house/boat; authored cast_blocked checks map literals/trunks.",
+      "res://maps/photoreal/BankTrunks.gd": "Live ridge/crown trunk model generation after terrain/forest keep; no callback reads generated trunk shape.",
+      "res://maps/photoreal/NatureKit.gd": "Waterside kit draws using its own RNG and live placement; reviewed cached terrain/forest callback does not read kit mutations.",
+      "res://maps/photoreal/SeaWaves.gd": "Weather sea>0 branch inactive in this map; re-evaluate if sea setting enabled.",
+      "res://maps/photoreal/Wetland.gd": "Live tuft batching and metadata after cached layout; no reviewed callback reads these placed meshes.",
+      "res://scripts/audio/SurfaceFootsteps.gd": "Runtime walking surface audio, not baked positions.",
+      "res://scripts/fishing/Spots.gd": "Runtime spot classification/retention; stored rise spots use map terrain and cast rules, not this state."
+    },
+    "casimbu_riffle": {
+      "res://assets/AquariumPresentation.gd": "Aquarium-only sand/display helper, not map surface geometry methods used here.",
+      "res://assets/photoreal/amazon_blackwater/life/NegroBirds.gd": "Runtime birds (FlockLooks' macaw).",
+      "res://maps/RockKit.gd": "Rock visual mesh/material after placement; cached pose/height rules use authored dimensions or separate kept generator.",
+      "res://maps/WaterBlocks.gd": "Laid metadata/obstacle gathering occurs after or outside stored geometry; map-specific authored cast/placement callbacks do not read runtime block gather.",
+      "res://maps/photoreal/BankTrunks.gd": "Live ridge/crown trunk model generation after terrain/forest keep; no callback reads generated trunk shape.",
+      "res://maps/photoreal/CasimbuBedStones.gd": "Live layer tile batching; turtle support uses separate WornStone code.",
+      "res://maps/photoreal/CasimbuFloorBudget.gd": "Wood floor kept before spread; render batching afterward.",
+      "res://maps/photoreal/CasimbuLeafRanges.gd": "Post-keep tile AABB/visibility only.",
+      "res://maps/photoreal/CasimbuSightFeatures.gd": "Gameplay descriptions after SightView setup.",
+      "res://maps/photoreal/CasimbuSwallow.gd": "Runtime swallow visual.",
+      "res://maps/photoreal/FlockLooks.gd": "Mesh and material of birds in the air, put on a flock after it is made; no kept part holds a flock.",
+      "res://maps/photoreal/MistVolumes.gd": "Runtime fog/spray volumes; stored geometry/pose builders do not read them.",
+      "res://maps/photoreal/NatureKit.gd": "Waterside kit draws using its own RNG and live placement; reviewed cached terrain/forest callback does not read kit mutations.",
+      "res://maps/photoreal/SeaWaves.gd": "Weather sea>0 branch inactive in this map; re-evaluate if sea setting enabled.",
+      "res://maps/photoreal/Timber.gd": "Shelf outcrop live mesh and authored map collision; no pavilion keep invocation.",
+      "res://maps/photoreal/Wetland.gd": "Live tuft batching and metadata after cached layout; no reviewed callback reads these placed meshes.",
+      "res://scripts/fishing/Spots.gd": "Runtime spot classification/retention; stored rise spots use map terrain and cast rules, not this state."
+    },
+    "cypress_bayou": {
+      "res://assets/Props.gd": "Private prop material binding and live mesh creation; no serialized terrain/forest generator reads these live prop mesh arrays.",
+      "res://assets/photoreal/cypress/ground/CypressNearBank.gd": "Near-bank patch visibility only, no stored world input.",
+      "res://assets/photoreal/cypress/life/CypressSoles.gd": "Runtime footstep audio.",
+      "res://assets/photoreal/cypress/life/EgretMesh.gd": "Runtime egret model.",
+      "res://maps/LakeLife.gd": "Runtime animal/fish setup after map terrain cache; retained pose/ground callback does not read wildlife nodes.",
+      "res://maps/PlainShapes.gd": "Runtime fallback primitive drawing; baked geometry uses separate authored generators.",
+      "res://maps/RockKit.gd": "Rock visual mesh/material after placement; cached pose/height rules use authored dimensions or separate kept generator.",
+      "res://maps/photoreal/BankTrunks.gd": "Live ridge/crown trunk model generation after terrain/forest keep; no callback reads generated trunk shape.",
+      "res://maps/photoreal/CypressFloatingPlants.gd": "Live lily shapes independent of kept duck geometry generator.",
+      "res://maps/photoreal/CypressLife.gd": "Runtime birds/sounds; no cylinder/cypress_pass nodes sampled by Yoyo.",
+      "res://maps/photoreal/MistVolumes.gd": "Runtime fog/spray volumes; stored geometry/pose builders do not read them.",
+      "res://maps/photoreal/SeaWaves.gd": "Weather sea>0 branch inactive in this map; re-evaluate if sea setting enabled.",
+      "res://scripts/audio/PcmClip.gd": "Runtime PCM audio.",
+      "res://scripts/audio/SurfaceFootsteps.gd": "Runtime walking surface audio, not baked positions.",
+      "res://scripts/audio/YoyoSounds.gd": "Runtime yoyo sound generation.",
+      "res://scripts/fishing/Baits.gd": "Runtime tackle/bait and shop state, independent of baked map shapes.",
+      "res://scripts/fishing/BiteModel.gd": "Runtime bite computation; stable site hash defined independently.",
+      "res://scripts/fishing/Chum.gd": "Runtime bait/chum effect and fish behavior.",
+      "res://scripts/fishing/Feeding.gd": "Runtime catch weighting.",
+      "res://scripts/fishing/GameClock.gd": "Runtime catch/tide clock, after geometry creation.",
+      "res://scripts/fishing/RigGuide.gd": "Runtime tackle guidance.",
+      "res://scripts/fishing/Styles.gd": "Runtime tackle styles.",
+      "res://scripts/fishing/Tides.gd": "Runtime tide/catch timing, not base geometry or kept placement."
+    },
+    "estuary_breakwater": {
+      "res://assets/AquariumPresentation.gd": "Aquarium-only sand/display helper, not map surface geometry methods used here.",
+      "res://assets/Props.gd": "Private prop material binding and live mesh creation; no serialized terrain/forest generator reads these live prop mesh arrays.",
+      "res://maps/PlainShapes.gd": "Runtime fallback primitive drawing; baked geometry uses separate authored generators.",
+      "res://maps/RockKit.gd": "Rock material and live rock shape after cached pose; no geometry callback dependency.",
+      "res://maps/WaterBlocks.gd": "Laid metadata/obstacle gathering occurs after or outside stored geometry; map-specific authored cast/placement callbacks do not read runtime block gather.",
+      "res://maps/photoreal/BankTrunks.gd": "Live ridge/crown trunk model generation after terrain/forest keep; no callback reads generated trunk shape.",
+      "res://maps/photoreal/Columns.gd": "Distant island meshes drawn after surf keep.",
+      "res://maps/photoreal/NatureKit.gd": "Waterside kit draws using its own RNG and live placement; reviewed cached terrain/forest callback does not read kit mutations.",
+      "res://maps/photoreal/StemProfile.gd": "Shader LUT generated after path-turn data.",
+      "res://maps/photoreal/Wetland.gd": "Live tuft batching and metadata after cached layout; no reviewed callback reads these placed meshes.",
+      "res://maps/photoreal/harbour/HarbourBeachStrata.gd": "Live visual rocks with own RNG, no ground/box mutation.",
+      "res://maps/photoreal/harbour/HarbourCoopEmblem.gd": "Live sign emblem mesh.",
+      "res://maps/photoreal/harbour/HarbourLightPaint.gd": "Live painted material.",
+      "res://maps/photoreal/harbour/HarbourQuayCivil.gd": "Live apron mesh, no cached box footprint.",
+      "res://maps/photoreal/harbour/HarbourQuayMarks.gd": "Live marking material.",
+      "res://maps/photoreal/harbour/HarbourQuayWork.gd": "Live meshes under apron, no keepout solids.",
+      "res://maps/photoreal/harbour/HarbourTetraWeathered.gd": "Visual batching only, no precomputed armour contact edits.",
+      "res://maps/photoreal/harbour/HarbourWrack.gd": "Visual wrack with independent RNG.",
+      "res://scripts/fishing/Baits.gd": "Runtime tackle/bait and shop state, independent of baked map shapes.",
+      "res://scripts/fishing/Chum.gd": "Runtime bait/chum effect and fish behavior.",
+      "res://scripts/fishing/GearStages.gd": "Runtime fishing gear/shop economy metadata, no serialized placement.",
+      "res://scripts/fishing/Hooks.gd": "Runtime fishing gear/shop metadata, no serialized placement.",
+      "res://scripts/fishing/Spots.gd": "Runtime spot classification/retention; stored rise spots use map terrain and cast rules, not this state.",
+      "res://scripts/fishing/Teeth.gd": "Runtime fishing tackle metadata, no serialized geometry.",
+      "res://scripts/fishing/Tides.gd": "Runtime tide/catch timing, not base geometry or kept placement.",
+      "res://scripts/shop/FishMarket.gd": "Market chalkboard economy values only; physical fixtures use authored sizes.",
+      "res://scripts/shop/Purse.gd": "Runtime shop money values, no placement input."
+    },
+    "fuji_lake": {
+      "res://Walker.gd": "BODY_ONLY collision layer setting; seated/cover/wood generators use height, not physics.",
+      "res://assets/AquariumMeshes.gd": "Live pier/bridge/torii/ornaments; hill cache uses MapBase ridges.",
+      "res://assets/AquariumPresentation.gd": "Aquarium-only sand/display helper, not map surface geometry methods used here.",
+      "res://assets/Props.gd": "Private prop material binding and live mesh creation; no serialized terrain/forest generator reads these live prop mesh arrays.",
+      "res://assets/Torch.gd": "Avatar light via Walker.",
+      "res://assets/photoreal/amazon_blackwater/life/NegroBirds.gd": "Runtime birds (FlockLooks' macaw).",
+      "res://maps/PlainShapes.gd": "Runtime fallback primitive drawing; baked geometry uses separate authored generators.",
+      "res://maps/RockKit.gd": "Rock visual mesh/material after placement; cached pose/height rules use authored dimensions or separate kept generator.",
+      "res://maps/WaterBlocks.gd": "Laid metadata/obstacle gathering occurs after or outside stored geometry; map-specific authored cast/placement callbacks do not read runtime block gather.",
+      "res://maps/photoreal/BankTrunks.gd": "Live ridge/crown trunk model generation after terrain/forest keep; no callback reads generated trunk shape.",
+      "res://maps/photoreal/FlockLooks.gd": "Mesh and material of birds in the air, put on a flock after it is made; no kept part holds a flock.",
+      "res://maps/photoreal/NatureKit.gd": "Waterside kit draws using its own RNG and live placement; reviewed cached terrain/forest callback does not read kit mutations.",
+      "res://maps/photoreal/SeaWaves.gd": "Weather sea>0 branch inactive in this map; re-evaluate if sea setting enabled.",
+      "res://maps/photoreal/Timber.gd": "Only live put/piece/outcrop paths invoked; pavilion keep unused.",
+      "res://maps/photoreal/Wetland.gd": "Live tuft batching and metadata after cached layout; no reviewed callback reads these placed meshes.",
+      "res://maps/photoreal/WornStone.gd": "Live rock appearance after placement, not cached terrain/seats.",
+      "res://scripts/audio/SurfaceFootsteps.gd": "Runtime walking surface audio, not baked positions.",
+      "res://scripts/fishing/Spots.gd": "Runtime spot classification/retention; stored rise spots use map terrain and cast rules, not this state."
+    },
+    "jeju_rocks": {
+      "res://assets/AquariumMeshes.gd": "Live prop meshes only.",
+      "res://assets/AquariumPresentation.gd": "Aquarium-only sand/display helper, not map surface geometry methods used here.",
+      "res://assets/Props.gd": "Private prop material binding and live mesh creation; no serialized terrain/forest generator reads these live prop mesh arrays.",
+      "res://maps/LakeLife.gd": "Runtime animal/fish setup after map terrain cache; retained pose/ground callback does not read wildlife nodes.",
+      "res://maps/PlainShapes.gd": "Runtime fallback primitive drawing; baked geometry uses separate authored generators.",
+      "res://maps/SeaLife.gd": "Runtime ocean fauna.",
+      "res://maps/WaterBlocks.gd": "Laid metadata/obstacle gathering occurs after or outside stored geometry; map-specific authored cast/placement callbacks do not read runtime block gather.",
+      "res://maps/photoreal/BankTrunks.gd": "Live ridge/crown trunk model generation after terrain/forest keep; no callback reads generated trunk shape.",
+      "res://maps/photoreal/Columns.gd": "Live landscape meshes; shape_jeju does not use legacy _cut.",
+      "res://maps/photoreal/NatureKit.gd": "Waterside kit draws using its own RNG and live placement; reviewed cached terrain/forest callback does not read kit mutations.",
+      "res://maps/photoreal/ScanCover.gd": "Runtime skin/branch/cover after sown; no soil dependency here.",
+      "res://maps/photoreal/Timber.gd": "Live cliffs/props.",
+      "res://maps/photoreal/TreeFeet.gd": "Live tree pose seating, does not change dress.trunks/soil input.",
+      "res://maps/photoreal/Wetland.gd": "Live tuft batching and metadata after cached layout; no reviewed callback reads these placed meshes.",
+      "res://maps/photoreal/jeju/JejuSmallShapes.gd": "Live bucket geometry.",
+      "res://scripts/fishing/Spots.gd": "Runtime spot classification/retention; stored rise spots use map terrain and cast rules, not this state."
+    },
+    "mist_valley": {
+      "res://assets/AquariumPresentation.gd": "Aquarium-only sand/display helper, not map surface geometry methods used here.",
+      "res://assets/Props.gd": "Private prop material binding and live mesh creation; no serialized terrain/forest generator reads these live prop mesh arrays.",
+      "res://maps/LakeLife.gd": "Runtime animal/fish setup after map terrain cache; retained pose/ground callback does not read wildlife nodes.",
+      "res://maps/PlainShapes.gd": "Runtime fallback primitive drawing; baked geometry uses separate authored generators.",
+      "res://maps/RockKit.gd": "Rock visual mesh/material after placement; cached pose/height rules use authored dimensions or separate kept generator.",
+      "res://maps/StreamLife.gd": "Runtime wildlife after terrain and mesh caches.",
+      "res://maps/WaterBlocks.gd": "Laid metadata/obstacle gathering occurs after or outside stored geometry; map-specific authored cast/placement callbacks do not read runtime block gather.",
+      "res://maps/photoreal/BankTrunks.gd": "Live ridge/crown trunk model generation after terrain/forest keep; no callback reads generated trunk shape.",
+      "res://maps/photoreal/MistTreeBudget.gd": "Install partitions only render batches, preserving original tree colliders used by MistLedgeRoots.",
+      "res://maps/photoreal/MistVolumes.gd": "Live spray/fog; Flow exact geometry callback does not read these volumes.",
+      "res://maps/photoreal/NatureKit.gd": "Waterside kit draws using its own RNG and live placement; reviewed cached terrain/forest callback does not read kit mutations.",
+      "res://maps/photoreal/SeaWaves.gd": "Weather sea>0 branch inactive in this map; re-evaluate if sea setting enabled.",
+      "res://maps/photoreal/Wetland.gd": "Live tuft batching and metadata after cached layout; no reviewed callback reads these placed meshes.",
+      "res://maps/photoreal/WornStone.gd": "Live rubble draw after ledge_rocks cache; placement uses authored rules.",
+      "res://maps/photoreal/mist/MistFallsCollision.gd": "Live fall collision, excluded by roots collider shape filter; authored cast rule used for rise cache.",
+      "res://maps/photoreal/mist/MistFallsCover.gd": "After falls_contacts; visual placement/report only.",
+      "res://maps/photoreal/mist/MistFallsCoverData.gd": "After falls_contacts; cover visuals/report only.",
+      "res://maps/photoreal/mist/MistStoneBudget.gd": "After stones cache; split render batches and report, not payload.",
+      "res://scripts/fishing/Spots.gd": "Runtime spot classification/retention; stored rise spots use map terrain and cast rules, not this state."
+    },
+    "open_sea": {
+      "res://assets/AquariumPresentation.gd": "Aquarium-only sand/display helper, not map surface geometry methods used here.",
+      "res://assets/FishingRod.gd": "Live fishing tackle.",
+      "res://assets/Props.gd": "Private prop material binding and live mesh creation; no serialized terrain/forest generator reads these live prop mesh arrays.",
+      "res://assets/SpinningReel.gd": "Live fishing tackle.",
+      "res://assets/TackleFinish.gd": "Live tackle material.",
+      "res://maps/LakeLife.gd": "Runtime animal/fish setup after map terrain cache; retained pose/ground callback does not read wildlife nodes.",
+      "res://maps/PlainShapes.gd": "Runtime fallback primitive drawing; baked geometry uses separate authored generators.",
+      "res://maps/RockKit.gd": "Rock visual mesh/material after placement; cached pose/height rules use authored dimensions or separate kept generator.",
+      "res://maps/WaterBlocks.gd": "Laid metadata/obstacle gathering occurs after or outside stored geometry; map-specific authored cast/placement callbacks do not read runtime block gather.",
+      "res://maps/photoreal/BankTrunks.gd": "Live ridge/crown trunk model generation after terrain/forest keep; no callback reads generated trunk shape.",
+      "res://maps/photoreal/NatureKit.gd": "Waterside kit draws using its own RNG and live placement; reviewed cached terrain/forest callback does not read kit mutations.",
+      "res://maps/photoreal/ScanCover.gd": "Live cover rendering; no retained Sea rock/collision generation reads cover.",
+      "res://maps/photoreal/SeaBirds.gd": "Runtime flocks.",
+      "res://maps/photoreal/SeaBoil.gd": "Runtime boil visual.",
+      "res://maps/photoreal/SeaSchools.gd": "Runtime fish visuals.",
+      "res://maps/photoreal/UpperHelm.gd": "Live helm anchors; CharterBoat shape independent.",
+      "res://maps/photoreal/Wetland.gd": "Live tuft batching and metadata after cached layout; no reviewed callback reads these placed meshes.",
+      "res://scripts/fishing/Boils.gd": "Runtime boil logic.",
+      "res://scripts/fishing/GameClock.gd": "Runtime catch/tide clock, after geometry creation.",
+      "res://scripts/fishing/Helm.gd": "Runtime boat motion only.",
+      "res://scripts/fishing/Spots.gd": "Runtime spot classification/retention; stored rise spots use map terrain and cast rules, not this state.",
+      "res://scripts/fishing/Tides.gd": "Runtime tide/catch timing, not base geometry or kept placement."
+    },
+    "sanbit_reservoir": {
+      "res://assets/HeroApproach.gd": "SetDressing approach after terrain/forest caches.",
+      "res://assets/Props.gd": "Private prop material binding and live mesh creation; no serialized terrain/forest generator reads these live prop mesh arrays.",
+      "res://assets/SetDressing.gd": "Reservoir.build sets props after forest/atmosphere caches.",
+      "res://maps/LakeLife.gd": "Runtime animal/fish setup after map terrain cache; retained pose/ground callback does not read wildlife nodes.",
+      "res://maps/PlainShapes.gd": "Runtime fallback primitive drawing; baked geometry uses separate authored generators.",
+      "res://maps/RockKit.gd": "Rock visual mesh/material after placement; cached pose/height rules use authored dimensions or separate kept generator.",
+      "res://maps/WaterBlocks.gd": "Laid metadata/obstacle gathering occurs after or outside stored geometry; map-specific authored cast/placement callbacks do not read runtime block gather.",
+      "res://maps/photoreal/BankTrunks.gd": "Live ridge/crown trunk model generation after terrain/forest keep; no callback reads generated trunk shape.",
+      "res://maps/photoreal/NatureKit.gd": "Waterside kit draws using its own RNG and live placement; reviewed cached terrain/forest callback does not read kit mutations.",
+      "res://maps/photoreal/ScanCover.gd": "Headland and ScanDress spread/settle after sown; bed_stones uses independent cobbles.",
+      "res://maps/photoreal/SeaWaves.gd": "Weather sea>0 branch inactive in this map; re-evaluate if sea setting enabled.",
+      "res://maps/photoreal/SunkenTree.gd": "Draws submerged trees after cached terrain/forest data.",
+      "res://maps/photoreal/Wetland.gd": "Live tuft batching and metadata after cached layout; no reviewed callback reads these placed meshes.",
+      "res://scripts/fishing/Spots.gd": "Runtime spot classification/retention; stored rise spots use map terrain and cast rules, not this state."
+    },
+    "solgae_bend": {
+      "res://assets/Props.gd": "Private prop material binding and live mesh creation; no serialized terrain/forest generator reads these live prop mesh arrays.",
+      "res://assets/photoreal/amazon_blackwater/life/NegroBirds.gd": "Runtime birds (FlockLooks' macaw).",
+      "res://maps/PlainShapes.gd": "Runtime fallback primitive drawing; baked geometry uses separate authored generators.",
+      "res://maps/RockKit.gd": "Rock visual mesh/material after placement; cached pose/height rules use authored dimensions or separate kept generator.",
+      "res://maps/WaterBlocks.gd": "Laid metadata/obstacle gathering occurs after or outside stored geometry; map-specific authored cast/placement callbacks do not read runtime block gather.",
+      "res://maps/photoreal/BankTrunks.gd": "Live ridge/crown trunk model generation after terrain/forest keep; no callback reads generated trunk shape.",
+      "res://maps/photoreal/FlockLooks.gd": "Mesh and material of birds in the air, put on a flock after it is made; no kept part holds a flock.",
+      "res://maps/photoreal/KiteSnag.gd": "Authored snag visual; clearance is map constants, independent of mesh.",
+      "res://maps/photoreal/NatureKit.gd": "Waterside kit draws using its own RNG and live placement; reviewed cached terrain/forest callback does not read kit mutations.",
+      "res://maps/photoreal/ScanCover.gd": "Post-placement batches, independent of soil cobbles.",
+      "res://maps/photoreal/SeaWaves.gd": "Weather sea>0 branch inactive in this map; re-evaluate if sea setting enabled.",
+      "res://maps/photoreal/Wetland.gd": "Live tuft batching and metadata after cached layout; no reviewed callback reads these placed meshes.",
+      "res://scripts/fishing/Spots.gd": "Runtime spot classification/retention; stored rise spots use map terrain and cast rules, not this state."
+    },
+    "tidal_flat": {
+      "res://assets/AnglerHand.gd": "Runtime digging hand.",
+      "res://assets/AnglerHands.gd": "Runtime digging hands.",
+      "res://assets/AquariumPresentation.gd": "Aquarium-only sand/display helper, not map surface geometry methods used here.",
+      "res://assets/Props.gd": "Private prop material binding and live mesh creation; no serialized terrain/forest generator reads these live prop mesh arrays.",
+      "res://maps/LakeLife.gd": "Runtime animal/fish setup after map terrain cache; retained pose/ground callback does not read wildlife nodes.",
+      "res://maps/PlainShapes.gd": "Runtime fallback primitive drawing; baked geometry uses separate authored generators.",
+      "res://maps/RockKit.gd": "Rock visual mesh/material after placement; cached pose/height rules use authored dimensions or separate kept generator.",
+      "res://maps/TidalLife.gd": "Runtime fauna; Near._strewn is static and independent of the life instance fields.",
+      "res://maps/WaterBlocks.gd": "Laid metadata/obstacle gathering occurs after or outside stored geometry; map-specific authored cast/placement callbacks do not read runtime block gather.",
+      "res://maps/photoreal/BankTrunks.gd": "Live ridge/crown trunk model generation after terrain/forest keep; no callback reads generated trunk shape.",
+      "res://maps/photoreal/NatureKit.gd": "Waterside kit draws using its own RNG and live placement; reviewed cached terrain/forest callback does not read kit mutations.",
+      "res://maps/photoreal/ScanCover.gd": "Riprap material after pose selection.",
+      "res://maps/photoreal/SeaWaves.gd": "No sea air setting in this map.",
+      "res://maps/photoreal/TidalGateLeaf.gd": "Live gate mesh.",
+      "res://maps/photoreal/TidalMud.gd": "Draws/stands/settles shaders; worm visuals use own Shape helpers, no call to mud renderer in keep.",
+      "res://maps/photoreal/TidalSluice.gd": "Runtime mesh/current collision separate from baked placement.",
+      "res://scripts/fishing/GameClock.gd": "Runtime catch/tide clock, after geometry creation.",
+      "res://scripts/fishing/Spots.gd": "Runtime spot classification/retention; stored rise spots use map terrain and cast rules, not this state.",
+      "res://scripts/fishing/Tides.gd": "Runtime tide/catch timing, not base geometry or kept placement.",
+      "res://scripts/records/WeirLog.gd": "Runtime save/recovery after placement.",
+      "res://ui/KeyGuide.gd": "Interaction UI after build.",
+      "res://ui/Kit.gd": "UI styling only."
+    }
+  },
+  "version": 1
+}

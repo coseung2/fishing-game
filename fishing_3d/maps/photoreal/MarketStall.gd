@@ -262,7 +262,7 @@ func _scale(place, at: Vector3) -> void:
 func _figure(words: String, at: Vector3, high: float, ink: Color) -> void:
 	var l := Label3D.new()
 	l.text = words
-	l.font = preload("res://Gowun.ttf")
+	l.font = preload("res://maps/PlaceFont.gd").font()
 	l.font_size = 64
 	l.pixel_size = high / 64.0
 	l.modulate = ink
