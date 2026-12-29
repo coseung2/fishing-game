@@ -18,20 +18,24 @@ const ISLAND_CLEAR:=9.0
 const TORII_CLEAR:=3.0
 ## Half the width of the built ground (ground(220, 1.1)).
 const GROUND_HALF:=121.0
-## The wooded headland on the east shore, a spur of the hill that cuts the
-## straight way along the water: its crest as (x, z, height of the top above
-## the lake). It ends where the hill behind stands higher than it does.
-const RIDGE:=[Vector3(56,-22,3.8),Vector3(64,-12,6.6),Vector3(72,-2,8.6),Vector3(76,10,10.4),
-	Vector3(75,18,11.0)]
-## Half the width of the crest, metres.
-const RIDGE_CORE:=1.6
+## The wooded headland on the east shore: one broad back that comes down from
+## the hill to the lake and cuts the straight way along the water. Its ridge
+## line as (x, z, height of the top above the lake).
+const CREST:=[Vector3(62,-17,3.6),Vector3(68,-10,6.0),Vector3(73,-1,8.0),Vector3(74,8,9.8),Vector3(75,18,11.0)]
+## The flanks fall this much a metre (about thirty degrees).
+const FLANK:=.6
+## A short rock face along the foot on the near side, which nobody climbs; the
+## stairs are cut through it. The headland is on its left going along it.
+const SCARP:=[Vector2(73,-19.5),Vector2(67,-22.5),Vector2(61,-23.8),Vector2(56.5,-20.5),Vector2(54,-15),
+	Vector2(54,-9),Vector2(55.5,-3),Vector2(58.5,4),Vector2(63,10),Vector2(68,15),Vector2(71,20),Vector2(73,28)]
+const SCARP_HIGH:=2.3
 ## The stairs over it: foot by the lake path, the crest, the foot beyond.
 const STAIR:=[Vector2(56,11),Vector2(75,18),Vector2(89,-3)]
 ## The crest the stairs reach, where the mountain opens again.
 const STAIR_TOP:=11.0
-## The other fork: a ledge at the water under the headland, out to its tip.
-const LEDGE:=[Vector2(37,3),Vector2(46,-4),Vector2(51,-12),Vector2(51,-19),Vector2(52,-24)]
-const LEDGE_TOP:=.55
+## The other fork: a shore path under the rock face, out to the tip.
+const LEDGE:=[Vector2(37,3),Vector2(46,-3),Vector2(52,-9),Vector2(52,-16),Vector2(55,-21.5),Vector2(60,-25.5),Vector2(64,-25.8)]
+const LEDGE_TOP:=.5
 ## No tree stands this near the stairs or the ledge.
 const PATH_ROOM:=3.0
 ## From the crest, no tree this side of the line to the summit (degrees), so
@@ -42,20 +46,6 @@ const VIEW_REACH:=60.0
 const GREAT_CEDAR:=Vector2(79,24)
 const GREAT_CEDAR_TALL:=19.0
 const CEDAR_NEAR:=130.0
-## Photoreal tier: 2K scans for the bridge's, shrine's, jetty's and rowboats'
-## repeated flat wood and vermilion/black paint colours (merged into
-## look.paint in _ready; the web tier keeps its flat materials).
-const PAINTS={
-	'855841':{'scan':'weathered_brown_planks','scale':.45,'tint':.32,'rough':.87},
-	'704d3b':{'scan':'weathered_brown_planks','scale':.45,'tint':.28,'rough':.86},
-	'936447':{'scan':'weathered_brown_planks','scale':.45,'tint':.3,'rough':.86},
-	'432e27':{'scan':'old_wood_floor','scale':.5,'tint':.22,'rough':.9},
-	'6b4836':{'scan':'weathered_brown_planks','scale':.5,'tint':.32,'rough':.86},
-	'c23b22':{'scan':'wood_peeling_paint_weathered','scale':.55,'tint':.55,'rough':.7},
-	'd0401f':{'scan':'wood_peeling_paint_weathered','scale':.55,'tint':.55,'rough':.65},
-	'1d1b1a':{'scan':'old_wood_floor','scale':.5,'detail_only':true,'rough':.6},
-	'1c1b1b':{'scan':'old_wood_floor','scale':.5,'detail_only':true,'rough':.55},
-}
 
 func _init():
 	super()
@@ -78,7 +68,15 @@ func _on_island(x,z)->bool:
 func height(x,z):
 	var h:float=_lie(x,z)
 	if not _by_headland(x,z): return h
-	return _ledge(x,z,_stairs(x,z,_ridge(x,z,h)))
+	var face:=_along(SCARP,x,z)
+	if _inland(x,z,face):
+		var up:=maxf(h,_back(x,z))
+		# The rock face: a short step up from the path or the ground before it.
+		var foot:=maxf(h,LEDGE_TOP)
+		up=maxf(up,foot+SCARP_HIGH*(1.0-smoothstep(2.5,6.0,face.x)))
+		h=lerpf(maxf(h,minf(up,foot)),up,smoothstep(0.0,.9,face.x))
+	else: h=_ledge(x,z,h,face)
+	return _stairs(x,z,h)
 ## The lie of the land without the headland.
 func _lie(x,z)->float:
 	var v=Vector2((x-CENTER.x)/100.0,(z-CENTER.z)/84.0)
@@ -96,17 +94,23 @@ func _lie(x,z)->float:
 func ground_color(x,z)->Color:
 	var s:=_bank(x,z)
 	var n=noise.get_noise_2d(x*2,z*2)
+	var high:=0.0
 	if _by_headland(x,z):
-		# Trodden grit on the stairs and the ledge, dark rock on the steep
-		# faces, the wood's floor along the top.
-		if minf(_along(STAIR,x,z).x,_along(LEDGE,x,z).x)<1.5 and maxf(s,_head_shore(x,z))>0.0:
-			return Color('bdb6a4').lerp(Color('a9a291'),.5+n*.5)*Color(1,1,1,0)
-		var rise:float=height(x,z)-_lie(x,z)
-		if rise>.3:
+		var up:float=height(x,z)
+		var wet:=maxf(s,_head_shore(x,z))
+		if up>.05 and wet>0.0:
+			# Packed earth on the stairs, earth and gravel on the shore path,
+			# rock on the face, the wood's floor over the rest.
+			if _along(STAIR,x,z).x<1.6: return Color('6f5a40').lerp(Color('82694a'),.5+n*.5)
+			if _along(LEDGE,x,z).x<_ledge_half(x,z)+.3 and up<1.2:
+				var grit:=Color('6d6251').lerp(Color('8a7f6b'),.5+n)
+				return Color(grit.r,grit.g,grit.b,clampf(.45+n*1.6,0.0,1.0))
+			high=up-_lie(x,z)
 			var steep:=maxf(absf(height(x+.6,z)-height(x-.6,z)),absf(height(x,z+.6)-height(x,z-.6)))/1.2
-			var floor_c:=Color('5f6a3c').lerp(Color('6f5f3a'),.5+n*.5)
-			return floor_c.lerp(Color('57534a').lerp(Color('6b665b'),.5+n*.5),smoothstep(.55,1.1,steep))
-	if s<0:
+			if high>.3 and steep>1.0:
+				return Color('4d4b44').lerp(Color('6c685c'),.5+n*.5)
+			if high>.3: s=maxf(s,11.0) # No paving up there.
+	if s<0 and high<=.3:
 		var bed=Color('a49a84').lerp(Color('6e6a5c'),clampf(-s/10,0,1))
 		return Color(bed.r,bed.g,bed.b,0)
 	if _on_island(x,z): return Color('8a8a5a')
@@ -417,7 +421,7 @@ func woods():
 		var tr=Transform3D(Basis(Vector3.UP,_build_randf()*TAU).scaled(Vector3.ONE*_build_randf_range(7,13)),Vector3(x,y-.3,z))
 		var maple:bool=_build_randf()<.38
 		# The headland has its own cedars (headland()).
-		if _on_headland(x,z) or _kept_open(x,z): continue
+		if _on_scarp(x,z) or _kept_open(x,z): continue
 		if maple: maples.append(tr)
 		else: pines.append(tr)
 	# Specimen trees along the promenade.
@@ -507,7 +511,7 @@ func woods():
 # --- The headland ------------------------------------------------------------
 ## Everything the headland touches lies in this box.
 func _by_headland(x,z)->bool:
-	return x>33.0 and x<93.0 and z>-30.0 and z<30.0
+	return x>33.0 and x<93.0 and z>-32.0 and z<32.0
 
 ## Distance in plan to a line of points: x the distance, y the segment, z how
 ## far along that segment (0 to 1).
@@ -522,67 +526,62 @@ func _along(line:Array,x:float,z:float)->Vector3:
 		if d<best.x: best=Vector3(d,i,t)
 	return best
 
-## The crest at (x, z): x the distance from it, y the height of the top there,
-## broken into lumps a few metres long so it never reads as a built bank.
-func _crest(x:float,z:float)->Vector2:
-	var best:=INF
-	var top:=0.0
-	var run:=0.0
-	var p:=Vector2(x,z)
-	for i in RIDGE.size()-1:
-		var a:=Vector2(RIDGE[i].x,RIDGE[i].y)
-		var b:=Vector2(RIDGE[i+1].x,RIDGE[i+1].y)
-		var long:=a.distance_to(b)
-		var t:=clampf((p-a).dot(b-a)/(long*long),0.0,1.0)
-		var d:=p.distance_to(a.lerp(b,t))
-		if d<best:
-			best=d
-			var arc:=run+t*long
-			top=lerpf(RIDGE[i].z,RIDGE[i+1].z,t)+.7*sin(arc*1.19)+.5*sin(arc*.94+2.0)
-		run+=long
-	return Vector2(best+.35*sin(x*.9+z*.4)*sin(z*.7-x*.3),top)
+## Whether (x, z) lies on the headland's side of its rock face.
+func _inland(x:float,z:float,face:Vector3)->bool:
+	var i:=int(face.y)
+	return (SCARP[i+1]-SCARP[i]).cross(Vector2(x,z)-SCARP[i])<0.0
 
-## How far the headland raises the land over `under`: steep flanks (too steep
-## to climb) and a narrow top.
-func _ridge(x:float,z:float,under:float)->float:
-	var c:=_crest(x,z)
-	var rise:=c.y-under
-	if rise<=0.0: return under
-	var wide:=maxf(1.8,rise*.5)
-	return under+rise*clampf((RIDGE_CORE+wide-c.x)/wide,0.0,1.0)
+## The back of the headland: a rounded top coming down to the lake, even flanks
+## and nothing on them bigger than half a metre.
+func _back(x:float,z:float)->float:
+	var at:=_along(CREST,x,z)
+	var i:=int(at.y)
+	var top:=lerpf(CREST[i].z,CREST[i+1].z,at.z)
+	var out:=maxf(0.0,at.x-1.0)
+	return top-FLANK*(sqrt(out*out+2.0)-sqrt(2.0))+.45*noise.get_noise_2d(x*3.0,z*3.0)
+
+## Half the width of the shore path, wandering between three quarters and one
+## and a half metres.
+func _ledge_half(x:float,z:float)->float:
+	return 1.1+.25*sin(z*.71+x*.33)+.12*sin(z*1.9-x*.8)
+
+## The shore path under the rock face, out to the tip and no further.
+func _ledge(x:float,z:float,h:float,face:Vector3)->float:
+	if h>=LEDGE_TOP: return h
+	var at:=_along(LEDGE,x,z)
+	var out:=at.x-_ledge_half(x,z)
+	# No slot of water between the path and the rock.
+	if face.x<1.8 and at.x<3.5: out=minf(out,0.0)
+	if out>=1.0: return h
+	return lerpf(h,LEDGE_TOP+.1*noise.get_noise_2d(x*5,z*5),1.0-smoothstep(0.0,1.0,out))
 
 ## The stairs' own even slope, cut and banked through whatever lies there.
 func _stairs(x:float,z:float,h:float)->float:
 	var at:=_along(STAIR,x,z)
-	if at.x>=5.0: return h
+	if at.x>=5.5: return h
 	var foot:Vector2=STAIR[0] if at.y<.5 else STAIR[2]
 	var low:float=_lie(foot.x,foot.y)
 	var up:=at.z if at.y<.5 else 1.0-at.z
-	# Wide soft banks at the feet, a narrow cut up through the headland.
-	var bank:=lerpf(5.0,3.0,smoothstep(.0,.6,up))
-	return lerpf(h,lerpf(low,STAIR_TOP,up),1.0-smoothstep(1.7,bank,at.x))
+	return lerpf(h,lerpf(low,STAIR_TOP,up),1.0-smoothstep(1.6,5.5,at.x))
 
-func _ledge(x:float,z:float,h:float)->float:
-	var at:=_along(LEDGE,x,z)
-	if at.x>=2.8 or h>=LEDGE_TOP: return h
-	return lerpf(h,LEDGE_TOP+.08*noise.get_noise_2d(x*5,z*5),1.0-smoothstep(1.7,2.8,at.x))
-
-## Positive where the headland or its ledge stands out of the lake: metres in
+## Positive where the headland or its path stands out of the lake: metres in
 ## from the new waterline, near enough.
 func _head_shore(x:float,z:float)->float:
-	var out:=2.1-_along(LEDGE,x,z).x
-	var c:=_crest(x,z)
-	var bed:float=_lie(x,z)
-	var rise:float=c.y-bed
-	if rise>0.0 and bed<0.0:
-		var wide:=maxf(1.8,rise*.5)
-		out=maxf(out,RIDGE_CORE+wide*(1.0+bed/rise)-c.x)
-	return maxf(out,1.7-_along(STAIR,x,z).x)
+	var out:=_ledge_half(x,z)+.5-_along(LEDGE,x,z).x
+	var face:=_along(SCARP,x,z)
+	if _inland(x,z,face):
+		var at:=_along(CREST,x,z)
+		var i:=int(at.y)
+		out=maxf(out,minf(face.x+2.0,1.0+lerpf(CREST[i].z,CREST[i+1].z,at.z)/FLANK-at.x+SCARP_HIGH))
+		out=maxf(out,minf(face.x,6.0-face.x))
+	return maxf(out,1.6-_along(STAIR,x,z).x)
 
 func _on_headland(x:float,z:float)->bool:
 	if not _by_headland(x,z): return false
-	var c:=_crest(x,z)
-	return c.x<RIDGE_CORE+maxf(1.8,(c.y-_lie(x,z))*.5)+1.0
+	return _inland(x,z,_along(SCARP,x,z)) and float(height(x,z))-float(_lie(x,z))>.4
+
+func _on_scarp(x:float,z:float)->bool:
+	return _by_headland(x,z) and _along(SCARP,x,z).x<1.6
 
 func _near_path(x:float,z:float,room:float)->bool:
 	if not _by_headland(x,z): return false
@@ -595,9 +594,9 @@ func _kept_open(x:float,z:float)->bool:
 	if to.length()>VIEW_REACH or to.length()<.5: return false
 	return absf((Vector2(FUJI.x,FUJI.z)-STAIR[1]).angle_to(to))<deg_to_rad(VIEW_HALF)
 
-## The cedars over the headland and along the north side of the stairs, which
-## hide the mountain on the way up: [transform, which fir], and the rocks that
-## break its flanks.
+## The headland's own cedars and maples, between the trees woods() set there,
+## and the dark belt on the lake side of the stairs that hides the mountain on
+## the way up: [transform, kind 0 to 3].
 func _cedar_places()->Array:
 	var rng:=RandomNumberGenerator.new()
 	rng.seed=3781
@@ -606,22 +605,23 @@ func _cedar_places()->Array:
 	while z<28.0:
 		var x:=38.0
 		while x<90.0:
-			var px:=x+rng.randf_range(-.9,.9)
-			var pz:=z+rng.randf_range(-.9,.9)
-			var tall:=rng.randf_range(8.0,13.0)
+			var px:=x+rng.randf_range(-1.2,1.2)
+			var pz:=z+rng.randf_range(-1.2,1.2)
+			var tall:=rng.randf_range(7.0,12.5)
 			var turn:=rng.randf()*TAU
-			var kind:=rng.randi()%2
-			x+=3.0
-			# The wood stands on the headland, and thick on the lake side of the
-			# stairs' lower flight.
+			var pick:=rng.randf()
+			x+=3.8
 			var by_stair:=_along([STAIR[0],STAIR[1]],px,pz)
 			var lake_side:bool=(STAIR[1]-STAIR[0]).cross(Vector2(px,pz)-STAIR[0])<0.0
-			var belt:bool=by_stair.x<(13.0 if lake_side else 6.0)
+			var belt:bool=lake_side and by_stair.x<12.0
 			if not (_on_headland(px,pz) or belt): continue
-			if shore(px,pz)<1.0 or _kept_open(px,pz) or Vector2(px,pz).distance_to(GREAT_CEDAR)<3.5: continue
+			if shore(px,pz)<1.2 or _on_scarp(px,pz) or _kept_open(px,pz) or Vector2(px,pz).distance_to(GREAT_CEDAR)<3.5: continue
 			if absf(px-30.0)<3.0 or Vector2(px,pz).distance_to(ISLAND)<ISLAND_CLEAR: continue
-			trees.append([Transform3D(Basis(Vector3.UP,turn)*Basis.from_scale(Vector3(1.0,1.0,1.0)*tall),Vector3(px,drawn_height(px,pz),pz)),kind])
-		z+=3.0
+			# Mostly cedar, with maples turned red and gold among them.
+			var kind:=(0 if pick<.33 else 1) if pick<.65 else (2 if pick<.83 else 3)
+			if belt and by_stair.x<9.0: kind=kind%2
+			trees.append([Transform3D(Basis(Vector3.UP,turn)*Basis.from_scale(Vector3.ONE*tall),Vector3(px,drawn_height(px,pz),pz)),kind])
+		z+=3.8
 	return trees
 
 func headland()->void:
@@ -634,10 +634,11 @@ func headland()->void:
 		if _near_path(at.x,at.z,6.0): solid(at+Vector3(0,1.6,0),Vector3(.45,5,.45))
 	solid(foot+Vector3(0,2,0),Vector3(.9,6,.9))
 	if _hill_forest():
-		var poses:={'fir_a':[],'fir_b':[]}
-		for row:Array in trees: poses['fir_a' if row[1]==0 else 'fir_b'].append(row[0])
-		for id:String in poses: TreeFeet.seat(self,id,poses[id])
-		HillTrees.plant(self,poses)
+		var ids:=['fir_a','fir_b','broad_a','broad_b']
+		var poses:={'fir_a':[],'fir_b':[],'broad_a':[],'broad_b':[]}
+		for row:Array in trees: poses[ids[row[1]]].append(row[0])
+		for id:String in poses: TreeFeet.seat(self,id,poses[id],HILL_TURNING.get(id,0.0))
+		HillTrees.plant(self,poses,HILL_TURNING)
 		_great_cedar(foot)
 		_headland_cover()
 	else:
@@ -663,7 +664,7 @@ func _great_cedar(foot:Vector3)->void:
 		remove_child(node)
 		node.free()
 
-## Flat stones laid up the stairs; one walks on the slope under them.
+## Mossed flat stones laid up the stairs; one walks on the slope under them.
 func _stair_stones()->void:
 	var Timber:=load('res://maps/photoreal/Timber.gd')
 	var poses:=[[],[],[]]
@@ -675,57 +676,79 @@ func _stair_stones()->void:
 		var way:=(b-a).normalized()
 		var run:=.3
 		while run<a.distance_to(b):
-			var p:=a+way*run+way.orthogonal()*rng.randf_range(-.18,.18)
-			var yaw:=atan2(way.x,way.y)+rng.randf_range(-.09,.09)
-			poses[rng.randi()%3].append(Transform3D(Basis(Vector3.UP,yaw).scaled(Vector3(rng.randf_range(.85,1.05),1.0,1.0)),Vector3(p.x,drawn_height(p.x,p.y)-.13,p.y)))
-			run+=.62
-	var mat=stone(Color('8c867a'),false)
+			var p:=a+way*run+way.orthogonal()*rng.randf_range(-.28,.28)
+			var yaw:=atan2(way.x,way.y)+rng.randf_range(-.14,.14)
+			poses[rng.randi()%3].append(Transform3D(Basis(Vector3.UP,yaw).scaled(Vector3(rng.randf_range(.75,1.05),1.0,rng.randf_range(.85,1.15))),Vector3(p.x,drawn_height(p.x,p.y)-.12,p.y)))
+			run+=.6
+	var mat:Material=Fidelity.scan_material('mossy_rock',.9,Color(1.7,1.75,1.55)) if scanned else null
+	if mat==null: mat=paint('8f9080',.95)
 	for k in 3:
-		if not poses[k].is_empty(): batch(Timber.outcrop(Vector3(2.7,.19,.52),41+k,.86),poses[k],mat)
+		if not poses[k].is_empty(): batch(Timber.outcrop(Vector3(2.3,.17,.5),41+k,.9),poses[k],mat)
 
-## Broken rock along the flanks and the waterline.
+## Bare rock along the face, and wet stones where the shore path meets the lake.
 func _headland_rocks()->void:
 	var rng:=RandomNumberGenerator.new()
 	rng.seed=3783
 	var rocks:=[]
-	for i in RIDGE.size()-1:
-		var a:=Vector2(RIDGE[i].x,RIDGE[i].y)
-		var b:=Vector2(RIDGE[i+1].x,RIDGE[i+1].y)
-		var side:=(b-a).normalized().orthogonal()
+	for i in SCARP.size()-1:
+		var a:Vector2=SCARP[i]
+		var b:Vector2=SCARP[i+1]
+		var way:=(b-a).normalized()
+		var run:=rng.randf_range(0.0,1.0)
+		while run<a.distance_to(b):
+			var p:=a+way*run+Vector2(way.y,-way.x)*rng.randf_range(-.1,.6)
+			var size:=rng.randf_range(.55,1.35)
+			var turn:=rng.randf()*TAU
+			var sunk:=rng.randf_range(.0,.5)
+			run+=rng.randf_range(1.1,2.2)
+			if _near_path(p.x,p.y,1.0) and _along(STAIR,p.x,p.y).x<size+1.6: continue
+			var low:=maxf(float(height(p.x+way.y*-.8,p.y-way.x*-.8)),LEDGE_TOP-.3)
+			rocks.append(Transform3D(Basis(Vector3.UP,turn).scaled(Vector3(1.25,.85,1.0)*size),Vector3(p.x,low+size*.3+sunk,p.y)))
+	boulders(rocks,Color('77736a'))
+	var wet:=[]
+	for i in range(1,LEDGE.size()-1):
+		var a:Vector2=LEDGE[i]
+		var b:Vector2=LEDGE[i+1]
+		var way:=(b-a).normalized()
 		var run:=0.0
 		while run<a.distance_to(b):
-			for hand:float in [-1.0,1.0]:
-				var mid:=a.lerp(b,run/a.distance_to(b))
-				var p:=mid+side*hand*rng.randf_range(2.6,5.2)
-				var size:=rng.randf_range(.45,1.35)
-				var turn:=rng.randf()*TAU
-				if _near_path(p.x,p.y,size+1.4): continue
-				rocks.append(Transform3D(Basis(Vector3.UP,turn).scaled(Vector3(1.2,.8,1.0)*size),Vector3(p.x,maxf(height(p.x,p.y),-.2)-size*.25,p.y)))
-			run+=1.9
-	# The tip stands on a few larger ones.
-	for k in 9:
-		var turn:=rng.randf()*TAU
-		var way:=Vector2.from_angle(PI*.9+PI*1.1*k/8.0)
-		var p:=Vector2(RIDGE[0].x,RIDGE[0].y)+way*rng.randf_range(2.6,3.8)
-		if _near_path(p.x,p.y,2.4): continue
-		rocks.append(Transform3D(Basis(Vector3.UP,turn).scaled(Vector3(1.2,.75,1.1)*rng.randf_range(.9,1.6)),Vector3(p.x,-.2,p.y)))
-	boulders(rocks,Color('6d685e'))
+			var p:=a+way*run
+			# The lake lies to the right going out to the tip.
+			p+=Vector2(-way.y,way.x)*(_ledge_half(p.x,p.y)+rng.randf_range(.0,.8))*(1.0 if _inland_of(p,way) else -1.0)
+			var size:=rng.randf_range(.16,.55)
+			var turn:=rng.randf()*TAU
+			run+=rng.randf_range(.35,.9)
+			if _along(SCARP,p.x,p.y).x<1.2: continue
+			wet.append(Transform3D(Basis(Vector3.UP,turn).scaled(Vector3(1.2,.7,1.0)*size),Vector3(p.x,maxf(float(height(p.x,p.y)),-.12),p.y)))
+	boulders(wet,Color('55524b'))
 
-## Ferns and grass over the headland (ScanCover only).
+## Whether turning (-way.y, way.x) from p along the path goes away from the
+## rock face, out to the water.
+func _inland_of(p:Vector2,way:Vector2)->bool:
+	var side:=Vector2(-way.y,way.x)
+	return _along(SCARP,p.x+side.x,p.y+side.y).x>_along(SCARP,p.x-side.x,p.y-side.y).x
+
+## Fallen leaves, ferns and grass over the headland, as thick as under the wood
+## beside it.
 func _headland_cover()->void:
 	if not Cover.ready(): return
 	var rng:=RandomNumberGenerator.new()
 	rng.seed=3784
-	var sets:={'fern':[],'grass':[],'weed_moss':[]}
-	for i in 1500:
-		var x:=rng.randf_range(40.0,89.0)
-		var z:=rng.randf_range(-26.0,34.0)
-		var pick:String=['fern','grass','weed_moss','weed_moss'][rng.randi()%4]
-		var size:=rng.randf_range(.6,1.3)
-		if not _on_headland(x,z) and _along(STAIR,x,z).x>5.0: continue
-		if shore(x,z)<.6 or _near_path(x,z,1.7): continue
+	var sets:={'litter':[],'fern':[],'grass':[],'weed_moss':[],'weed_stems':[]}
+	for i in 3600:
+		var x:=rng.randf_range(38.0,90.0)
+		var z:=rng.randf_range(-27.0,28.0)
+		var pick:String=['litter','litter','litter','litter','fern','fern','grass','weed_moss','weed_stems'][rng.randi()%9]
+		var size:=rng.randf_range(.7,1.35)
+		if not _on_headland(x,z) and _along(STAIR,x,z).x>6.0: continue
+		if shore(x,z)<.6 or _near_path(x,z,1.5) or _on_scarp(x,z): continue
 		_lay(sets[pick],rng,Vector3(x,0,z),0.0,0.0,size)
-	for id:String in sets: Cover.spread(self,id,sets[id],10.0,34.0)
+	var before:=get_child_count()
+	for id:String in sets: Cover.spread(self,id,sets[id],10.0,34.0 if id!='litter' else 42.0)
+	var leaf:=_leaf_skin()
+	for i in range(before,get_child_count()):
+		var node:=get_child(i) as GeometryInstance3D
+		if node!=null and node.has_meta('cover_litter'): node.material_override=leaf
 
 # --- The hill wood (photoreal tier) -----------------------------------------
 ## Scanned trees over the two side hills and the bare rim of the built ground:
@@ -799,8 +822,13 @@ func _dress_feet(woods:Array)->void:
 			if rng.randf()<.55: _lay(sets.litter,rng,at,0.0,0.0,rng.randf_range(.8,1.5))
 			elif rng.randf()<.22: _lay(sets['fern' if rng.randf()<.5 else 'weed_stems'],rng,at,0.0,0.0,rng.randf_range(.6,1.1))
 	for id:String in sets: Cover.spread(self,id,sets[id],10.0,34.0 if id!='litter' else 42.0)
-	# The scan's own leaf skin hugs a GroundPatch's relief, and this ground has
-	# none: here the leaves lie on it as they are.
+	var leaf:=_leaf_skin()
+	for node in get_children():
+		if str(node.name).begins_with('ScanCover_litter'): node.material_override=leaf
+
+## The scan's own leaf skin hugs a GroundPatch's relief, and this ground has
+## none: here the leaves lie on it as they are.
+func _leaf_skin()->Material:
 	var leaf:=StandardMaterial3D.new()
 	leaf.albedo_texture=load(Cover.DIR+'fallen_color.webp')
 	leaf.albedo_color=Color(.76,.68,.60)
@@ -811,8 +839,7 @@ func _dress_feet(woods:Array)->void:
 	leaf.cull_mode=BaseMaterial3D.CULL_DISABLED
 	leaf.roughness=.9
 	leaf.metallic_specular=.25
-	for node in get_children():
-		if str(node.name).begins_with('ScanCover_litter'): node.material_override=leaf
+	return leaf
 
 func _lay(into:Array,rng:RandomNumberGenerator,from:Vector3,way:float,out:float,size:float)->void:
 	var x:=from.x+cos(way)*out
