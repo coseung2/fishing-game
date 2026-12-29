@@ -1,4 +1,6 @@
 extends SceneTree
+## CI: (?m)^RESUME_POSITION_CI: 3 cases, [1-9]\d* checks, 0 failures$
+## With no arguments the gate starts three isolated child Godot processes.
 ## Run in a new empty XDG_DATA_HOME directory named resume4427-* per case.
 ## This uses actual Boot.tscn (including its normal headless startup branch),
 ## not a replacement scene, and will not touch the player's profile.
@@ -8,6 +10,8 @@ const Maps := preload("res://maps/MapCatalog.gd")
 var checks := 0
 var failures := 0
 var worlds: Array[String] = []
+const CI_CASES := ["bad", "unknown", "airborne"]
+const MANUAL_CASES := ["blank", "valid", "unsupported", "airborne", "cypress", "tidal", "unknown", "bad", "partial"]
 
 func _initialize() -> void:
 	run.call_deferred()
@@ -26,7 +30,59 @@ func _tap(key: Key) -> void:
 		e.pressed=down
 		root.push_input(e,true)
 
+## Boot reads user:// in its own startup path. Changing XDG_DATA_HOME in
+## this already-running SceneTree would not isolate it: start a new process
+## for each case, with a directory created by the test itself.
+func _run_ci() -> void:
+	var keys := ["HOME", "XDG_DATA_HOME", "XDG_CONFIG_HOME", "XDG_CACHE_HOME"]
+	var previous := {}
+	for key in keys:
+		previous[key] = OS.get_environment(key) if OS.has_environment(key) else null
+	var completed := 0
+	var total := 0
+	for kind: String in CI_CASES:
+		var room := DirAccess.create_temp("resume4427-" + kind + "-")
+		if room == null:
+			check(false, "create isolated room " + kind)
+			break
+		# A live DirAccess owns this temporary directory until the child exits.
+		var path := room.get_current_dir()
+		if not room.get_files().is_empty() or not room.get_directories().is_empty():
+			check(false, "new room is not blank " + kind)
+			break
+		for key in keys: OS.set_environment(key, path)
+		var output := []
+		var result := OS.execute(OS.get_executable_path(), [
+			"--headless", "--audio-driver", "Dummy", "--path",
+			ProjectSettings.globalize_path("res://"), "--script",
+			"res://tests/ResumePositionTrial.gd", "--", kind], output, true)
+		for key in keys:
+			if previous[key] == null: OS.unset_environment(key)
+			else: OS.set_environment(key, previous[key])
+		var log := "\n".join(output)
+		print(log)
+		var proof := RegEx.create_from_string("(?m)^RESUME_POSITION_TRIAL " + kind + ": ([1-9]\\d*) checks, 0 failures$")
+		var matches := proof.search_all(log)
+		var passed := result == 0 and not log.contains("ERROR:") and matches.size() == 1
+		check(passed, "isolated real Boot " + kind + " exit " + str(result))
+		if passed:
+			completed += 1
+			total += int(matches[0].get_string(1))
+		# Release the temporary directory only after the child has closed.
+		room = null
+	print("RESUME_POSITION_CI: ", completed, " cases, ", total, " checks, ", failures, " failures")
+	quit(0 if completed == CI_CASES.size() and failures == 0 else 1)
+
+
 func run() -> void:
+	var args := OS.get_cmdline_user_args()
+	if args.is_empty():
+		_run_ci()
+		return
+	if args.size() != 1 or args[0] not in MANUAL_CASES:
+		printerr("Unknown resume test case")
+		quit(2)
+		return
 	var home := OS.get_environment("XDG_DATA_HOME")
 	if not home.get_file().begins_with("resume4427-") or not OS.get_user_data_dir().begins_with(home+"/"):
 		printerr("Refusing a non-isolated profile")
@@ -37,8 +93,7 @@ func run() -> void:
 		printerr("Refusing existing save")
 		quit(2)
 		return
-	var args := OS.get_cmdline_user_args()
-	var kind := args[0] if not args.is_empty() else "blank"
+	var kind := args[0]
 	var expected := Maps.DEFAULT
 	var at := Vector3(14.2,.62,-6.2)
 	var heading := -.43
