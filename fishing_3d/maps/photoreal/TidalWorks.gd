@@ -536,14 +536,14 @@ static func _hull_at(t: float, v: float, long: float, beam: float, deep: float, 
 	return Vector3(signf(v) * half * out, lerpf(keel, sheer, up), lerpf(long * .5, -long * .5, t + .035 * up * smoothstep(.7, 1.0, t)))
 
 
-static func _hull(long: float, beam: float, deep: float, inset: float) -> ArrayMesh:
+static func _hull_arrays(long: float, beam: float, deep: float, inset: float) -> Array:
 	# The outer skin faces out and down, the inner one in and up.
 	var rows := []
 	for i in 49:
 		var row := []
 		for j in 41: row.append(_hull_at(i / 48.0, j / 20.0 - 1.0, long, beam, deep, inset))
 		rows.append(row)
-	return Timber.skin(rows, false, inset <= 0.0)
+	return Timber._skin_arrays(rows, false, inset <= 0.0)
 
 
 static func _boat(w, at: Vector3, turn: Vector3, long: float, beam: float, deep: float, skin: Material, inner: Material, trim: Material, rail: float) -> Node3D:
@@ -553,7 +553,7 @@ static func _boat(w, at: Vector3, turn: Vector3, long: float, beam: float, deep:
 	w.add_child(root)
 	for shell: Array in [[0.0, skin], [.045, inner]]:
 		var o := MeshInstance3D.new()
-		o.mesh = _hull(long, beam, deep, shell[0])
+		o.mesh = Timber._mesh(w.keep('works_boat_hull', _hull_arrays.bind(long, beam, deep, shell[0])))
 		o.material_override = shell[1]
 		root.add_child(o)
 	# The gunwale and its rubbing strake, closed round the transom.
@@ -790,22 +790,33 @@ static func _walk(w) -> void:
 			laid[rng.randi() % 5].append(Transform3D(r[2] * Basis(Vector3.UP, rng.randfn(0.0, .01)), p - r[2].y * .015))
 	var deck := _wood(w, 'rough_wood', Color('b3aca2'), {'scale': .50, 'turned': 1.0, 'painted': 0.0, 'relief': 1.4, 'worn': 1.0, 'silt': .45, 'silt_top': 1.25})
 	for k in 5: _many(w, boards[k], laid[k], deck)
+	# Only immutable geometry is kept. The mud occlusion is per world, so
+	# every arrival lays the foot marks back in their original order.
+	var structure: Array = w.keep('works_walk_structure', _walk_structure.bind(mid, turn, LONG, rng))
+	for foot: Vector2 in structure[2]:
+		Mud.stand(foot.x, foot.y, .36, .65)
+	Timber.stand(w, structure[0], _wood(w, 'rough_wood', Color('6f6a62'), {'scale': 1.1, 'painted': .7, 'relief': 1.6, 'silt': .9, 'silt_top': 1.0}))
+	Timber.stand(w, structure[1], _wood(w, 'rough_wood', Color('a39c92'), {'scale': .62, 'turned': 1.0, 'painted': 0.0, 'relief': 1.4, 'worn': 1.0, 'silt': .8, 'silt_top': .98}))
+
+
+static func _walk_structure(mid: Vector3, turn: Basis, long: float, rng: RandomNumberGenerator) -> Array:
 	# Bearers under the deck on driven posts, tied across every other bay.
 	var frame := Mesher.surface()
 	for side: float in [-.62, .62]:
-		var at := -LONG * .5
-		while at < LONG * .5 - .1:
+		var at := -long * .5
+		while at < long * .5 - .1:
 			Timber.piece(frame, Transform3D(turn, mid + turn * Vector3(side + rng.randfn(0.0, .008), -.075, at + 2.0)), Vector3(.075, .15, 4.02), .008)
 			at += 4.0
 	var posts := Mesher.surface()
+	var mud_feet := PackedVector2Array()
 	var bay := 0
-	t = -LONG * .5 + .3
-	while t < LONG * .5:
+	var t := -long * .5 + .3
+	while t < long * .5:
 		var feet := []
 		for side: float in [-.74, .74]:
 			var p := mid + turn * Vector3(side, 0, t)
 			var ground := Shape.height(p.x, p.z)
-			Mud.stand(p.x, p.z, .36, .65)
+			mud_feet.append(Vector2(p.x, p.z))
 			var lean := Vector3(rng.randfn(0.0, .02), 0, rng.randfn(0.0, .02))
 			Timber.pole(posts, PackedVector3Array([Vector3(p.x, ground - .5, p.z) - lean, Vector3(p.x, 1.10, p.z) + lean]), .072, .060, 1200 + bay * 2 + int(side > 0.0), 12, .3)
 			feet.append([p, ground])
@@ -824,8 +835,8 @@ static func _walk(w) -> void:
 	var gap_half: float = sqrt(maxf(0.25, 4.7 * 4.7 - pow(absf(look_local.x) - .90, 2.0)))
 	for side: float in [-1.0, 1.0]:
 		var opened: bool = side == gap_side
-		t = -LONG * .5 + .1
-		while t <= LONG * .5:
+		t = -long * .5 + .1
+		while t <= long * .5:
 			if not opened or t < gap_t - gap_half + .2 or t > gap_t + gap_half - .2:
 				var p := mid + turn * Vector3(side * .90, .36, t)
 				Timber.piece(frame, Transform3D(turn * Basis(Vector3.RIGHT, rng.randfn(0.0, .012)) * Basis(Vector3.BACK, rng.randfn(0.0, .014)), p), Vector3(.075, 1.12, .075), .008)
@@ -840,8 +851,8 @@ static func _walk(w) -> void:
 				var run := low - high
 				var along := Basis.looking_at(run.normalized(), Vector3.UP)
 				Timber.piece(frame, Transform3D(along, (low + high) * .5), Vector3(.065, .070, run.length()), .007)
-		var at := -LONG * .5
-		while at < LONG * .5 - .1:
+		var at := -long * .5
+		while at < long * .5 - .1:
 			var c0 := at
 			var c1 := at + 4.0725
 			var in_gap: bool = opened and c1 > gap_t - gap_half - .3 and c0 < gap_t + gap_half + .3
@@ -850,8 +861,7 @@ static func _walk(w) -> void:
 				Timber.piece(frame, Transform3D(turn * Basis(Vector3.RIGHT, sag * .5), mid + turn * Vector3(side * .90, .935, at + 2.036)), Vector3(.115, .036, 4.06), .008)
 				Timber.piece(frame, Transform3D(turn * Basis(Vector3.RIGHT, -sag), mid + turn * Vector3(side * .855, .50, at + 2.036)), Vector3(.030, .088, 4.06), .006)
 			at += 4.0725
-	_put(w, posts, _wood(w, 'rough_wood', Color('6f6a62'), {'scale': 1.1, 'painted': .7, 'relief': 1.6, 'silt': .9, 'silt_top': 1.0}))
-	_put(w, frame, _wood(w, 'rough_wood', Color('a39c92'), {'scale': .62, 'turned': 1.0, 'painted': 0.0, 'relief': 1.4, 'worn': 1.0, 'silt': .8, 'silt_top': .98}))
+	return [Timber.done(posts), Timber.done(frame), mud_feet]
 
 
 # --- Behind the dike ---------------------------------------------------------------
