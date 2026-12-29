@@ -40,6 +40,7 @@ var _board_tab:Button
 var _said: Label
 var _sum: Label
 var _plenty: Label
+var _premium_hint:Label
 var _weigh: Button
 ## The day the breakwater's odds were last taken for.
 var _odds_day := FishMarket.today()
@@ -90,6 +91,8 @@ func setup(owner_game, pictures, hall: FishMarket, earned_stamps = null) -> void
 	_plenty = say("", 14, Kit.CREAM_SOFT)
 	_plenty.name = &"Plenty"
 	column.add_child(_plenty)
+	_premium_hint=say("신선도 80% 이상만 오늘 시세로 사요",14,Kit.CREAM_SOFT)
+	column.add_child(_premium_hint)
 	column.add_child(_foot())
 	# Its three portraits take a while to draw, so ask before the page opens.
 	_warm()
@@ -125,6 +128,7 @@ func _set_board_visibility() -> void:
 	_headings.visible=_show_board
 	_list.visible=_show_board
 	_plenty.visible=_show_board
+	_premium_hint.visible=_show_board
 	_sales.visible=not _show_board
 
 func _sale_rows() -> Array:

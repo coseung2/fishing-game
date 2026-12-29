@@ -193,7 +193,7 @@ func late() -> void:
 	records.extended.append(fish(want,cm+.2,72))
 	purse.settle(records,catalog)
 	var priced:=hall.sale_rows(day,catalog,purse)
-	check(priced.size()==2 and is_equal_approx(priced[0].freshness,.4) and is_equal_approx(priced[1].freshness,1.),"old and new fish different freshness")
+	check(priced.size()==2 and is_equal_approx(priced[0].freshness,.4) and not priced[0].premium and is_equal_approx(priced[1].freshness,1.),"old and new fish different freshness")
 	check(hall.weigh(day+1,records,catalog,purse).count==2,"both bought on a different day")
 
 
@@ -379,8 +379,9 @@ func harbour() -> void:
 	press(KEY_E)
 	press(KEY_E, false)
 	check(g.screen == "market" and page.visible and page._sales.visible and page._list.get_child_count() == 3, "E opens sale page")
-	check(page._sale_tab.button_pressed and not page._board_tab.button_pressed and page._sale_tab.size.x<250 and page._board_tab.size.x<250,"selected compact market tabs")
+	check(page._sale_tab.button_pressed and not page._board_tab.button_pressed and page._sale_tab.size.x<250 and page._board_tab.size.x<250 and not page._premium_hint.visible,"selected compact market tabs; no extra sale-row note")
 	page._toggle_sale_board()
+	check(page._premium_hint.visible and page._premium_hint.text=="신선도 80% 이상만 오늘 시세로 사요","single freshness explanation under board")
 	var waiting := true
 	for picture: TextureRect in page._list.find_children("Picture", "TextureRect", true, false):
 		var glow := picture.get_parent().get_node_or_null("Glow") as CanvasItem

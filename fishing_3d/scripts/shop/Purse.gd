@@ -43,6 +43,7 @@ const REQUESTS := {"crucian_first": 20, "kinds_5": 40, "shiri_mist": 40, "carp_b
 const MOST_POINTS := 9999999
 # Save validator ceiling, not the current board limit (1~3).
 const MAX_PREMIUM_PER_DAY := 100
+const PREMIUM_MIN_FRESHNESS := 0.8
 const WON := 100
 const UNSAVED := "저장하지 못했어요. 저장 공간을 확인해 주세요"
 ## After a failed write, how long to leave the disk alone.
@@ -272,8 +273,20 @@ func premium_count(day: int, species: String) -> int:
 	return int(premium_sold.get(str(day), {}).get(species, 0))
 
 
-## Quote a deliberate set of fish. Premium slots go to largest eligible fish
-## first (then stable key); if the player sells one, that fish may use the slot.
+func _premium_offer(record:Dictionary,catalog:Array,offers:Dictionary,day:int) -> Dictionary:
+	var id:=_sale_id(record,catalog)
+	if day<0 or id<0 or id>=catalog.size() or fresh_of(record)<PREMIUM_MIN_FRESHNESS-1e-12: return {}
+	var species:=str(catalog[id].get("species_id",""))
+	var offer:Dictionary=offers.get(species,{})
+	if offer.is_empty() or float(record.cm)<float(offer.get("min_cm",0.0)): return {}
+	var multiplier:=float(offer.get("times",1.0))
+	if not is_finite(multiplier) or multiplier<=1.0 or multiplier>4.0: return {}
+	if premium_count(day,species)>=int(offer.get("most",0)): return {}
+	return offer
+
+## Quote a deliberate set of fish. Premium slots go to the eligible fish with
+## highest actual extra proceeds (full value as a tiebreaker, then stable key).
+## This maximizes the integer total even when lengths/freshness differ.
 ## Never trust a button's old amount: recompute before the one committed write.
 func sale_plan(keys: Array, catalog: Array, offers: Dictionary = {}, day := -1) -> Array[Dictionary]:
 	var rows: Array[Dictionary] = []
@@ -285,12 +298,24 @@ func sale_plan(keys: Array, catalog: Array, offers: Dictionary = {}, day := -1) 
 	var picked: Array[Dictionary] = []
 	for record in keepnet:
 		if selected.has(record.key): picked.append(record)
-	picked.sort_custom(func(a: Dictionary,b: Dictionary) -> bool: return a.cm > b.cm or (a.cm==b.cm and a.key<b.key))
+	# Precompute both quotes once per selected fish; a premium allocation is
+	# independent for each species. Highest premium-minus-base is optimal
+	# when remaining quota is limited.
+	var priority:={}
+	for record in picked:
+		var offer:=_premium_offer(record,catalog,offers,day)
+		var base:=sale_value(record,catalog)
+		var full:=sale_value(record,catalog,float(offer.get("times",1.0)))
+		priority[record.key]=Vector2i(full-base,full)
+	picked.sort_custom(func(a:Dictionary,b:Dictionary)->bool:
+		var pa:Vector2i=priority[a.key]
+		var pb:Vector2i=priority[b.key]
+		return pa.x>pb.x or (pa.x==pb.x and (pa.y>pb.y or (pa.y==pb.y and a.key<b.key))))
 	for record in picked:
 		var id := _sale_id(record,catalog)
 		if id<0 or id>=catalog.size(): continue
 		var species := str(catalog[id].get("species_id",""))
-		var offer: Dictionary = offers.get(species,{}) if day>=0 else {}
+		var offer:=_premium_offer(record,catalog,offers,day)
 		var multiplier := 1.0
 		var premium := false
 		if not offer.is_empty() and float(record.cm)>=float(offer.get("min_cm",0.0)) and int(counts.get(species,0))<int(offer.get("most",0)):
@@ -319,8 +344,8 @@ func sale_rows(catalog: Array, offers: Dictionary = {}, day := -1) -> Array[Dict
 		var id:=_sale_id(record,catalog)
 		if id<0 or id>=catalog.size(): continue
 		var species:=str(catalog[id].get("species_id",""))
-		var offer:Dictionary=offers.get(species,{}) if day>=0 else {}
-		var premium:=not offer.is_empty() and float(record.cm)>=float(offer.get("min_cm",0.0)) and premium_count(day,species)<int(offer.get("most",0)) and float(offer.get("times",1.0))>1.0 and float(offer.get("times",1.0))<=4.0
+		var offer:=_premium_offer(record,catalog,offers,day)
+		var premium:=not offer.is_empty()
 		var rec:=record.duplicate(true)
 		rec["id"]=id
 		rec["freshness"]=fresh_of(record)
