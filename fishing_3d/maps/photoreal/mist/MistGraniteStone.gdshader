@@ -144,13 +144,16 @@ void fragment() {
 	// scan remains the reflectance/relief source. Only mineral ratios vary;
 	// use world-space anisotropic grain and fade before subpixel aliasing.
 	float grain_visibility = 1.0 - smoothstep(0.018, 0.075, footprint);
-	float mineral = vn(wp * vec3(18.0, 24.0, 19.0) + vec3(117.0));
-	float small_grain = vn(wp * vec3(39.0, 34.0, 42.0) + vec3(27.0));
-	float quartz = smoothstep(0.61, 0.80, mineral) * smoothstep(0.27, 0.64, small_grain);
-	float feldspar = smoothstep(0.42, 0.60, mineral) * (1.0 - smoothstep(0.60, 0.72, mineral)) * smoothstep(0.45, 0.72, vn(wp * 13.0 + vec3(13.0)));
-	float mica = 1.0 - smoothstep(0.22, 0.37, mineral);
-	vec3 mineral_tint = vec3(1.0) + quartz * vec3(0.62, 0.70, 0.73) + feldspar * vec3(0.40, 0.06, 0.015) - mica * vec3(0.46, 0.43, 0.39);
-	albedo *= mix(vec3(1.0), mineral_tint, grain_visibility);
+	// Grains of the mineral are gone once a pixel is wider than them.
+	if (grain_visibility > 0.0) {
+		float mineral = vn(wp * vec3(18.0, 24.0, 19.0) + vec3(117.0));
+		float small_grain = vn(wp * vec3(39.0, 34.0, 42.0) + vec3(27.0));
+		float quartz = smoothstep(0.61, 0.80, mineral) * smoothstep(0.27, 0.64, small_grain);
+		float feldspar = smoothstep(0.42, 0.60, mineral) * (1.0 - smoothstep(0.60, 0.72, mineral)) * smoothstep(0.45, 0.72, vn(wp * 13.0 + vec3(13.0)));
+		float mica = 1.0 - smoothstep(0.22, 0.37, mineral);
+		vec3 mineral_tint = vec3(1.0) + quartz * vec3(0.62, 0.70, 0.73) + feldspar * vec3(0.40, 0.06, 0.015) - mica * vec3(0.46, 0.43, 0.39);
+		albedo *= mix(vec3(1.0), mineral_tint, grain_visibility);
+	}
 	vec3 arm = tri(arm_scan, p, w);
 	if (canopy > 0.0) {
 		// Old river rock: paler where it dries in the sun, stained in drifts, and
@@ -206,7 +209,9 @@ void fragment() {
 	float lum = dot(albedo, vec3(0.299, 0.587, 0.114));
 	vec3 saturated = mix(vec3(lum), albedo, 1.15);
 	vec3 dark = saturated * mix(1.0, 0.38, porosity);
-	float film = algae * (1.0 - 0.7 * (1.0 - smoothstep(-0.06, 0.0, above))) * soaked * (1.0 - smoothstep(-0.25, 0.0, above - top + 0.1)) * smoothstep(0.35, 0.7, fbm(wp * 1.6 + vec3(5.0)));
+	// Weed film only where the stone is soaked: no noise for it above.
+	float film = 0.0;
+	if (soaked > 0.0) film = algae * (1.0 - 0.7 * (1.0 - smoothstep(-0.06, 0.0, above))) * soaked * (1.0 - smoothstep(-0.25, 0.0, above - top + 0.1)) * smoothstep(0.35, 0.7, fbm(wp * 1.6 + vec3(5.0)));
 	dark = mix(dark, vec3(0.06, 0.075, 0.035), film * 0.7);
 	// Under the water it is the water that darkens a stone.
 	float drowned = (1.0 - smoothstep(-0.06, 0.0, above));
