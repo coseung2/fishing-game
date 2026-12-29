@@ -55,7 +55,8 @@ static func _bark(id: String) -> ShaderMaterial:
 
 
 ## The four meshes of a tree in this world's wind, dressed; then its finer
-## middle, lighter and far ones, if it has them.
+## middle, lighter, far and hillside ones, if it has them. A broadleaf's hillside
+## mesh falls apart into single sprays and a bare stem any nearer than that.
 static func meshes(world, id: String, turning := 0.0) -> Array:
 	var key := '%s|%.2f' % [id, turning]
 	var out: Array = _meshes.get(key, [])
@@ -70,10 +71,10 @@ static func meshes(world, id: String, turning := 0.0) -> Array:
 			models.append(model.duplicate() if model in models else model)
 		var paints := ['l0', 'l1', 'l2', 'l3']
 		var finer: String = FINER.get('broad' if id.begins_with('broad') else 'other')
-		var fine := ['l1p', 'l1f', 'l2s'].map(func(n: String) -> Node: return scene.find_child(n, true, false))
+		var fine := ['l1p', 'l1f', 'l2s' if id.begins_with('broad') else 'l2f', 'l2f'].map(func(n: String) -> Node: return scene.find_child(n, true, false))
 		if not null in fine:
 			models.append_array(fine.map(func(n: Node) -> Mesh: return n.mesh))
-			paints.append_array([finer, finer, 'l1'])
+			paints.append_array([finer, finer, 'l1', 'l1'])
 		for level in models.size():
 			var mesh: ArrayMesh = models[level]
 			var tall := mesh.get_aabb().end.y
@@ -261,8 +262,8 @@ static func plant_far(world, rows: Array, turning := {}) -> void:
 		if away >= HILL or set_.size() <= 4: continue
 		node.layers = MIRROR_LAYER
 		node.material_override = _mirrored(world, set_[2])
-		var seen := [set_[5], set_[6], set_[2]]
-		for level in 3:
+		var seen := [set_[5], set_[6], set_[7]]
+		for level in WOODS.size():
 			var near := MultiMeshInstance3D.new()
 			var trees := MultiMesh.new()
 			trees.transform_format = MultiMesh.TRANSFORM_3D
@@ -276,5 +277,5 @@ static func plant_far(world, rows: Array, turning := {}) -> void:
 			near.layers = EYE_LAYER
 			near.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 			near.visibility_range_begin = WOODS[level]
-			if level < 2: near.visibility_range_end = WOODS[level + 1]
+			if level + 1 < WOODS.size(): near.visibility_range_end = WOODS[level + 1]
 			world.add_child(near)
