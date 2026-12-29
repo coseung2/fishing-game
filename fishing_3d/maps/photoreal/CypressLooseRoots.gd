@@ -82,10 +82,7 @@ static func plant(world, stands: Dictionary, others: Array) -> void:
 		Trees._batch(world, 'loose_' + id + '_near', _mesh(id, 0, NEAR), laid[id], NEAR, 14.0, Trees.BOTH, GeometryInstance3D.SHADOW_CASTING_SETTING_ON)
 		Trees._batch(world, 'loose_' + id + '_far', _mesh(id, 1, FAR), laid[id], FAR, 14.0, Trees.BOTH, Trees.OFF)
 
-	# Only the offline layout auditor needs a census. No render-thread readback
-	# or added tree/cover scan on a normal map visit.
-	if not world.has_meta(&"cypress_outer_audit"): return
-	# Reuse this exact stem index for sparse outer-habitat cover, without a new tree census.
+	# 외곽 군락도 같은 밑동 색인을 쓴다.
 	# The 220 outer pines were planted separately; use only their retained
 	# CPU first-LOD transforms, never read a renderer buffer or duplicate LODs.
 	var outer_feet := near
