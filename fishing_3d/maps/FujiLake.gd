@@ -28,7 +28,7 @@ const RIDGE_CORE:=1.6
 ## the long way round its back.
 const RIDGE_FADE:=Vector2(35.0,45.0)
 ## The stairs over it: foot by the lake path, the crest, the foot beyond.
-const STAIR:=[Vector2(56,11),Vector2(75,18),Vector2(87,3)]
+const STAIR:=[Vector2(56,11),Vector2(75,18),Vector2(89,-3)]
 ## The crest the stairs reach, where the mountain opens again.
 const STAIR_TOP:=11.0
 ## The other fork: a ledge at the water under the headland, out to its tip.
