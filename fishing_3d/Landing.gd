@@ -518,6 +518,9 @@ func _beside_bank(dt:float)->void:
 			_off=move_toward(_off,0.0,dt*1.5)
 			_rail_yaw=NAN
 		low+=_rail_out*_off
+		# It floats on the wave where it lies, not on the one at the rail.
+		swell=game.w.swell_at(low.x,low.z)
+		low.y=swell-.045
 		_unseen=false
 		specimen.show()
 	if f.kicking!=_kicked:

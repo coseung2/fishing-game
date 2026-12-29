@@ -119,6 +119,7 @@ func port_case(id:String,cm:float,center:Vector3,starts_dry:bool):
 	var drawn:Node3D=g.landing.specimen
 	check(drawn!=null and drawn.visible,id+" the fish shows while the net goes in")
 	if drawn!=null:
+		check(absf(drawn.global_position.y-w.swell_at(drawn.global_position.x,drawn.global_position.z))<.12,id+" it floats on the wave where it lies")
 		# Where the line from the eye to the fish leaves the boat, it passes
 		# over the capping (the fence that keeps one aboard is not seen).
 		var turned:=Basis(Vector3.UP,-w.helm.yaw)
