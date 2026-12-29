@@ -123,7 +123,7 @@ func ground_color(x,z)->Color:
 			high=up-_lie(x,z)
 			var steep:=maxf(absf(height(x+.6,z)-height(x-.6,z)),absf(height(x,z+.6)-height(x,z-.6)))/1.2
 			if high>.3 and steep>1.0:
-				return Color('4d4b44').lerp(Color('6c685c'),.5+n*.5)
+				return Color('6a675c').lerp(Color('8a8676'),.5+n*.5)
 			if high>.3: s=maxf(s,11.0) # No paving up there.
 	if s<0 and high<=.3:
 		var bed=Color('a49a84').lerp(Color('6e6a5c'),clampf(-s/10,0,1))
@@ -618,7 +618,8 @@ func _kept_open(x:float,z:float)->bool:
 func _in_view(x:float,z:float)->bool:
 	var to:=Vector2(x,z)-STAIR[1]
 	if to.length()>VIEW_REACH or to.length()<.5: return false
-	return absf((Vector2(FUJI.x,FUJI.z)-STAIR[1]).angle_to(to))<deg_to_rad(VIEW_HALF)
+	var half:=VIEW_HALF+10.0*(1.0-smoothstep(18.0,30.0,to.length()))
+	return absf((Vector2(FUJI.x,FUJI.z)-STAIR[1]).angle_to(to))<deg_to_rad(half)
 
 ## The headland's own cedars and maples, between the trees woods() set there,
 ## and the dark belt on the lake side of the stairs that hides the mountain on
@@ -819,7 +820,7 @@ func _headland_rocks()->void:
 				var rise:=rng.randf_range(-.15,.25)
 				if high-low<.8 or _along(STAIR,q.x,q.y).x<size+1.5: continue
 				rocks.append(Transform3D(Basis(Vector3.UP,turn).scaled(Vector3(.85,.8,1.35)*size),Vector3(q.x,maxf(low,0.0)+(high-low)*tier+size*.15+rise,q.y)))
-	boulders(rocks,Color(1.2,1.2,1.1))
+	_mossed_rocks(rocks,Color('aaa596'))
 	var wet:=[]
 	for i in range(1,LEDGE.size()-1):
 		var a:Vector2=LEDGE[i]
@@ -835,7 +836,19 @@ func _headland_rocks()->void:
 			run+=rng.randf_range(.35,.9)
 			if _along(SCARP,p.x,p.y).x<1.2: continue
 			wet.append(Transform3D(Basis(Vector3.UP,turn).scaled(Vector3(1.2,.7,1.0)*size),Vector3(p.x,maxf(float(height(p.x,p.y)),-.12),p.y)))
-	boulders(wet,Color('b4ae9f'))
+	_mossed_rocks(wet,Color('8d887b'))
+
+## The same pale mossed stone as the stairs: the place's own stone reads black
+## on a face turned from the sun.
+func _mossed_rocks(poses:Array,plain:Color)->void:
+	var mat:Material=Fidelity.scan_material('mossy_rock',.8,Color(1.15,1.2,1.05)) if scanned else null
+	if mat==null:
+		boulders(poses,plain)
+		return
+	for k in 3:
+		var some:=[]
+		for i in range(k,poses.size(),3): some.append(poses[i])
+		if not some.is_empty(): batch(RockKitScan.rock(900+k,.22,.18,4,true),some,mat)
 
 ## Whether turning (-way.y, way.x) from p along the path goes away from the
 ## rock face, out to the water.
