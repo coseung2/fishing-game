@@ -109,6 +109,9 @@ func _init(at := "") -> void:
 		notice = "지갑 파일을 읽지 못해 원본은 그대로 두었어요"
 	elif main.is_empty():
 		main = _read(path + ".bak")
+		if main.is_empty() and FileAccess.file_exists(path+".bak"):
+			locked=true
+			notice="지갑 백업을 읽지 못해 원본은 그대로 두었어요"
 	if not main.is_empty():
 		_take(main)
 		_saved_clock = keepnet_clock
@@ -150,6 +153,12 @@ func enable_gear(active_hook:int=Hooks.DEFAULT) -> bool:
 	for i in 3: _gear_owned[i].sort()
 	gear_equipped=GearStages.from_hook(active_hook if has_hook(active_hook) else Hooks.DEFAULT)
 	gear_enabled=true
+	# A brand-new profile starts with the free grade and marker in memory.
+	# Its first legitimate write persists v3; opening/looking never creates
+	# a purse by itself. Existing primary or recovery backup still migrates
+	# atomically now, before any post-upgrade hook can be purchased.
+	if path.is_empty() or (_digest.is_empty() and not FileAccess.file_exists(path) and not FileAccess.file_exists(path+".bak")):
+		return true
 	return _settled(before)
 
 func has_gear(kind: StringName, grade:int) -> bool:

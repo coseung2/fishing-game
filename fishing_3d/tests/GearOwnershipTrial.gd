@@ -11,6 +11,13 @@ func check(ok:bool,what:String):
 		failures+=1
 		printerr("GEAR_OWNERSHIP_FAIL ",what)
 func _initialize(): run.call_deferred()
+func click(button:Button):
+	var pos:=button.get_global_rect().get_center()
+	for down:bool in [true,false]:
+		var e:=InputEventMouseButton.new()
+		e.button_index=MOUSE_BUTTON_LEFT
+		e.position=pos;e.global_position=pos;e.pressed=down
+		root.push_input(e,true)
 func write(at:String,d:Dictionary):
 	var file:=FileAccess.open(at,FileAccess.WRITE)
 	file.store_string(JSON.stringify(d));file.close()
@@ -44,8 +51,8 @@ func run():
 	check(p.set_gear(Vector3i(4,3,2)) and not stale.set_gear(Vector3i.ONE) and Purse.new(legacy).gear_equipped==Vector3i(4,3,2),"stale writer cannot override")
 	var modern:=home.path_join("modern.json")
 	p=Purse.new(modern)
-	check(p.enable_gear() and p._data().version==3 and p.gear_equipped==Vector3i.ONE,"new marker even without grants")
-	check(p.earn(1000) and p.buy_hook(12)=="" and not p.has_gear(&"line",4) and not p.has_gear(&"rod",3) and not p.has_gear(&"reel",2),"new hook never grants stages")
+	check(p.enable_gear() and p._data().version==3 and p.gear_equipped==Vector3i.ONE and not FileAccess.file_exists(modern),"new marker even without grants, no startup write")
+	check(p.earn(1000) and Purse._read(modern).version==3 and p.buy_hook(12)=="" and not p.has_gear(&"line",4) and not p.has_gear(&"rod",3) and not p.has_gear(&"reel",2),"new hook never grants stages")
 	check(Purse.new(modern).enable_gear(12) and Purse.new(modern).gear_equipped==Vector3i.ONE,"reload still never grants stages")
 	check(Purse.HOOK_PRICES=={3:60,7:120,9:180,12:220} and Purse.GEAR_PRICES[&"line"]==[0,60,90,130] and Purse.GEAR_PRICES[&"rod"]==[0,120,300] and Purse.GEAR_PRICES[&"reel"]==[0,180],"all approved exact won prices")
 	var v2path:=home.path_join("v2.json")
@@ -69,6 +76,11 @@ func run():
 	invalid=v2._data();invalid.gear.migration="1"
 	write(home.path_join("invalid-marker.json"),invalid)
 	check(Purse.new(home.path_join("invalid-marker.json")).locked,"invalid migration marker fails closed")
+	var broken_backup:=home.path_join("broken-backup.json")
+	write(broken_backup+".bak",{"version":3})
+	var broken_hash:=FileAccess.get_sha256(broken_backup+".bak")
+	var broken:=Purse.new(broken_backup)
+	check(broken.locked and not broken.enable_gear() and not broken.earn(1) and not FileAccess.file_exists(broken_backup) and FileAccess.get_sha256(broken_backup+".bak")==broken_hash,"bad recovery backup is not treated as a fresh wallet")
 	var failed:=home.path_join("failed.json")
 	var legacy2:=Purse.new(failed)
 	legacy2.earn(500);legacy2.buy_hook(9)
@@ -87,7 +99,7 @@ func run():
 	await process_frame
 	var f=g.f
 	p=f.purse
-	check(p.gear_enabled and p.gear_equipped==Vector3i.ONE,"actual Lake initializes fresh v3 purse")
+	check(p.gear_enabled and p.gear_equipped==Vector3i.ONE and not FileAccess.file_exists(p.path),"actual Lake initializes fresh v3 in memory without a write")
 	p.earn(1000)
 	f.rust_enabled=Native.rated_available()
 	g.station_shop.set_purse(p,f.hook_size,f.catalog,g.fish_portraits,f.rust_enabled)
@@ -96,11 +108,25 @@ func run():
 	var shelf=g.station_shop.shelf
 	check(shelf._gear_available==Native.rated_available() and shelf._rows["gear:line:2"].buy.disabled==not Native.rated_available(),"ABI availability fences purchase")
 	if Native.rated_available():
-		check(shelf._next_gear()=="gear:line:2" and shelf._recommended.text.contains("3호"),"one next suggested")
-		shelf._rows["gear:line:2"].buy.pressed.emit()
+		check(shelf._next_gear()=="gear:line:2" and shelf._gear_list.get_child(0)==shelf._rows["gear:line:2"].pane and shelf._rows["gear:line:2"].recommend.visible,"one next suggested at first row")
+		click(shelf._rows["gear:line:2"].buy)
+		await process_frame
 		check(p.has_gear(&"line",2) and f.effective_gear_stages()==Vector3i(2,1,1) and shelf._next_gear()=="gear:rod:2","actual shelf purchase equips for next cast")
-		shelf._rows["gear:rod:2"].buy.pressed.emit()
+		click(shelf._rows["gear:rod:2"].buy)
+		await process_frame
 		check(f.effective_gear_stages()==Vector3i(2,2,1),"shared second grade")
+		await process_frame
+		check(shelf._next_gear()==7 and shelf._gear_list.get_child(0)==shelf._rows[7].pane and shelf._rows[7].recommend.visible and shelf._gear_scroll.scroll_vertical==0 and shelf._gear_scroll.get_global_rect().encloses(shelf._rows[7].pane.get_global_rect()),"recommended hook brought to top and in view")
+		var owned_seen:=false
+		var grouped:=true
+		var marks:=0
+		for row in shelf._gear_list.get_children():
+			var id:Variant=shelf._gear_order[shelf._gear_order.find_custom(func(k):return shelf._rows[k].pane==row)]
+			if shelf._rows[id].recommend.visible: marks+=1
+			if shelf._owned(id): owned_seen=true
+			elif owned_seen: grouped=false
+		check(grouped and marks==1,"all unowned first, exactly one recommendation")
+		check(shelf._rows["gear:rod:2"].hint.text!=shelf._rows["gear:rod:3"].hint.text and shelf._rows["gear:line:2"].hint.text.contains("kg급") and shelf._rows["gear:reel:2"].hint.text.contains("kg급"),"distinct nominal fish weight hints without kgf")
 	else:
 		shelf._rows["gear:line:2"].buy.pressed.emit()
 		check(not p.has_gear(&"line",2),"older driver cannot purchase")
