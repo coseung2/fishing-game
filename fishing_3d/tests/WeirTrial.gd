@@ -1,4 +1,4 @@
-extends SceneTree
+extends "res://tools/CheckedTree.gd"
 ## CI: (?m)^WEIR_TRIAL: [1-9]\d* checks, 0 failures$
 ## The stone weir of the tidal flat: the pure rules and state (tide groups,
 ## species from the map's own weights, rare big mullet/bass lifted by kept

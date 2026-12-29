@@ -1,4 +1,4 @@
-extends SceneTree
+extends "res://tools/CheckedTree.gd"
 ## CI: (?m)^Chrome cancel: 10 checks, 0 failures$
 ## The play corner buttons own only the contacts that started on them. A
 ## canceled release of one of those ends there; any other cancel goes on to

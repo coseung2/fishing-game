@@ -1,4 +1,4 @@
-extends SceneTree
+extends "res://tools/CheckedTree.gd"
 ## CI: (?m)^COVER_RUN_TRIAL: [1-9]\d* checks, 0 failures$
 ## Drowned forest (amazon_blackwater.md 4.4): first the pure numbers (three
 ## species, BIG/TROPHY, 6 m cover_near, 3 s window, 1.2 s grace, slack under

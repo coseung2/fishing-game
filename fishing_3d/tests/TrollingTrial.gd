@@ -1,4 +1,4 @@
-extends SceneTree
+extends "res://tools/CheckedTree.gd"
 ## CI: (?m)^TROLLING_TRIAL: [1-9]\d* checks, 0 failures$
 ## Trolling on the open sea (Troll, Camp, OpenSea's stern holder): the speed
 ## window, the running depth and the line paid out behind the stern; the

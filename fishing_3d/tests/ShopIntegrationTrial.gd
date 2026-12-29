@@ -1,4 +1,4 @@
-extends SceneTree
+extends "res://tools/CheckedTree.gd"
 ## CI: (?m)^SHOP_INTEGRATION_TRIAL [1-9]\d* checks, 0 failures$
 
 # These tests use the actual Lake scene, Walker collider/physics and Viewport

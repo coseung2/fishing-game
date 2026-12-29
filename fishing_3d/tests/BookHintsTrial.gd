@@ -1,4 +1,4 @@
-extends SceneTree
+extends "res://tools/CheckedTree.gd"
 ## CI: (?m)^BOOK_HINTS_TRIAL: [1-9]\d* checks, 0 failures$
 ## The book's hint for a fish not yet caught (BookHints): the places whose
 ## catalog weights let it bite, the first two by name and the rest counted,

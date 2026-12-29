@@ -1,4 +1,4 @@
-extends SceneTree
+extends "res://tools/CheckedTree.gd"
 ## CI: (?m)^Tackle picker: [1-9]\d* checks, 0 failures$
 ## B, N, Z and X open the tackle page on their cell and change nothing by
 ## themselves; the page lists the choices as cards and picks one by click or

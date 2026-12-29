@@ -1,4 +1,4 @@
-extends SceneTree
+extends "res://tools/CheckedTree.gd"
 ## CI: (?m)^REQUESTS_TRIAL: [1-9]\d* checks, 0 failures$
 ## Requests are read from the catch log: each names a fish that lives where it
 ## asks, a condition the game can give, and is done once the log shows it.

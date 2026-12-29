@@ -1,4 +1,4 @@
-extends SceneTree
+extends "res://tools/CheckedTree.gd"
 ## CI: (?m)^TIME_WEATHER_TRIAL: [1-9]\d* checks, 0 failures$
 ## The outing's clock and weather (GameClock, Weathers) and the species'
 ## feeding tables (Feeding) shape bites without changing the start of an

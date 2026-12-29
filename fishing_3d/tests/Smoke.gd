@@ -1,4 +1,4 @@
-extends SceneTree
+extends "res://tools/CheckedTree.gd"
 ## CI: CATCHES 50 TANK \d+
 const Land := preload("res://tests/Land.gd")
 var caught=0

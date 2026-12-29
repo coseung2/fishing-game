@@ -1,4 +1,4 @@
-extends SceneTree
+extends "res://tools/CheckedTree.gd"
 ## maps/photoreal/ScanDress.gd on a place that is not the reservoir: a pond off
 ## to one side with a jetty, a path and a hut. What it lays has to keep off the
 ## water and out of whatever the place says is kept clear, stand on the ground,

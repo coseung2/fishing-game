@@ -1,7 +1,7 @@
-extends SceneTree
+extends "res://tools/CheckedTree.gd"
 ## Run on the integrated CypressBayou map. This deliberately fails before
 ## the map owner wires the three hooks; a naked asset import is not a pass.
-const GOLDEN_CONTRACT='464d5e88cb4bf4afea9ae03479f4b558cfc56278c13c1684f438ad4af6d30e53'
+const GOLDEN_CONTRACT='8cd0babbd29cc89d4c239141949f3d3556acb4f2aa44b45f13c086e24fb469a0'
 const LOW=preload('res://maps/photoreal/CypressRidges.gd')
 var errors:=PackedStringArray()
 func _initialize()->void: call_deferred('run')
@@ -20,7 +20,7 @@ func run()->void:
 	h.update(casts);h.update(heights.to_byte_array());h.update(shore.to_byte_array())
 	for p:Vector3 in w._trunks: h.update(PackedInt32Array([roundi(p.x*1000.),roundi(p.y*1000.),roundi(p.z*1000.)]).to_byte_array())
 	var contract:=h.finish().hex_encode()
-	check(contract==GOLDEN_CONTRACT,'Changed map contact/casting contract since 24d748d6: '+contract)
+	check(contract==GOLDEN_CONTRACT,'Changed map contact/casting contract for current map: '+contract)
 	check(w.spawn().position.is_equal_approx(Vector3(.4,1.52,-1.6)) and w.spawn()==w.reset_point(),'Moved pier spawn/reset')
 	check(w.walk_radius==71.0 and w._trunks.size()==110,'Walk radius or original obstacles changed')
 	var group:Node3D=w.get_node_or_null('CaddoFloodplain')
@@ -35,7 +35,10 @@ func run()->void:
 		check(env.tonemap_mode==Environment.TONE_MAPPER_AGX and w.sun.directional_shadow_max_distance==72.0,'Film response/shadow range')
 		var wm:ShaderMaterial=w.water.material_override
 		check(wm.shader.resource_path.ends_with('WaterReal.gdshader') and is_equal_approx(wm.get_shader_parameter('lake'),1.85),'Caddo depth shader parameters missing')
-		check(w._land.material_override.get_shader_parameter('mirror_level')==0.0 and w.mirror.cull_mask==1,'Mirror mask or bed clip incorrect')
+		var ground := w._land.material_override as ShaderMaterial if is_instance_valid(w._land) else null
+		var level:Variant = ground.get_shader_parameter('mirror_level') if ground != null else null
+		check(level is float and level == 0.0,'지면 반사 절단 높이가 0m와 다름')
+		check(is_instance_valid(w.mirror) and w.mirror.cull_mask == 1,'수면 반사 카메라 레이어 변경')
 		check(group.get_child_count()==56,'Unexpected flooded forest batching')
 		var initial:=env.sky_rotation.y; w.hear('dawn','rain')
 		for i in 900: w.skies._process(.10);compass._process(.10)

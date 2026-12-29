@@ -1,4 +1,4 @@
-extends SceneTree
+extends "res://tools/CheckedTree.gd"
 ## CI: (?m)^UpperHelmTrial: [1-9]\d* checks, 0 failures
 const Helm=preload("res://maps/photoreal/UpperHelm.gd")
 var failures:=0

@@ -1,4 +1,4 @@
-extends SceneTree
+extends "res://tools/CheckedTree.gd"
 ## Screen check for the tank room, needs real graphics output:
 ## godot --path fishing_3d --rendering-method forward_plus --audio-driver Dummy
 ##   --script res://tests/AquariumShot.gd ++ <out dir> [shot ...]

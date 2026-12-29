@@ -1,4 +1,4 @@
-extends SceneTree
+extends "res://tools/CheckedTree.gd"
 ## CI: (?m)^KEEP_NET_TRIAL: [1-9]\d* checks, 0 failures$
 const Purse := preload("res://scripts/shop/Purse.gd")
 const FishMarket := preload("res://scripts/shop/FishMarket.gd")

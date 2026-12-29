@@ -1,4 +1,4 @@
-extends SceneTree
+extends "res://tools/CheckedTree.gd"
 ## CI: (?m)^CYPRESS_BAKED_ARRIVAL: [1-9]\d* checks, 0 failures$
 ## The same scanned layout used by YoyoTrial, not a Forward+ time/screen test.
 ## Record and deserialize to memory: never modify a shipped bake or regular save.

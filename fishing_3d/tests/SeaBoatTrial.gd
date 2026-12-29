@@ -1,4 +1,4 @@
-extends SceneTree
+extends "res://tools/CheckedTree.gd"
 ## CI: (?m)^SEA_BOAT_TRIAL: [1-9]\d* checks, 0 failures$
 ## The helm of the open sea (Helm, OpenSea): throttle, inertia, the rudder
 ## that answers late, her turn, bow lift and heel; she turns at the origin

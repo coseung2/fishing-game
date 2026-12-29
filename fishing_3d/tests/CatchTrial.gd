@@ -1,4 +1,4 @@
-extends SceneTree
+extends "res://tools/CheckedTree.gd"
 ## CI: Catch trial: 5 journal entries, 2 in tank
 const Land := preload("res://tests/Land.gd")
 func _initialize(): trial.call_deferred()

@@ -1,4 +1,4 @@
-extends SceneTree
+extends "res://tools/CheckedTree.gd"
 
 ## Separate pinned-engine processes -- seed and reopen -- use only this
 ## disposable test profile. An application-lifetime owner is injected here,

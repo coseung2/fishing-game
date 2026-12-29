@@ -1,4 +1,4 @@
-extends SceneTree
+extends "res://tools/CheckedTree.gd"
 ## CI: (?m)^MIST_FALLS_COLLISION: [1-9]\d* checks, 0 failures$
 ## 실제 지도의 절벽 메시와 물리 껍질을 같은 광선으로 검사한다. 렌더 없는 시험에서도
 ## 플레이어가 보는 스캔 배치를 만들되, 충돌과 무관한 먼 산만 생략한다.

@@ -1,4 +1,4 @@
-extends SceneTree
+extends "res://tools/CheckedTree.gd"
 ## CI: (?m)^TIDES_TRIAL: [1-9]\d* checks, 0 failures$
 ## The tide at the four sea places (Tides): low water, the flood, high water
 ## and the ebb, read from the game clock with each place's own offset. It moves

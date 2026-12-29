@@ -1,4 +1,4 @@
-extends SceneTree
+extends "res://tools/CheckedTree.gd"
 ## CI: (?m)^WORM_DIG_TRIAL: [1-9]\d* checks, 0 failures$
 ## 노을 갯골 갯지렁이 캐기: 순수 규칙(WormDig), 실제 스캔 지형의 자리와 모형
 ## 접지(±1 cm), 통·토막·날짜, 미끼 효과와 Lake 안에서의 실제 입력(E·왼쪽

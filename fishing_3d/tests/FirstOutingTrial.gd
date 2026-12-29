@@ -1,4 +1,4 @@
-extends SceneTree
+extends "res://tools/CheckedTree.gd"
 ## CI: (?m)^FIRST_OUTING_TRIAL: [1-9]\d* checks, 0 failures$
 ## A new angler's first outing starts before sunrise, the lodge's wind bell
 ## calls once when a first fish has been put away, and a finished request

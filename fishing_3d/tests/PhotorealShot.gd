@@ -1,4 +1,4 @@
-extends SceneTree
+extends "res://tools/CheckedTree.gd"
 ## Screen check for the photoreal pilot, needs real graphics output:
 ## godot --path fishing_3d --rendering-method forward_plus --audio-driver Dummy --script res://tests/PhotorealShot.gd ++ <out dir> [map id ...]
 ## A map id may name some of its views, as sanbit_reservoir:spawn,shore.

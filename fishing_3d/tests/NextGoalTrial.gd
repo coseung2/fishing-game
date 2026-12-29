@@ -1,4 +1,4 @@
-extends SceneTree
+extends "res://tools/CheckedTree.gd"
 ## CI: (?m)^NEXT_GOAL PASS$
 ## What the resting screens say is next agrees with the purse and the requests.
 const NextGoal := preload("res://scripts/records/NextGoal.gd")

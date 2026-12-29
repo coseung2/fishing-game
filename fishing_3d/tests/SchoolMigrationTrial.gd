@@ -1,4 +1,4 @@
-extends SceneTree
+extends "res://tools/CheckedTree.gd"
 ## CI: SchoolMigration: 9 station maps, 0 failures
 ## Real map travel and casts. For the optional paired balance/settle survey pass
 ## -- --survey. Time weighting covers the full day. On Sanbit also pass --control=res://... (Schools.gd from the base

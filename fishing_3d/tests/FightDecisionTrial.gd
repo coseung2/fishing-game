@@ -1,4 +1,4 @@
-extends SceneTree
+extends "res://tools/CheckedTree.gd"
 ## CI: (?m)^FIGHT_DECISION_TRIAL: [1-9]\d* checks, 0 failures$
 ## Fight decisions on the real Angling + Technique path: wrong replies while
 ## holding the reel hardly tire a fish, small fish come in quickly while fish
