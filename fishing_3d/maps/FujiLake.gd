@@ -615,6 +615,7 @@ func _island_growth()->void:
 		var size:=rng.randf_range(.35,.8)
 		if p!=Vector2.INF: _lay_pad(moss,p,turn,size)
 	sets['weed_moss']=moss
+	_note_moss('island',moss)
 	# Low shrubs behind the shrine and under the pines, none toward the bridge.
 	var shrubs:=[]
 	for at:Vector2 in [Vector2(38.3,-21.6),Vector2(37.4,-23.3),Vector2(35.9,-23.9),Vector2(39.0,-18.2),Vector2(38.9,-16.4),
@@ -1266,6 +1267,7 @@ func _headland_cover()->void:
 			run+=rng.randf_range(.5,.9)
 			if _near_path(p.x,p.y,1.7) or height(p.x,p.y)<1.0: continue
 			_lay(sets[pick],rng,Vector3(p.x,0,p.y),0.0,0.0,size)
+	var on_lip:int=sets.weed_moss.size()
 	# Ferns on the banks the stairs are cut through.
 	for i in 500:
 		var at:=rng.randf_range(0.0,1.0)
@@ -1275,6 +1277,7 @@ func _headland_cover()->void:
 		var size:=rng.randf_range(.7,1.3)
 		var pick:String=['fern','fern','weed_bushy','grass','weed_moss'][rng.randi()%5]
 		if shore(p.x,p.y)>1.0: _lay(sets[pick],rng,Vector3(p.x,0,p.y),0.0,0.0,size)
+	var on_banks:int=sets.weed_moss.size()
 	for i in 4200:
 		var x:=rng.randf_range(38.0,90.0)
 		var z:=rng.randf_range(-27.0,28.0)
@@ -1283,6 +1286,9 @@ func _headland_cover()->void:
 		if not _on_headland(x,z) and _along(STAIR,x,z).x>6.0: continue
 		if shore(x,z)<.6 or _near_path(x,z,1.5) or _on_scarp(x,z): continue
 		_lay(sets[pick],rng,Vector3(x,0,z),0.0,0.0,size)
+	_note_moss('lip',sets.weed_moss.slice(0,on_lip))
+	_note_moss('stair_banks',sets.weed_moss.slice(on_lip,on_banks))
+	_note_moss('headland',sets.weed_moss.slice(on_banks))
 	for id:String in sets:
 		if id!='litter': Cover.spread(self,id,sets[id],10.0,34.0)
 	# The leaves go last, so that the new children are all theirs to re-skin.
@@ -1364,10 +1370,17 @@ func _dress_feet(woods:Array)->void:
 			if d<9.0+3.0*noise.get_noise_2d(at.x*2.0,at.z*2.0) or Vector2(at.x,at.z).length()>walk_radius+8.0: continue
 			if rng.randf()<.55: _lay(sets.litter,rng,at,0.0,0.0,rng.randf_range(.8,1.5))
 			elif rng.randf()<.22: _lay(sets['fern' if rng.randf()<.5 else 'weed_stems'],rng,at,0.0,0.0,rng.randf_range(.6,1.1))
+	_note_moss('wood',sets.weed_moss)
 	for id:String in sets: Cover.spread(self,id,sets[id],10.0,34.0 if id!='litter' else 42.0)
 	var leaf:=_leaf_skin()
 	for node in get_children():
 		if str(node.name).begins_with('ScanCover_litter'): node.material_override=leaf
+
+## Where each heap of moss was laid, for tools/scenery/fuji_moss_check.gd.
+func _note_moss(where:String,poses:Array)->void:
+	var laid:Dictionary=get_meta('moss',{})
+	laid[where]=poses.duplicate()
+	set_meta('moss',laid)
 
 ## The scan's own leaf skin hugs a GroundPatch's relief, and this ground has
 ## none: here the leaves lie on it as they are.
