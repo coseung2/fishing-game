@@ -795,7 +795,7 @@ func _stair_stones()->void:
 			var yaw:=atan2(way.x,way.y)+rng.randf_range(-.14,.14)
 			poses[rng.randi()%3].append(Transform3D(Basis(Vector3.UP,yaw).scaled(Vector3(rng.randf_range(.75,1.05),1.0,rng.randf_range(.85,1.15))),Vector3(p.x,drawn_height(p.x,p.y)-.12,p.y)))
 			run+=.6
-	var mat:Material=Fidelity.scan_material('mossy_rock',.9,Color(.72,.66,.82)) if scanned else null
+	var mat:Material=Fidelity.scan_material('mossy_rock',.9,Color(.70,.70,.73)) if scanned else null
 	if mat==null: mat=paint('8f9080',.95)
 	for k in 3:
 		if not poses[k].is_empty(): batch(Timber.outcrop(Vector3(2.3,.17,.5),41+k,.9),poses[k],mat)
