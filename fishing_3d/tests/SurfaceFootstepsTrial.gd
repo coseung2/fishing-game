@@ -1,4 +1,4 @@
-extends SceneTree
+extends "res://tools/CheckedTree.gd"
 ## CI: (?m)^Footsteps: wood dock, gravel, soil; walk/run, blocked, jump, reset, menus, M; 0 writes$
 ## Stock Lake at 60 Hz in the existing disposable CI checkout. Observe the
 ## actual player/PCM, not speaker quality. No forced surfaces or teleports.

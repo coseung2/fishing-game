@@ -1,4 +1,4 @@
-extends SceneTree
+extends "res://tools/CheckedTree.gd"
 ## CI: (?m)^Cast line: 53 checks, 0 failures$
 ## Opt-in exact Lake trial. --headless --audio-driver Dummy --script tests/CastLineTrial.gd
 ## Use throwaway HOME/XDG paths; no engine settings, user records or force-selected fish.

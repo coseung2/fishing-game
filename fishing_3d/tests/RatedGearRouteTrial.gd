@@ -1,4 +1,4 @@
-extends SceneTree
+extends "res://tools/CheckedTree.gd"
 const Land := preload('res://tests/Land.gd')
 const GearStages := preload('res://scripts/fishing/GearStages.gd')
 const RustTug := preload('res://scripts/fishing/RustTug.gd')

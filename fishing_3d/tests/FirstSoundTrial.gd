@@ -1,4 +1,4 @@
-extends SceneTree
+extends "res://tools/CheckedTree.gd"
 ## CI: (?m)^FIRST_SOUND_TRIAL: [1-9]\d* checks, 0 failures$
 ## A new player hears the game from the start; nobody else's choice changes.
 

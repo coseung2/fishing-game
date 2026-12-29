@@ -1,4 +1,4 @@
-extends SceneTree
+extends "res://tools/CheckedTree.gd"
 ## CI: (?m)^CASIMBU BED CHECKS (\d+)/\1$
 const Bed=preload("res://maps/photoreal/CasimbuBedStones.gd")
 var checks:=0

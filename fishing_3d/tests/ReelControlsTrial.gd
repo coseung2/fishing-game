@@ -1,4 +1,4 @@
-extends SceneTree
+extends "res://tools/CheckedTree.gd"
 ## CI: REEL_CONTROLS_OK
 const Land := preload('res://tests/Land.gd')
 const CUT_GUIDE:=[["Q 길게"],"줄 끊기"]

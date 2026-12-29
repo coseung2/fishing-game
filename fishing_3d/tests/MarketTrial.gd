@@ -1,4 +1,4 @@
-extends SceneTree
+extends "res://tools/CheckedTree.gd"
 ## CI: (?m)^MARKET_TRIAL: [1-9]\d* checks, 0 failures$
 ## The auction hall at Solbaram harbour (FishMarket, ui/MarketPage.gd): the
 ## board says the same all day and something else the next, what came in plenty

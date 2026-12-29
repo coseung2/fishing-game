@@ -1,4 +1,4 @@
-extends SceneTree
+extends "res://tools/CheckedTree.gd"
 ## CI: (?m)^CYPRESS_OUTER_TRIAL: [1-9]\d* checks, 0 failures$
 ## 실제 스캔 지형을 두 번 지어 군락, 원래 배열, 전용 난수의 경계를 확인한다.
 const Map := preload("res://maps/CypressBayou.gd")

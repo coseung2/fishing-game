@@ -1,4 +1,4 @@
-extends SceneTree
+extends "res://tools/CheckedTree.gd"
 ## CI: (?m)^Groundbait: [1-9]\d* checks, 0 failures$
 ## Chummed water at Sanbit (Groundbait): feeding, cap, fade, reach, six spots,
 ## wait times for bottom and float rigs, laid-rod retry, lure silence, other

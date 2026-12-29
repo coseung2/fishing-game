@@ -1,4 +1,4 @@
-extends SceneTree
+extends "res://tools/CheckedTree.gd"
 ## CI: (?m)^TRAIL_WALK_TRIAL checks=\d+, failures=0$
 ## Headless Walker walk along the whole EstuaryBreakwater footpath, from the
 ## beach to the village, on the real terrain and tree-trunk colliders.

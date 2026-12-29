@@ -90,33 +90,38 @@ static func _edge(side:int,t:float,r:float)->Vector2:
 		2: return Vector2(-t,1.0)*r
 		_: return Vector2(-1.0,-t)*r
 
+static func _apron_arrays(world,im:Image,side:int)->Array:
+	var vertices:=PackedVector3Array(); var normals:=PackedVector3Array()
+	var tangents:=PackedFloat32Array();var uvs:=PackedVector2Array(); var colors:=PackedColorArray(); var indices:=PackedInt32Array()
+	for j in RINGS.size():
+		for i in SEGMENTS+1:
+			var p:=_edge(side,float(i)*2.0/SEGMENTS-1.0,RINGS[j])
+			var h:=ground_at(world,im,p.x,p.y)
+			var nx:=ground_at(world,im,p.x-.60,p.y)-ground_at(world,im,p.x+.60,p.y)
+			var nz:=ground_at(world,im,p.x,p.y-.60)-ground_at(world,im,p.x,p.y+.60)
+			vertices.append(Vector3(p.x,h,p.y))
+			var normal:=Vector3(nx,1.20,nz).normalized(); normals.append(normal)
+			var tangent:=(Vector3.RIGHT-normal*normal.x).normalized()
+			tangents.append_array(PackedFloat32Array([tangent.x,tangent.y,tangent.z,-1.0]))
+			uvs.append(p*.19)
+			colors.append(Color(1.0,clampf(.25+h*.12,.25,.96),1.0))
+			if i>0 and j>0:
+				var d:=j*(SEGMENTS+1)+i; var c:=d-1; var b:=d-(SEGMENTS+1); var a:=b-1
+				indices.append_array(PackedInt32Array([a,c,b,b,c,d]))
+	var arrays:=[]; arrays.resize(Mesh.ARRAY_MAX)
+	arrays[Mesh.ARRAY_VERTEX]=vertices; arrays[Mesh.ARRAY_NORMAL]=normals; arrays[Mesh.ARRAY_TANGENT]=tangents; arrays[Mesh.ARRAY_TEX_UV]=uvs
+	arrays[Mesh.ARRAY_COLOR]=colors; arrays[Mesh.ARRAY_INDEX]=indices
+	return arrays
+
 static func _apron(world, im:Image, group:Node3D, mat:Material) -> void:
 	for side in 4:
-		var vertices:=PackedVector3Array(); var normals:=PackedVector3Array()
-		var tangents:=PackedFloat32Array();var uvs:=PackedVector2Array(); var colors:=PackedColorArray(); var indices:=PackedInt32Array()
-		for j in RINGS.size():
-			for i in SEGMENTS+1:
-				var p:=_edge(side,float(i)*2.0/SEGMENTS-1.0,RINGS[j])
-				var h:=ground_at(world,im,p.x,p.y)
-				var nx:=ground_at(world,im,p.x-.60,p.y)-ground_at(world,im,p.x+.60,p.y)
-				var nz:=ground_at(world,im,p.x,p.y-.60)-ground_at(world,im,p.x,p.y+.60)
-				vertices.append(Vector3(p.x,h,p.y))
-				var normal:=Vector3(nx,1.20,nz).normalized(); normals.append(normal)
-				var tangent:=(Vector3.RIGHT-normal*normal.x).normalized()
-				tangents.append_array(PackedFloat32Array([tangent.x,tangent.y,tangent.z,-1.0]))
-				uvs.append(p*.19)
-				colors.append(Color(1.0,clampf(.25+h*.12,.25,.96),1.0))
-				if i>0 and j>0:
-					var d:=j*(SEGMENTS+1)+i; var c:=d-1; var b:=d-(SEGMENTS+1); var a:=b-1
-					indices.append_array(PackedInt32Array([a,c,b,b,c,d]))
-		var arrays:=[]; arrays.resize(Mesh.ARRAY_MAX)
-		arrays[Mesh.ARRAY_VERTEX]=vertices; arrays[Mesh.ARRAY_NORMAL]=normals; arrays[Mesh.ARRAY_TANGENT]=tangents; arrays[Mesh.ARRAY_TEX_UV]=uvs
-		arrays[Mesh.ARRAY_COLOR]=colors; arrays[Mesh.ARRAY_INDEX]=indices
+		var arrays:Array=world.keep("cypress_ridge_apron_%d"%side,_apron_arrays.bind(world,im,side)) if world._construction_rng != null else _apron_arrays(world,im,side)
 		var mesh:=ArrayMesh.new(); mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES,arrays)
 		mesh.surface_set_material(0,mat)
 		var ni:=MeshInstance3D.new(); ni.mesh=mesh;ni.name='SurveyedSill%d'%side
 		ni.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		ni.layers=1;group.add_child(ni)
+
 
 ## The casting channel should lose its near wall well before the backdrop.
 ## This is a visual window, not a new traversable/fishable watercourse.

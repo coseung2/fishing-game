@@ -1,4 +1,4 @@
-extends SceneTree
+extends "res://tools/CheckedTree.gd"
 ## CI: (?m)^FIRST_START_TRIAL: [1-9]\d* checks, 0 failures$
 ## What keeps the first start short. A single material with subsurface
 ## scattering anywhere makes Godot 4.8 prepare a second, heavier set of

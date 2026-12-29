@@ -1,4 +1,4 @@
-extends SceneTree
+extends "res://tools/CheckedTree.gd"
 ## CI: Map catalog: 375 checks, 0 failures
 ## CI: Fuji eligibility: 4 checks, 0 failures
 ## Source-checkout regression, after importing the project:
@@ -53,9 +53,12 @@ func run() -> void:
 	for filename in directory.get_files():
 		directory.remove(filename)
 	DirAccess.remove_absolute(folder)
+	print_summary()
+	quit(0 if failures == 0 and fuji_failures == 0 else 1)
+
+func print_summary() -> void:
 	print('Map catalog: ', checks, ' checks, ', failures, ' failures')
 	print('Fuji eligibility: ', fuji_checks, ' checks, ', fuji_failures, ' failures')
-	quit(0 if failures == 0 and fuji_failures == 0 else 1)
 
 func exercise(path: String) -> void:
 	var titles := {}

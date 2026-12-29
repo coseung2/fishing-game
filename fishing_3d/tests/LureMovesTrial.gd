@@ -1,4 +1,4 @@
-extends SceneTree
+extends "res://tools/CheckedTree.gd"
 ## CI: (?m)^Lure moves: [1-9]\d* checks, 0 failures$
 ## Each fish that takes a lure has its own row of six likes (LureMoves), one
 ## for each way of working the lure: values from 0 to 1, one best move at 1.0

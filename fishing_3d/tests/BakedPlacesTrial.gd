@@ -1,4 +1,4 @@
-extends SceneTree
+extends "res://tools/CheckedTree.gd"
 ## CI: (?m)^BAKED_PLACES_TRIAL: [1-9]\d* checks, 0 failures$
 ## Every place's baked file (maps/Baked.gd) is there, whole, and made from the
 ## sources as they are now. An exported game trusts these files.

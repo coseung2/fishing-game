@@ -38,7 +38,7 @@ static func _mesh(id: String, level: int, r: Vector4) -> ArrayMesh:
 
 ## stands: species -> the Transform3D of every one of its trees on land. others: what else
 ## stands there, which they keep clear of.
-static func plant(world, stands: Dictionary, others: Array) -> void:
+static func _plan(world, stands: Dictionary, others: Array) -> Dictionary:
 	var dice := RandomNumberGenerator.new()
 	dice.seed = SEED
 	var laid := {}
@@ -63,12 +63,29 @@ static func plant(world, stands: Dictionary, others: Array) -> void:
 			var tree: Transform3D = stands[id][i]
 			if Vector2(tree.origin.x, tree.origin.z).length() < float(world.walk_radius) + 6.0:
 				_foot(world, laid, dice, tree, girths[forms[i]], near)
+	var taken := {}
+	var solids:Array=[]
+	for t: Vector3 in world._trunks:
+		if float(world.shore(t.x, t.z)) > -5.5: _knees(world, laid, dice, taken, Vector2(t.x, t.z),solids)
+	return {"laid":laid,"near":near,"solids":solids}
+
+static func plant(world, stands: Dictionary, others: Array) -> void:
+	# Same fixed stands, private RNG and deterministic foot profiles each arrival.
+	var plan:Dictionary=world.keep("cypress_loose_roots",_plan.bind(world,stands,others)) if world._construction_rng != null else _plan(world,stands,others)
+	var laid:Dictionary=plan.laid
+	# Outer pines are appended to the neighbor grid below; keep the baked input immutable.
+	var near:Dictionary=plan.near.duplicate(true)
 	var knees := StaticBody3D.new()
 	knees.name = 'Knees_bank'
 	world.add_child(knees)
-	var taken := {}
-	for t: Vector3 in world._trunks:
-		if float(world.shore(t.x, t.z)) > -5.5: _knees(world, laid, dice, taken, Vector2(t.x, t.z))
+	for spec:Array in plan.solids:
+		var stump:=CylinderShape3D.new()
+		stump.radius=spec[0]
+		stump.height=spec[1]
+		var shape:=CollisionShape3D.new()
+		shape.shape=stump
+		shape.position=spec[2]
+		knees.add_child(shape)
 	var groups: Array[Vector2] = []
 	for id: String in laid:
 		if id.begins_with('knee'):
@@ -159,7 +176,7 @@ static func _branch(world, laid: Dictionary, dice: RandomNumberGenerator, own: V
 
 ## Knees rise together from one runner: whole groups of them, blunt, low ones
 ## round a taller, in the shallow edge and just out of it.
-static func _knees(world, laid: Dictionary, dice: RandomNumberGenerator, taken: Dictionary, at: Vector2) -> void:
+static func _knees(world, laid: Dictionary, dice: RandomNumberGenerator, taken: Dictionary, at: Vector2, solids: Array) -> void:
 	for k in dice.randi_range(12, 26):
 		var p := at + Vector2.from_angle(dice.randf() * TAU) * dice.randf_range(1.5, 6.0)
 		var size := lerpf(.34, 1.12, pow(dice.randf(), 1.7)) # mostly small, a few full grown
@@ -173,10 +190,4 @@ static func _knees(world, laid: Dictionary, dice: RandomNumberGenerator, taken: 
 		laid['knee_0%d' % (kind + 1)].append(Transform3D(basis, Vector3(p.x, y - .01, p.y)))
 		# On soil that can be walked it stops a boot.
 		if y < -float(world.wade) - .02: continue
-		var stump := CylinderShape3D.new()
-		stump.radius = .45 * size
-		stump.height = .9 * size
-		var shape := CollisionShape3D.new()
-		shape.shape = stump
-		shape.position = Vector3(p.x, y + .4 * size, p.y)
-		world.get_node('Knees_bank').add_child(shape)
+		solids.append([.45 * size,.9 * size,Vector3(p.x,y+.4*size,p.y)])

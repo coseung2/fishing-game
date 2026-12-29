@@ -1,4 +1,4 @@
-extends SceneTree
+extends "res://tools/CheckedTree.gd"
 ## CI: (?m)^GYEONJI_TRIAL: [1-9]\d* checks, 0 failures$
 ## 물안개 계곡의 견지낚시: 자리 규칙(지형·물살), 스침질 박자와 어종 차이,
 ## 0.35~0.5 m·10 m 제한, 바닥 걸림, 5~8 m 입질과 챔질 창, 기존 FightModel

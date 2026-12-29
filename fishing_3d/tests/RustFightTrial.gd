@@ -1,4 +1,4 @@
-extends SceneTree
+extends "res://tools/CheckedTree.gd"
 ## Actual native fights after a legal cast/real bite/strike. The bank isn't a
 ## caught fish: the existing landing controller must finish before receipt.
 ## Run with ++ --rust-fight after building and importing the native extension.

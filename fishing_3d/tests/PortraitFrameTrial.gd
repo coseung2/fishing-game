@@ -1,4 +1,4 @@
-extends SceneTree
+extends "res://tools/CheckedTree.gd"
 ## CI: (?m)^Portrait frames: 160 species, [1-9]\d* checks, 0 failures$
 ## The portrait camera must hold every species' drawn model with room to spare,
 ## and the frame whose edge it touched must be wider than the default one.

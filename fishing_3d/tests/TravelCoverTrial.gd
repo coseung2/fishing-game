@@ -1,4 +1,4 @@
-extends SceneTree
+extends "res://tools/CheckedTree.gd"
 ## CI: (?m)^TRAVEL_COVER PASS$
 ## The picture shown on the way to another place always comes off again, and a
 ## place that was not left after all goes on as it was.

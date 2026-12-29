@@ -1,4 +1,4 @@
-extends SceneTree
+extends "res://tools/CheckedTree.gd"
 ## CI: (?m)^OUTWARD_MESH_TRIAL: [1-9]\d* checks, 0 failures$
 ## Meshes made in code show their outside: a closed one, summed face by face,
 ## holds a positive volume, and its normals stand on the side it shows. Wound

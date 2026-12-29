@@ -1129,8 +1129,9 @@ func _hill_sheet(hill:MeshInstance3D,center:Vector3,planted:bool)->Dictionary:
 		'a0':atan2(first.x,-first.z),'a1':atan2(last.x,-last.z),
 		'r0':Vector2(first.x,first.z).length(),'r1':Vector2(back.x,back.z).length()}
 
-## Where a hill lies over (x, z): x its height there on the very triangle
-## drawn (-INF off the hill), y how far up from the front foot (0 to 1).
+## 반지름과 각도로 고른 칸의 두 삼각형으로 높이(x)를 추정한다.
+## 원호와 직선 모서리 사이에서는 두 번째 삼각형 밖으로 외삽할 수 있다.
+## 범위 밖이면 x는 -INF다. y는 앞쪽부터 뒤까지의 반지름 비율로, 범위 밖에서도 자르지 않는다.
 func _hill_at(sheet:Dictionary,x:float,z:float)->Vector2:
 	var center:Vector3=sheet.center
 	var dx:=x-center.x

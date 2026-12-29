@@ -1,4 +1,4 @@
-extends SceneTree
+extends "res://tools/CheckedTree.gd"
 ## Source Worktree proof, not a substitute for Windows/RTX review.
 ## --script res://tests/TidalWoodenSkiffTrial.gd -- baseline|candidate /absolute/output.json
 const Catalog = preload("res://maps/MapCatalog.gd")

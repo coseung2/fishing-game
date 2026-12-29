@@ -1,4 +1,4 @@
-extends SceneTree
+extends "res://tools/CheckedTree.gd"
 ## CI: (?m)^CATCH_FEEDBACK_TRIAL: [1-9]\d* checks, 0 failures$
 ## The result card's news for a catch: a species caught for the first time
 ## says so and rings a three-note bell, a longer fish of a known species

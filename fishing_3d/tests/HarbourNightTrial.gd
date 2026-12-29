@@ -1,4 +1,4 @@
-extends SceneTree
+extends "res://tools/CheckedTree.gd"
 ## CI: (?m)^HARBOUR_NIGHT_TRIAL: \d+ checks, 0 failures$
 ## The harbour's painted lamplight lies on what it lights, and the props with
 ## their own levels show one of them at a time.

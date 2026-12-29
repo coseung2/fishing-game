@@ -1,4 +1,4 @@
-extends SceneTree
+extends "res://tools/CheckedTree.gd"
 ## CI: (?m)^FIRST_LESSON_TRIAL: [1-9]\d* checks, 0 failures$
 ## The first fishing lesson: until a first fish, one key and a few words on the
 ## play screen say the next thing to do, following the bail and the line. No

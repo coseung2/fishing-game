@@ -1,4 +1,4 @@
-extends SceneTree
+extends "res://tools/CheckedTree.gd"
 ## CI: (?m)^TIDAL_OUTER_TRIAL: [1-9]\d* checks, 0 failures$
 ## Production MapCatalog -> TidalFlat.build -> existing pine/grass/succulent batches.
 ## For spatial readback use software Vulkan or a real GPU; dummy rendering

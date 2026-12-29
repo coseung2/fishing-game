@@ -1,4 +1,4 @@
-extends SceneTree
+extends "res://tools/CheckedTree.gd"
 ## CI: (?m)^BAYOU_BOLES_TRIAL: [1-9]\d* checks, 0 failures$
 ## Nobody walks through a tree in the cypress wood. Builds the place in its
 ## photoreal look, whose trees stand on land, and sends a ray at the waist into

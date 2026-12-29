@@ -1,4 +1,4 @@
-extends SceneTree
+extends "res://tools/CheckedTree.gd"
 ## CI: (?m)^CASIMBU_SIGHT_TRIAL: [1-9]\d* checks, 0 failures$
 ## Sight casting is read at the splash, only where the map offers it: alarm
 ## slows a float's wait x1/0.3 and slows a lure's chance x0.3, a fish ahead

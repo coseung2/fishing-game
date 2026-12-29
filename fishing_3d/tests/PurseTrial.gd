@@ -1,4 +1,4 @@
-extends SceneTree
+extends "res://tools/CheckedTree.gd"
 ## CI: (?m)^Purse: \d+ checks, 0 failures$
 ## What is earned and bought (Purse): fish kept and requests done bring
 ## points, the lodge's shelf takes them, bait goes by the cast where each has

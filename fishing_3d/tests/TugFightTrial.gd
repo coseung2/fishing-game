@@ -1,4 +1,4 @@
-extends SceneTree
+extends "res://tools/CheckedTree.gd"
 ## CI: (?m)^TUG_FIGHT_TRIAL: [1-9]\d* checks, 0 failures$
 ## CI: (?m)^TUG_GAME overload=line_break landed=0 hud=restored$
 ## CI: (?m)^TUG_STANCE_MATRIX: 5 actual input runs, same 52cm carp/seed=2$

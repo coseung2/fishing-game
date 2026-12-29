@@ -1,4 +1,4 @@
-extends SceneTree
+extends "res://tools/CheckedTree.gd"
 ## CI: (?m)^HOME_WATER_TRIAL: [1-9]\d* checks, 0 failures$
 ## The reservoir the angler brings back to life (HomeWater, HomeLife): a fish
 ## let go there is written down, grows with the days, takes the hook again as

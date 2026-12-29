@@ -1,4 +1,4 @@
-extends SceneTree
+extends "res://tools/CheckedTree.gd"
 ## CI: (?m)^KEEP_NET_LAKE_CAPACITY: [1-9]\d* checks, 0 failures$
 const Purse:=preload("res://scripts/shop/Purse.gd")
 const Rigs:=preload("res://scripts/fishing/Rigs.gd")

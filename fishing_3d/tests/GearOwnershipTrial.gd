@@ -1,4 +1,4 @@
-extends SceneTree
+extends "res://tools/CheckedTree.gd"
 ## CI: (?m)^GEAR_OWNERSHIP: [1-9]\d* checks, 0 failures$
 const Purse:=preload("res://scripts/shop/Purse.gd")
 const Grades:=preload("res://scripts/fishing/GearStages.gd")

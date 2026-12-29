@@ -1,4 +1,4 @@
-extends SceneTree
+extends "res://tools/CheckedTree.gd"
 ## Pinned native HEADLESS, disposable user-data only. Run seed then reopen with
 ## "-- seed|reopen <absolute throwaway user:// directory>" in separate processes.
 const Journal := preload("res://scripts/aquarium/AquariumDecorJournal.gd")

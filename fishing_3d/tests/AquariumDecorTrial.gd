@@ -1,4 +1,4 @@
-extends SceneTree
+extends "res://tools/CheckedTree.gd"
 ## CI: (?m)^AQUARIUM_DECOR_TRIAL local: 106 checks, 0 failures$
 ## Run with pinned Godot --headless --audio-driver Dummy --path fishing_3d
 ## --script res://tests/AquariumDecorTrial.gd. Optional '-- write' then '-- check'
