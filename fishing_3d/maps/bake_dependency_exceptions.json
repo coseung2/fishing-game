@@ -400,6 +400,10 @@
       }
     },
     "res://scripts/save/Graphics.gd": {
+      "_store_driver|file.load|at": {
+        "count": 1,
+        "reason": "file is ConfigFile, reads the renderer choice the engine starts with."
+      },
       "_read|file.load|path": {
         "count": 1,
         "reason": "file is ConfigFile, reads saved settings metadata."
