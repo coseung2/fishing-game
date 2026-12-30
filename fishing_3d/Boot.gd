@@ -39,8 +39,6 @@ var _builder: Thread
 var _hurried := false
 var _cap := 0
 var _pace := DisplayServer.VSYNC_ENABLED
-var _card := RenderingServer.get_video_adapter_name()
-var _first := first_time(_card)
 ## Closed while loading. The builder asks the main thread's renderer for things
 ## and waits, so the main thread may not stand waiting for it in turn: the
 ## frames go on until the step in hand is done, and only then is it all closed.
@@ -133,10 +131,8 @@ func _load_covered() -> void:
 	_goal = .95
 	await game.aquarium.rehearse()
 	game.p.eye.current = game.screen != 'tank'
-	note_prepared(_card)
 	# Chosen before this version or this card: the second set of shaders.
 	if ShaderStock.due(game.graphics):
-		_first = true
 		_stage("화면 설정에 맞게 준비하는 중", .95)
 		await ShaderStock.prepare(get_tree(), func(part: float) -> void: _goal = lerpf(.95, .995, part))
 	await _reveal_prepared()
@@ -292,23 +288,8 @@ func _word(text: String, size: int, color: Color) -> Label:
 	return one
 
 
-## The graphics driver prepares every material once for each graphics card, and
-## the picture stands still for many of those seconds. The card it was last done
-## for is noted down when the game has come up.
-const PREPARED := "user://prepared_for.txt"
-
-
-static func first_time(card: String, noted := PREPARED) -> bool:
-	return not FileAccess.file_exists(noted) or FileAccess.get_file_as_string(noted) != card
-
-
-static func note_prepared(card: String, noted := PREPARED) -> void:
-	var file := FileAccess.open(noted, FileAccess.WRITE)
-	if file != null: file.store_string(card)
-
-
 func _stage(words: String, at: float) -> void:
-	_doing.text = words + (" · 처음 한 번만 오래 걸려요" if _first else "")
+	_doing.text = words
 	_goal = at
 
 
