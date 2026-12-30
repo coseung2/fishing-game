@@ -518,6 +518,8 @@ func open_settings(tab_name:String='display') -> void:
 	settings.open(tab_name)
 
 func close_settings() -> void:
+	# A choice being put on is waited for: nothing would be left to undo it on.
+	if settings._preparing: return
 	settings_open=false
 	settings.close_page()
 	refresh()

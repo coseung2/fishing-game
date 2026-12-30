@@ -388,6 +388,16 @@ func run() -> void:
 	await process_frame
 	check(lake.graphics.aa == "fxaa" and lake.graphics.preset == "custom", "changing an item marks the preset custom")
 	check(str(page._rows[preset_at].value.text) == "사용자 지정", "the preset row shows 사용자 지정")
+	# While a choice's shaders are made the page neither closes nor starts again.
+	page._preparing = true
+	lake.chrome.close_settings()
+	page.close_page()
+	check(lake.chrome.settings_open and page.visible, "the page stays while a choice is put on")
+	page._set_graphics("smaa", "aa")
+	page.apply_choices()
+	check(lake.graphics.aa == "fxaa", "and takes no second one")
+	page._preparing = false
+	page._set_graphics("fxaa", "aa")
 	# The defaults button: everything back, the screen asked about once more.
 	page._set_graphics("taa", "aa")
 	page._reset_all()
