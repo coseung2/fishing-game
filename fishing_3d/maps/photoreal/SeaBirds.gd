@@ -92,7 +92,7 @@ func setup(place: Node3D, gulls: Array, low: int) -> void:
 		var node := MultiMeshInstance3D.new()
 		node.multimesh = mm
 		var m := ShaderMaterial.new()
-		m.shader = load('res://maps/photoreal/SeaBird.gdshader')
+		m.shader = load('res://maps/photoreal/SeaGull.gdshader') if kind == 'gull' else load('res://maps/photoreal/SeaBird.gdshader')
 		m.set_shader_parameter('elbow', .42 * float(KINDS[kind].wing))
 		m.set_shader_parameter('beat', 3.3 if kind == 'gull' else 4.4)
 		if kind == 'gull': m.set_shader_parameter('live_gull', true)

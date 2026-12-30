@@ -21,6 +21,8 @@ var state: State = State.FLAP
 var allow_depart := true
 ## For fast low river birds, actual channel waypoints, not a circle.
 var air_sites := PackedVector3Array()
+## Optional terrain clamp for a procedural waypoint, installed by the habitat.
+var clear_local_goal: Callable
 ## A clearance chart is shared by all harbour gulls, in map coordinates. It
 ## is built once from the finished harbour. Values are conservative tops
 ## over whole cells, not sampled centre heights. Never query physics per bird.
@@ -114,6 +116,12 @@ var _tangent1 := Vector3.ZERO
 var _time: float = 0.0
 var _duration: float = 0.0
 var _anchor := Vector3.ZERO
+# The last landing legs are evaluated relative to the live support point.
+# Keep its transport velocity separate from the bird's own steering.
+var _support_frame := false
+var _support_start := Vector3.ZERO
+var _support_previous := Vector3.ZERO
+var _support_velocity := Vector3.ZERO
 var _anchor_index: int = -1
 var _takeoff_phase: int = 0
 var _takeoff_dir := Vector3.ZERO
@@ -285,6 +293,8 @@ func _segment(next:State,at:Vector3,speed:float,end_speed:float)->void:
 	var terminal := speed * .7 if end_speed < 0.0 else end_speed
 	_tangent1 = (d.normalized() * terminal * _duration).limit_length(length * .8)
 
+	_support_frame = false # Only enter the local frame if the dry perch actually moves.
+
 
 func _advance(dt: float) -> bool:
 	_time = minf(_time + dt, _duration)
@@ -293,6 +303,13 @@ func _advance(dt: float) -> bool:
 	var s3 := s2 * s
 	var previous := pos
 	pos = _from * (2.0*s3 - 3.0*s2 + 1.0) + _tangent0 * (s3 - 2.0*s2 + s) + _goal * (-2.0*s3 + 3.0*s2) + _tangent1 * (s3 - s2)
+	if _support_frame:
+		# Acquire the moving frame over the first air leg, not all at once
+		# at a distance. During the flare both endpoints ride the same bow.
+		var origin := _support_start.lerp(_anchor, s2 * (3.0 - 2.0*s)) if _landing_phase == 0 else _anchor
+		pos += origin
+		_support_velocity = (origin - _support_previous) / dt
+		_support_previous = origin
 	_velocity = (pos - previous) / dt
 	if _time < _duration: return false
 	if _detour!=0:
@@ -328,6 +345,8 @@ func _local_goal() -> Vector3:
 	if pos.distance_squared_to(at) < 9.0:
 		at.x = -at.x
 		at.z = -at.z
+	if clear_local_goal.is_valid():
+		at = clear_local_goal.call(at)
 	return at
 
 
@@ -395,7 +414,7 @@ func _return_over()->void:
 	_return_phase=1
 	_return_site=_local_goal()
 	var at:=_return_site
-	at.y=maxf(pos.y,_air+30.0)
+	at.y=maxf(pos.y,maxf(_air+30.0,at.y+2.0))
 	_route(State.RETURN,at,_speed*.85,0.0)
 
 func _return_low()->void:
@@ -441,10 +460,20 @@ func _sync_anchor(perches: PackedVector3Array, water_sites: PackedVector3Array, 
 	var at := sites[_anchor_index]
 	var delta := at - _anchor
 	if delta == Vector3.ZERO: return true
+	var old_anchor := _anchor
 	_anchor = at
 	if state == State.LAND:
-		# The destination follows a moving boat while the bird keeps its own
-		# continuous approach. Only the target, not the bird, is translated.
+		if not _water_landing and _detour == 0:
+			if not _support_frame:
+				# Preserve fixed chart climbs/crossings and unchanged static
+				# supports. Convert the accepted landing leg only once.
+				_support_frame = true
+				_support_start = old_anchor
+				_support_previous = old_anchor
+				_support_velocity = Vector3.ZERO
+				_from -= old_anchor
+				_goal -= old_anchor
+			return true # _advance applies the live origin once.
 		if _detour!=0:
 			_last_goal+=delta
 			# During the horizontal crossing track only horizontal mooring motion.
@@ -540,6 +569,7 @@ func _pose(dt: float, wind: Vector3, gust: float) -> void:
 			target_flap = clampf(.22 + (1.0 - gust) * .5, .15, .8)
 			if _hover_phase > 0 and wind.length_squared() > .01: v = -wind
 		State.LAND:
+			if _support_frame: v -= _support_velocity
 			target_flap = .82 if _landing_phase > 0 else .30
 			target_fold = .5 * smoothstep(.65, 1.0, _time / _duration) if _landing_phase > 1 else 0.0
 		State.DEPART, State.AWAY, State.RETURN:

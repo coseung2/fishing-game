@@ -233,6 +233,11 @@ static func prepare(world, node: Node3D, centre: Vector3, radius: float,
 			var boat:Transform3D=world.within(site.parent,world)
 			boats.append(boat.affine_inverse())
 	var air:=0.0
+	var margin:=0.0
+	match species:
+		"macaw": margin=12.0
+		"kite","vulture": margin=6.0
+		"crow","egret","gull","cormorant": margin=2.0
 	var air_sites:=PackedVector3Array()
 	# Keep high species above the actual local terrain; low river fliers use
 	# water-channel points so they do not swoop across the bank in an orbit.
@@ -248,9 +253,22 @@ static func prepare(world, node: Node3D, centre: Vector3, radius: float,
 		elif species in ["tern","cormorant"] and _safe_water(world,Vector3(p.x,0,p.z),boats):
 			p.y=2.8+1.8*absf(sin(a))
 			air_sites.append(inv*p-centre)
-		elif species in ["kite","vulture","macaw","crow","egret","gull","cormorant"]:
-			var margin:=12.0 if species=="macaw" else (6.0 if species in ["kite","vulture"] else 2.0)
+		elif margin>0.0:
 			air=maxf(air,float(world.drawn_height(p.x,p.z))+margin-middle.y)
+	var clear_goal:Callable
+	if margin>0.0 and air_sites.is_empty():
+		# Keep the sampled cruise height, but sample the actual waypoint too:
+		# procedural goals can reach beyond this survey or hit a narrow crest.
+		# Called only when choosing a goal, not during path interpolation.
+		clear_goal=func(at:Vector3)->Vector3:
+			# OpenSea shifts sea_root as the player sails: use the current
+			# map-space pose, then lift at the same map X/Z.
+			var pose:Transform3D=world.within(node,world)
+			var p:=pose*(centre+at)
+			var floor_y:=float(world.drawn_height(p.x,p.z))+margin
+			if floor_y<=p.y: return at
+			p.y=floor_y
+			return pose.affine_inverse()*p-centre
 	for site: Dictionary in world._bird_perches:
 		if not allows_support(species,site.kind): continue
 		var p: Vector3 = world.within(site.parent,world)*site.point
@@ -323,6 +341,7 @@ static func prepare(world, node: Node3D, centre: Vector3, radius: float,
 		g.water_base=g.water.duplicate()
 		g.motion = Motion.new(seed,species,radius,start,air)
 		g.motion.air_sites=air_sites
+		g.motion.clear_local_goal=clear_goal
 		g.motion.coast=coast
 		g.motion.coast_origin=middle
 		if not g.perches.is_empty() and start.is_equal_approx(g.perches[0]) and not is_nan(g.perch_yaws[0]): g.motion.heading=g.perch_yaws[0]
