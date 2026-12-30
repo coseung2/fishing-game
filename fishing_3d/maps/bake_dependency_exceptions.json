@@ -5,6 +5,8 @@
     "res://maps/MapCatalog.gd": "Map factory, labels, species weights, and own script selection; catalog dispatch is represented by each map root.",
     "res://maps/MirrorAir.gd": "Ready-time mirror setup after map make; no serialized map geometry input.",
     "res://maps/PlaceFont.gd": "Font of live labels only; no kept part holds a label or a text measure.",
+    "res://maps/photoreal/BirdHabitat.gd": "Live bird support candidates and motion submission after map build; no keep callback depends on this state.",
+    "res://maps/photoreal/BirdMotion.gd": "Per-bird runtime state and paths, not serialized geometry or random stream of kept parts.",
     "res://maps/photoreal/Bird.gd": "Runtime flocks and visual bird mesh; rise positions are generated from map terrain rather than the flock.",
     "res://maps/photoreal/LiveWater.gd": "Runtime water compute and strike state; no bake callback reads live simulation.",
     "res://maps/photoreal/Splash.gd": "Runtime fish rise/splash effect meshes; scan rise positions depend on map geometry, not the effect.",

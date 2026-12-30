@@ -703,6 +703,11 @@ func breakwater():
 	for y in [.55,1.0]:
 		if not scanned: draw_mesh(self,bar,Vector3(2.55,DECK+y,(ROOT_Z+HEAD_Z)*.5+.5),paint('e3c329',.5,.2))
 	solid(Vector3(2.65,DECK+.6,(ROOT_Z+HEAD_Z)*.5+.5),Vector3(.12,1.2,ROOT_Z-HEAD_Z-6))
+	# Actual top of the rail; spaced along its construction, not a camera.
+	var seat_z:=ROOT_Z-4.5
+	while seat_z>HEAD_Z+5.0:
+		bird_perch(Vector3(2.55+.02*sin(seat_z*3.1) if scanned else 2.55,DECK+(1.044 if scanned else 1.025),seat_z),'rail')
+		seat_z-=5.0
 	for zz in [-6.0,-30.0]:
 		var bollard=lathe([Vector2(.22,0),Vector2(.2,.45),Vector2(.28,.52),Vector2(.28,.6),Vector2(0,.62)],14,paint('2d2f31',.5,.4))
 		draw_mesh(self,bollard,Vector3(1.6,DECK,zz),null)
@@ -777,6 +782,7 @@ func tetrapods():
 		for k in 3:
 			preload('res://maps/photoreal/harbour/HarbourTetra.gd').batch_variants(self,shapes[k],Color(['77756d','686962','858179'][k]),60+k,'HarbourTetraWest_'+str(k))
 		_mark_beacon_armour('HarbourTetraWest_',Vector2(0.0,HEAD_Z),13.0)
+		_bird_armour('HarbourTetraWest_')
 		return
 	var poses=[]
 	var z=ROOT_Z-1
@@ -791,7 +797,8 @@ func tetrapods():
 		var a=_build_randf_range(-PI*.9,PI*.4)
 		var r=_build_randf_range(3.6,7)
 		poses.append(Transform3D(Basis.from_euler(Vector3(_build_randf()*TAU,_build_randf()*TAU,_build_randf()*TAU)),Vector3(sin(a)*r,_build_randf_range(-.6,1.2),HEAD_Z-2-cos(a)*r*.7)))
-	batch(tetrapod_mesh(),poses,surface('concrete_wall_004',.45,Color('c7c3b9')))
+	var armour:MultiMeshInstance3D=batch(tetrapod_mesh(),poses,surface('concrete_wall_004',.45,Color('c7c3b9')))
+	later(func(): BirdHabitat.batch_tops(self,armour,'rock',8))
 
 ## Where the armour's legs cut the water: x, z and how thick.
 var _awash:Array[Vector3]=[]
@@ -1042,6 +1049,8 @@ func _wall_security_light(spot:Dictionary, colour:Color, real:bool, fitting:Surf
 ## bars. No extra light source is added.
 func _street_lamp(at:Vector3,span:float,far:float=140.0)->Node3D:
 	var pivot:Node3D=scenery('street_lamp_01',at,span,PI,far)
+	# The imported post is normalized to its actual longest dimension, 3.869937 m.
+	bird_perch(within(pivot,self)*Vector3(0,3.86993718,0),'lamp')
 	for m in pivot.find_children('*','MeshInstance3D',true,false):
 		var mi:=m as MeshInstance3D
 		if mi.mesh==null: continue
@@ -1253,6 +1262,16 @@ func _night_lights()->void:
 ## Armour units close to a lighthouse head receive its beacon lamp; farther
 ## tetrapods keep only moon/sky light, so no orange wash reaches the deck or
 ## the mid-breakwater view.
+func _bird_armour(prefix:String)->void:
+	# Read actual mesh triangles on the main thread after construction.
+	later(func():
+		var seen:=0
+		for n:MultiMeshInstance3D in find_children(prefix+'*','MultiMeshInstance3D',true,false):
+			if not n.has_meta(&'laid'): continue
+			BirdHabitat.batch_tops(self,n,'rock',2)
+			seen+=1
+			if seen>=8: break)
+
 func _mark_beacon_armour(prefix:String,centre:Vector2,radius:float)->void:
 	for n:MultiMeshInstance3D in find_children(prefix+'*','MultiMeshInstance3D',true,false):
 		var bb:AABB=n.multimesh.get_aabb()
@@ -1282,6 +1301,7 @@ func east_breakwater():
 		_note_armour(units)
 		preload('res://maps/photoreal/harbour/HarbourTetra.gd').batch_variants(self,units,Color('777670'),63,'HarbourTetraEast')
 		_mark_beacon_armour('HarbourTetraEast',Vector2(EAST_X-.3,-31.0),13.0)
+		_bird_armour('HarbourTetraEast')
 		return
 	slab(Transform3D(Basis(),Vector3(EAST_X,(DECK-6)*.5,(ROOT_Z-30)*.5)),Vector3(4.4,DECK+6,length),concrete)
 	lighthouse(Vector3(EAST_X,DECK,-31),Color('f2efe8'))
@@ -1312,6 +1332,10 @@ func quay():
 		if scanned: b.position=Vector3([9.2,20.6,31.8,10.4,22.0][i],0,ROOT_Z-(2.05 if i<3 else 5.35))
 		b.rotation.y=PI*.5+(i%2)*PI
 		float_on_water(b,1.0)
+		if not scanned: bird_perch(Vector3(0,.60,-3.4),'bow',b)
+		elif b.has_node('SkiffBody'):
+			var hull:MeshInstance3D=b.get_node('SkiffBody')
+			later(func(): bird_perch(BirdHabitat.top(hull.mesh,hull.transform,-2.0),'bow',b))
 		if scanned and i!=2:
 			var boat_cols:=[Color('ffd39a'),Color('cfe2ff'),Color('ffb466'),Color('ffe0a8')]
 			_boat_lamp(b,i,boat_cols[i if i<2 else i-1])

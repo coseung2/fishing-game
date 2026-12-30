@@ -80,7 +80,7 @@ func install(place,firefly:MultiMeshInstance3D)->void:
 static func remesh(flight:Dictionary,mesh:ArrayMesh,span:float,beat:float)->void:
 	var n:MultiMeshInstance3D=flight.node
 	var mat:=ShaderMaterial.new();mat.shader=Feather
-	mat.set_shader_parameter("half_span",span);mat.set_shader_parameter("beat",beat)
+	mat.set_shader_parameter("half_span",span);mat.set_shader_parameter("beat",beat);mat.set_shader_parameter("live_flock",true)
 	n.multimesh.mesh=mesh;n.material_override=mat;flight.size=1.0
 
 static func replace_loop(s:AudioStreamPlayer3D,path:String)->void:

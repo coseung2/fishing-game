@@ -33,6 +33,7 @@ static func macaws(world, node: MultiMeshInstance3D) -> void:
 	mat.set_shader_parameter('half_span', .478)
 	mat.set_shader_parameter('beat', 4.65)
 	mat.set_shader_parameter('muted', 1.0)
+	mat.set_shader_parameter('live_flock', true)
 	wear(world, node, Macaws.make_macaw(), mat, 1.15)
 
 

@@ -751,11 +751,11 @@ var _last_sight_rise_msec:=-1
 
 func life():
 	# White-banded swallows low over the pool, macaws high, vultures higher.
-	var low_swallow=flock(Vector3(cx(-2),2.4,-2),13,7,.38,Color('20283c'),Color('f1f1ee'),9.0)
+	var low_swallow=flock(Vector3(cx(-2),2.4,-2),13,7,.38,Color('20283c'),Color('f1f1ee'),9.0,'swallow')
 	if scanned:preload('res://maps/photoreal/CasimbuSwallow.gd').replace(low_swallow)
-	var macaws=flock(Vector3(-10,24,-40),50,2,1.6,Color('c8262a'),Color('2a5bb0'),3.6)
+	var macaws=flock(Vector3(-10,24,-40),50,2,1.6,Color('c8262a'),Color('2a5bb0'),3.6,'macaw')
 	if scanned:preload('res://maps/photoreal/FlockLooks.gd').macaws(self,macaws)
-	flock(Vector3(20,34,-10),70,4,1.2,Color('2a2a2a'),Color('101010'),4.6)
+	flock(Vector3(20,34,-10),70,4,1.2,Color('2a2a2a'),Color('101010'),4.6,'vulture')
 	fish_rises(keep('rise_spots',scan_rise_spots.bind(95,2.5,-.6)),8.0,.4,Color('7a7b62'))
 	drift('motes',Vector3(32,5,-2),Vector3(5,3,14),60,{'blink':0.0,'color':Color('fff3d0'),'size':.02,'wander':.7,'rise':.5,'strength':.45})
 	# The falls roar upstream; the rapids and riffles chatter as you pass.
