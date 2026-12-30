@@ -57,6 +57,13 @@
         "reason": "Lake._attach_yoyo builds live fishing interaction after map attachment/join; Cypress baked sites use separate data-only generator and do not create views."
       }
     },
+    "maps/photoreal/CypressTrees.gd": {
+      "ask_ahead|ResourceLoader.load_threaded_request": {
+        "count": 1,
+        "fingerprint": "1d8f3619b3ab40a99245d5578ef0d350ae86d92626ee8810e1c9ea31ab4e0af7",
+        "reason": "Builder _fetch collects PackedScene IGNORE lookahead. Godot 4.8 pool 4/1, seven runs of all 18 exact GLBs: once per asset, no late reads at 0/100/600 ms collection delays. Generic RC0 objects remained in four runs; kept for lack of duplicate/late reading, not proof of leak-free shutdown."
+      }
+    },
     "maps/photoreal/Splash.gd": {
       "_attach_mist_textures|CurveTexture": {
         "count": 1,
@@ -88,11 +95,25 @@
         "reason": "Registration computes pure pose with isolated PlaceFont.measure; put callback scheduled by Harbour.boat owning world.later; direct visibility trial only OS caller/main IDs equal."
       }
     },
+    "scripts/Warmup.gd": {
+      "_ask|ResourceLoader.load_threaded_request": {
+        "count": 1,
+        "fingerprint": "c4f4eb5027b2ab450338563ec94f014c2656d263ef6fb4375ec37dab158425ce",
+        "reason": "Main-thread _collect polls UI texture and fish appearance requests. Godot 4.8 pool 4/1: 52 exact UI textures and four fish model/texture sets had no nested imports; 72 overlapping requests shared 68 actual reads, no late reads or RC0 objects."
+      }
+    },
     "ui/Chrome.gd": {
       "_shade|GradientTexture2D": {
         "count": 1,
         "fingerprint": "5f3f0802eef7c49accde4fe2a6c566ad25c773eb5a269943010300e45638feae",
         "reason": "ScreenChrome.setup builds shades on main after map attachment; no detached map call."
+      }
+    },
+    "ui/FishPortraits.gd": {
+      "_read_ahead|ResourceLoader.load_threaded_request": {
+        "count": 1,
+        "fingerprint": "e9226b51c2a0ef25e809ee73e554fcf7d5c94e6668b0e170d23c4b71cdb3e91c",
+        "reason": "Main-thread portrait queue polls the head job; at most four fish queued for prefetch. Four exact fish GLB/texture sets shared reads with Warmup at Godot 4.8 pool 4/1, no nested imports, late reads or RC0 objects."
       }
     },
     "ui/Kit.gd": {

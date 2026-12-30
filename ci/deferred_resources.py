@@ -1,4 +1,4 @@
-"""Source guard for resource constructors with hidden deferred work.
+"""Source guard for resource constructors and native threaded loads.
 
 Scan every runtime GDScript (not only scripts already in the map dependency
 manifest). Only the direct literal later(func...:) argument's body is a
@@ -7,7 +7,9 @@ and arbitrary nested callbacks are not. Other sites must match reviewed,
 function-local counts, including the main-only context.
 This is deliberately not a full GDScript dataflow/type analysis: dynamic
 aliases, imported scene dependencies and arbitrary Callable arguments still
-require review. Runtime BuilderDeferredTrial and the main-thread guards are
+require review. Native ResourceLoader.load_threaded_request has no safe
+later() boundary; even on main it can enqueue real work in the worker pool.
+Runtime BuilderDeferredTrial and the main-thread guards are
 the independent execution checks.
 """
 from __future__ import annotations
@@ -24,6 +26,7 @@ _deps = importlib.util.module_from_spec(_spec)
 _spec.loader.exec_module(_deps)
 DANGEROUS = {"Label3D", "NoiseTexture2D", "GradientTexture1D",
              "GradientTexture2D", "CurveTexture", "CurveXYZTexture"}
+NATIVE_THREADED_LOAD = "ResourceLoader.load_threaded_request"
 MANIFEST = "maps/builder_deferred_exceptions.json"
 EXCLUDED = {"tools", "tests"}  # independently executed validation/authoring tools
 
@@ -163,12 +166,41 @@ def direct_lambda_argument(ts, opening, closing, ends, bodies):
     return i
 
 
+def native_threaded_load(ts, i):
+    # Count direct calls and members taken as a Callable. Literal
+    # Callable()/call()/indexed forms can schedule the same engine API.
+    if ts[i] != "ResourceLoader":
+        return False
+    if ts[i+1:i+3] == [".", "load_threaded_request"]:
+        return True
+
+    def method_at(j):
+        # StringName literals are tokenized as & followed by the string.
+        if j < len(ts) and ts[j] == "&":
+            j += 1
+        return j < len(ts) and _deps.string(ts[j]) == "load_threaded_request"
+
+    if ts[i+1:i+2] == ["["]:
+        return method_at(i+2)
+    if (ts[i+1:i+2] == ["."] and len(ts) > i+3 and ts[i+3] == "("
+            and ts[i+2] in {"call", "callv", "call_deferred", "call_deferred_thread_group", "call_thread_safe"}):
+        return method_at(i+4)
+    return (i >= 2 and ts[i-2:i] == ["Callable", "("]
+            and ts[i+1:i+2] == [","] and method_at(i+2))
+
+
 def scan_source(text):
     matches = lex(text)
     ts = [m.group() for m in matches]
     ends = bracket_ends(ts)
     scopes = function_names(text, matches)
     lambda_bodies = literal_lambda_bodies(text, matches, ends)
+    # Normalize standalone continuation tokens for this selector without
+    # changing the reviewed constructor/function fingerprints.
+    native_positions = [i for i, t in enumerate(ts) if t != "\\"]
+    native_tokens = [ts[i] for i in native_positions]
+    native_sites = {pos for i, pos in enumerate(native_positions)
+                    if native_threaded_load(native_tokens, i)}
     direct_later, keep_ranges, later_calls = set(), [], []
     for i, t in enumerate(ts):
         if t not in {"later", "keep"} or (i and ts[i-1] == "func"):
@@ -204,7 +236,9 @@ def scan_source(text):
     fingerprint = lambda scope: hashlib.sha256(json.dumps(bodies[scope], ensure_ascii=False, separators=(",", ":")).encode("utf-8")).hexdigest()
     for i, t in enumerate(ts):
         kind = None
-        if t in DANGEROUS and ts[i+1:i+3] == [".", "new"]:
+        if i in native_sites:
+            kind = NATIVE_THREADED_LOAD
+        elif t in DANGEROUS and ts[i+1:i+3] == [".", "new"]:
             kind = t
         elif (t == "ClassDB" and ts[i+1:i+4] == [".", "instantiate", "("]
               and i+4 < len(ts) and _deps.string(ts[i+4]) in DANGEROUS):
@@ -217,7 +251,8 @@ def scan_source(text):
         # counts, not the enclosing lambda; headers never count as bodies.
         enclosing = max((start for start, (_, end) in lambda_bodies.items()
                          if start < i < end), default=None)
-        if enclosing in direct_later and lambda_bodies[enclosing][0] <= i:
+        if (kind != NATIVE_THREADED_LOAD and enclosing in direct_later
+                and lambda_bodies[enclosing][0] <= i):
             safe[key] += 1
             if any(a < i < b for a, b in keep_ranges):
                 issues.append(f"line {line(i)}: deferred constructor inside keep callback")
@@ -275,7 +310,10 @@ def audit(project, manifest):
                     or accepted["count"] != rec["count"]
                     or accepted["fingerprint"] != rec["fingerprint"] or not isinstance(accepted["reason"], str)
                     or not accepted["reason"].strip()):
-                issues.append(f"{name}:{rec['line']}: unreviewed deferred constructor {key} x{rec['count']}")
+                if key.endswith("|" + NATIVE_THREADED_LOAD):
+                    issues.append(f"{name}:{rec['line']}: unreviewed native threaded load {key} x{rec['count']}; use the bounded reader")
+                else:
+                    issues.append(f"{name}:{rec['line']}: unreviewed deferred constructor {key} x{rec['count']}")
         for key in set(records)-set(counts):
             issues.append(f"{name}: stale constructor review {key}")
     for name in set(reviewed)-set(pending):
