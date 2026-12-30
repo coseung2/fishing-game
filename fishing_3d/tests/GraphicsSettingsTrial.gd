@@ -292,6 +292,23 @@ func run() -> void:
 	check(is_equal_approx(hidden.scaling_3d_scale, 1.0) and hidden.msaa_3d == Viewport.MSAA_DISABLED, "headless apply leaves the viewport untouched")
 	hidden.free()
 	var missing := Graphics.new(dir.path_join("no-such-folder").path_join("settings.cfg"))
+	# The driver goes into the file the engine reads at its start.
+	var spoken := DirAccess.create_temp("driver")
+	var pick = Graphics.new(spoken.get_current_dir().path_join("settings.cfg"))
+	var note: String = spoken.get_current_dir().path_join(Graphics.DRIVER_FILE)
+	check(pick.store() and not FileAccess.file_exists(note), "the driver never chosen writes nothing")
+	check(pick.set_option("driver", "d3d12") and not pick.set_option("driver", "d3d11"), "DirectX 12 can be chosen, one the engine has not cannot")
+	var told := ConfigFile.new()
+	check(told.load(note) == OK and told.get_value("rendering", Graphics.DRIVER_KEY, "") == "d3d12", "and the engine will read it")
+	check(Graphics.new(pick.path).driver == "d3d12" and pick.preset == "high", "it is kept, and is no part of the preset")
+	check(pick.set_option("driver", "vulkan") and told.load(note) == OK and told.get_value("rendering", Graphics.DRIVER_KEY, "") == "vulkan", "and back")
+	check(pick.set_option("driver", "d3d12") and pick.settle_driver("vulkan") and pick.driver == "vulkan" and told.load(note) == OK and told.get_value("rendering", Graphics.DRIVER_KEY, "") == "vulkan", "a card that did not take it puts the choice back")
+	check(not pick.settle_driver("vulkan") and not pick.settle_driver("opengl3"), "nothing else does")
+	var spoilt := FileAccess.open(note, FileAccess.WRITE)
+	spoilt.store_string("[rendering\nnot a setting")
+	spoilt.close()
+	check(pick.store() and told.load(note) == OK and told.get_value("rendering", Graphics.DRIVER_KEY, "") == "vulkan", "a spoilt file is written anew")
+	check(ProjectSettings.get_setting("application/config/project_settings_override", "") == "user://" + Graphics.DRIVER_FILE, "the project names that file")
 	check(missing.store() == false, "a store that cannot be written reports failure")
 	check(missing.set_option("scale", 75) and missing.scale == 75, "a failed store still keeps the choice for this run")
 
@@ -377,6 +394,16 @@ func run() -> void:
 	await process_frame
 	check(lake.graphics.aa == "fxaa" and lake.graphics.preset == "custom", "changing an item marks the preset custom")
 	check(str(page._rows[preset_at].value.text) == "사용자 지정", "the preset row shows 사용자 지정")
+	# While a choice's shaders are made the page neither closes nor starts again.
+	page._preparing = true
+	lake.chrome.close_settings()
+	page.close_page()
+	check(lake.chrome.settings_open and page.visible, "the page stays while a choice is put on")
+	page._set_graphics("smaa", "aa")
+	page.apply_choices()
+	check(lake.graphics.aa == "fxaa", "and takes no second one")
+	page._preparing = false
+	page._set_graphics("fxaa", "aa")
 	# The defaults button: everything back, the screen asked about once more.
 	page._set_graphics("taa", "aa")
 	page._reset_all()

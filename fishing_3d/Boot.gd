@@ -65,7 +65,9 @@ func _ready() -> void:
 		return
 	# The window as the player left it, before the first picture is in it.
 	var graphics := preload("res://scripts/save/Graphics.gd")
-	graphics.new(graphics.path_for(SAVE)).apply_display()
+	var chosen = graphics.new(graphics.path_for(SAVE))
+	chosen.settle_driver()
+	chosen.apply_display()
 	_show_cover()
 	_load_covered()
 

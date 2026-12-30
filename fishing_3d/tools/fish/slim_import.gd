@@ -28,10 +28,10 @@ const FLAT := []
 ## Every species not named here is ROUND. A young model goes with its adult.
 const PLANS := [
 	[CARP, "common_carp"],
-	[DEEP, "crucian_carp huinjul rhodeus_uyekii tanakia_lanceolata tanakia_koreensis acheilognathus_yamatsutae muknapjaru bluegill redear_sunfish warmouth black_crappie white_crappie tambaqui red_piranha black_piranha oscar jaraqui gamseongdom bengedom chamdom doldom gangdamdom beomdom jaridom dokgasichi maljwichi mangsangeo miyeokchi nunbolde"],
+	[DEEP, "crucian_carp huinjul rhodeus_uyekii tanakia_lanceolata tanakia_koreensis acheilognathus_yamatsutae muknapjaru bluegill redear_sunfish warmouth black_crappie white_crappie tambaqui red_piranha black_piranha oscar jaraqui gamseongdom bengedom chamdom doldom gangdamdom beomdom jaridom dokgasichi mangsangeo miyeokchi nunbolde"],
 	[PERCH, "seabass largemouth_bass mandarin_fish kkeokji kkeokjeogi peacock_bass bollak jopibollak bulbollak gaebollak sseombaengi neungseongeo jabari bulkbari hokdom benjari yongchinollaegi nollaegi noraemi jwinoraemi imyeonsueo okdom mineo chamjogi daegu myeongtae freshwater_drum aimara payara chain_pickerel"],
 	[BLADE, "galchi ungeo baendaengi jeoneo"],
-	[FILE, "jwichi"],
+	[FILE, "jwichi maljwichi"],
 	[FLAT, "catfish redtail_catfish tiger_shovelnose blue_catfish channel_catfish flathead_catfish miyugi tunggari jagasari dongjagae kkochi_dongjagae bungjangeo baemjangeo tridentiger_brevispinis jjangttungeo kkukjeogu malttukmangdungeo munjeolmangduk nalmangduk pulmangduk milleo dukjunggae samsegi seongdae dongsari eolrukdongsari snakehead alligator_gar spotted_gar"],
 ]
 ## No body is thinner than this share of its height.
@@ -54,6 +54,10 @@ const UNDER := .0006
 const RIM := .08
 ## No point of an eye comes nearer the midline than this, against its radius.
 const FLOOR := .12
+## Sideways an eye runs no further in toward the crown from its middle than this,
+## against its radius: what does is cut away, or seen head on it trails off over
+## the forehead. The painted eye on the skin shows where it was.
+const REACH := 1.35
 ## An eye that stands this far over the head, against its radius, is meant to
 ## (mudskippers): the two are stood side by side instead.
 const STALKED := .8
@@ -301,9 +305,26 @@ func eyes(a: Array) -> void:
 			var under := flank(p.x, p.y, side)
 			if under > 0: z = minf(z, under + RIM * radius)
 		v[i].z = side * maxf(z, FLOOR * radius)
+	a[Mesh.ARRAY_INDEX] = round_off(v, a[Mesh.ARRAY_INDEX])
 	a[Mesh.ARRAY_VERTEX] = v
 	a[Mesh.ARRAY_NORMAL] = n
 	if not along.is_empty(): a[Mesh.ARRAY_TANGENT] = along
+
+
+## The eyes' triangles without the ones that reach past REACH.
+func round_off(v: PackedVector3Array, index: PackedInt32Array) -> PackedInt32Array:
+	var middle := 0.0; var count := 0
+	for p: Vector3 in v:
+		if Vector2(p.x, p.y).distance_to(eye) < radius * .05:
+			middle += absf(p.z); count += 1
+	middle /= maxi(1, count)
+	var kept := PackedInt32Array()
+	for t in range(0, index.size(), 3):
+		var far := 0.0
+		for k in 3: far = maxf(far, middle - absf(v[index[t + k]].z))
+		if far <= REACH * radius:
+			for k in 3: kept.push_back(index[t + k])
+	return kept
 
 
 ## The names of a part's bones, and where each one stands.

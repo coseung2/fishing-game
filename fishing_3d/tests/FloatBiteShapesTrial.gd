@@ -60,8 +60,8 @@ func _run() -> void:
 				var expected = FloatBite.of(id, 25.0, next_pos, 1, i, PLACE)
 				check(same(n, expected) and n.bottom_drops() == expected.bottom_drops(), "next preserves place")
 				var old = FloatBite.of(id, 25.0, pos, 0, i)
-				var away = FloatBite.of(id, 25.0, pos, 0, i, "mist_valley")
-				check(same(old, away), "other map exactly default")
+				var away = FloatBite.of(id, 25.0, pos, 0, i, "a trial's own water")
+				check(same(old, away), "where rigs are not told apart exactly default")
 				if old.style == FloatBite.LIFT: check(is_equal_approx(old.moved(1.5).y, .13), "legacy lift height")
 		var chance := float(FloatBite.BOTTOM_DROP_CHANCES.get(id, 0.0))
 		if chance > 0.0:

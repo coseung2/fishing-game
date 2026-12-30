@@ -170,14 +170,14 @@ func _run() -> void:
 	_check(angler_script.reload() == OK, "fake angler compiles")
 	var angler: Node3D = angler_script.new()
 	root.add_child(angler)
-	angler.position = Vector3(0, 0, 5)
+	angler.position = Vector3(0, 0, 10)
 	angler.rotation.y = PI
 	world.set("rises", [])
 	actor.species_weights = MapCatalog.find("mist_valley").species
 	notices.clear()
 	actor.bail_open = true
 	actor.click(true, angler, world)
-	actor.power = 0.77 # 20 m out
+	actor.power = 1.0 # 15 m out
 	actor.click(false, angler, world)
 	_check(actor.phase == "flight" and actor.spot_conditions == {"spot": "deep"} and actor._spot_place == "mist_valley",
 		"a cast into deep water reads the spot when thrown")

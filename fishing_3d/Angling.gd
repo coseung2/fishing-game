@@ -1106,7 +1106,7 @@ static func reach_of(at_power: float) -> float:
 var _aim_place:=''
 func reach_here(at_power: float) -> float:
 	if not RigShape.told_apart(_aim_place): return reach_of(at_power)
-	return RigShape.reach(_guide_rig(rig,str(Rigs.info(rig).bait)),at_power)
+	return RigShape.reach(_guide_rig(rig,str(Rigs.info(rig).bait)),at_power,_aim_place)
 
 ## How far down a bottom rig's weight is, 0 at the surface to 1 on the bed.
 ## Nothing takes the bait before it lies there.
@@ -1643,14 +1643,15 @@ func _visited(dt:float)->bool:
 	if _visit_in>0.0: return false
 	timer-=dt
 	visitor.t+=dt
+	var sits:=RigShape.sits(_cast_rig,_spot_place)
 	if visitor.t>=float(visitor.row().stays):
-		_settling=bob-Vector3(target.x,.03+sin(timer*3)*.033,target.z)
+		_settling=bob-Vector3(target.x,sits.x+sin(timer*3)*sits.y,target.z)
 		visitor=null
 		return true
 	var by:Vector3=visitor.moved()
 	var across:Vector3=(target-start).cross(Vector3.UP).normalized()
 	_settling=_settling.lerp(Vector3.ZERO,1.0-exp(-dt*2.6))
-	bob=Vector3(target.x,.03+sin(_lain*3)*.033+by.y,target.z)+across*by.x+_settling
+	bob=Vector3(target.x,minf(sits.x+sin(_lain*3)*sits.y+by.y,RigShape.highest(_cast_rig,_spot_place)),target.z)+across*by.x+_settling
 	if visitor.t-dt<=0.0: felt=&'knock'
 	return true
 
@@ -1691,6 +1692,7 @@ func reel_up(strike:=false, manual:=false)->void:
 		in_s=clampf(bob.distance_to(start)/WIND_IN,IN_S.x,IN_S.y)
 		if clung!=null: in_s=clampf(in_s/float(clung.row().pace),2.2,10.0)
 		timer=0.0
+		_led={}
 		return
 	if phase not in ['wait','bite'] or spin!=null: return
 	if story!=null and phase=='wait' and story.trying(told()) and strike and randf()<.45: robbed=true
@@ -1713,6 +1715,7 @@ func reel_up(strike:=false, manual:=false)->void:
 	held=manual
 	in_from=bob
 	_round=[0]
+	_led={}
 	in_s=clampf(Vector2(bob.x-start.x,bob.z-start.z).length()/WIND_IN,IN_S.x,IN_S.y)
 	if manual:
 		# Constant metres per turn, no duration cap that speeds up long casts.
@@ -1725,6 +1728,20 @@ func reel_up(strike:=false, manual:=false)->void:
 	if strike: struck.emit(in_from.distance_to(start))
 
 var _round:=[0]
+## How a rig that a stone holds back is led on: 't' the crank's time it was last
+## moved at, 'behind' while it is not where the crank would have it, 'near' the
+## least way it has had left, 'stuck' how long it has come no nearer, 'over'
+## once it is lifted clean over what it finds no way round.
+var _led:={}
+## So much quicker than it is wound it makes up what a stone cost it; so long
+## without coming nearer it is lifted over, and so quickly (m/s).
+const CATCH_UP:=1.6
+const STUCK_S:=.9
+const LIFT:=2.4
+## Higher than any stone.
+const HIGH:=60.0
+## Longer than this after its time it is brought in however it lies.
+const LATE_S:=8.0
 
 ## 0 out on the water to 1 at the rod's tip.
 func brought_in()->float:
@@ -1775,11 +1792,32 @@ func _continue_to_water(dt:float,tip,world)->void:
 	# Defensive cap: excess wall time is not replayed or jumped over.
 	# Keep this valid pending crank at its last sampled point for next tick.
 
+## A step of a rig that is being lifted over a stone: up first where it is, and
+## on when nothing stands before it. A quay's face is a sheet with no top to be
+## measured from above, so that it is past is told by the way being open. From
+## under a stone's brow it first goes back out, and then higher than the brow.
+func _lifted_over(was:Vector3,to:Vector3,rod:Vector3,pace:float,rise:float,stones)->Vector3:
+	if not stones.clear_step(was,was+Vector3.UP*6.0).is_equal_approx(was+Vector3.UP*6.0):
+		_led.brow=maxf(float(_led.get('brow',-INF)),stones.top(was.x,was.z)+.10)
+		return stones.clear_step(was,was+((was-rod)*Vector3(1,0,1)).normalized()*pace)
+	if was.y<float(_led.get('brow',-INF)): return stones.clear_step(was,was+Vector3.UP*rise)
+	if was.y>=to.y-.02:
+		var low:=Vector3(to.x,maxf(to.y,was.y-rise),to.z)
+		if stones.clear_step(was,low)==low: return low
+		var level:=Vector3(to.x,was.y,to.z)
+		if stones.clear_step(was,level)==level: return level
+	return stones.clear_step(was,was+Vector3.UP*rise)
+
 func _bring_in(tip,world)->void:
 	if _manual_wind and (bail_open or (not held and _settle_wind_scale<=0.0)): return
 	var to:Vector3=tip if tip!=null else start
 	var part:=brought_in()
 	var was:Vector3=bob
+	var flat:=Vector3(1,0,1)
+	var whole:=((to-in_from)*flat).length()
+	var spent:=maxf(0.0,timer-float(_led.get('t',0.0)))
+	var pace:=whole/maxf(in_s,.05)*spent*CATCH_UP
+	_led.t=minf(timer,in_s)
 	bob=in_from.lerp(to,part)
 	if clung!=null: bob+=(to-in_from).cross(Vector3.UP).normalized()*clung.aside()*sin(PI*part)
 	var surface:=.02+.16*sin(PI*clampf(timer/.34,0.0,1.0))
@@ -1788,16 +1826,44 @@ func _bring_in(tip,world)->void:
 	# The rig is drawn up over a rock, and round what stands too high for that.
 	var stones=world.get('blocks') if world!=null else null
 	var over:=-INF
+	var risen:=part
 	if stones!=null:
-		bob=stones.along(was,bob,.10,_round,stones.CLIMBS)
-		over=stones.crest(bob,((to-bob)*Vector3(1,0,1)).normalized())+.05
-	bob.y=maxf(over,lerpf(maxf(surface,over),to.y-.55,smoothstep(.80,1.0,part)))
-	if stones!=null: bob=stones.clear_step(was,bob)
+		var wanted:Vector3=bob
+		var lifted:bool=_led.get('over',false)
+		# Behind its time it comes on by steps, never in one leap to where it
+		# should have been: that would throw it from side to side of the rock.
+		if _led.get('behind',false):
+			bob=was+((wanted-was)*flat).limit_length(pace)
+			bob.y=wanted.y
+			risen=minf(part,1.0-((to-was)*flat).length()/maxf(whole,.01))
+		bob=stones.along(was,bob,.10,_round,HIGH if lifted else stones.CLIMBS)
+		over=stones.crest(bob,((to-bob)*flat).normalized(),HIGH if lifted else stones.CLIMBS)+.05
+		_led.behind=((wanted-bob)*flat).length()>.02
+	bob.y=maxf(over,lerpf(maxf(surface,over),to.y-.55,smoothstep(.80,1.0,risen)))
+	if stones!=null:
+		bob=_lifted_over(was,bob,to,pace,LIFT*spent,stones) if _led.get('over',false) else stones.clear_step(was,bob)
+		_led.behind=_led.behind or ((in_from.lerp(to,part)-bob)*flat).length()>.02 and clung==null
+		var left:float=((to-bob)*flat).length()
+		if not _led.behind or left<float(_led.get('near',INF))-.03:
+			_led.near=left
+			_led.stuck=0.0
+			if not _led.behind:
+				_led.over=false
+				_led.erase('brow')
+		else: _led.stuck=float(_led.get('stuck',0.0))+spent
+		if _led.stuck>STUCK_S: _led.over=true
+		# Not in yet: the crank goes on for as long as the stones cost it.
+		if timer>=in_s and _led.behind and left>.35 and float(_led.get('late',0.0))<LATE_S:
+			_led.late=float(_led.get('late',0.0))+spent
+			timer=in_s
+			if _settle_wind_scale>0.0: _settle_at_water(world)
+			return
 	if clung!=null and part>=clung.goes:
 		# It has let go; what is left comes in light.
 		clung=null
 		felt=&'slip'
 		in_from=bob
+		_led={}
 		in_s=maxf(.12,bob.distance_to(to)/WINDS) if _manual_wind else clampf(Vector2(bob.x-to.x,bob.z-to.z).length()/WIND_IN,IN_S.x,IN_S.y)
 		timer=0.0
 		return
@@ -1850,7 +1916,8 @@ func _tell_bite(again: int) -> void:
 
 ## The float on the water, and what the fish does to it.
 func _ride(_world) -> void:
-	var idle: float=.03+sin(timer*3)*.033
+	var sits:=RigShape.sits(_cast_rig,_spot_place)
+	var idle: float=sits.x+sin(timer*3)*sits.y
 	if story==null:
 		bob=Vector3(target.x,(idle if phase=='wait' else -.09+sin(timer*17)*.09),target.z)+_settling
 		return
@@ -1861,10 +1928,11 @@ func _ride(_world) -> void:
 		# fish has drawn it, until it tugs again.
 		var rests:=smoothstep(0.0,3.0,timer-held_from)
 		bob=Vector3(target.x,0,target.z)+across*by.x+_settling
-		bob.y=_settling.y+lerpf(.03+by.y,sin(timer*3)*.02-.012,rests)-.42*held_tug()
+		bob.y=_settling.y+lerpf(sits.x+by.y,sin(timer*3)*.02-.012,rests)-.42*held_tug()
 		return
 	bob=Vector3(target.x,0,target.z)+across*by.x+_settling
-	bob.y=_settling.y+(idle if timer<0 else lerpf(idle,.03,smoothstep(0.0,.3,timer)))+by.y
+	bob.y=_settling.y+(idle if timer<0 else lerpf(idle,sits.x,smoothstep(0.0,.3,timer)))+by.y
+	bob.y=minf(bob.y,_settling.y+RigShape.highest(_cast_rig,_spot_place))
 
 ## A hook that fits few of the fish about waits this much longer at most.
 const HOOK_WAIT:=.8

@@ -101,6 +101,8 @@ func laid_count() -> int:
 ## Angling waits for it (hands_full).
 var _moves := []
 var _moving := 0.0
+## Without a screen the rods change over at once.
+var shows_moves := DisplayServer.get_name() != "headless"
 const LAY_S := .55
 const STOW_S := .34
 const DRAW_S := .42
@@ -111,14 +113,20 @@ const STOWED_TURN := Vector3(-1.10, .22, 0)
 
 
 func _show_moves(moves: Array) -> void:
-	if DisplayServer.get_name() == "headless": return
+	if not shows_moves: return
 	_moves = moves
 	_moving = 0.0
 	game.f.hands_full = 0.0
 	for move: Array in moves: game.f.hands_full += move[1]
+	# At once as it begins: not one picture of the rod already on its stand.
+	show_hands(0.0)
+	game.gear.update_gear(game.f, 0.0)
+	if moves[0][0] == "lay": kits[moves[0][2]].get_meta("gear").update_gear(casts[moves[0][2]], 0.0)
+	show_waiting(0.0)
 
 
-## After Tackle has posed the rod in the hand for this step.
+## Before Tackle draws this step: it draws each rod's line from where that rod
+## is on its way, so that the two are never apart.
 func show_hands(dt: float) -> void:
 	if _moves.is_empty(): return
 	var rod: Node3D = game.gear.rod
@@ -133,24 +141,46 @@ func show_hands(dt: float) -> void:
 	rod.visible = true
 	match move[0]:
 		"lay":
-			var there: Node3D = kits[move[2]].get_meta("gear").rod
-			there.visible = _moving >= move[1]
-			rod.transform = home.interpolate_with(eye.global_transform.affine_inverse() * there.global_transform, u)
+			# The very rod its line hangs from is carried over; of the one in the
+			# hand only the hands are seen, and they go with it.
+			var gear = kits[move[2]].get_meta("gear")
+			var seat: Transform3D = gear.rod.get_parent().global_transform * home
+			rod.transform = home.interpolate_with(eye.global_transform.affine_inverse() * seat, u)
 			# The stand stays; the rod comes down onto it from above.
 			rod.position.y += .10 * sin(PI * u)
+			game.gear.show_hands_only(true)
+			gear.carried = gear.rod.get_parent().global_transform.affine_inverse() * rod.global_transform
 		"take": rod.transform = (eye.global_transform.affine_inverse() * (move[3] as Transform3D)).interpolate_with(home, u)
 		"stow": rod.transform = home.interpolate_with(away, u)
 		"draw": rod.transform = away.interpolate_with(home, u)
+	game.gear.carried = rod.transform
 	if _moving < move[1]: return
+	_put_down(move)
 	_moves.pop_front()
 	_moving = 0.0
 	if _moves.is_empty(): game.show_rod()
 
 
+## A move is over: the rod it was about is where it belongs.
+func _put_down(move: Array) -> void:
+	game.gear.carried = null
+	if move[0] != "lay": return
+	kits[move[2]].get_meta("gear").carried = null
+	game.gear.show_hands_only(false)
+
+
+## A rod to be taken up keeps its line until the hand is free for it: Angling has
+## that cast already, and it is still drawn from the stand.
+func show_waiting(dt: float) -> void:
+	if _moves.is_empty() or _moves[-1][0] != "take" or _moves[0][0] == "take": return
+	kits[_moves[-1][2]].get_meta("gear").update_gear(game.f, dt)
+	game.gear.hide_line()
+
+
 ## Something else has begun: the rods are where they belong.
 func settle_hands() -> void:
 	for move: Array in _moves:
-		if move[0] == "lay": kits[move[2]].get_meta("gear").rod.visible = true
+		_put_down(move)
 		if move[0] == "take": kits[move[2]].visible = false
 	_moves = []
 	game.f.hands_full = 0.0
@@ -218,6 +248,11 @@ func _take(slot: int) -> void:
 	var handoff:=_troll_pickup(slot,cast,tr)
 	f.cancel()
 	hand = slot
+	if tr == null and cast != null and cast.out():
+		# In the hand it goes on as it was on the stand.
+		var stood = kits[slot].get_meta('gear')
+		game.gear.nod = stood.nod
+		game.gear.slack = stood.slack
 	if tr != null:
 		# A rod from the stern holder: she drops to a slow way and the angler
 		# comes down from the helm to fight it as ever.
@@ -335,6 +370,10 @@ func _lay(slot: int, troll := false) -> bool:
 	stands[slot] = stand
 	var gear = stand.get_meta('gear')
 	gear.world = game.w
+	# It goes on as it was in the hand: as far bent, and its line as slack.
+	if not troll:
+		gear.nod = game.gear.nod
+		gear.slack = game.gear.slack
 	gear.update_gear(cast, 0.0)
 	var kind: String = cast.kept.alarm
 	stand.get_meta('bell').visible = kind == BiteAlarm.BELL

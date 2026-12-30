@@ -1,7 +1,7 @@
 extends "res://tools/CheckedTree.gd"
 ## CI: (?m)^RIG_REACH_TRIAL: [1-9]\d* checks, 0 failures$
 ## Each rig flies as far as its row of RigShape says where rigs are told apart,
-## the weight sinks before anything bites, and elsewhere nothing has changed.
+## the weight sinks before anything bites, on every map.
 const Shape := preload("res://scripts/fishing/RigShape.gd")
 const STEP := 1.0 / 60.0
 var checks := 0
@@ -33,11 +33,17 @@ func run() -> void:
 	g.set_process(false)
 	g.set_physics_process(false)
 	var f = g.f
-	for place in ["mist_valley", "fuji_lake", "open_sea", "jeju_rocks", ""]:
+	f._aim_place = ""
+	for rig in Shape.RIGS:
+		f.rig = rig
+		for step in 14: check(is_equal_approx(f.reach_here(step * .1), f.reach_of(step * .1)), "%s in a trial's own water is as before" % rig)
+	for place: String in load("res://maps/MapCatalog.gd").ids():
 		f._aim_place = place
-		for rig in Shape.RIGS:
-			f.rig = rig
-			for step in 14: check(is_equal_approx(f.reach_here(step * .1), f.reach_of(step * .1)), "%s at %s is as before" % [rig, place])
+		check(Shape.told_apart(place), place + " tells the rigs apart")
+		f.rig = "float"
+		check(is_equal_approx(f.reach_here(1.0), 20.0 if place in Shape.SALT else 15.0), "a float's reach at " + place)
+		f.rig = "bottom"
+		check(is_equal_approx(f.reach_here(1.0), 40.0), "a weight's reach at " + place)
 
 	var way := _clear_way()
 	for one in [["float", 1.0], ["float", .3], ["bottom", 1.0], ["bottom", 1.3], ["lure", 1.0]]:

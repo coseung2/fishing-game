@@ -14,11 +14,17 @@ static func wanted(graphics) -> bool:
 	return graphics != null and (graphics.upscale == "fsr2" or graphics.aa == "taa")
 
 
-static func ready(card := RenderingServer.get_video_adapter_name(), note := NOTE) -> bool:
+## The card, and what it is spoken to through: each keeps its own.
+static func who() -> String:
+	var driver := RenderingServer.get_current_rendering_driver_name()
+	return RenderingServer.get_video_adapter_name() + ("" if driver == "vulkan" else " " + driver)
+
+
+static func ready(card := who(), note := NOTE) -> bool:
 	return FileAccess.file_exists(note) and FileAccess.get_file_as_string(note) == card
 
 
-static func note_ready(card := RenderingServer.get_video_adapter_name(), note := NOTE) -> void:
+static func note_ready(card := who(), note := NOTE) -> void:
 	var file := FileAccess.open(note, FileAccess.WRITE)
 	if file != null: file.store_string(card)
 

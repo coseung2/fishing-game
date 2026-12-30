@@ -64,13 +64,34 @@ func stand_by(at: Vector2) -> Vector3:
 	return Vector3(x, g.w.WALK + .62, g.w._shore_z(x) + .9)
 
 
+## The nearest place to that water one can really stand, the jetty too.
+var _stands: Array[Vector3] = []
+func close_by(at: Vector2) -> Vector3:
+	if _stands.is_empty():
+		var space: PhysicsDirectSpaceState3D = g.p.get_world_3d().direct_space_state
+		for x in range(-70, 71):
+			for z in range(-70, 71):
+				if g.w.shore(x, z) > 2.5: continue
+				var hit := space.intersect_ray(PhysicsRayQueryParameters3D.create(Vector3(x, 8, z), Vector3(x, -2, z), g.p.collision_mask, [g.p.get_rid()]))
+				if not hit.is_empty() and hit.normal.y > .75 and hit.position.y > -.1: _stands.append(hit.position)
+	var best := Vector3.INF
+	var how := INF
+	for one in _stands:
+		var far := Vector2(one.x, one.z).distance_squared_to(at)
+		if far < how:
+			how = far
+			best = one
+	return best
+
+
 func throw(at: Vector2) -> bool:
 	var way: Vector3 = Vector3(at.x, 0, at.y) - g.p.eye.global_position
 	g.p.rotation.y = atan2(-way.x, -way.z)
 	g.p.force_update_transform()
 	f.bail_open = true
 	f.click(true, g.p, g.w)
-	f.power = clampf(pow(maxf(0.0, Vector2(way.x, way.z).length() - f.NEAR_M) / (f.FAR_M - f.NEAR_M), 1.0 / 1.15), 0.0, 1.0)
+	var row: Dictionary = f.RigShape.of(f.rig, PLACE)
+	f.power = clampf(pow(maxf(0.0, Vector2(way.x, way.z).length() - row.near) / (row.far - row.near), 1.0 / f.RigShape.CURVE), 0.0, 1.0)
 	f.click(false, g.p, g.w)
 	return f.phase == "flight"
 
@@ -107,11 +128,18 @@ func hour(among: bool, rig: String, bait: String) -> Dictionary:
 					for k in Smelt.SHOALS: near = minf(near, schools.smelt.at(k, g.clock.minute).distance_to(at))
 					if near > 9.0: tries.append(at)
 		for at: Vector2 in tries:
-			var far := stand_by(at).distance_to(stood) if stood.is_finite() else 0.0
+			var from := close_by(at)
+			if Vector2(from.x, from.z).distance_to(at) > float(f.RigShape.of(rig, PLACE).far) + 1.0: continue
+			var far := from.distance_to(stood) if stood.is_finite() else 0.0
 			if far < how:
 				how = far
 				to = at
-		var there := stand_by(to)
+		if not to.is_finite():
+			# None within a throw of any place to stand: one waits for them.
+			left -= 20.0
+			g.clock.advance(20.0)
+			continue
+		var there := close_by(to)
 		if not stood.is_finite(): stood = there
 		var walk := there.distance_to(stood)
 		if walk > 4.0:

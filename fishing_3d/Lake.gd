@@ -2321,7 +2321,7 @@ func _physics_process(dt):
 	if gy_hidden!=_gy_bail_hidden:
 		_gy_bail_hidden=gy_hidden
 		_refresh_bail()
-	if f.rig==Gyeonji.RIG and not _rig_allowed(Gyeonji.RIG) and (gv==null or not gv.line_out()): f.rig="float"
+	if f.rig==Gyeonji.RIG and not _rig_allowed(Gyeonji.RIG) and (gv==null or not gv.line_out()): f.restore_rig_before_gyeonji()
 	# While a fish turns for the drowned trees, the tree shakes and the water
 	# moves against it; when the window ends the map restores the trunk.
 	if w.has_method('cover_cue'):
@@ -2397,9 +2397,10 @@ func _physics_process(dt):
 	# The dot is there to aim a cast by, and only while one is being aimed.
 	dot.modulate.a=1.0 if f.phase=='charge' else 0.0
 	gear.light_up(chemlight())
-	if gv==null or not gv.active(): gear.update_gear(f, dt)
 	camp.show_hands(dt)
+	if gv==null or not gv.active(): gear.update_gear(f, dt)
 	camp.tick(dt)
+	camp.show_waiting(dt)
 	if yoyo!=null: yoyo.tick(dt)
 	if worms!=null: worms.tick(dt)
 	landing.follow(dt)
@@ -3005,7 +3006,7 @@ func _attach_gyeonji() -> void:
 	add_child(node)
 	node.setup(self,w,p,gear)
 	gv=node
-	if f.rig==Gyeonji.RIG and not _rig_allowed(Gyeonji.RIG): f.rig="float"
+	if f.rig==Gyeonji.RIG and not _rig_allowed(Gyeonji.RIG): f.restore_rig_before_gyeonji()
 
 func _drop_gyeonji() -> void:
 	if gv==null: return

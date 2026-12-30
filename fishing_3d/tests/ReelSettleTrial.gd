@@ -169,10 +169,15 @@ func arrive_at_rod()->void:
 	var held_timer:float=f.timer
 	var remaining:float=f.in_s-f.timer
 	var later_wet:=false
-	for i in 240:
+	var leap:=0.0
+	for i in 600:
 		if f.phase!="retrieve": break
+		var stood:Vector3=f.bob
 		await physics_frame
-		if f.phase=="retrieve" and wet(f.bob): later_wet=true
+		if f.phase=="retrieve":
+			leap=maxf(leap,Vector2(f.bob.x-stood.x,f.bob.z-stood.z).length())
+			if wet(f.bob): later_wet=true
+	check(leap<.25,"the rocks never throw the rig aside: %.2f m in a tick at most" % leap)
 	if not check(f.phase=="idle" and not later_wet,"held reference has no legal water before normal rod arrival"): return
 	var held_end:Vector3=f.bob
 	var held_tip_distance:float=held_end.distance_to(lake.gear.tip.global_position)
@@ -253,37 +258,34 @@ func interrupt_controls()->void:
 	check(await wait_phase("idle",420) and f.casts_made==before.casts and f.purse.left("chum")==before.count,"Q finishes same cast without new bait debit")
 
 ## Take the actual Lake's held retrieve through its collision/crest path,
-## at a frozen real rod tip and 60Hz. Find dry -> wet -> dry in one short
-## interval, rewind only the actual sampled retrieve state, release and
+## at a frozen real rod tip and 60Hz. Find rock -> open water -> rock on its
+## way, rewind only the actual sampled retrieve state, release and
 ## let one long production tick cross exactly that interval.
 func long_step_release()->void:
-	if not await cast(0,49): return
+	# This heading crosses rock under the water, open water and the bank.
+	if not await cast(40,49): return
 	var before:=begin_wind()
-	if not check(await dry_point(true),"real late-rock retrieve for long step"): return
+	if not check(await dry_point(),"real rock retrieve for long step"): return
 	lake.set_physics_process(false)
 	var tip:Vector3=lake.gear.tip.global_position
 	var rate:float=f.wind_scale
 	var samples:Array[Dictionary]=[]
-	for i in 120:
+	for i in 1200:
 		if f.phase!="retrieve" or f.timer+DT*rate>=f.in_s: break
-		samples.append({"timer":f.timer,"bob":f.bob,"round":f._round.duplicate(),"wet":wet(f.bob)})
+		samples.append({"timer":f.timer,"bob":f.bob,"round":f._round.duplicate(),"led":f._led.duplicate(),"wet":wet(f.bob)})
 		f.tick(DT,lake.p,tip,lake.w)
 	var first:=-1
 	var legal:=-1
 	var last:=-1
-	for i in samples.size():
-		if samples[i].wet: continue
-		for j in range(i+1,mini(i+12,samples.size())):
-			if not samples[j].wet: continue
-			if j-i<4: break # At least three dry steps for the exact-multiple control.
-			for k in range(j+1,mini(i+12,samples.size())):
-				if not samples[k].wet:
-					first=i
-					legal=j
-					last=k
-					break
+	# Rock, open water after it, and rock again: at least four dry steps before.
+	for j in range(5,samples.size()):
+		if legal<0:
+			if samples[j].wet and samples.slice(j-5,j).all(func(one:Dictionary)->bool: return not one.wet):
+				first=j-5
+				legal=j
+		elif not samples[j].wet:
+			last=j
 			break
-		if first>=0: break
 	if not check(first>=0 and legal>first and last>legal,"actual held path has blocked endpoints and intermediate legal water"):
 		lake.set_physics_process(true)
 		return
@@ -293,6 +295,7 @@ func long_step_release()->void:
 	f.timer=from.timer
 	f.bob=from.bob
 	f._round=from.round.duplicate()
+	f._led=from.led.duplicate()
 	f.wind_scale=rate
 	var elapsed:=DT*float(last-first)
 	mouse(false)
@@ -300,22 +303,23 @@ func long_step_release()->void:
 	# Save this actual released state for the two further A/B replays. This
 	# includes the fields settlement changes if a faulty step settles early.
 	var pending:={}
-	for field:String in ["phase","timer","bob","wind_scale","_round","held","_manual_wind","_can_settle","_settle_wind_scale","target","cast_depth_m","_tug_cast_m","coming","story","_settling"]:
+	for field:String in ["phase","timer","bob","wind_scale","_round","_led","held","_manual_wind","_can_settle","_settle_wind_scale","target","cast_depth_m","_tug_cast_m","coming","story","_settling"]:
 		pending[field]=f.get(field)
 	pending["_round"]=f._round.duplicate()
+	pending["_led"]=f._led.duplicate()
 	var dry_steps:=legal-first-1
 	var dry_end:Dictionary=samples[legal-1]
 	f.tick(DT*dry_steps,lake.p,tip,lake.w)
 	check(f.phase=="retrieve" and not f.held and f.bob.distance_to(dry_end.bob)<.0001 and absf(f.timer-dry_end.timer)<.0000001 and f._round==dry_end.round,"exact dry N×60Hz tick matches N normal held collision steps without an extra call")
 	print("LONG_BLOCKED_CONTROL ",JSON.stringify({"steps":dry_steps,"elapsed":DT*dry_steps,"expected":str(dry_end.bob),"actual":str(f.bob),"phase":f.phase,"timer":f.timer,"expected_timer":dry_end.timer}))
 	for field:String in pending:
-		f.set(field,pending[field].duplicate() if field=="_round" else pending[field])
+		f.set(field,pending[field].duplicate() if field in ["_round","_led"] else pending[field])
 	f.tick(elapsed,lake.p,tip,lake.w)
 	check(f.phase=="wait" and f.bob.distance_to(found.bob)<.0001,"long tick stops at first actually traversed legal sample, not endpoint")
 	print("LONG_STEP_RELEASE ",JSON.stringify({"elapsed":elapsed,"steps":last-first,"first_legal_step":legal-first,"start":str(from.bob),"first_legal":str(found.bob),"held_end":str(end.bob),"start_wet":from.wet,"first_legal_wet":found.wet,"held_end_wet":end.wet,"actual":str(f.bob),"phase":f.phase,"timer":f.timer,"saved":before.timer,"rate":rate}))
 	assert_settled(before,"long step release")
 	for field:String in pending:
-		f.set(field,pending[field].duplicate() if field=="_round" else pending[field])
+		f.set(field,pending[field].duplicate() if field in ["_round","_led"] else pending[field])
 	# Very large finite wall delta is bounded by the real remaining retrieve
 	# and cannot pass the first legal sample or advance the restored wait.
 	f.tick(1000000.0,lake.p,tip,lake.w)

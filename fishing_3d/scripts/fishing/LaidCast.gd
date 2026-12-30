@@ -65,8 +65,8 @@ static func of(kept_values: Dictionary) -> RefCounted:
 
 
 ## The float's height as a fish brings the bait up under it.
-static func lifted(at: float) -> float:
-	return .03 + .055 * smoothstep(0.0, .35, at) + sin(at * 5.0) * .012
+static func lifted(at: float, rest := .03) -> float:
+	return rest + .055 * smoothstep(0.0, .35, at) + sin(at * 5.0) * .012
 
 
 ## A fish that hooked itself while nobody came.
@@ -80,6 +80,10 @@ func _held_tug() -> float:
 
 func out() -> bool:
 	return phase in ["wait", "bite"]
+
+
+func _sits() -> Vector2:
+	return RigShape.sits(str(kept.get("_cast_rig", "")), str(kept.get("_spot_place", "")))
 
 
 ## The actual cast, not a later change of the selected rig.
@@ -136,7 +140,7 @@ func tick(dt: float) -> bool:
 	timer += dt
 	match phase:
 		"wait":
-			if not bottom_weight(): bob.y = .03 + sin(timer * 3.0) * .033
+			if not bottom_weight(): bob.y = _sits().x + sin(timer * 3.0) * _sits().y
 			if timer >= 0.0:
 				var story = kept.get("story")
 				if story != null and story.ends != story.TAKE:
@@ -156,7 +160,7 @@ func tick(dt: float) -> bool:
 				else: drops = drops_back(target, int(kept.get("index", 0)), _bites)
 				return true
 		"bite":
-			if not bottom_weight(): bob.y = lifted(timer) if drops else -.09 + sin(timer * 17.0) * .09
+			if not bottom_weight(): bob.y = minf(lifted(timer, _sits().x), RigShape.highest(str(kept.get("_cast_rig", "")), str(kept.get("_spot_place", "")))) if drops else -.09 + sin(timer * 17.0) * .09
 			if on_the_hook():
 				if not bottom_weight(): bob.y = sin(timer * 3.0) * .02 - .012 - .42 * _held_tug()
 				if timer - float(kept.held_from) > float(kept.get("held_for", 0.0)):
