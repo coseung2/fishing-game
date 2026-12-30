@@ -464,7 +464,12 @@ func read_sea(sea:Boils)->void:
 var _bite_traits:=Spots.merge_traits(Spots.merge_traits(Spots.merge_traits(Spots.merge_traits(Rigs.bite_traits(),Spots.bite_traits()),Styles.bite_traits()),Feeding.bite_traits()),Tides.bite_traits())
 ## What the water is like where this cast lands (Spots), read when the cast
 ## is thrown. Empty at places without spots and in open water.
-var spot_conditions:={}
+var spot_conditions:={}:
+	set(value):
+		spot_conditions=value
+		_school_traits={}
+## Only this cast's species multipliers. Camp restores them after the spot.
+var _school_traits:={}
 ## Sight casting (Casimbu): the map's living fish and what this cast read at
 ## the splash. Null where the map offers no such feature.
 var _sight_cast_state=null
@@ -674,13 +679,23 @@ func _species_odds(bait_name: String, rig_id: String, hooked: bool, with_wire: b
 		conditions.merge(_taste_condition(bait_name,rig_id!='lure' and _tells_baits()),true)
 	if with_wire:
 		conditions.merge(_wire_condition(),true)
-	var odds:Array=BiteModel.odds(catalog,species_weights,bait_name,conditions,_bite_traits)
+	var odds:Array=BiteModel.odds(catalog,species_weights,bait_name,conditions,_cast_traits())
 	# A freshly dug ragworm is what gobies and mullet favour most (WormDig).
 	if _dug_kind=='whole' and _spot_place==WormDig.PLACE and catalog is Array:
 		for i in range(mini(odds.size(),catalog.size())):
 			if float(odds[i])>0.0:
 				odds[i]=float(odds[i])*WormDig.share_factor(str(catalog[i].get('species_id','')),_dug_kind)
 	return _thin(Chum.weigh(odds,catalog,chum_read,conditions))
+
+## Overlay only affected rows after hook, taste and wire rules have loaded.
+## BiteModel still multiplies in condition order, before rounding the pool.
+func _cast_traits()->Dictionary:
+	if _school_traits.is_empty(): return _bite_traits
+	var traits:=_bite_traits.duplicate()
+	for id in _school_traits:
+		var base:Dictionary=_bite_traits.get(id,{})
+		traits[id]=base.merged(_school_traits[id],true)
+	return traits
 
 ## How well hook and bait suit the fish about, 0 to 1: their odds against the
 ## odds were every one of them to take both gladly.
@@ -1188,6 +1203,7 @@ var hands_full:=0.0
 ## Whose water the line comes down in (Schools), whether it is among the
 ## smelt, which come at once, and whether a shoal is there at all.
 func _read_schools(world,at:Vector3)->void:
+	_school_traits={}
 	spot_conditions.erase('school')
 	spot_conditions.erase('local_school')
 	spot_conditions.erase('shoal')
@@ -1195,7 +1211,7 @@ func _read_schools(world,at:Vector3)->void:
 	var place:=str(world.get('place_id'))
 	if not Schools.enabled(place): return
 	if not Schools.stations_at(place) and schools.smelt==null and casts_lure(): return
-	if not schools.tell(_bite_traits,at.x,at.z,str(bite_conditions.get('time','day'))): return
+	if not schools.tell(_school_traits,at.x,at.z,str(bite_conditions.get('time','day'))): return
 	if schools.smelt != null:
 		spot_conditions['smelt'] = 'among' if schools.among(at.x,at.z) else 'away'
 		if spot_conditions['smelt'] == 'among': spot_conditions['shoal'] = 'here'
@@ -1584,13 +1600,15 @@ func _let_be(world)->void:
 	var by:Vector3=Vector3.ZERO if story==null else story.moved(maxf(0.0,timer))
 	story=null
 	_settling=Vector3(0,bob.y,0)
+	var previous:Vector3=target
 	if world!=null and Vector2(by.x,by.z).length()>.05:
 		if world.height(bob.x,bob.z)<=-.12 and not world.cast_blocked(bob): target=Vector3(bob.x,0,bob.z)
 		else: _settling=bob-Vector3(target.x,0,target.z)
+	# A new float position has its own share. Smelt can move even if it hasn't.
+	if world!=null and (target!=previous or (not robbed and schools.smelt!=null)):
+		_read_schools(world,target)
 	if robbed: _hush(NEVER)
 	else:
-		# The smelt may have gone on, or come, while the float lay there.
-		if schools.smelt!=null and world!=null: _read_schools(world,target)
 		_hush(_next_visit())
 		_apply_sight_ahead()
 		var drawn:=_draw_species(_cast_bait,_cast_rig)
@@ -1752,7 +1770,9 @@ func brought_in()->float:
 ## were saved when the crank started, not rolled afresh at this point.
 func _settle_at_water(world)->bool:
 	if world==null or not world.height(bob.x,bob.z)<=-.12 or world.cast_blocked(bob): return false
+	var previous:Vector3=target
 	target=Vector3(bob.x,0,bob.z)
+	if target!=previous: _read_schools(world,target)
 	cast_depth_m=-world.height(bob.x,bob.z)
 	_tug_cast_m=Vector2(target.x-start.x,target.z-start.z).length()
 	phase='wait'
