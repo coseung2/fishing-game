@@ -9,6 +9,8 @@ extends RefCounted
 ## near geometry; rows 2..4 use the low geometry. This is static staging, not a
 ## camera-distance LOD system. Check actual play camera and Windows Forward+.
 
+## The quay's ironwork, small, and read once a run: each visit asks for it again.
+static var _iron: PackedScene
 const ImportMemo := preload("res://maps/photoreal/harbour/HarbourImportMemo.gd")
 const Bake := preload("res://maps/photoreal/harbour/HarbourBake.gd")
 const GlassShader := preload("res://maps/photoreal/harbour/HarbourBuildingGlass.gdshader")
@@ -1595,7 +1597,8 @@ func finish(world: Node3D) -> Dictionary:
 	# bollards, attach to boats, or add a collision body. finish runs off-tree.
 	var iron_path := "res://assets/photoreal/harbour_quay_iron/QuayIronFitments.tscn"
 	if world.has_node("SolbaramQuayApron") and not world.has_node("QuayIronFitments") and ResourceLoader.exists(iron_path):
-		var iron := load(iron_path) as PackedScene
+		if _iron == null: _iron = load(iron_path) as PackedScene
+		var iron := _iron
 		if iron != null:
 			var iron_node:=iron.instantiate() as Node3D
 			world.add_child(iron_node)

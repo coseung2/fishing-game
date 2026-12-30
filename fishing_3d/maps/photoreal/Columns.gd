@@ -157,9 +157,8 @@ static func put(world: Node3D, arrays: Array, mat: Material) -> MeshInstance3D:
 	return o
 
 
-## An island far out: sheer rock to the sea, a green crown above. `sheer` 0 is
-## a grassy cone (oreum) or a mountain's long slope instead.
-static func island(world: Node3D, at: Vector3, radius: float, high: float, seed_value: int, sheer := 1.0) -> MeshInstance3D:
+## Its surface alone, the same each time: a place that bakes keeps it.
+static func _island_surface(radius: float, high: float, seed_value: int, sheer: float) -> Array:
 	var noise := FastNoiseLite.new()
 	noise.seed = seed_value
 	noise.frequency = 1.0
@@ -193,6 +192,14 @@ static func island(world: Node3D, at: Vector3, radius: float, high: float, seed_
 		var cloth := (Color(.165, .165, .17) * strata).lerp(Color(.10, .150, .07) * (.85 + .5 * noise.get_noise_2d(v.x * .05, v.z * .05)), green)
 		tint.append(cloth.lerp(Color(.20, .26, .31), .10))
 	arrays[Mesh.ARRAY_COLOR] = tint
+	return arrays
+
+
+## An island far out: sheer rock to the sea, a green crown above. `sheer` 0 is
+## a grassy cone (oreum) or a mountain's long slope instead.
+static func island(world: Node3D, at: Vector3, radius: float, high: float, seed_value: int, sheer := 1.0) -> MeshInstance3D:
+	var make := _island_surface.bind(radius, high, seed_value, sheer)
+	var arrays: Array = world.keep('columns_island', make) if world.has_method('keep') else make.call()
 	var coloured := ArrayMesh.new()
 	coloured.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
 	var o := MeshInstance3D.new()

@@ -91,9 +91,14 @@ static func raster(oil_anchor:Vector2=Vector2(20.34,38.15))->Dictionary:
 		records.append([p,2])
 	return {'image':img,'records':records,'oil_anchor':oil_anchor}
 
-static func material(oil_anchor:Vector2=Vector2(20.34,38.15))->ShaderMaterial:
+## The marks as plain values, for a place that keeps them baked.
+static func _drawn(oil_anchor:Vector2)->Dictionary:
 	var r:=raster(oil_anchor)
-	var img:Image=r.image
+	return {'pixels':r.image.get_data(),'records':r.records}
+
+static func material(oil_anchor:Vector2=Vector2(20.34,38.15),place:Node=null)->ShaderMaterial:
+	var r:Dictionary=place.keep('quay_marks',_drawn.bind(oil_anchor)) if place!=null else _drawn(oil_anchor)
+	var img:=Image.create_from_data(PIXELS.x,PIXELS.y,false,Image.FORMAT_RGB8,r.pixels)
 	img.generate_mipmaps()
 	var m:=ShaderMaterial.new();m.shader=SHADER
 	# Exact original Harbour.sea_concrete(Color('6d6a63'),.36) uniforms.

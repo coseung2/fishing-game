@@ -124,11 +124,11 @@ static func attach(world:Node3D,face:ArrayMesh,talus:ArrayMesh,width:int,rows:in
 	body.set_meta(&"footstep_surface",&"gravel")
 	var boundary:=ConcavePolygonShape3D.new()
 	# Correct clockwise exterior winding, with no opposing coincident triangles.
-	boundary.set_faces(description.faces)
 	var support:=CollisionShape3D.new()
 	support.name=&"ClosedMassif"
 	support.shape=boundary
 	body.add_child(support)
+	boundary.set_faces(description.faces)
 
 	var sites:Array[Vector3]=[]
 	for points:PackedVector3Array in groups:
