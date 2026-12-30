@@ -214,8 +214,8 @@ func store() -> bool:
 
 ## Where the card did not take the chosen one the engine started on the other:
 ## then that is the choice, so that the page says what is so.
-func settle_driver(running := RenderingServer.get_current_rendering_driver_name(), args := OS.get_cmdline_args()) -> bool:
-	if running == driver or running not in DRIVERS or '--rendering-driver' in args: return false
+func settle_driver(running := RenderingServer.get_current_rendering_driver_name()) -> bool:
+	if running == driver or running not in DRIVERS: return false
 	driver = running
 	return store()
 
