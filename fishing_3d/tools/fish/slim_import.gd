@@ -14,20 +14,24 @@ extends EditorScenePostImport
 
 ## One body plan: the exponent of the back's and the belly's curve (2 is an
 ## oval, lower draws in toward an edge, higher is squarer), and the least width
-## of the head against its depth, at the eyes and at the lips.
+## of the head against its depth, at the eyes and at the lips. A very thin fish
+## may add how often over its head may be widened and its own THINNEST.
 const ROUND := [2.1, 2.3, .66, .82] # gudgeons, minnows, trouts, mackerels
 const CARP := [1.8, 2.2, .68, .86]
 const DEEP := [1.5, 1.8, .55, .72] # high and thin-backed: bitterlings, breams
 const PERCH := [1.7, 2.0, .55, .76] # basses, rockfishes, groupers
 const BLADE := [1.7, 1.6, .52, .66] # thin fish with a keeled belly
+## A filefish as built is a sheet: more body, and a snout with a mouth on it.
+const FILE := [1.7, 2.0, .14, .40, 6.0, .32]
 ## Broad heads and round bodies (catfish, eels, gobies, gars) keep the builder's.
 const FLAT := []
 ## Every species not named here is ROUND. A young model goes with its adult.
 const PLANS := [
 	[CARP, "common_carp"],
-	[DEEP, "crucian_carp huinjul rhodeus_uyekii tanakia_lanceolata tanakia_koreensis acheilognathus_yamatsutae muknapjaru bluegill redear_sunfish warmouth black_crappie white_crappie tambaqui red_piranha black_piranha oscar jaraqui gamseongdom bengedom chamdom doldom gangdamdom beomdom jaridom dokgasichi jwichi maljwichi mangsangeo miyeokchi nunbolde"],
+	[DEEP, "crucian_carp huinjul rhodeus_uyekii tanakia_lanceolata tanakia_koreensis acheilognathus_yamatsutae muknapjaru bluegill redear_sunfish warmouth black_crappie white_crappie tambaqui red_piranha black_piranha oscar jaraqui gamseongdom bengedom chamdom doldom gangdamdom beomdom jaridom dokgasichi maljwichi mangsangeo miyeokchi nunbolde"],
 	[PERCH, "seabass largemouth_bass mandarin_fish kkeokji kkeokjeogi peacock_bass bollak jopibollak bulbollak gaebollak sseombaengi neungseongeo jabari bulkbari hokdom benjari yongchinollaegi nollaegi noraemi jwinoraemi imyeonsueo okdom mineo chamjogi daegu myeongtae freshwater_drum aimara payara chain_pickerel"],
 	[BLADE, "galchi ungeo baendaengi jeoneo"],
+	[FILE, "jwichi"],
 	[FLAT, "catfish redtail_catfish tiger_shovelnose blue_catfish channel_catfish flathead_catfish miyugi tunggari jagasari dongjagae kkochi_dongjagae bungjangeo baemjangeo tridentiger_brevispinis jjangttungeo kkukjeogu malttukmangdungeo munjeolmangduk nalmangduk pulmangduk milleo dukjunggae samsegi seongdae dongsari eolrukdongsari snakehead alligator_gar spotted_gar"],
 ]
 ## No body is thinner than this share of its height.
@@ -48,13 +52,15 @@ const LIFT_TO := .94
 const UNDER := .0006
 ## The rim stands no further past the skin than this, against the eye's radius.
 const RIM := .08
+## No point of an eye comes nearer the midline than this, against its radius.
+const FLOOR := .12
 ## An eye that stands this far over the head, against its radius, is meant to
-## (mudskippers): it is left as it is.
+## (mudskippers): the two are stood side by side instead.
 const STALKED := .8
 var x0 := 0.0; var x1 := 1.0; var hi := PackedFloat32Array(); var lo := PackedFloat32Array(); var wide := PackedFloat32Array()
 var plan: Array = []
 var eye := Vector2(); var radius := .02; var seat := 0.0; var crown := 1.0
-var fuller := 1.0; var much := 1.0
+var fuller := 1.0; var much := 1.0; var stalked := false
 ## Corners of the made skin's triangles around the eyes, three by three.
 var around := PackedVector3Array()
 
@@ -105,8 +111,12 @@ func measure(skin_points: PackedVector3Array, eye_points: PackedVector3Array) ->
 		if v.z > 0: radius = maxf(radius, Vector2(v.x, v.y).distance_to(eye))
 	var tall := 0.0; var broad := 0.0
 	for i in BINS: tall = maxf(tall, hi[i] - lo[i]); broad = maxf(broad, 2.0 * wide[i])
-	fuller = maxf(1.0, THINNEST * tall / broad)
+	var thinnest: float = plan[5] if plan.size() > 5 else THINNEST
+	fuller = maxf(1.0, thinnest * tall / broad)
 	var e := at(eye.x); much = clampf((1.05 - 2.0 * e.z / maxf(.001, e.x - e.y)) / .35, 0.0, 1.0)
+	stalked = false
+	for v in eye_points:
+		if v.z > 0 and (v.y - at(v.x).x) / radius > STALKED: stalked = true
 	seat = skin(eye.x, eye.y)
 	crown = maxf(.05, curve(eye.x, eye.y, .97))
 
@@ -136,7 +146,8 @@ func head(x: float) -> float:
 	if plan.is_empty(): return 1.0
 	var a := at(x)
 	var want := lerpf(plan[2], plan[3], smoothstep(eye.x, x1, x))
-	var k := clampf(want * (a.x - a.y) / maxf(.0001, 2.0 * a.z), 1.0, 2.2)
+	var widest: float = plan[4] if plan.size() > 4 else 2.2
+	var k := clampf(want * (a.x - a.y) / maxf(.0001, 2.0 * a.z), 1.0, widest)
 	return lerpf(1.0, k, smoothstep(eye.x - .12, eye.x, x) * much)
 ## What the skin's z is multiplied by at (x, y), away from the eyes.
 func shape(x: float, y: float) -> float:
@@ -162,6 +173,7 @@ func skin_z(x: float, y: float, z: float) -> float:
 	return z * shape(x, y) * (1.0 - w) + signf(z) * (plane(x, y) - SUNK * radius) * w
 func eye_z(x: float, y: float) -> float:
 	var r := minf(1.0, Vector2(x, y).distance_to(eye) / radius)
+	if stalked: return radius * (.75 + .45 * sqrt(1.0 - r * r)) - .5 * (x - eye.x)
 	return plane(x, y) + radius * (DOME * sqrt(1.0 - r * r) - SUNK * r)
 
 
@@ -238,16 +250,43 @@ func body(a: Array) -> void:
 	if not along.is_empty(): a[Mesh.ARRAY_TANGENT] = along
 
 
+## Which eye each point belongs to (1 or -1), by the piece of mesh it is in.
+## Where the builder's eye stands past the outline its rim crosses the midline,
+## so z alone does not say, and those points made a bar across the forehead.
+static func sides(v: PackedVector3Array, index: PackedInt32Array) -> PackedFloat32Array:
+	var up: Array = range(v.size())
+	var seen := {}
+	for i in v.size():
+		var here := v[i].snappedf(.00002)
+		if seen.has(here): up[_root(up, i)] = _root(up, seen[here])
+		else: seen[here] = i
+	for t in range(0, index.size(), 3):
+		for k in [1, 2]:
+			var one := _root(up, index[t]); var two := _root(up, index[t + k])
+			up[two] = one
+	var sum := {}
+	for i in v.size():
+		var r := _root(up, i)
+		sum[r] = sum.get(r, 0.0) + v[i].z
+	var out := PackedFloat32Array()
+	out.resize(v.size())
+	for i in v.size(): out[i] = 1.0 if sum[_root(up, i)] >= 0 else -1.0
+	return out
+static func _root(up: Array, i: int) -> int:
+	while up[i] != i:
+		up[i] = up[up[i]]
+		i = up[i]
+	return i
+
+
 func eyes(a: Array) -> void:
 	var v: PackedVector3Array = a[Mesh.ARRAY_VERTEX]
 	var n: PackedVector3Array = a[Mesh.ARRAY_NORMAL]
 	var along: PackedFloat32Array = a[Mesh.ARRAY_TANGENT] if a[Mesh.ARRAY_TANGENT] != null else PackedFloat32Array()
-	var stalked := false
-	for p in v:
-		if p.z > 0 and (p.y - at(p.x).x) / radius > STALKED: stalked = true
+	var which := sides(v, a[Mesh.ARRAY_INDEX])
 	for i in v.size():
 		var p := v[i]
-		var side := signf(p.z)
+		var side := which[i]
 		# Slopes just inside the rim: at the rim itself the dome is upright.
 		var from := eye + (Vector2(p.x, p.y) - eye).limit_length(radius * .96)
 		var e := .0005
@@ -261,7 +300,7 @@ func eyes(a: Array) -> void:
 		if not stalked and Vector2(p.x, p.y).distance_to(eye) > radius * .9:
 			var under := flank(p.x, p.y, side)
 			if under > 0: z = minf(z, under + RIM * radius)
-		v[i].z = side * z
+		v[i].z = side * maxf(z, FLOOR * radius)
 	a[Mesh.ARRAY_VERTEX] = v
 	a[Mesh.ARRAY_NORMAL] = n
 	if not along.is_empty(): a[Mesh.ARRAY_TANGENT] = along
