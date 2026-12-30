@@ -55,6 +55,31 @@ func cast(yaw: float) -> bool:
 	return true
 
 
+## While the hands carry rods about, every line starts at the tip of a rod in sight.
+func carried_together(camp, what: String) -> void:
+	var apart := 0.0
+	var unseen := 0
+	var unheld := 0
+	var fewest := 9
+	var ticks := 0
+	while (g.f.hands_full > 0.0 or not camp._moves.is_empty()) and ticks < 300:
+		await physics_frame
+		ticks += 1
+		var lines := 0
+		if not camp._moves.is_empty() and not g.gear.hands.right.is_visible_in_tree(): unheld += 1
+		for gear in [g.gear] + camp.kits.map(func(kit): return kit.get_meta("gear")):
+			if not gear.line.is_visible_in_tree(): continue
+			lines += 1
+			if not gear.pieces[11].is_visible_in_tree(): unseen += 1
+			var near := INF
+			# Not get_faces(): that keeps the shape it was first asked for.
+			for v in gear.line.mesh.surface_get_arrays(0)[Mesh.ARRAY_VERTEX]: near = minf(near, gear.line.to_global(v).distance_to(gear.pieces[11].to_global(Vector3(0, .09, 0))))
+			apart = maxf(apart, near)
+		fewest = mini(fewest, lines)
+	check(ticks > 15 and unseen == 0 and unheld == 0 and apart < .03 and fewest == 3, "%s: line and rod go together: %.3f m apart, %d without a rod, %d without a hand, %d lines, %d ticks" % [what, apart, unseen, unheld, fewest, ticks])
+	print("CARRIED %s apart %.3f unseen %d lines %d ticks %d" % [what, apart, unseen, fewest, ticks])
+
+
 func run() -> void:
 	g = load("res://Lake.tscn").instantiate()
 	var save := "user://camp-trial-%d" % Time.get_ticks_usec()
@@ -128,6 +153,15 @@ func run() -> void:
 		check(stand.global_position.y > .06, "stand %d is on dry ground" % (a + 1))
 		for b in a: check(stand.global_position.distance_to(camp.stands[b].global_position) >= camp.APART, "stands %d and %d are apart" % [a + 1, b + 1])
 
+	# Seen going to and fro: each line hangs from the tip of a rod that is seen.
+	camp.shows_moves = true
+	for said: Array in [[KEY_1, "up"], [KEY_2, "over"], [KEY_2, "down"], [KEY_3, "up"], [KEY_3, "down"]]:
+		await key(said[0])
+		await carried_together(camp, "rod %s, %s" % [said[0] - KEY_0, said[1]])
+	camp.shows_moves = false
+	check(camp.laid_count() == 3 and camp.hand == -1, "and all three lie out again")
+	for a in 3: check(camp.kits[a].get_meta("gear").rod.is_visible_in_tree(), "rod %d is seen on its stand" % (a + 1))
+
 	# After dark every rod out carries a chemical light on its tip and its
 	# float, the one in the hand too; by day none does.
 	var kept_minute: float = g.clock.minute
@@ -155,6 +189,15 @@ func run() -> void:
 	check(camp.casts[1].phase == "bite" and g.chrome.hot_state(1) == "laid", "rod 2 has a bite, and the hotbar says nothing of it")
 	await steps(12)
 	check(camp.rang == [1, &"bell"] and not g.message.text.contains("입질이 왔"), "its bell rings, without a word: %s %s" % [camp.rang, g.message.text])
+	# One left alone may hook itself (HookedTrial): this one does not.
+	var dice := RandomNumberGenerator.new()
+	var roll := 0.0
+	while roll < .95:
+		dice.seed += 1
+		var state := dice.state
+		roll = dice.randf()
+		dice.state = state
+	camp.casts[1].kept["_hold_dice"] = dice
 	camp.casts[1].timer = 99.0
 	await steps(2)
 	check(camp.casts[1].phase == "wait" and camp.casts[1].timer < 0.0, "a missed bite goes on fishing")

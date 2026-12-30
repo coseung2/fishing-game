@@ -2397,9 +2397,10 @@ func _physics_process(dt):
 	# The dot is there to aim a cast by, and only while one is being aimed.
 	dot.modulate.a=1.0 if f.phase=='charge' else 0.0
 	gear.light_up(chemlight())
-	if gv==null or not gv.active(): gear.update_gear(f, dt)
 	camp.show_hands(dt)
+	if gv==null or not gv.active(): gear.update_gear(f, dt)
 	camp.tick(dt)
+	camp.show_waiting(dt)
 	if yoyo!=null: yoyo.tick(dt)
 	if worms!=null: worms.tick(dt)
 	landing.follow(dt)

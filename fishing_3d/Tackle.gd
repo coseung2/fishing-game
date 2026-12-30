@@ -334,6 +334,30 @@ func _swing(f) -> float:
 	var ring := (-.65 * cos(26.0 * after) + 1.05 * sin(26.0 * after)) * exp(-after / .13)
 	return ring * might * (1.0 - smoothstep(.40, .68, after))
 
+## Where the rod is while a hand carries it between the grip and its stand, in
+## its parent's space, or null: its line is drawn from the tip it has there.
+var carried: Variant = null
+
+
+## Only the hands are to be seen of this rod: they are on another one.
+func show_hands_only(only: bool) -> void:
+	for part in rod.get_children():
+		if not part is Node3D or (hands != null and part in [hands, hands.right, hands.left]): continue
+		if only and part.visible:
+			part.set_meta(&'put_by', true)
+			part.hide()
+		elif not only and part.has_meta(&'put_by'):
+			part.remove_meta(&'put_by')
+			part.show()
+
+
+## Nothing of the line or of what hangs on it.
+func hide_line() -> void:
+	line.hide()
+	bob.hide()
+	_hide_leader()
+
+
 func update_gear(f, dt := 0.0):
 	_frayed = _fray_amount(f)
 	reel.set_bail(f.bail_open, dt)
@@ -430,6 +454,7 @@ func update_gear(f, dt := 0.0):
 		pieces[i].rotation.x=-PI/2+angle
 		cursor+=segment
 	tip.position=cursor
+	if carried is Transform3D: rod.transform=carried
 	if strain>0.0: _last_thread_bend=INF
 	_update_guide_thread(bend)
 	_draw_up(f,dt)
