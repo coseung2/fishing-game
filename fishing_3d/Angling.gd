@@ -464,11 +464,8 @@ func read_sea(sea:Boils)->void:
 var _bite_traits:=Spots.merge_traits(Spots.merge_traits(Spots.merge_traits(Spots.merge_traits(Rigs.bite_traits(),Spots.bite_traits()),Styles.bite_traits()),Feeding.bite_traits()),Tides.bite_traits())
 ## What the water is like where this cast lands (Spots), read when the cast
 ## is thrown. Empty at places without spots and in open water.
-var spot_conditions:={}:
-	set(value):
-		spot_conditions=value
-		_school_traits={}
-## Only this cast's species multipliers. Camp restores them after the spot.
+var spot_conditions:={}
+## Only this cast's species multipliers. Camp reads the live school on pickup.
 var _school_traits:={}
 ## Sight casting (Casimbu): the map's living fish and what this cast read at
 ## the splash. Null where the map offers no such feature.
@@ -1074,6 +1071,7 @@ func cancel(msg=''):
 	_tug_hud()
 	cast_depth_m=0.0
 	spot_conditions={}
+	_school_traits={}
 	_sight_cast_state=null
 	_sight_ahead_uid=-1
 	_sight_ahead_species=''
@@ -1462,6 +1460,8 @@ func _work_lure(dt:float,player,world)->bool:
 	if boils!=null: chance*=Boils.eager(sea)
 	if randf()>=chance: return false
 	spot_conditions=Spots.conditions(world,bob,Time.get_ticks_msec(),str(bite_conditions.get('weather','clear')))
+	# A lure strike uses the working lure's spot, without the splashdown school.
+	_school_traits={}
 	spot_conditions.merge(sea,true)
 	_apply_sight_ahead()
 	# Only a fish that hunts comes after a lure; the rest let it go by.

@@ -404,6 +404,21 @@ func school_swap() -> void:
 	check(f._settle_at_water(g.w) and f.timer == wait and f.story == pending, "moved float keeps pending bite")
 	compare_school("moved")
 	f.cancel()
+	# Cast during the morning migration and retrieve after the schools arrive.
+	g.clock.set_minute(425.0)
+	g._sync_bite_conditions()
+	check(river_cast(-1.1, .72), "cast during migration")
+	var before: Dictionary = f._school_traits
+	var waiting: int = f.index
+	await key(KEY_2)
+	check(g.camp.laid(1) and f._school_traits.is_empty(), "idle hands have no school")
+	g.clock.start_outing("day")
+	g._sync_bite_conditions()
+	await key(KEY_2)
+	check(f.phase == "wait" and f.index == waiting, "pickup keeps the waiting fish")
+	check(f._school_traits != before, "school moved while the rod was laid")
+	compare_school("after migration")
+	f.cancel()
 	f.schools.forget({})
 	check(river_cast(-1.1, .72), "cast into empty water")
 	check(not f.spot_conditions.has("local_school"), "no residents")

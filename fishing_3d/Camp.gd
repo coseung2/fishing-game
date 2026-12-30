@@ -32,7 +32,7 @@ const STOOL_HIGH := .44
 
 ## Everything of a cast that belongs to the rod rather than to the angler.
 const OF_THE_ROD := ['phase', 'timer', 'target', 'start', 'bob', 'index', 'power', 'bail_open', 'stance', 'cast_from',
-	'cast_depth_m', 'spot_conditions', '_school_traits', '_spot_place', '_cast_bait', '_cast_spotted', '_cast_rig', '_managed_cast',
+	'cast_depth_m', 'spot_conditions', '_spot_place', '_cast_bait', '_cast_spotted', '_cast_rig', '_managed_cast',
 	'_free_bait', '_cast_loadout', '_cast_gear_stages', '_cast_rated_drag', 'rig', 'hook_size', 'bait', '_spent', 'minnow_equipped', 'alarm', 'drops', 'taken_up', 'sunk', 'gathered', 'chum_read', 'story', '_startled', 'coming', 'robbed', 'troll_boil', 'held_from', 'held_for', 'held_own', 'loose_line']
 
 var game
@@ -263,6 +263,8 @@ func _take(slot: int) -> void:
 		var kept: Dictionary = cast.give()
 		for key in OF_THE_ROD: f.set(key, kept[key])
 		if cast.out():
+			# Schools can move while the selected fish and bite clock stay with the rod.
+			f._read_schools(game.w, f.target)
 			# It is fished from here now, not from where it was thrown.
 			f.stance = game.p.position
 			f.cast_from = game.p.eye.global_position
@@ -481,7 +483,6 @@ func gather() -> int:
 			if game.f.purse != null and str(kept.get('_spent', '')) != '' and not kept.get('robbed', false): game.f.purse.give_back(kept._spent)
 			kept['_spent'] = ''
 			kept['spot_conditions'] = {}
-			kept['_school_traits'] = {}
 			casts[slot].phase = 'idle'
 			casts[slot].bail_open = false
 		_clear(slot)
