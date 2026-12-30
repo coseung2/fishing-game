@@ -33,6 +33,8 @@ func _run() -> void:
 			_check("slim_import.gd" in FileAccess.get_file_as_string("res://catch/models/" + file), file + " is not shaped as it is imported")
 			var proud := _proud(file.trim_suffix(".glb.import"))
 			_check(proud < .15, "%s: an eye stands %.2f of its radius past the skin" % [file.trim_suffix(".glb.import"), proud])
+			var bars := _across(file.trim_suffix(".glb.import"))
+			_check(bars == 0, "%s: %d eye triangles cross the midline, a bar over the head" % [file.trim_suffix(".glb.import"), bars])
 	_check(_shoulder("crucian_carp") < .64, "a crucian carp's back does not draw in: %.2f" % _shoulder("crucian_carp"))
 	_check(_shoulder("catfish") < 1.0, "a catfish has a back")
 	print("Fish models: %d species, %d checks, %d failures" % [catalog.size(), checks, failures])
@@ -149,6 +151,21 @@ func _proud(model: String) -> float:
 			reach = maxf(reach, side * (a * p.z + b * q.z + (1.0 - a - b) * r.z))
 		worst = maxf(worst, (absf(v.z) - reach) / radius)
 	return worst
+
+
+## Triangles of the eyes that reach from one side of the fish to the other.
+func _across(model: String) -> int:
+	var scene: Node = load("res://catch/models/" + model + ".glb").instantiate()
+	var arrays: Array = scene.find_child("Eyes", true, false).mesh.surface_get_arrays(0)
+	scene.free()
+	var v: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
+	var index: PackedInt32Array = arrays[Mesh.ARRAY_INDEX]
+	var found := 0
+	for t in range(0, index.size(), 3):
+		var low := minf(v[index[t]].z, minf(v[index[t + 1]].z, v[index[t + 2]].z))
+		var high := maxf(v[index[t]].z, maxf(v[index[t + 1]].z, v[index[t + 2]].z))
+		if low <= .00001 and high >= -.00001: found += 1
+	return found
 
 
 func _open_edges(mesh: Mesh) -> int:

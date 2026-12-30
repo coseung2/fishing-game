@@ -478,6 +478,36 @@ def minnow():
     hide.wear(skin * (1 - dark) + np.array([.17, .15, .11], np.float32) * dark)
 
 
+def _blank(name, boxes, near=40):
+    """Where the measured outline took in bare backdrop (between head spines,
+    under a forehead hump) the builder left its dark fill on the skin, and from
+    the front it showed as black patches. Paint them from the skin around, and
+    flatten the relief there. boxes are (u0, v0, u1, v1) shares of the skin; near is how far from the
+    builder's dark a texel still counts as bare."""
+    paths = {tag: skinmap.MODELS / f"{name}_{tag}.webp" for tag in ("body", "normal")}
+    body = np.array(Image.open(paths["body"]).convert("RGB"))
+    h, w = body.shape[:2]
+    bare = np.linalg.norm(body.astype(np.float32) - np.array([33, 18, 15], np.float32), axis=2) < near
+    mask = np.zeros((h, w), np.uint8)
+    for u0, v0, u1, v1 in boxes:
+        part = (slice(int(v0 * h), int(v1 * h)), slice(int(u0 * w), int(u1 * w)))
+        mask[part] = bare[part]
+    mask = cv2.dilate(mask, cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (11, 11)))
+    Image.fromarray(cv2.inpaint(body, mask, 9, cv2.INPAINT_TELEA)).save(paths["body"], quality=88)
+    normal = np.array(Image.open(paths["normal"]).convert("RGB")).astype(np.float32)
+    soft = wide(cv2.resize(mask.astype(np.float32), normal.shape[1::-1]), 3, 3)[..., None]
+    normal = normal * (1 - soft) + np.array([128, 128, 255], np.float32) * soft
+    Image.fromarray(np.clip(normal + .5, 0, 255).astype(np.uint8)).save(paths["normal"], quality=88)
+
+
+def hokdom():
+    _blank("hokdom", [(.82, 0, .91, .24), (.935, .66, .992, .97)], near=110)
+
+
+def sseombaengi():
+    _blank("sseombaengi", [(.62, 0, .775, .23), (.775, 0, .825, .14), (.825, 0, .93, .23)])
+
+
 if __name__ == "__main__":
     for name in sys.argv[1:]:
         globals()[name]()
