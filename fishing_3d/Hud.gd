@@ -175,7 +175,7 @@ func _draw():
 			var way:=Vector2.from_angle(usual)
 			line(at+way*(ring-10),at+way*(ring+10),WHITE,2.5)
 		text(at-Vector2(0,5),'%d%%'%roundi(f.power*100),24)
-		text(at+Vector2(0,18),'%.0f m'%f.reach_of(f.power),14)
+		text(at+Vector2(0,18),'%.0f m'%f.reach_here(f.power),14)
 		return
 	if f.in_hand(): return
 	if phase=='land' or phase=='fight' and (f.tug==null or f.native_fight()):

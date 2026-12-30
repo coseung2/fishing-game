@@ -467,7 +467,7 @@ func _chum_in(bait_name:String)->void:
 	if chum_read.get("kind", "")=="band" and float(chum_read.get("near", 0.0))>=1.0 and not chum_read.get("over", false):
 		chum.synced.append(target)
 	if bait_name!=Baits.CHUM_BAIT or not has_bait(bait_name): return
-	chum.feed(target,Chum.at_feet(target,cast_from,reach_of(power)),chum_read)
+	chum.feed(target,Chum.at_feet(target,cast_from,reach_here(power)),chum_read)
 	if purse==null: return
 	purse.use(bait_name)
 	_spent=bait_name
@@ -1076,9 +1076,21 @@ var cast_from:=Vector3.ZERO
 static func reach_of(at_power: float) -> float:
 	return NEAR_M+(FAR_M-NEAR_M)*pow(clampf(at_power,0.0,1.0),1.15)+PAST_M*maxf(0.0,at_power-1.0)
 
+## The same for the rig that will fly, where rigs are told apart (RigShape).
+var _aim_place:=''
+func reach_here(at_power: float) -> float:
+	if not RigShape.told_apart(_aim_place): return reach_of(at_power)
+	return RigShape.reach(_guide_rig(rig,str(Rigs.info(rig).bait)),at_power)
+
+## How far down a bottom rig's weight is, 0 at the surface to 1 on the bed.
+## Nothing takes the bait before it lies there.
+var sunk:=1.0
+func sink_s() -> float: return maxf(.2,cast_depth_m)/RigShape.SINKS
+
 ## Seconds from the float leaving the tip to the water.
 func air_s() -> float:
-	return minf(.62+.055*Vector2(target.x-start.x,target.z-start.z).length(),FLIGHT_S-RELEASE_S)
+	var seconds:=.62+.055*Vector2(target.x-start.x,target.z-start.z).length()
+	return seconds if RigShape.told_apart(_aim_place) else minf(seconds,FLIGHT_S-RELEASE_S)
 
 func flown() -> float:
 	return clampf((timer-RELEASE_S)/air_s(),0,1)
@@ -1208,6 +1220,7 @@ func click(pressed,player,world,rod_strike:=false,allow_continue:=true):
 	if pressed and phase=='idle':
 		_clear_fray_marks()
 		phase='charge'
+		_aim_place='' if world==null else str(world.get('place_id'))
 		timer=0
 		power=0
 	elif not pressed and phase=='charge':
@@ -1216,7 +1229,7 @@ func click(pressed,player,world,rod_strike:=false,allow_continue:=true):
 			return
 		start=player.eye.global_position
 		var dir=-player.global_basis.z
-		target=_open_water(start,dir,reach_of(power),world)
+		target=_open_water(start,dir,reach_here(power),world)
 		var lure_far:=casts_lure()
 		if lure_far: target=_lure_target(start,dir,world)
 		target.y=0
@@ -1231,7 +1244,7 @@ func click(pressed,player,world,rod_strike:=false,allow_continue:=true):
 		_cast_rated_drag=_rated_drag_for(_cast_gear_stages)
 		# The shop has only now said whose bait it is: a lure after all, or not.
 		if casts_lure()!=lure_far:
-			var again:Vector3=_lure_target(start,dir,world) if casts_lure() else _open_water(start,dir,reach_of(power),world)
+			var again:Vector3=_lure_target(start,dir,world) if casts_lure() else _open_water(start,dir,reach_here(power),world)
 			again.y=0
 			var bed: float=world.height(again.x,again.z)
 			if bed<=-.12 and not world.cast_blocked(again):
@@ -1252,6 +1265,9 @@ func click(pressed,player,world,rod_strike:=false,allow_continue:=true):
 		stance=player.position
 		cast_from=start
 		phase='flight'
+		# What flies is what will be fished, from the moment it leaves the hand.
+		_cast_rig=_guide_rig(rig,str(Rigs.info(rig).bait))
+		sunk=0.0 if weighed() else 1.0
 		_checked_cling=false
 		casts_made+=1
 		timer=0
@@ -1329,7 +1345,7 @@ func click(pressed,player,world,rod_strike:=false,allow_continue:=true):
 ## Where a lure comes down: a light throw drops it close by, and it is checked
 ## short of the far bank rather than flung up it.
 func _lure_target(from:Vector3,dir:Vector3,world)->Vector3:
-	var far: float=5.0+power*17.0
+	var far: float=reach_here(power) if RigShape.told_apart(_aim_place) else 5.0+power*17.0
 	var at:=from+dir*far
 	var short:=far
 	while short>maxf(3.0,far*.45):
@@ -1883,6 +1899,7 @@ func tick(dt,player,tip=null,world=null):
 					return
 				index=drawn
 				timer*=1.0+HOOK_WAIT*(1.0-suits_hook)
+				if weighed(): timer-=sink_s()
 				spin=null
 				story=null
 				if _cast_rig=='lure' and world!=null:
@@ -1901,6 +1918,7 @@ func tick(dt,player,tip=null,world=null):
 				felt=&'take'
 		'wait' when _visited(dt): pass
 		'wait':
+			if sunk<1.0: sunk=minf(1.0,sunk+dt/sink_s())
 			# The fish's time at the bait comes on top of the quiet wait.
 			if timer<0 and coming>0.0:
 				var held_back:=minf(coming,dt)

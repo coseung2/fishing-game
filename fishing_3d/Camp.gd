@@ -29,7 +29,7 @@ const STOOL_HIGH := .44
 ## Everything of a cast that belongs to the rod rather than to the angler.
 const OF_THE_ROD := ['phase', 'timer', 'target', 'start', 'bob', 'index', 'power', 'bail_open', 'stance', 'cast_from',
 	'cast_depth_m', 'spot_conditions', '_spot_place', '_cast_bait', '_cast_spotted', '_cast_rig', '_managed_cast',
-	'_free_bait', '_cast_loadout', '_cast_gear_stages', '_cast_rated_drag', 'rig', 'hook_size', 'bait', '_spent', 'minnow_equipped', 'alarm', 'drops', 'taken_up', 'gathered', 'chum_read', 'story', '_startled', 'coming', 'robbed', 'troll_boil']
+	'_free_bait', '_cast_loadout', '_cast_gear_stages', '_cast_rated_drag', 'rig', 'hook_size', 'bait', '_spent', 'minnow_equipped', 'alarm', 'drops', 'taken_up', 'sunk', 'gathered', 'chum_read', 'story', '_startled', 'coming', 'robbed', 'troll_boil']
 
 var game
 ## The slot of the rod in the hand, or -1 with empty hands.

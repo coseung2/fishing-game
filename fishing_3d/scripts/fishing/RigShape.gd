@@ -26,6 +26,8 @@ const FULL := 1.0
 const POWER := 1.3
 ## The shape of the swing: the last of the power counts for a little more.
 const CURVE := 1.15
+## How fast a weight goes down on its line, metres a second.
+const SINKS := 2.2
 
 
 static func told_apart(place: String) -> bool: return place in PLACES

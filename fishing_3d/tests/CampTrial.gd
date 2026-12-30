@@ -212,6 +212,8 @@ func run() -> void:
 	check(camp.laid(1) and camp.laid(2) and camp.casts[1].bail_open and camp.casts[2].bail_open,
 		"closing the rod in the hand does not alter the other rods' bails")
 	left(false)
+	# Its story may be one of a fish that is struck only once it has the bait.
+	g.f.timer = maxf(g.f.timer, g.f.strike_window().x + .05)
 	left(true)
 	check(g.f.phase == "fight" and str(g.f.state.fish.species_id) == str(g.f.catalog[struck].species_id), "and strikes its fish")
 	left(false)

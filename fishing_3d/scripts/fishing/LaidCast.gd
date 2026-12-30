@@ -52,6 +52,8 @@ static func of(kept_values: Dictionary) -> RefCounted:
 	# The hand may have wound part of a drop-back before laying this rod.
 	# It belongs to this cast, not the next rod taken into the hand.
 	cast.kept["taken_up"] = float(kept_values.get("taken_up", 0.0))
+	# By the time a rod is set on its stand the weight is down.
+	cast.kept["sunk"] = 1.0
 	for key in ["phase", "timer", "target", "start", "bob", "power", "bail_open", "drops"]:
 		cast.set(key, kept_values[key])
 	# The fish's time at the bait is still to come: one clock holds both here.

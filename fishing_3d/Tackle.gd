@@ -43,7 +43,8 @@ const STANDS := Vector2(.35, 1.25)
 ## The weight of a bottom rig, and how much of the way down it has gone.
 var _weight: Node3D
 var _sunk := 0.0
-const SINKS_M_S := 1.7
+## Seconds since it touched the bed: the line falls loose, then is drawn up.
+var _touched := 0.0
 var lure := preload('res://assets/SpinnerLure.gd').new()
 var tip: Marker3D = Marker3D.new()
 var line=MeshInstance3D.new()
@@ -460,10 +461,12 @@ func update_gear(f, dt := 0.0):
 			_threw_at = f.target
 			_sunk = 0.0
 			_down = 0.0
+			_touched = 0.0
 		elif f.get('target') == _threw_at: _down += dt
 		else:
 			_sunk = 1.0
 			_down = STANDS.y
+			_touched = 9.0
 		if weighed:
 			if f.phase in ['wait', 'bite']: out = _on_the_bed(f, surface, dt)
 		bob.global_position = out
@@ -629,7 +632,6 @@ func _on_the_bed(f, surface: float, dt: float) -> Vector3:
 	var bed: float = minf(world.height(f.bob.x, f.bob.z) + .02, surface)
 	var told_sunk = f.get('sunk') if f is Object else null
 	if told_sunk != null: _sunk = clampf(told_sunk, 0.0, 1.0)
-	else: _sunk = minf(1.0, _sunk + dt * SINKS_M_S / maxf(.2, surface - bed))
 	return Vector3(f.bob.x, lerpf(surface, bed, _sunk), f.bob.z)
 
 ## In the air and going down the weight leads; on the bottom it lies along the line.
@@ -678,6 +680,9 @@ func _draw_up(f, dt: float) -> void:
 		if _hangs(f) == Shape.WEIGHT:
 			var pull := _pull(f)
 			loose = .10 * (1.0 - smoothstep(0.0, .45, pull)) + 1.4 * smoothstep(0.0, .5, -pull)
+			if _sunk >= 1.0:
+				_touched += dt
+				loose += .7 * (1.0 - smoothstep(.15, .9, _touched))
 		elif _dropping(f): loose = 1.5
 		else: loose = (.30 if f.phase == 'bite' else .62) * (1.0 - smoothstep(.0, .45, _pull(f)))
 	elif f.phase == 'flight': loose = 0.0

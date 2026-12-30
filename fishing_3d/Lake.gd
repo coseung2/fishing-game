@@ -2365,6 +2365,10 @@ func _physics_process(dt):
 			splash.position=contact
 			splash.volume_db=-15 if last=='wait' else -6
 			splash.pitch_scale=randf_range(1.05,1.3)
+			if last=='flight' and _small_float(): splash.volume_db=-15
+			elif last=='flight' and f.weighed():
+				splash.volume_db=-3
+				splash.pitch_scale=randf_range(.78,.92)
 			# A take that throws no water is not heard either.
 			if last!='wait' or f.story==null or f.story.splash()>0.0: splash.play()
 	if f.spin!=null and f.spin.splash>0.0 and f.phase=='wait': _lure_breaks(f.spin.splash)
@@ -2569,8 +2573,13 @@ func _on_struck(distance:float) -> void:
 	if f.phase=='retrieve': w.splash_burst(Vector3(f.bob.x,w.swell_at(f.bob.x,f.bob.z),f.bob.z),.12,.2)
 
 ## The splash is as hard as the float came down, or as the fish took it.
+func _small_float() -> bool:
+	return RigShape.told_apart(f._spot_place) and RigShape.kind(f._cast_rig,f._spot_place)==RigShape.FLOAT
+
 func _throw_water(at: Vector3, last: String) -> void:
 	var force: float=.16+.16*clampf(f.power,0.0,1.2) if last=='flight' else .18
+	# A float no thicker than a finger drops in with next to nothing.
+	if last=='flight' and _small_float(): force=.05
 	if last=='wait' and f.story!=null: force=f.story.splash()
 	# Taken off the top, a lure goes down in a boil.
 	elif last=='wait' and f.spin!=null: force=lerpf(.42,.0,clampf(-f.spin.at.y/.6,0.0,1.0))
