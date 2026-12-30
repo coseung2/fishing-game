@@ -33,6 +33,17 @@ func hold(key: Key, down: bool) -> void:
 	Input.flush_buffered_events()
 
 
+## Nothing here moves but the walker, so many steps fit one frame.
+var per_frame := 1
+var _steps := 0
+
+
+func tread() -> void:
+	_steps += 1
+	if _steps % per_frame == 0: await physics_frame
+	man.step(DT, true)
+
+
 func face(to: Vector2) -> void:
 	man.rotation.y = atan2(man.position.x - to.x, man.position.z - to.y)
 
@@ -45,16 +56,14 @@ func go(to: Vector2, most := 900) -> bool:
 			hold(KEY_W, false)
 			return true
 		face(to)
-		await physics_frame
-		man.step(DT, true)
+		await tread()
 	hold(KEY_W, false)
 	return false
 
 
 func stand(frames: int) -> void:
 	for i in frames:
-		await physics_frame
-		man.step(DT, true)
+		await tread()
 
 
 func run() -> void:
@@ -105,6 +114,31 @@ func run() -> void:
 		await stand(90)
 		check(man.position.y > -.05 and man.is_on_floor(), "is on dry ground after hopping toward %s" % out)
 		check(await go(MIDDLE), "walks back from the shore toward %s" % out)
+
+	# The jetty has no rail, so nothing unseen stands along its edge: one steps
+	# off it into the shallows, or is set back where the water is too deep.
+	const JETTY := -24.0
+	per_frame = 20
+	var shut := []
+	var lost := []
+	for z in [-5.0, -3.0, -1.0, 1.0, 3.0, 5.0]:
+		for side in [-1.0, 1.0]:
+			man.position = Vector3(JETTY, map.WALK - .2, z)
+			man.velocity = Vector3.ZERO
+			man.clear_walk_recovery()
+			await stand(20)
+			var past := false
+			face(Vector2(JETTY + side * 4.0, z))
+			hold(KEY_W, true)
+			for i in 90:
+				await tread()
+				past = past or absf(man.position.x - JETTY) > 1.2
+			hold(KEY_W, false)
+			await stand(60)
+			if not past: shut.append([z, side])
+			if not man.is_on_floor() or not await go(Vector2(JETTY, 11.0), 900): lost.append([z, side, man.position])
+	check(shut.is_empty(), "the jetty's edge is open: shut at %s" % [shut])
+	check(lost.is_empty(), "and one always walks home from it: %s" % [lost])
 
 	print("FUJI_BRIDGE_WALK_TRIAL checks=%d, failures=%d" % [checks, failures])
 	quit(1 if failures else 0)
