@@ -25,6 +25,23 @@ class Host extends Node3D:
 		add_child(p)
 		p.position=Vector3(10000,0,10000)
 
+class Ridge extends Node3D:
+	var place_id:="bird_height_fixture"
+	var _bird_perches:Array[Dictionary]=[]
+	var _flocks:Array[Dictionary]=[]
+	var peak:=Vector2.INF
+	var height_calls:=0
+	var peak_height:=31.0
+	func within(node:Node3D,top:Node3D)->Transform3D:
+		var p:=Transform3D.IDENTITY
+		while node!=top:
+			p=node.transform*p
+			node=node.get_parent() as Node3D
+		return p
+	func drawn_height(x:float,z:float)->float:
+		height_calls+=1
+		return peak_height if Vector2(x,z).distance_squared_to(peak)<.01 else 0.0
+
 var checks:=0
 var failures:=0
 func _initialize()->void: run.call_deferred()
@@ -82,6 +99,98 @@ func motion()->void:
 	old=b.pos
 	for i in 8: b.step(.02,Vector3.RIGHT,.8,Vector3.INF,perches,water)
 	ck(b.pos.y>old.y and Vector2(b.pos.x-old.x,b.pos.z-old.z).length()<.4,"clears support vertically")
+
+## Moving deck translation is intentionally separated from the bird steering.
+func rocking_bow()->void:
+	var dt:=1.0/60.0
+	var centre:=Vector3(2.5,.7,-2.5)
+	var perches:=PackedVector3Array([centre])
+	var water:=PackedVector3Array()
+	var b=Motion.new(1986,"gull",18,centre+Vector3(0,6,8),6)
+	b._initialized=true
+	b.heading=deg_to_rad(16.0)
+	b._land(centre,false,0)
+	var peak:=0.0
+	var err:=0.0
+	var turns:=0
+	var close:=0
+	var ticks:=0
+	for frame in range(1,900):
+		var t:=frame*dt
+		perches[0]=centre+Vector3(.12*sin(2*t),.14*sin(1.7*t),.06*sin(2.5*t))
+		var old:float=b.heading
+		var phase:int=b._landing_phase
+		b.step(dt,Vector3.RIGHT,.45,Vector3.INF,perches,water)
+		var turn:=absf(angle_difference(old,b.heading))
+		peak=maxf(peak,turn)
+		if phase>0:
+			var delta:Vector3=b.pos-perches[0]
+			err=maxf(err,Vector2(delta.x,delta.z).length())
+			close+=1
+		if turn>deg_to_rad(2.0): turns+=1
+		ticks=frame
+		if b.grounded: break
+	print("MOTION_BOW ticks=",ticks," final_column=",close," peak_deg=",rad_to_deg(peak)," >2deg=",turns," max_horizontal_column_m=",err," landed=",b.grounded," touchdown_m=",b.pos.distance_to(perches[0]))
+	ck(b.grounded and close>60 and b.pos.distance_to(perches[0])<.0001,"rocking bow descent reached real moving support")
+	ck(peak<=deg_to_rad(2.0) and turns==0,"rocking bow direction changes at most 2 degrees per 60Hz tick")
+	ck(err<.001,"final descent stays in bow-local vertical column")
+
+func target_height()->void:
+	var world:=Ridge.new()
+	var root_space:=Node3D.new()
+	var flock:=Node3D.new()
+	world.add_child(root_space)
+	root_space.add_child(flock)
+	flock.position=Vector3(9,13,-17)
+	flock.rotation=Vector3(.17,.47,-.09)
+	var centre:=Vector3(4,.7,6)
+	var radius:=20.0
+	var seed:=-1
+	var raw:=Vector3.ZERO
+	# Independently find a procedural target in the previously unsampled belt.
+	# Construction starts a vulture at 0.65r; mirror (if selected) is retained.
+	for i in 250:
+		var a:=fposmod(float(i)*.0131,TAU)
+		var p:=Vector3(cos(a)*radius*.65,sin(a*2.1)*1.2,sin(a)*radius*.65)
+		var control:=Motion.new(i,"vulture",radius,p,0.0)
+		var goal:=control._local_goal()
+		var dist:=Vector2(goal.x,goal.z).length()
+		if dist>1.13*radius:
+			seed=i
+			raw=goal
+			break
+	var groups:=Habitat.prepare(world,flock,centre,radius,"vulture",1.0,[seed],false)
+	var b:Motion=groups[0].motion
+	var nominal:=b._local_goal()
+	var flat_calls:=world.height_calls
+	# Change the parent pose after construction as the sea root would be.
+	root_space.position=Vector3(-41,0,22)
+	var pose:=world.within(flock,world)
+	var target:=pose*(centre+raw)
+	world.peak=Vector2(target.x,target.z)
+	var state:=b._rng.state
+	var a:=fposmod(float(seed)*.0131,TAU)
+	var initial:=Vector3(cos(a)*radius*.65,sin(a*2.1)*1.2,sin(a)*radius*.65)
+	var control:=Motion.new(seed,"vulture",radius,initial,0.0)
+	b._rng.state=control._rng.state
+	var before:=world.height_calls
+	var corrected:=pose*(centre+b._local_goal())
+	var extra_queries:=world.height_calls-before
+	var rng_unchanged:=b._rng.state==state
+	# Reset to the seed state, not control's state after the reference goal.
+	b._rng.state=Motion.new(seed,"vulture",radius,initial,0.0)._rng.state
+	world.peak_height=61.0
+	b._return_over()
+	var return_site:=pose*(centre+b._return_site)
+	var over_waypoint:=b._goal.y-b._return_site.y
+	var descent_ok:=return_site.y>=66.9999 and over_waypoint>=1.9999
+	var good:=seed>=0 and nominal==raw and Vector2(corrected.x,corrected.z).distance_to(world.peak)<.0001 and absf(corrected.y-37.0)<.0001 and rng_unchanged and extra_queries==1 and descent_ok
+	print("HEIGHT_GOAL seed=",seed," reach=",Vector2(raw.x,raw.z).length()," nominal_y=",target.y," goal_y=",corrected.y," peak=",world.peak," goal_xz=",Vector2(corrected.x,corrected.z)," same_rng=",rng_unchanged," nominal_queries=",flat_calls," decision_queries=",extra_queries," return_site_y=",return_site.y," return_clearance_local_y=",over_waypoint," pass=",good)
+	ck(seed>=0 and Vector2(raw.x,raw.z).length()>radius,"height fixture reaches outside original sampled radius")
+	ck(nominal==raw and rng_unchanged and extra_queries==1,"procedural floor preserves clear goals and private RNG with one decision lookup")
+	ck(Vector2(corrected.x,corrected.z).distance_to(world.peak)<.0001 and absf(corrected.y-37.0)<.0001,"exact transformed target includes terrain and species clearance")
+	ck(descent_ok,"return overflight remains above newly clamped waypoint")
+	world.free()
 
 ## Timings of the former path: same dummy MultiMesh calls, noise, transform,
 ## original data layout and the original path formula. Never used by game.
@@ -275,10 +384,23 @@ func each_map(id:String)->void:
 			if restored: break
 		ck(restored,"multiple previously blocked sea sites revalidate")
 		# Same real sea parent, separate native Forward+ decorative gull route;
-		# no shearwater signal is fabricated by this Dummy renderer test.
+		# actual shearwater material selection is checked, not rendered visibility.
 		var birds=Sea.new()
-		birds.setup(w,[[Vector3(0,14,16),14.0,3]],0)
+		birds.setup(w,[[Vector3(0,14,16),14.0,3]],Sea.ABOUT)
 		birds.set_process(false)
+		var fog_kinds:=0
+		for child in birds.get_children():
+			if not child is MultiMeshInstance3D: continue
+			var mat:=child.material_override as ShaderMaterial
+			if mat==null or mat.shader==null: continue
+			var gull:bool=child.multimesh==birds._mm.gull
+			var shearwater:bool=child.multimesh==birds._mm.shearwater
+			if not (gull or shearwater): continue
+			fog_kinds+=1
+			var shader_source:=FileAccess.get_file_as_string(mat.shader.resource_path)
+			ck(("fog_disabled" in shader_source)==shearwater,"only the actual shearwater material bypasses scene fog")
+			ck((mat.get_shader_parameter("live_gull")==true)==gull,"only the actual native gull enables gull pose and shading")
+		ck(fog_kinds==2,"both native seabird material variants exercised")
 		birds.prepare_live_gulls()
 		for i in 120: birds._process(1.0/60.0)
 		ck(birds._gull_groups.size()==3 and birds.birds[0].has("live"),"native SeaBirds decorative gull path")
@@ -297,6 +419,8 @@ func each_map(id:String)->void:
 
 func run()->void:
 	motion()
+	rocking_bow()
+	target_height()
 	for id:String in FLOCKS: await each_map(id)
 	print("BIRD_LIVE_TRIAL: ",checks," checks, ",failures," failures")
 	await let_sounds_go()
