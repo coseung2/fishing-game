@@ -62,22 +62,31 @@ func carried_together(camp, what: String) -> void:
 	var unheld := 0
 	var fewest := 9
 	var ticks := 0
+	var leap := 0.0
+	var stood := []
 	while (g.f.hands_full > 0.0 or not camp._moves.is_empty()) and ticks < 300:
 		await physics_frame
 		ticks += 1
 		var lines := 0
+		var starts := []
 		if not camp._moves.is_empty() and not g.gear.hands.right.is_visible_in_tree(): unheld += 1
 		for gear in [g.gear] + camp.kits.map(func(kit): return kit.get_meta("gear")):
 			if not gear.line.is_visible_in_tree(): continue
 			lines += 1
+			starts.append(gear.tip.global_position)
 			if not gear.pieces[11].is_visible_in_tree(): unseen += 1
 			var near := INF
 			# Not get_faces(): that keeps the shape it was first asked for.
 			for v in gear.line.mesh.surface_get_arrays(0)[Mesh.ARRAY_VERTEX]: near = minf(near, gear.line.to_global(v).distance_to(gear.pieces[11].to_global(Vector3(0, .09, 0))))
 			apart = maxf(apart, near)
 		fewest = mini(fewest, lines)
+		# No line begins where none did a moment ago.
+		if not stood.is_empty():
+			for at: Vector3 in starts: leap = maxf(leap, stood.map(func(was: Vector3) -> float: return was.distance_to(at)).min())
+		stood = starts
 	check(ticks > 15 and unseen == 0 and unheld == 0 and apart < .03 and fewest == 3, "%s: line and rod go together: %.3f m apart, %d without a rod, %d without a hand, %d lines, %d ticks" % [what, apart, unseen, unheld, fewest, ticks])
-	print("CARRIED %s apart %.3f unseen %d lines %d ticks %d" % [what, apart, unseen, fewest, ticks])
+	check(leap < .25, "%s: no line leaps from one rod to another: %.2f m in a tick" % [what, leap])
+	print("CARRIED %s leap %.2f apart %.3f unseen %d lines %d ticks %d" % [what, leap, apart, unseen, fewest, ticks])
 
 
 func run() -> void:

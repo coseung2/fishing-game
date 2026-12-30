@@ -159,6 +159,7 @@ func show_hands(dt: float) -> void:
 	_moves.pop_front()
 	_moving = 0.0
 	if _moves.is_empty(): game.show_rod()
+	else: show_hands(0.0) # The next begins in this very picture.
 
 
 ## A move is over: the rod it was about is where it belongs.
