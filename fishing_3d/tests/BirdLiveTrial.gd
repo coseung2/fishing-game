@@ -253,17 +253,21 @@ func ridge_path()->void:
 		world.peak_height=at_peak.y+peak.y
 		bird._route(Motion.State.GLIDE,end,10,0)
 		var speed:=0.0
+		var vertical_legs:=true
 		var clearance:=INF
 		var dt:=.002
 		for k in ceili(bird._duration/dt)+1:
 			var done:=bird._advance(dt)
 			speed=maxf(speed,absf(bird._velocity.y))
+			if peak.y==20 and bird.pos.x>start.x+.001 and bird.pos.x<end.x-.001:
+				vertical_legs=vertical_legs and bird.pos.y>=20.99
 			var at:=flock.transform*(centre+bird.pos)
 			if Vector2(at.x,at.z).distance_squared_to(world.peak)<.01:
 				clearance=minf(clearance,at.y-world.peak_height)
 			if done: break
 		print("BIRD_CLIMB peak=",peak," clearance=",clearance," vertical_mps=",speed," duration=",bird._duration)
 		ck(is_finite(clearance) and clearance>.9 and bird.pos.is_equal_approx(end),"steep route clears crest and reaches goal")
+		if peak.y==20: ck(vertical_legs,"deep cliff requires vertical climb before crossing and descent after")
 		ck(speed<=10.01,"bounded climb and descent at early or high crest")
 	var before:=world.height_calls
 	bird._route(Motion.State.DEPART,Vector3(1900,110,0),20)

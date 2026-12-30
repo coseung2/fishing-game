@@ -23,6 +23,8 @@ var allow_depart := true
 var air_sites := PackedVector3Array()
 ## Optional terrain clamp for a procedural waypoint, installed by the habitat.
 var clear_local_goal: Callable
+const MAX_IN_FLIGHT_LIFT := 12.0
+const MAX_LIFT_SPEED := 10.0
 var survey_path: Callable
 var _lift := Vector3.ZERO
 var _rise := Vector2.ZERO
@@ -343,10 +345,15 @@ func survey_terrain(world, pose:Transform3D)->void:
 	var ramp := maxf(12.0,height * 2.0) / distance
 	var rise_end := maxf(first - stride,first * .5)
 	var fall_start := minf(last + stride,(1.0 + last) * .5)
+	# A deep obstruction needs a separate vertical climb and descent.
+	# Cross on the surveyed XZ curve so a shortcut cannot hit another ridge.
+	if height > MAX_IN_FLIGHT_LIFT:
+		rise_end = 0.0
+		fall_start = 1.0
 	# smoothstep has peak slope 1.5. If the leg is too short for a
 	# 10 m/s lift, start climbing before moving along the cubic or finish
 	# descending above the goal. Keep the original cubic and clearance.
-	var min_ramp := 1.5 * height / (10.0 * _duration)
+	var min_ramp := 1.5 * height / (MAX_LIFT_SPEED * _duration)
 	var climb := maxf(min_ramp,minf(ramp,rise_end))
 	var descent := maxf(min_ramp,minf(ramp,1.0 - fall_start))
 	_rise = Vector2(rise_end - climb,rise_end)

@@ -256,9 +256,9 @@ static func prepare(world, node: Node3D, centre: Vector3, radius: float,
 		elif margin>0.0:
 			air=maxf(air,float(world.drawn_height(p.x,p.z))+margin-middle.y)
 	var survey:Callable
-	# The harbour already covers the full curve with CoastAir. OpenSea's
-	# moving root sails above a submerged bed. Keep the low water-channel
-	# routes on their own surveyed air sites.
+	# CoastAir handles the harbour. OpenSea sails above a submerged bed.
+	# Nonempty air_sites cover both river channels (swallows) and
+	# surveyed open water (terns and cormorants).
 	if coast==null and world.place_id!="open_sea" and air_sites.is_empty():
 		survey=func(bird:Motion)->void:
 			var pose:Transform3D=world.within(node,world)
