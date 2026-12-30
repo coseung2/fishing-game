@@ -117,7 +117,7 @@ func run() -> void:
 	cast.timer = -.01
 	check(not cast.tick(.02) and cast.kept.robbed and cast.tug() == 0.0, "stolen bait cannot invent a take")
 	story.ends = FloatBite.TAKE
-	for pair in [["mist_valley", "bottom"], ["sanbit_reservoir", "float"], ["sanbit_reservoir", "lure"]]:
+	for pair in [["", "bottom"], ["sanbit_reservoir", "float"], ["sanbit_reservoir", "lure"]]:
 		var old = make_cast(story, pair[0], pair[1])
 		check(not old.bottom_weight(), "legacy place or different rig is not weight")
 		old.phase = "bite"

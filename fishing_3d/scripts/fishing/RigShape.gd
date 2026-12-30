@@ -24,7 +24,7 @@ const RIGS := {
 	"float_deep": {"kind": FLOAT, "model": &"long", "near": 3.0, "far": 15.0, "past": 3.0},
 	"bottom": {"kind": WEIGHT, "model": 75.0, "near": 5.0, "far": 40.0, "past": 10.0},
 	"lure": {"kind": LURE, "model": &"", "near": 3.0, "far": 30.0, "past": 6.0},
-	"wakasagi": {"kind": FLOAT, "model": &"short", "near": 2.0, "far": 6.0, "past": 0.0},
+	"wakasagi": {"kind": FLOAT, "model": &"short", "near": 2.0, "far": 12.0, "past": 0.0},
 }
 const SEA_FLOAT := {"kind": FLOAT, "model": &"hole", "near": 3.0, "far": 20.0, "past": 5.0}
 const FULL := 1.0
