@@ -138,7 +138,10 @@ func _unwedge(dir: Vector3, hanging: bool) -> void:
 		reset_physics_interpolation()
 		return
 
-func climb_height() -> float: return CLIMB_WET if position.y < -.2 else CLIMB
+func in_water() -> bool: return global_position.y < -.2
+
+
+func climb_height() -> float: return CLIMB_WET if in_water() else CLIMB
 
 
 ## Where a climb straight on would set the feet, or INF: then a hop is a hop.
@@ -146,10 +149,11 @@ func climb_to(dir: Vector3) -> Vector3:
 	var hit := KinematicCollision3D.new()
 	if dir.length_squared() < .5 or not test_move(global_transform.translated(Vector3.UP * .05), dir * .45): return Vector3.INF
 	var hop := global_transform.translated(Vector3.UP * .70)
-	# A hop is enough, unless it only sets the feet on a bank too steep to stand on.
+	# A hop is enough. Out of the water it may only set the feet on a bank too steep
+	# to stand on: that one is climbed. On dry land such a bank keeps its way round.
 	var steep := false
 	if not test_move(hop, dir * .45):
-		steep = test_move(hop.translated(dir * .45), Vector3.DOWN * .75, hit) and hit.get_normal().y < cos(floor_max_angle)
+		steep = in_water() and test_move(hop.translated(dir * .45), Vector3.DOWN * .75, hit) and hit.get_normal().y < cos(floor_max_angle)
 		if not steep: return Vector3.INF
 	var climb := climb_height()
 	if test_move(global_transform, Vector3.UP * (climb + .05)): return Vector3.INF
@@ -163,7 +167,7 @@ func climb_to(dir: Vector3) -> Vector3:
 		var there := over.origin + hit.get_travel()
 		if Vector2(there.x, there.z).length() > bound: return Vector3.INF
 		# A thin rail is no place to stand: there is floor before and behind.
-		if steep and there.y < position.y + .5: continue # Not a hollow in the bank.
+		if steep and there.y < global_position.y + .5: continue # Not a hollow in the bank.
 		if _supported_at(there) and _supported_at(there + dir * .14) and _supported_at(there - dir * .14): return there
 	return Vector3.INF
 
