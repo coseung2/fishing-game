@@ -8,6 +8,7 @@ var w: Variant:
 		return w
 const MapCatalog=preload('res://maps/MapCatalog.gd')
 const Teeth=preload('res://scripts/fishing/Teeth.gd')
+const RigShape=preload('res://scripts/fishing/RigShape.gd')
 const MapPicker=preload('res://maps/MapPicker.gd')
 const FishingPosition := preload("res://scripts/save/FishingPosition.gd")
 ## Resume is enabled only by the normal launcher, not isolated scenes/tools.
@@ -2383,6 +2384,9 @@ func _physics_process(dt):
 		wind.volume_db=lerpf(wind.volume_db,_ambience.wind+bias.wind+7*land-room+w.gust_db(p.position),dt*2)
 		audio.volume_db=lerpf(audio.volume_db,_ambience.birds+bias.birds+6*land-room,dt*2)
 	if f.phase in ['fight','land']: p.zoom=false
+	p.zoom_on=f.bob if f.phase in ['wait','bite'] and RigShape.told_apart(f._spot_place) and RigShape.kind(f._cast_rig,f._spot_place)==RigShape.FLOAT else Vector3.INF
+	# The dot would lie right on the float that is looked at.
+	dot.modulate.a=0.0 if p.zoom and p.zoom_on.is_finite() else 1.0
 	gear.light_up(chemlight())
 	if gv==null or not gv.active(): gear.update_gear(f, dt)
 	camp.show_hands(dt)
