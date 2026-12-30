@@ -18,7 +18,7 @@ func riffle_tail()->Vector2:
 	return RIFFLE_TAIL
 ## 견지 자리에 서려고 물에 들어갈 수 있는 깊이(m). 깊은 소(약 1.5~2.5 m)는
 ## 못 들어간다. 자리는 깊이 0.25~0.55 m에 있다(scripts/fishing/Gyeonji.gd).
-const WADE:=.60
+const WADE:=.85
 var pebbles=[]
 ## The big bank rocks riverbed() sets, as (x, size, z); the kit's boulders
 ## keep clear of them.
@@ -1316,6 +1316,6 @@ func life():
 	if dress==null: flock(Vector3(cx(30),15,30),22,2,1.9,Color('b9bec2'),Color('3b3f45'),2.4)
 	fish_rises(keep('rise_spots',scan_rise_spots.bind(80,2.5,-.45)),9.0,.3,Color('6d7462'))
 	# The falls roar from upstream; each riffle chatters as you pass it.
-	emitter('res://maps/audio/waterfall.ogg',Vector3(cx(FALL_Z),2.5,FALL_Z+2),18,3.0,140)
+	emitter('res://maps/audio/waterfall.ogg',Vector3(cx(FALL_Z),2.5,FALL_Z+2),7,2.0,140)
 	for z:float in RIFFLES:
-		emitter('res://maps/audio/riffle_near.ogg',Vector3(cx(z),.3,z),6,-4.0,45)
+		emitter('res://maps/audio/riffle_near.ogg',Vector3(cx(z),.3,z),7,-9.0,45)

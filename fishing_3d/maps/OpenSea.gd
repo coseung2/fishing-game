@@ -61,6 +61,7 @@ const SEA_FAR:=7000.0
 
 func _init():
 	super()
+	wade=.04 # Over the rail there is only deep water.
 	walk_radius=9.0
 	view_far=SEA_FAR+200.0
 	_anchors=UpperHelm.get_anchors(UpperHelm.ROOT_DEFAULT,DECK)

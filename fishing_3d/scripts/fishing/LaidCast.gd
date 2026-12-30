@@ -2,14 +2,15 @@ extends RefCounted
 ## A cast whose rod lies on its stand: what Angling holds for the rod in the
 ## hand, kept aside while the angler does something else. It waits and bites
 ## by the same clock and the same story (FloatBite), so laying a rod down or
-## taking it up changes nothing the fish does. A take nobody comes for costs
-## the bait: the rod then stands there just as before, and only bringing it in
-## shows the bare hook.
+## taking it up changes nothing the fish does. A take nobody comes for may end
+## with the fish hooked by itself (Hooked), tugging there until it is found, or
+## with the bait left or gone: only bringing it in shows a bare hook.
 ## Tackle draws it, so it has the names Tackle reads of Angling.
 
 ## How long a fish holds on, and how long until it tries again (s).
 const RigShape := preload("res://scripts/fishing/RigShape.gd")
 const TipBite := preload("res://scripts/fishing/TipBite.gd")
+const Hooked := preload("res://scripts/fishing/Hooked.gd")
 const HOLDS := 12.0
 const AGAIN := Vector2(14.0, 34.0)
 const NEVER := -1.0e6
@@ -68,6 +69,15 @@ static func lifted(at: float) -> float:
 	return .03 + .055 * smoothstep(0.0, .35, at) + sin(at * 5.0) * .012
 
 
+## A fish that hooked itself while nobody came.
+func on_the_hook() -> bool:
+	return phase == "bite" and not dragged and float(kept.get("held_from", -1.0)) >= 0.0
+
+
+func _held_tug() -> float:
+	return Hooked.tug(timer - float(kept.held_from), float(kept.get("held_own", 0.0)))
+
+
 func out() -> bool:
 	return phase in ["wait", "bite"]
 
@@ -81,6 +91,9 @@ func bottom_weight() -> bool:
 ## bait, then a run every so often once it has it. The rod's nod, its bell and
 ## its alarm all come from this and from nothing else.
 func tug() -> float:
+	if on_the_hook():
+		var lies := -.45 if drops and bottom_weight() else .05
+		return lerpf(lies, 1.0, _held_tug())
 	if bottom_weight():
 		return TipBite.pull(kept.get("story"), timer, drops) if out() else 0.0
 	if dragged and phase == "bite":
@@ -133,6 +146,7 @@ func tick(dt: float) -> bool:
 					return false
 				phase = "bite"
 				timer = 0.0
+				kept["held_from"] = -1.0
 				_bites += 1
 				# A newly acquired fish starts with its own slack, even if this
 				# rod previously wound a fish tight before it was laid.
@@ -143,11 +157,36 @@ func tick(dt: float) -> bool:
 				return true
 		"bite":
 			if not bottom_weight(): bob.y = lifted(timer) if drops else -.09 + sin(timer * 17.0) * .09
-			if timer > HOLDS:
-				phase = "wait"
-				drops = false
-				_bare()
+			if on_the_hook():
+				if not bottom_weight(): bob.y = sin(timer * 3.0) * .02 - .012 - .42 * _held_tug()
+				if timer - float(kept.held_from) > float(kept.get("held_for", 0.0)):
+					phase = "wait"
+					drops = false
+					kept["held_from"] = -1.0
+					_bare()
+			elif timer > HOLDS: _left_alone()
 	return false
+
+
+func _left_alone() -> void:
+	var story = kept.get("story")
+	var dice: RandomNumberGenerator = kept.get("_hold_dice") if kept.get("_hold_dice") is RandomNumberGenerator else RandomNumberGenerator.new()
+	var style: StringName = story.style if story != null else &"drag"
+	var how := Hooked.HELD if not dragged and story != null else Hooked.BARE
+	if how == Hooked.HELD:
+		how = Hooked.left(style, str(kept.get("_cast_rig", "")) == "bottom", bail_open, 0.0, dice.randf(), dice.randf())
+	if how == Hooked.HELD:
+		kept["held_from"] = timer
+		kept["held_for"] = Hooked.holds_for(dice.randf())
+		kept["held_own"] = dice.randf()
+		if bottom_weight():
+			drops = dice.randf() < .6
+			kept["taken_up"] = 0.0
+		return
+	phase = "wait"
+	drops = false
+	if how == Hooked.SPAT: _again(story)
+	else: _bare()
 
 
 ## The bait is gone: nothing more comes to this hook.

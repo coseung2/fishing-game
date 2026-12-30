@@ -359,7 +359,7 @@ func update_gear(f, dt := 0.0):
 			rest = TAUT_TIP
 			if f.phase in ['wait', 'bite']: tug += TipBite.sway(_shiver)
 		if dt>0.0: nod=lerpf(nod,maxf(-.02,rest+tug*.34),1.0-exp(-dt*28.0))
-		if dt>0.0 and f is Node and f.held and f.slack_bite(): reel.wind(crank_dt*1.4)
+		if dt>0.0 and f is Node and f.held and (f.slack_bite() or f.taking_in()): reel.wind(crank_dt*1.4)
 		var spin = f.get('spin')
 		if spin != null and f.phase == 'wait':
 			# The water's pull on a lure being wound, its blade's throb, a twitch.
@@ -658,8 +658,15 @@ static func _pull(f) -> float:
 	var story = f.get('story') if f is Node else null
 	if f is Node and _hangs(f) == Shape.WEIGHT:
 		if f.phase not in ['wait', 'bite'] or story == null: return 0.0
+		if f.on_the_hook():
+			# It lies there, the line fallen or just tight, and tugs now and then.
+			var lies: float = lerpf(-.45, .06, f.taken_up) if f.drops else .06
+			return lerpf(lies, 1.0, f.held_tug())
 		var pull := TipBite.pull(story, f.told(), _dropping(f))
+		# A tap has to run up a slack line first.
+		if f.phase == 'wait': pull *= lerpf(1.0, .45, f.loose_share())
 		return maxf(pull, lerpf(pull, .35, f.taken_up)) if pull < 0.0 else pull
+	if f is Node and f.has_method('on_the_hook') and f.on_the_hook(): return .04 + .9 * f.held_tug()
 	if story != null and f is Node and f.told() < 0.0 and Shape.told_apart(str(f.get('_spot_place'))):
 		# A touch that barely stirs so small a float does not haul the rod down.
 		return story.tug(f.told()) * TipBite.NIBBLE_SCALE
@@ -689,6 +696,10 @@ func _draw_up(f, dt: float) -> void:
 				loose += .7 * (1.0 - smoothstep(.15, .9, _touched))
 		elif _dropping(f): loose = 1.5
 		else: loose = (.30 if f.phase == 'bite' else .62) * (1.0 - smoothstep(.0, .45, _pull(f)))
+		# What the throw left lying between the rod and the rig, until it is wound up.
+		var left = f.get('loose_line') if f is Node else null
+		if left != null and f.phase == 'wait' and f.get('spin') == null:
+			loose = loose * lerpf(.35, 1.0, f.loose_share()) + .75 * f.loose_share()
 	elif f.phase == 'flight': loose = 0.0
 	elif f.phase == 'retrieve': loose = .18 if f.get('clung') == null else 0.0
 	# Drawn up at once, let down slowly.

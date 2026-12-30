@@ -85,6 +85,7 @@ func cast(degrees:float,charge_ticks:int)->bool:
 	return true
 
 func begin_wind()->Dictionary:
+	f.loose_line=0.0 # The line is tight already: HookedTrial winds up the slack.
 	var before:=clock_snapshot()
 	mouse(true)
 	check(f.phase=="retrieve" and f.held and f.clung==null and f._can_settle,"fresh held manual retrieve from wait")

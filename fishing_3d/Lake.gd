@@ -2091,6 +2091,11 @@ func _input(e):
 				if gv!=null and gv.active():
 					gv.reel_up()
 				elif camp.hand<0: camp.gather()
+				elif f.on_the_hook():
+					# Winding in finds the fish that is on it.
+					f.taken_up=1.0
+					f.click(true,p,w)
+					f.click(false,p,w)
 				elif f.phase in ['wait','bite','retrieve'] and f.spin==null: f.reel_up()
 				elif f.phase!='retrieve': f.cancel()
 			KEY_I: menu('bag')
@@ -2327,7 +2332,7 @@ func _physics_process(dt):
 	elif _cover_cue_on:
 		_cover_cue_on=false
 	# Wading, the legs push a wake before them.
-	if p.position.y<-.04: w.pass_water(&'legs',p.position,0.0,.15,dt)
+	if p.position.y<-.04: w.pass_water(&'legs',p.position,0.0,.08,dt)
 	if w.has_method('tread'): w.tread(p.position,Vector2(p.velocity.x,p.velocity.z).length(),dt,p.low,f.phase in ['wait','bite','retrieve','fight','land'])
 	if screen!='play': return
 	var sanbit := _sanbit_weather_world()
