@@ -66,7 +66,9 @@ func run() -> void:
 	check(rings >= 4 and rings <= 7, "committed tear produces repeated bounded rings: %d" % rings)
 	cast.drops = true
 	check(cast.tug() < 0.0, "reverse pulls have signed slack")
-	check(not tell(camp, cast, 1.5, .02), "slack does not ring as going away")
+	var shaken := 0
+	for i in 60: shaken += int(tell(camp, cast, .02 + i * .02, .02))
+	check(shaken == 1, "a fish coming in shakes the bell once, then the line hangs: %d" % shaken)
 	check(cast.give().drops and cast.give().story == story, "pickup preserves drop and story")
 	# The existing alarm wheel can signal reverse line travel, but a negative
 	# pull must not subtract from the accumulated travel or ring the bell.

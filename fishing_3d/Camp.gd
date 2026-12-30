@@ -23,6 +23,10 @@ const REACH := 3.4
 const APART := .34
 ## A committed pull rings repeatedly rather than depending on oscillation.
 const WEIGHT_BELL_INTERVAL := .42
+## A touch rings it lightly, yet over the wind and the birds. A fish that comes
+## in with the weight shakes it once and leaves it still, the line hanging.
+const KNOCK_DB := -8.0
+const SHAKEN_DB := -5.0
 const STOOL := 'res://assets/models/folding_wooden_stool.glb'
 const STOOL_HIGH := .44
 
@@ -629,8 +633,8 @@ func _tell(slot: int, tug: float, dt: float) -> void:
 				# Use the existing story's knock starts, not the regular wind
 				# sway. Repeated committed pulls ring at a bounded cadence.
 				if cast.phase == 'wait' and TipBite.knock_bell(cast.kept.get('story'), cast.timer - dt, cast.timer):
-					_sound(stand.get_meta('bell_sound'), TackleSounds.BELL, slot, -18.0)
-				var pulling: bool = cast.phase == 'bite' and tug > .25
+					_sound(stand.get_meta('bell_sound'), TackleSounds.BELL, slot, KNOCK_DB)
+				var pulling: bool = cast.phase == 'bite' and tug > .25 and not cast.drops
 				var elapsed: float = told.get('weight_bell_elapsed', 0.0)
 				if pulling:
 					elapsed += dt
@@ -639,6 +643,9 @@ func _tell(slot: int, tug: float, dt: float) -> void:
 						elapsed = 0.0
 				else: elapsed = 0.0
 				told['weight_bell_elapsed'] = elapsed
+				var comes: bool = cast.phase == 'bite' and cast.drops
+				if comes and not told.get('comes', false): _sound(stand.get_meta('bell_sound'), TackleSounds.BELL, slot, SHAKEN_DB)
+				told['comes'] = comes
 				told.pulling = pulling
 			else:
 				if tug > .25 and not told.pulling: _sound(stand.get_meta('bell_sound'), TackleSounds.BELL, slot, linear_to_db(tug))
