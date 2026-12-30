@@ -8,6 +8,7 @@ extends "res://ui/Page.gd"
 
 const Graphics := preload("res://scripts/save/Graphics.gd")
 const KeyGuide := preload("res://ui/KeyGuide.gd")
+const ShaderStock := preload("res://scripts/save/ShaderStock.gd")
 const TABS := [["display", "화면"], ["graphics", "그래픽"], ["sound", "소리"], ["controls", "조작"], ["licenses", "라이선스"]]
 const LICENSE_FILES := ["res://Credits.txt", "res://THIRD_PARTY_LICENSES.txt", "res://RUST_LIBRARY_NOTICES.txt"]
 const CONFIRM_SECONDS := 10.0
@@ -108,6 +109,7 @@ var _confirm_left := 0.0
 var _confirm_prev := {}
 var _confirm_active := false
 var _stat_at := 0.0
+var _preparing := false
 var _stat_text := ""
 
 
@@ -541,17 +543,55 @@ func _display_of(one: Graphics) -> Dictionary:
 ## Puts everything chosen on the page on the game, once. Screen mode, size and
 ## monitor then wait ten seconds for "유지"; until then the old ones stay written down.
 func apply_choices() -> void:
-	if _confirm_active or g.same_as(live): return
+	if _confirm_active or _preparing or g.same_as(live): return
 	var old := _display_of(live)
 	live.take(g)
 	var fresh := _display_of(live)
 	_put_display(old)
 	_write_down()
 	_put_display(fresh)
-	live.apply(game.get_viewport(), game.w)
-	live.apply_display()
+	if ShaderStock.due(live): await _prepare(_put_on)
+	else: _put_on()
 	if old != fresh: _start_confirm(old)
 	_show_tab(tab)
+
+
+func _put_on() -> void:
+	live.apply(game.get_viewport(), game.w)
+	live.apply_display()
+
+
+## The page waits under a line of its own while the new choice's shaders are
+## made. The words are on the screen first: putting it on is itself felt.
+func _prepare(put_on: Callable) -> void:
+	_preparing = true
+	var sheet := Control.new()
+	sheet.set_anchors_and_offsets_preset(PRESET_FULL_RECT)
+	sheet.mouse_filter = MOUSE_FILTER_STOP
+	add_child(sheet)
+	var dim := Kit.backdrop(.6)
+	dim.set_anchors_and_offsets_preset(PRESET_FULL_RECT)
+	sheet.add_child(dim)
+	var center := CenterContainer.new()
+	center.set_anchors_and_offsets_preset(PRESET_FULL_RECT)
+	sheet.add_child(center)
+	var stack := VBoxContainer.new()
+	stack.custom_minimum_size.x = 420
+	stack.add_theme_constant_override(&"separation", 14)
+	center.add_child(stack)
+	var words := say("새 설정에 맞게 준비하는 중 · 처음 한 번만 걸려요", 19, Kit.CREAM)
+	words.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	stack.add_child(words)
+	var strip := Kit.bar(4.0)
+	strip.custom_minimum_size.y = 4
+	stack.add_child(strip)
+	var fill: ColorRect = strip.get_child(1)
+	fill.anchor_right = 0.0
+	for i in 3: await get_tree().process_frame
+	put_on.call()
+	await ShaderStock.prepare(get_tree(), func(part: float) -> void: fill.anchor_right = part)
+	sheet.queue_free()
+	_preparing = false
 
 
 ## Says so when the choice could not be kept for the next time.
@@ -666,6 +706,7 @@ func _revert_confirm() -> void:
 
 func handle_input(event: InputEvent) -> bool:
 	if not visible: return false
+	if _preparing: return true
 	if event is InputEventKey and event.pressed and not event.is_canceled() \
 			and not event.ctrl_pressed and not event.alt_pressed and not event.meta_pressed:
 		var code: Key = event.physical_keycode if event.physical_keycode != KEY_NONE else event.keycode

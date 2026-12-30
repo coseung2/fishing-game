@@ -16,6 +16,7 @@ var _arrival_id := Maps.DEFAULT
 const SETTLE := 10 # Frames for the first pipelines, under the picture.
 const FADE := 0.7
 const Kit := preload("res://ui/Kit.gd")
+const ShaderStock := preload("res://scripts/save/ShaderStock.gd")
 ## The part of the line each stage fills, and roughly how long the building of
 ## the place takes (s): it gives no count of its own, so the line slows
 ## towards the stage's end instead of stopping.
@@ -133,6 +134,11 @@ func _load_covered() -> void:
 	await game.aquarium.rehearse()
 	game.p.eye.current = game.screen != 'tank'
 	note_prepared(_card)
+	# Chosen before this version or this card: the second set of shaders.
+	if ShaderStock.due(game.graphics):
+		_first = true
+		_stage("화면 설정에 맞게 준비하는 중", .95)
+		await ShaderStock.prepare(get_tree(), func(part: float) -> void: _goal = lerpf(.95, .995, part))
 	await _reveal_prepared()
 
 
