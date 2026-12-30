@@ -180,9 +180,35 @@ func native() -> void:
 	ck(timed.ready_for_travel(B) and fake.asks==[A] and fake.gets.is_empty(),"draining reader cannot issue new requests")
 	timed.shutdown()
 
+## Real places, with every script, shader and picture they preload: one looked
+## at and left for another, as the cards are, then ready to be built.
+func real_places() -> void:
+	var skies: Script=load("res://maps/SkyShaders.gd")
+	var looked:="res://maps/EstuaryBreakwater.gd"
+	var chosen:="res://maps/JejuRocks.gd"
+	ck(not ResourceLoader.has_cached(looked) and not ResourceLoader.has_cached(chosen),"places not read before")
+	var r:=Reader.new(null,func():skies.ready())
+	r.browse(looked,0)
+	r.browse(looked,350)
+	ck(r.pending_count()==1,"a real place is read from its card")
+	var there:=false
+	for i in 6000:
+		await process_frame
+		r.poll()
+		if not there and r.ready_for_travel(chosen):
+			there=true
+			ck(r.held() is Script and r.held().resource_path==chosen and r.held().can_instantiate(),"the chosen place can be built")
+		if there and r.pending_count()==0: break
+		OS.delay_msec(2)
+	ck(there and r.pending_count()==0,"both places read and collected")
+	var other: Script=load(looked)
+	ck(other!=null and other.can_instantiate(),"the place only looked at is whole")
+	r.shutdown()
+
 func run()->void:
 	deterministic()
 	await native()
+	await real_places()
 	# Production entrypoint contract, independent of executing the asset map.
 	var lake:=FileAccess.get_file_as_string("res://Lake.gd")
 	ck(lake.contains("if away and chrome.travel_open and not chrome.settings_open and picker.is_visible_in_tree():"),"hover requires actual visible card and no settings")
