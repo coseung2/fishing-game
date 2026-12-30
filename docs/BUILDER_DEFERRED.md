@@ -87,6 +87,23 @@ Registration 글자 폭은 place-font의 독립 측정 글꼴을 유지한다.
 `BuilderDeferredTrial.gd`의 CI 마커는 정상/작업/합류/폐기/순서를
 별도로 확인한다. 미승인 작업 스레드 keep 콜백은 push_error로 거부한다.
 
+### 네이티브 비동기 리소스 요청
+
+Godot 4.8의 `ResourceLoader.load_threaded_request`는 중첩 자식 로드의
+중복 실행과 완료 후 읽기가 관측되었으므로, 새 런타임 호출은 메인
+스레드나 `later()` 안에서도 자동 통과하지 않는다. 기존 세 곳만
+`maps/builder_deferred_exceptions.json`의 경로/함수/개수/함수 토큰
+해시/측정 사유를 모두 대조해 허용한다. 일반 `ResourceLoader.load`를
+전용 스레드에서 수행하는 경로는 이 규칙의 대상이 아니다.
+
+검사는 리터럴 `ResourceLoader` 수신자의 직접 멤버 호출/참조,
+괄호 및 이름 타입 캐스트(예: `(ResourceLoader as Object)`)와
+리터럴 메서드 이름을 쓰는 `Callable`, `call`, 인덱스 접근 등을
+확인한다. 동적 별칭·변수·헬퍼 래퍼, 조합/계산된 메서드 문자열,
+`Engine.get_singleton`으로 얻은 객체 및 임의의 간접 디스패치는
+이 토큰 검사로 추적하지 않으므로 별도 소스 리뷰가 필요하다.
+자동 검사 통과를 그런 호출의 부재나 안전성 보장으로 해석하지 않는다.
+
 MapBase.gd는 SHARED 변경이므로 **11개 맵 모두 공식 도구로 다시 굽는다.**
 기존 .key/.bin을 직접 고치거나 검증을 우회하지 않는다. 변경된
 장소별 ALSO와 기존 source dependency guard는 그대로 유지한다.

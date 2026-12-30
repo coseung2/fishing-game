@@ -1181,13 +1181,16 @@ func _tend_travel() -> void:
 		if not _script_card.ready_for_travel(MapCatalog.find(_travel_to).get('script','')): return
 		preload('res://maps/SkyShaders.gd').ready() # Boot has, if it ran.
 		_ahead_id=_travel_to
-		_ahead=MapCatalog.create(_ahead_id)
+		_ahead=_new_ahead(_ahead_id)
 		_ahead_work=Thread.new()
 		_ahead_work.start(_ahead.make)
 		return
 	_start_when_ready=false
 	if travel(_travel_to): menu('play',_start_click)
 	_end_trip()
+
+func _new_ahead(id: String) -> Node3D:
+	return MapCatalog.create(id)
 
 # The current script is retained until the active builder joins and the map
 # takes ownership. Closing cards while a builder winds down cannot drop it.
@@ -2782,16 +2785,35 @@ func leave() -> void:
 	set_audio(false)
 	_quit_game()
 
+var _closing_note: Label
+
+func _show_closing_if_slow(started_ms: int) -> void:
+	if _closing_note != null or Time.get_ticks_msec() - started_ms <= 300: return
+	# Above the travel cover, even when the paused menu or its HUD is hidden.
+	var overlay := CanvasLayer.new()
+	overlay.layer = 100
+	add_child(overlay)
+	_closing_note = Kit.words(Label.new(), 17, Kit.CREAM)
+	_closing_note.text = "닫는 중"
+	overlay.add_child(_closing_note)
+	_closing_note.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_RIGHT)
+	_closing_note.position -= Vector2(24, 20)
+
 func _quit_game() -> void:
 	# Save and mute have already happened. Keep frames pumping until all
 	# owned card readers have joined; no blocking join or abandoned Thread.
+	var started_ms := Time.get_ticks_msec()
 	_forget_script_card()
 	if _script_card.pending_count()>0:
-		await _script_card.drain_before_quit(get_tree())
+		await _script_card.drain_before_quit(get_tree(), _show_closing_if_slow.bind(started_ms))
 	# Likewise let an already running map builder finish while its renderer
 	# work can still be serviced. _exit_tree joins it once; no arrival.
 	while _ahead_work!=null and _ahead_work.is_alive():
+		_show_closing_if_slow(started_ms)
 		await get_tree().process_frame
+	_finish_quit()
+
+func _finish_quit() -> void:
 	get_tree().quit()
 
 func _step_back() -> void:

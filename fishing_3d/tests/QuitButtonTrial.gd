@@ -44,7 +44,7 @@ class QuitProbe extends "res://Lake.gd":
 	func set_audio(enabled):
 		if not enabled: trace.append("audio")
 		super(enabled)
-	func _quit_game() -> void:
+	func _finish_quit() -> void:
 		trace.append("quit")
 		var stored_wear:=Wear.new()
 		stored_wear.load_for(f.equipment.path.trim_suffix(".tackle-v1.json"))
@@ -356,11 +356,47 @@ func ask(b: Button) -> void:
 	for i in 2: await process_frame
 
 
+# Explicitly exercise the production close pump, not a replacement quit
+# sequence. A held builder makes the duration independent of scene complexity.
+func slow_builder_close() -> void:
+	var room := DirAccess.create_temp("quit-builder-XXXXXX")
+	var probe := make_probe(room.get_current_dir())
+	probe.set_process(false)
+	probe.set_physics_process(false)
+	dirty_exit_state(probe)
+	var release := Semaphore.new()
+	probe._ahead_work = Thread.new()
+	check(probe._ahead_work.start(release.wait) == OK, "start controlled builder")
+	var started := Time.get_ticks_msec()
+	probe.leave()
+	check(probe.leaving and probe.trace == ["position","audio"] and probe._closing_note == null,
+		"save and mute immediately; no closing label or quit while first waiting")
+	probe.notification(Node.NOTIFICATION_WM_CLOSE_REQUEST)
+	probe.leave()
+	var frames := 0
+	while probe._closing_note == null and Time.get_ticks_msec() - started < 3000:
+		await process_frame
+		frames += 1
+	if probe._closing_note != null:
+		var overlay := probe._closing_note.get_parent() as CanvasLayer
+		check(Time.get_ticks_msec() - started > 300 and frames > 0 and overlay != null and overlay.layer > 90
+			and probe._closing_note.is_visible_in_tree() and probe._closing_note.text == "닫는 중",
+			"long wait displays one small note above the travel cover with frames pumping")
+	else: check(false, "missing delayed builder close notice")
+	check(probe.trace == ["position","audio"], "duplicate requests never quit while builder is active")
+	release.post()
+	var deadline := Time.get_ticks_msec() + 3000
+	while probe.trace.size() < 3 and Time.get_ticks_msec() < deadline: await process_frame
+	check(probe.trace == ["position","audio","quit"] and not probe._ahead_work.is_alive(), "quit once after builder finishes")
+	probe.free()
+	await process_frame
+
 func run() -> void:
 	var args:=OS.get_cmdline_user_args()
 	if not args.is_empty() and args[0]=="--reopen-fixture":
 		reopen_fixture(args)
 		return
+	await slow_builder_close()
 	await fail_position_on_window_close()
 	for kind:String in ["equipment","purse","home","bycatch"]:
 		await fail_store_on_close(kind,kind in ["equipment","home"])
@@ -405,7 +441,7 @@ func run() -> void:
 	press(b)
 	confirmed = lake.leaving
 	saved_before_quit=lake.before_quit
-	check(main_trace==["position","audio","quit"],"real menu close saves before muting and quit")
+	check(main_trace==["position","audio","quit"] and lake._closing_note == null,"real menu closes in the same frame without flashing a closing label")
 	var saved:Dictionary=saved_before_quit.get("position",{})
 	check(saved.get("place","")==lake.map_id and saved.get("position",Vector3.ZERO).is_equal_approx(Vector3(8.25,.72,31.5)) \
 		and is_equal_approx(saved.get("yaw",0.0),.37) and is_equal_approx(saved.get("pitch",0.0),-.23),"actual position and view persisted at quit")

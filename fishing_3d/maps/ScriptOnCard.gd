@@ -122,14 +122,14 @@ func _read(path: String, explicit: bool, frame: int) -> bool:
 ## guarantee completion of an ordinary ResourceLoader.load. Keep pumping
 ## main frames until all readers have finished and have been joined, without
 ## abandoning a Thread or joining it while alive.
-func drain_before_quit(tree: SceneTree) -> bool:
+func drain_before_quit(tree: SceneTree, on_wait := Callable()) -> void:
 	_draining=true
 	cancel()
 	poll()
 	while not _readers.is_empty():
+		if on_wait.is_valid(): on_wait.call()
 		await tree.process_frame
 		poll()
-	return true
 
 ## A normal quit has no owned readers by the time the scene exits.
 ## External scene teardown may still have readers; never abandon them.
