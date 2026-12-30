@@ -362,6 +362,29 @@ func survey_terrain(world, pose:Transform3D)->void:
 	_duration *= _curve_span.y - _curve_span.x
 
 
+# Cover the same curve interval in the longer lift time. Linearly brake
+# from unit progress to cruise, then mirror the ramp to leave at unit
+# speed. The area under the speed profile must equal the original span.
+func _ramp_progress(elapsed:float, duration:float, span:float)->float:
+	var edge := minf(duration * .5,span * .85)
+	var cruise := (span - edge) / (duration - edge)
+	var t := minf(elapsed,duration - elapsed)
+	var braking := minf(t,edge)
+	var progress := cruise*t + (1.0-cruise)*braking*(1.0-.5*braking/edge)
+	return progress if elapsed <= duration*.5 else span-progress
+
+
+func _curve_progress(phase:float)->float:
+	if _rise.y == 0.0:
+		# Separate vertical legs meet the deep crossing at rest.
+		return smoothstep(0.0,1.0,phase)
+	if _rise.x < 0.0 and phase < _rise.y:
+		return _ramp_progress(phase-_rise.x,_rise.y-_rise.x,_rise.y)
+	if _fall.y > 1.0 and phase > _fall.x:
+		return 1.0-_ramp_progress(_fall.y-phase,_fall.y-_fall.x,1.0-_fall.x)
+	return phase
+
+
 func _advance(dt: float) -> bool:
 	_time = minf(_time + dt, _duration)
 	var s := _time / _duration
@@ -369,7 +392,7 @@ func _advance(dt: float) -> bool:
 	if _lift != Vector3.ZERO:
 		var phase := lerpf(_curve_span.x,_curve_span.y,s)
 		var weight := smoothstep(_rise.x,_rise.y,phase) * (1.0 - smoothstep(_fall.x,_fall.y,phase))
-		s = clampf(phase,0.0,1.0)
+		s = _curve_progress(phase)
 		pos = _curve(s) + _lift * weight
 	else:
 		pos = _curve(s)

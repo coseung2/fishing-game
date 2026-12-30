@@ -240,6 +240,8 @@ func ridge_path()->void:
 		ck(bird._rng.state==rng and bird.pos.is_equal_approx(end) and largest<.3,"continuous flight retains RNG and endpoint")
 		ck(probes<=31 and world.height_calls==calls,"bounded route probes and no interpolation queries")
 	# A low first sample and a deep midpoint need more time to climb.
+	# These level curves isolate the 10 m/s additive lift component.
+	# An ascending base curve can produce a higher combined vertical speed.
 	flock.rotation=Vector3.ZERO
 	for peak in [Vector2(1,-.2),Vector2(10,20)]:
 		bird.pos=start
@@ -269,6 +271,35 @@ func ridge_path()->void:
 		ck(is_finite(clearance) and clearance>.9 and bird.pos.is_equal_approx(end),"steep route clears crest and reaches goal")
 		if peak.y==20: ck(vertical_legs,"deep cliff requires vertical climb before crossing and descent after")
 		ck(speed<=10.01,"bounded climb and descent at early or high crest")
+	# Ordinary glides carry 70% speed through the endpoint. Probe both
+	# short ramps with nonzero incoming and outgoing horizontal velocity.
+	for phase in [.05,.95]:
+		reference.pos=start
+		reference._velocity=Vector3.RIGHT*10
+		reference._route(Motion.State.GLIDE,end,10)
+		reference._advance(phase*2)
+		var peak:=flock.transform*(centre+reference.pos)
+		world.peak=Vector2(peak.x,peak.z)
+		world.peak_height=peak.y-.2
+		bird.pos=start
+		bird._velocity=Vector3.RIGHT*10
+		bird._route(Motion.State.GLIDE,end,10)
+		var dt:=bird._duration/1000
+		var jump:=0.0
+		var peak_lift_speed:=0.0
+		var gap:=INF
+		for k in 1000:
+			var vx:=bird._velocity.x
+			bird._advance(dt)
+			jump=maxf(jump,absf(vx-bird._velocity.x))
+			peak_lift_speed=maxf(peak_lift_speed,absf(bird._velocity.y))
+			var at:=flock.transform*(centre+bird.pos)
+			if Vector2(at.x,at.z).distance_squared_to(world.peak)<.01:
+				gap=minf(gap,at.y-world.peak_height)
+		print("BIRD_GLIDE phase=",phase," max_delta_vx=",jump," exit=",bird._velocity.x," gap=",gap)
+		ck(bird._duration>2 and peak_lift_speed<=10.01,"extended glide limits added vertical speed")
+		ck(jump<1.0 and absf(bird._velocity.x-7.0)<.8,"extended glide retains smooth horizontal speed")
+		ck(is_finite(gap) and gap>.9,"extended glide clears crest")
 	var before:=world.height_calls
 	bird._route(Motion.State.DEPART,Vector3(1900,110,0),20)
 	ck(world.height_calls-before<=31,"kilometre departure has bounded terrain cost")
