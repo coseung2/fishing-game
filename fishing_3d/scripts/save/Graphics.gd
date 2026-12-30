@@ -12,6 +12,12 @@ const PRESETS := ['low', 'medium', 'high', 'ultra']
 const WINDOWS := ['windowed', 'fullscreen', 'exclusive']
 const VSYNCS := ['disabled', 'enabled', 'adaptive', 'mailbox']
 const UPSCALES := ['off', 'fsr', 'fsr2']
+## What the engine speaks to the graphics card through. It is settled before
+## anything of the game runs, so it stands in a file of its own that the engine
+## reads at its start (project.godot, project_settings_override).
+const DRIVERS := ['vulkan', 'd3d12']
+const DRIVER_FILE := 'renderer.cfg'
+const DRIVER_KEY := 'rendering_device/driver.windows'
 const AA := ['off', 'fxaa', 'smaa', 'msaa2x', 'msaa4x', 'msaa8x', 'msaa4x_smaa', 'taa']
 const SHADOWS := ['low', 'medium', 'high', 'ultra']
 const REFLECTIONS := ['low', 'medium', 'high']
@@ -22,7 +28,7 @@ const SIZES := [Vector2i(1280, 720), Vector2i(1600, 900), Vector2i(1920, 1080), 
 const FSR2_SCALES := [50, 59, 67, 100]
 const DEFAULT_PRESET := 'high'
 const DEFAULTS := {
-	'preset': 'high', 'window': 'fullscreen', 'size': Vector2i(1280, 720), 'monitor': 0,
+	'driver': 'vulkan', 'preset': 'high', 'window': 'fullscreen', 'size': Vector2i(1280, 720), 'monitor': 0,
 	'vsync': 'enabled', 'fps': 0, 'scale': 100, 'upscale': 'off', 'sharp': 0.2,
 	'aa': 'msaa4x', 'shadows': 'high', 'ao': true, 'gi': true, 'fog': true,
 	'reflections': 'high', 'textures': 4, 'mips': 0.0, 'brightness': 1.0,
@@ -53,6 +59,7 @@ static var _last_shadow_filter := int(ProjectSettings.get_setting(
 	"rendering/lights_and_shadows/directional_shadow/soft_shadow_filter_quality", -1))
 
 var path := ''
+var driver: String = DEFAULTS.driver
 var preset: String = DEFAULTS.preset
 var window_mode: String = DEFAULTS.window
 var window_size: Vector2i = DEFAULTS.size
@@ -96,6 +103,7 @@ static func _default_monitor() -> int:
 
 
 func _reset() -> void:
+	driver = DEFAULTS.driver
 	preset = DEFAULTS.preset
 	window_mode = DEFAULTS.window
 	window_size = DEFAULTS.size
@@ -120,6 +128,7 @@ func _reset() -> void:
 func _read() -> void:
 	var file := ConfigFile.new()
 	if file.load(path) != OK: return
+	driver = _pick_str(file, 'driver', DRIVERS, DEFAULTS.driver)
 	preset = _pick_str(file, 'preset', PRESETS + ['custom'], DEFAULTS.preset)
 	window_mode = _pick_str(file, 'window', WINDOWS, DEFAULTS.window)
 	var size_v: Variant = file.get_value(SECTION, 'size', DEFAULTS.size)
@@ -181,6 +190,7 @@ func store() -> bool:
 	if path == '': return false
 	var file := ConfigFile.new()
 	file.load(path)
+	file.set_value(SECTION, 'driver', driver)
 	file.set_value(SECTION, 'preset', preset)
 	file.set_value(SECTION, 'window', window_mode)
 	file.set_value(SECTION, 'size', window_size)
@@ -199,11 +209,21 @@ func store() -> bool:
 	file.set_value(SECTION, 'textures', textures)
 	file.set_value(SECTION, 'mips', snappedf(mips, .001))
 	file.set_value(SECTION, 'brightness', snappedf(brightness, .001))
-	return file.save(path) == OK
+	return file.save(path) == OK and _store_driver()
+
+
+## Written only when it differs, and never for a choice never made.
+func _store_driver() -> bool:
+	var at := path.get_base_dir().path_join(DRIVER_FILE)
+	var file := ConfigFile.new()
+	var there := file.load(at) == OK
+	if str(file.get_value('rendering', DRIVER_KEY, DEFAULTS.driver)) == driver and (there or driver == DEFAULTS.driver): return true
+	file.set_value('rendering', DRIVER_KEY, driver)
+	return file.save(at) == OK
 
 
 ## Every choice, by its name here.
-const ITEMS := ['preset', 'window_mode', 'window_size', 'monitor', 'vsync', 'fps', 'scale', 'upscale', 'sharp',
+const ITEMS := ['driver', 'preset', 'window_mode', 'window_size', 'monitor', 'vsync', 'fps', 'scale', 'upscale', 'sharp',
 	'aa', 'shadows', 'ao', 'gi', 'fog', 'reflections', 'textures', 'mips', 'brightness']
 
 
@@ -243,6 +263,9 @@ func set_option(id: String, value: Variant, keep := true) -> bool:
 			apply_preset(value)
 			store()
 			return true
+		'driver':
+			if not (value is String and DRIVERS.has(value)): return false
+			driver = value
 		'window':
 			if not (value is String and WINDOWS.has(value)): return false
 			window_mode = value

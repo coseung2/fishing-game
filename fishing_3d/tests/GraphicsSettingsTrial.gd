@@ -292,6 +292,17 @@ func run() -> void:
 	check(is_equal_approx(hidden.scaling_3d_scale, 1.0) and hidden.msaa_3d == Viewport.MSAA_DISABLED, "headless apply leaves the viewport untouched")
 	hidden.free()
 	var missing := Graphics.new(dir.path_join("no-such-folder").path_join("settings.cfg"))
+	# The driver goes into the file the engine reads at its start.
+	var spoken := DirAccess.create_temp("driver")
+	var pick = Graphics.new(spoken.get_current_dir().path_join("settings.cfg"))
+	var note: String = spoken.get_current_dir().path_join(Graphics.DRIVER_FILE)
+	check(pick.store() and not FileAccess.file_exists(note), "the driver never chosen writes nothing")
+	check(pick.set_option("driver", "d3d12") and not pick.set_option("driver", "d3d11"), "DirectX 12 can be chosen, one the engine has not cannot")
+	var told := ConfigFile.new()
+	check(told.load(note) == OK and told.get_value("rendering", Graphics.DRIVER_KEY, "") == "d3d12", "and the engine will read it")
+	check(Graphics.new(pick.path).driver == "d3d12" and pick.preset == "high", "it is kept, and is no part of the preset")
+	check(pick.set_option("driver", "vulkan") and told.load(note) == OK and told.get_value("rendering", Graphics.DRIVER_KEY, "") == "vulkan", "and back")
+	check(ProjectSettings.get_setting("application/config/project_settings_override", "") == "user://" + Graphics.DRIVER_FILE, "the project names that file")
 	check(missing.store() == false, "a store that cannot be written reports failure")
 	check(missing.set_option("scale", 75) and missing.scale == 75, "a failed store still keeps the choice for this run")
 

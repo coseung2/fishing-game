@@ -23,6 +23,7 @@ const DESC := {
 	"fps": "1초에 그리는 화면 수의 상한이에요. 낮추면 발열과 소음이 줄어요.",
 	"brightness": "화면 전체의 밝기예요.",
 	"scale": "풍경을 그리는 해상도예요. 낮추면 빨라지고, 100%를 넘기면 나뭇잎이 덜 자글거리지만 부담이 크게 늘어요.",
+	"driver": "게임을 다시 켜면 바뀌어요.",
 	"upscale": "낮은 해상도로 그린 풍경을 또렷하게 키워 속도를 높여요. FSR 2.2를 쓰면 MSAA와 TAA는 꺼져요.",
 	"sharp": "FSR로 키운 화면의 느낌이에요. 왼쪽일수록 또렷하고 오른쪽일수록 부드러워요.",
 	"aa": "계단처럼 보이는 테두리와 자글거림을 줄여요. MSAA는 배수가 높을수록 부담이 커요.",
@@ -41,6 +42,7 @@ const PRESET_WORDS := {"low": "낮음", "medium": "보통", "high": "높음", "u
 const WINDOW_WORDS := {"windowed": "창", "fullscreen": "테두리 없는 전체 화면", "exclusive": "전체 화면(독점)"}
 const VSYNC_WORDS := {"disabled": "끔", "enabled": "켬", "adaptive": "느릴 때만 끔", "mailbox": "켬 (반응 빠르게)"}
 const UPSCALE_WORDS := {"off": "끔", "fsr": "AMD FSR 1.0", "fsr2": "AMD FSR 2.2"}
+const DRIVER_WORDS := {"vulkan": "Vulkan", "d3d12": "DirectX 12"}
 const AA_WORDS := {"off": "끔", "fxaa": "FXAA", "smaa": "SMAA", "msaa2x": "MSAA 2배", "msaa4x": "MSAA 4배",
 	"msaa8x": "MSAA 8배", "msaa4x_smaa": "MSAA 4배 + SMAA", "taa": "TAA"}
 const SHADOW_WORDS := {"low": "낮음", "medium": "보통", "high": "높음", "ultra": "최고"}
@@ -364,6 +366,9 @@ func _build_display() -> void:
 
 
 func _build_graphics() -> void:
+	if OS.get_name() == "Windows":
+		_add_choice("driver", "그래픽 드라이버", _labelled(Graphics.DRIVERS, DRIVER_WORDS),
+			func() -> Variant: return g.driver, _set_graphics.bind("driver"))
 	var presets := ["low", "medium", "high", "ultra", "custom"]
 	_add_choice("preset", "프리셋", _labelled(presets, PRESET_WORDS),
 		func() -> Variant: return g.preset, _set_graphics.bind("preset"))
