@@ -9,6 +9,9 @@ const EXPLICIT_LIMIT := 2
 # Godot #120661: the native load_threaded API can leak nested LoadTokens
 # even after all results have been collected. Ordinary ResourceLoader.load
 # on an owned Thread keeps its nested loads on that thread.
+# Do not go back to load_threaded_request here, though it is a little faster:
+# with four workers (a four-thread PC, the CI server) it goes on reading a
+# place's preloads after saying it is done, and quitting then hangs or crashes.
 class Loader extends RefCounted:
 	func cached(path: String) -> Resource:
 		return ResourceLoader.get_cached_ref(path)
