@@ -1263,12 +1263,14 @@ func east_breakwater():
 	var concrete=surface('concrete_wall_004',.35,Color('d5d2ca'))
 	var length=ROOT_Z+30.0
 	if scanned:
-		var tool:=Mesher.surface()
-		Harbour.cast(tool,Vector3(EAST_X,-8.0,0),4.4,9.96,-30.0,ROOT_Z+.4,7.5,21,.05)
-		Harbour.cast(tool,Vector3(EAST_X+1.75,DECK-.05,0),.8,1.15,-28.5,ROOT_Z+.4,7.5,22,.05)
+		var make:=func()->SurfaceTool:
+			var tool:=Mesher.surface()
+			Harbour.cast(tool,Vector3(EAST_X,-8.0,0),4.4,9.96,-30.0,ROOT_Z+.4,7.5,21,.05)
+			Harbour.cast(tool,Vector3(EAST_X+1.75,DECK-.05,0),.8,1.15,-28.5,ROOT_Z+.4,7.5,22,.05)
+			return tool
 		var east_wall_material:=Harbour.cast_concrete(Color('625f59'),.38)
 		east_wall_material.set_shader_parameter('inner_wall_fill',1.0)
-		var east_wall:=Timber.put(self,tool,east_wall_material)
+		var east_wall:=HarbourBake.put(self,'harbour_east_cast',[EAST_X,DECK,ROOT_Z],make,east_wall_material)
 		east_wall.name='SolbaramCastEastWall'
 		solid(Vector3(EAST_X,(DECK-6)*.5,(ROOT_Z-30)*.5),Vector3(4.4,DECK+6,length))
 		lighthouse(Vector3(EAST_X-.3,DECK,-31),Color('f2efe8'))
@@ -1338,7 +1340,7 @@ func quay():
 		_harbour_life_props()
 		_place_harbour_drums()
 		apron.name='SolbaramQuayApron'
-		apron.material_override=preload('res://maps/photoreal/harbour/HarbourQuayMarks.gd').material(Vector2(20.34,38.15))
+		apron.material_override=preload('res://maps/photoreal/harbour/HarbourQuayMarks.gd').material(Vector2(20.34,38.15),self)
 		preload('res://maps/photoreal/harbour/HarbourQuayCivil.gd').add(apron)
 		var lines:=Mesher.surface()
 		for tie:Array in [[5.2,6.0],[13.0,13.0],[16.6,13.1],[24.4,27.0],[27.8,27.1],[35.6,34.0]]: Harbour.rope(lines,Vector3(tie[0],1.05,ROOT_Z-1.7),Vector3(tie[1],1.66,ROOT_Z+.9),.14,.016)
