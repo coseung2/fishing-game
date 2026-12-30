@@ -408,12 +408,12 @@ func _ridge_body(part:String,area:Rect2,top:Callable,seed_value:int,rock:Materia
 	var faces:=PackedVector3Array()
 	for i:int in arrays[Mesh.ARRAY_INDEX]: faces.append(points[i])
 	var shape:=ConcavePolygonShape3D.new()
-	shape.set_faces(faces)
 	var face_shape:=CollisionShape3D.new()
 	face_shape.shape=shape
 	var body:=StaticBody3D.new()
 	body.add_child(face_shape)
 	seen.add_child(body)
+	shape.set_faces(faces)
 	return arrays
 
 ## 만든 기둥의 윗면 높이를 25 cm 칸마다 적는다(풀을 얹을 자리).

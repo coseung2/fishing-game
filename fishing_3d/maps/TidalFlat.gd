@@ -227,34 +227,34 @@ func terrain():
 	preload('res://maps/photoreal/TidalMud.gd').new().setup(self,_mud)
 
 
+## Half the side of the fine floor under the weir.
+const WEIR_HALF:=10.2
+
+## The coarse collision is left out inside the weir's square: an interpolated
+## coarse triangle 6 cm above the fine pocket would win every downward ray.
+func _ground_faces(faces:PackedVector3Array)->PackedVector3Array:
+	if not place_weir: return faces
+	# The runs of corners that stay, start and end in turn.
+	var runs:PackedInt32Array=keep('weir_cut',func()->PackedInt32Array:
+		var out:=PackedInt32Array()
+		for t in range(0, faces.size(), 3):
+			var cen := (faces[t] + faces[t + 1] + faces[t + 2]) / 3.0
+			if absf(cen.x - Shape.WEIR_AT.x) <= WEIR_HALF - 0.2 and absf(cen.z - Shape.WEIR_AT.y) <= WEIR_HALF - 0.2: continue
+			if out.is_empty() or out[-1]!=t: out.append_array([t,t])
+			out[-1]=t+3
+		return out)
+	var kept := PackedVector3Array()
+	for r in range(0,runs.size(),2): kept.append_array(faces.slice(runs[r],runs[r+1]))
+	return kept
+
+
 ## The coarse ground mesh cannot follow the weir's narrow pool and crescent
 ## underfoot; a fine collision-only sheet over the ring gives the walker the
 ## same 5 mm floor as height().
 func _weir_floor()->void:
 	if _land==null: return
 	const STEP:=0.20
-	const HALF:=10.2
-	# Cut the coarse collision away inside this square first: an interpolated
-	# coarse triangle 6 cm above the fine pocket would win every downward ray.
-	for c in _land.get_children():
-		if c is StaticBody3D:
-			for ch in c.get_children():
-				if ch is CollisionShape3D:
-					var cs := (ch as CollisionShape3D).shape
-					if cs is ConcavePolygonShape3D:
-						var old := (cs as ConcavePolygonShape3D).get_faces()
-						# The runs of corners that stay, start and end in turn.
-						var runs:PackedInt32Array=keep('weir_cut',func()->PackedInt32Array:
-							var out:=PackedInt32Array()
-							for t in range(0, old.size(), 3):
-								var cen := (old[t] + old[t + 1] + old[t + 2]) / 3.0
-								if absf(cen.x - Shape.WEIR_AT.x) <= HALF - 0.2 and absf(cen.z - Shape.WEIR_AT.y) <= HALF - 0.2: continue
-								if out.is_empty() or out[-1]!=t: out.append_array([t,t])
-								out[-1]=t+3
-							return out)
-						var kept := PackedVector3Array()
-						for r in range(0,runs.size(),2): kept.append_array(old.slice(runs[r],runs[r+1]))
-						(cs as ConcavePolygonShape3D).set_faces(kept)
+	const HALF:=WEIR_HALF
 	var n:=int(HALF*2.0/STEP)
 	var verts:PackedVector3Array=keep('weir_floor',func()->PackedVector3Array:
 		var out:=PackedVector3Array()
@@ -294,12 +294,12 @@ func _weir_floor()->void:
 		faces[k]=snapped[idx[k]]
 	var surface:=ConcavePolygonShape3D.new()
 	surface.backface_collision=true
-	surface.set_faces(faces)
 	var body:=StaticBody3D.new()
 	var collider:=CollisionShape3D.new()
 	collider.shape=surface
 	body.add_child(collider)
 	patch.add_child(body)
+	surface.set_faces(faces)
 
 # --- The evening ---------------------------------------------------------------
 
