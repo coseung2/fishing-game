@@ -8,6 +8,8 @@ extends RefCounted
 ## Tackle draws it, so it has the names Tackle reads of Angling.
 
 ## How long a fish holds on, and how long until it tries again (s).
+const RigShape := preload("res://scripts/fishing/RigShape.gd")
+const TipBite := preload("res://scripts/fishing/TipBite.gd")
 const HOLDS := 12.0
 const AGAIN := Vector2(14.0, 34.0)
 const NEVER := -1.0e6
@@ -47,6 +49,11 @@ var _tapped_for := []
 static func of(kept_values: Dictionary) -> RefCounted:
 	var cast = new()
 	cast.kept = kept_values
+	# The hand may have wound part of a drop-back before laying this rod.
+	# It belongs to this cast, not the next rod taken into the hand.
+	cast.kept["taken_up"] = float(kept_values.get("taken_up", 0.0))
+	# By the time a rod is set on its stand the weight is down.
+	cast.kept["sunk"] = 1.0
 	for key in ["phase", "timer", "target", "start", "bob", "power", "bail_open", "drops"]:
 		cast.set(key, kept_values[key])
 	# The fish's time at the bait is still to come: one clock holds both here.
@@ -65,10 +72,17 @@ func out() -> bool:
 	return phase in ["wait", "bite"]
 
 
-## How hard the fish pulls at the rod now, 0 to 1: a tap or two as it tries the
+## The actual cast, not a later change of the selected rig.
+func bottom_weight() -> bool:
+	return RigShape.kind(str(kept.get("_cast_rig", "")), str(kept.get("_spot_place", ""))) == RigShape.WEIGHT
+
+
+## How hard the fish pulls at the rod now, signed for a floatless weight: a tap or two as it tries the
 ## bait, then a run every so often once it has it. The rod's nod, its bell and
 ## its alarm all come from this and from nothing else.
 func tug() -> float:
+	if bottom_weight():
+		return TipBite.pull(kept.get("story"), timer, drops) if out() else 0.0
 	if dragged and phase == "bite":
 		# A fish has the trailing lure and holds against the drag.
 		return .84 + .16 * absf(sin(timer * 9.0))
@@ -109,7 +123,7 @@ func tick(dt: float) -> bool:
 	timer += dt
 	match phase:
 		"wait":
-			bob.y = .03 + sin(timer * 3.0) * .033
+			if not bottom_weight(): bob.y = .03 + sin(timer * 3.0) * .033
 			if timer >= 0.0:
 				var story = kept.get("story")
 				if story != null and story.ends != story.TAKE:
@@ -120,10 +134,15 @@ func tick(dt: float) -> bool:
 				phase = "bite"
 				timer = 0.0
 				_bites += 1
-				drops = story.style == story.LIFT if story != null else drops_back(target, int(kept.get("index", 0)), _bites)
+				# A newly acquired fish starts with its own slack, even if this
+				# rod previously wound a fish tight before it was laid.
+				if bottom_weight(): kept["taken_up"] = 0.0
+				if story != null:
+					drops = story.bottom_drops() if bottom_weight() else story.style == story.LIFT
+				else: drops = drops_back(target, int(kept.get("index", 0)), _bites)
 				return true
 		"bite":
-			bob.y = lifted(timer) if drops else -.09 + sin(timer * 17.0) * .09
+			if not bottom_weight(): bob.y = lifted(timer) if drops else -.09 + sin(timer * 17.0) * .09
 			if timer > HOLDS:
 				phase = "wait"
 				drops = false

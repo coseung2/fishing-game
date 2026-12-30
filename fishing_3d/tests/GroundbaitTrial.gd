@@ -120,6 +120,8 @@ func _cast(actor, angler, world, seed_value: int) -> void:
 	actor.click(false, angler, world)
 	seed(seed_value)
 	actor.tick(actor.FLIGHT_S, angler, null, world)
+	# What a weight takes to sink comes on top of the wait that is measured here.
+	if actor.weighed(): actor.timer += actor.sink_s()
 
 
 func _in_range(value: float, low: float, high: float) -> bool:
@@ -174,7 +176,7 @@ func _cast_wait() -> void:
 		for n in 5: actor.ground.feed(actor.target)
 		seed(5000 + i)
 		actor.tick(actor.FLIGHT_S, angler, null, world)
-		var wait: float = -actor.timer
+		var wait: float = -actor.timer - actor.sink_s()
 		_check(actor.phase == "wait" and is_equal_approx(actor.gathered, 1.0), "full gather is read before feeding")
 		_check(_in_range(wait, 20.0 * 1.3 * .4 * empty, 48.0 * 1.3 * .4 * empty), "bottom wait with full gather by day is 16.64-39.94 s: %.3f" % wait)
 	seed(4100)
@@ -187,7 +189,7 @@ func _cast_wait() -> void:
 	actor.click(false, angler, world)
 	for n in 5: actor.ground.feed(actor.target)
 	actor.tick(actor.FLIGHT_S, angler, null, world)
-	_check(is_equal_approx(actor.timer, want_full), "full gather scales the same single draw by .4 and day by 1.3")
+	_check(is_equal_approx(actor.timer + actor.sink_s(), want_full), "full gather scales the same single draw by .4 and day by 1.3")
 	_check(is_equal_approx(float(actor.ground.strongest()[1]), 1.0), "feeding the same spot after landing keeps it capped")
 	# Other hours scale the bottom wait by their own factor.
 	for hour in ["dawn", "dusk", "night"]:

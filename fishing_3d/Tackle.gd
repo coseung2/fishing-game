@@ -1,6 +1,11 @@
 extends Node3D
 const Teeth := preload('res://scripts/fishing/Teeth.gd')
+const Walker := preload('res://Walker.gd')
 const HookRig := preload('res://assets/HookRig.gd')
+const Shape := preload('res://scripts/fishing/RigShape.gd')
+const TipBite := preload('res://scripts/fishing/TipBite.gd')
+const Floats := preload('res://assets/floats/Floats.gd')
+const Sinker := preload('res://assets/floats/Sinker.gd')
 const TackleFinish := preload('res://assets/TackleFinish.gd')
 var reel := preload('res://assets/SpinningReel.gd').new()
 var pieces=[]
@@ -9,6 +14,8 @@ var bob=Node3D.new()
 var _lying:=0.0
 const Chemlight := preload('res://assets/Chemlight.gd')
 const FLOAT_TOP := 0.203 + .017
+## How far the tip bends to a weight that the line is drawn up to.
+const TAUT_TIP := .10
 ## The float's bottom (StrikeFloat.PROFILE) and the leader hanging under it
 ## to the hook; the leader length is chosen inside the 25-45 cm brief.
 const FLOAT_BOTTOM := -.103
@@ -22,6 +29,23 @@ var _float_light: Node3D
 var _dark := 0.0
 var float_finish: ShaderMaterial
 var _float: MeshInstance3D
+## Every float made so far by its model, &'' the old one, and which is on now.
+var _floats := {}
+var _model := &''
+var _tie := FLOAT_BOTTOM
+## Seconds since the float came down: it lies on the water until the shot
+## under it has sunk, and is drawn upright.
+var _down := 0.0
+## Where the cast this rod itself threw was to fall. One it is handed, on a
+## stand or from it, has long come to rest.
+var _threw_at := Vector3.INF
+const LIES := 1.45
+const STANDS := Vector2(.35, 1.25)
+## The weight of a bottom rig, and how much of the way down it has gone.
+var _weight: Node3D
+var _sunk := 0.0
+## Seconds since it touched the bed: the line falls loose, then is drawn up.
+var _touched := 0.0
 var lure := preload('res://assets/SpinnerLure.gd').new()
 var tip: Marker3D = Marker3D.new()
 var line=MeshInstance3D.new()
@@ -142,6 +166,10 @@ func setup(w,cam,bare:=false):
 	bob.add_child(float_body)
 	float_finish = float_body.material_override
 	_float = float_body
+	_floats[&''] = float_body
+	_weight = Sinker.build(Shape.of('bottom').model)
+	bob.add_child(_weight)
+	_weight.hide()
 	bob.add_child(lure)
 	lure.hide()
 	# For the dark: one on the rod's last hand's breadth, one on the float.
@@ -324,7 +352,14 @@ func update_gear(f, dt := 0.0):
 		_arm_out=0.0
 		var dropping:=_dropping(f)
 		var tug: float=_pull(f)
-		if dt>0.0: nod=lerpf(nod,(-.02 if dropping else AT_REST)+tug*.34,1.0-exp(-dt*28.0))
+		var rest: float = -.02 if dropping else AT_REST
+		if _hangs(f) == Shape.WEIGHT:
+			# Drawn up to the weight the tip stands a little bent, so that a fish
+			# coming in is seen as well as one going off.
+			rest = TAUT_TIP
+			if f.phase in ['wait', 'bite']: tug += TipBite.sway(_shiver)
+		if dt>0.0: nod=lerpf(nod,maxf(-.02,rest+tug*.34),1.0-exp(-dt*28.0))
+		if dt>0.0 and f is Node and f.held and f.slack_bite(): reel.wind(crank_dt*1.4)
 		var spin = f.get('spin')
 		if spin != null and f.phase == 'wait':
 			# The water's pull on a lure being wound, its blade's throb, a twitch.
@@ -415,10 +450,26 @@ func update_gear(f, dt := 0.0):
 		var spin = f.get('spin')
 		var dragged: bool = f.get('dragged') == true
 		var spun: bool = spin != null or dragged or (f.phase in ['flight', 'fight', 'land'] and f.get('rig') == 'lure' and f.casts_lure())
-		_float.visible = not spun
+		var weighed: bool = not spun and _hangs(f) == Shape.WEIGHT
+		_tie_on(f)
+		_float.visible = not spun and not weighed
+		# With a fish on, only the line is seen going down to it.
+		_weight.visible = weighed and f.phase not in ['fight', 'land']
 		lure.visible = spun and f.phase not in ['fight', 'land']
 		if spun: lure.swim(spin.heading if spin != null else (f.target - f.start), spin.turned if spin != null else f.timer * 30.0, spin.life if spin != null else .3)
 		out.y += surface
+		if f.phase == 'flight':
+			_threw_at = f.target
+			_sunk = 0.0
+			_down = 0.0
+			_touched = 0.0
+		elif f.get('target') == _threw_at: _down += dt
+		else:
+			_sunk = 1.0
+			_down = STANDS.y
+			_touched = 9.0
+		if weighed:
+			if f.phase in ['wait', 'bite']: out = _on_the_bed(f, surface, dt)
 		bob.global_position = out
 		float_finish.set_shader_parameter('water_height', surface)
 		# Lifted from below, it has no weight under it and lies over.
@@ -426,10 +477,11 @@ func update_gear(f, dt := 0.0):
 		var told = f.get('story')
 		if told != null and f is Node and f.phase in ['wait', 'bite']: lying = 1.25 * smoothstep(1.0, 1.7, f.timer) if _dropping(f) else told.moved(f.told()).z
 		_lying = move_toward(_lying, lying, dt * 5.0) if dt > 0.0 else lying
-		bob.global_rotation = Vector3(_lying, 0, 0)
+		if _model != &'' and f.phase == 'wait' and _down < STANDS.y: _lying = LIES * (1.0 - smoothstep(STANDS.x, STANDS.y, _down))
+		bob.global_rotation = _weight_lies(f) if weighed else Vector3(_lying, 0, 0)
 		if f.phase=='flight': _connect_cast_line(out,cast_heading,travel,f.power)
 		else: connect_hanging_line(out,surface)
-		if spun:
+		if spun or (weighed and f.phase in ['wait', 'bite']):
 			_hide_leader()
 		else:
 			_update_leader(f, dt)
@@ -553,6 +605,43 @@ func reach(to: Vector3, amount: float, axis:=Vector3.UP, thick:=.019) -> void:
 ## What the line holds; a bare dictionary standing in for Angling has none.
 static func _limit(f) -> float: return f.line_limit() if f is Object else 106.0
 
+## What is on the end of the line of this cast, by its rig and its place.
+static func _hangs(f) -> StringName:
+	var from = f.kept if f is LaidCast else f
+	return Shape.kind(str(from.get('_cast_rig')), str(from.get('_spot_place')))
+
+## The float of this rig is tied on: true to life where rigs are told apart,
+## the old one elsewhere.
+func _tie_on(f) -> void:
+	var from = f.kept if f is LaidCast else f
+	var want := &''
+	if Shape.told_apart(str(from.get('_spot_place'))) and _hangs(f) == Shape.FLOAT: want = Shape.of(str(from.get('_cast_rig'))).model
+	if want == _model: return
+	_model = want
+	if not _floats.has(want):
+		_floats[want] = Floats.build(want)
+		bob.add_child(_floats[want])
+	_float.visible = false
+	_float = _floats[want]
+	float_finish = _float.material_override
+	_tie = FLOAT_BOTTOM if want == &'' else Floats.tie_at(want)
+	_float_light.reparent(_float, false)
+	_float_light.position = Vector3(0, FLOAT_TOP if want == &'' else Floats.top_at(want) + .017, 0)
+
+## The weight goes down from where it fell in, and lies on the bottom there.
+func _on_the_bed(f, surface: float, dt: float) -> Vector3:
+	var bed: float = minf(world.height(f.bob.x, f.bob.z) + .02, surface)
+	var told_sunk = f.get('sunk') if f is Object else null
+	if told_sunk != null: _sunk = clampf(told_sunk, 0.0, 1.0)
+	return Vector3(f.bob.x, lerpf(surface, bed, _sunk), f.bob.z)
+
+## In the air and going down the weight leads; on the bottom it lies along the line.
+func _weight_lies(f) -> Vector3:
+	var way: Vector3 = tip.global_position - bob.global_position
+	var flat := Vector2(way.x, way.z).length()
+	var lean := atan2(flat, maxf(.01, way.y)) if f.phase == 'flight' else PI * .46 * smoothstep(.96, 1.0, _sunk)
+	return Vector3(lean, atan2(way.x, way.z), 0)
+
 static func _dropping(f) -> bool: return f.phase == 'bite' and f.get('drops') == true
 
 ## A tip bends toward the line and never past it.
@@ -567,6 +656,13 @@ static func _pull(f) -> float:
 	var guest = f.get('visitor') if f is Node else null
 	if guest != null and guest.t > 0.0: return guest.tug()
 	var story = f.get('story') if f is Node else null
+	if f is Node and _hangs(f) == Shape.WEIGHT:
+		if f.phase not in ['wait', 'bite'] or story == null: return 0.0
+		var pull := TipBite.pull(story, f.told(), _dropping(f))
+		return maxf(pull, lerpf(pull, .35, f.taken_up)) if pull < 0.0 else pull
+	if story != null and f is Node and f.told() < 0.0 and Shape.told_apart(str(f.get('_spot_place'))):
+		# A touch that barely stirs so small a float does not haul the rod down.
+		return story.tug(f.told()) * TipBite.NIBBLE_SCALE
 	return story.tug(f.told()) if story != null else LaidCast.tug_at(f.phase, f.timer, _dropping(f))
 
 ## How the line hangs now, from what pulls at it.
@@ -585,7 +681,13 @@ func _draw_up(f, dt: float) -> void:
 	elif f.get('spin') != null and f.phase == 'wait': loose = .06 + .50 * f.spin.loose
 	elif f.phase in ['wait', 'bite']:
 		# A fish going away draws it tight; one coming in lets it all fall.
-		if _dropping(f): loose = 1.5
+		if _hangs(f) == Shape.WEIGHT:
+			var pull := _pull(f)
+			loose = .10 * (1.0 - smoothstep(0.0, .45, pull)) + 1.4 * smoothstep(0.0, .5, -pull)
+			if _sunk >= 1.0:
+				_touched += dt
+				loose += .7 * (1.0 - smoothstep(.15, .9, _touched))
+		elif _dropping(f): loose = 1.5
 		else: loose = (.30 if f.phase == 'bite' else .62) * (1.0 - smoothstep(.0, .45, _pull(f)))
 	elif f.phase == 'flight': loose = 0.0
 	elif f.phase == 'retrieve': loose = .18 if f.get('clung') == null else 0.0
@@ -648,7 +750,8 @@ func connect_hanging_line(end: Vector3, surface: float) -> void:
 	# Never finer than a thread one can follow by eye out to the float.
 	var eye := get_viewport().get_camera_3d()
 	var thick := PackedFloat32Array()
-	for at in centres: thick.append(.0015 if eye == null else maxf(.0015, eye.global_position.distance_to(at) * .00040))
+	var closer := _closer(eye)
+	for at in centres: thick.append(.0015 if eye == null else maxf(.0015 * minf(1.0, closer * 2.0), eye.global_position.distance_to(at) * .00040 * closer))
 	var positions := PackedVector3Array()
 	var normals := PackedVector3Array()
 	for i in last + 1:
@@ -673,6 +776,12 @@ func connect_hanging_line(end: Vector3, surface: float) -> void:
 		line.transform = Transform3D.IDENTITY
 		line.mesh = cast_line
 	line.show()
+
+
+## How much of the usual closer view is still seen: a line kept wide enough to follow
+## by eye must not grow into a rope when it is looked at closely.
+static func _closer(eye: Camera3D) -> float:
+	return 1.0 if eye == null else minf(1.0, tan(deg_to_rad(eye.fov) * .5) / tan(deg_to_rad(Walker.CLOSER) * .5))
 
 
 ## The leader under the float, at the float's hanging point: 36 cm of line
@@ -848,11 +957,11 @@ func _update_leader(f, _dt: float) -> void:
 	var hook_size := 5
 	if f.get('hook_size') != null:
 		hook_size = int(f.get('hook_size'))
-	var anchor: Vector3 = bob.global_transform * Vector3(0.0, FLOAT_BOTTOM, 0.0)
+	var anchor: Vector3 = bob.global_transform * Vector3(0.0, _tie, 0.0)
 	var cam := get_viewport().get_camera_3d()
 	var radius := .0014
 	if cam != null:
-		radius = maxf(.00135, cam.global_position.distance_to(anchor) * .00028)
+		radius = maxf(.00135 * minf(1.0, _closer(cam) * 2.0), cam.global_position.distance_to(anchor) * .00028 * _closer(cam))
 	if info.wire:
 		leader_line.visible = false
 		leader_fuzz.visible = false

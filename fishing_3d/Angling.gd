@@ -392,6 +392,13 @@ var _rig_before_gyeonji:=Rigs.DEFAULT
 var alarm:='bell'
 ## This bite comes toward the angler and lets the line fall (LaidCast).
 var drops:=false
+## A fish that comes in with a weight leaves the line slack. Holding the button
+## winds it up, 0 to 1, and the line coming tight sets the hook: a strike into
+## slack would move nothing. Let go early, what is wound stays wound.
+var taken_up:=0.0
+const TAKE_UP_S:=.9
+func weighed()->bool: return RigShape.kind(_cast_rig,_spot_place)==RigShape.WEIGHT
+func slack_bite()->bool: return phase=='bite' and spin==null and drops and taken_up<1.0 and weighed()
 const LaidCast:=preload('res://scripts/fishing/LaidCast.gd')
 const Spots=preload('res://scripts/fishing/Spots.gd')
 const SightFish=preload('res://scripts/fishing/SightFish.gd')
@@ -460,7 +467,7 @@ func _chum_in(bait_name:String)->void:
 	if chum_read.get("kind", "")=="band" and float(chum_read.get("near", 0.0))>=1.0 and not chum_read.get("over", false):
 		chum.synced.append(target)
 	if bait_name!=Baits.CHUM_BAIT or not has_bait(bait_name): return
-	chum.feed(target,Chum.at_feet(target,cast_from,reach_of(power)),chum_read)
+	chum.feed(target,Chum.at_feet(target,cast_from,reach_here(power)),chum_read)
 	if purse==null: return
 	purse.use(bait_name)
 	_spent=bait_name
@@ -1069,9 +1076,21 @@ var cast_from:=Vector3.ZERO
 static func reach_of(at_power: float) -> float:
 	return NEAR_M+(FAR_M-NEAR_M)*pow(clampf(at_power,0.0,1.0),1.15)+PAST_M*maxf(0.0,at_power-1.0)
 
+## The same for the rig that will fly, where rigs are told apart (RigShape).
+var _aim_place:=''
+func reach_here(at_power: float) -> float:
+	if not RigShape.told_apart(_aim_place): return reach_of(at_power)
+	return RigShape.reach(_guide_rig(rig,str(Rigs.info(rig).bait)),at_power)
+
+## How far down a bottom rig's weight is, 0 at the surface to 1 on the bed.
+## Nothing takes the bait before it lies there.
+var sunk:=1.0
+func sink_s() -> float: return maxf(.2,cast_depth_m)/RigShape.SINKS
+
 ## Seconds from the float leaving the tip to the water.
 func air_s() -> float:
-	return minf(.62+.055*Vector2(target.x-start.x,target.z-start.z).length(),FLIGHT_S-RELEASE_S)
+	var seconds:=.62+.055*Vector2(target.x-start.x,target.z-start.z).length()
+	return seconds if RigShape.told_apart(_aim_place) else minf(seconds,FLIGHT_S-RELEASE_S)
 
 func flown() -> float:
 	return clampf((timer-RELEASE_S)/air_s(),0,1)
@@ -1095,6 +1114,13 @@ func _open_water(from: Vector3, dir: Vector3, far: float, world) -> Vector3:
 		at.y=0
 		if world.height(at.x,at.z)<=-.12 and not world.cast_blocked(at): return at
 		reach+=.5
+	# A long one over narrow water comes down short of the far bank.
+	reach=far
+	while RigShape.told_apart(_aim_place) and reach>SHORT_M*.5:
+		reach-=.5
+		var short:=from+dir*reach
+		short.y=0
+		if world.height(short.x,short.z)<=-.12 and not world.cast_blocked(short): return short
 	var wide:=from+dir*far
 	wide.y=0
 	return wide
@@ -1201,6 +1227,7 @@ func click(pressed,player,world,rod_strike:=false,allow_continue:=true):
 	if pressed and phase=='idle':
 		_clear_fray_marks()
 		phase='charge'
+		_aim_place='' if world==null else str(world.get('place_id'))
 		timer=0
 		power=0
 	elif not pressed and phase=='charge':
@@ -1209,7 +1236,7 @@ func click(pressed,player,world,rod_strike:=false,allow_continue:=true):
 			return
 		start=player.eye.global_position
 		var dir=-player.global_basis.z
-		target=_open_water(start,dir,reach_of(power),world)
+		target=_open_water(start,dir,reach_here(power),world)
 		var lure_far:=casts_lure()
 		if lure_far: target=_lure_target(start,dir,world)
 		target.y=0
@@ -1224,7 +1251,7 @@ func click(pressed,player,world,rod_strike:=false,allow_continue:=true):
 		_cast_rated_drag=_rated_drag_for(_cast_gear_stages)
 		# The shop has only now said whose bait it is: a lure after all, or not.
 		if casts_lure()!=lure_far:
-			var again:Vector3=_lure_target(start,dir,world) if casts_lure() else _open_water(start,dir,reach_of(power),world)
+			var again:Vector3=_lure_target(start,dir,world) if casts_lure() else _open_water(start,dir,reach_here(power),world)
 			again.y=0
 			var bed: float=world.height(again.x,again.z)
 			if bed<=-.12 and not world.cast_blocked(again):
@@ -1245,12 +1272,16 @@ func click(pressed,player,world,rod_strike:=false,allow_continue:=true):
 		stance=player.position
 		cast_from=start
 		phase='flight'
+		# What flies is what will be fished, from the moment it leaves the hand.
+		_cast_rig=_guide_rig(rig,str(Rigs.info(rig).bait))
+		sunk=0.0 if weighed() else 1.0
 		_checked_cling=false
 		casts_made+=1
 		timer=0
 		bob=start
 	elif pressed and phase=='wait' and spin==null:
 		reel_up(false,true)
+	elif pressed and slack_bite(): pass
 	elif pressed and phase=='bite' and spin==null and timer<strike_window().x:
 		# Too soon: the bait is pulled out of its lips.
 		reel_up(true,true)
@@ -1321,7 +1352,7 @@ func click(pressed,player,world,rod_strike:=false,allow_continue:=true):
 ## Where a lure comes down: a light throw drops it close by, and it is checked
 ## short of the far bank rather than flung up it.
 func _lure_target(from:Vector3,dir:Vector3,world)->Vector3:
-	var far: float=5.0+power*17.0
+	var far: float=reach_here(power) if RigShape.told_apart(_aim_place) else 5.0+power*17.0
 	var at:=from+dir*far
 	var short:=far
 	while short>maxf(3.0,far*.45):
@@ -1425,6 +1456,7 @@ func _measure_line(dt:float,eye:Transform3D,tip:Vector3):
 ## stand, by the hour it was thrown, and chummed water shortens the wait.
 const BOTTOM_WAIT_TIME := {'day': 1.3, 'dawn': 1.0, 'dusk': .9, 'night': .7}
 ## The way the fish now at the hook takes a float (FloatBite), null for a lure.
+const RigShape=preload('res://scripts/fishing/RigShape.gd')
 const FloatBite:=preload('res://scripts/fishing/FloatBite.gd')
 var story=null
 var _startled:=0
@@ -1634,6 +1666,10 @@ func _settle_at_water(world)->bool:
 	timer=_saved_wait
 	coming=_saved_coming
 	story=_saved_story
+	# Wound up off the bed, a weight goes down again where it is let go.
+	if weighed():
+		sunk=0.0
+		timer-=sink_s()
 	_settling=Vector3.ZERO
 	_manual_wind=false
 	_can_settle=false
@@ -1724,7 +1760,7 @@ func told() -> float:
 func _tell_bite(again: int) -> void:
 	_startled=again
 	var row: Dictionary=catalog[index] if catalog is Array and index>=0 and index<catalog.size() and catalog[index] is Dictionary else {}
-	story=FloatBite.of(str(row.get('species_id','')),SanbitCatchProfile.nominal_cm_for(index),target,again,casts_made)
+	story=FloatBite.of(str(row.get('species_id','')),SanbitCatchProfile.nominal_cm_for(index),target,again,casts_made,_spot_place)
 	if learning(): story.ends=FloatBite.TAKE
 	# One hook is picked bare; the next one up has it.
 	elif story.ends==FloatBite.STRIP and Rigs.strings(_cast_rig,_spot_place): story.ends=FloatBite.TAKE
@@ -1874,6 +1910,7 @@ func tick(dt,player,tip=null,world=null):
 					return
 				index=drawn
 				timer*=1.0+HOOK_WAIT*(1.0-suits_hook)
+				if weighed(): timer-=sink_s()
 				spin=null
 				story=null
 				if _cast_rig=='lure' and world!=null:
@@ -1892,6 +1929,7 @@ func tick(dt,player,tip=null,world=null):
 				felt=&'take'
 		'wait' when _visited(dt): pass
 		'wait':
+			if sunk<1.0: sunk=minf(1.0,sunk+dt/sink_s())
 			# The fish's time at the bait comes on top of the quiet wait.
 			if timer<0 and coming>0.0:
 				var held_back:=minf(coming,dt)
@@ -1909,7 +1947,8 @@ func tick(dt,player,tip=null,world=null):
 			elif timer>=0:
 				_use_dug_for_bite()
 				phase='bite'
-				drops=story!=null and story.style==FloatBite.LIFT
+				drops=story!=null and (story.bottom_drops() if weighed() else story.style==FloatBite.LIFT)
+				taken_up=0.0
 
 		'bite' when spin!=null:
 			# It pulls down and away; a line being wound sets the hook itself.
@@ -1921,7 +1960,14 @@ func tick(dt,player,tip=null,world=null):
 				timer=0.0
 		'bite':
 			_ride(world)
-			if timer>strike_window().y:
+			if held and slack_bite():
+				taken_up=minf(1.0,taken_up+dt/TAKE_UP_S)
+				if taken_up>=1.0:
+					# It has had the bait for as long as this took, also where the
+					# rod was laid down in between and its clock began again.
+					timer=maxf(timer,maxf(strike_window().x,TAKE_UP_S))
+					click(true,player,world)
+			elif timer>strike_window().y:
 				robbed=true
 				_let_be(world)
 		'retrieve': _bring_in(tip,world)

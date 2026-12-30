@@ -55,6 +55,12 @@ func line_checks() -> void:
 					check(not touch or said[0][0] in ["화면", "icon:reel"], "a touch player is shown no key or mouse: %s" % [said])
 	check(FirstLesson.cue("bite", false) != FirstLesson.cue("wait", false), "the bite has its own words")
 	check(str(FirstLesson.cue("bite", false, false, false, true)[1]).contains("다 올라오면"), "a float that rises is struck once it has risen")
+	for touch in [false, true]:
+		var weighed: Array = [FirstLesson.cue("flight", false, touch, false, false, "챔질", false, true), FirstLesson.cue("wait", false, touch, false, false, "챔질", false, true), FirstLesson.cue("bite", false, touch, false, false, "챔질", false, true, true)]
+		for said in weighed:
+			check(not str(said[1]).contains("찌") and str(said[1]).length() <= 18, "a bottom rig is told of no float: %s" % [said])
+			check(FONT.get_string_size(said[1], HORIZONTAL_ALIGNMENT_LEFT, -1, 17).x <= 240.0, "no band across the screen: %s" % [said])
+		check(str(weighed[2][1]).contains("늘어진 줄"), "slack is wound up first")
 	check(str(FirstLesson.cue("wait", false, false, true)[1]).contains("감다가"), "a closed lure is wound, not watched")
 	check(str(FirstLesson.cue("wait", true, false, true)[1]).contains("뗐다 다시 감기"), "open lure needs a release before a new crank")
 	check(str(FirstLesson.cue("bite", true, false, true)[1]).contains("뗐다 챔질"), "an open lure bite says latch and release before striking")
@@ -256,7 +262,8 @@ func actual_contract(folder: String) -> void:
 		check(f.phase == "wait" and not f.held and not f.tech.winding, "same air hold does not pay out a false crank")
 		input_left(false)
 		input_left(true)
-		await ticks(30)
+		# Not for long: the float fell just past the end of the jetty.
+		await ticks(10)
 		check(f.phase == "retrieve" and f.held, "released and new closed press winds")
 		check(shown(lake) == "누르고 감기 · Q 회수", "manual crank displays its one-line cue")
 		check(guide_caption(lake,MOUSE)=="누르고 감기" and guide_caption(lake,["Q"])=="끝까지 거두기","manual retrieve guide describes actual hold and full gather")

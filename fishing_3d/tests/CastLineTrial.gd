@@ -284,7 +284,7 @@ func exercise_power() -> void:
 		check(lake.f.phase == "charge" and is_equal_approx(lake.f.power, most), "a held cast stops at %d%%" % roundi(most * 100))
 		mouse(false)
 		var thrown: Vector3 = (lake.f.target - lake.f.cast_from) * Vector3(1, 0, 1)
-		check(lake.f.phase == "flight" and is_equal_approx(thrown.length(), 29.6 if strong else 26.0), "and flies as far as it says")
+		check(lake.f.phase == "flight" and is_equal_approx(thrown.length(), lake.f.reach_here(most)), "and flies as far as it says")
 		key(KEY_Q)
 		await tick()
 

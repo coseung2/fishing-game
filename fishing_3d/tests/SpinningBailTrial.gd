@@ -280,6 +280,9 @@ func _latch_cases() -> bool:
 	for mode in ["air_tap", "air_hold", "water_hold", "touch_hold"]:
 		_tap(KEY_R)
 		await _ticks(20)
+		# Off the side of the jetty: straight ahead a float falls so close to its
+		# end that winding it at all brings it over the planks.
+		lake.p.rotation.y += .7
 		if not f.bail_open: _tap(KEY_V)
 		_still_water()
 		seed(309)

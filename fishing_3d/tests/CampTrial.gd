@@ -114,8 +114,12 @@ func run() -> void:
 		var gear = stand.get_meta("gear")
 		var fell: Vector3 = camp.casts[a].bob
 		var floats: Vector3 = gear.bob.global_position
-		check(Vector2(floats.x - fell.x, floats.z - fell.z).length() < .01 and absf(floats.y - fell.y) < .4, "rod %d's float lies where it was cast: %s, not %s" % [a + 1, floats, fell])
-		check(gear.bob.global_basis.x.is_equal_approx(Vector3.RIGHT), "rod %d's float stands upright" % (a + 1))
+		# The bottom rig has no float: its weight went down to the bed there.
+		var weighed: bool = a == 1
+		check(gear._float.visible != weighed and gear._weight.visible == weighed, "rod %d carries a float or a weight, by its rig" % (a + 1))
+		var rests: float = g.w.height(fell.x, fell.z) + .02 if weighed else fell.y
+		check(Vector2(floats.x - fell.x, floats.z - fell.z).length() < .01 and absf(floats.y - rests) < (.05 if weighed else .4), "rod %d's float lies where it was cast: %s, not %s" % [a + 1, floats, fell])
+		if not weighed: check(gear.bob.global_basis.is_equal_approx(Basis.IDENTITY), "rod %d's float stands upright" % (a + 1))
 		var ends := [INF, INF]
 		for v in gear.line.mesh.get_faces():
 			var at: Vector3 = gear.line.to_global(v)
@@ -208,6 +212,8 @@ func run() -> void:
 	check(camp.laid(1) and camp.laid(2) and camp.casts[1].bail_open and camp.casts[2].bail_open,
 		"closing the rod in the hand does not alter the other rods' bails")
 	left(false)
+	# Its story may be one of a fish that is struck only once it has the bait.
+	g.f.timer = maxf(g.f.timer, g.f.strike_window().x + .05)
 	left(true)
 	check(g.f.phase == "fight" and str(g.f.state.fish.species_id) == str(g.f.catalog[struck].species_id), "and strikes its fish")
 	left(false)

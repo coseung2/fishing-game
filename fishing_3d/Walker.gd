@@ -4,6 +4,14 @@ const Torch := preload("res://assets/Torch.gd")
 var torch := Torch.new()
 var stride := 0.0
 var zoom := false
+const WIDE := 68.0
+const CLOSER := 39.0
+## What the closer look is at, or INF: a small float far out is looked at more
+## closely than one at the feet, so that its tip reads the same.
+var zoom_on := Vector3.INF
+## The narrowest view, and the metres across it for each metre a thing is away.
+const CLOSEST := 5.0
+const ACROSS := 1.7
 const CAST_RADIUS := 1.2
 const WALK_WATER_LIMIT := -.04
 ## The eye's height over the feet on foot, and the height it is set to at the
@@ -125,8 +133,14 @@ func _ready():
 	eye.far = 420
 	eye.add_child(torch)
 	add_child(footsteps)
+func _view() -> float:
+	if not zoom: return WIDE
+	if not zoom_on.is_finite(): return CLOSER
+	var away := maxf(1.0, eye.global_position.distance_to(zoom_on))
+	return clampf(rad_to_deg(2.0 * atan(ACROSS * .5 / away)), CLOSEST, CLOSER)
+
 func look(delta: Vector2):
-	var k = .001 if zoom else .0024
+	var k = .0024 if not zoom else .001 * minf(1.0, eye.fov / CLOSER)
 	rotate_y(-delta.x*k)
 	eye.rotation.x = clampf(eye.rotation.x-delta.y*k,-1.43,1.43)
 ## The deck carried the angler round the boat's centre: feet, heading and the
@@ -221,4 +235,4 @@ func step(dt, can_walk, stance = null, landing_support := false):
 			_work_was = false
 	else:
 		eye.position.y = lerpf(eye.position.y, eye_height + sin(stride)*.026, dt*11)
-	eye.fov = lerpf(eye.fov,39 if zoom else 68,dt*10)
+	eye.fov = lerpf(eye.fov, _view(), dt*10)

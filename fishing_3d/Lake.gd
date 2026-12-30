@@ -8,6 +8,7 @@ var w: Variant:
 		return w
 const MapCatalog=preload('res://maps/MapCatalog.gd')
 const Teeth=preload('res://scripts/fishing/Teeth.gd')
+const RigShape=preload('res://scripts/fishing/RigShape.gd')
 const MapPicker=preload('res://maps/MapPicker.gd')
 const FishingPosition := preload("res://scripts/save/FishingPosition.gd")
 ## Resume is enabled only by the normal launcher, not isolated scenes/tools.
@@ -1504,7 +1505,7 @@ func lesson_cue() -> Array:
 	if f.phase=='idle' and camp.hand<0: return [['1','2','3'],'낚싯대 들기']
 	# Too far back for a cast.
 	if f.phase=='idle' and w.shore(p.position.x,p.position.z)>6: return [['R'],'물가로 돌아가기']
-	return FirstLesson.cue(f.phase,f.bail_open,_pointer_touch,f.casts_lure(),f.story!=null and f.story.style==f.FloatBite.LIFT,strike_words(),f._manual_wind)
+	return FirstLesson.cue(f.phase,f.bail_open,_pointer_touch,f.casts_lure(),not f.weighed() and f.story!=null and f.story.style==f.FloatBite.LIFT,strike_words(),f._manual_wind,f.weighed(),f.slack_bite())
 
 func _refresh_lesson() -> void:
 	lesson.say(lesson_cue())
@@ -2351,7 +2352,7 @@ func _physics_process(dt):
 	if _field_tick<=0.0:
 		_field_tick=.5
 		field_pins.replace(field_pins.gather(w,camp))
-	if (last=='flight' and f.phase=='wait') or (last=='wait' and f.phase=='bite') or (last=='fight' and f.phase=='idle'):
+	if (last=='flight' and f.phase=='wait') or (last=='wait' and f.phase=='bite' and not f.weighed()) or (last=='fight' and f.phase=='idle'):
 		ring_at=f.bob
 		ring_time=0.0
 		var contact := Vector3(f.bob.x, w.swell_at(f.bob.x, f.bob.z), f.bob.z)
@@ -2364,10 +2365,14 @@ func _physics_process(dt):
 			splash.position=contact
 			splash.volume_db=-15 if last=='wait' else -6
 			splash.pitch_scale=randf_range(1.05,1.3)
+			if last=='flight' and _small_float(): splash.volume_db=-15
+			elif last=='flight' and f.weighed():
+				splash.volume_db=-3
+				splash.pitch_scale=randf_range(.78,.92)
 			# A take that throws no water is not heard either.
 			if last!='wait' or f.story==null or f.story.splash()>0.0: splash.play()
 	if f.spin!=null and f.spin.splash>0.0 and f.phase=='wait': _lure_breaks(f.spin.splash)
-	if f.phase in ['wait','bite','retrieve'] and last==f.phase: w.pass_water(&'rig',f.bob,f.bob.y,.05,dt)
+	if f.phase in ['wait','bite','retrieve'] and last==f.phase and (f.phase=='retrieve' or not f.weighed()): w.pass_water(&'rig',f.bob,f.bob.y,.05,dt)
 	_tackle_sounds(last)
 	_tend_ground_cue(dt)
 	_tend_schools(dt)
@@ -2383,6 +2388,9 @@ func _physics_process(dt):
 		wind.volume_db=lerpf(wind.volume_db,_ambience.wind+bias.wind+7*land-room+w.gust_db(p.position),dt*2)
 		audio.volume_db=lerpf(audio.volume_db,_ambience.birds+bias.birds+6*land-room,dt*2)
 	if f.phase in ['fight','land']: p.zoom=false
+	p.zoom_on=f.bob if f.phase in ['wait','bite'] and RigShape.told_apart(f._spot_place) and RigShape.kind(f._cast_rig,f._spot_place)==RigShape.FLOAT else Vector3.INF
+	# The dot is there to aim a cast by, and only while one is being aimed.
+	dot.modulate.a=1.0 if f.phase=='charge' else 0.0
 	gear.light_up(chemlight())
 	if gv==null or not gv.active(): gear.update_gear(f, dt)
 	camp.show_hands(dt)
@@ -2565,8 +2573,13 @@ func _on_struck(distance:float) -> void:
 	if f.phase=='retrieve': w.splash_burst(Vector3(f.bob.x,w.swell_at(f.bob.x,f.bob.z),f.bob.z),.12,.2)
 
 ## The splash is as hard as the float came down, or as the fish took it.
+func _small_float() -> bool:
+	return RigShape.told_apart(f._spot_place) and RigShape.kind(f._cast_rig,f._spot_place)==RigShape.FLOAT
+
 func _throw_water(at: Vector3, last: String) -> void:
 	var force: float=.16+.16*clampf(f.power,0.0,1.2) if last=='flight' else .18
+	# A float no thicker than a finger drops in with next to nothing.
+	if last=='flight' and _small_float(): force=.05
 	if last=='wait' and f.story!=null: force=f.story.splash()
 	# Taken off the top, a lure goes down in a boil.
 	elif last=='wait' and f.spin!=null: force=lerpf(.42,.0,clampf(-f.spin.at.y/.6,0.0,1.0))
@@ -2610,8 +2623,10 @@ func _tackle_sounds(last:String) -> void:
 		elif f.felt==&'slip': w.splash_burst(Vector3(f.bob.x,w.swell_at(f.bob.x,f.bob.z),f.bob.z),.16,.25)
 		elif f.felt==&'knock':
 			# The float being tried: a ring goes out from it, and nothing is heard.
-			ring_at=f.bob
-			ring_time=0.0
+			# A weight lies on the bed: nothing stirs above it.
+			if not f.weighed():
+				ring_at=f.bob
+				ring_time=0.0
 		else: kind=TackleSounds.TAP if f.felt==&'tap' else TackleSounds.TAKE
 		f.felt=StringName()
 	if f.tech.praised:
@@ -2676,7 +2691,8 @@ func _line_out() -> void:
 	tackle_news=TackleSounds.RUN
 	spool_audio.stream=tackle_clip(TackleSounds.RUN)
 	if not audible: return
-	spool_audio.pitch_scale=1.0
+	# A flight longer than the recording is given a slower run of line.
+	spool_audio.pitch_scale=minf(1.0,TackleSounds.SHAPE[TackleSounds.RUN][1]/f.air_s())
 	spool_audio.volume_db=lerpf(-17.0,-7.0,clampf(f.power,0.0,1.0))
 	spool_audio.play(maxf(0.0,TackleSounds.SHAPE[TackleSounds.RUN][1]-f.air_s()))
 	tackle_audio.stream=CAST_THROW

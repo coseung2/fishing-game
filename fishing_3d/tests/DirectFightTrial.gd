@@ -11,6 +11,7 @@ const STRAIGHT := 309 # Rainbow trout from the nine-species worm draw.
 const SIDE := 331
 const LEFT := MOUSE_BUTTON_LEFT
 const RIGHT := MOUSE_BUTTON_RIGHT
+const REPLAYED_POWER := 1.1818
 var lake: Node
 var mask = 0
 var frames := 0
@@ -156,6 +157,8 @@ func _cast(roll: int, after_shop := false) -> bool:
 	await _ticks(52)
 	if not _need(lake.f.phase == "charge" and is_equal_approx(lake.f.timer, 52.0 / 60.0), "52 real charge ticks"):
 		return false
+	# These replays are fights at 16.8 m, whatever a float's own reach is now.
+	lake.f.power = REPLAYED_POWER
 	_button(LEFT, false)
 	if not _need(lake.f.phase == "flight" and absf(lake.f.target.z - 6.885) < 0.07,
 			"unchanged legal cast outside pier"):
