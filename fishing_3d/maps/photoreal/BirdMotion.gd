@@ -21,6 +21,75 @@ var state: State = State.FLAP
 var allow_depart := true
 ## For fast low river birds, actual channel waypoints, not a circle.
 var air_sites := PackedVector3Array()
+## A clearance chart is shared by all harbour gulls, in map coordinates. It
+## is built once from the finished harbour. Values are conservative tops
+## over whole cells, not sampled centre heights. Never query physics per bird.
+class CoastAir extends RefCounted:
+	# A banked full-size harbour gull can sweep its flapping wing tip .95m
+	# below origin. Hover adds .22m vertical breathing to the path.
+	const CLEAR:=1.10
+	const HOVER_CLEAR:=1.35
+	const CELL := 2.0
+	const X0 := -100.0
+	const Z0 := -112.0
+	const NX := 100
+	const NZ := 112
+	const EMPTY := -1000.0
+	const SHIFT := 3 # Aggregated 8x8 cells
+	const BX := (NX+(1<<SHIFT)-1)>>SHIFT
+	const BZ := (NZ+(1<<SHIFT)-1)>>SHIFT
+	var tops := PackedFloat32Array()
+	var upper := PackedFloat32Array()
+	var highest := EMPTY
+	func _init()->void:
+		tops.resize(NX*NZ)
+		tops.fill(EMPTY)
+		upper.resize(BX*BZ)
+		upper.fill(EMPTY)
+	func cover(p:Vector3, q:Vector3)->void:
+		if q.x<X0 or q.z<Z0 or p.x>=X0+NX*CELL or p.z>=Z0+NZ*CELL: return
+		var lx:=clampi(floori((p.x-X0)/CELL),0,NX-1)
+		var hx:=clampi(floori((q.x-X0)/CELL),0,NX-1)
+		var lz:=clampi(floori((p.z-Z0)/CELL),0,NZ-1)
+		var hz:=clampi(floori((q.z-Z0)/CELL),0,NZ-1)
+		for z in range(lz,hz+1):
+			for x in range(lx,hx+1):
+				var i:=z*NX+x
+				tops[i]=maxf(tops[i],q.y)
+		for z in range(lz>>SHIFT,(hz>>SHIFT)+1):
+			for x in range(lx>>SHIFT,(hx>>SHIFT)+1):
+				var i:=z*BX+x
+				upper[i]=maxf(upper[i],q.y)
+		highest=maxf(highest,q.y)
+	func roof(a:Vector3,b:Vector3)->float:
+		if b.x<X0 or b.z<Z0 or a.x>=X0+NX*CELL or a.z>=Z0+NZ*CELL: return EMPTY
+		var lx:=clampi(floori((a.x-X0)/CELL),0,NX-1)
+		var hx:=clampi(floori((b.x-X0)/CELL),0,NX-1)
+		var lz:=clampi(floori((a.z-Z0)/CELL),0,NZ-1)
+		var hz:=clampi(floori((b.z-Z0)/CELL),0,NZ-1)
+		var answer:=EMPTY
+		# Long Hermite bounds need at most 182 coarse cells, even for a
+		# 2-km traverse. A conservative larger top only adds clearance.
+		if (hx-lx+1)*(hz-lz+1)>96:
+			for z in range(lz>>SHIFT,(hz>>SHIFT)+1):
+				for x in range(lx>>SHIFT,(hx>>SHIFT)+1): answer=maxf(answer,upper[z*BX+x])
+			return answer
+		for z in range(lz,hz+1):
+			for x in range(lx,hx+1): answer=maxf(answer,tops[z*NX+x])
+		return answer
+	func at(p:Vector3)->float:
+		var x:=floori((p.x-X0)/CELL)
+		var z:=floori((p.z-Z0)/CELL)
+		return tops[z*NX+x] if x>=0 and x<NX and z>=0 and z<NZ else EMPTY
+
+var coast:CoastAir
+var coast_origin:=Vector3.ZERO
+var _detour:=0
+var _last_goal:=Vector3.ZERO
+var _safe_y:=0.0
+var _leg_speed:=0.0
+var _end_speed:=0.0
+
 
 # The profile is fixed on construction; no dictionaries/arrays in the hot loop.
 var _rng := RandomNumberGenerator.new()
@@ -50,6 +119,7 @@ var _takeoff_phase: int = 0
 var _takeoff_dir := Vector3.ZERO
 var _startled: bool = false
 var _water_landing: bool = false
+var _rest_bob:=.022
 var _landing_phase: int = 0
 var _departure_phase := 0
 var _return_phase := 0
@@ -72,6 +142,7 @@ func _init(seed: int, species: String, radius: float, initial: Vector3, air_heig
 	heading = _rng.randf_range(-PI, PI)
 	match species:
 		'gull':
+			_rest_bob=0.0 # The gull sits in the actual swell; do not bob above its waterline.
 			_can_float = true
 			_can_hover = true
 			_perch_chance = .42
@@ -157,6 +228,48 @@ func _pick_site(sites: PackedVector3Array, player: Vector3) -> int:
 
 
 func _route(next: State, at: Vector3, speed: float, end_speed: float = -1.0) -> void:
+	_detour=0
+	# Clamp unsupported destinations (including the hover braking point) out
+	# of the roof/wingspan envelope. A landing is allowed only at a surveyed
+	# support, and below the approach height only on its clear vertical column.
+	var clear:=CoastAir.HOVER_CLEAR if next==State.HOVER else CoastAir.CLEAR
+	if coast!=null and next!=State.WALK and next!=State.LAND:
+		at.y=maxf(at.y,coast.at(at+coast_origin)-coast_origin.y+clear)
+	_segment(next,at,speed,end_speed)
+	if coast==null or next==State.WALK: return
+	var drift:=Vector2(at.x-pos.x,at.z-pos.z)
+	if drift.length_squared()<.10 and (next==State.LAND or next==State.TAKEOFF):
+		# The tiny final correction stays on the surveyed column. In
+		# particular, do not carry an old horizontal velocity down a tower.
+		_tangent0=Vector3.ZERO
+		return
+	var p:=pos+coast_origin
+	var q:=at+coast_origin
+	var c:=p+_tangent0/3.0
+	var d:=q-_tangent1/3.0
+	var lo:=p.min(q).min(c).min(d)
+	if lo.y>=coast.highest+clear: return
+	var hi:=p.max(q).max(c).max(d)
+	var roof:=coast.roof(lo,hi)
+	# A cubic stays in its four control points' convex hull. If that box is
+	# not demonstrably clear, discard the risky tangents and fly a bounded
+	# climb, level crossing, then descent. Expensive checks happen only at
+	# route selection; no teleport, random retries or frame-wise scene reads.
+	if lo.y>=roof+clear: return
+	_detour=1
+	_last_goal=at
+	_leg_speed=speed
+	_end_speed=end_speed
+	_safe_y=maxf(maxf(pos.y,at.y),roof-coast_origin.y+1.4)
+	_velocity=Vector3.ZERO
+	if pos.y<_safe_y-.01:
+		_segment(next,Vector3(pos.x,_safe_y,pos.z),speed,0.0)
+	else:
+		_detour=2 if at.y<_safe_y-.01 else 0
+		_segment(next,Vector3(at.x,_safe_y,at.z),speed,0.0 if _detour else end_speed)
+
+
+func _segment(next:State,at:Vector3,speed:float,end_speed:float)->void:
 	state = next
 	grounded = next == State.WALK
 	_from = pos
@@ -181,7 +294,17 @@ func _advance(dt: float) -> bool:
 	var previous := pos
 	pos = _from * (2.0*s3 - 3.0*s2 + 1.0) + _tangent0 * (s3 - 2.0*s2 + s) + _goal * (-2.0*s3 + 3.0*s2) + _tangent1 * (s3 - s2)
 	_velocity = (pos - previous) / dt
-	return _time >= _duration
+	if _time < _duration: return false
+	if _detour!=0:
+		_velocity=Vector3.ZERO
+		if _detour==1:
+			_detour=2 if _last_goal.y<_safe_y-.01 else 0
+			_segment(state,Vector3(_last_goal.x,_safe_y,_last_goal.z),_leg_speed,0.0 if _detour else _end_speed)
+		else:
+			_detour=0
+			_segment(state,_last_goal,_leg_speed,_end_speed)
+		return false
+	return true
 
 
 func _horizontal(bearing: float) -> Vector3:
@@ -322,7 +445,11 @@ func _sync_anchor(perches: PackedVector3Array, water_sites: PackedVector3Array, 
 	if state == State.LAND:
 		# The destination follows a moving boat while the bird keeps its own
 		# continuous approach. Only the target, not the bird, is translated.
-		_goal += delta
+		if _detour!=0:
+			_last_goal+=delta
+			# During the horizontal crossing track only horizontal mooring motion.
+			if _detour==2: _goal+=Vector3(delta.x,0.0,delta.z)
+		else: _goal += delta
 	elif grounded:
 		pos += delta
 		if state == State.WALK:
@@ -370,8 +497,8 @@ func _rest(dt: float, player: Vector3) -> void:
 		return
 	_time += dt
 	if state == State.FLOAT:
-		# A small drift/bob, not a random wandering point across the shoreline.
-		pos = _anchor + Vector3(sin(_rest_age * .52) * .14, sin(_rest_age * 1.4) * .022, sin(_rest_age * .37) * .10)
+		# Small lateral drift. Vertical movement is the actual swell in the anchor.
+		pos = _anchor + Vector3(sin(_rest_age * .52) * .14, sin(_rest_age * 1.4) * _rest_bob, sin(_rest_age * .37) * .10)
 	if _time < _duration: return
 	_time = 0.0
 	_duration = _rng.randf_range(2.5, 6.5)

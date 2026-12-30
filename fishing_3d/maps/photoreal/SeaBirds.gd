@@ -307,6 +307,8 @@ func _process(dt: float) -> void:
 static func _shape(k: Dictionary) -> ArrayMesh:
 	var tool := Mesher.surface()
 	var long: float = k.body
+	var live_gull: bool = k.bill.r > .5
+	if live_gull: tool.set_uv2(Vector2.ZERO)
 	# The body, nose to tail: [z, half width, half height, middle's height].
 	var line := [[-.50, .004, .004, .004], [-.455, .013, .014, .006], [-.40, .036, .038, .010], [-.33, .043, .045, .010], [-.24, .052, .056, .002], [-.08, .062, .066, -.004], [.10, .054, .054, -.002], [.27, .032, .030, .004], [.40, .016, .012, .008]]
 	const SIDES := 14
@@ -356,8 +358,10 @@ static func _shape(k: Dictionary) -> ArrayMesh:
 					coat = coat * (1.0 + .10 * (float((i + c.x) % 2) - .5) * smoothstep(.25, .7, w))
 					coat = coat.lerp(k.tip, smoothstep(.70, .82, u) if top else maxf(smoothstep(.80, .90, u), smoothstep(.80, 1.0, w) * .6))
 					coat.a = 1.0
+					if live_gull: tool.set_uv2(Vector2(w, 1.0 if top else 0.0))
 					Mesher._vert(tool, p, n, Vector2(u, 1), coat)
 	# The tail, a short fan; a black-tailed gull has a band across its end.
+	if live_gull: tool.set_uv2(Vector2.ZERO)
 	for top: float in [1.0, -1.0]:
 		for i in 6:
 			for j in 2:

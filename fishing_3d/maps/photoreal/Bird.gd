@@ -12,6 +12,7 @@ static func mesh() -> ArrayMesh:
 	var tool := SurfaceTool.new()
 	tool.begin(Mesh.PRIMITIVE_TRIANGLES)
 	tool.set_normal(Vector3.UP)
+	tool.set_uv2(Vector2.ZERO)
 	# The body along -z: [z, half width, half height, middle's height].
 	var rings := [[-.385, .002, .002, .012], [-.345, .010, .010, .014], [-.318, .022, .022, .020], [-.285, .036, .036, .026], [-.245, .038, .038, .024], [-.205, .040, .042, .014], [-.13, .066, .064, .002], [-.03, .076, .070, -.004], [.08, .062, .054, .0], [.18, .036, .030, .008], [.26, .026, .014, .012]]
 	const SIDES := 12
@@ -55,6 +56,8 @@ static func mesh() -> ArrayMesh:
 						var back := lerpf(1.0, .60, 1.0 if face > 0.0 else 0.0)
 						if u > .85: back = 1.0 # White trailing edge.
 						tool.set_uv(Vector2(float(r[0]) / .835, 1.0))
+						# Chord and face identify the plumage that wraps over the flank.
+						tool.set_uv2(Vector2(u, (face + 1.0) * .5))
 						tool.set_color(Color(back, back, back * 1.03, smoothstep(.60, .74, float(r[0]) + .05 * u)))
 						tool.set_smooth_group(2 if face > 0.0 else 3)
 						tool.add_vertex(Vector3(side * float(r[0]), y, lerpf(r[1], r[2], u) + ragged))
@@ -86,6 +89,7 @@ static func append_legs(tool: SurfaceTool, s := 1.0) -> void:
 
 static func _leg_vert(tool: SurfaceTool, v: Vector3, n: Vector3) -> void:
 	tool.set_uv(Vector2(0, 2))
+	tool.set_uv2(Vector2.ZERO)
 	tool.set_color(Color(.80, .55, .27, 0.0))
 	tool.set_normal(n)
 	tool.add_vertex(v)

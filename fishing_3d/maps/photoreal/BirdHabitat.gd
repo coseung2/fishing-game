@@ -62,8 +62,11 @@ static func foot_height(species: String, size: float, modelled: bool, sea := fal
 	# unless its body can sit without an invented foot height.
 	return .08 * size
 
-static func water_height(size: float, sea := false) -> float:
-	return (.015 if sea else .02) * size
+static func water_height(size:float, sea:=false, species:="gull")->float:
+	if species!="gull": return (.015 if sea else .02)*size
+	# Place the water through the lower breast instead of under the feet.
+	# Modelled common belly is -.074; the native gull belly is -.070*.46.
+	return (-.0035 if sea else -.008) * size
 
 static func allows_support(species: String, kind: String) -> bool:
 	match species:
@@ -95,11 +98,120 @@ static func _safe_water(world, p: Vector3, boats:Array[Transform3D]) -> bool:
 static func on_journey(b: Motion)->bool:
 	return b.state==Motion.State.DEPART or b.state==Motion.State.AWAY or b.state==Motion.State.RETURN
 
+## Local obstacles are the built quay architecture and masts and the two
+## beacons, not a camera's view of a landing. The chart is shared by flocks
+## and made after MapBase flushes its deferred builders. Expand in X/Z by an
+## outstretched 1.25x gull wing plus clearance. Lower boat hulls, armour and
+## rail tops are intentional supports; higher shipboard equipment stays in.
+static func _coast_air(world)->Motion.CoastAir:
+	if world.has_meta(&"bird_coast_air"): return world.get_meta(&"bird_coast_air")
+	var chart:=Motion.CoastAir.new()
+	var pad:=Vector3(1.4,0,1.4)
+	var quay:float=world.ROOT_Z
+	var vessel_parts:Dictionary={}
+	for fleet:Array in [world._sailing,world._floating]:
+		for hull:Dictionary in fleet:
+			for part in hull.node.find_children("*","MeshInstance3D",true,false):
+				vessel_parts[part]=true
+	# Structures built from several disconnected surfaces get one conservative
+	# bound per drawn mesh, even when the visual roof rises above its collider.
+	for n:MeshInstance3D in world.find_children("*","MeshInstance3D",true,false):
+		if n.mesh==null or n==world.water or n==world._land or not n.visible: continue
+		if (world.is_inside_tree() and not n.is_visible_in_tree()) or n.visibility_range_begin>0.0 or n.cast_shadow==GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY: continue
+		if vessel_parts.has(n): continue # Moored and cruising rigs are charted below.
+		var box:AABB=world.within(n,world)*n.mesh.get_aabb()
+		if box.end.y<2.2 or box.size.x>120 or box.size.z>120: continue
+		# Include projections over the quay lip, and any tall seaside rig
+		# regardless of which side of the quay its base happens to be on.
+		if box.end.z>=quay-.7 or box.end.y>3.6:
+			if n.name.begins_with("HarbourVillageBatch_"):
+				# Four material batches join disconnected houses AND the auction
+				# windows. One world AABB would claim a solid 22m roof above
+				# every quay lamp. Contiguous TRIANGLES (not vertex chunks)
+				# give certified tighter bounds, even across module boundaries.
+				# get_faces() builds a TriangleMesh BVH on first use. Read each
+				# indexed draw surface once; the survey needs only bounds.
+				var pose:Transform3D=world.within(n,world)
+				for surface in n.mesh.get_surface_count():
+					var arrays:=n.mesh.surface_get_arrays(surface)
+					var verts:PackedVector3Array=arrays[Mesh.ARRAY_VERTEX]
+					var ids:=PackedInt32Array()
+					if arrays[Mesh.ARRAY_INDEX]!=null: ids=arrays[Mesh.ARRAY_INDEX]
+					var count:=ids.size() if not ids.is_empty() else verts.size()
+					for first in range(0,count,96):
+						var local:=AABB(verts[ids[first] if not ids.is_empty() else first],Vector3.ZERO)
+						if not ids.is_empty():
+							for i in range(first+1,mini(first+96,count)): local=local.expand(verts[ids[i]])
+						else:
+							for i in range(first+1,mini(first+96,count)): local=local.expand(verts[i])
+						var part:=pose*local
+						chart.cover(part.position-pad,part.end+pad)
+			else: chart.cover(box.position-pad,box.end+pad)
+	# The prow can be a real landing place. A frame/mast farther aft cannot.
+	var skiff_rigs:Dictionary={}
+	for f:Dictionary in world._floating:
+		for n:MeshInstance3D in f.node.find_children("*","MeshInstance3D",true,false):
+			if n.mesh==null or n.visibility_range_begin>0.0: continue
+			var bounds:=n.mesh.get_aabb()
+			if n.name==&"SkiffBody":
+				# The GLB combines the low foredeck and the high console/mast
+				# into ONE mesh. Its whole AABB would forbid every real bow.
+				if not skiff_rigs.has(n.mesh):
+					var faces:=n.mesh.get_faces()
+					var rig:=AABB()
+					var have:=false
+					for i in range(0,faces.size(),3):
+						var a:=faces[i]; var b:=faces[i+1]; var c:=faces[i+2]
+						if maxf(a.y,maxf(b.y,c.y))<1.6: continue
+						rig=rig.expand(a) if have else AABB(a,Vector3.ZERO)
+						rig=rig.expand(b).expand(c)
+						have=true
+					skiff_rigs[n.mesh]=rig
+				bounds=skiff_rigs[n.mesh]
+			var box:AABB=world.within(n,world)*bounds
+			if box.end.y>1.6:
+				chart.cover(box.position-pad,box.end+pad+UP*.45)
+	for beacon:MeshInstance3D in world._beacons:
+		var light:Vector3=world.within(beacon,world).origin
+		# Bounds enclose the actual 2.15m base and upper lantern + finial,
+		# including the extra width of the approach/departure wingspan.
+		chart.cover(light-Vector3(3.9,20,3.9),light+Vector3(3.9,2.8,3.9))
+	# Moving fishing boat: the real closed sailing spline sweeps its mast,
+	# deck frame and hull across the basin. Exclude its narrow swept band
+	# below rig height; static testing of the boat's starting pose is unsafe.
+	for boat:Dictionary in world._sailing:
+		var local:=AABB()
+		var found:=false
+		for n:MeshInstance3D in boat.node.find_children("*","MeshInstance3D",true,false):
+			if n.mesh==null or n.visibility_range_begin>0.0 or not n.visible: continue
+			var bb:AABB=world.within(n,boat.node)*n.mesh.get_aabb()
+			local=bb if not found else local.merge(bb)
+			found=true
+		if not found: continue
+		var corners:=local.position.abs().max(local.end.abs())
+		var reach:=Vector2(corners.x,corners.z).length()+1.8
+		var extent:=Vector3(reach,maxf(1.0,local.end.y)+1.0,reach)
+		var pts:PackedVector3Array=boat.pts
+		for i in pts.size():
+			var here:=pts[i]
+			var next:=pts[(i+1)%pts.size()]
+			chart.cover(here.min(next)-extent,here.max(next)+extent)
+	world.set_meta(&"bird_coast_air",chart)
+	return chart
+
 static func prepare(world, node: Node3D, centre: Vector3, radius: float,
 		species: String, size: float, seeds: Array, modelled: bool, sea := false, sizes:=PackedFloat32Array()) -> Array:
 	var xf: Transform3D = world.within(node,world)
 	var inv := xf.affine_inverse()
 	var middle := xf*centre
+	var coast:Motion.CoastAir
+	if species=="gull":
+		if node is MultiMeshInstance3D:
+			var mat:=node.material_override as ShaderMaterial
+			# MapBase.shaded() constructs one material for each flock.
+			if mat!=null and mat.shader!=null and mat.shader.resource_path=="res://maps/Gull.gdshader":
+				mat.set_shader_parameter(&"black_tailed",true)
+		if world.place_id=="estuary_breakwater": coast=_coast_air(world)
 	var count := seeds.size()
 	var groups:Array[Live]=[]
 	for i in count:
@@ -141,6 +253,7 @@ static func prepare(world, node: Node3D, centre: Vector3, radius: float,
 		if not allows_support(species,site.kind): continue
 		var p: Vector3 = world.within(site.parent,world)*site.point
 		if Vector2(p.x-middle.x,p.z-middle.z).length() > radius*2.0+18.0: continue
+		if coast!=null and coast.at(p)>p.y+.12: continue
 		# Only the nearest compatible flock owns a registered point.
 		if not sea:
 			var ours := Vector2(p.x-middle.x,p.z-middle.z).length_squared()
@@ -180,10 +293,10 @@ static func prepare(world, node: Node3D, centre: Vector3, radius: float,
 			var r := lerpf(maxf(4.0,radius*.25),radius*1.6+8.0,sqrt((k+.5)/72.0))
 			var p := middle+Vector3(cos(a)*r,0,sin(a)*r)
 			p.y = 0
-			if water_ok and _safe_water(world,p,boats):
+			if water_ok and (coast==null or coast.at(p)<-.25) and _safe_water(world,p,boats):
 				var g: Live = groups[wet_slot % count]
 				if g.water.size()<3:
-					g.water.append(inv*(p+UP*water_height(g.size,sea))-centre)
+					g.water.append(inv*(p+UP*water_height(g.size,sea,species))-centre)
 					wet_slot+=1
 			if ground_ok:
 				p.y = world.drawn_height(p.x,p.z)
@@ -201,11 +314,15 @@ static func prepare(world, node: Node3D, centre: Vector3, radius: float,
 		var a := fposmod(float(seed)*.0131,TAU)
 		var start := Vector3(cos(a)*radius*.65,air+sin(a*2.1)*1.2,sin(a)*radius*.65)
 		if not air_sites.is_empty(): start=air_sites[posmod(seed,air_sites.size())]
+		if coast!=null:
+			start.y=maxf(start.y,coast.at(xf*(centre+start))-middle.y+Motion.CoastAir.CLEAR)
 		if i%3 == 0 and not g.perches.is_empty(): start = g.perches[0]
 		elif i%4 == 1 and not g.water.is_empty(): start = g.water[0]
 		g.water_base=g.water.duplicate()
 		g.motion = Motion.new(seed,species,radius,start,air)
 		g.motion.air_sites=air_sites
+		g.motion.coast=coast
+		g.motion.coast_origin=middle
 		if not g.perches.is_empty() and start.is_equal_approx(g.perches[0]) and not is_nan(g.perch_yaws[0]): g.motion.heading=g.perch_yaws[0]
 		if g.narrow: g.motion._walk_radius=.012
 	return groups
@@ -261,5 +378,5 @@ static func redraw(world, node: Node3D, buffer: PackedFloat32Array, index: int, 
 	buffer[k+12]=b.flap
 	buffer[k+13]=clampf(.5+(b.head+b.preen*.6)*.25,0.0,1.0)
 	buffer[k+14]=b.fold
-	buffer[k+15]=1.0 if b.state==Motion.State.WALK else 0.0
+	buffer[k+15]=1.0 if b.state==Motion.State.WALK else (.5 if b.state==Motion.State.FLOAT else 0.0)
 	return at

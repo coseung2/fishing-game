@@ -129,6 +129,62 @@ func timing(id:String,w)->void:
 	a.sort();b.sort()
 	print("BIRD_CPU_US ",id," legacy=",a[300],"/",a[570],"/",a[-1]," live=",b[300],"/",b[570],"/",b[-1]," median_delta=",b[300]-a[300]," (median/p95/max 600 each)")
 
+## Exercise the same Habitat.redraw() packed-channel path with a new motion
+## seeded at an actual water site. No mutation of the live flock or player.
+func float_pose(w,node:Node3D,source:Habitat.Live,centre:Vector3,size:float,sea:bool)->void:
+	var g:=Habitat.Live.new()
+	g.size=size
+	g.foot=source.foot
+	g.water=source.water_base.duplicate()
+	g.water_base=source.water_base.duplicate()
+	g.motion=Motion.new(251,"gull",24.0,g.water[0],3.0)
+	var buf:=PackedFloat32Array()
+	buf.resize(16)
+	var inv:=node.global_transform.affine_inverse()
+	for k in 10:
+		Habitat.redraw(w,node,buf,0,g,centre,size,.016,inv,Vector3.INF,Vector3.RIGHT,.6,true)
+	var at:=node.to_global(centre+g.motion.pos)
+	var base:=node.to_global(centre+g.water_base[0])
+	var surface:float=w.swell_at(base.x,base.z)
+	ck(g.motion.state==Motion.State.FLOAT and absf(buf[15]-.5)<.0001,"actual "+("native" if sea else "flock")+" water uses distinct .5 pose channel")
+	ck(g.motion.fold>.98 and absf(g.motion.pitch)<.05,"stable float pose remains folded and within waterline")
+	ck(absf(at.y-surface-(-.0035 if sea else -.008)*size)<.015,"float origin follows real swell with immersed belly offset")
+	Habitat.redraw(w,node,buf,0,g,centre,size,.016,inv,centre+g.motion.pos+Vector3(.2,0,0),Vector3.RIGHT,.6,true)
+	ck(g.motion.state==Motion.State.TAKEOFF and absf(buf[15])<.0001,"startled water bird exits float-only pose")
+
+# Feed a real built tower rather than asking the candidate's own clearance function
+# whether its route is clear. Each trace crosses the lens's XZ footprint unless
+# correctly diverted. Two low bearings and a high clear path exercise both outcomes.
+func harbour_route_gate(w)->void:
+	var chart:Motion.CoastAir=w.get_meta(&"bird_coast_air",null)
+	ck(chart!=null and w._beacons.size()==2,"actual harbour clearance chart and two beacons")
+	if chart==null: return
+	for bulb:MeshInstance3D in w._beacons:
+		var top:Vector3=w.within(bulb,w).origin
+		for side in [Vector3.RIGHT, Vector3.BACK]:
+			var start:Vector3=top+Vector3.DOWN*3.0-side*10.0
+			var end:Vector3=start+side*20.0
+			for guard in [false,true]:
+				var bird:=Motion.new(281,"gull",18,start,0)
+				if guard: bird.coast=chart
+				bird._route(Motion.State.GLIDE,end,8.0,0.0)
+				var inside:=false
+				var finite:=true
+				for k in 1200:
+					var old:=bird.pos
+					var done:=bird._advance(.025)
+					finite=finite and bird.pos.distance_to(old)<.6
+					var d:=bird.pos-top
+					inside=inside or (Vector2(d.x,d.z).length()<1.35 and d.y<0.0 and d.y> -9.0)
+					if done: break
+				ck(finite and bird.pos.is_equal_approx(end),"harbour trace continuous and reached endpoint")
+				ck(inside!=guard,"forced low route: control enters lighthouse, guarded route does not")
+		var a:=top+Vector3(-10,chart.highest+2.0,0)
+		var c:=Motion.new(124,"gull",18,a,0)
+		c.coast=chart
+		c._route(Motion.State.GLIDE,a+Vector3.RIGHT*20.,8.,0.)
+		ck(c._detour==0,"no unnecessary detour when already above all roofs")
+
 func each_map(id:String)->void:
 	var host=Host.new()
 	root.add_child(host)
@@ -145,6 +201,9 @@ func each_map(id:String)->void:
 		ck(fl.live.size()==fl.birds.size(),id+" one state per bird "+fl.species)
 		ck(fl.node.multimesh.instance_count==fl.birds.size(),id+" same mesh count "+fl.species)
 		ck(fl.node.custom_aabb.size.x>=2*Habitat.REACH,id+" departure bounds")
+		var mat:=fl.node.material_override as ShaderMaterial
+		if mat!=null and mat.shader!=null and mat.shader.resource_path=="res://maps/Gull.gdshader":
+			ck((mat.get_shader_parameter("black_tailed")==true)==(fl.species=="gull"),id+" palette is opt-in for real gull only "+fl.species)
 		for i in fl.live.size():
 			var g:Habitat.Live=fl.live[i]
 			perch_count+=g.perches.size();water_count+=g.water.size()
@@ -155,10 +214,21 @@ func each_map(id:String)->void:
 	if id=="amazon_blackwater":
 		ck(w._flocks[0].node.multimesh.visible_instance_count==2 and w._flocks[1].node.multimesh.visible_instance_count==2 and w._flocks[2].node.multimesh.visible_instance_count==0,"Amazon remeshed visibility preserved")
 	if id=="estuary_breakwater":
+		harbour_route_gate(w)
 		var kinds:={}
 		for site:Dictionary in w._bird_perches: kinds[site.kind]=int(kinds.get(site.kind,0))+1
 		ck(kinds.has("rail") and kinds.has("lamp") and kinds.has("rock") and kinds.has("bow"),"Estuary actual rail/lamp/armour/bow sites "+str(kinds))
 		ck(perch_count>0 and water_count>0,"gulls have both hard support and water")
+		var sampled:=false
+		for fl:Dictionary in w._flocks:
+			if fl.species!="gull": continue
+			for g:Habitat.Live in fl.live:
+				if g.water_base.is_empty(): continue
+				float_pose(w,fl.node,g,Vector3.ZERO,fl.size,false)
+				sampled=true
+				break
+			if sampled: break
+		ck(sampled,"estuary actual water pose sample exists")
 		# The same MapBase._fly() path finds a real player under Lake.
 		w._fly(.016,.016)
 		w._fly(.032,.016)
@@ -213,6 +283,13 @@ func each_map(id:String)->void:
 		for i in 120: birds._process(1.0/60.0)
 		ck(birds._gull_groups.size()==3 and birds.birds[0].has("live"),"native SeaBirds decorative gull path")
 		ck(birds.birds[0].live.motion.pos.is_finite(),"sea parent-local state")
+		var sampled:=false
+		for bird:Dictionary in birds.birds:
+			if not bird.has("live") or bird.live.water_base.is_empty(): continue
+			float_pose(w,birds,bird.live,bird.mid,bird.size,true)
+			sampled=true
+			break
+		ck(sampled,"native actual water pose sample exists")
 		birds.free()
 	print("BIRD_MAP ",id," ",counts," perch=",perch_count," water=",water_count)
 	host.free()

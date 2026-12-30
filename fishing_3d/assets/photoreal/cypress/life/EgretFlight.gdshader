@@ -1,5 +1,6 @@
 shader_type spatial;
 render_mode cull_back;
+#include "res://maps/photoreal/FoldedBirdWing.gdshaderinc"
 // A roost-bound egret glides with folded neck and trailing legs. Only the
 // humerus, wrists and split primary feathers articulate; feet/bill stay put.
 varying vec3 local_point;
@@ -29,20 +30,28 @@ void vertex() {
 			+effort*.036*max(0.0,cos(phase))*l,.14-.081*l-toe+effort*.035*sin(phase)*l);
 		VERTEX=mix(VERTEX,standing,fold*foot);
 		NORMAL=normalize(mix(NORMAL,vec3(NORMAL.x,-NORMAL.z,NORMAL.y),fold*foot));
+	} else if (UV2.y>.5) {
+		// The wing bases overlap the wide body: use the authored wing tag,
+		// not |x|, so the shoulder closes without moving chest feathers.
+		float s=clamp((wing-.048)/(.710-.048),0.0,1.0);
+		vec3 shut,shut_n;
+		float face=NORMAL.y >= 0.0 ? 1.0 : -1.0;
+		closed_wing(s,UV2.x,face,sign(local_point.x),-.165,.350,.089,.105,.068,0.0,shut,shut_n);
+		VERTEX=mix(VERTEX,shut,fold);
+		NORMAL=normalize(mix(NORMAL,shut_n,fold));
+		rest_chest(VERTEX,NORMAL,.09,fold,.155);
 	} else {
-		float w=smoothstep(.085,.18,wing)*fold;
-		float z=-.07+min(wing-.045,.25)*.87-clamp(wing-.295,0.0,.22)*.77+max(wing-.515,0.0)*.9;
-		vec3 shut=vec3(sign(local_point.x)*(.074+.035*sin(wing/.71*PI)+.12*local_point.z),.030+local_point.y*.7+local_point.z*.13+smoothstep(.28,.53,wing)*.03,z);
-		VERTEX=mix(VERTEX,shut,w);
-		NORMAL=normalize(mix(NORMAL,vec3(sign(local_point.x)*.7,.7,0.0),w*.9));
-		float h=(1.0-smoothstep(-.33,-.15,local_point.z))*(1.0-smoothstep(.06,.10,wing));
-		VERTEX.y+=.27*h*fold;
-		VERTEX.z-=.032*h*fold;
+		// Keep the original tucked S and retract it toward the breast. The
+		// head used to stretch .27 m vertically as though on a straight stalk.
+		float h=1.0-smoothstep(-.32,-.15,local_point.z);
+		VERTEX.y+=.067*h*fold;
+		VERTEX.z+=.077*h*fold;
 		float a=(INSTANCE_CUSTOM.g-.5)*4.0*h*fold;
 		mat2 head=mat2(vec2(cos(a),-sin(a)),vec2(sin(a),cos(a)));
-		vec2 neck=vec2(0.0,-.23);
+		vec2 neck=vec2(0.0,-.20);
 		VERTEX.xz=neck+head*(VERTEX.xz-neck);
 		NORMAL.xz=head*NORMAL.xz;
+		rest_chest(VERTEX,NORMAL,.09,fold,.155);
 	}
 }
 void fragment() {
