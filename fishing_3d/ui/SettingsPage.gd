@@ -176,6 +176,7 @@ func open(tab_id := "display", focus_id := "") -> void:
 
 ## Chrome calls this when the page is hidden; an unkept screen change rolls back.
 func close_page() -> void:
+	if _preparing: return # The choice is being put on: it ends by itself.
 	if _confirm_active:
 		_revert_confirm()
 	hide()
