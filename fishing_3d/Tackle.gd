@@ -659,6 +659,9 @@ static func _pull(f) -> float:
 		if f.phase not in ['wait', 'bite'] or story == null: return 0.0
 		var pull := TipBite.pull(story, f.told(), _dropping(f))
 		return maxf(pull, lerpf(pull, .35, f.taken_up)) if pull < 0.0 else pull
+	if story != null and f is Node and f.told() < 0.0 and Shape.told_apart(str(f.get('_spot_place'))):
+		# A touch that barely stirs so small a float does not haul the rod down.
+		return story.tug(f.told()) * TipBite.NIBBLE_SCALE
 	return story.tug(f.told()) if story != null else LaidCast.tug_at(f.phase, f.timer, _dropping(f))
 
 ## How the line hangs now, from what pulls at it.
