@@ -1850,7 +1850,8 @@ func _tell_bite(again: int) -> void:
 
 ## The float on the water, and what the fish does to it.
 func _ride(_world) -> void:
-	var idle: float=.03+sin(timer*3)*.033
+	var sits:=RigShape.sits(_cast_rig,_spot_place)
+	var idle: float=sits.x+sin(timer*3)*sits.y
 	if story==null:
 		bob=Vector3(target.x,(idle if phase=='wait' else -.09+sin(timer*17)*.09),target.z)+_settling
 		return
@@ -1861,10 +1862,10 @@ func _ride(_world) -> void:
 		# fish has drawn it, until it tugs again.
 		var rests:=smoothstep(0.0,3.0,timer-held_from)
 		bob=Vector3(target.x,0,target.z)+across*by.x+_settling
-		bob.y=_settling.y+lerpf(.03+by.y,sin(timer*3)*.02-.012,rests)-.42*held_tug()
+		bob.y=_settling.y+lerpf(sits.x+by.y,sin(timer*3)*.02-.012,rests)-.42*held_tug()
 		return
 	bob=Vector3(target.x,0,target.z)+across*by.x+_settling
-	bob.y=_settling.y+(idle if timer<0 else lerpf(idle,.03,smoothstep(0.0,.3,timer)))+by.y
+	bob.y=_settling.y+(idle if timer<0 else lerpf(idle,sits.x,smoothstep(0.0,.3,timer)))+by.y
 
 ## A hook that fits few of the fish about waits this much longer at most.
 const HOOK_WAIT:=.8

@@ -48,6 +48,12 @@ static func kind(rig: String, place: String) -> StringName:
 	return of(rig, place).kind
 
 
+## How a float sits when nothing touches it: how high over its own water line,
+## and how far it nods (m). The sea's shows a centimetre and has to lie on it.
+static func sits(rig: String, place: String) -> Vector2:
+	return Vector2(0.0, .006) if of(rig, place).get("model") is StringName and of(rig, place).model == &"hole" else Vector2(.03, .033)
+
+
 ## Metres a cast of this power carries. Only for places told apart.
 static func reach(rig: String, power: float, place := "") -> float:
 	var row := of(rig, place)

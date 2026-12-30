@@ -82,6 +82,10 @@ func out() -> bool:
 	return phase in ["wait", "bite"]
 
 
+func _sits() -> Vector2:
+	return RigShape.sits(str(kept.get("_cast_rig", "")), str(kept.get("_spot_place", "")))
+
+
 ## The actual cast, not a later change of the selected rig.
 func bottom_weight() -> bool:
 	return RigShape.kind(str(kept.get("_cast_rig", "")), str(kept.get("_spot_place", ""))) == RigShape.WEIGHT
@@ -136,7 +140,7 @@ func tick(dt: float) -> bool:
 	timer += dt
 	match phase:
 		"wait":
-			if not bottom_weight(): bob.y = .03 + sin(timer * 3.0) * .033
+			if not bottom_weight(): bob.y = _sits().x + sin(timer * 3.0) * _sits().y
 			if timer >= 0.0:
 				var story = kept.get("story")
 				if story != null and story.ends != story.TAKE:

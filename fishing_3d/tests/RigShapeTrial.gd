@@ -34,6 +34,7 @@ func _initialize() -> void:
 	for place: String in load("res://maps/MapCatalog.gd").ids():
 		ck(Shape.kind("bottom", place) == Shape.WEIGHT and Shape.kind("float", place) == Shape.FLOAT, place + " has the weight and the float")
 		ck((Shape.of("float", place).model == &"hole") == (place in Shape.SALT), place + " has its own water's float")
+	ck(Shape.sits("float", "jeju_rocks").x + Shape.sits("float", "jeju_rocks").y < Floats.top_at(&"hole") and Shape.sits("float", "fuji_lake") == Vector2(.03, .033), "the sea float lies on the water, the others as before")
 	ck(Shape.of("bottom", "jeju_rocks") == Shape.RIGS.bottom and Shape.of("wakasagi", "jeju_rocks") == Shape.RIGS.wakasagi, "the sea changes the float only")
 	_models()
 	print("RIG_SHAPE_TRIAL: %d checks, %d failures" % [checks, failures])
