@@ -532,7 +532,6 @@
       "res://maps/photoreal/BankTrunks.gd": "Live ridge/crown trunk model generation after terrain/forest keep; no callback reads generated trunk shape.",
       "res://maps/photoreal/NatureKit.gd": "Waterside kit draws using its own RNG and live placement; reviewed cached terrain/forest callback does not read kit mutations.",
       "res://maps/photoreal/ScanCover.gd": "Runtime skin/branch/cover after sown; no soil dependency here.",
-      "res://maps/photoreal/Timber.gd": "Live cliffs/props.",
       "res://maps/photoreal/TreeFeet.gd": "Live tree pose seating, does not change dress.trunks/soil input.",
       "res://maps/photoreal/Wetland.gd": "Live tuft batching and metadata after cached layout; no reviewed callback reads these placed meshes.",
       "res://maps/photoreal/jeju/JejuSmallShapes.gd": "Live bucket geometry.",
