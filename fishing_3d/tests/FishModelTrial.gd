@@ -35,6 +35,8 @@ func _run() -> void:
 			_check(proud < .15, "%s: an eye stands %.2f of its radius past the skin" % [file.trim_suffix(".glb.import"), proud])
 			var bars := _across(file.trim_suffix(".glb.import"))
 			_check(bars == 0, "%s: %d eye triangles cross the midline, a bar over the head" % [file.trim_suffix(".glb.import"), bars])
+			var reach := _reach(file.trim_suffix(".glb.import"))
+			_check(reach < 1.4, "%s: an eye trails %.2f of its radius sideways from its middle" % [file.trim_suffix(".glb.import"), reach])
 	_check(_shoulder("crucian_carp") < .64, "a crucian carp's back does not draw in: %.2f" % _shoulder("crucian_carp"))
 	_check(_shoulder("catfish") < 1.0, "a catfish has a back")
 	print("Fish models: %d species, %d checks, %d failures" % [catalog.size(), checks, failures])
@@ -184,3 +186,29 @@ func _open_edges(mesh: Mesh) -> int:
 				pair.sort()
 				uses[pair] = uses.get(pair, 0) + 1
 	return uses.values().count(1)
+
+
+## How far what is seen of the +z eye runs sideways, in or out, from its middle,
+## against its radius: seen head on it has to end round, as it does from the side.
+func _reach(model: String) -> float:
+	var scene: Node = load("res://catch/models/" + model + ".glb").instantiate()
+	var arrays: Array = scene.find_child("Eyes", true, false).mesh.surface_get_arrays(0)
+	scene.free()
+	var v: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
+	var from := Vector2(9, 9); var to := Vector2(-9, -9)
+	for p: Vector3 in v:
+		if p.z > 0: from = from.min(Vector2(p.x, p.y)); to = to.max(Vector2(p.x, p.y))
+	var centre := (from + to) * .5
+	var radius := .001
+	for p: Vector3 in v:
+		if p.z > 0: radius = maxf(radius, Vector2(p.x, p.y).distance_to(centre))
+	var middle := 0.0; var count := 0
+	for p: Vector3 in v:
+		if p.z > 0 and Vector2(p.x, p.y).distance_to(centre) < radius * .05:
+			middle += p.z; count += 1
+	if count == 0: return INF
+	middle /= count
+	var far := 0.0
+	for i: int in arrays[Mesh.ARRAY_INDEX]:
+		far = maxf(far, absf(absf(v[i].z) - middle) / radius)
+	return far
