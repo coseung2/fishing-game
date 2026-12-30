@@ -1114,6 +1114,13 @@ func _open_water(from: Vector3, dir: Vector3, far: float, world) -> Vector3:
 		at.y=0
 		if world.height(at.x,at.z)<=-.12 and not world.cast_blocked(at): return at
 		reach+=.5
+	# A long one over narrow water comes down short of the far bank.
+	reach=far
+	while RigShape.told_apart(_aim_place) and reach>SHORT_M*.5:
+		reach-=.5
+		var short:=from+dir*reach
+		short.y=0
+		if world.height(short.x,short.z)<=-.12 and not world.cast_blocked(short): return short
 	var wide:=from+dir*far
 	wide.y=0
 	return wide
@@ -1659,6 +1666,10 @@ func _settle_at_water(world)->bool:
 	timer=_saved_wait
 	coming=_saved_coming
 	story=_saved_story
+	# Wound up off the bed, a weight goes down again where it is let go.
+	if weighed():
+		sunk=0.0
+		timer-=sink_s()
 	_settling=Vector3.ZERO
 	_manual_wind=false
 	_can_settle=false

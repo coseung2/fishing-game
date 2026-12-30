@@ -262,7 +262,8 @@ func actual_contract(folder: String) -> void:
 		check(f.phase == "wait" and not f.held and not f.tech.winding, "same air hold does not pay out a false crank")
 		input_left(false)
 		input_left(true)
-		await ticks(30)
+		# Not for long: the float fell just past the end of the jetty.
+		await ticks(10)
 		check(f.phase == "retrieve" and f.held, "released and new closed press winds")
 		check(shown(lake) == "누르고 감기 · Q 회수", "manual crank displays its one-line cue")
 		check(guide_caption(lake,MOUSE)=="누르고 감기" and guide_caption(lake,["Q"])=="끝까지 거두기","manual retrieve guide describes actual hold and full gather")
