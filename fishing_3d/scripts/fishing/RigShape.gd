@@ -7,9 +7,13 @@ const FLOAT := &"float"
 const WEIGHT := &"weight"
 const LURE := &"lure"
 
-## Places where rigs are told apart like this. Elsewhere every rig still flies
-## as far as the next and hangs under the old float, until the place is measured.
-const PLACES := ["sanbit_reservoir"]
+## Places where rigs are told apart like this: all of them. A place not named
+## here (a trial's own water) keeps one reach and the old float for every rig.
+const PLACES := ["sanbit_reservoir", "mist_valley", "solgae_bend", "estuary_breakwater", "cypress_bayou",
+	"fuji_lake", "amazon_blackwater", "casimbu_riffle", "tidal_flat", "open_sea", "jeju_rocks"]
+## Where the float is the sea's: a stout one with a hole down the middle that
+## carries its own lead, so it is thrown farther.
+const SALT := ["estuary_breakwater", "tidal_flat", "open_sea", "jeju_rocks"]
 
 ## near: a touch of the button, far: the full swing, past: what a power cast of
 ## 130% adds to it, all in metres. model: which float (assets/floats) or how
@@ -22,6 +26,7 @@ const RIGS := {
 	"lure": {"kind": LURE, "model": &"", "near": 3.0, "far": 30.0, "past": 6.0},
 	"wakasagi": {"kind": FLOAT, "model": &"short", "near": 2.0, "far": 6.0, "past": 0.0},
 }
+const SEA_FLOAT := {"kind": FLOAT, "model": &"hole", "near": 3.0, "far": 20.0, "past": 5.0}
 const FULL := 1.0
 const POWER := 1.3
 ## The shape of the swing: the last of the power counts for a little more.
@@ -33,16 +38,18 @@ const SINKS := 2.2
 static func told_apart(place: String) -> bool: return place in PLACES
 
 
-static func of(rig: String) -> Dictionary: return RIGS.get(rig, RIGS.float)
+static func of(rig: String, place := "") -> Dictionary:
+	var row: Dictionary = RIGS.get(rig, RIGS.float)
+	return SEA_FLOAT if row.kind == FLOAT and rig != "wakasagi" and place in SALT else row
 
 
 static func kind(rig: String, place: String) -> StringName:
 	if not told_apart(place): return LURE if rig == "lure" else FLOAT
-	return of(rig).kind
+	return of(rig, place).kind
 
 
 ## Metres a cast of this power carries. Only for places told apart.
-static func reach(rig: String, power: float) -> float:
-	var row := of(rig)
+static func reach(rig: String, power: float, place := "") -> float:
+	var row := of(rig, place)
 	var over := clampf((power - FULL) / (POWER - FULL), 0.0, 1.0)
 	return row.near + (row.far - row.near) * pow(clampf(power, 0.0, FULL), CURVE) + row.past * over

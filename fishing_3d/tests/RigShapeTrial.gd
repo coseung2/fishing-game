@@ -30,7 +30,11 @@ func _initialize() -> void:
 		ck(is_equal_approx(Shape.reach(rig, 1.3), row.far + row.past), rig + " past")
 		ck((Shape.kind(rig, HOME) == Shape.FLOAT) == (rig not in ["bottom", "lure"]), rig + " float or none")
 	ck(Shape.reach("bottom", 1.0) > Shape.reach("lure", 1.0) and Shape.reach("lure", 1.0) > Shape.reach("float", 1.0), "weight, lure, float")
-	ck(Shape.kind("bottom", "fuji_lake") == Shape.FLOAT and Shape.kind("lure", "fuji_lake") == Shape.LURE, "elsewhere as before")
+	ck(Shape.kind("bottom", "") == Shape.FLOAT and Shape.kind("lure", "") == Shape.LURE, "a trial's own water as before")
+	for place: String in load("res://maps/MapCatalog.gd").ids():
+		ck(Shape.kind("bottom", place) == Shape.WEIGHT and Shape.kind("float", place) == Shape.FLOAT, place + " has the weight and the float")
+		ck((Shape.of("float", place).model == &"hole") == (place in Shape.SALT), place + " has its own water's float")
+	ck(Shape.of("bottom", "jeju_rocks") == Shape.RIGS.bottom and Shape.of("wakasagi", "jeju_rocks") == Shape.RIGS.wakasagi, "the sea changes the float only")
 	_models()
 	print("RIG_SHAPE_TRIAL: %d checks, %d failures" % [checks, failures])
 	quit(1 if failures else 0)

@@ -615,7 +615,7 @@ static func _hangs(f) -> StringName:
 func _tie_on(f) -> void:
 	var from = f.kept if f is LaidCast else f
 	var want := &''
-	if Shape.told_apart(str(from.get('_spot_place'))) and _hangs(f) == Shape.FLOAT: want = Shape.of(str(from.get('_cast_rig'))).model
+	if Shape.told_apart(str(from.get('_spot_place'))) and _hangs(f) == Shape.FLOAT: want = Shape.of(str(from.get('_cast_rig')), str(from.get('_spot_place'))).model
 	if want == _model: return
 	_model = want
 	if not _floats.has(want):

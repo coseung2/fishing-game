@@ -1,5 +1,5 @@
 extends RefCounted
-## The freshwater floats of docs/RIG_SHAPES.md, true to life: a thin body on a
+## The floats of docs/RIG_SHAPES.md, true to life: a thin body on a
 ## carbon leg under a thin banded antenna, turned in code. Metres. The origin
 ## is where the resting float meets the water and +Y is up.
 ## assets/StrikeFloat.gd stays the float of the places not yet told apart.
@@ -12,7 +12,15 @@ const SPECS := {
 	&"slim": {"body": .012, "total": .28, "above": .05, "antenna": .12, "leg": .05, "antenna_wide": .0014, "leg_wide": .0012},
 	&"short": {"body": .010, "total": .18, "above": .03, "antenna": .08, "leg": .03, "antenna_wide": .0012, "leg_wide": .0011},
 	&"long": {"body": .014, "total": .38, "above": .06, "antenna": .16, "leg": .07, "antenna_wide": .0016, "leg_wide": .0013},
+	# The sea's: the line runs through it. Its bright head alone stands out.
+	&"hole": {"body": .027, "total": .035, "above": .011},
 }
+## The hole float's outline from its foot to its crown: share of its height and
+## of its widest radius. The hole is as wide as the first and the last row.
+const BARREL := [[0.0, .13], [.02, .42], [.14, .74], [.34, .95], [.52, 1.0], [.70, .97], [.86, .80], [.96, .50], [1.0, .13]]
+const HEAD := Color("ff4a12")
+const HEAD_RING := Color("fff6bd")
+const FOOT := Color("20262b")
 ## One mark of the antenna, counted down from its tip: bright, dark, bright,
 ## dark, so how far the float has risen can be read far off.
 const MARK := .033
@@ -48,6 +56,7 @@ static func tie_at(model: StringName) -> float: return spec(model).above - spec(
 
 
 static func build(model: StringName) -> MeshInstance3D:
+	if model == &"hole": return _finished(_barrel())
 	var row := spec(model)
 	var top := top_at(model)
 	var foot := tie_at(model)
@@ -86,6 +95,29 @@ static func build(model: StringName) -> MeshInstance3D:
 		high = low
 		mark += 1
 
+	return _finished(st)
+
+
+## A stout barrel, dark under the water line, a pale ring and a bright head.
+static func _barrel() -> SurfaceTool:
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var row: Dictionary = SPECS[&"hole"]
+	var foot := tie_at(&"hole")
+	var outline := PackedVector2Array()
+	for point in BARREL: outline.append(Vector2(row.body * .5 * point[1], foot + row.total * point[0]))
+	outline = _eased(outline)
+	for i in outline.size() - 1:
+		var middle := (outline[i].y + outline[i + 1].y) * .5
+		var colour := FOOT if middle < -.0005 else (HEAD_RING if middle < .0022 else HEAD)
+		_turn_step(st, outline, i, colour, Part.BODY, BODY_SIDES, maxf(outline[i].x, outline[i + 1].x) if middle > 0.0 else 0.0)
+	# The brass of the hole, seen from above.
+	var hole: float = row.body * .5 * .13
+	_turn(st, PackedVector2Array([Vector2(hole, top_at(&"hole")), Vector2(hole * .2, top_at(&"hole") - .0006)]), WOOD_DARK, Part.EYE, THIN_SIDES)
+	return st
+
+
+static func _finished(st: SurfaceTool) -> MeshInstance3D:
 	st.index()
 	var finish := ShaderMaterial.new()
 	finish.shader = Finish

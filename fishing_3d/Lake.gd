@@ -2321,7 +2321,7 @@ func _physics_process(dt):
 	if gy_hidden!=_gy_bail_hidden:
 		_gy_bail_hidden=gy_hidden
 		_refresh_bail()
-	if f.rig==Gyeonji.RIG and not _rig_allowed(Gyeonji.RIG) and (gv==null or not gv.line_out()): f.rig="float"
+	if f.rig==Gyeonji.RIG and not _rig_allowed(Gyeonji.RIG) and (gv==null or not gv.line_out()): f.restore_rig_before_gyeonji()
 	# While a fish turns for the drowned trees, the tree shakes and the water
 	# moves against it; when the window ends the map restores the trunk.
 	if w.has_method('cover_cue'):
@@ -3005,7 +3005,7 @@ func _attach_gyeonji() -> void:
 	add_child(node)
 	node.setup(self,w,p,gear)
 	gv=node
-	if f.rig==Gyeonji.RIG and not _rig_allowed(Gyeonji.RIG): f.rig="float"
+	if f.rig==Gyeonji.RIG and not _rig_allowed(Gyeonji.RIG): f.restore_rig_before_gyeonji()
 
 func _drop_gyeonji() -> void:
 	if gv==null: return

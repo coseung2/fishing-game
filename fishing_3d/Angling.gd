@@ -1106,7 +1106,7 @@ static func reach_of(at_power: float) -> float:
 var _aim_place:=''
 func reach_here(at_power: float) -> float:
 	if not RigShape.told_apart(_aim_place): return reach_of(at_power)
-	return RigShape.reach(_guide_rig(rig,str(Rigs.info(rig).bait)),at_power)
+	return RigShape.reach(_guide_rig(rig,str(Rigs.info(rig).bait)),at_power,_aim_place)
 
 ## How far down a bottom rig's weight is, 0 at the surface to 1 on the bed.
 ## Nothing takes the bait before it lies there.
