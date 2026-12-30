@@ -217,6 +217,14 @@ func sanbit_legacy() -> void:
 	if baseline==null:return
 	var ref=baseline.new()
 	ref.settle(g.w,f.catalog,f.species_weights,100)
+	# Keep the legacy in-place tell() independent of the current cast's overlay.
+	var control=load("res://Angling.gd").new()
+	control.catalog=f.catalog
+	control.species_weights=f.species_weights
+	control.schools=s
+	control.hook_size=f.hook_size
+	control._spot_place=g.map_id
+	control.catch_log=f.catch_log
 	check(ref.stations==s.stations,"Sanbit grid identity")
 	var trials:=0
 	for d in [100,101,107]:
@@ -225,6 +233,7 @@ func sanbit_legacy() -> void:
 			var period:=Clock.period_at(stamp)
 			ref.minute=stamp;s.minute=stamp
 			f.bite_conditions={"time":period,"weather":"clear"}
+			control.bite_conditions=f.bite_conditions
 			# The approved Sanbit rare activity change intentionally changes day/night
 			# rosters. Retain exact old-source parity for the unaffected dawn/dusk
 			# roster/cues/odds and daily eligibility for every period.
@@ -245,15 +254,17 @@ func sanbit_legacy() -> void:
 				if i%5!=0:continue
 				var clean:Dictionary=f.Spots.conditions(g.w,Vector3(q.x,0,q.y),1<<30)
 				for pair in [["worm","float"],["shrimp","bottom"],["worm","float_deep"]]:
-					f.spot_conditions=clean.duplicate()
-					ref.tell(f._bite_traits,q.x,q.y,period);f.spot_conditions.school="here"
-					var before:Array=f._species_odds(pair[0],pair[1],true)
-					seed(177);var old:int=f._draw_species(pair[0],pair[1])
+					control.spot_conditions=clean.duplicate()
+					ref.tell(control._bite_traits,q.x,q.y,period)
+					control.spot_conditions.school="here"
+					var before:Array=control._species_odds(pair[0],pair[1],true)
+					seed(177);var old:int=control._draw_species(pair[0],pair[1])
 					f.spot_conditions=clean.duplicate()
 					f._read_schools(g.w,Vector3(q.x,0,q.y))
 					check(before==f._species_odds(pair[0],pair[1],true),"Sanbit exact odds")
 					seed(177);check(old==f._draw_species(pair[0],pair[1]),"Sanbit seeded draw")
 					trials+=1
+	control.free()
 	print("SANBIT_EXACT stations=%d odds_draw_pairs=%d"%[s.stations.size(),trials])
 
 
