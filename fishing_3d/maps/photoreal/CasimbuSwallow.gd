@@ -7,14 +7,30 @@ render_mode cull_back,diffuse_burley,specular_schlick_ggx;
 varying vec3 feather;
 void vertex(){
  feather=COLOR.rgb;
+ float fold=clamp(INSTANCE_CUSTOM.b,0.,1.);
  if(COLOR.a>.5){
+   vec3 orig=VERTEX;
    float side=sign(VERTEX.x);
-   float swing=sin(TIME*9.+float(INSTANCE_ID)*1.7)*.72*INSTANCE_CUSTOM.r+.08*(1.-INSTANCE_CUSTOM.r);
+   float work=INSTANCE_CUSTOM.r*(1.-fold);
+   float swing=sin(TIME*9.+float(INSTANCE_ID)*1.7)*.72*work+.08*(1.-work);
    float angle=side*swing*smoothstep(.025,.11,abs(VERTEX.x));
    mat2 R=mat2(vec2(cos(angle),sin(angle)),vec2(-sin(angle),cos(angle)));
    vec2 hinge=vec2(side*.035,0.);
    VERTEX.xy=hinge+R*(VERTEX.xy-hinge);
    NORMAL.xy=R*NORMAL.xy;
+   float x=abs(orig.x);
+   float w=smoothstep(.034,.11,x)*fold;
+   float z=-.035+min(x-.034,.15)*.85-clamp(x-.184,0.,.095)*.72+max(x-.279,0.)*.87;
+   vec3 shut=vec3(side*(.044+.019*sin(x/.43*PI)+orig.z*.12),.015+orig.y*.65+orig.z*.16,z);
+   VERTEX=mix(VERTEX,shut,w);
+   NORMAL=normalize(mix(NORMAL,vec3(side*.7,.7,0.),w*.9));
+ } else {
+   float h=1.-smoothstep(-.118,-.060,VERTEX.z);
+   float a=(INSTANCE_CUSTOM.g-.5)*4.*h*fold;
+   mat2 R=mat2(vec2(cos(a),-sin(a)),vec2(sin(a),cos(a)));
+   vec2 pivot=vec2(0.,-.076);
+   VERTEX.xz=pivot+R*(VERTEX.xz-pivot);
+   NORMAL.xz=R*NORMAL.xz;
  }
 }
 void fragment(){ALBEDO=pow(max(feather,vec3(.003)),vec3(2.2));ROUGHNESS=.60;SPECULAR=.32;METALLIC=0.;}

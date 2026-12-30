@@ -25,9 +25,11 @@ void vertex() {
 	at = VERTEX;
 	under = smoothstep(.1, -.5, NORMAL.y);
 	float id = float(INSTANCE_ID);
+	float fold = clamp(INSTANCE_CUSTOM.b,0.0,1.0);
 	float extent = abs(VERTEX.x) / .9;
 	// Beats come in a short run when the flight path climbs, or once in a while.
 	float burst = smoothstep(.70, .92, sin(TIME * .41 + id * 2.6) * .62 + clamp(INSTANCE_CUSTOM.r, 0., 1.) * .42);
+	burst *= 1.0-fold;
 	float phase = TIME * 7.2 + id * 1.83;
 	float wing = smoothstep(.07, .6, extent) * step(.25, COLOR.r) * step(COLOR.r, .75);
 	VERTEX.y += step(.25, COLOR.r) * step(COLOR.r, .75) * (-.060 * smoothstep(.45, .85, extent) * (1. - burst)
@@ -37,10 +39,25 @@ void vertex() {
 	VERTEX.xy = turn * VERTEX.xy;
 	NORMAL.xy = turn * NORMAL.xy;
 	float tail = step(.75, COLOR.r) * smoothstep(.11, .24, VERTEX.z);
-	float twist = (sin(TIME * .83 + id * 3.7) * .26 + sin(TIME * 1.9 + id) * .08) * tail;
+	float twist = (sin(TIME * .83 + id * 3.7) * .26 + sin(TIME * 1.9 + id) * .08) * tail * (1.0-fold);
 	mat2 lean = mat2(vec2(cos(twist), sin(twist)), vec2(-sin(twist), cos(twist)));
 	VERTEX.xy = lean * VERTEX.xy;
 	NORMAL.xy = lean * NORMAL.xy;
+	// Fold in three sections, like the gull but with the longer broad hand.
+	if (COLOR.r > .25 && COLOR.r < .75) {
+		float x=abs(at.x), side=sign(at.x);
+		float z=-.08+min(x-.035,.32)*.82-clamp(x-.355,0.0,.25)*.72+max(x-.605,0.0)*.83;
+		float w=smoothstep(.035,.16,x)*fold;
+		vec3 shut=vec3(side*(.073+.035*sin(x/.915*PI)+at.z*.15),.019+at.y*.8+at.z*.15+smoothstep(.3,.6,x)*.023,z);
+		VERTEX=mix(VERTEX,shut,w);
+		NORMAL=normalize(mix(NORMAL,vec3(side*.70,.70,0.0),.9*w));
+	} else if (COLOR.r < .25) {
+		float h=1.0-smoothstep(-.24,-.13,at.z);
+		float a=(INSTANCE_CUSTOM.g-.5)*4.0*h*fold;
+		mat2 head=mat2(vec2(cos(a),-sin(a)),vec2(sin(a),cos(a)));
+		VERTEX.xz=vec2(0.0,-.15)+head*(VERTEX.xz-vec2(0.0,-.15));
+		NORMAL.xz=head*NORMAL.xz;
+	}
 }
 void fragment() {
 	float x = abs(at.x), z = at.z;

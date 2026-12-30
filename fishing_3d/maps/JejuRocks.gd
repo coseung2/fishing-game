@@ -628,6 +628,7 @@ func _columns()->void:
 		var r:Vector3=YEO[i]
 		var reef:MeshInstance3D=Columns.put(self,keep('yeo_bundle_v2_%d'%i,func()->Array: return JejuSeaStacks.yeo(r,i)),farrock)
 		reef.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		later(func(): bird_perch(BirdHabitat.top(reef.mesh,reef.transform),'rock'))
 	# Stacks the sea has left standing, pines on their heads. They do not cast
 	# a hard slab across the night sea.
 	var pines:={'pine_a':[],'pine_b':[]}
@@ -1278,9 +1279,13 @@ func yeo_rocks():
 	if _basalt_ready():
 		var rocks:Array=_basalt.meshes
 		var mats:Dictionary=_basalt.mats
-		for k in 6: batch(rocks[k],seated(poses[k],.0),mats['boulder_%d'%k])
+		for k in 6:
+			var n:MultiMeshInstance3D=batch(rocks[k],seated(poses[k],.0),mats['boulder_%d'%k])
+			later(func(): BirdHabitat.batch_tops(self,n,'rock',2))
 	else:
-		for k in 6: batch(_shapes[k],seated(poses[k],.0),m)
+		for k in 6:
+			var n:MultiMeshInstance3D=batch(_shapes[k],seated(poses[k],.0),m)
+			later(func(): BirdHabitat.batch_tops(self,n,'rock',2))
 
 ## How far every half metre of sea is from rock that stands out of it, for the
 ## water to break on (WaterReal.gdshader, surf_map).
@@ -1901,6 +1906,6 @@ func life():
 	living.setup(self)
 	var gulls=flock(Vector3(0,18,-20) if not scanned else Vector3(-14,26,-62),26,6,1.0,Color('efeeea'),Color('2b2b2e'),5.0)
 	gull_cries(gulls,14.0,40.0,18.0,-5.0)
-	if not scanned: flock(Vector3(-10,4,-30),14,3,1.2,Color('202224'),Color('101112'),6.5)
+	if not scanned: flock(Vector3(-10,4,-30),14,3,1.2,Color('202224'),Color('101112'),6.5,'cormorant')
 	if not scanned: drift('motes',Vector3(0,1.2,-12),Vector3(20,1.5,10),40,{'blink':0.0,'color':Color('f4fbff'),'size':.02,'wander':1.0,'rise':.4,'strength':.4})
 	fish_rises(scan_rise_spots(50,3.0,-3.0),6.0,.4,Color('4a5d66'))

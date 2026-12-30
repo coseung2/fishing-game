@@ -584,7 +584,7 @@ func _bayou_moss(poses:Array)->void:
 	batch(strand,poses,windy(shaded('res://maps/Moss.gdshader',{'color':Color('a3a890'),'clump':0.0})))
 
 func life():
-	var eg:MultiMeshInstance3D=flock(CENTER+Vector3(0,14,-10),34,3,1.7,Color('f7f6f0'),Color('e8e6dc'),2.6)
+	var eg:MultiMeshInstance3D=flock(CENTER+Vector3(0,14,-10),34,3,1.7,Color('f7f6f0'),Color('e8e6dc'),2.6,'egret')
 	var west:=drift('fireflies',Vector3(-12,1.2,8),Vector3(14,.8,10),60,{'color':Color('d7ff7a'),'size':.045,'wander':1.4,'rise':.5,'blink':1.0,'strength':1.6})
 	var east:=drift('fireflies',Vector3(16,1.2,22),Vector3(10,.8,10),40,{'color':Color('d7ff7a'),'size':.045,'wander':1.4,'rise':.5,'blink':1.0,'strength':1.6})
 	drift('motes',Vector3(0,3,-6),Vector3(10,2.5,10),50,{'blink':0.0,'color':Color('ffd79a'),'size':.02,'wander':.8,'rise':.6,'strength':.45})

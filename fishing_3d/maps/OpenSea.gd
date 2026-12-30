@@ -560,6 +560,11 @@ func _fleet()->void:
 		_boat_skins.append(hull_skin)
 		_boat_skins.append(trim)
 		CharterBoat.hang(inner,parts,_finishes,{'hull':hull_skin,'trim':trim})
+		for rail: Array in CharterBoat.rim(CharterBoat.WALL*.5,26):
+			if rail[2]>.965: continue
+			var pulpit:Vector3=rail[0]+Vector3.UP*CharterBoat.RAIL
+			bird_perch(Vector3(0,pulpit.y+.099,CharterBoat.BOW-.16),'bow',inner)
+			break
 		_fenders(inner,[-2.2,1.4,4.9])
 		_lamp_light(inner,Vector3(0,4.2,2.7),9.0,26.0)
 		float_on_water(root,1.0)
@@ -577,6 +582,7 @@ func _reef_head()->void:
 	draw_mesh(sea_root,mesh,ISLET,shaded('res://maps/photoreal/ReefRock.gdshader',{'grain_colour':grain.albedo,'grain_relief':grain.normal,
 		'joint_colour':joints.albedo,'joint_relief':joints.normal,'lichen_colour':Fidelity.scan('mossy_rock').albedo,
 		'beds':Offshore.DIP,'swell':float(look.get('air',{}).get('swell',.3)),'mirror_level':0.0}))
+	later(func(): bird_perch(BirdHabitat.top(mesh,Transform3D(Basis(),ISLET)),'rock',sea_root))
 	_skirt=Offshore.foot(arrays[Mesh.ARRAY_VERTEX])
 	# It breaks where the swell comes from.
 	var weather_side:=int(fposmod(atan2(-wind_dir.y,-wind_dir.x)/TAU,1.0)*48.0)
@@ -1036,7 +1042,9 @@ func other_boat():
 	d.position=Vector3(140,0,60)
 	d.rotation.y=2.4
 	float_on_water(d,1.0)
-	for boat_at in [b,c,d]: boat_at.add_child(RockKit.spray(Vector3(0,.3,-4.2),.9,Callable(self,'later')))
+	for boat_at in [b,c,d]:
+		bird_perch(Vector3(0,.60,-3.4),'bow',boat_at)
+		boat_at.add_child(RockKit.spray(Vector3(0,.3,-4.2),.9,Callable(self,'later')))
 
 ## Gulls about the boat and the reef head, the brown birds that tell of fish
 ## (boil), and now and then a lone fish breaking the surface.
@@ -1116,7 +1124,9 @@ func islet():
 		var s:=local.randf_range(4.0,10.0)*(1.0-r/16.0)
 		poses[k%3].append(Transform3D(Basis(Vector3.UP,local.randf()*TAU).scaled(Vector3(s,s*(.7+local.randf()*.6),s)),ISLET+Vector3(cos(a)*r,local.randf_range(-1.5,s*.15),sin(a)*r)))
 	var m:=RockKit.stone_material(Color('2c2b2a'),.5,.3,.6)
-	for k in 3: batch(shapes[k],poses[k],m,sea_root)
+	for k in 3:
+		var rock:MultiMeshInstance3D=batch(shapes[k],poses[k],m,sea_root)
+		later(func(): BirdHabitat.batch_tops(self,rock,'rock',2,sea_root))
 	var foam=draw_mesh(sea_root,RockKit.foam_ring(12.0,3.5,48,1.0),ISLET+Vector3(0,.06,0),shaded('res://maps/Foam.gdshader',{'length_m':60.0}))
 	foam.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	sea_root.add_child(RockKit.spray(ISLET+Vector3(9,.6,6),3.0,Callable(self,'later')))
