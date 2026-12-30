@@ -32,6 +32,9 @@ var _tie := FLOAT_BOTTOM
 ## Seconds since the float came down: it lies on the water until the shot
 ## under it has sunk, and is drawn upright.
 var _down := 0.0
+## Where the cast this rod itself threw was to fall. One it is handed, on a
+## stand or from it, has long come to rest.
+var _threw_at := Vector3.INF
 const LIES := 1.45
 const STANDS := Vector2(.35, 1.25)
 ## The weight of a bottom rig, and how much of the way down it has gone.
@@ -443,9 +446,16 @@ func update_gear(f, dt := 0.0):
 		lure.visible = spun and f.phase not in ['fight', 'land']
 		if spun: lure.swim(spin.heading if spin != null else (f.target - f.start), spin.turned if spin != null else f.timer * 30.0, spin.life if spin != null else .3)
 		out.y += surface
+		if f.phase == 'flight':
+			_threw_at = f.target
+			_sunk = 0.0
+			_down = 0.0
+		elif f.get('target') == _threw_at: _down += dt
+		else:
+			_sunk = 1.0
+			_down = STANDS.y
 		if weighed:
 			if f.phase in ['wait', 'bite']: out = _on_the_bed(f, surface, dt)
-			elif f.phase == 'flight': _sunk = 0.0
 		bob.global_position = out
 		float_finish.set_shader_parameter('water_height', surface)
 		# Lifted from below, it has no weight under it and lies over.
@@ -453,7 +463,6 @@ func update_gear(f, dt := 0.0):
 		var told = f.get('story')
 		if told != null and f is Node and f.phase in ['wait', 'bite']: lying = 1.25 * smoothstep(1.0, 1.7, f.timer) if _dropping(f) else told.moved(f.told()).z
 		_lying = move_toward(_lying, lying, dt * 5.0) if dt > 0.0 else lying
-		_down = 0.0 if f.phase == 'flight' else _down + dt
 		if _model != &'' and f.phase == 'wait' and _down < STANDS.y: _lying = LIES * (1.0 - smoothstep(STANDS.x, STANDS.y, _down))
 		bob.global_rotation = _weight_lies(f) if weighed else Vector3(_lying, 0, 0)
 		if f.phase=='flight': _connect_cast_line(out,cast_heading,travel,f.power)
