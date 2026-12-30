@@ -57,6 +57,8 @@ func wait_phase(phase: String, n: int) -> bool:
 	return f.phase == phase
 
 func cast() -> bool:
+	# Only a weight carries from the foot of the long dock to past its end.
+	f.set_rig("bottom")
 	if not f.bail_open: tap(KEY_V)
 	mouse(L, true)
 	await ticks(68 if apron else 52)
@@ -76,6 +78,8 @@ func strike() -> bool:
 	f.coming = 0.0
 	f.timer = -.02
 	if not need(await wait_phase("bite", 100), "bite from wait"): return false
+	# This is about the walk that follows, not about a line gone slack.
+	f.drops = false
 	while f.timer <= f.strike_window().x + .12: await physics_frame
 	mouse(L, true)
 	return need(f.phase == "fight" and f.held, "physical strike")

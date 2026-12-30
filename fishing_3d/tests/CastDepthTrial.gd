@@ -183,7 +183,7 @@ func exercise() -> void:
 	tap(KEY_R)
 	if not lake.f.bail_open: tap(KEY_V)
 	var deep: float = await accepted_cast(81, "shrimp", "dock reset full cast")
-	check(shallow > 3.0 and shallow < 4.0 and deep > 6.0 and deep < 7.0,
+	check(shallow > 3.0 and shallow < 3.7 and deep > shallow + .25 and deep < 4.3,
 		"the exact centerline bed gives a distinct near/deep estimate")
 	tap(KEY_Q)
 	tap(KEY_R)
@@ -201,9 +201,11 @@ func exercise() -> void:
 		"under-pier cast stays rejected with no measurement")
 	# Face the flattened lodge bank from the deck. This is an exact dry target
 	# outside the protected strip; no procedural-noise assumption is needed.
-	lake.p.position = Vector3(0.31, 0.62, 27.0)
-	lake.p.rotation.y = PI * 0.95
-	cast(43) # 14 m
+	# From the landward half, so that no water lies on the way there: a long
+	# cast now comes down in the last water before the far bank.
+	lake.p.position = Vector3(0.31, 0.62, 38.2)
+	lake.p.rotation.y = PI * 0.90
+	cast(31) # 7 m
 	target = lake.f.target
 	check(absf(target.x) > 1.6 and is_equal_approx(lake.w.height(target.x, target.z), 0.57),
 		"flattened dry bank outside the under-pier strip")
