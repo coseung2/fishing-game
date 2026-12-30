@@ -235,9 +235,25 @@ static func mesh_lines(parent,segments,hex,alpha):
 static func label_anchor(parent:Node) -> Node:
 	return parent.get_child(-1) if parent.get_child_count()>0 else null
 
-static func attach_label(parent:Node,label:Label3D,anchor:Node) -> void:
+static func attach_label(parent,label,anchor) -> void:
 	assert(OS.get_thread_caller_id()==OS.get_main_thread_id())
-	var index:=anchor.get_index()+1 if anchor!=null else 0
+	# Deferred parents/siblings are Nodes, not retained Resources. A discarded
+	# parent cannot adopt the freshly made label; free it instead.
+	if typeof(label)!=TYPE_OBJECT or not is_instance_valid(label) or not label is Label3D:
+		return
+	if label.is_queued_for_deletion() or label.get_parent()!=null:
+		return
+	if typeof(parent)!=TYPE_OBJECT or not is_instance_valid(parent) or not parent is Node or parent.is_queued_for_deletion():
+		label.free()
+		return
+	# A literal null means the label was the first child. A stale sibling
+	# (including a freed object) is different: append rather than disturb
+	# existing child order or use an index belonging to another parent.
+	var index:int=parent.get_child_count()
+	if typeof(anchor)==TYPE_NIL:
+		index=0
+	elif typeof(anchor)==TYPE_OBJECT and is_instance_valid(anchor) and anchor is Node and not anchor.is_queued_for_deletion() and anchor.get_parent()==parent:
+		index=anchor.get_index()+1
 	while index<parent.get_child_count() and parent.get_child(index) is Label3D:
 		index+=1
 	parent.add_child(label)
@@ -252,10 +268,7 @@ static func lettering(parent,pos,lines,px,hex,metres=1.4,place=null) -> void:
 		var l=Label3D.new()
 		l.text=lines
 		# A sign painter's stroke; the hand-written font alone is too thin to read from the path.
-		var bold:=FontVariation.new()
-		bold.base_font=preload('res://maps/PlaceFont.gd').font()
-		bold.variation_embolden=.8
-		l.font=bold
+		l.font=preload('res://maps/PlaceFont.gd').warning_bold()
 		l.font_size=px*4
 		l.pixel_size=.001
 		l.outline_size=0

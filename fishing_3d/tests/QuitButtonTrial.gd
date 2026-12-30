@@ -8,12 +8,29 @@ var failures := 0
 var lake: Node
 var folder: DirAccess
 var confirmed := false
+var reopening := false
 var main_trace:Array=[]
 var saved_before_quit:Dictionary={}
 const Position:=preload("res://scripts/save/FishingPosition.gd")
 const Wear:=preload("res://scripts/fishing/TackleWear.gd")
 const Purse:=preload("res://scripts/shop/Purse.gd")
 const YoyoLog:=preload("res://scripts/records/YoyoLog.gd")
+const Bycatch:=preload("res://scripts/fishing/Bycatch.gd")
+const HomeStore:=preload("res://scripts/records/HomeWater.gd")
+const OtherStore:=preload("res://scripts/records/BycatchBook.gd")
+
+# Only the orderly-exit warnings; the game must warn, not add a UI notice.
+class ExitWarnings extends Logger:
+	var _mutex:=Mutex.new()
+	var lines:Array[String]=[]
+	func _log_error(_function:String,_file:String,_line:int,code:String,
+			message:String,_editor:bool,kind:int,_backtraces:Array[ScriptBacktrace])->void:
+		if kind!=ERROR_TYPE_WARNING: return
+		var text:=code+" "+message
+		if not text.contains("Exit save:"): return
+		_mutex.lock()
+		lines.append(text)
+		_mutex.unlock()
 
 # Same Lake script and startup as Lake.tscn. Trace the real save/audio calls
 # and read the disk state exactly where quit() would run.
@@ -31,9 +48,13 @@ class QuitProbe extends "res://Lake.gd":
 		trace.append("quit")
 		var stored_wear:=Wear.new()
 		stored_wear.load_for(f.equipment.path.trim_suffix(".tackle-v1.json"))
+		var stored_home:=HomeWater._read(home.path)
+		var stored_other:=BycatchBook._read(odd_book.path)
 		before_quit={"position":Position.read(save_path),"wear":stored_wear.rows[0][0],
 			"purse":Purse.new(f.purse.path).keepnet_clock,
-			"yoyo":YoyoLog._read(yoyo_log.path).get("clock",-1.0),"audible":audible}
+			"yoyo":YoyoLog._read(yoyo_log.path).get("clock",-1.0),"audible":audible,
+			"home":stored_home.get("days",-1),
+			"bycatch":stored_other.get("seen",{}).get("river_mussel",{}).get("times",-1)}
 		if real_quit: super()
 
 func make_probe(here:String) -> QuitProbe:
@@ -106,6 +127,203 @@ func fail_position_on_window_close() -> void:
 	await process_frame
 
 
+# A failed store has a valid prior file, but an actual directory prevents its
+# staging file from being opened. Removing that obstruction *after* the
+# first close also proves that duplicate close/teardown do not retry the save.
+func store_paths(game:QuitProbe)->Dictionary:
+	return {"position":Position.path_for(game.save_path),"equipment":game.f.equipment.path,
+		"purse":game.f.purse.path,"home":game.home.path,"bycatch":game.odd_book.path,"yoyo":game.yoyo_log.path}
+
+func store_hashes(paths:Dictionary)->Dictionary:
+	var out:={}
+	for key:String in paths:
+		var path:String=paths[key]
+		out[key]=FileAccess.get_sha256(path) if FileAccess.file_exists(path) else ""
+	return out
+
+func mussel()->RefCounted:
+	var dice:=RandomNumberGenerator.new()
+	dice.seed=417
+	return Bycatch.of("river_mussel",dice)
+
+func seed_store_baselines(game:QuitProbe)->bool:
+	var row:PackedFloat64Array=game.f.equipment.rows[0].duplicate()
+	row[0]=.11
+	game.f.equipment.record(0,row)
+	if not game.f.equipment.flush(): return false
+	game.f.purse.keepnet_clock=.25
+	if not game.f.purse.flush(true): return false
+	# A released real catalog fish makes the home clock dirty when a day passes.
+	if not game.home.settle(str(game.f.catalog[1].species_id),24.0,101,true): return false
+	if game.home.fish.size()!=1: return false
+	game.odd_book.note(mussel())
+	if not game.odd_book.flush(true): return false
+	return true
+
+func dirty_later_again(game:QuitProbe)->void:
+	# If any second exit sequence is run, even stores that already succeeded
+	# would now receive different bytes. No actual fishing action is needed.
+	game.p.position=Vector3(1,2,3)
+	var row:PackedFloat64Array=game.f.equipment.rows[0].duplicate()
+	row[0]=.73
+	game.f.equipment.record(0,row)
+	game.f.purse.keepnet_clock+=1.0
+	game.home.turn(game.home._date,game.home._midnights+1)
+	game.odd_book.note(mussel())
+	game.yoyo_log.clock+=1.0
+
+# Reopen the six real save files in a separate Godot process, not only a
+# second object in this one. The child refuses every path except a marked
+# temp fixture, and has a fresh user-data directory of its own.
+func reopen_in_child(here:String,kind:String,expected_days:int,expected_times:int)->bool:
+	var token:=Crypto.new().generate_random_bytes(12).hex_encode()
+	var marker:=FileAccess.open(here.path_join(".quit-followup-fixture"),FileAccess.WRITE)
+	if marker==null: return false
+	marker.store_string(token)
+	marker.close()
+	var profile:=DirAccess.create_temp("quit-reopen-XXXXXX")
+	if profile==null: return false
+	var keys:=["HOME","XDG_DATA_HOME","XDG_CONFIG_HOME","XDG_CACHE_HOME","APPDATA","LOCALAPPDATA"]
+	var previous:={}
+	for key:String in keys:
+		previous[key]=OS.get_environment(key) if OS.has_environment(key) else null
+		OS.set_environment(key,profile.get_current_dir())
+	var output:Array=[]
+	var result:=OS.execute(OS.get_executable_path(),["--headless","--audio-driver","Dummy","--path",
+		ProjectSettings.globalize_path("res://"),"--script","res://tests/QuitButtonTrial.gd","--",
+		"--reopen-fixture",here,kind,token,str(expected_days),str(expected_times)],output,true)
+	for key:String in keys:
+		if previous[key]==null: OS.unset_environment(key)
+		else: OS.set_environment(key,previous[key])
+	var log:="\n".join(output).replace("\r","")
+	print(log)
+	return result==0 and not log.contains("ERROR:") and RegEx.create_from_string("(?m)^QUIT_REOPEN "+kind+": PASS$").search(log)!=null
+
+func reopen_fixture(args:PackedStringArray)->void:
+	reopening=true
+	if args.size()!=6 or args[2] not in ["equipment","purse","home","bycatch"]:
+		quit(2)
+		return
+	var here:String=args[1]
+	var kind:String=args[2]
+	var marker:=here.path_join(".quit-followup-fixture")
+	if not here.is_absolute_path() or not here.get_file().begins_with("quit-failure-"+kind+"-") or not FileAccess.file_exists(marker) or FileAccess.get_file_as_string(marker)!=args[3]:
+		printerr("QUIT_REOPEN refuses any unmarked non-fixture folder")
+		quit(2)
+		return
+	var path:=here.path_join("save.json")
+	var position:=Position.read(path)
+	var stored_wear:=Wear.new()
+	stored_wear.load_for(path)
+	var stored_purse:=Purse.new(Purse.path_for(path))
+	var stored_home:=HomeStore.new(HomeStore.path_for(path))
+	var stored_other:=OtherStore.new(OtherStore.path_for(path))
+	var stored_yoyo:=YoyoLog.new(YoyoLog.path_for(path))
+	var ok:bool=position.get("position",Vector3.ZERO).is_equal_approx(Vector3(8.25,.72,31.5)) \
+		and is_equal_approx(position.get("yaw",0.0),.37) and is_equal_approx(position.get("pitch",0.0),-.23) \
+		and not stored_wear.protected and not stored_purse.locked and not stored_home.locked and not stored_other.locked and not stored_yoyo.locked \
+		and is_equal_approx(stored_wear.rows[0][0],.11 if kind=="equipment" else .41) \
+		and is_equal_approx(stored_purse.keepnet_clock,.25 if kind=="purse" else 2.75) \
+		and stored_home.days==int(args[4]) and int(stored_other.seen.get("river_mussel",{}).get("times",-1))==int(args[5]) \
+		and is_equal_approx(stored_yoyo.clock,3.25)
+	print("QUIT_REOPEN "+kind+": "+("PASS" if ok else "FAIL"))
+	quit(0 if ok else 1)
+
+func fail_store_on_close(kind:String,via_menu:bool)->void:
+	var room:=DirAccess.create_temp("quit-failure-"+kind+"-XXXXXX")
+	if room==null:
+		check(false,"isolated "+kind+" failure room")
+		return
+	var probe:=make_probe(room.get_current_dir())
+	probe.set_process(false)
+	probe.set_physics_process(false)
+	await process_frame
+	if not seed_store_baselines(probe):
+		check(false,kind+": could not seed all valid real store files")
+		probe.free()
+		return
+	var paths:=store_paths(probe)
+	var baseline:=store_hashes(paths)
+	var original_days:int=probe.home.days
+	var original_times:int=probe.odd_book.seen["river_mussel"].times
+	check(not baseline[kind].is_empty(),kind+": valid old file exists")
+	dirty_exit_state(probe)
+	probe.home.turn(probe.home._date,probe.home._midnights+2)
+	probe.odd_book.note(mussel())
+	var target_days:int=probe.home.days
+	var target_times:int=probe.odd_book.seen["river_mussel"].times
+	check(target_days==original_days+2 and target_times==original_times+1,kind+": home and bycatch genuinely dirty")
+	var obstacle:String=paths[kind]+".tmp"
+	if DirAccess.make_dir_absolute(obstacle)!=OK:
+		check(false,kind+": could not create staging-path directory obstacle")
+		probe.free()
+		return
+	check(DirAccess.dir_exists_absolute(obstacle),kind+": actual staging path is a directory")
+	# Active legacy-fight wear has its own internal flush and notice signal,
+	# before Lake's final equipment flush. Both writes really fail against
+	# the staging directory; on exit that signal must not surface a HUD line.
+	var active_wear_signals:Array[String]=[]
+	if kind=="equipment":
+		probe.f.tug=null
+		probe.f.wear_slot=0
+		probe.f.state["scars"]=true
+		probe.f.state["leader_new"]=85.0
+		probe.f.state["leader"]=40.0
+		probe.f.notice.connect(func(text:String):active_wear_signals.append(text))
+	probe._angling_notice("normal notice before close")
+	check(probe.message.text=="normal notice before close" and is_equal_approx(probe.expire,3.4),kind+": normal angling notices still work")
+	var notices:int=probe._later_notices.size()
+	var message_before:String=probe.message.text
+	var expire_before:float=probe.expire
+	var trace:Array=probe.trace
+	var warnings:=ExitWarnings.new()
+	OS.add_logger(warnings)
+	if via_menu:
+		var b:=probe.chrome._bar_buttons["quit"] as Button
+		# Exercise the actual two-stage menu handler. Physical button hit
+		# testing remains in the successful-close trial below.
+		probe.chrome._ask_quit()
+		check(not probe.leaving and b.text=="정말 끝낼까요?",kind+": real menu asks first")
+		probe.chrome._ask_quit()
+	else:
+		probe.notification(Node.NOTIFICATION_WM_CLOSE_REQUEST)
+	OS.remove_logger(warnings)
+	var expected_warning:String={"equipment":"tackle wear","purse":"purse","home":"home water","bycatch":"bycatch book"}[kind]
+	check(warnings.lines.size()==1 and warnings.lines[0].contains(expected_warning+" was not written"),kind+": one specific exit failure warning")
+	check(probe.leaving and trace==["position","audio","quit"],kind+": quit still reached after save and audio stop")
+	check(probe._later_notices.size()==notices and probe.message.text==message_before and is_equal_approx(probe.expire,expire_before),kind+": no popup notice or in-game save message")
+	if kind=="equipment":
+		check(active_wear_signals.size()==1 and active_wear_signals[0].contains("채비 내구도 저장 실패") and probe.f.wear_slot==-1,
+			"active-wear internal flush actually failed and emitted its signal, hidden while leaving")
+	var proof:Dictionary=probe.before_quit
+	var position:Dictionary=proof.get("position",{})
+	check(position.get("place","")==probe.map_id and position.get("position",Vector3.ZERO).is_equal_approx(Vector3(8.25,.72,31.5))
+		and is_equal_approx(position.get("yaw",0.0),.37) and is_equal_approx(position.get("pitch",0.0),-.23),kind+": actual position still on disk")
+	check(is_equal_approx(proof.get("yoyo",-1.0),3.25) and not proof.get("audible",true),kind+": actual yoyo clock saved and audio off")
+	check(is_equal_approx(proof.get("wear",-1.0),.11 if kind=="equipment" else .41),kind+": equipment file has expected value")
+	check(is_equal_approx(proof.get("purse",-1.0),.25 if kind=="purse" else 2.75),kind+": purse file has expected value")
+	check(proof.get("home",-1)==(original_days if kind=="home" else target_days),kind+": home file has expected day")
+	check(proof.get("bycatch",-1)==(original_times if kind=="bycatch" else target_times),kind+": bycatch file has expected count")
+	var after:=store_hashes(paths)
+	check(after[kind]==baseline[kind] and DirAccess.dir_exists_absolute(obstacle),kind+": old failed file unchanged, real obstacle remains")
+	for key:String in ["equipment","purse","home","bycatch"]:
+		if key!=kind: check(after[key]!=baseline[key],kind+": remaining "+key+" file committed")
+	# Give the failed write a real chance to succeed if erroneously retried.
+	check(DirAccess.remove_absolute(obstacle)==OK,kind+": restore write access before duplicate close")
+	dirty_later_again(probe)
+	probe.notification(Node.NOTIFICATION_WM_CLOSE_REQUEST)
+	probe.leave()
+	check(trace==["position","audio","quit"] and store_hashes(paths)==after,kind+": duplicate close neither retries failed store nor rewrites successful stores")
+	await let_sounds_go()
+	probe.free()
+	check(trace==["position","audio","quit"] and store_hashes(paths)==after,kind+": teardown cannot repeat any save")
+	check(auto_accept_quit,kind+": previous quit policy restored")
+	check(reopen_in_child(room.get_current_dir(),kind,original_days if kind=="home" else target_days,
+		original_times if kind=="bycatch" else target_times),kind+": fresh process reopens failed-old and successful-new stores")
+	check(store_hashes(paths)==after,kind+": fresh-process reading leaves all records unchanged")
+	await process_frame
+
+
 
 func _initialize() -> void:
 	run.call_deferred()
@@ -139,7 +357,13 @@ func ask(b: Button) -> void:
 
 
 func run() -> void:
+	var args:=OS.get_cmdline_user_args()
+	if not args.is_empty() and args[0]=="--reopen-fixture":
+		reopen_fixture(args)
+		return
 	await fail_position_on_window_close()
+	for kind:String in ["equipment","purse","home","bycatch"]:
+		await fail_store_on_close(kind,kind in ["equipment","home"])
 	folder = DirAccess.create_temp("quit-button-XXXXXX")
 	var here := folder.get_current_dir()
 	lake = make_probe(here)
@@ -203,6 +427,7 @@ func _still_running() -> void:
 
 func _finalize() -> void:
 	super()
+	if reopening: return
 	check(confirmed, "두 번째 클릭으로 종료 경로에 들어갔다")
 	if confirmed:
 		check(main_trace==["position","audio","quit"],"teardown leaves one exit sequence")

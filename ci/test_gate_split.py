@@ -1224,6 +1224,59 @@ class BuilderDeferredContract(unittest.TestCase):
         errors = scanner.audit(project, reviews)
         self.assertEqual(errors, [], "\n".join(errors))
 
+    def test_literal_later_proves_only_its_own_lambda_body(self):
+        scanner = self._scanner()
+        # Synthetic lexical fixtures: no changes to the game or global
+        # manifest; the actual source audit remains a separate test.
+        cases = [
+            ("inline", "later(func(): Label3D.new())", {}, {"Label3D": 1}),
+            ("parenthesized", "w.later((func(): Label3D.new()))", {}, {"Label3D": 1}),
+            ("trailing comma", "later(func(): Label3D.new(),)", {}, {"Label3D": 1}),
+            ("Callable syntax", "later.call(func(): Label3D.new())", {}, {"Label3D": 1}),
+            ("typed lambda", "later(func() -> void: Label3D.new())", {}, {"Label3D": 1}),
+            ("multi-line", "later(func():\n\t\tLabel3D.new()\n\t)", {}, {"Label3D": 1}),
+            ("sibling argument", "later(func(): Label3D.new(), NoiseTexture2D.new())",
+             {"NoiseTexture2D": 1}, {"Label3D": 1}),
+            ("ClassDB sibling argument", "later(func(): Label3D.new(), ClassDB.instantiate('NoiseTexture2D'))",
+             {"NoiseTexture2D": 1}, {"Label3D": 1}),
+            ("second lambda argument", "later(func(): Label3D.new(), func(): NoiseTexture2D.new())",
+             {"NoiseTexture2D": 1}, {"Label3D": 1}),
+            ("wrapped conditional", "later((func(): Label3D.new()) if true else Callable())",
+             {"Label3D": 1}, {}),
+            ("wrapped sibling argument", "later((func(): Label3D.new()), NoiseTexture2D.new())",
+             {"NoiseTexture2D": 1}, {"Label3D": 1}),
+            ("multi-line sibling", "later(func():\n\t\tLabel3D.new()\n\t, NoiseTexture2D.new())",
+             {"NoiseTexture2D": 1}, {"Label3D": 1}),
+            ("parameter default", "later(func(x=NoiseTexture2D.new()): Label3D.new())",
+             {"NoiseTexture2D": 1}, {"Label3D": 1}),
+            ("immediate call", "later((func(): Label3D.new()).call())", {"Label3D": 1}, {}),
+            ("bound outer capture", "later((func(): Label3D.new()).bind(NoiseTexture2D.new()))",
+             {"Label3D": 1, "NoiseTexture2D": 1}, {}),
+            ("not first direct argument", "later([NoiseTexture2D.new(), func(): Label3D.new()])",
+             {"Label3D": 1, "NoiseTexture2D": 1}, {}),
+            ("nested worker callback", "later(func(): WorkerThreadPool.add_task(func(): Label3D.new()))",
+             {"Label3D": 1}, {}),
+            ("nested dedent", "later(func():\n\t\tvar cb=func():\n\t\t\tLabel3D.new()\n\t\tNoiseTexture2D.new()\n\t)",
+             {"Label3D": 1}, {"NoiseTexture2D": 1}),
+            ("nested direct later", "later(func(): later(func(): Label3D.new()))",
+             {}, {"Label3D": 1}),
+            ("constructor after call", "later(func(): Label3D.new()); NoiseTexture2D.new()",
+             {"NoiseTexture2D": 1}, {"Label3D": 1}),
+            ("comments and strings", "later(func():\n\t\t# ), NoiseTexture2D.new()\n\t\tvar s='Label3D.new()'\n\t\tLabel3D.new()\n\t)",
+             {}, {"Label3D": 1}),
+        ]
+        for name, expression, unsafe, safe in cases:
+            with self.subTest(name=name):
+                found, deferred, _, issues = scanner.scan_source("func probe():\n\t"+expression+"\n")
+                prefix = lambda records: {"probe|"+k:v for k,v in records.items()}
+                self.assertEqual(found, prefix(unsafe))
+                self.assertEqual(deferred, prefix(safe))
+                self.assertEqual(issues, [])
+        # Baked keep must never schedule later, even in a nested callback.
+        _, _, _, issues = scanner.scan_source("func probe():\n\tkeep('x',func(): later(func(): Label3D.new()))\n")
+        self.assertTrue(any("later inside keep callback" in e for e in issues), issues)
+        self.assertTrue(any("deferred constructor inside keep callback" in e for e in issues), issues)
+
     def test_builder_resource_mutations_fail(self):
         scanner = self._scanner()
         project = ROOT / "fishing_3d"
@@ -1247,6 +1300,8 @@ class BuilderDeferredContract(unittest.TestCase):
         errors = audit_with("\nfunc __unsafe_classdb():\n\treturn ClassDB.instantiate('NoiseTexture2D')\n")
         self.assertTrue(any("__unsafe_classdb|NoiseTexture2D" in e for e in errors), errors)
         self.assertEqual(audit_with("\nfunc __safe_worker():\n\tlater(func():\n\t\tvar label := Label3D.new()\n\t)\n"), [])
+        errors = audit_with("\nfunc __unsafe_sibling():\n\tlater(func(): Label3D.new(), NoiseTexture2D.new())\n")
+        self.assertTrue(any("__unsafe_sibling|NoiseTexture2D" in e for e in errors), errors)
         errors = audit_with("\nfunc __unsafe_keep():\n\tkeep('probe', func():\n\t\tlater(func(): Label3D.new())\n\t\treturn 0\n\t)\n")
         self.assertTrue(any("later inside keep callback" in e for e in errors), errors)
         # Exception counts aren't whole-file permission to add constructors.

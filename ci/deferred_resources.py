@@ -1,8 +1,10 @@
 """Source guard for resource constructors with hidden deferred work.
 
 Scan every runtime GDScript (not only scripts already in the map dependency
-manifest). A literal later(func...:) is a scheduling boundary. Other sites
-must match reviewed, function-local counts, including the main-only context.
+manifest). Only the direct literal later(func...:) argument's body is a
+scheduling boundary: header/defaults, outer expressions, sibling arguments,
+and arbitrary nested callbacks are not. Other sites must match reviewed,
+function-local counts, including the main-only context.
 This is deliberately not a full GDScript dataflow/type analysis: dynamic
 aliases, imported scene dependencies and arbitrary Callable arguments still
 require review. Runtime BuilderDeferredTrial and the main-thread guards are
@@ -84,12 +86,90 @@ def function_names(text, matches):
     return answer
 
 
+def literal_lambda_bodies(text, matches, ends):
+    # Each anonymous/named function expression owns only its actual statement
+    # body. Top-level commas or closing delimiters belong to the surrounding
+    # call; multiline dedent and inline end-of-line also end the body.
+    # Bracketed subexpressions may span lines without ending the body.
+    import bisect
+    ts = [m.group() for m in matches]
+    offsets, pos = [], 0
+    lines = text.splitlines(keepends=True)
+    for line in lines:
+        offsets.append(pos)
+        pos += len(line)
+    token_lines = [bisect.bisect_right(offsets, m.start()) - 1 for m in matches]
+    indents = [len(x.expandtabs(8)) - len(x.lstrip(" \t").expandtabs(8)) for x in lines]
+    bodies = {}
+    for i, token in enumerate(ts):
+        if token != "func":
+            continue
+        opening = i + 1
+        # Named function expressions are not direct later arguments, but they
+        # still make a nested scope that an outer safe lambda must not bless.
+        if opening < len(ts) and re.fullmatch(r"[A-Za-z_]\w*", ts[opening]):
+            opening += 1
+        if opening >= len(ts) or ts[opening] != "(":
+            continue
+        colon = ends[opening] + 1
+        if ts[colon:colon+2] == ["-", ">"]:
+            colon += 2
+            while colon < len(ts) and ts[colon] not in {":", ",", ")", "]", "}"}:
+                colon = ends[colon] + 1 if colon in ends else colon + 1
+        if colon >= len(ts) or ts[colon] != ":" or colon+1 == len(ts):
+            continue
+        body = colon+1
+        multiline = token_lines[body] > token_lines[colon]
+        # A multiline lambda must start on a genuinely indented line.
+        if multiline and indents[token_lines[body]] <= indents[token_lines[i]]:
+            continue
+        end = body
+        while end < len(ts):
+            if ts[end] in {",", ")", "]", "}"}:
+                break
+            if multiline:
+                if (end > body and token_lines[end] > token_lines[end-1]
+                        and indents[token_lines[end]] <= indents[token_lines[i]]):
+                    break
+            elif token_lines[end] > token_lines[colon]:
+                # Inline statements may contain a multiline bracketed
+                # expression; its next top-level token is outside the lambda
+                # unless it returns on the same line as its closing bracket.
+                if end == body or token_lines[end] > token_lines[end-1]:
+                    break
+            end = ends[end]+1 if end in ends else end+1
+        if body < end:
+            bodies[i] = (body, end)
+    return bodies
+
+
+def direct_lambda_argument(ts, opening, closing, ends, bodies):
+    # Admit a raw anonymous function (optionally grouped in parentheses).
+    # A method call, bind(), conditional or other expression around that
+    # function is evaluated before later and is not a scheduling boundary.
+    i, wrappers = opening+1, []
+    while i < closing and ts[i] == "(":
+        wrappers.append(ends[i])
+        i += 1
+    if ts[i:i+2] != ["func", "("] or i not in bodies:
+        return None
+    _, end = bodies[i]
+    for wrapper in reversed(wrappers):
+        if end != wrapper:
+            return None
+        end += 1
+    if end != closing and not (end < closing and ts[end] == ","):
+        return None
+    return i
+
+
 def scan_source(text):
     matches = lex(text)
     ts = [m.group() for m in matches]
     ends = bracket_ends(ts)
     scopes = function_names(text, matches)
-    direct_later, keep_ranges, later_calls = [], [], []
+    lambda_bodies = literal_lambda_bodies(text, matches, ends)
+    direct_later, keep_ranges, later_calls = set(), [], []
     for i, t in enumerate(ts):
         if t not in {"later", "keep"} or (i and ts[i-1] == "func"):
             continue
@@ -103,10 +183,12 @@ def scan_source(text):
             keep_ranges.append(pair)
         else:
             later_calls.append(i)
-            # Only a directly supplied anonymous function, never a helper
-            # invocation, named Callable, call_deferred, or arbitrary argument.
-            if ts[opening+1:opening+3] == ["func", "("]:
-                direct_later.append(pair)
+            # Only the literal first argument's body is deferred. In
+            # particular a constructor in another argument or lambda header
+            # is evaluated outside that proven scheduling boundary.
+            direct = direct_lambda_argument(ts, *pair, ends, lambda_bodies)
+            if direct is not None:
+                direct_later.add(direct)
     issues = []
     line = lambda i: text.count("\n", 0, matches[i].start())+1
     for i in later_calls:
@@ -130,7 +212,12 @@ def scan_source(text):
         if kind is None:
             continue
         key = f"{scopes[i]}|{kind}"
-        if any(a < i < b for a, b in direct_later):
+        # An arbitrary nested lambda can be handed to a worker even when
+        # declared inside a main callback. Only its own direct later proof
+        # counts, not the enclosing lambda; headers never count as bodies.
+        enclosing = max((start for start, (_, end) in lambda_bodies.items()
+                         if start < i < end), default=None)
+        if enclosing in direct_later and lambda_bodies[enclosing][0] <= i:
             safe[key] += 1
             if any(a < i < b for a, b in keep_ranges):
                 issues.append(f"line {line(i)}: deferred constructor inside keep callback")
