@@ -27,6 +27,7 @@ var survey_path: Callable
 var _lift := Vector3.ZERO
 var _rise := Vector2.ZERO
 var _fall := Vector2.ZERO
+var _curve_span := Vector2(0,1)
 ## A clearance chart is shared by all harbour gulls, in map coordinates. It
 ## is built once from the finished harbour. Values are conservative tops
 ## over whole cells, not sampled centre heights. Never query physics per bird.
@@ -305,7 +306,8 @@ func _segment(next:State,at:Vector3,speed:float,end_speed:float)->void:
 	_support_frame = false # Only enter the local frame if the dry perch actually moves.
 
 
-func _curve(s:float, s2:float)->Vector3:
+func _curve(s:float)->Vector3:
+	var s2 := s * s
 	var s3 := s2 * s
 	return _from * (2.0*s3 - 3.0*s2 + 1.0) + _tangent0 * (s3 - 2.0*s2 + s) + _goal * (-2.0*s3 + 3.0*s2) + _tangent1 * (s3 - s2)
 
@@ -328,7 +330,7 @@ func survey_terrain(world, pose:Transform3D)->void:
 	var last := 0.0
 	for i in range(1, steps):
 		var s := start + stride * i
-		var p := pose * _curve(s,s*s)
+		var p := pose * _curve(s)
 		var gap := p.y - float(world.drawn_height(p.x,p.z))
 		if gap >= .25: continue
 		first = minf(first,s)
@@ -341,23 +343,33 @@ func survey_terrain(world, pose:Transform3D)->void:
 	var ramp := maxf(12.0,height * 2.0) / distance
 	var rise_end := maxf(first - stride,first * .5)
 	var fall_start := minf(last + stride,(1.0 + last) * .5)
-	_rise = Vector2(maxf(0.0,rise_end - ramp),rise_end)
-	_fall = Vector2(fall_start,minf(1.0,fall_start + ramp))
+	# smoothstep has peak slope 1.5. If the leg is too short for a
+	# 10 m/s lift, start climbing before moving along the cubic or finish
+	# descending above the goal. Keep the original cubic and clearance.
+	var min_ramp := 1.5 * height / (10.0 * _duration)
+	var climb := maxf(min_ramp,minf(ramp,rise_end))
+	var descent := maxf(min_ramp,minf(ramp,1.0 - fall_start))
+	_rise = Vector2(rise_end - climb,rise_end)
+	_fall = Vector2(fall_start,fall_start + descent)
+	_curve_span = Vector2(minf(0.0,_rise.x),maxf(1.0,_fall.y))
+	_duration *= _curve_span.y - _curve_span.x
 
 
 func _advance(dt: float) -> bool:
 	_time = minf(_time + dt, _duration)
 	var s := _time / _duration
-	var s2 := s * s
 	var previous := pos
-	pos = _curve(s,s2)
 	if _lift != Vector3.ZERO:
-		var weight := smoothstep(_rise.x,_rise.y,s) * (1.0 - smoothstep(_fall.x,_fall.y,s))
-		pos += _lift * weight
+		var phase := lerpf(_curve_span.x,_curve_span.y,s)
+		var weight := smoothstep(_rise.x,_rise.y,phase) * (1.0 - smoothstep(_fall.x,_fall.y,phase))
+		s = clampf(phase,0.0,1.0)
+		pos = _curve(s) + _lift * weight
+	else:
+		pos = _curve(s)
 	if _support_frame:
 		# Acquire the moving frame over the first air leg, not all at once
 		# at a distance. During the flare both endpoints ride the same bow.
-		var origin := _support_start.lerp(_anchor, s2 * (3.0 - 2.0*s)) if _landing_phase == 0 else _anchor
+		var origin := _support_start.lerp(_anchor, s * s * (3.0 - 2.0*s)) if _landing_phase == 0 else _anchor
 		pos += origin
 		_support_velocity = (origin - _support_previous) / dt
 		_support_previous = origin

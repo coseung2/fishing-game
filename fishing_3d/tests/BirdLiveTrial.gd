@@ -239,6 +239,32 @@ func ridge_path()->void:
 		ck(high or identical,"clear flight matches all original positions and timing")
 		ck(bird._rng.state==rng and bird.pos.is_equal_approx(end) and largest<.3,"continuous flight retains RNG and endpoint")
 		ck(probes<=31 and world.height_calls==calls,"bounded route probes and no interpolation queries")
+	# A low first sample and a deep midpoint need more time to climb.
+	flock.rotation=Vector3.ZERO
+	for peak in [Vector2(1,-.2),Vector2(10,20)]:
+		bird.pos=start
+		bird._velocity=Vector3.RIGHT*10
+		reference.pos=start
+		reference._velocity=bird._velocity
+		reference._route(Motion.State.GLIDE,end,10,0)
+		reference._advance(peak.x/10)
+		var at_peak:=flock.transform*(centre+reference.pos)
+		world.peak=Vector2(at_peak.x,at_peak.z)
+		world.peak_height=at_peak.y+peak.y
+		bird._route(Motion.State.GLIDE,end,10,0)
+		var speed:=0.0
+		var clearance:=INF
+		var dt:=.002
+		for k in ceili(bird._duration/dt)+1:
+			var done:=bird._advance(dt)
+			speed=maxf(speed,absf(bird._velocity.y))
+			var at:=flock.transform*(centre+bird.pos)
+			if Vector2(at.x,at.z).distance_squared_to(world.peak)<.01:
+				clearance=minf(clearance,at.y-world.peak_height)
+			if done: break
+		print("BIRD_CLIMB peak=",peak," clearance=",clearance," vertical_mps=",speed," duration=",bird._duration)
+		ck(is_finite(clearance) and clearance>.9 and bird.pos.is_equal_approx(end),"steep route clears crest and reaches goal")
+		ck(speed<=10.01,"bounded climb and descent at early or high crest")
 	var before:=world.height_calls
 	bird._route(Motion.State.DEPART,Vector3(1900,110,0),20)
 	ck(world.height_calls-before<=31,"kilometre departure has bounded terrain cost")
@@ -412,8 +438,8 @@ func each_map(id:String)->void:
 			var g:Habitat.Live=fl.live[i]
 			perch_count+=g.perches.size();water_count+=g.water.size()
 			seeded.append(g.motion.pos)
-			if not g.motion.air_sites.is_empty() or g.motion.coast!=null:
-				ck(not g.motion.survey_path.is_valid(),id+" channel and CoastAir retain dedicated routes")
+			var surveyed:bool=id not in ["open_sea","estuary_breakwater"] and fl.species not in ["swallow","tern","cormorant"]
+			ck(g.motion.survey_path.is_valid()==surveyed,id+" terrain survey assignment "+fl.species)
 			for p:Vector3 in g.perches: ck(p.is_finite(),id+" finite authored perch")
 			for p:Vector3 in g.water: ck(p.is_finite(),id+" finite water candidate")
 	ck(counts==FLOCKS[id],id+" exact flock census got "+str(counts))
