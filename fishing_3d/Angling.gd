@@ -1965,7 +1965,7 @@ func tick(dt,player,tip=null,world=null):
 				if taken_up>=1.0:
 					# It has had the bait for as long as this took, also where the
 					# rod was laid down in between and its clock began again.
-					timer=maxf(timer,strike_window().x)
+					timer=maxf(timer,maxf(strike_window().x,TAKE_UP_S))
 					click(true,player,world)
 			elif timer>strike_window().y:
 				robbed=true

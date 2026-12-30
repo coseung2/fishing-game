@@ -2389,8 +2389,8 @@ func _physics_process(dt):
 		audio.volume_db=lerpf(audio.volume_db,_ambience.birds+bias.birds+6*land-room,dt*2)
 	if f.phase in ['fight','land']: p.zoom=false
 	p.zoom_on=f.bob if f.phase in ['wait','bite'] and RigShape.told_apart(f._spot_place) and RigShape.kind(f._cast_rig,f._spot_place)==RigShape.FLOAT else Vector3.INF
-	# The dot would lie right on the float that is looked at.
-	dot.modulate.a=0.0 if p.zoom and p.zoom_on.is_finite() else 1.0
+	# The dot is there to aim a cast by, and only while one is being aimed.
+	dot.modulate.a=1.0 if f.phase=='charge' else 0.0
 	gear.light_up(chemlight())
 	if gv==null or not gv.active(): gear.update_gear(f, dt)
 	camp.show_hands(dt)

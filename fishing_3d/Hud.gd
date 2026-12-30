@@ -200,11 +200,10 @@ func _draw():
 		return
 	if not teach: return
 	# Nothing over a small float looked at closely, nor where there is none.
-	if phase in ['wait','bite'] and (_no_float() or game.p.zoom and RigShape.told_apart(f._spot_place)): return
+	if phase in ['wait','bite'] and (_no_float() or game.p.zoom and game.p.zoom_on.is_finite()): return
 	var marker=c
 	var cam=game.p.eye
 	if not cam.is_position_behind(f.bob): marker=cam.unproject_position(f.bob).clamp(Vector2(82,104),size-Vector2(82,190))
-	if phase=='flight': arc(marker,15,f.flown(),WHITE,3)
 	if phase=='wait':
 		for i in 2:
 			var v=fmod(t*.72+i*.5,1.)
