@@ -87,10 +87,10 @@ func run() -> void:
 	check(camp.hand == 0 and g.f.story == original_story and g.f.drops, "same laid fish restored")
 	check(g.f.phase == "bite" and g.f.slack_bite() and is_zero_approx(g.f.taken_up), "fresh slack cannot inherit the other rod's winding: %.3f" % g.f.taken_up)
 	g.f.click(true, g.p, g.w)
-	advance_hand(.30)
+	advance_hand(.72)
 	g.f.click(false, g.p, g.w)
 	var partial: float = g.f.taken_up
-	check(g.f.phase == "bite" and partial > .25 and partial < .45, "first rod winds only part: %s %.3f" % [g.f.phase, partial])
+	check(g.f.phase == "bite" and partial > .75 and partial < .9, "first rod winds only part: %s %.3f" % [g.f.phase, partial])
 	if g.f.phase == "bite":
 		camp.press(0)
 		check(camp.laid(0), "partly wound rod can be laid again")
@@ -100,9 +100,11 @@ func run() -> void:
 		camp.press(0)
 		check(camp.hand == 0 and g.f.phase == "bite" and is_equal_approx(g.f.taken_up, partial), "the same partial winding survives re-lay and pickup: %.3f" % g.f.taken_up)
 		g.f.click(true, g.p, g.w)
-		advance_hand(.35)
+		advance_hand(.06)
 		check(g.f.phase == "bite" and g.f.taken_up > partial and g.f.taken_up < 1.0, "continued winding is not an immediate strike")
-		advance_hand(.4)
+		# Little is left to wind, so this comes sooner after the pickup than a
+		# strike would count: it must hook all the same.
+		advance_hand(.25)
 		check(g.f.phase == "fight", "continuing the crank hooks when taut: " + g.f.phase)
 		# Once a new cast has been laid out, a new fish starts a new slack state.
 		prepare_wait()

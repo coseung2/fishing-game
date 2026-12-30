@@ -1,5 +1,6 @@
 extends Node3D
 const Teeth := preload('res://scripts/fishing/Teeth.gd')
+const Walker := preload('res://Walker.gd')
 const HookRig := preload('res://assets/HookRig.gd')
 const Shape := preload('res://scripts/fishing/RigShape.gd')
 const TipBite := preload('res://scripts/fishing/TipBite.gd')
@@ -777,10 +778,10 @@ func connect_hanging_line(end: Vector3, surface: float) -> void:
 	line.show()
 
 
-## How much of the wide view is still seen: a line kept wide enough to follow
+## How much of the usual closer view is still seen: a line kept wide enough to follow
 ## by eye must not grow into a rope when it is looked at closely.
 static func _closer(eye: Camera3D) -> float:
-	return 1.0 if eye == null else minf(1.0, tan(deg_to_rad(eye.fov) * .5) / tan(deg_to_rad(68.0) * .5))
+	return 1.0 if eye == null else minf(1.0, tan(deg_to_rad(eye.fov) * .5) / tan(deg_to_rad(Walker.CLOSER) * .5))
 
 
 ## The leader under the float, at the float's hanging point: 36 cm of line

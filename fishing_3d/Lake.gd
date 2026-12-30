@@ -2623,8 +2623,10 @@ func _tackle_sounds(last:String) -> void:
 		elif f.felt==&'slip': w.splash_burst(Vector3(f.bob.x,w.swell_at(f.bob.x,f.bob.z),f.bob.z),.16,.25)
 		elif f.felt==&'knock':
 			# The float being tried: a ring goes out from it, and nothing is heard.
-			ring_at=f.bob
-			ring_time=0.0
+			# A weight lies on the bed: nothing stirs above it.
+			if not f.weighed():
+				ring_at=f.bob
+				ring_time=0.0
 		else: kind=TackleSounds.TAP if f.felt==&'tap' else TackleSounds.TAKE
 		f.felt=StringName()
 	if f.tech.praised:
@@ -2689,7 +2691,8 @@ func _line_out() -> void:
 	tackle_news=TackleSounds.RUN
 	spool_audio.stream=tackle_clip(TackleSounds.RUN)
 	if not audible: return
-	spool_audio.pitch_scale=1.0
+	# A flight longer than the recording is given a slower run of line.
+	spool_audio.pitch_scale=minf(1.0,TackleSounds.SHAPE[TackleSounds.RUN][1]/f.air_s())
 	spool_audio.volume_db=lerpf(-17.0,-7.0,clampf(f.power,0.0,1.0))
 	spool_audio.play(maxf(0.0,TackleSounds.SHAPE[TackleSounds.RUN][1]-f.air_s()))
 	tackle_audio.stream=CAST_THROW

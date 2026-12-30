@@ -1962,7 +1962,11 @@ func tick(dt,player,tip=null,world=null):
 			_ride(world)
 			if held and slack_bite():
 				taken_up=minf(1.0,taken_up+dt/TAKE_UP_S)
-				if taken_up>=1.0: click(true,player,world)
+				if taken_up>=1.0:
+					# It has had the bait for as long as this took, also where the
+					# rod was laid down in between and its clock began again.
+					timer=maxf(timer,strike_window().x)
+					click(true,player,world)
 			elif timer>strike_window().y:
 				robbed=true
 				_let_be(world)
