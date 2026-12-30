@@ -59,6 +59,30 @@ func lay(wall: Vector2, behind: float) -> void:
 	await physics_frame
 
 
+## A floor whose top is at `foot`, and before one a bank so high and so steep.
+func bank(foot: float, high: float, degrees := 52.0) -> void:
+	await lay(Vector2(.1, .1), INF)
+	for one in made: one.free()
+	made.clear()
+	var back := high / tan(deg_to_rad(degrees))
+	var hull := ConvexPolygonShape3D.new()
+	var points := PackedVector3Array()
+	for x in [-3.0, 3.0]:
+		for q: Vector2 in [Vector2(-1.0, foot - 1.0), Vector2(-1.0, foot), Vector2(-1.0 - back, foot + high), Vector2(-7.0, foot + high), Vector2(-7.0, foot - 1.0)]: points.append(Vector3(x, q.y, q.x))
+	hull.points = points
+	var body := StaticBody3D.new()
+	var shape := CollisionShape3D.new()
+	shape.shape = hull
+	body.add_child(shape)
+	root.add_child(body)
+	made.append(body)
+	box(Vector3(6, 1, 4), Vector3(0, foot - .5, 1))
+	p.global_position = Vector3(0, foot + .02, -.3)
+	p.clear_walk_recovery()
+	await physics_frame
+	await physics_frame
+
+
 ## Forward for some seconds, with or without the hop at the wall.
 func go(seconds: float, hop: bool) -> Vector3:
 	press(KEY_W, true)
@@ -108,5 +132,15 @@ func _run_all() -> void:
 	p.step_up = Walker.STEP_UP
 	await lay(Vector2(.6, 6.0), INF)
 	check(go(1.2, false).z > -1.0, "sixty is no step")
+	# A bank of 52 degrees, no floor for a foot: climbed out of the water only.
+	for case: Array in [[-.5, 1.45, true], [-.5, 2.0, false], [1.0, 1.25, false]]:
+		await bank(case[0], case[1])
+		at = go(2.4, true)
+		check((at.y > case[0] + case[1] - .1) == case[2], "a bank of %.2f m from a foot at %.1f: %s" % [case[1], case[0], at])
+	# The same height as a wall: a little more than on land.
+	for foot: float in [-.5, 1.0]:
+		await bank(foot, 1.5, 89.0)
+		at = go(2.4, true)
+		check((at.y > foot + 1.4) == (foot < 0.0), "a quay of 1.5 m from a foot at %.1f: %s" % [foot, at])
 	print("CLIMB_TRIAL: %d checks, %d failures" % [checks, failures])
 	quit(1 if failures else 0)

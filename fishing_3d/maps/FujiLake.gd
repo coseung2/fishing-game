@@ -1088,8 +1088,7 @@ func _island_steps(red:Material,wood:Material,dark:Material)->void:
 
 ## The jetty: boards with gaps and ragged ends on two stringers and piles, and
 ## a gangway from the promenade. Its own collision is the old slab; the
-## gangway adds one, and unseen walls keep the walker out of the water (they
-## stop no line or cast: those rays ask for other layers).
+## gangway adds one.
 func _jetty_timber()->void:
 	var wood:=Timber.finish('weathered_brown_planks',.7,Color('9c8670'),.9)
 	var dark:=Timber.finish('old_wood_floor',.8,Color('4a3b30'),.95)
@@ -1122,18 +1121,8 @@ func _jetty_timber()->void:
 	for x:float in [-.55,.55]:
 		Timber.piece(frame,lay*Transform3D(Basis(),Vector3(x,-.12,0)),Vector3(.1,.13,run),.014)
 		_pile(JETTY_X+x,8.0,lay.origin.y-.1,.085,dark)
-	var guard:=StaticBody3D.new()
-	guard.name='JettyGuard'
-	guard.collision_layer=Walker.BODY_ONLY
-	guard.collision_mask=0
-	add_child(guard)
-	for x:float in [-1.14,1.14]:
-		_guard(guard,Transform3D(Basis(),Vector3(JETTY_X+x,top+.55,0)),Vector3(.08,1.1,12.0))
-	_guard(guard,Transform3D(Basis(),Vector3(JETTY_X,top+.55,-6.08)),Vector3(2.36,1.1,.08))
-	for x:float in [-.95,.95]:
-		_guard(guard,Transform3D(Basis(),Vector3(JETTY_X+x,top+.55,6.05)),Vector3(.4,1.1,.08))
-	for x:float in [-.75,.75]:
-		_guard(guard,Transform3D(rise,Vector3(JETTY_X+x,(top+WALK+.07)*.5+.54,7.8)),Vector3(.08,1.1,3.6))
+	# No rail is drawn here and none stops the angler: the walker itself keeps
+	# out of the deep water off the edge, as at every open dock.
 	# A mooring post beside each boat (jetty()).
 	for i in 3:
 		var side:float=1.0 if i%2==1 else -1.0
