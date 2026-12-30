@@ -22,6 +22,7 @@ const Kit := preload("res://ui/Kit.gd")
 const READ := 0.34
 const BUILT := 0.86
 const BUILDING := 5.0
+const READING := 1.5
 
 var _layer := CanvasLayer.new()
 var _cover := Control.new()
@@ -30,13 +31,22 @@ var _share: Label
 var _line: Control
 var _goal := 0.0
 var _shown := 0.0
+var _reading := -1.0
 var _building := -1.0
+var _reader: Thread
 var _builder: Thread
 var _hurried := false
 var _cap := 0
 var _pace := DisplayServer.VSYNC_ENABLED
 var _card := RenderingServer.get_video_adapter_name()
 var _first := first_time(_card)
+## Closed while loading. The builder asks the main thread's renderer for things
+## and waits, so the main thread may not stand waiting for it in turn: the
+## frames go on until the step in hand is done, and only then is it all closed.
+var _closing := false
+var _keeps_close := false
+var _closes_itself := true
+var _quit_now := func() -> void: get_tree().quit()
 
 
 func _ready() -> void:
@@ -55,6 +65,7 @@ func _ready() -> void:
 	var graphics := preload("res://scripts/save/Graphics.gd")
 	graphics.new(graphics.path_for(SAVE)).apply_display()
 	_show_cover()
+	_keep_close()
 	await _frames(2)
 	# Read on a thread, so the line keeps moving (Godot 4.8 can: 4.6 could not
 	# resolve the scripts' imported files there).
@@ -63,14 +74,20 @@ func _ready() -> void:
 	_hurried = true
 	# The reader and the frames want the same locks: few frames, a quicker read.
 	Engine.max_fps = 60
-	ResourceLoader.load_threaded_request(GAME)
-	var read := []
-	while ResourceLoader.load_threaded_get_status(GAME, read) == ResourceLoader.THREAD_LOAD_IN_PROGRESS:
-		_goal = READ * float(read[0])
-		await get_tree().process_frame
-	var scene := ResourceLoader.load_threaded_get(GAME) as PackedScene
+	# A thread of our own with an ordinary load, not load_threaded_request: where
+	# the engine has few workers that one goes on reading what the scripts
+	# preload after it says it is done, beside the builder and beside quitting.
+	_reading = 0.0
+	_reader = Thread.new()
+	_reader.start(ResourceLoader.load.bind(GAME, "PackedScene"))
+	while _reader.is_alive(): await get_tree().process_frame
+	var scene := _reader.wait_to_finish() as PackedScene
+	_reader = null
+	_reading = -1.0
+	if _closed_meanwhile(): return
 	if scene == null:
 		_give_back()
+		_leave_close()
 		_stage("물가를 불러오지 못했어요", 0.0)
 		return
 	_stage("물가를 만드는 중", READ)
@@ -95,9 +112,12 @@ func _ready() -> void:
 	_builder.wait_to_finish()
 	_builder = null
 	_give_back()
+	if _closed_meanwhile(): return
 	_building = -1.0
 	_stage("물고기를 풀어놓는 중", BUILT)
 	await _frames(1)
+	if _closed_meanwhile(): return
+	_leave_close() # from here the game closes itself, and saves first
 	_begin(game)
 	await _frames(SETTLE)
 	_goal = .95
@@ -128,8 +148,38 @@ func _give_back() -> void:
 	DisplayServer.window_set_vsync_mode(_pace)
 
 
-## Closed while the place is still being built: the builder is waited for.
+func _notification(what: int) -> void:
+	if what != NOTIFICATION_WM_CLOSE_REQUEST or not _keeps_close or _closing: return
+	_closing = true
+	if _doing != null: _doing.text = "닫는 중"
+
+
+## The window's closing is ours while the game is read and built.
+func _keep_close() -> void:
+	_closes_itself = get_tree().auto_accept_quit
+	get_tree().auto_accept_quit = false
+	_keeps_close = true
+
+
+func _leave_close() -> void:
+	if not _keeps_close: return
+	_keeps_close = false
+	get_tree().auto_accept_quit = _closes_itself
+
+
+## Between two steps, with no thread at work: closes now if it was asked for.
+func _closed_meanwhile() -> bool:
+	if not _closing: return false
+	_leave_close()
+	_give_back()
+	_quit_now.call()
+	return true
+
+
+## However else it is taken away: the threads are waited for.
 func _exit_tree() -> void:
+	if _reader != null: _reader.wait_to_finish()
+	_reader = null
 	if _builder != null: _builder.wait_to_finish()
 	_builder = null
 	_give_back()
@@ -244,6 +294,9 @@ func _show_share() -> void:
 
 func _process(delta: float) -> void:
 	if _line == null: return
+	if _reading >= 0.0:
+		_reading += delta
+		_goal = READ * (1.0 - exp(-_reading / READING))
 	if _building >= 0.0:
 		_building += delta
 		_goal = lerpf(READ, BUILT, 1.0 - exp(-_building / BUILDING))

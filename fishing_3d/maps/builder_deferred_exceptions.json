@@ -6,11 +6,6 @@
         "count": 1,
         "fingerprint": "d28ad2694d57373b35507aac85337a6708ef452bd4c68b69f79786fa3496c359",
         "reason": "Boot._ready calls this on main before the scene load and detached builder start; all gradient configuration/attachment is in that call."
-      },
-      "_ready|ResourceLoader.load_threaded_request": {
-        "count": 1,
-        "fingerprint": "561cbc84b12e07f2aa4cd894a87aee50cb58e5d3085aae8f27f077dcb8eabc8b",
-        "reason": "Temporary: existing Forward+ Lake.tscn startup request, separately owned by the Boot shutdown/reader fix. Remove when Boot migrates; unlike the sampled asset paths, this is a nested scene load."
       }
     },
     "Gallery.gd": {
