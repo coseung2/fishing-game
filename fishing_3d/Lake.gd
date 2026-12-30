@@ -1168,8 +1168,8 @@ func _tend_travel() -> void:
 		else: _forget_script_card()
 		return
 	if away:
-		# Explicit click starts the selected reader without waiting on stale.
-		# Keep the cover up until both readers join, before any map builder.
+		# Explicit click bypasses dwell, not asynchronous reading. A stale
+		# read may drain concurrently but cannot hold up this selected path.
 		if not _script_card.ready_for_travel(MapCatalog.find(_travel_to).get('script','')): return
 		preload('res://maps/SkyShaders.gd').ready() # Boot has, if it ran.
 		_ahead_id=_travel_to
@@ -2231,10 +2231,7 @@ func _exit_tree():
 	# Safety net for an externally removed scene or a direct tree quit.
 	_save_before_exit()
 	_drop_ahead()
-	if not _script_card.shutdown():
-		# An external forced scene/tree teardown has no guaranteed future
-		# frames. Do not attempt a potentially deadlocking join while alive.
-		push_error('Script card reader still active during external teardown; use leave() to drain')
+	_script_card.shutdown()
 	pointer.stop()
 	if _owns_quit_policy:
 		get_tree().auto_accept_quit=_auto_accept_quit_before
@@ -2775,15 +2772,13 @@ func leave() -> void:
 	_quit_game()
 
 func _quit_game() -> void:
-	# Save and mute have already happened. Keep frames pumping until all
-	# owned card readers have joined; no blocking join or abandoned Thread.
+	# Keep #442's save-before-sound-before-quit order. Native script reads
+	# must finish and be collected to release their tokens cleanly; do so
+	# on normal process frames, with at most two seconds' wait on close.
 	_forget_script_card()
 	if _script_card.pending_count()>0:
-		await _script_card.drain_before_quit(get_tree())
-	# Likewise let an already running map builder finish while its renderer
-	# work can still be serviced. _exit_tree joins it once; no arrival.
-	while _ahead_work!=null and _ahead_work.is_alive():
-		await get_tree().process_frame
+		var drained:bool=await _script_card.drain_before_quit(get_tree())
+		if not drained: push_warning('Exit: script prefetch drain timed out')
 	get_tree().quit()
 
 func _step_back() -> void:
@@ -3018,7 +3013,6 @@ func travel(id: String) -> bool:
 		_forget_script_card()
 		_travel_to=''
 		return false
-	if id!=map_id and _script_card.pending_count()>0: return false # no map construction while a reader is unjoined
 	_travel_to=''
 	if id==map_id:
 		_forget_script_card()
