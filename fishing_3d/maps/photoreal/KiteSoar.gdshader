@@ -1,5 +1,6 @@
 shader_type spatial;
 render_mode cull_back;
+#include "res://maps/photoreal/BirdShade.gdshaderinc"
 // The black kite on the wing (FlockLooks.kite(), -z ahead, COLOR.r .5 a wing
 // and 1 the tail). It mostly sails on spread wings, the hand hanging a little
 // from a raised arm and the fingers turned up, steering with a twisted tail,
@@ -103,4 +104,6 @@ void fragment() {
 	SPECULAR = .14;
 	// The sky's light comes through the thin quills a little.
 	EMISSION = col * under * .07 * step(.25, COLOR.r);
+	AO = bird_shade(INV_VIEW_MATRIX, NORMAL);
+	AO_LIGHT_AFFECT = .35;
 }

@@ -6,6 +6,7 @@ shader_type spatial;
 // INSTANCE_CUSTOM: x the head's dip, y where in its stride, z how hard it
 // strides (or beats its wings), w its own number.
 render_mode cull_disabled;
+#include "res://maps/photoreal/BirdShade.gdshaderinc"
 global uniform float rain_wet;
 uniform vec3 neck = vec3(0.0, 0.34, -0.13);
 uniform float dip = 1.35;
@@ -84,5 +85,7 @@ void fragment() {
 	ROUGHNESS = mix(mix(0.85, 0.32, wet), 0.92, night);
 	SPECULAR = mix(mix(0.12, 0.45, wet), 0.03, night);
 	BACKLIGHT = tone * (kind > 0.5 && kind < 1.5 ? 0.35 : 0.0) * (1.0 - night);
-	if (!FRONT_FACING) NORMAL = -NORMAL;
+	NORMAL = bird_facing(NORMAL, VIEW);
+	AO = bird_shade(INV_VIEW_MATRIX, NORMAL);
+	AO_LIGHT_AFFECT = .35;
 }

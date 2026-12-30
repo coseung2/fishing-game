@@ -1,10 +1,11 @@
 shader_type spatial;
 render_mode cull_disabled;
+#include "res://maps/photoreal/BirdShade.gdshaderinc"
 #include "res://maps/photoreal/FoldedBirdWing.gdshaderinc"
 // Live channels: work, head yaw, wing fold, and 0 idle/air | .5 water | 1 walk.
 uniform vec3 color : source_color = vec3(0.92, 0.93, 0.92);
 uniform vec3 tips : source_color = vec3(0.12, 0.12, 0.13);
-uniform vec3 mantle : source_color = vec3(.34,.37,.40);
+uniform vec3 mantle : source_color = vec3(.125,.14,.16);
 uniform vec3 feet : source_color = vec3(.91,.70,.18);
 uniform float beat_rate = 5.5;
 uniform float modelled = 0.0;
@@ -13,6 +14,8 @@ varying float span;
 varying float leg;
 varying float plumage;
 varying vec3 original;
+// Along the wing, across it, how much of a wing this is, and how folded.
+varying vec4 vane;
 void vertex() {
 	original = VERTEX;
 	span = abs(VERTEX.x);
@@ -23,6 +26,7 @@ void vertex() {
 	float side = sign(VERTEX.x);
 	float wing = modelled > 0.0 ? step(0.5, UV.y) * (1.0 - leg) : smoothstep(.07, .15, span);
 	plumage = smoothstep(.08,.72,NORMAL.y)*smoothstep(-.21,-.105,VERTEX.z);
+	vane = vec4(clamp((span-.045)/.790,0.0,1.0), UV2.x, wing*modelled, fold);
 	if (leg > 0.5) {
 		float ankle = smoothstep(.047, .15, -VERTEX.y);
 		float walk = step(.75, INSTANCE_CUSTOM.a) * fold;
@@ -55,6 +59,9 @@ void vertex() {
 		NORMAL = normalize(mix(NORMAL, shut_n, w));
 		rest_chest(VERTEX,NORMAL,.018,fold,.205);
 	} else {
+		// Where the shut wing meets the shoulder the coat under it is grey too:
+		// the line between them is feathers, not where two meshes happen to cut.
+		plumage = max(plumage, fold*smoothstep(-.215,-.185,original.z)*smoothstep(-.045,-.015,original.y));
 		// Retract the head onto the raised shoulders. Preserve the bill and
 		// skull shape; only the flexible neck interpolates the translation.
 		float turn = (INSTANCE_CUSTOM.g-.5)*4.0;
@@ -78,17 +85,33 @@ void fragment() {
 	if (leg > 0.5) coat = black_tailed ? feet : COLOR.rgb*mix(vec3(.28), color, .6);
 	else if (black_tailed) {
 		coat = mix(color * (modelled > 0.0 ? COLOR.rgb : vec3(1.0)), mantle, plumage);
-		float ink = modelled > 0.0 ? COLOR.a : smoothstep(.58,.72,span);
+		float ink = modelled > 0.0 ? max(COLOR.a, vane.z*smoothstep(.60,.74,vane.x+.04*vane.y)) : smoothstep(.58,.72,span);
 		// The black band precedes a narrow white tail edge; not a black rump.
 		ink = max(ink,smoothstep(.317,.327,original.z)*(1.0-smoothstep(.372,.383,original.z)));
-		coat = mix(coat,tips,ink);
+		coat = mix(coat,vec3(.014,.014,.016),ink);
 		if (modelled>.0 && UV.y<.5 && original.z<-.235) {
 			float eye = length((original.yz-vec2(.038,-.279))/vec2(.0055,.006));
 			float aa = max(.18,fwidth(eye));
 			coat = mix(coat,vec3(.012),1.0-smoothstep(1.0-aa,1.0+aa,eye));
 		}
 	}
-	ALBEDO = coat;
-	ROUGHNESS = 0.83;
-	if (!FRONT_FACING) NORMAL = -NORMAL;
+	// The feathers of the wing: long vanes behind, short coverts in front of
+	// them. Each lies over the next and leaves a fine dark seam, and the edge
+	// of the coverts a soft step. Gone before they would crawl far away.
+	float near = 1.0 - smoothstep(.004, .012, fwidth(original.x) + fwidth(original.z));
+	float rows = vane.x * 26.0 + vane.y * mix(1.4, 3.2, vane.x);
+	float seam = smoothstep(.40, .50, abs(fract(rows) - .5)) * smoothstep(.30, .46, vane.y);
+	float covert = smoothstep(.30, .40, vane.y) * (1.0 - smoothstep(.40, .56, vane.y));
+	coat *= 1.0 - vane.z * near * (.34 * seam + .16 * covert);
+	// White feathers send back about three quarters of the light: any whiter
+	// and the sunny side, the shaded side and the sky are all one white.
+	ALBEDO = coat * .80;
+	ROUGHNESS = 0.78;
+	// Down has no sheen: seen along the wing it would mirror the bright sky.
+	SPECULAR = leg > .5 ? .4 : .08;
+	// The engine has turned the inner sides already.
+	NORMAL = bird_facing(NORMAL, VIEW);
+	float tucked = (1.0 - vane.z) * vane.w * smoothstep(.02, -.05, original.y) * .25;
+	AO = bird_shade(INV_VIEW_MATRIX, NORMAL) - tucked;
+	AO_LIGHT_AFFECT = .35;
 }

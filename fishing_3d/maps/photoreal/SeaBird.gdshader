@@ -4,6 +4,7 @@ shader_type spatial;
 // wing. INSTANCE_CUSTOM: how hard it is beating, its own place in the beat,
 // how far its wings are folded, and how far off it is (1: a dark silhouette).
 render_mode cull_disabled, fog_disabled;
+#include "res://maps/photoreal/BirdShade.gdshaderinc"
 #include "res://maps/photoreal/FoldedBirdWing.gdshaderinc"
 global uniform vec3 day_light;
 uniform float elbow = 0.25;
@@ -92,6 +93,9 @@ void fragment() {
 	ALBEDO = mix(coat * dim, vec3(0.008, 0.007, 0.0065), v_far);
 	ROUGHNESS = 0.85;
 	SPECULAR = 0.2 * (1.0 - v_far);
-	if (!FRONT_FACING) NORMAL = -NORMAL;
+	NORMAL = bird_facing(NORMAL, VIEW);
+	// The far shape is only a dark speck: it keeps its even tone.
+	AO = mix(bird_shade(INV_VIEW_MATRIX, NORMAL), 1.0, v_far);
+	AO_LIGHT_AFFECT = .35;
 	BACKLIGHT = coat * 0.25 * (1.0 - v_far) * dim;
 }

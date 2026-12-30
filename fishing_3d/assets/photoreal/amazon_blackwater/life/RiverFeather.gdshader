@@ -1,5 +1,6 @@
 shader_type spatial;
 render_mode cull_back;
+#include "res://maps/photoreal/BirdShade.gdshaderinc"
 uniform float half_span = 0.252;
 uniform float beat = 5.7;
 // 1 takes the edge off the colours, where a sky makes them glare.
@@ -55,4 +56,6 @@ void fragment(){
 	ALBEDO=swatch*(1.0+.042*barb+shoulder);
 	ROUGHNESS=clamp(.85+.053*barb+shoulder,.72,.98);
 	SPECULAR=.13;
+	AO = bird_shade(INV_VIEW_MATRIX, NORMAL);
+	AO_LIGHT_AFFECT = .35;
 }

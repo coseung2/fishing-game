@@ -1,5 +1,6 @@
 shader_type spatial;
 render_mode cull_back;
+#include "res://maps/photoreal/BirdShade.gdshaderinc"
 #include "res://maps/photoreal/FoldedBirdWing.gdshaderinc"
 // A roost-bound egret glides with folded neck and trailing legs. Only the
 // humerus, wrists and split primary feathers articulate; feet/bill stay put.
@@ -65,4 +66,6 @@ void fragment() {
 	ALBEDO = COLOR.rgb * (1.0 + .036*vane*pen + .013*along);
 	ROUGHNESS = clamp(.86 + .045*vane*pen + .025*along, .68, .99);
 	SPECULAR = .14;
+	AO = bird_shade(INV_VIEW_MATRIX, NORMAL);
+	AO_LIGHT_AFFECT = .35;
 }

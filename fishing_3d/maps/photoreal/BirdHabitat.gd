@@ -201,6 +201,8 @@ static func _coast_air(world)->Motion.CoastAir:
 
 static func prepare(world, node: Node3D, centre: Vector3, radius: float,
 		species: String, size: float, seeds: Array, modelled: bool, sea := false, sizes:=PackedFloat32Array()) -> Array:
+	# A bird on a rail stands in its own shadow, and one over the quay crosses it.
+	if node is GeometryInstance3D: node.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_ON
 	var xf: Transform3D = world.within(node,world)
 	var inv := xf.affine_inverse()
 	var middle := xf*centre
