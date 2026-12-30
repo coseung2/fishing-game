@@ -1,13 +1,14 @@
 extends Node3D
 ## Birds off the south coast in late August. A few black-tailed gulls, done
-## with nesting, wheel over the reef head and look in on the boat: their way is
-## a function of the time alone, and says nothing of fish. The brown ones do:
+## with nesting, rest on the reef/boats, float and fly on individual routes.
+## Their way says nothing of fish. The brown ones do:
 ## streaked shearwaters fly by what the sea is doing (watch, Boils.gd). With
 ## nothing up they go round wide and high; over a school they gather and wheel;
 ## when it feeds they come down to it and plunge; when it is gone they sit on
 ## the water. To a great flock others come in from far off.
 
 const Mesher := preload('res://assets/AquariumMeshes.gd')
+const Habitat := preload('res://maps/photoreal/BirdHabitat.gd')
 
 ## How the two are built and flown: wing from middle to tip, chord at the
 ## body, body length, metres a second.
@@ -50,12 +51,17 @@ var _track := FastNoiseLite.new()
 var _place: Node3D
 var _sea := {'stage': Boils.CALM}
 var _dice := RandomNumberGenerator.new()
+var _gull_groups:Array[Habitat.Live]=[]
+var _gull_buffer:=PackedFloat32Array()
+var _gull_counts:=PackedInt32Array()
+var _gull_away:=PackedInt32Array()
 
 
 ## gulls: [middle, radius, how many]; low: how many shearwaters.
 func setup(place: Node3D, gulls: Array, low: int) -> void:
 	name = 'SeaBirds'
 	_place = place
+	place._live_sea_birds=self
 	_dice.seed = 88213
 	var home: Node3D = place.call('sea_parent') if place.has_method('sea_parent') else place
 	home.add_child(self)
@@ -81,6 +87,7 @@ func setup(place: Node3D, gulls: Array, low: int) -> void:
 		mm.use_custom_data = true
 		mm.mesh = _shape(KINDS[kind])
 		mm.instance_count = many
+		if kind=="gull": _gull_buffer.resize(many*16)
 		place.unseen(mm)
 		var node := MultiMeshInstance3D.new()
 		node.multimesh = mm
@@ -88,10 +95,11 @@ func setup(place: Node3D, gulls: Array, low: int) -> void:
 		m.shader = load('res://maps/photoreal/SeaBird.gdshader')
 		m.set_shader_parameter('elbow', .42 * float(KINDS[kind].wing))
 		m.set_shader_parameter('beat', 3.3 if kind == 'gull' else 4.4)
+		if kind == 'gull': m.set_shader_parameter('live_gull', true)
 		node.material_override = m
 		node.layers = 2
 		node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		node.custom_aabb = AABB(Vector3.ONE * -600.0, Vector3.ONE * 1200.0)
+		node.custom_aabb = AABB(Vector3(-Habitat.REACH,-120,-Habitat.REACH),Vector3(2*Habitat.REACH,420,2*Habitat.REACH)) if kind=="gull" else AABB(Vector3.ONE * -600.0, Vector3.ONE * 1200.0)
 		add_child(node)
 		_mm[kind] = mm
 
@@ -107,13 +115,28 @@ static func _far_seen(dist: float) -> float:
 	return maxf(near, least) * (1.0 - smoothstep(FAR_M, FADED_M, dist))
 
 
-## Where a gull is at a time.
-func _where(b: Dictionary, t: float) -> Vector3:
-	var s: float = b.seed
-	var r: float = b.r * (1.0 + .30 * _track.get_noise_2d(t * 1.6, s))
-	var a: float = b.at + b.turn * t * KINDS.gull.pace / b.r
-	var drift: Vector3 = Vector3(_track.get_noise_2d(t * .9, s + 200.0), 0, _track.get_noise_2d(t * .9, s + 400.0)) * b.r * .7
-	return b.mid + drift + Vector3(cos(a) * r, 3.2 * _track.get_noise_2d(t * 1.8, s + 600.0) * 1.6, sin(a) * r * .8)
+## Make habitat groups only once all map support geometry has been built.
+func prepare_live_gulls() -> void:
+	if not _gull_groups.is_empty(): return
+	var groups := {}
+	for b: Dictionary in birds:
+		if b.kind != "gull": continue
+		if not groups.has(b.mid): groups[b.mid]=[]
+		groups[b.mid].append(b)
+	for mid: Vector3 in groups:
+		var members: Array = groups[mid]
+		var seeds := []
+		var sizes:=PackedFloat32Array()
+		for b: Dictionary in members:
+			seeds.append(int(b.seed*100000.0))
+			sizes.append(b.size)
+		var live := Habitat.prepare(_place,self,mid,members[0].r,"gull",1.0,seeds,true,true,sizes)
+		for i in members.size():
+			members[i].live=live[i]
+			live[i].habitat=_gull_counts.size()
+		_gull_counts.append(members.size())
+		_gull_away.append(0)
+		_gull_groups.append_array(live)
 
 
 ## What the sea is doing now (Boils.now).
@@ -238,6 +261,13 @@ func _process(dt: float) -> void:
 	var cam := get_viewport().get_camera_3d()
 	var eye := cam.global_position if cam != null else Vector3.ZERO
 	var next := {}
+	var inv := global_transform.affine_inverse()
+	var actor: Vector3 = _place.bird_player()
+	var local_player := inv*actor if actor.is_finite() else Vector3.INF
+	var breeze := inv.basis*Vector3(_place.wind_dir.x,0,_place.wind_dir.y)
+	_gull_away.fill(0)
+	for g:Habitat.Live in _gull_groups:
+		if Habitat.on_journey(g.motion): _gull_away[g.habitat]+=1
 	for b: Dictionary in birds:
 		var i: int = next.get(b.kind, 0)
 		next[b.kind] = i + 1
@@ -261,20 +291,15 @@ func _process(dt: float) -> void:
 			_mm.shearwater.set_instance_transform(i, Transform3D(b3, b.pos if far > 0.0 else Vector3(0, -60, 0)))
 			_mm.shearwater.set_instance_custom_data(i, Color(b.work, fposmod(b.seed, 1.0), b.fold, dark))
 			continue
-		var p := _where(b, _clock)
-		var v := (_where(b, _clock + .16) - _where(b, _clock - .16)) / .32
-		var a := (_where(b, _clock + .30) + _where(b, _clock - .30) - p * 2.0) / .09
-		var flat := Vector3(v.x, 0, v.z).normalized()
-		var right := Vector3(-flat.z, 0, flat.x)
-		var lean := clampf(atan2(a.dot(right), 9.8), -1.15, 1.15)
-		var turn := Basis.looking_at(v.normalized(), Vector3.UP) * Basis(Vector3.FORWARD, lean)
-		# Far off a bird is less than a pixel, and shows as a black speck where
-		# its wing's tip happens to fall: past that it is not drawn.
-		var seen := 1.0 - smoothstep(75.0, 110.0, eye.distance_to(to_global(p)))
-		_mm[b.kind].set_instance_transform(i, Transform3D(turn.scaled(Vector3.ONE * b.size * maxf(seen, .001)), p))
-		# A gull rows a while and hangs a while.
-		var work := smoothstep(-.05, .35, _track.get_noise_2d(_clock * 3.0, b.seed + 800.0) + clampf(v.y * .16, -.2, .3))
-		_mm[b.kind].set_instance_custom_data(i, Color(work, fposmod(b.seed, 1.0), 0, 0))
+		if not b.has("live"): prepare_live_gulls()
+		var live:Habitat.Live=b.live
+		var state:=live.motion
+		var was:=Habitat.on_journey(state)
+		var group:int=live.habitat
+		state.allow_depart=_gull_away[group]<maxi(1,ceili(_gull_counts[group]*.35))
+		Habitat.redraw(_place,self,_gull_buffer,i,live,b.mid,b.size,minf(dt,.1),inv,local_player,breeze,_place.gust,true)
+		if not was and Habitat.on_journey(state): _gull_away[group]+=1
+	if _mm.has("gull"): _mm.gull.buffer=_gull_buffer
 
 
 ## One bird, bill toward -z, wings out along x: feathers above and below each
@@ -282,6 +307,8 @@ func _process(dt: float) -> void:
 static func _shape(k: Dictionary) -> ArrayMesh:
 	var tool := Mesher.surface()
 	var long: float = k.body
+	var live_gull: bool = k.bill.r > .5
+	if live_gull: tool.set_uv2(Vector2.ZERO)
 	# The body, nose to tail: [z, half width, half height, middle's height].
 	var line := [[-.50, .004, .004, .004], [-.455, .013, .014, .006], [-.40, .036, .038, .010], [-.33, .043, .045, .010], [-.24, .052, .056, .002], [-.08, .062, .066, -.004], [.10, .054, .054, -.002], [.27, .032, .030, .004], [.40, .016, .012, .008]]
 	const SIDES := 14
@@ -331,8 +358,10 @@ static func _shape(k: Dictionary) -> ArrayMesh:
 					coat = coat * (1.0 + .10 * (float((i + c.x) % 2) - .5) * smoothstep(.25, .7, w))
 					coat = coat.lerp(k.tip, smoothstep(.70, .82, u) if top else maxf(smoothstep(.80, .90, u), smoothstep(.80, 1.0, w) * .6))
 					coat.a = 1.0
+					if live_gull: tool.set_uv2(Vector2(w, 1.0 if top else 0.0))
 					Mesher._vert(tool, p, n, Vector2(u, 1), coat)
 	# The tail, a short fan; a black-tailed gull has a band across its end.
+	if live_gull: tool.set_uv2(Vector2.ZERO)
 	for top: float in [1.0, -1.0]:
 		for i in 6:
 			for j in 2:
@@ -342,5 +371,6 @@ static func _shape(k: Dictionary) -> ArrayMesh:
 					var coat: Color = k.tail
 					if k.bill.r > .5 and j + c.y > 0: coat = k.tip
 					Mesher._vert(tool, Vector3(sin(a) * r * .24, .008 + top * .002 / long, .28 + cos(a) * r * .24) * long, Vector3(0, top, 0), Vector2.ZERO, coat)
+	if k.bill.r > .5: preload("res://maps/photoreal/Bird.gd").append_legs(tool,.60)
 	tool.index()
 	return tool.commit()

@@ -1313,7 +1313,7 @@ func life():
 		drift('leaves',Vector3(cx(10)+side*(hw(10)+6),3.5,10),Vector3(9,1.5,26),14,{
 			'color_a':Color('6f8a3a'),'color_b':Color('93a04a'),'fall_height':9.0,'fall_speed':.45,'size':.034})
 	drift('motes',Vector3(27,5,-14),Vector3(6,3.5,14),70,{'blink':0.0,'color':Color('fff2cf'),'size':.022,'wander':.7,'rise':.6,'strength':.55})
-	if dress==null: flock(Vector3(cx(30),15,30),22,2,1.9,Color('b9bec2'),Color('3b3f45'),2.4)
+	if dress==null: flock(Vector3(cx(30),15,30),22,2,1.9,Color('b9bec2'),Color('3b3f45'),2.4,'egret')
 	fish_rises(keep('rise_spots',scan_rise_spots.bind(80,2.5,-.45)),9.0,.3,Color('6d7462'))
 	# The falls roar from upstream; each riffle chatters as you pass it.
 	emitter('res://maps/audio/waterfall.ogg',Vector3(cx(FALL_Z),2.5,FALL_Z+2),7,2.0,140)

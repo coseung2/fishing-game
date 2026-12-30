@@ -745,7 +745,7 @@ func life():
 	drift('leaves', Vector3(0, 4, 10), Vector3(44, 2, 44), 60, {
 		'color_a': Color('8f8a34'), 'color_b': Color('b6913c'), 'fall_height': 10.0, 'fall_speed': .4, 'size': .055})
 	drift('motes', Vector3(16, 1.2, 44), Vector3(18, 1, 12), 40, {'blink': 0.0, 'color': Color('fff4d6'), 'size': .018, 'wander': .9, 'rise': .3, 'strength': .45})
-	var kites = flock(Vector3(SNAG.x, 24, SNAG.y), 12, 2, 2.2, Color('8b6b4a'), Color('2e2620'), 1.6)
+	var kites = flock(Vector3(SNAG.x, 24, SNAG.y), 12, 2, 2.2, Color('8b6b4a'), Color('2e2620'), 1.6,'kite')
 	if scanned: preload('res://maps/photoreal/FlockLooks.gd').kites(self, kites)
 	fish_rises(scan_rise_spots(72, 2.5, -.7), 6.0, .3, Color('6a6450'))
 	for at: Array in [[-3, -62, 5.0], [14, -57, 7.0], [15, -11, 8.0], [-6, -9, 8.0], [-12, 37, 8.0], [8, 36, 8.0], [25, 83, 7.0]]:

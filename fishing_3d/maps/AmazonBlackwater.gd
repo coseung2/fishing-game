@@ -479,9 +479,9 @@ var _warm_frames:=0
 var _boto_run={}
 var _next_boto:=14.0
 func life():
-	flock(Vector3(10,26,-30),55,4,1.5,Color('c8262a'),Color('1e5bb0'),3.6)
-	flock(Vector3(-40,18,-50),40,3,1.7,Color('f7f6f0'),Color('e4e2d8'),2.4)
-	flock(Vector3(30,30,-60),60,6,1.0,Color('2a2a2a'),Color('101010'),5.0)
+	flock(Vector3(10,26,-30),55,4,1.5,Color('c8262a'),Color('1e5bb0'),3.6,'macaw')
+	flock(Vector3(-40,18,-50),40,3,1.7,Color('f7f6f0'),Color('e4e2d8'),2.4,'tern')
+	flock(Vector3(30,30,-60),60,6,1.0,Color('2a2a2a'),Color('101010'),5.0,'vulture')
 	drift('motes',Vector3(0,4,40),Vector3(16,3,8),60,{'blink':0.0,'color':Color('fff4d6'),'size':.02,'wander':.8,'rise':.5,'strength':.4})
 	var fireflies=drift('fireflies',Vector3(-14,1.6,30),Vector3(10,1.2,6),24,{'color':Color('d7ff7a'),'size':.035,'wander':1.2,'rise':.4,'blink':1.0,'strength':.9})
 	fish_rises(keep('rise_spots',scan_rise_spots.bind(110,3.0,-.8)),9.0,.3,Color('70634a'))

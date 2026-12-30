@@ -15,6 +15,7 @@ const MapCatalog=preload('res://maps/MapCatalog.gd')
 const Spots=preload('res://scripts/fishing/Spots.gd')
 const Fidelity=preload('res://maps/Fidelity.gd')
 const RockKitScan=preload('res://maps/RockKit.gd')
+const BirdHabitat=preload('res://maps/photoreal/BirdHabitat.gd')
 const PLANKS=['855841','704d3b','80543b','936447','51362a','432e27','4c3528','855139','72422a','6b4836','634838','614535']
 var noise=FastNoiseLite.new()
 var mats={}
@@ -127,6 +128,8 @@ func _notification(what:int)->void:
 func _ready():
 	make()
 	_flush_later()
+	_prepare_flocks()
+	if is_instance_valid(_live_sea_birds): _live_sea_birds.prepare_live_gulls()
 	if _shadow_atlas>0:
 		preload('res://scripts/save/Graphics.gd').apply_shadow_filter(entry_shadow_filter)
 		RenderingServer.directional_shadow_atlas_set_size(_shadow_atlas,true)
@@ -1408,16 +1411,25 @@ func _process(dt):
 		var slope_z=swell_at(at.x+side.x,at.z+side.z,t)-swell_at(at.x-side.x,at.z-side.z,t)
 		n.rotation.x=f.rot.x+atan(slope_x/1.8)+_track.get_noise_2d(t*14.0,f.seed+50.0)*.03*k
 		n.rotation.z=f.rot.z-atan(slope_z/1.2)+_track.get_noise_2d(t*16.0,f.seed+90.0)*.05*k+g*.03*k
-	_fly(t)
+	_fly(t,dt)
 	_cruise(dt,t)
 	_rise(dt)
 	_sound(dt)
 
-## A flock of birds (gulls, herons, crows) wheeling over center. Each bird has
-## its own orbit and noise tracks for radius, height and pace, banks into its
-## turns, glides on the way down and flaps on the way up (INSTANCE_CUSTOM.r).
+## Live flocks keep their original count, material, and random-stream order.
+## Habitat sites are authored/sampled from actual map geometry during make(),
+## not from cameras. Each bird has its own local motion state and seed.
 var _flocks=[]
-func flock(center:Vector3,radius:float,count:int,size:=1.0,color:=Color('ececea'),tips:=Color('202022'),beat_rate:=5.5):
+var _bird_perches:Array[Dictionary]=[]
+var _bird_last_t:=0.0
+var _live_sea_birds:Node3D
+func bird_perch(point:Vector3,kind:String,parent:Node3D=null)->void:
+	if not point.is_finite(): return
+	var support:=self if parent==null else parent
+	for site:Dictionary in _bird_perches:
+		if site.parent==support and point.distance_squared_to(site.point)<.49: return
+	_bird_perches.append({'point':point,'kind':kind,'parent':support})
+func flock(center:Vector3,radius:float,count:int,size:=1.0,color:=Color('ececea'),tips:=Color('202022'),beat_rate:=5.5,species:='gull'):
 	var st=SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
 	# Body: a slim diamond along -z.
@@ -1442,38 +1454,72 @@ func flock(center:Vector3,radius:float,count:int,size:=1.0,color:=Color('ececea'
 	node.multimesh=mm
 	node.material_override=shaded('res://maps/Gull.gdshader',{'color':color,'tips':tips,'beat_rate':beat_rate,'modelled':1.0 if scanned else 0.0})
 	node.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	node.custom_aabb=AABB(Vector3(-radius*2,-10,-radius*2),Vector3(radius*4,40,radius*4))
+	node.custom_aabb=AABB(Vector3(-BirdHabitat.REACH,-120,-BirdHabitat.REACH),Vector3(2*BirdHabitat.REACH,420,2*BirdHabitat.REACH))
 	node.position=center
 	add_child(node)
 	var birds=[]
 	for i in count:
 		birds.append({'seed':motion_rng.randf()*1000.0,'phase':motion_rng.randf()*TAU,'pace':motion_rng.randf_range(.07,.13)*(1 if motion_rng.randf()<.75 else -1),'last':Vector3.ZERO,'flap':.5,'bank':0.0,'heading':0.0})
-	_flocks.append({'node':node,'radius':radius,'size':size,'birds':birds})
+	_flocks.append({'node':node,'radius':radius,'size':size,'birds':birds,'species':species,'live':[],'buffer':PackedFloat32Array()})
 	return node
-func _fly(t:float):
-	for fl in _flocks:
-		var mm:MultiMesh=fl.node.multimesh
-		var R:float=fl.radius
-		for i in fl.birds.size():
-			var b=fl.birds[i]
-			var sd:float=b.seed
-			var ang=b.phase+t*b.pace+_track.get_noise_2d(t*3.0,sd)*1.2
-			var r=R*(.65+.35*_track.get_noise_2d(t*2.0,sd+300.0))
-			var drift=Vector3(_track.get_noise_2d(t*1.2,sd+600.0),0,_track.get_noise_2d(t*1.2,sd+900.0))*R*.35
-			var pos=Vector3(cos(ang)*r,_track.get_noise_2d(t*4.0,sd+1200.0)*3.0,sin(ang)*r)+drift
-			var vel:Vector3=(pos-b.last) if b.last!=Vector3.ZERO else Vector3(-sin(ang),0,cos(ang))
-			b.last=pos
-			if vel.length_squared()<1e-8: continue
-			var heading=atan2(-vel.x,-vel.z)
-			var turn=wrapf(heading-b.heading,-PI,PI)
-			b.heading=heading
-			b.bank=lerpf(b.bank,clampf(turn*40.0,-.7,.7),.08)
-			# Climbing or slow means flapping; sinking means a glide.
-			var climb=vel.y/maxf(.001,vel.length())
-			b.flap=lerpf(b.flap,clampf(.35+climb*4.0+maxf(0.0,_track.get_noise_2d(t*6.0,sd+1500.0))*1.2,0.0,1.0),.05)
-			var basis=Basis(Vector3.UP,heading)*Basis(Vector3.FORWARD,b.bank)*Basis(Vector3.RIGHT,clampf(climb,-.4,.4))
-			mm.set_instance_transform(i,Transform3D(basis.scaled(Vector3.ONE*fl.size),pos))
-			mm.set_instance_custom_data(i,Color(b.flap,0,0,0))
+
+func _prepare_flocks()->void:
+	for fl:Dictionary in _flocks:
+		if not fl.live.is_empty(): continue
+		var node:MultiMeshInstance3D=fl.node
+		var seeds:=[]
+		for b:Dictionary in fl.birds: seeds.append(int(b.seed*100000.0))
+		fl.live=BirdHabitat.prepare(self,node,Vector3.ZERO,fl.radius,fl.species,fl.size,seeds,scanned)
+		fl.buffer.resize(fl.birds.size()*16)
+		# A remesher may have assigned the smaller legacy bound.
+		node.custom_aabb=AABB(Vector3(-BirdHabitat.REACH,-120,-BirdHabitat.REACH),Vector3(2*BirdHabitat.REACH,420,2*BirdHabitat.REACH))
+
+## Only the actual Walker can scare a bird. Test/capture cameras cannot.
+func bird_player()->Vector3:
+	if not is_inside_tree(): return Vector3.INF
+	var p = get_parent().get('p') if get_parent()!=null and 'p' in get_parent() else null
+	return p.global_position if p is CharacterBody3D and p.is_inside_tree() else Vector3.INF
+
+func _fly(t:float,delta:float=-1.0):
+	if _flocks.is_empty(): return
+	var dt:=clampf(t-_bird_last_t if delta<0.0 else delta,0.0,.1)
+	_bird_last_t=t
+	var player:=bird_player()
+	var breeze:=Vector3(wind_dir.x,0.0,wind_dir.y)
+	for fl:Dictionary in _flocks:
+		var node:MultiMeshInstance3D=fl.node
+		if not is_instance_valid(node): continue
+		if fl.live.is_empty(): _prepare_flocks()
+		var mm:MultiMesh=node.multimesh
+		var visible_count:=mm.visible_instance_count
+		if visible_count==0: continue
+		var birds:Array=fl.birds
+		var live:Array=fl.live
+		var buffer:PackedFloat32Array=fl.buffer
+		var size:float=fl.size
+		var shown:int=birds.size() if visible_count<0 else mini(visible_count,birds.size())
+		var in_tree:=node.is_inside_tree()
+		var inv:=node.global_transform.affine_inverse() if in_tree else within(node,self).affine_inverse()
+		var nearby:=inv*player if player.is_finite() else Vector3.INF
+		var wind:=inv.basis*breeze
+		var away:=0
+		for i in shown:
+			if BirdHabitat.on_journey(live[i].motion): away+=1
+		var budget:=maxi(1,ceili(shown*.35))
+		for i in shown:
+			var b:Dictionary=birds[i]
+			var g:BirdHabitat.Live=live[i]
+			var state:=g.motion
+			var was:=BirdHabitat.on_journey(state)
+			state.allow_depart=away<budget
+			var at:=BirdHabitat.redraw(self,node,buffer,i,g,Vector3.ZERO,size,dt,inv,nearby,wind,gust,in_tree)
+			if not was and BirdHabitat.on_journey(state): away+=1
+			b.last=at
+			b.heading=state.heading
+			b.bank=state.bank
+			b.flap=state.flap
+		mm.buffer=buffer
+		fl.buffer=buffer
 
 ## Falling leaves or petals over a box (Leaf.gdshader), or fireflies and
 ## sunlit dust motes (Glow.gdshader). All their motion runs on the GPU.
