@@ -1,4 +1,5 @@
 extends Control
+const RigShape=preload('res://scripts/fishing/RigShape.gd')
 const FONT=preload('res://Gowun.ttf')
 const SEA=Color('74d3b4')
 const SUN=Color('d68917')
@@ -85,7 +86,7 @@ func _process(_dt):
 		var sample: float=game.f.cast_depth_m
 		show_depth=is_finite(sample) and sample>0.0
 	if show_depth!=depth_label.visible:
-		depth_label.text='찌 아래 수심 약 %.1f m'%game.f.cast_depth_m if show_depth else ''
+		depth_label.text=('수심 약 %.1f m' if _no_float() else '찌 아래 수심 약 %.1f m')%game.f.cast_depth_m if show_depth else ''
 		depth_label.visible=show_depth
 	# The tug fight (Angling.tug_mode) shows its bottom gauge alone.
 	var show_conditions:bool=visible and game!=null and game.screen=='play' and not (game.f.phase in ['fight','land'] and game.f.tug!=null and not game.f.native_fight())
@@ -119,6 +120,9 @@ func arrow(c,d):
 ## the timing ring, the mouse in it, the move arrow and the check mark. "tug" is
 ## true where the tug fight left all of them out.
 var drawn:={}
+func _no_float() -> bool:
+	return RigShape.kind(game.f._cast_rig,game.f._spot_place)==RigShape.WEIGHT
+
 func _draw():
 	if not game: return
 	var f=game.f
@@ -195,6 +199,8 @@ func _draw():
 		drawn["tug"]=true
 		return
 	if not teach: return
+	# Nothing over a small float looked at closely, nor where there is none.
+	if phase=='wait' and (game.p.zoom or _no_float()): return
 	var marker=c
 	var cam=game.p.eye
 	if not cam.is_position_behind(f.bob): marker=cam.unproject_position(f.bob).clamp(Vector2(82,104),size-Vector2(82,190))
