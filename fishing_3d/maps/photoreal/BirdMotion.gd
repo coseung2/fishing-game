@@ -23,6 +23,10 @@ var allow_depart := true
 var air_sites := PackedVector3Array()
 ## Optional terrain clamp for a procedural waypoint, installed by the habitat.
 var clear_local_goal: Callable
+var survey_path: Callable
+var _lift := Vector3.ZERO
+var _rise := Vector2.ZERO
+var _fall := Vector2.ZERO
 ## A clearance chart is shared by all harbour gulls, in map coordinates. It
 ## is built once from the finished harbour. Values are conservative tops
 ## over whole cells, not sampled centre heights. Never query physics per bird.
@@ -244,7 +248,12 @@ func _route(next: State, at: Vector3, speed: float, end_speed: float = -1.0) -> 
 	if coast!=null and next!=State.WALK and next!=State.LAND:
 		at.y=maxf(at.y,coast.at(at+coast_origin)-coast_origin.y+clear)
 	_segment(next,at,speed,end_speed)
-	if coast==null or next==State.WALK: return
+	_lift = Vector3.ZERO
+	if next==State.WALK: return
+	if coast==null:
+		if survey_path.is_valid() and next!=State.AWAY and not (next==State.LAND and _landing_phase>0):
+			survey_path.call(self)
+		return
 	var drift:=Vector2(at.x-pos.x,at.z-pos.z)
 	if drift.length_squared()<.10 and (next==State.LAND or next==State.TAKEOFF):
 		# The tiny final correction stays on the surveyed column. In
@@ -296,13 +305,55 @@ func _segment(next:State,at:Vector3,speed:float,end_speed:float)->void:
 	_support_frame = false # Only enter the local frame if the dry perch actually moves.
 
 
+func _curve(s:float, s2:float)->Vector3:
+	var s3 := s2 * s
+	return _from * (2.0*s3 - 3.0*s2 + 1.0) + _tangent0 * (s3 - 2.0*s2 + s) + _goal * (-2.0*s3 + 3.0*s2) + _tangent1 * (s3 - s2)
+
+
+# Sample the same cubic as _advance, including inherited sideways momentum.
+# This is a bounded survey, not a continuous collision guarantee. Even
+# subdivisions always include the midpoint. Only survey the local end of
+# kilometre-long departure and return legs.
+func survey_terrain(world, pose:Transform3D)->void:
+	var distance := (pose.basis * (_goal - _from)).length()
+	if distance < .25 or (state==State.TAKEOFF and _takeoff_phase==0): return
+	var span := 1.0
+	if state==State.DEPART or state==State.RETURN:
+		span = minf(1.0, 160.0 / distance)
+	var start := 1.0 - span if state==State.RETURN else 0.0
+	var steps := 2 * clampi(ceili(distance * span / 2.0), 2, 16)
+	var stride := span / steps
+	var height := 0.0
+	var first := 1.0
+	var last := 0.0
+	for i in range(1, steps):
+		var s := start + stride * i
+		var p := pose * _curve(s,s*s)
+		var gap := p.y - float(world.drawn_height(p.x,p.z))
+		if gap >= .25: continue
+		first = minf(first,s)
+		last = s
+		height = maxf(height,1.0-gap)
+	if height <= 0.0: return
+	# Lift in map vertical even for tilted flock parents. Hold the peak
+	# across neighbouring samples, tapering to zero at both original ends.
+	_lift = pose.basis.inverse() * (Vector3.UP * height)
+	var ramp := maxf(12.0,height * 2.0) / distance
+	var rise_end := maxf(first - stride,first * .5)
+	var fall_start := minf(last + stride,(1.0 + last) * .5)
+	_rise = Vector2(maxf(0.0,rise_end - ramp),rise_end)
+	_fall = Vector2(fall_start,minf(1.0,fall_start + ramp))
+
+
 func _advance(dt: float) -> bool:
 	_time = minf(_time + dt, _duration)
 	var s := _time / _duration
 	var s2 := s * s
-	var s3 := s2 * s
 	var previous := pos
-	pos = _from * (2.0*s3 - 3.0*s2 + 1.0) + _tangent0 * (s3 - 2.0*s2 + s) + _goal * (-2.0*s3 + 3.0*s2) + _tangent1 * (s3 - s2)
+	pos = _curve(s,s2)
+	if _lift != Vector3.ZERO:
+		var weight := smoothstep(_rise.x,_rise.y,s) * (1.0 - smoothstep(_fall.x,_fall.y,s))
+		pos += _lift * weight
 	if _support_frame:
 		# Acquire the moving frame over the first air leg, not all at once
 		# at a distance. During the flare both endpoints ride the same bow.

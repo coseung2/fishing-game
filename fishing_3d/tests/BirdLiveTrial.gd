@@ -214,7 +214,7 @@ func ridge_path()->void:
 		curve.append(reference.pos)
 	var crest:=flock.transform*(centre+curve[99])
 	world.peak=Vector2(crest.x,crest.z)
-	for high in [false,true]:
+	for high in [true,false]:
 		world.peak_height=crest.y+(3.0 if high else -2.0)
 		bird.pos=start
 		bird._velocity=velocity
@@ -238,7 +238,10 @@ func ridge_path()->void:
 		ck(lowest>0 and is_finite(lowest),"curved path crosses above narrow crest")
 		ck(high or identical,"clear flight matches all original positions and timing")
 		ck(bird._rng.state==rng and bird.pos.is_equal_approx(end) and largest<.3,"continuous flight retains RNG and endpoint")
-		ck(probes<=64 and world.height_calls==calls,"bounded route probes and no interpolation queries")
+		ck(probes<=31 and world.height_calls==calls,"bounded route probes and no interpolation queries")
+	var before:=world.height_calls
+	bird._route(Motion.State.DEPART,Vector3(1900,110,0),20)
+	ck(world.height_calls-before<=31,"kilometre departure has bounded terrain cost")
 	world.free()
 
 # Force a low crossing of Fuji's actual island on an independent motion.
@@ -259,6 +262,8 @@ func island_path(w)->void:
 	print("BIRD_FUJI_ISLAND clearance=",lowest)
 	ck(lowest>0 and bird.pos.is_equal_approx(end),"low crossing clears Fuji island and reaches original goal")
 
+# Outside this central square some maps extrapolate height beyond the
+# mesh. Keep this independent oracle out of timing() and the game loop.
 func trace_flights(id:String,w)->void:
 	var lowest:=INF
 	var samples:=0
