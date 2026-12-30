@@ -313,9 +313,113 @@ func run() -> void:
 	check(far_at >= 0 and g.tackle_bench.choose_index(far_at), "the alarm cell picks another alarm")
 	await key(KEY_X)
 	check(g.screen == "play" and g.f.alarm == "alarm" and camp.casts[2].kept.alarm == "wireless", "X fits it to the rod in the hand alone")
+	await school_swap()
 	for path in [g.save_path, g.aquarium_save_path]:
 		if FileAccess.file_exists(path): DirAccess.remove_absolute(ProjectSettings.globalize_path(path))
 	print("Camp: %d checks, %d failures" % [checks, failures])
 	g.queue_free()
 	await process_frame
 	quit(int(failures > 0))
+
+
+func river_cast(yaw: float, power: float) -> bool:
+	g.p.rotation.y = yaw
+	var f = g.f
+	f.set_rig("float")
+	f.bail_open = true
+	f.click(true, g.p, g.w)
+	f.power = power
+	f.click(false, g.p, g.w)
+	if f.phase != "flight": return false
+	f.tick(f.RELEASE_S + f.air_s() + .01, g.p, null, g.w)
+	return f.phase == "wait"
+
+
+## A fresh single rod with the original tell() tables is the control. Compare
+## weights before rounding, the actual draw, the wait and the next RNG value.
+func compare_school(label: String) -> void:
+	var f = g.f
+	var ref = load("res://Angling.gd").new()
+	for field in ["catalog", "species_weights", "schools", "bite_conditions", "_spot_place",
+			"_cast_rig", "_cast_bait", "hook_size", "chum_read", "catch_log", "gathered"]:
+		ref.set(field, f.get(field))
+	ref.spot_conditions = f.spot_conditions.duplicate()
+	ref.spot_conditions.erase("local_school")
+	if ref.schools.tell(ref._bite_traits, f.target.x, f.target.z, f.bite_conditions.time):
+		ref.spot_conditions.local_school = "here"
+	check(ref.spot_conditions == f.spot_conditions, label + " school presence")
+	var bait: String = f._cast_bait
+	var rig: String = f._cast_rig
+	check(f._species_odds(bait, rig, true) == ref._species_odds(bait, rig, true), label + " exact odds")
+	var differences := 0
+	for i in 256:
+		seed(i)
+		var expected := draw(ref)
+		seed(i)
+		if draw(f) != expected: differences += 1
+	print("CAMP_SCHOOL ", label, " ", f.target, " differences=", differences, "/256")
+	check(differences == 0, label + " seeded draws")
+	ref.free()
+
+
+func draw(f) -> Array:
+	var wait: float = f._bite_wait_seconds()
+	var row: int = f._draw_species(f._cast_bait, f._cast_rig)
+	return [row, wait * (1.0 + f.HOOK_WAIT * (1.0 - f.suits_hook)), randi()]
+
+
+func school_swap() -> void:
+	var f = g.f
+	g.clock.start_outing("day")
+	g._sync_bite_conditions()
+	await steps(10)
+	f.schools.settle(g.w, f.catalog, f.species_weights, 100)
+	check(river_cast(-1.1, .72), "A lands among Solgae fish")
+	if f.phase != "wait": return
+	check(f.spot_conditions.has("local_school"), "A has residents")
+	var first: Vector3 = f.target
+	var fish: int = f.index
+	compare_school("A")
+	await key(KEY_1)
+	check(g.camp.laid(1) and g.camp.hand == 0, "A on stand")
+	if not g.camp.laid(1): return
+	check(river_cast(-2.97, .88), "B lands downstream")
+	if f.phase != "wait": return
+	check(f.spot_conditions.has("local_school") and f.target.distance_to(first) > 8.0, "distinct B school")
+	compare_school("B")
+	var laid = g.camp.casts[1]
+	laid.timer = -.001
+	g.camp.tick(.01)
+	check(laid.phase == "bite" and laid.kept.index == fish and f.phase == "wait", "A bites while B waits")
+	await key(KEY_2)
+	check(g.camp.laid(0) and f.phase == "bite" and f.index == fish and f.target == first, "A's bite restored")
+	compare_school("A restored")
+	f.cancel()
+	check(river_cast(-2.97, .88), "cancel and recast downstream")
+	compare_school("recast")
+	var wait: float = f.timer
+	var pending = f.story
+	f.reel_up(false, true)
+	f.bob = first
+	check(f._settle_at_water(g.w) and f.timer == wait and f.story == pending, "moved float keeps pending bite")
+	compare_school("moved")
+	f.cancel()
+	# Cast during the morning migration and retrieve after the schools arrive.
+	g.clock.set_minute(425.0)
+	g._sync_bite_conditions()
+	check(river_cast(-1.1, .72), "cast during migration")
+	var before: Dictionary = f._school_traits
+	var waiting: int = f.index
+	await key(KEY_2)
+	check(g.camp.laid(1) and f._school_traits.is_empty(), "idle hands have no school")
+	g.clock.start_outing("day")
+	g._sync_bite_conditions()
+	await key(KEY_2)
+	check(f.phase == "wait" and f.index == waiting, "pickup keeps the waiting fish")
+	check(f._school_traits != before, "school moved while the rod was laid")
+	compare_school("after migration")
+	f.cancel()
+	f.schools.forget({})
+	check(river_cast(-1.1, .72), "cast into empty water")
+	check(not f.spot_conditions.has("local_school"), "no residents")
+	compare_school("empty")
