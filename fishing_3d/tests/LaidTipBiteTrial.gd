@@ -68,6 +68,30 @@ func run() -> void:
 	check(cast.tug() < 0.0, "reverse pulls have signed slack")
 	check(not tell(camp, cast, 1.5, .02), "slack does not ring as going away")
 	check(cast.give().drops and cast.give().story == story, "pickup preserves drop and story")
+	# The existing alarm wheel can signal reverse line travel, but a negative
+	# pull must not subtract from the accumulated travel or ring the bell.
+	var alarm := Node3D.new()
+	var glass := StandardMaterial3D.new()
+	var glow := OmniLight3D.new()
+	alarm.add_child(glow)
+	alarm.set_meta("glass", glass)
+	alarm.set_meta("glow", glow)
+	stand.add_child(alarm)
+	stand.set_meta("alarm", alarm)
+	stand.set_meta("beeper", audio)
+	cast.kept.alarm = BiteAlarm.ALARM
+	camp._told[0].line = 0.0
+	camp.rang = []
+	camp._tell(0, -.7, .2)
+	check(camp._told[0].line > 0.0 and camp._told[0].line < BiteAlarm.PER_BEEP and camp.rang.is_empty(), "reverse wheel travel is positive and slower")
+	for i in 10: camp._tell(0, -.7, .2)
+	check(camp.rang == [0, TackleSounds.BEEP] and glow.visible, "reverse can trigger fitted wheel alarm")
+	cast.kept.alarm = BiteAlarm.NONE
+	camp.rang = []
+	camp._tell(0, .9, 1.0)
+	check(camp.rang.is_empty(), "unfitted weight rod stays silent")
+	cast.kept.alarm = BiteAlarm.BELL
+
 	# Exercise a real seeded LIFT take with the new eligible drop table.
 	var reverse_story = null
 	for seed in 256:
