@@ -172,6 +172,44 @@ func _run_all() -> void:
 		elif cast.kept.get("robbed", false): seen.bare += 1
 		elif cast.phase == "wait": seen.again += 1
 	check(seen.held > 50 and seen.again > 10 and seen.bare > 10, "on the stand too: %s" % seen)
+	# Laid down with the fish already on: it goes on tugging as it did.
+	_out("bottom")
+	f.phase = "bite"
+	f.timer = 40.0
+	f.held_from = 25.0
+	f.held_for = 900.0
+	f.held_own = .3
+	var was: float = f.held_tug()
+	var laid: bool = g.camp._lay(0)
+	check(laid, "a rod with a fish on can be laid down")
+	if laid:
+		var there = g.camp.casts[0]
+		check(there.on_the_hook() and is_equal_approx(there._held_tug(), was)
+			and is_equal_approx(there.timer - float(there.kept.held_from), 15.0), "and the fish does not start anew")
+
+	# The long pole goes over a rail, never through a wall.
+	var feet: Vector3 = g.p.global_position
+	var out_at: Vector3 = feet - g.p.global_basis.z * 3.0
+	var wall := StaticBody3D.new()
+	var side := CollisionShape3D.new()
+	var box := BoxShape3D.new()
+	box.size = Vector3(3, 1, 3) * Vector3(1, 1, .1)
+	side.shape = box
+	wall.add_child(side)
+	g.w.add_child(wall)
+	wall.global_basis = g.p.global_basis
+	wall.collision_layer = 1
+	wall.global_position = feet - g.p.global_basis.z * 2.0 + Vector3.UP * .5
+	await physics_frame
+	await physics_frame
+	check(f._pole_clear(feet, out_at, g.p), "a rail a metre high is no hindrance")
+	wall.global_position.y = feet.y + 1.4
+	await physics_frame
+	await physics_frame
+	check(not f._pole_clear(feet, out_at, g.p), "a wall as high as the hands is")
+	check(f._pole_clear(feet, feet - g.p.global_basis.z * 1.5, g.p), "the short net keeps its own rules")
+	wall.free()
+
 	var half := 0
 	for i in 400: half += int(Hooked.holds_for((i + .5) / 400.0) > Hooked.HALF_S)
 	check(half > 190 and half < 230, "half are still on after a quarter of an hour: %d of 400" % half)

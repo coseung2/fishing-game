@@ -2351,6 +2351,7 @@ const NET_REACH:=1.75
 const HIGH_M:=1.1
 const HIGH_REACH:=3.3
 const LONG_POLE_M:=5.6
+const HANDS_M:=1.25
 const POLE_M:=3.25 # A downward net from a 2 m quay; lateral reach stays 1.75 m.
 const NET_CM:=55.0
 ## Of what the leader holds, how much can be swung through the air: a fish that
@@ -2452,6 +2453,7 @@ func _moor(feet:Vector3,world,player)->bool:
 	var way:=((hook-feet)*Vector3(1,0,1)).normalized()
 	if way==Vector3.ZERO: way=bank_away
 	var far:=_water_along(feet,eye,way,world,player)
+	if far>=0.0 and far<=HIGH_REACH and not _pole_clear(feet,feet+way*far,player): far=-1.0
 	# From a timber pier the closest open water can be beside the cast.
 	# Search only within arm/net reach, not more nine-metre sight rays.
 	var arm:=HIGH_REACH if feet.y>=HIGH_M else NET_REACH
@@ -2460,7 +2462,7 @@ func _moor(feet:Vector3,world,player)->bool:
 		for degrees:float in [-30.,30.,-60.,60.,-90.,90.]:
 			var aside:=forward.rotated(Vector3.UP,deg_to_rad(degrees))
 			var side_m:=_water_along(feet,eye,aside,world,player,arm+.001)
-			if side_m<0.0: continue
+			if side_m<0.0 or not _pole_clear(feet,feet+aside*side_m,player): continue
 			var edge:=feet+aside*side_m
 			# Never guide the line around to the opposite side through land
 			# or a pier. A short swim towards the original fish must be open.
@@ -2509,7 +2511,7 @@ func _to_bank(player,world=null,terminal_bank:=Vector3.INF)->void:
 	var to_fish:Vector3=(hook-bank_at)*Vector3(1,0,1)
 	gap=to_fish.length()
 	if gap>.01 or (terminal_bank.is_finite() and gap>0.0): bank_away=to_fish/gap
-	in_reach=_bank_reachable(feet)
+	in_reach=_bank_reachable(feet,player)
 	bob=bank_at+bank_away*gap
 	hook=bob
 	if world!=null and world.has_method('boat_at') and not _sea_fish_wet(player,world): in_reach=false
@@ -2543,8 +2545,17 @@ func _reachable_at(feet:Vector3,at:Vector3,net:bool)->bool:
 	# a light fish is wound up on the line. The boat's rail has its own rules.
 	return _spot_place!='open_sea' and feet.y-at.y>=HIGH_M and planar<=HIGH_REACH and direct<=LONG_POLE_M
 
-func _bank_reachable(feet:Vector3)->bool:
-	return _reachable_at(feet,bank_at,needs_net())
+func _bank_reachable(feet:Vector3,player=null)->bool:
+	return _reachable_at(feet,bank_at,needs_net()) and _pole_clear(feet,bank_at,player)
+
+## The long pole goes out level from the hands, over a rail or the edge of the
+## deck, and down to the water. A wall or a post as high as the hands stops it.
+func _pole_clear(feet:Vector3,at:Vector3,player)->bool:
+	if Vector2(at.x-feet.x,at.z-feet.z).length()<=NET_REACH: return true
+	if not player is CollisionObject3D or not player.is_inside_tree(): return true
+	var hands:=feet+Vector3.UP*HANDS_M
+	var ask:=PhysicsRayQueryParameters3D.create(hands,Vector3(at.x,hands.y,at.z),player.collision_mask,[player.get_rid()])
+	return player.get_world_3d().direct_space_state.intersect_ray(ask).is_empty()
 
 func _within_hand(net:=false)->bool:
 	var fish_at:=bank_at+bank_away*gap
@@ -2750,7 +2761,7 @@ func _sea_terminal_guide(dt:float,feet:Vector3,world,player)->void:
 		_sea_terminal_active=false
 		_moored_from=feet
 	kicking=false
-	in_reach=wet and _sea_terminal_path_valid and _bank_reachable(feet)
+	in_reach=wet and _sea_terminal_path_valid and _bank_reachable(feet,player)
 	bob=bank_at+bank_away*gap
 	hook=bob
 
@@ -2825,7 +2836,7 @@ func _at_bank(dt:float,player,world)->void:
 		else: bank_at=was
 	# A blocked search for *another* spot does not make the old fish
 	# unreachable when it is still beside the angler in open water.
-	in_reach=_bank_reachable(feet) and (not at_sea or _sea_fish_wet(player,world))
+	in_reach=_bank_reachable(feet,player) and (not at_sea or _sea_fish_wet(player,world))
 	_mood-=dt
 	if _mood<=0.0 and raised<=.05:
 		kicking=not kicking

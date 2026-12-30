@@ -326,7 +326,8 @@ func _lay(slot: int, troll := false) -> bool:
 			game.notify('여기는 낚싯대를 내려놓을 자리가 없어요')
 			return false
 		# In the hand a bite is short; on the stand the whole of it starts again.
-		if cast.phase == 'bite': cast.timer = 0.0
+		# One that has hooked itself is on it as before, however long ago.
+		if cast.phase == 'bite' and not cast.on_the_hook(): cast.timer = 0.0
 	casts[slot] = cast
 	var stand: Node3D = kits[slot]
 	stand.global_transform = at
