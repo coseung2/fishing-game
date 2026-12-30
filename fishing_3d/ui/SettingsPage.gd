@@ -579,7 +579,7 @@ func _prepare(put_on: Callable) -> void:
 	stack.custom_minimum_size.x = 420
 	stack.add_theme_constant_override(&"separation", 14)
 	center.add_child(stack)
-	var words := say("새 설정에 맞게 준비하는 중 · 처음 한 번만 걸려요", 19, Kit.CREAM)
+	var words := say("새 설정에 맞게 준비하는 중", 19, Kit.CREAM)
 	words.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	stack.add_child(words)
 	var strip := Kit.bar(4.0)
