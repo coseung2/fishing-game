@@ -212,14 +212,25 @@ func store() -> bool:
 	return file.save(path) == OK and _store_driver()
 
 
-## Written only when it differs, and never for a choice never made.
+## Where the card did not take the chosen one the engine started on the other:
+## then that is the choice, so that the page says what is so.
+func settle_driver(running := RenderingServer.get_current_rendering_driver_name(), args := OS.get_cmdline_args()) -> bool:
+	if running == driver or running not in DRIVERS or '--rendering-driver' in args: return false
+	driver = running
+	return store()
+
+
+## The whole file is ours: it is written anew when it does not say the choice,
+## a spoilt one too, and never for a choice never made.
 func _store_driver() -> bool:
 	var at := path.get_base_dir().path_join(DRIVER_FILE)
-	var file := ConfigFile.new()
-	var there := file.load(at) == OK
-	if str(file.get_value('rendering', DRIVER_KEY, DEFAULTS.driver)) == driver and (there or driver == DEFAULTS.driver): return true
-	file.set_value('rendering', DRIVER_KEY, driver)
-	return file.save(at) == OK
+	var says := '[rendering]\n\n%s="%s"\n' % [DRIVER_KEY, driver]
+	if not FileAccess.file_exists(at):
+		if driver == DEFAULTS.driver: return true
+	elif FileAccess.get_file_as_string(at) == says: return true
+	var file := FileAccess.open(at, FileAccess.WRITE)
+	if file == null: return false
+	return file.store_string(says)
 
 
 ## Every choice, by its name here.

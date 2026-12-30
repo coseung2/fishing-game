@@ -54,6 +54,12 @@ static func sits(rig: String, place: String) -> Vector2:
 	return Vector2(0.0, .006) if of(rig, place).get("model") is StringName and of(rig, place).model == &"hole" else Vector2(.03, .033)
 
 
+## No fish lifts it higher over its water line than this: a stout float whose
+## lead is taken up rolls and rides a little higher, it does not leave the water.
+static func highest(rig: String, place: String) -> float:
+	return .014 if sits(rig, place).x == 0.0 else INF
+
+
 ## Metres a cast of this power carries. Only for places told apart.
 static func reach(rig: String, power: float, place := "") -> float:
 	var row := of(rig, place)

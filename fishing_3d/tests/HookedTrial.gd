@@ -187,6 +187,19 @@ func _run_all() -> void:
 		check(there.on_the_hook() and is_equal_approx(there._held_tug(), was)
 			and is_equal_approx(there.timer - float(there.kept.held_from), 15.0), "and the fish does not start anew")
 
+	# The sea's stout float never leaves the water, whatever bites; the others may.
+	for sea in [true, false]:
+		var top := -1.0
+		for style in [FloatBite.LIFT, FloatBite.DRAG, FloatBite.SNATCH]:
+			_out("float")
+			f._spot_place = "jeju_rocks" if sea else "sanbit_reservoir"
+			f.story.style = style
+			for k in 200:
+				f.timer = -3.0 + k * .04
+				f._ride(g.w)
+				top = maxf(top, f.bob.y)
+		check(top < .02 if sea else top > .06, "the float rises %.3f m at its highest, sea %s" % [top, sea])
+
 	# The long pole goes over a rail, never through a wall.
 	var feet: Vector3 = g.p.global_position
 	var out_at: Vector3 = feet - g.p.global_basis.z * 3.0

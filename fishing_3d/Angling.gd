@@ -1643,14 +1643,15 @@ func _visited(dt:float)->bool:
 	if _visit_in>0.0: return false
 	timer-=dt
 	visitor.t+=dt
+	var sits:=RigShape.sits(_cast_rig,_spot_place)
 	if visitor.t>=float(visitor.row().stays):
-		_settling=bob-Vector3(target.x,.03+sin(timer*3)*.033,target.z)
+		_settling=bob-Vector3(target.x,sits.x+sin(timer*3)*sits.y,target.z)
 		visitor=null
 		return true
 	var by:Vector3=visitor.moved()
 	var across:Vector3=(target-start).cross(Vector3.UP).normalized()
 	_settling=_settling.lerp(Vector3.ZERO,1.0-exp(-dt*2.6))
-	bob=Vector3(target.x,.03+sin(_lain*3)*.033+by.y,target.z)+across*by.x+_settling
+	bob=Vector3(target.x,minf(sits.x+sin(_lain*3)*sits.y+by.y,RigShape.highest(_cast_rig,_spot_place)),target.z)+across*by.x+_settling
 	if visitor.t-dt<=0.0: felt=&'knock'
 	return true
 
@@ -1866,6 +1867,7 @@ func _ride(_world) -> void:
 		return
 	bob=Vector3(target.x,0,target.z)+across*by.x+_settling
 	bob.y=_settling.y+(idle if timer<0 else lerpf(idle,sits.x,smoothstep(0.0,.3,timer)))+by.y
+	bob.y=minf(bob.y,_settling.y+RigShape.highest(_cast_rig,_spot_place))
 
 ## A hook that fits few of the fish about waits this much longer at most.
 const HOOK_WAIT:=.8
