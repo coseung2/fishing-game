@@ -392,6 +392,13 @@ var _rig_before_gyeonji:=Rigs.DEFAULT
 var alarm:='bell'
 ## This bite comes toward the angler and lets the line fall (LaidCast).
 var drops:=false
+## A fish that comes in with a weight leaves the line slack. Holding the button
+## winds it up, 0 to 1, and the line coming tight sets the hook: a strike into
+## slack would move nothing. Let go early, what is wound stays wound.
+var taken_up:=0.0
+const TAKE_UP_S:=.9
+func weighed()->bool: return RigShape.kind(_cast_rig,_spot_place)==RigShape.WEIGHT
+func slack_bite()->bool: return phase=='bite' and spin==null and drops and taken_up<1.0 and weighed()
 const LaidCast:=preload('res://scripts/fishing/LaidCast.gd')
 const Spots=preload('res://scripts/fishing/Spots.gd')
 const SightFish=preload('res://scripts/fishing/SightFish.gd')
@@ -1251,6 +1258,7 @@ func click(pressed,player,world,rod_strike:=false,allow_continue:=true):
 		bob=start
 	elif pressed and phase=='wait' and spin==null:
 		reel_up(false,true)
+	elif pressed and slack_bite(): pass
 	elif pressed and phase=='bite' and spin==null and timer<strike_window().x:
 		# Too soon: the bait is pulled out of its lips.
 		reel_up(true,true)
@@ -1425,6 +1433,7 @@ func _measure_line(dt:float,eye:Transform3D,tip:Vector3):
 ## stand, by the hour it was thrown, and chummed water shortens the wait.
 const BOTTOM_WAIT_TIME := {'day': 1.3, 'dawn': 1.0, 'dusk': .9, 'night': .7}
 ## The way the fish now at the hook takes a float (FloatBite), null for a lure.
+const RigShape=preload('res://scripts/fishing/RigShape.gd')
 const FloatBite:=preload('res://scripts/fishing/FloatBite.gd')
 var story=null
 var _startled:=0
@@ -1724,7 +1733,7 @@ func told() -> float:
 func _tell_bite(again: int) -> void:
 	_startled=again
 	var row: Dictionary=catalog[index] if catalog is Array and index>=0 and index<catalog.size() and catalog[index] is Dictionary else {}
-	story=FloatBite.of(str(row.get('species_id','')),SanbitCatchProfile.nominal_cm_for(index),target,again,casts_made)
+	story=FloatBite.of(str(row.get('species_id','')),SanbitCatchProfile.nominal_cm_for(index),target,again,casts_made,_spot_place)
 	if learning(): story.ends=FloatBite.TAKE
 	# One hook is picked bare; the next one up has it.
 	elif story.ends==FloatBite.STRIP and Rigs.strings(_cast_rig,_spot_place): story.ends=FloatBite.TAKE
@@ -1909,7 +1918,8 @@ func tick(dt,player,tip=null,world=null):
 			elif timer>=0:
 				_use_dug_for_bite()
 				phase='bite'
-				drops=story!=null and story.style==FloatBite.LIFT
+				drops=story!=null and (story.bottom_drops() if weighed() else story.style==FloatBite.LIFT)
+				taken_up=0.0
 
 		'bite' when spin!=null:
 			# It pulls down and away; a line being wound sets the hook itself.
@@ -1921,7 +1931,10 @@ func tick(dt,player,tip=null,world=null):
 				timer=0.0
 		'bite':
 			_ride(world)
-			if timer>strike_window().y:
+			if held and slack_bite():
+				taken_up=minf(1.0,taken_up+dt/TAKE_UP_S)
+				if taken_up>=1.0: click(true,player,world)
+			elif timer>strike_window().y:
 				robbed=true
 				_let_be(world)
 		'retrieve': _bring_in(tip,world)

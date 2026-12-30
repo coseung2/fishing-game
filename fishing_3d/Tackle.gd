@@ -2,6 +2,7 @@ extends Node3D
 const Teeth := preload('res://scripts/fishing/Teeth.gd')
 const HookRig := preload('res://assets/HookRig.gd')
 const Shape := preload('res://scripts/fishing/RigShape.gd')
+const TipBite := preload('res://scripts/fishing/TipBite.gd')
 const Floats := preload('res://assets/floats/Floats.gd')
 const Sinker := preload('res://assets/floats/Sinker.gd')
 const TackleFinish := preload('res://assets/TackleFinish.gd')
@@ -12,6 +13,8 @@ var bob=Node3D.new()
 var _lying:=0.0
 const Chemlight := preload('res://assets/Chemlight.gd')
 const FLOAT_TOP := 0.203 + .017
+## How far the tip bends to a weight that the line is drawn up to.
+const TAUT_TIP := .10
 ## The float's bottom (StrikeFloat.PROFILE) and the leader hanging under it
 ## to the hook; the leader length is chosen inside the 25-45 cm brief.
 const FLOAT_BOTTOM := -.103
@@ -347,7 +350,14 @@ func update_gear(f, dt := 0.0):
 		_arm_out=0.0
 		var dropping:=_dropping(f)
 		var tug: float=_pull(f)
-		if dt>0.0: nod=lerpf(nod,(-.02 if dropping else AT_REST)+tug*.34,1.0-exp(-dt*28.0))
+		var rest: float = -.02 if dropping else AT_REST
+		if _hangs(f) == Shape.WEIGHT:
+			# Drawn up to the weight the tip stands a little bent, so that a fish
+			# coming in is seen as well as one going off.
+			rest = TAUT_TIP
+			if f.phase in ['wait', 'bite']: tug += TipBite.sway(_shiver)
+		if dt>0.0: nod=lerpf(nod,maxf(-.02,rest+tug*.34),1.0-exp(-dt*28.0))
+		if dt>0.0 and f is Node and f.held and f.slack_bite(): reel.wind(crank_dt*1.4)
 		var spin = f.get('spin')
 		if spin != null and f.phase == 'wait':
 			# The water's pull on a lure being wound, its blade's throb, a twitch.
@@ -643,6 +653,10 @@ static func _pull(f) -> float:
 	var guest = f.get('visitor') if f is Node else null
 	if guest != null and guest.t > 0.0: return guest.tug()
 	var story = f.get('story') if f is Node else null
+	if f is Node and _hangs(f) == Shape.WEIGHT:
+		if f.phase not in ['wait', 'bite'] or story == null: return 0.0
+		var pull := TipBite.pull(story, f.told(), _dropping(f))
+		return maxf(pull, lerpf(pull, .35, f.taken_up)) if pull < 0.0 else pull
 	return story.tug(f.told()) if story != null else LaidCast.tug_at(f.phase, f.timer, _dropping(f))
 
 ## How the line hangs now, from what pulls at it.
@@ -661,9 +675,10 @@ func _draw_up(f, dt: float) -> void:
 	elif f.get('spin') != null and f.phase == 'wait': loose = .06 + .50 * f.spin.loose
 	elif f.phase in ['wait', 'bite']:
 		# A fish going away draws it tight; one coming in lets it all fall.
-		if _dropping(f): loose = 1.5
-		# A weight on the bottom is fished on a line drawn up to it.
-		elif _hangs(f) == Shape.WEIGHT: loose = .10 * (1.0 - smoothstep(.0, .45, _pull(f)))
+		if _hangs(f) == Shape.WEIGHT:
+			var pull := _pull(f)
+			loose = .10 * (1.0 - smoothstep(0.0, .45, pull)) + 1.4 * smoothstep(0.0, .5, -pull)
+		elif _dropping(f): loose = 1.5
 		else: loose = (.30 if f.phase == 'bite' else .62) * (1.0 - smoothstep(.0, .45, _pull(f)))
 	elif f.phase == 'flight': loose = 0.0
 	elif f.phase == 'retrieve': loose = .18 if f.get('clung') == null else 0.0
