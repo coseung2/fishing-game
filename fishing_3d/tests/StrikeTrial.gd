@@ -226,7 +226,8 @@ func run() -> void:
 	prep_bite(FloatBite.LIFT, 0.44)
 	notices.clear()
 	f.click(true, lake.p, lake.w)
-	check(f.phase == 'retrieve' and f.robbed, 'a strike before the window comes back empty')
+	check(f.phase == 'retrieve', 'a strike before the window brings the rig in')
+	f.robbed = true # As often as not the bait is still on (Hooked.EARLY_LEAVES_BAIT).
 	finish_retrieve()
 	check(f.phase == 'idle' and notices.has(BARE), 'a too-early strike says the bait was taken: %s' % str(notices))
 
@@ -239,8 +240,12 @@ func run() -> void:
 	prep_bite(FloatBite.LIFT, 6.7)
 	notices.clear()
 	f.tick(0.01, lake.p, lake.gear.tip.global_position, lake.w)
-	check(f.phase == 'wait' and f.robbed and f.story == null and f.timer < -9.0e5 and notices.is_empty(),
-		'a late strike misses silently and leaves a bare hook')
+	# Late, the fish is on the hook by itself, gone with the bait, or gone without it.
+	check(notices.is_empty() and (f.on_the_hook() or f.phase == 'wait'), 'a late strike misses silently')
+	f.robbed=true
+	f.held_from=-1.0
+	f._let_be(lake.w)
+	check(f.phase == 'wait' and f.story == null and f.timer < -9.0e5, 'a robbed hook is bare')
 	f.tick(30.0, lake.p, lake.gear.tip.global_position, lake.w)
 	check(f.phase == 'wait' and f.story == null, 'a bare hook waits on without biting')
 
@@ -307,6 +312,7 @@ func run() -> void:
 	left(true)
 	left(false)
 	check(not f.bail_open and f.phase == 'wait' and f.bob.is_equal_approx(at), 'tap after splash closes bail only')
+	f.loose_line=0.0 # What the throw left slack: HookedTrial winds it up.
 	left(true)
 	for i in 48:
 		lake._stationary_crank(DT)

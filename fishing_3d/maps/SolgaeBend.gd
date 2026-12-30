@@ -749,4 +749,4 @@ func life():
 	if scanned: preload('res://maps/photoreal/FlockLooks.gd').kites(self, kites)
 	fish_rises(scan_rise_spots(72, 2.5, -.7), 6.0, .3, Color('6a6450'))
 	for at: Array in [[-3, -62, 5.0], [14, -57, 7.0], [15, -11, 8.0], [-6, -9, 8.0], [-12, 37, 8.0], [8, 36, 8.0], [25, 83, 7.0]]:
-		emitter('res://maps/audio/riffle_near.ogg', Vector3(at[0], .2, at[1]), at[2], -6.0, 34.0)
+		emitter('res://maps/audio/riffle_near.ogg', Vector3(at[0], .2, at[1]), at[2], -9.0, 34.0)

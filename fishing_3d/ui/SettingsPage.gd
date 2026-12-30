@@ -1,18 +1,23 @@
 extends "res://ui/Page.gd"
 ## The settings page: screen, graphics, sound and controls in tabs on the left,
-## one item per line on the right, the picked line's words below. Every change
-## is put on at once and kept. A screen change asks to be kept for ten seconds.
+## one item per line on the right, the picked line's words below. Screen and
+## graphics choices are only written on the page until "적용" puts them on
+## together: each one makes the renderer build things anew, and that is felt.
+## Sound and controls change at once. A screen change asks to be kept for ten seconds.
 ## The last tab only reads: the makers and the licences, in one long scroll.
 
 const Graphics := preload("res://scripts/save/Graphics.gd")
 const KeyGuide := preload("res://ui/KeyGuide.gd")
+const ShaderStock := preload("res://scripts/save/ShaderStock.gd")
 const TABS := [["display", "화면"], ["graphics", "그래픽"], ["sound", "소리"], ["controls", "조작"], ["licenses", "라이선스"]]
 const LICENSE_FILES := ["res://Credits.txt", "res://THIRD_PARTY_LICENSES.txt", "res://RUST_LIBRARY_NOTICES.txt"]
 const CONFIRM_SECONDS := 10.0
+const NOTE := "화면과 그래픽은 적용을 눌러야 바뀌어요"
+const NOTE_WAITING := "아직 적용하지 않은 변경이 있어요"
 const DESC := {
 	"preset": "그래픽 항목을 한 번에 정해요. 높을수록 그래픽 카드 부담이 커요. 화면 탭의 설정은 바뀌지 않아요.",
-	"window": "창, 테두리 없는 전체 화면, 전체 화면(독점) 중에서 골라요. 바꾼 뒤 10초 안에 유지를 눌러야 해요.",
-	"size": "창 모드의 창 크기예요. 바꾼 뒤 10초 안에 유지를 눌러야 해요.",
+	"window": "창, 테두리 없는 전체 화면, 전체 화면(독점) 중에서 골라요. 적용한 뒤 10초 안에 유지를 눌러야 해요.",
+	"size": "창 모드의 창 크기예요. 적용한 뒤 10초 안에 유지를 눌러야 해요.",
 	"monitor": "게임 창을 열 모니터예요.",
 	"vsync": "화면이 찢어져 보이는 것을 막아요. 끄면 반응이 조금 빨라져요.",
 	"fps": "1초에 그리는 화면 수의 상한이에요. 낮추면 발열과 소음이 줄어요.",
@@ -84,7 +89,9 @@ class BarInput extends Control:
 
 
 var game
+## What the page shows and changes; `live` is what the game runs on.
 var g: Graphics
+var live: Graphics
 var tab := "display"
 var picked := 0
 var _rows: Array = []
@@ -93,6 +100,7 @@ var _list: VBoxContainer
 var _desc: Label
 var _stats: Label
 var _reset: Button
+var _apply: Button
 var _sheet: Control = null
 var _pages: RichTextLabel = null
 var _confirm_layer: Control
@@ -101,15 +109,17 @@ var _confirm_left := 0.0
 var _confirm_prev := {}
 var _confirm_active := false
 var _stat_at := 0.0
+var _preparing := false
 var _stat_text := ""
 
 
 func setup(owner_game) -> void:
 	game = owner_game
-	g = game.graphics
+	live = game.graphics
+	g = live.draft()
 	name = &"SettingsPage"
 	frame("설정")
-	note.text = "바꾸면 바로 적용하고 저장해요"
+	note.text = NOTE
 	var spread := HBoxContainer.new()
 	spread.add_theme_constant_override(&"separation", 22)
 	body.add_child(spread)
@@ -139,6 +149,9 @@ func setup(owner_game) -> void:
 	_reset = button("기본값으로", _reset_all, Vector2(12, 5))
 	_reset.add_theme_font_size_override(&"font_size", 17)
 	head.add_child(_reset)
+	_apply = button("적용", apply_choices, Vector2(18, 5))
+	_apply.add_theme_font_size_override(&"font_size", 17)
+	head.add_child(_apply)
 	_list = VBoxContainer.new()
 	_list.add_theme_constant_override(&"separation", 6)
 	_list.size_flags_vertical = SIZE_EXPAND_FILL
@@ -152,6 +165,7 @@ func setup(owner_game) -> void:
 
 
 func open(tab_id := "display", focus_id := "") -> void:
+	g = live.draft()
 	_show_tab(tab_id, focus_id)
 	_stat_at = 0.0
 	show()
@@ -160,6 +174,7 @@ func open(tab_id := "display", focus_id := "") -> void:
 
 ## Chrome calls this when the page is hidden; an unkept screen change rolls back.
 func close_page() -> void:
+	if _preparing: return # The choice is being put on: it ends by itself.
 	if _confirm_active:
 		_revert_confirm()
 	hide()
@@ -184,7 +199,7 @@ func _update_stats() -> void:
 	if vp == null: return
 	var base := Vector2i(vp.size)
 	if base.x <= 0 or base.y <= 0: base = DisplayServer.window_get_size()
-	var ratio: float = g.effective().scaling_scale
+	var ratio: float = live.effective().scaling_scale
 	var shot := Vector2i(maxi(1, roundi(base.x * ratio)), maxi(1, roundi(base.y * ratio)))
 	var text := "FPS %d  ·  렌더 %d×%d" % [int(roundi(Engine.get_frames_per_second())), shot.x, shot.y]
 	if not is_equal_approx(ratio, 1.0):
@@ -326,12 +341,12 @@ func _arrow(word: String) -> Button:
 
 func _build_display() -> void:
 	_add_choice("window", "화면 모드", _labelled(Graphics.WINDOWS, WINDOW_WORDS),
-		func() -> Variant: return g.window_mode, _change_display.bind("window"))
+		func() -> Variant: return g.window_mode, _set_graphics.bind("window"))
 	if g.window_mode == "windowed":
 		var sizes := []
 		for s: Vector2i in g.size_options(): sizes.append(s)
 		_add_choice("size", "창 크기", _labelled(sizes, {}),
-			func() -> Variant: return g.window_size, _change_display.bind("size"))
+			func() -> Variant: return g.window_size, _set_graphics.bind("size"))
 	if g.screen_count() > 1:
 		var screens := []
 		for i in g.screen_count(): screens.append(i)
@@ -340,7 +355,7 @@ func _build_display() -> void:
 			var area := DisplayServer.screen_get_size(i)
 			labels[i] = "%d번 모니터 (%d×%d)" % [i + 1, area.x, area.y]
 		_add_choice("monitor", "모니터", _labelled(screens, labels),
-			func() -> Variant: return g.monitor, _change_display.bind("monitor"))
+			func() -> Variant: return g.monitor, _set_graphics.bind("monitor"))
 	_add_choice("vsync", "수직 동기", _labelled(Graphics.VSYNCS, VSYNC_WORDS),
 		func() -> Variant: return g.vsync, _set_graphics.bind("vsync"))
 	_add_choice("fps", "프레임 제한", [[0, "제한 없음"], [30, "30"], [60, "60"], [90, "90"], [120, "120"], [144, "144"], [165, "165"], [240, "240"]],
@@ -445,6 +460,9 @@ func _pick(step_to: int) -> void:
 
 
 func _fill_values() -> void:
+	var waiting := not g.same_as(live)
+	_apply.disabled = not waiting
+	note.text = NOTE_WAITING if waiting else NOTE
 	for row: Dictionary in _rows:
 		var current: Variant = row.get.call()
 		if row.kind == "choice":
@@ -516,27 +534,70 @@ func _change_row(row: Dictionary, value: Variant, dir := 0) -> void:
 
 
 func _set_graphics(value: Variant, id: String) -> bool:
-	if not g.set_option(id, value): return false
-	g.apply(game.get_viewport(), game.w)
-	if id in ["vsync", "fps"]:
-		g.apply_display()
-	return true
+	return g.set_option(id, value, false)
 
 
-## Screen mode, size and monitor wait ten seconds for "유지".
-func _change_display(value: Variant, id: String) -> bool:
-	var old := {"window": g.window_mode, "size": g.window_size, "monitor": g.monitor}
-	if not g.set_option(id, value, false): return false
-	g.apply_display()
-	if old.window != g.window_mode or old.size != g.window_size or old.monitor != g.monitor:
-		_start_confirm(old)
-	else: _write_down()
-	return true
+func _display_of(one: Graphics) -> Dictionary:
+	return {"window": one.window_mode, "size": one.window_size, "monitor": one.monitor}
+
+
+## Puts everything chosen on the page on the game, once. Screen mode, size and
+## monitor then wait ten seconds for "유지"; until then the old ones stay written down.
+func apply_choices() -> void:
+	if _confirm_active or _preparing or g.same_as(live): return
+	var old := _display_of(live)
+	live.take(g)
+	var fresh := _display_of(live)
+	_put_display(old)
+	_write_down()
+	_put_display(fresh)
+	if ShaderStock.due(live): await _prepare(_put_on)
+	else: _put_on()
+	if old != fresh: _start_confirm(old)
+	_show_tab(tab)
+
+
+func _put_on() -> void:
+	live.apply(game.get_viewport(), game.w)
+	live.apply_display()
+
+
+## The page waits under a line of its own while the new choice's shaders are
+## made. The words are on the screen first: putting it on is itself felt.
+func _prepare(put_on: Callable) -> void:
+	_preparing = true
+	var sheet := Control.new()
+	sheet.set_anchors_and_offsets_preset(PRESET_FULL_RECT)
+	sheet.mouse_filter = MOUSE_FILTER_STOP
+	add_child(sheet)
+	var dim := Kit.backdrop(.6)
+	dim.set_anchors_and_offsets_preset(PRESET_FULL_RECT)
+	sheet.add_child(dim)
+	var center := CenterContainer.new()
+	center.set_anchors_and_offsets_preset(PRESET_FULL_RECT)
+	sheet.add_child(center)
+	var stack := VBoxContainer.new()
+	stack.custom_minimum_size.x = 420
+	stack.add_theme_constant_override(&"separation", 14)
+	center.add_child(stack)
+	var words := say("새 설정에 맞게 준비하는 중", 19, Kit.CREAM)
+	words.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	stack.add_child(words)
+	var strip := Kit.bar(4.0)
+	strip.custom_minimum_size.y = 4
+	stack.add_child(strip)
+	var fill: ColorRect = strip.get_child(1)
+	fill.anchor_right = 0.0
+	for i in 3: await get_tree().process_frame
+	put_on.call()
+	await ShaderStock.prepare(get_tree(), func(part: float) -> void: fill.anchor_right = part)
+	sheet.queue_free()
+	_preparing = false
 
 
 ## Says so when the choice could not be kept for the next time.
 func _write_down() -> void:
-	if not g.store() and g.path != "": game.notify("설정을 저장하지 못했어요. 이번에만 적용돼요")
+	if not live.store() and live.path != "": game.notify("설정을 저장하지 못했어요. 이번에만 적용돼요")
 
 
 func _set_sound(value: Variant) -> bool:
@@ -552,23 +613,14 @@ func _set_key_guide(value: Variant) -> bool:
 	return true
 
 
+## The defaults are written on the page like any other choice.
 func _reset_all() -> void:
 	if _confirm_active: return
-	var old := {"window": g.window_mode, "size": g.window_size, "monitor": g.monitor}
-	# The screen it had stays written down until the new one is kept.
 	g.reset_defaults(false)
-	var fresh := {"window": g.window_mode, "size": g.window_size, "monitor": g.monitor}
-	_put_display(old)
-	_write_down()
-	_put_display(fresh)
 	if not game.audible: game.toggle_sound()
 	if not game.prefs.key_guide:
 		game.prefs.key_guide = true
 		game.prefs.store()
-	g.apply(game.get_viewport(), game.w)
-	g.apply_display()
-	if old.window != g.window_mode or old.size != g.window_size or old.monitor != g.monitor:
-		_start_confirm(old)
 	_show_tab(tab)
 
 
@@ -633,9 +685,9 @@ func _keep_confirm() -> void:
 
 
 func _put_display(to: Dictionary) -> void:
-	g.window_mode = to.window
-	g.window_size = to.size
-	g.monitor = to.monitor
+	live.window_mode = to.window
+	live.window_size = to.size
+	live.monitor = to.monitor
 
 
 func _revert_confirm() -> void:
@@ -646,7 +698,8 @@ func _revert_confirm() -> void:
 	_confirm_layer.hide()
 	_put_display(prev)
 	_write_down()
-	g.apply_display()
+	live.apply_display()
+	for id: String in ["window_mode", "window_size", "monitor"]: g.set(id, live.get(id))
 	_show_tab(tab)
 
 
@@ -654,6 +707,7 @@ func _revert_confirm() -> void:
 
 func handle_input(event: InputEvent) -> bool:
 	if not visible: return false
+	if _preparing: return true
 	if event is InputEventKey and event.pressed and not event.is_canceled() \
 			and not event.ctrl_pressed and not event.alt_pressed and not event.meta_pressed:
 		var code: Key = event.physical_keycode if event.physical_keycode != KEY_NONE else event.keycode
@@ -683,6 +737,9 @@ func handle_input(event: InputEvent) -> bool:
 			KEY_PAGEUP, KEY_PAGEDOWN:
 				if _pages == null: return false
 				_scroll_pages(_pages.size.y * (-0.9 if code == KEY_PAGEUP else 0.9))
+				return true
+			KEY_ENTER, KEY_KP_ENTER:
+				if not event.echo: apply_choices()
 				return true
 			KEY_LEFT, KEY_A:
 				_step_row(picked, -1)

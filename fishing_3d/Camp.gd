@@ -33,7 +33,7 @@ const STOOL_HIGH := .44
 ## Everything of a cast that belongs to the rod rather than to the angler.
 const OF_THE_ROD := ['phase', 'timer', 'target', 'start', 'bob', 'index', 'power', 'bail_open', 'stance', 'cast_from',
 	'cast_depth_m', 'spot_conditions', '_spot_place', '_cast_bait', '_cast_spotted', '_cast_rig', '_managed_cast',
-	'_free_bait', '_cast_loadout', '_cast_gear_stages', '_cast_rated_drag', 'rig', 'hook_size', 'bait', '_spent', 'minnow_equipped', 'alarm', 'drops', 'taken_up', 'sunk', 'gathered', 'chum_read', 'story', '_startled', 'coming', 'robbed', 'troll_boil']
+	'_free_bait', '_cast_loadout', '_cast_gear_stages', '_cast_rated_drag', 'rig', 'hook_size', 'bait', '_spent', 'minnow_equipped', 'alarm', 'drops', 'taken_up', 'sunk', 'gathered', 'chum_read', 'story', '_startled', 'coming', 'robbed', 'troll_boil', 'held_from', 'held_for', 'held_own', 'loose_line']
 
 var game
 ## The slot of the rod in the hand, or -1 with empty hands.
@@ -232,7 +232,8 @@ func _take(slot: int) -> void:
 			f.cast_from = game.p.eye.global_position
 			f.start = f.cast_from
 			# Taken up on a bite, there is a whole moment left to strike it.
-			if f.phase == 'bite': f.timer = 0.0
+			# One that has hooked itself is on it, however long ago.
+			if f.phase == 'bite' and f.held_from < 0.0: f.timer = 0.0
 		if tr != null:
 			f._tug_cast_m = Vector2(f.target.x - game.p.position.x, f.target.z - game.p.position.z).length()
 			# Taken up off a fish, the trailing line comes in to the hand.
@@ -325,7 +326,8 @@ func _lay(slot: int, troll := false) -> bool:
 			game.notify('여기는 낚싯대를 내려놓을 자리가 없어요')
 			return false
 		# In the hand a bite is short; on the stand the whole of it starts again.
-		if cast.phase == 'bite': cast.timer = 0.0
+		# One that has hooked itself is on it as before, however long ago.
+		if cast.phase == 'bite' and not cast.on_the_hook(): cast.timer = 0.0
 	casts[slot] = cast
 	var stand: Node3D = kits[slot]
 	stand.global_transform = at
@@ -634,7 +636,7 @@ func _tell(slot: int, tug: float, dt: float) -> void:
 				# sway. Repeated committed pulls ring at a bounded cadence.
 				if cast.phase == 'wait' and TipBite.knock_bell(cast.kept.get('story'), cast.timer - dt, cast.timer):
 					_sound(stand.get_meta('bell_sound'), TackleSounds.BELL, slot, KNOCK_DB)
-				var pulling: bool = cast.phase == 'bite' and tug > .25 and not cast.drops
+				var pulling: bool = cast.phase == 'bite' and tug > .25 and (not cast.drops or cast.on_the_hook())
 				var elapsed: float = told.get('weight_bell_elapsed', 0.0)
 				if pulling:
 					elapsed += dt

@@ -38,6 +38,22 @@ const WEDGED_TIME := .15
 const HANGING_TIME := .4
 const WEDGE_LIFT := .03
 const WEDGE_STEP := .12
+## The highest edge walked up without a hop (m): a kerb, a stair, a flat stone.
+const STEP_UP := .42
+## How far onto it the foot is set.
+const STEP_ON := .12
+const STEP_SEE := .42
+var step_up := STEP_UP
+## A rail or a wall up to so high is climbed over with the hop, where there is
+## something to stand on behind it (or on it), no farther down than FALL (m).
+const CLIMB := 1.35
+const CLIMB_FAR := 1.7
+const FALL := 5.0
+const CLIMB_TIME := .55
+var _climb_from := Vector3.INF
+var _climb_to := Vector3.INF
+var _climb_top := 0.0
+var _climbed := 0.0
 var _wedged_for := 0.0
 var _wedged_at := Vector3.INF
 var _hanging := false
@@ -55,6 +71,8 @@ var _water_blocked_for := 0.0
 
 func clear_walk_recovery() -> void:
 	_walk_anchor = Vector3.INF
+	_climb_from = Vector3.INF
+	_climb_to = Vector3.INF
 	_water_blocked_for = 0.0
 
 func _controls_down() -> bool:
@@ -117,6 +135,70 @@ func _unwedge(dir: Vector3, hanging: bool) -> void:
 		reset_physics_interpolation()
 		return
 
+## Where a climb straight on would set the feet, or INF: then a hop is a hop.
+func climb_to(dir: Vector3) -> Vector3:
+	var hit := KinematicCollision3D.new()
+	if dir.length_squared() < .5 or not test_move(global_transform.translated(Vector3.UP * .05), dir * .45): return Vector3.INF
+	if not test_move(global_transform.translated(Vector3.UP * .70), dir * .45): return Vector3.INF # A hop is enough.
+	if test_move(global_transform, Vector3.UP * (CLIMB + .05)): return Vector3.INF
+	var above := global_transform.translated(Vector3.UP * (CLIMB + .05))
+	var far := .45
+	while far <= CLIMB_FAR:
+		if test_move(above, dir * far): return Vector3.INF
+		var over := above.translated(dir * far)
+		far += .1
+		if not test_move(over, Vector3.DOWN * (CLIMB + FALL), hit) or hit.get_normal().y < cos(floor_max_angle): continue
+		var there := over.origin + hit.get_travel()
+		if Vector2(there.x, there.z).length() > bound: return Vector3.INF
+		# A thin rail is no place to stand: there is floor before and behind.
+		if _supported_at(there) and _supported_at(there + dir * .14) and _supported_at(there - dir * .14): return there
+	return Vector3.INF
+
+
+func climbing() -> bool: return _climb_to.is_finite()
+
+
+## Up, over and onto it; a fall behind the wall is left to the ordinary fall.
+func _climb(dt: float) -> void:
+	_climbed = minf(1.0, _climbed + dt / CLIMB_TIME)
+	var over := _climb_top
+	var at := _climb_from.lerp(Vector3(_climb_to.x, _climb_from.y, _climb_to.z), smoothstep(.35, 1.0, _climbed))
+	at.y = lerpf(_climb_from.y, over, smoothstep(0.0, .5, _climbed))
+	global_position = at
+	velocity = Vector3.ZERO
+	if _climbed < 1.0: return
+	_climb_from = Vector3.INF
+	_climb_to = Vector3.INF
+
+
+## The round foot of the capsule stops dead at anything over nine centimetres.
+## An edge it walked against is stepped onto instead, if there is room above it
+## and a floor on it. `gone` is what the walk itself got done this frame.
+func _step_onto(dir: Vector3, wanted: float, gone: Vector3) -> bool:
+	if step_up <= 0.0 or wanted < .001: return false
+	if (gone * Vector3(1, 0, 1)).dot(dir) > wanted * .5: return false
+	var on := dir * maxf(wanted, STEP_ON)
+	var hit := KinematicCollision3D.new()
+	# Head room first: under a low roof the step is only as high as fits.
+	var up := step_up
+	if test_move(global_transform, Vector3.UP * up, hit): up = hit.get_travel().y
+	if up < .05: return false
+	var above := global_transform.translated(Vector3.UP * up)
+	if test_move(above, dir * STEP_SEE): return false
+	# There is a floor to stand on farther in, not only an edge.
+	var inside := above.translated(dir * STEP_SEE)
+	if not test_move(inside, Vector3.DOWN * up, hit): return false
+	if up - absf(hit.get_travel().y) < .03 or not _supported_at(inside.origin + hit.get_travel()): return false
+	var over := above.translated(on)
+	if not test_move(over, Vector3.DOWN * up, hit): return false
+	var rise := up - absf(hit.get_travel().y)
+	if rise < .03 or hit.get_normal().y < cos(floor_max_angle): return false
+	global_position = over.origin + hit.get_travel()
+	# The eye rises with the leg, not with the stone's edge.
+	eye.position.y -= rise
+	return true
+
+
 func _ready():
 	collision_mask |= BODY_ONLY
 	var col = CollisionShape3D.new()
@@ -154,6 +236,9 @@ func carried(turn: float) -> void:
 func step(dt, can_walk, stance = null, landing_support := false):
 	if wait_for_keys and not _controls_down(): wait_for_keys = false
 	if seated: can_walk = false
+	if climbing():
+		_climb(dt)
+		return
 	var planted := stance is Vector3 and not seated
 	var grounded := is_on_floor()
 	if can_walk and not planted and grounded and Vector2(position.x,position.z).length()<=bound and _supported_at(global_position):
@@ -161,7 +246,14 @@ func step(dt, can_walk, stance = null, landing_support := false):
 	var dir = Vector3.ZERO
 	if not wait_for_keys and (can_walk or (planted and grounded)):
 		dir = basis * Vector3(float(Input.is_physical_key_pressed(KEY_D))-float(Input.is_physical_key_pressed(KEY_A)),0,float(Input.is_physical_key_pressed(KEY_S))-float(Input.is_physical_key_pressed(KEY_W))).normalized()
-		if can_walk and Input.is_key_pressed(KEY_SPACE) and grounded: velocity.y = 4.5
+		if can_walk and Input.is_key_pressed(KEY_SPACE) and grounded and not wait_for_keys:
+			var there := Vector3.INF if planted else climb_to(dir if dir.length_squared() > .5 else -basis.z)
+			if there.is_finite():
+				_climb_from = global_position
+				_climb_to = there
+				_climb_top = maxf(global_position.y + CLIMB, there.y) + .05
+				_climbed = 0.0
+			else: velocity.y = 4.5
 	rotate_y((float(Input.is_key_pressed(KEY_LEFT))-float(Input.is_key_pressed(KEY_RIGHT)))*dt*1.9)
 	var speed = 1.55 if planted else (5.8 if Input.is_key_pressed(KEY_SHIFT) else 3.1)
 	if wade > .04: speed *= lerpf(1.0, .5, smoothstep(.05, wade, -position.y))
@@ -169,7 +261,10 @@ func step(dt, can_walk, stance = null, landing_support := false):
 	velocity.z = move_toward(velocity.z,dir.z*speed,dt*28)
 	velocity.y -= dt*14
 	var old: Vector3 = position
+	var wanted: float = Vector2(velocity.x, velocity.z).length() * dt
 	move_and_slide()
+	if can_walk and not planted and grounded and dir.length_squared() > .5 and is_on_wall():
+		_step_onto(dir, wanted, position - old)
 	if can_walk and not planted and dir.length_squared()>.5 and position.distance_to(_wedged_at)<WEDGE_LIFT:
 		_wedged_for += dt
 		if _hanging==is_on_floor():

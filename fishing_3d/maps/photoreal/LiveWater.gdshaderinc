@@ -25,5 +25,9 @@ vec4 live_soft(vec2 u) {
 vec4 live_water(vec2 x, vec2 way) {
 	vec2 u = (x - live_at.xy) * live_at.z;
 	vec2 s = way * live_at.z * 0.25;
-	return (live_soft(u - s * 1.5) + live_soft(u - s * 0.5) + live_soft(u + s * 0.5) + live_soft(u + s * 1.5)) * 0.25;
+	vec4 moved = (live_soft(u - s * 1.5) + live_soft(u - s * 0.5) + live_soft(u + s * 0.5) + live_soft(u + s * 1.5)) * 0.25;
+	// What moves about as fast as its own rings piles them into one ridge. Water
+	// so steep would have fallen over: small slopes stay, great ones level off.
+	moved.rg /= 1.0 + length(moved.rg) / 0.22;
+	return moved;
 }

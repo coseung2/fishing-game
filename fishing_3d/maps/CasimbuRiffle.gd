@@ -760,10 +760,10 @@ func life():
 	drift('motes',Vector3(32,5,-2),Vector3(5,3,14),60,{'blink':0.0,'color':Color('fff3d0'),'size':.02,'wander':.7,'rise':.5,'strength':.45})
 	# The falls roar upstream; the rapids and riffles chatter as you pass.
 	for c in [-9.5,4.5]:
-		emitter('res://maps/audio/waterfall.ogg',Vector3(cx(FALL_Z)+c,1.0,FALL_Z+2),11,-3.0,110)
-	emitter('res://maps/audio/riffle_near.ogg',Vector3(cx(-26),.3,-26),9,-2.0,70)
+		emitter('res://maps/audio/waterfall.ogg',Vector3(cx(FALL_Z)+c,1.0,FALL_Z+2),7,-1.0,110)
+	emitter('res://maps/audio/riffle_near.ogg',Vector3(cx(-26),.3,-26),8,-6.0,70)
 	for z in [44.0,72.0]:
-		emitter('res://maps/audio/riffle_near.ogg',Vector3(cx(z),.3,z),6,-5.0,45)
+		emitter('res://maps/audio/riffle_near.ogg',Vector3(cx(z),.3,z),7,-9.0,45)
 	emitter('res://maps/audio/jungle_near.ogg',Vector3(-44,8,-6),22,-10.0,120)
 	emitter('res://maps/audio/jungle_near.ogg',Vector3(42,8,24),22,-12.0,120)
 	turtles()
