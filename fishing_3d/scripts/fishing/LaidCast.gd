@@ -49,6 +49,9 @@ var _tapped_for := []
 static func of(kept_values: Dictionary) -> RefCounted:
 	var cast = new()
 	cast.kept = kept_values
+	# The hand may have wound part of a drop-back before laying this rod.
+	# It belongs to this cast, not the next rod taken into the hand.
+	cast.kept["taken_up"] = float(kept_values.get("taken_up", 0.0))
 	for key in ["phase", "timer", "target", "start", "bob", "power", "bail_open", "drops"]:
 		cast.set(key, kept_values[key])
 	# The fish's time at the bait is still to come: one clock holds both here.
@@ -129,6 +132,9 @@ func tick(dt: float) -> bool:
 				phase = "bite"
 				timer = 0.0
 				_bites += 1
+				# A newly acquired fish starts with its own slack, even if this
+				# rod previously wound a fish tight before it was laid.
+				if bottom_weight(): kept["taken_up"] = 0.0
 				if story != null:
 					drops = story.bottom_drops() if bottom_weight() else story.style == story.LIFT
 				else: drops = drops_back(target, int(kept.get("index", 0)), _bites)

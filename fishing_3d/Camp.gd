@@ -29,7 +29,7 @@ const STOOL_HIGH := .44
 ## Everything of a cast that belongs to the rod rather than to the angler.
 const OF_THE_ROD := ['phase', 'timer', 'target', 'start', 'bob', 'index', 'power', 'bail_open', 'stance', 'cast_from',
 	'cast_depth_m', 'spot_conditions', '_spot_place', '_cast_bait', '_cast_spotted', '_cast_rig', '_managed_cast',
-	'_free_bait', '_cast_loadout', '_cast_gear_stages', '_cast_rated_drag', 'rig', 'hook_size', 'bait', '_spent', 'minnow_equipped', 'alarm', 'drops', 'gathered', 'chum_read', 'story', '_startled', 'coming', 'robbed', 'troll_boil']
+	'_free_bait', '_cast_loadout', '_cast_gear_stages', '_cast_rated_drag', 'rig', 'hook_size', 'bait', '_spent', 'minnow_equipped', 'alarm', 'drops', 'taken_up', 'gathered', 'chum_read', 'story', '_startled', 'coming', 'robbed', 'troll_boil']
 
 var game
 ## The slot of the rod in the hand, or -1 with empty hands.
@@ -202,6 +202,7 @@ func learn_baits(list: Array) -> void:
 ## The hands are free: Angling idles with nothing out.
 func _rest_hands() -> void:
 	game.f.cancel()
+	game.f.taken_up = 0.0
 	game.f.bail_open = false
 	game.show_rod()
 
@@ -233,7 +234,9 @@ func _take(slot: int) -> void:
 			# Taken up off a fish, the trailing line comes in to the hand.
 			if f.phase != 'bite': f.cancel()
 			elif not handoff.is_empty(): f._accept_troll_handoff(handoff,game.w)
-	else: f.bail_open = false
+	else:
+		f.bail_open = false
+		f.taken_up = 0.0
 	casts[slot] = null
 	_clear(slot)
 	game.show_rod()
