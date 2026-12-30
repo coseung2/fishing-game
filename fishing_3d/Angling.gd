@@ -2453,7 +2453,7 @@ func _moor(feet:Vector3,world,player)->bool:
 	var way:=((hook-feet)*Vector3(1,0,1)).normalized()
 	if way==Vector3.ZERO: way=bank_away
 	var far:=_water_along(feet,eye,way,world,player)
-	if far>=0.0 and far<=HIGH_REACH and not _pole_clear(feet,feet+way*far,player): far=-1.0
+	if (world==null or not world.has_method('boat_at')) and far>=0.0 and far<=HIGH_REACH and not _pole_clear(feet,feet+way*far,player): far=-1.0
 	# From a timber pier the closest open water can be beside the cast.
 	# Search only within arm/net reach, not more nine-metre sight rays.
 	var arm:=HIGH_REACH if feet.y>=HIGH_M else NET_REACH
@@ -2551,7 +2551,8 @@ func _bank_reachable(feet:Vector3,player=null)->bool:
 ## The long pole goes out level from the hands, over a rail or the edge of the
 ## deck, and down to the water. A wall or a post as high as the hands stops it.
 func _pole_clear(feet:Vector3,at:Vector3,player)->bool:
-	if Vector2(at.x-feet.x,at.z-feet.z).length()<=NET_REACH: return true
+	# The boat's rail has its own rules, and its own net.
+	if _spot_place=='open_sea' or Vector2(at.x-feet.x,at.z-feet.z).length()<=NET_REACH: return true
 	if not player is CollisionObject3D or not player.is_inside_tree(): return true
 	var hands:=feet+Vector3.UP*HANDS_M
 	var ask:=PhysicsRayQueryParameters3D.create(hands,Vector3(at.x,hands.y,at.z),player.collision_mask,[player.get_rid()])

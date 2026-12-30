@@ -211,13 +211,13 @@ func over_roots(trees, middle: Vector3) -> void:
 					var off: float = (man.position - mid).dot(side)
 					nearest = minf(nearest, off)
 					# Round its end is a way past, and a step over where the slope leaves
-					# less than a foot of it showing; across it where it stands higher is not.
+					# less than a step of it showing; across it where it stands higher is not.
 					if off < 0.0:
 						var share: float = (man.position - t.origin).dot(out) / out.length_squared()
 						var top: float = trees.plank_top(root.y, share)
 						var at: Vector3 = t.origin + out * share
 						var shows: float = at.y + top * t.basis.get_scale().y - map.drawn_height(at.x, at.z)
-						if share > .1 and share < .94 and shows > .30: across += 1
+						if share > .1 and share < .94 and shows > man.STEP_UP + .03: across += 1
 						shares.append('%.2f:%.2f' % [share, shows])
 						break
 					await physics_frame
