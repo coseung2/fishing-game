@@ -9,6 +9,7 @@ extends Node3D
 ## as well as it can (BiteAlarm). A bite nobody comes for may leave a bare hook
 ## (LaidCast). Nothing here is saved.
 const LaidCast := preload('res://scripts/fishing/LaidCast.gd')
+const TipBite := preload('res://scripts/fishing/TipBite.gd')
 const Troll := preload('res://scripts/fishing/Troll.gd')
 const BiteModel := preload('res://scripts/fishing/BiteModel.gd')
 const Rigs := preload('res://scripts/fishing/Rigs.gd')
@@ -20,6 +21,8 @@ const SLOTS := 3
 ## How near a laid rod must be to take it up, and the room between stands (m).
 const REACH := 3.4
 const APART := .34
+## A committed pull rings repeatedly rather than depending on oscillation.
+const WEIGHT_BELL_INTERVAL := .42
 const STOOL := 'res://assets/models/folding_wooden_stool.glb'
 const STOOL_HIGH := .44
 
@@ -440,7 +443,7 @@ func tick(dt: float) -> void:
 		var cast = casts[slot]
 		if trolls[slot] != null:
 			_troll_tick(slot, dt)
-		elif cast.tick(dt): game.w.splash_burst(Vector3(cast.bob.x, game.w.swell_at(cast.bob.x, cast.bob.z), cast.bob.z), .18, .3)
+		elif cast.tick(dt) and not cast.bottom_weight(): game.w.splash_burst(Vector3(cast.bob.x, game.w.swell_at(cast.bob.x, cast.bob.z), cast.bob.z), .18, .3)
 		var tug: float = cast.tug()
 		var gear = stands[slot].get_meta('gear')
 		gear.light_up(game.chemlight())
@@ -615,13 +618,32 @@ func _troll_odds(slot: int = 0, boil: Dictionary = {}, selected:Variant=null) ->
 func _tell(slot: int, tug: float, dt: float) -> void:
 	var stand: Node3D = stands[slot]
 	var told: Dictionary = _told[slot]
-	match casts[slot].kept.alarm:
+	var cast = casts[slot]
+	var weight: bool = cast.bottom_weight()
+	match cast.kept.alarm:
 		BiteAlarm.BELL:
-			if tug > .25 and not told.pulling: _sound(stand.get_meta('bell_sound'), TackleSounds.BELL, slot, linear_to_db(tug))
-			told.pulling = tug > (.12 if told.pulling else .25)
+			if weight:
+				# Use the existing story's knock starts, not the regular wind
+				# sway. Repeated committed pulls ring at a bounded cadence.
+				if cast.phase == 'wait' and TipBite.knock_bell(cast.kept.get('story'), cast.timer - dt, cast.timer):
+					_sound(stand.get_meta('bell_sound'), TackleSounds.BELL, slot, -18.0)
+				var pulling: bool = cast.phase == 'bite' and tug > .25
+				var elapsed: float = told.get('weight_bell_elapsed', 0.0)
+				if pulling:
+					elapsed += dt
+					if not told.pulling or elapsed >= WEIGHT_BELL_INTERVAL:
+						_sound(stand.get_meta('bell_sound'), TackleSounds.BELL, slot, linear_to_db(tug))
+						elapsed = 0.0
+				else: elapsed = 0.0
+				told['weight_bell_elapsed'] = elapsed
+				told.pulling = pulling
+			else:
+				if tug > .25 and not told.pulling: _sound(stand.get_meta('bell_sound'), TackleSounds.BELL, slot, linear_to_db(tug))
+				told.pulling = tug > (.12 if told.pulling else .25)
 		BiteAlarm.ALARM, BiteAlarm.WIRELESS:
 			# Line falling back over the wheel turns it too, only slower.
-			told.line += (tug + (.16 if casts[slot].drops and casts[slot].phase == 'bite' else 0.0)) * dt * .62
+			var travel: float = maxf(tug, 0.0) + .16 * absf(minf(tug, 0.0)) if weight else tug + (.16 if cast.drops and cast.phase == 'bite' else 0.0)
+			told.line += travel * dt * .62
 			if told.line >= BiteAlarm.PER_BEEP:
 				told.line = 0.0
 				told.lamp = BiteAlarm.LIT
