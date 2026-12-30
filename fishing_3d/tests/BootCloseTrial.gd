@@ -40,9 +40,30 @@ func run() -> void:
 	two.notification(Node.NOTIFICATION_WM_CLOSE_REQUEST)
 	ck(not two._closing and quits == 1, "the game's own closing is left alone")
 	two.free()
+	# Closed after the loading broke off: nothing is left to come to a step.
+	quits = 0
+	var three := Watched.new()
+	three._quit_now = func() -> void: quits += 1
+	root.add_child(three)
+	three._keep_close()
+	three.notification(Node.NOTIFICATION_WM_CLOSE_REQUEST)
+	three._reader = Thread.new()
+	for i in 100: three._close_if_stuck()
+	ck(quits == 0, "a thread at work is waited for, however long")
+	three._reader = null
+	for i in 60: three._close_if_stuck()
+	ck(quits == 0, "a step between two threads is given its time")
+	for i in 100: three._close_if_stuck()
+	ck(quits == 1 and auto_accept_quit == before, "closes once when nobody works any more")
+	three.free()
 	print("BOOT_CLOSE_TRIAL: %d checks, %d failures" % [checks, failures])
 	quit(1 if failures else 0)
 
 class Watched extends "res://Boot.gd":
 	## Each step is driven by hand.
 	func _ready() -> void: set_process(false)
+	## Never shown here, so nobody else frees them.
+	func _exit_tree() -> void:
+		super()
+		_cover.free()
+		_layer.free()

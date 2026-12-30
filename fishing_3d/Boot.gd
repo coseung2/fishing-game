@@ -44,6 +44,7 @@ var _first := first_time(_card)
 ## and waits, so the main thread may not stand waiting for it in turn: the
 ## frames go on until the step in hand is done, and only then is it all closed.
 var _closing := false
+var _nobody_works := 0 # frames since it was closed with no thread at work
 var _keeps_close := false
 var _closes_itself := true
 var _quit_now := func() -> void: get_tree().quit()
@@ -176,6 +177,15 @@ func _closed_meanwhile() -> bool:
 	return true
 
 
+## The loading came to grief between two steps, so none of them will close it.
+func _close_if_stuck() -> void:
+	if not _closing or not _keeps_close or _reader != null or _builder != null:
+		_nobody_works = 0
+		return
+	_nobody_works += 1
+	if _nobody_works > 60: _closed_meanwhile()
+
+
 ## However else it is taken away: the threads are waited for.
 func _exit_tree() -> void:
 	if _reader != null: _reader.wait_to_finish()
@@ -293,6 +303,7 @@ func _show_share() -> void:
 
 
 func _process(delta: float) -> void:
+	_close_if_stuck()
 	if _line == null: return
 	if _reading >= 0.0:
 		_reading += delta
