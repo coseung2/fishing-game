@@ -1277,6 +1277,75 @@ class BuilderDeferredContract(unittest.TestCase):
         self.assertTrue(any("later inside keep callback" in e for e in issues), issues)
         self.assertTrue(any("deferred constructor inside keep callback" in e for e in issues), issues)
 
+    def test_native_threaded_load_lexical(self):
+        scanner = self._scanner()
+        key = "probe|" + scanner.NATIVE_THREADED_LOAD
+        blocked = [
+            'ResourceLoader.load_threaded_request("res://asset.glb")',
+            'ResourceLoader.load_threaded_request(\n\t\t"res://asset.glb"\n\t)',
+            '(ResourceLoader\n\t\t. # continued member\n\t\tload_threaded_request("res://asset.glb"))',
+            'ResourceLoader.\\\n\t\tload_threaded_request("res://asset.glb")',
+            'var ask = ResourceLoader.load_threaded_request',
+            'Callable(ResourceLoader, &"load_threaded_request").call("res://asset.glb")',
+            'ResourceLoader.callv("load_threaded_request", ["res://asset.glb"])',
+            'ResourceLoader[&"load_threaded_request"].call("res://asset.glb")',
+            'later(func(): ResourceLoader.load_threaded_request("res://asset.glb"))',
+        ]
+        for expression in blocked:
+            with self.subTest(expression=expression):
+                found, deferred, sites, issues = scanner.scan_source("func probe():\n\t" + expression + "\n")
+                self.assertEqual(found, {key: 1})
+                self.assertEqual(sites[key]["line"], 2)
+                self.assertEqual(deferred, {})
+                self.assertEqual(issues, [])
+        clean = """func probe():
+    # ResourceLoader.load_threaded_request("res://asset.glb")
+    var sample = 'ResourceLoader.load_threaded_request(path)'
+    var multiline = \"\"\"ResourceLoader
+    .load_threaded_request("res://asset.glb")\"\"\"
+    var note = &"load_threaded_request"
+    thread.start(ResourceLoader.load.bind("res://asset.glb"))
+    ResourceLoader.load_threaded_get_status("res://asset.glb")
+    other.load_threaded_request("not the engine singleton")
+"""
+        self.assertEqual(scanner.scan_source(clean), ({}, {}, {}, []))
+
+    def test_native_threaded_load_requires_exact_review(self):
+        scanner = self._scanner()
+        key = "existing|" + scanner.NATIVE_THREADED_LOAD
+        call = 'ResourceLoader.load_threaded_request("res://asset.glb")'
+        baseline = "func existing():\n\t" + call + "\n"
+        _, _, sites, _ = scanner.scan_source(baseline)
+        record = {"count": 1, "fingerprint": sites[key]["fingerprint"], "reason": "Known baseline call."}
+        with tempfile.TemporaryDirectory() as tmp:
+            project = Path(tmp)
+            factory = project / "Reader.gd"
+            factory.write_text(baseline, encoding="utf-8")
+            empty = {"version": 1, "reviewed": {}}
+            accepted = {"version": 1, "reviewed": {factory.name: {key: record}}}
+            errors = scanner.audit(project, empty)
+            self.assertTrue(any("unreviewed native threaded load " + key in x for x in errors), errors)
+            self.assertEqual(scanner.audit(project, accepted), [])
+            for dir_name in ("tests", "tools", ".godot"):
+                folder = project / dir_name
+                folder.mkdir()
+                (folder / "Probe.gd").write_text(baseline, encoding="utf-8")
+            self.assertEqual(scanner.audit(project, accepted), [])
+            for title, mutated, marker in [
+                ("comment and blank lines", "\n# unrelated comment\n" + baseline, None),
+                ("second occurrence", baseline + "\t" + call + "\n", key + " x2"),
+                ("same count resource change", baseline.replace("asset.glb", "other.glb"), key + " x1"),
+                ("new function", baseline + "\nfunc new_site():\n\t" + call + "\n", "new_site|" + scanner.NATIVE_THREADED_LOAD),
+                ("replacement reader", baseline.replace(call, "ResourceLoader.load('res://asset.glb')"), "stale constructor review path"),
+            ]:
+                with self.subTest(title=title):
+                    factory.write_text(mutated, encoding="utf-8")
+                    errors = scanner.audit(project, accepted)
+                    if marker is None:
+                        self.assertEqual(errors, [])
+                    else:
+                        self.assertTrue(any(marker in error for error in errors), errors)
+
     def test_builder_resource_mutations_fail(self):
         scanner = self._scanner()
         project = ROOT / "fishing_3d"
