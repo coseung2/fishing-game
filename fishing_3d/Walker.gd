@@ -10,8 +10,8 @@ const CLOSER := 39.0
 ## closely than one at the feet, so that its tip reads the same.
 var zoom_on := Vector3.INF
 ## The narrowest view, and the metres across it for each metre a thing is away.
-const CLOSEST := 9.0
-const ACROSS := 2.7
+const CLOSEST := 5.0
+const ACROSS := 1.7
 const CAST_RADIUS := 1.2
 const WALK_WATER_LIMIT := -.04
 ## The eye's height over the feet on foot, and the height it is set to at the

@@ -2,6 +2,8 @@ extends Node3D
 const Teeth := preload('res://scripts/fishing/Teeth.gd')
 const HookRig := preload('res://assets/HookRig.gd')
 const Shape := preload('res://scripts/fishing/RigShape.gd')
+const Floats := preload('res://assets/floats/Floats.gd')
+const Sinker := preload('res://assets/floats/Sinker.gd')
 const TackleFinish := preload('res://assets/TackleFinish.gd')
 var reel := preload('res://assets/SpinningReel.gd').new()
 var pieces=[]
@@ -23,6 +25,15 @@ var _float_light: Node3D
 var _dark := 0.0
 var float_finish: ShaderMaterial
 var _float: MeshInstance3D
+## Every float made so far by its model, &'' the old one, and which is on now.
+var _floats := {}
+var _model := &''
+var _tie := FLOAT_BOTTOM
+## Seconds since the float came down: it lies on the water until the shot
+## under it has sunk, and is drawn upright.
+var _down := 0.0
+const LIES := 1.45
+const STANDS := Vector2(.35, 1.25)
 ## The weight of a bottom rig, and how much of the way down it has gone.
 var _weight: Node3D
 var _sunk := 0.0
@@ -147,7 +158,8 @@ func setup(w,cam,bare:=false):
 	bob.add_child(float_body)
 	float_finish = float_body.material_override
 	_float = float_body
-	_weight = _weight_body()
+	_floats[&''] = float_body
+	_weight = Sinker.build(Shape.of('bottom').model)
 	bob.add_child(_weight)
 	_weight.hide()
 	bob.add_child(lure)
@@ -424,6 +436,7 @@ func update_gear(f, dt := 0.0):
 		var dragged: bool = f.get('dragged') == true
 		var spun: bool = spin != null or dragged or (f.phase in ['flight', 'fight', 'land'] and f.get('rig') == 'lure' and f.casts_lure())
 		var weighed: bool = not spun and _hangs(f) == Shape.WEIGHT
+		_tie_on(f)
 		_float.visible = not spun and not weighed
 		# With a fish on, only the line is seen going down to it.
 		_weight.visible = weighed and f.phase not in ['fight', 'land']
@@ -440,6 +453,8 @@ func update_gear(f, dt := 0.0):
 		var told = f.get('story')
 		if told != null and f is Node and f.phase in ['wait', 'bite']: lying = 1.25 * smoothstep(1.0, 1.7, f.timer) if _dropping(f) else told.moved(f.told()).z
 		_lying = move_toward(_lying, lying, dt * 5.0) if dt > 0.0 else lying
+		_down = 0.0 if f.phase == 'flight' else _down + dt
+		if _model != &'' and f.phase == 'wait' and _down < STANDS.y: _lying = LIES * (1.0 - smoothstep(STANDS.x, STANDS.y, _down))
 		bob.global_rotation = _weight_lies(f) if weighed else Vector3(_lying, 0, 0)
 		if f.phase=='flight': _connect_cast_line(out,cast_heading,travel,f.power)
 		else: connect_hanging_line(out,surface)
@@ -572,16 +587,23 @@ static func _hangs(f) -> StringName:
 	var from = f.kept if f is LaidCast else f
 	return Shape.kind(str(from.get('_cast_rig')), str(from.get('_spot_place')))
 
-static func _weight_body() -> Node3D:
-	var made := MeshInstance3D.new()
-	var lead := SphereMesh.new()
-	lead.radius = .0115
-	lead.height = .037
-	made.mesh = lead
-	made.position.y = -.020
-	var holder := Node3D.new()
-	holder.add_child(made)
-	return holder
+## The float of this rig is tied on: true to life where rigs are told apart,
+## the old one elsewhere.
+func _tie_on(f) -> void:
+	var from = f.kept if f is LaidCast else f
+	var want := &''
+	if Shape.told_apart(str(from.get('_spot_place'))) and _hangs(f) == Shape.FLOAT: want = Shape.of(str(from.get('_cast_rig'))).model
+	if want == _model: return
+	_model = want
+	if not _floats.has(want):
+		_floats[want] = Floats.build(want)
+		bob.add_child(_floats[want])
+	_float.visible = false
+	_float = _floats[want]
+	float_finish = _float.material_override
+	_tie = FLOAT_BOTTOM if want == &'' else Floats.tie_at(want)
+	_float_light.reparent(_float, false)
+	_float_light.position = Vector3(0, FLOAT_TOP if want == &'' else Floats.top_at(want) + .017, 0)
 
 ## The weight goes down from where it fell in, and lies on the bottom there.
 func _on_the_bed(f, surface: float, dt: float) -> Vector3:
@@ -902,7 +924,7 @@ func _update_leader(f, _dt: float) -> void:
 	var hook_size := 5
 	if f.get('hook_size') != null:
 		hook_size = int(f.get('hook_size'))
-	var anchor: Vector3 = bob.global_transform * Vector3(0.0, FLOAT_BOTTOM, 0.0)
+	var anchor: Vector3 = bob.global_transform * Vector3(0.0, _tie, 0.0)
 	var cam := get_viewport().get_camera_3d()
 	var radius := .0014
 	if cam != null:

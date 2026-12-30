@@ -5,7 +5,7 @@ shader_type spatial;
 // 0 carbon leg, 1 wooden body, 2 painted antenna, 3 rubber eye.
 uniform float water_height = 0.0;
 // Least width of the antenna on screen, in pixels. Length and body stay true.
-uniform float least_pixels = 1.5;
+uniform float least_pixels = 3.0;
 varying float height_above_water;
 varying flat float part;
 
