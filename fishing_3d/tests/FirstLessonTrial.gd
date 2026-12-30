@@ -261,6 +261,7 @@ func actual_contract(folder: String) -> void:
 		await ticks(12)
 		check(f.phase == "wait" and not f.held and not f.tech.winding, "same air hold does not pay out a false crank")
 		input_left(false)
+		f.loose_line = 0.0 # HookedTrial winds up what the throw left slack.
 		input_left(true)
 		# Not for long: the float fell just past the end of the jetty.
 		await ticks(10)
@@ -326,7 +327,7 @@ func actual_contract(folder: String) -> void:
 			f.timer = 0.0
 			check(f.timer < f.strike_window().x, "before the actual lift strike window")
 			input_left(true)
-			check(f.phase == "retrieve" and f._manual_wind and f.robbed and not f._can_settle, "early strike enters manual retrieve only")
+			check(f.phase == "retrieve" and f._manual_wind and not f._can_settle, "early strike enters manual retrieve only")
 			input_left(false)
 			var stopped: Vector3 = f.bob
 			await ticks(18)

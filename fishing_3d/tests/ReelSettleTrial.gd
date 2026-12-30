@@ -85,6 +85,7 @@ func cast(degrees:float,charge_ticks:int)->bool:
 	return true
 
 func begin_wind()->Dictionary:
+	f.timer=minf(f.timer,-120.0) # No fish due before this crank is over.
 	f.loose_line=0.0 # The line is tight already: HookedTrial winds up the slack.
 	var before:=clock_snapshot()
 	mouse(true)
@@ -103,7 +104,8 @@ func assert_settled(before:Dictionary,label:String)->void:
 	check(f.phase=="wait" and not f.held and not f._manual_wind and not f._can_settle,label+" wait without held input")
 	check(wet(f.bob) and wet(f.target) and Vector2(f.target.x,f.target.z).is_equal_approx(Vector2(f.bob.x,f.bob.z)),label+" first legal point is target")
 	check(is_equal_approx(f.cast_depth_m,-lake.w.height(f.target.x,f.target.z)) and is_equal_approx(f._tug_cast_m,Vector2(f.target.x-f.start.x,f.target.z-f.start.z).length()),label+" depth and cast distance")
-	check(f.timer==before.timer and f.coming==before.coming and f.story==before.story and f.index==before.index,label+" exact fish clock, coming, story and species")
+	# The fish's clock runs on while the bait comes in: never back, never anew.
+	check(f.timer-f.coming>=before.timer-before.coming-.001 and f.timer-f.coming<0.0 and f.story==before.story and f.index==before.index,label+" the same fish, no farther off")
 	check(f._spent==before.spent and f._cast_bait==before.cast_bait and f._cast_rig==before.cast_rig and f.purse.left("chum")==before.count and f.purse.points==before.points and f.casts_made==before.casts,label+" same bait, no debit, no new cast")
 	check(f.gathered==before.gathered and f.chum_read==before.chum_read,label+" no new feed/read")
 
@@ -317,7 +319,7 @@ func long_step_release()->void:
 	# Very large finite wall delta is bounded by the real remaining retrieve
 	# and cannot pass the first legal sample or advance the restored wait.
 	f.tick(1000000.0,lake.p,tip,lake.w)
-	check(f.phase=="wait" and f.bob.distance_to(found.bob)<.0001 and f.timer==before.timer,"huge finite dt stops at same first legal sample and exact saved clock")
+	check(f.phase=="wait" and f.bob.distance_to(found.bob)<.0001 and f.timer-f.coming>=before.timer-before.coming-.001,"huge finite dt stops at same first legal sample with the same fish due")
 	print("LONG_HUGE_CONTROL ",JSON.stringify({"dt":1000000.0,"expected":str(found.bob),"actual":str(f.bob),"phase":f.phase,"timer":f.timer,"saved":before.timer}))
 	f.cancel()
 	check(f._settle_wind_scale==0.0,"cancel clears continuation")
@@ -364,7 +366,7 @@ func bank_fixture()->void:
 	f.net_in=-1.0
 	# Negative control: the solver's own reach checks still reject distance,
 	# vertical reach and net-vs-rod reach. No new tolerance.
-	check(not f._reachable_at(feet,feet+Vector3(1.6,0,0),true) and not f._reachable_at(Vector3(0,3,0),Vector3(.9,0,0),true),"unchanged planar and vertical net guards")
+	check(not f._reachable_at(feet,feet+Vector3(f.NET_REACH+.05,0,0),true) and not f._reachable_at(Vector3(0,3,0),Vector3(f.HIGH_REACH+.05,0,0),true) and not f._reachable_at(Vector3(0,f.LONG_POLE_M,0),Vector3(.9,0,0),true),"planar and vertical net guards")
 	print("BANK_FEET ",JSON.stringify({"actual":str(feet),"wrong_host":str(wrong.global_position),"bank":str(f.bank_at),"gap":f.gap,"net_started":net_started,"moored_sentinel":str(f._moored_from)}))
 	f.reparent(lake)
 	other.free()

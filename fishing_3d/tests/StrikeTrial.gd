@@ -226,7 +226,8 @@ func run() -> void:
 	prep_bite(FloatBite.LIFT, 0.44)
 	notices.clear()
 	f.click(true, lake.p, lake.w)
-	check(f.phase == 'retrieve' and f.robbed, 'a strike before the window comes back empty')
+	check(f.phase == 'retrieve', 'a strike before the window brings the rig in')
+	f.robbed = true # As often as not the bait is still on (Hooked.EARLY_LEAVES_BAIT).
 	finish_retrieve()
 	check(f.phase == 'idle' and notices.has(BARE), 'a too-early strike says the bait was taken: %s' % str(notices))
 

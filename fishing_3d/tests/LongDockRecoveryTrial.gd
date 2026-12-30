@@ -112,6 +112,7 @@ func exercise() -> bool:
 	if not await cast(): return false
 	# A held crank can be released over water. Q (not that release) brings
 	# the rig all the way home; no catch or involuntary recast.
+	f.loose_line = 0.0 # HookedTrial winds up what the throw left slack.
 	mouse(L, true)
 	await ticks(8)
 	var moved: bool = f.phase == "retrieve" and f.brought_in() > 0

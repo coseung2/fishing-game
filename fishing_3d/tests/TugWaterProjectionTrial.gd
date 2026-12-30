@@ -311,7 +311,8 @@ func force_giant(kg:=12.4,drag:=0,species_id:="mid_latitude_carp",cm:=0.0)->bool
 	if not f.bail_open:f.toggle_bail()
 	f.click(true,g.p,g.w)
 	# Charge from the real game's inverse reach mapping, 14.2m.
-	f.power=pow((14.2-f.NEAR_M)/(f.FAR_M-f.NEAR_M),1.0/1.15)
+	var throws:Dictionary=f.RigShape.of('float')
+	f.power=pow((14.2-throws.near)/(throws.far-throws.near),1.0/f.RigShape.CURVE)
 	f.click(false,g.p,g.w)
 	if f.phase!="flight":return false
 	for i in 180:
