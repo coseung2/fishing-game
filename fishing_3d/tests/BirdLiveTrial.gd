@@ -192,6 +192,96 @@ func target_height()->void:
 	ck(descent_ok,"return overflight remains above newly clamped waypoint")
 	world.free()
 
+# Both endpoints and the straight chord miss this 20 cm crest. Only the
+# incoming tangent bends the actual midpoint into it.
+func ridge_path()->void:
+	var world:=Ridge.new()
+	var flock:=Node3D.new()
+	world.add_child(flock)
+	flock.rotation=Vector3(.17,.47,-.09)
+	var centre:=Vector3(4,14,6)
+	var bird:Motion=Habitat.prepare(world,flock,centre,20,"vulture",1.0,[71],false)[0].motion
+	flock.position=Vector3(-41,0,22)
+	var start:=Vector3(-10,0,0)
+	var end:=Vector3(10,0,0)
+	var velocity:=Vector3(0,0,8)
+	var reference:=Motion.new(71,"vulture",20,start,0)
+	reference._velocity=velocity
+	reference._route(Motion.State.GLIDE,end,10,0)
+	var curve:=PackedVector3Array()
+	for k in 200:
+		reference._advance(reference._duration/200)
+		curve.append(reference.pos)
+	var crest:=flock.transform*(centre+curve[99])
+	world.peak=Vector2(crest.x,crest.z)
+	for high in [false,true]:
+		world.peak_height=crest.y+(3.0 if high else -2.0)
+		bird.pos=start
+		bird._velocity=velocity
+		var rng:=bird._rng.state
+		var calls:=world.height_calls
+		bird._route(Motion.State.GLIDE,end,10,0)
+		var probes:=world.height_calls-calls
+		calls=world.height_calls
+		var lowest:=INF
+		var identical:=bird._duration==reference._duration
+		var largest:=0.0
+		for k in 200:
+			var previous:=bird.pos
+			bird._advance(bird._duration/200)
+			largest=maxf(largest,previous.distance_to(bird.pos))
+			identical=identical and bird.pos==curve[k]
+			var at:=flock.transform*(centre+bird.pos)
+			if Vector2(at.x,at.z).distance_squared_to(world.peak)<.01:
+				lowest=minf(lowest,at.y-world.peak_height)
+		print("BIRD_RIDGE high=",high," clearance=",lowest," probes=",probes," advance_calls=",world.height_calls-calls," max_step=",largest)
+		ck(lowest>0 and is_finite(lowest),"curved path crosses above narrow crest")
+		ck(high or identical,"clear flight matches all original positions and timing")
+		ck(bird._rng.state==rng and bird.pos.is_equal_approx(end) and largest<.3,"continuous flight retains RNG and endpoint")
+		ck(probes<=64 and world.height_calls==calls,"bounded route probes and no interpolation queries")
+	world.free()
+
+# Force a low crossing of Fuji's actual island on an independent motion.
+func island_path(w)->void:
+	var node:Node3D=w._flocks[0].node
+	var pose:Transform3D=w.within(node,w)
+	var inv:=pose.affine_inverse()
+	var bird:Motion=Habitat.prepare(w,node,Vector3.ZERO,40,"kite",2.2,[71],false)[0].motion
+	var centre:=Vector3(w.ISLAND.x,.7,w.ISLAND.y)
+	bird.pos=inv*(centre-Vector3.RIGHT*10)
+	var end:=inv*(centre+Vector3.RIGHT*10)
+	bird._route(Motion.State.FLAP,end,10)
+	var lowest:=INF
+	for k in 240:
+		bird._advance(bird._duration/240)
+		var at:=pose*bird.pos
+		lowest=minf(lowest,at.y-w.drawn_height(at.x,at.z))
+	print("BIRD_FUJI_ISLAND clearance=",lowest)
+	ck(lowest>0 and bird.pos.is_equal_approx(end),"low crossing clears Fuji island and reaches original goal")
+
+func trace_flights(id:String,w)->void:
+	var lowest:=INF
+	var samples:=0
+	var hits:=0
+	for k in 900:
+		w._fly(16.0+k*.05,.05)
+		for fl:Dictionary in w._flocks:
+			var pose:Transform3D=w.within(fl.node,w)
+			var visible:int=fl.node.multimesh.visible_instance_count
+			for i in (fl.live.size() if visible<0 else visible):
+				var bird:Motion=fl.live[i].motion
+				if bird.grounded: continue
+				var at:=pose*bird.pos
+				if maxf(absf(at.x),absf(at.z))>95: continue
+				var gap:float=at.y-w.drawn_height(at.x,at.z)
+				lowest=minf(lowest,gap)
+				samples+=1
+				if gap<-.001:
+					if hits==0: print("BIRD_HIT ",id," ",fl.species," ",bird.state," ",at)
+					hits+=1
+	print("BIRD_TRACE ",id," samples=",samples," hits=",hits," min=",lowest)
+	ck(samples>0 and hits==0,id+" live flight above drawn terrain")
+
 ## Timings of the former path: same dummy MultiMesh calls, noise, transform,
 ## original data layout and the original path formula. Never used by game.
 func legacy(w, flocks:Array,t:float)->void:
@@ -413,6 +503,8 @@ func each_map(id:String)->void:
 			break
 		ck(sampled,"native actual water pose sample exists")
 		birds.free()
+	if id=="fuji_lake": island_path(w)
+	trace_flights(id,w)
 	print("BIRD_MAP ",id," ",counts," perch=",perch_count," water=",water_count)
 	host.free()
 	await process_frame
@@ -421,6 +513,7 @@ func run()->void:
 	motion()
 	rocking_bow()
 	target_height()
+	ridge_path()
 	for id:String in FLOCKS: await each_map(id)
 	print("BIRD_LIVE_TRIAL: ",checks," checks, ",failures," failures")
 	await let_sounds_go()
