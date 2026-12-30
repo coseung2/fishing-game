@@ -257,8 +257,9 @@ static func prepare(world, node: Node3D, centre: Vector3, radius: float,
 			air=maxf(air,float(world.drawn_height(p.x,p.z))+margin-middle.y)
 	var survey:Callable
 	# The harbour already covers the full curve with CoastAir. OpenSea's
-	# moving root sails above a submerged bed.
-	if coast==null and world.place_id!="open_sea":
+	# moving root sails above a submerged bed. Keep the low water-channel
+	# routes on their own surveyed air sites.
+	if coast==null and world.place_id!="open_sea" and air_sites.is_empty():
 		survey=func(bird:Motion)->void:
 			var pose:Transform3D=world.within(node,world)
 			pose.origin=pose*centre

@@ -412,6 +412,8 @@ func each_map(id:String)->void:
 			var g:Habitat.Live=fl.live[i]
 			perch_count+=g.perches.size();water_count+=g.water.size()
 			seeded.append(g.motion.pos)
+			if not g.motion.air_sites.is_empty() or g.motion.coast!=null:
+				ck(not g.motion.survey_path.is_valid(),id+" channel and CoastAir retain dedicated routes")
 			for p:Vector3 in g.perches: ck(p.is_finite(),id+" finite authored perch")
 			for p:Vector3 in g.water: ck(p.is_finite(),id+" finite water candidate")
 	ck(counts==FLOCKS[id],id+" exact flock census got "+str(counts))
