@@ -44,6 +44,8 @@ var _first := first_time(_card)
 ## and waits, so the main thread may not stand waiting for it in turn: the
 ## frames go on until the step in hand is done, and only then is it all closed.
 var _closing := false
+var _close_started_ms := 0
+var _close_shown := false
 var _nobody_works := 0 # frames since it was closed with no thread at work
 var _keeps_close := false
 var _closes_itself := true
@@ -66,8 +68,13 @@ func _ready() -> void:
 	var graphics := preload("res://scripts/save/Graphics.gd")
 	graphics.new(graphics.path_for(SAVE)).apply_display()
 	_show_cover()
+	_load_covered()
+
+
+func _load_covered() -> void:
 	_keep_close()
 	await _frames(2)
+	if _closed_meanwhile(): return
 	# Read on a thread, so the line keeps moving (Godot 4.8 can: 4.6 could not
 	# resolve the scripts' imported files there).
 	_cap = Engine.max_fps
@@ -93,13 +100,14 @@ func _ready() -> void:
 		return
 	_stage("물가를 만드는 중", READ)
 	_building = 0.0
+	# Never first compiled by the builder: that closes the game (SkyShaders).
+	preload("res://maps/SkyShaders.gd").ready()
+	await _frames(1)
+	if _closed_meanwhile(): return
 	var game: Node = scene.instantiate()
 	# The scene loader is finished. Resolve the selected map's resources now,
 	# before launching its builder; never build a discarded reservoir.
 	game.prepare_resume(_arrival_id, _saved_position)
-	# Never first compiled by the builder: that closes the game (SkyShaders).
-	preload("res://maps/SkyShaders.gd").ready()
-	await _frames(1)
 	# Its own stream of chance, so the shared global RNG keeps its own state.
 	game.w.enable_private_construction_rng()
 	# One after the other, never beside the reading: two builders at once came to
@@ -152,7 +160,7 @@ func _give_back() -> void:
 func _notification(what: int) -> void:
 	if what != NOTIFICATION_WM_CLOSE_REQUEST or not _keeps_close or _closing: return
 	_closing = true
-	if _doing != null: _doing.text = "닫는 중"
+	_close_started_ms = Time.get_ticks_msec()
 
 
 ## The window's closing is ours while the game is read and built.
@@ -171,6 +179,7 @@ func _leave_close() -> void:
 ## Between two steps, with no thread at work: closes now if it was asked for.
 func _closed_meanwhile() -> bool:
 	if not _closing: return false
+	if not _keeps_close: return true # already handed off to quit
 	_leave_close()
 	_give_back()
 	_quit_now.call()
@@ -304,6 +313,11 @@ func _show_share() -> void:
 
 func _process(delta: float) -> void:
 	_close_if_stuck()
+	if _closing and _keeps_close and not _close_shown and _doing != null:
+		if Time.get_ticks_msec() - _close_started_ms > 300 and (
+				(_reader != null and _reader.is_alive()) or (_builder != null and _builder.is_alive())):
+			_doing.text = "닫는 중"
+			_close_shown = true
 	if _line == null: return
 	if _reading >= 0.0:
 		_reading += delta

@@ -1310,6 +1310,49 @@ class BuilderDeferredContract(unittest.TestCase):
 """
         self.assertEqual(scanner.scan_source(clean), ({}, {}, {}, []))
 
+    def test_native_threaded_load_wrapped_receiver(self):
+        scanner = self._scanner()
+        key = "probe|" + scanner.NATIVE_THREADED_LOAD
+        blocked = [
+            '(ResourceLoader).load_threaded_request("res://asset.glb")',
+            '((ResourceLoader)).load_threaded_request("res://asset.glb")',
+            '((ResourceLoader) as Object).load_threaded_request("res://asset.glb")',
+            '((ResourceLoader as Object)).load_threaded_request("res://asset.glb")',
+            '(ResourceLoader as Object).load_threaded_request',
+            '(ResourceLoader as Object).call(&"load_threaded_request", "res://asset.glb")',
+            '((ResourceLoader) as Object).call_deferred(&"load_threaded_request", "res://asset.glb")',
+            '(ResourceLoader as Object).call_thread_safe("load_threaded_request", "res://asset.glb")',
+            '((ResourceLoader as Object))[&"load_threaded_request"].call("res://asset.glb")',
+            'Callable((ResourceLoader), "load_threaded_request")',
+            'Callable((ResourceLoader as Object), &"load_threaded_request")',
+            'Callable(ResourceLoader as Object, &"load_threaded_request")',
+            'return (ResourceLoader as Object).callv("load_threaded_request", ["res://asset.glb"])',
+            '(ResourceLoader\n\t\t as Object).load_threaded_request("res://asset.glb")',
+            'var previous = 1\n\t(ResourceLoader).load_threaded_request("res://asset.glb")',
+            'later(func(): (ResourceLoader as Object).load_threaded_request("res://asset.glb"))',
+        ]
+        for expression in blocked:
+            with self.subTest(expression=expression):
+                found, deferred, _, issues = scanner.scan_source("func probe():\n\t" + expression + "\n")
+                self.assertEqual(found, {key: 1})
+                self.assertEqual(deferred, {})
+                self.assertEqual(issues, [])
+        clean = [
+            'other(ResourceLoader).load_threaded_request("not a proven singleton")',
+            'other((ResourceLoader)).load_threaded_request("not a proven singleton")',
+            'Callable(other(ResourceLoader), "load_threaded_request")',
+            'other(ResourceLoader as Object).load_threaded_request("not a proven singleton")',
+            '(ResourceLoader as Object).call("load", "res://asset.glb")',
+            '(ResourceLoader).load_threaded_get("res://asset.glb")',
+            'var description = "(ResourceLoader as Object).load_threaded_request(path)"',
+            '# (ResourceLoader).load_threaded_request(path)',
+            'other.ResourceLoader.load_threaded_request("not a proven singleton")',
+        ]
+        for expression in clean:
+            with self.subTest(expression=expression):
+                self.assertEqual(scanner.scan_source("func probe():\n\t" + expression + "\n"),
+                                 ({}, {}, {}, []))
+
     def test_native_threaded_load_requires_exact_review(self):
         scanner = self._scanner()
         key = "existing|" + scanner.NATIVE_THREADED_LOAD

@@ -166,12 +166,38 @@ def direct_lambda_argument(ts, opening, closing, ends, bodies):
     return i
 
 
-def native_threaded_load(ts, i):
-    # Count direct calls and members taken as a Callable. Literal
-    # Callable()/call()/indexed forms can schedule the same engine API.
-    if ts[i] != "ResourceLoader":
+def native_threaded_load(ts, i, ends, can_group):
+    # Match a literal singleton receiver with optional grouping and identifier
+    # casts. A helper invocation taking ResourceLoader as an argument is not
+    # itself the singleton, and its returned object is outside static proof.
+    if ts[i] != "ResourceLoader" or (i and ts[i-1] == "."):
         return False
-    if ts[i+1:i+3] == [".", "load_threaded_request"]:
+    first, after = i, i+1
+    while True:
+        if ts[after:after+1] == ["as"]:
+            j = after+1
+            if j >= len(ts) or not re.fullmatch(r"[A-Za-z_]\w*", ts[j]):
+                break
+            j += 1
+            while (ts[j:j+1] == ["."] and j+1 < len(ts)
+                   and re.fullmatch(r"[A-Za-z_]\w*", ts[j+1])):
+                j += 2
+            # A cast used as a receiver needs parentheses. A cast may also
+            # be supplied directly as the first argument of Callable().
+            if ts[j:j+1] not in ([")"], [","]):
+                break
+            after = j
+            continue
+        opening = first-1
+        if (opening >= 0 and ts[opening] == "(" and ends.get(opening) == after
+                and can_group(opening)):
+            first, after = opening, after+1
+            continue
+        break
+
+    # Count both direct calls and members taken as a Callable. Literal
+    # Callable()/call()/indexed forms can schedule the same engine API.
+    if ts[after:after+2] == [".", "load_threaded_request"]:
         return True
 
     def method_at(j):
@@ -180,13 +206,13 @@ def native_threaded_load(ts, i):
             j += 1
         return j < len(ts) and _deps.string(ts[j]) == "load_threaded_request"
 
-    if ts[i+1:i+2] == ["["]:
-        return method_at(i+2)
-    if (ts[i+1:i+2] == ["."] and len(ts) > i+3 and ts[i+3] == "("
-            and ts[i+2] in {"call", "callv", "call_deferred", "call_deferred_thread_group", "call_thread_safe"}):
-        return method_at(i+4)
-    return (i >= 2 and ts[i-2:i] == ["Callable", "("]
-            and ts[i+1:i+2] == [","] and method_at(i+2))
+    if ts[after:after+1] == ["["]:
+        return method_at(after+1)
+    if (ts[after:after+1] == ["."] and len(ts) > after+2 and ts[after+2] == "("
+            and ts[after+1] in {"call", "callv", "call_deferred", "call_deferred_thread_group", "call_thread_safe"}):
+        return method_at(after+3)
+    return (first >= 2 and ts[first-2:first] == ["Callable", "("]
+            and ts[after:after+1] == [","] and method_at(after+1))
 
 
 def scan_source(text):
@@ -199,8 +225,32 @@ def scan_source(text):
     # changing the reviewed constructor/function fingerprints.
     native_positions = [i for i, t in enumerate(ts) if t != "\\"]
     native_tokens = [ts[i] for i in native_positions]
+    native_ends = ends if len(native_tokens) == len(ts) else bracket_ends(native_tokens)
+
+    def can_group(opening):
+        if not opening:
+            return True
+        previous = native_tokens[opening-1]
+        if previous in {"return", "await", "not", "and", "or", "in", "is", "if", "else", "as"}:
+            return True
+        # Do not mistake a named invocation or a callable result for
+        # parentheses grouping a single receiver, e.g. other(ResourceLoader).
+        value_before = (re.fullmatch(r"[A-Za-z_]\w*", previous)
+                        or previous in {")", "]", "}"}
+                        or previous[:1] in {'"', "'"}
+                        or previous.isdigit())
+        if not value_before:
+            return True
+        before_index = native_positions[opening-1]
+        open_index = native_positions[opening]
+        gap = text[matches[before_index].end():matches[open_index].start()]
+        # Grouping at the start of a separate physical statement remains
+        # valid; explicit continuation tokens prevent treating a split call
+        # as a new statement.
+        return "\n" in gap and "\\" not in ts[before_index+1:open_index]
+
     native_sites = {pos for i, pos in enumerate(native_positions)
-                    if native_threaded_load(native_tokens, i)}
+                    if native_threaded_load(native_tokens, i, native_ends, can_group)}
     direct_later, keep_ranges, later_calls = set(), [], []
     for i, t in enumerate(ts):
         if t not in {"later", "keep"} or (i and ts[i-1] == "func"):
