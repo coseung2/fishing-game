@@ -47,6 +47,9 @@ var step_up := STEP_UP
 ## A rail or a wall up to so high is climbed over with the hop, where there is
 ## something to stand on behind it (or on it), no farther down than FALL (m).
 const CLIMB := 1.35
+## Out of the water one pulls up onto a quay a little higher than that: who has
+## stepped off its edge into the shallows is not shut in there.
+const CLIMB_WET := 1.65
 const CLIMB_FAR := 1.7
 const FALL := 5.0
 const CLIMB_TIME := .55
@@ -135,22 +138,32 @@ func _unwedge(dir: Vector3, hanging: bool) -> void:
 		reset_physics_interpolation()
 		return
 
+func climb_height() -> float: return CLIMB_WET if position.y < -.2 else CLIMB
+
+
 ## Where a climb straight on would set the feet, or INF: then a hop is a hop.
 func climb_to(dir: Vector3) -> Vector3:
 	var hit := KinematicCollision3D.new()
 	if dir.length_squared() < .5 or not test_move(global_transform.translated(Vector3.UP * .05), dir * .45): return Vector3.INF
-	if not test_move(global_transform.translated(Vector3.UP * .70), dir * .45): return Vector3.INF # A hop is enough.
-	if test_move(global_transform, Vector3.UP * (CLIMB + .05)): return Vector3.INF
-	var above := global_transform.translated(Vector3.UP * (CLIMB + .05))
+	var hop := global_transform.translated(Vector3.UP * .70)
+	# A hop is enough, unless it only sets the feet on a bank too steep to stand on.
+	var steep := false
+	if not test_move(hop, dir * .45):
+		steep = test_move(hop.translated(dir * .45), Vector3.DOWN * .75, hit) and hit.get_normal().y < cos(floor_max_angle)
+		if not steep: return Vector3.INF
+	var climb := climb_height()
+	if test_move(global_transform, Vector3.UP * (climb + .05)): return Vector3.INF
+	var above := global_transform.translated(Vector3.UP * (climb + .05))
 	var far := .45
 	while far <= CLIMB_FAR:
 		if test_move(above, dir * far): return Vector3.INF
 		var over := above.translated(dir * far)
 		far += .1
-		if not test_move(over, Vector3.DOWN * (CLIMB + FALL), hit) or hit.get_normal().y < cos(floor_max_angle): continue
+		if not test_move(over, Vector3.DOWN * (climb + FALL), hit) or hit.get_normal().y < cos(floor_max_angle): continue
 		var there := over.origin + hit.get_travel()
 		if Vector2(there.x, there.z).length() > bound: return Vector3.INF
 		# A thin rail is no place to stand: there is floor before and behind.
+		if steep and there.y < position.y + .5: continue # Not a hollow in the bank.
 		if _supported_at(there) and _supported_at(there + dir * .14) and _supported_at(there - dir * .14): return there
 	return Vector3.INF
 
@@ -251,7 +264,7 @@ func step(dt, can_walk, stance = null, landing_support := false):
 			if there.is_finite():
 				_climb_from = global_position
 				_climb_to = there
-				_climb_top = maxf(global_position.y + CLIMB, there.y) + .05
+				_climb_top = maxf(global_position.y + climb_height(), there.y) + .05
 				_climbed = 0.0
 			else: velocity.y = 4.5
 	rotate_y((float(Input.is_key_pressed(KEY_LEFT))-float(Input.is_key_pressed(KEY_RIGHT)))*dt*1.9)

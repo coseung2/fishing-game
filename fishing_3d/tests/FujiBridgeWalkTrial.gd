@@ -61,6 +61,22 @@ func go(to: Vector2, most := 900) -> bool:
 	return false
 
 
+## In the shallows under the promenade's wall: up it with Space, as a player would.
+func climb_out() -> bool:
+	hold(KEY_SPACE, true)
+	hold(KEY_W, true)
+	var up := false
+	for i in 400:
+		face(Vector2(man.position.x, 14.0))
+		await tread()
+		if man.position.y > .8 and man.is_on_floor():
+			up = true
+			break
+	hold(KEY_W, false)
+	hold(KEY_SPACE, false)
+	return up
+
+
 func stand(frames: int) -> void:
 	for i in frames:
 		await tread()
@@ -121,22 +137,26 @@ func run() -> void:
 	per_frame = 20
 	var shut := []
 	var lost := []
+	# [from, which way]: both sides, the far end and the gangway's two sides.
+	var edges := [[Vector2(JETTY, -5.0), Vector2(0, -1)], [Vector2(JETTY, 8.0), Vector2(-1, 0)], [Vector2(JETTY, 8.0), Vector2(1, 0)]]
 	for z in [-5.0, -3.0, -1.0, 1.0, 3.0, 5.0]:
-		for side in [-1.0, 1.0]:
-			man.position = Vector3(JETTY, map.WALK - .2, z)
-			man.velocity = Vector3.ZERO
-			man.clear_walk_recovery()
-			await stand(20)
-			var past := false
-			face(Vector2(JETTY + side * 4.0, z))
-			hold(KEY_W, true)
-			for i in 90:
-				await tread()
-				past = past or absf(man.position.x - JETTY) > 1.2
-			hold(KEY_W, false)
-			await stand(60)
-			if not past: shut.append([z, side])
-			if not man.is_on_floor() or not await go(Vector2(JETTY, 11.0), 900): lost.append([z, side, man.position])
+		for side in [-1.0, 1.0]: edges.append([Vector2(JETTY, z), Vector2(side, 0)])
+	for edge: Array in edges:
+		var from: Vector2 = edge[0]
+		man.position = Vector3(from.x, map.WALK + (.2 if from.y > 6.0 else -.2), from.y)
+		man.velocity = Vector3.ZERO
+		man.clear_walk_recovery()
+		await stand(20)
+		var past := false
+		face(from + edge[1] * 4.0)
+		hold(KEY_W, true)
+		for i in 90:
+			await tread()
+			past = past or absf(man.position.x - JETTY) > 1.2 or man.position.z < -6.15
+		hold(KEY_W, false)
+		await stand(60)
+		if not past: shut.append(edge)
+		if not man.is_on_floor() or not (await go(Vector2(JETTY, 11.0), 300) or await climb_out()): lost.append([edge, man.position])
 	check(shut.is_empty(), "the jetty's edge is open: shut at %s" % [shut])
 	check(lost.is_empty(), "and one always walks home from it: %s" % [lost])
 
