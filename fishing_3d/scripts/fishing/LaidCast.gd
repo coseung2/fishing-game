@@ -129,7 +129,9 @@ func tick(dt: float) -> bool:
 				phase = "bite"
 				timer = 0.0
 				_bites += 1
-				drops = story.style == story.LIFT if story != null else drops_back(target, int(kept.get("index", 0)), _bites)
+				if story != null:
+					drops = story.bottom_drops() if bottom_weight() else story.style == story.LIFT
+				else: drops = drops_back(target, int(kept.get("index", 0)), _bites)
 				return true
 		"bite":
 			if not bottom_weight(): bob.y = lifted(timer) if drops else -.09 + sin(timer * 17.0) * .09

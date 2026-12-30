@@ -14,12 +14,13 @@ extends RefCounted
 ## from the game's own stream and reads the same however it is stepped.
 
 const Feeding := preload("res://scripts/fishing/Feeding.gd")
+const RigShape := preload("res://scripts/fishing/RigShape.gd")
 
 const LIFT := &"lift"
 const DRAG := &"drag"
 const SNATCH := &"snatch"
 const PECK := &"peck"
-## Fish shorter than this only peck (cm).
+## Legacy size rule (cm); shaped-place species overrides are explicit.
 const SMALL_CM := 16.0
 ## By style: how many knocks, how long each lasts and the pause after it (s),
 ## how far one moves the float (m), and how likely the fish turns away once
@@ -29,6 +30,15 @@ const MANNERS := {
 	DRAG: {"knocks": [0, 3], "long": [.6, 1.2], "pause": [.5, 2.2], "far": [.05, .09], "leaves": .25},
 	SNATCH: {"knocks": [0, 1], "long": [.14, .24], "pause": [.25, 1.1], "far": [.05, .09], "leaves": .12},
 	PECK: {"knocks": [3, 8], "long": [.10, .22], "pause": [.06, .6], "far": [.03, .06], "leaves": .45},
+}
+## Real-sized Sanbit float excursions, metres. Timing and ending tables stay.
+const SHAPED_KNOCKS := {LIFT: [.01, .02], PECK: [.005, .015], DRAG: [.015, .03], SNATCH: [.015, .03]}
+## Drop-back chance among eligible non-peck takes. Estimates, not catch odds.
+const BOTTOM_DROP_CHANCES := {
+	"crucian_carp": .25, "nuchi": .15, "pseudogobio_esocinus": .15,
+	"hemibarbus_longirostris": .15, "dongjagae": .12,
+	"misgurnus_anguillicaudatus": .12, "misgurnus_mizolepis": .12,
+	"mid_latitude_carp": .07, "mid_latitude_catfish": .05,
 }
 ## How a visit ends. Not every fish that tries the bait takes it: some pick it
 ## off the hook, some lose interest. Neither shows more than the knocks did.
@@ -61,9 +71,18 @@ var ends := TAKE
 var _of := []
 var _aside := 1.0
 var _phase := 0.0
+var _place := ""
+var _bottom_roll := 1.0
 
 
-static func style_of(species_id: String, cm: float, roll: float) -> StringName:
+static func style_of(species_id: String, cm: float, roll: float, place := "") -> StringName:
+	if RigShape.told_apart(place):
+		match species_id:
+			"salchi", "beodeulmaechi", "sarcocheilichthys_variegatus_wakiyae", "tridentiger_brevispinis": return PECK
+			"dongjagae": return DRAG
+			"pseudogobio_esocinus", "misgurnus_anguillicaudatus", "misgurnus_mizolepis": return PECK if roll < .65 else DRAG
+			"nuchi":
+				if cm <= 0.0 or cm >= SMALL_CM: return DRAG if roll < .70 else LIFT
 	if cm > 0.0 and cm < SMALL_CM: return PECK
 	match Feeding.group_of(species_id):
 		"night": return DRAG
@@ -75,22 +94,29 @@ static func style_of(species_id: String, cm: float, roll: float) -> StringName:
 
 ## `again` counts the times this fish has come back to the same cast, `turn`
 ## the casts before it: the same water does not tell the same story twice.
-static func of(species_id: String, cm: float, at: Vector3, again := 0, turn := 0) -> RefCounted:
+static func of(species_id: String, cm: float, at: Vector3, again := 0, turn := 0, place := "") -> RefCounted:
 	var dice := RandomNumberGenerator.new()
 	dice.seed = hash([species_id, snappedf(at.x, .001), snappedf(at.z, .001), again, turn])
 	var story = new()
 	story._of = [species_id, cm, again, turn]
-	story.style = style_of(species_id, cm, dice.randf())
+	story._place = place
+	if RigShape.told_apart(place):
+		# A separate deterministic stream: no draw added to the existing story or game RNG.
+		var drop_dice := RandomNumberGenerator.new()
+		drop_dice.seed = hash([dice.seed, &"bottom-drop"])
+		story._bottom_roll = drop_dice.randf()
+	story.style = style_of(species_id, cm, dice.randf(), place)
 	story._aside = 1.0 if dice.randf() < .5 else -1.0
 	story._phase = dice.randf() * TAU
 	var ways: Dictionary = MANNERS[story.style]
+	var far_range: Array = SHAPED_KNOCKS[story.style] if RigShape.told_apart(place) else ways.far
 	var made: Array[Dictionary] = []
 	var clock := 0.0
 	for visit in (2 if dice.randf() < ways.leaves else 1):
 		if visit == 1: clock += dice.randf_range(1.6, 4.2)
 		for i in dice.randi_range(ways.knocks[0], ways.knocks[1]):
 			var long: float = dice.randf_range(ways.long[0], ways.long[1])
-			var far: float = dice.randf_range(ways.far[0], ways.far[1])
+			var far: float = dice.randf_range(far_range[0], far_range[1])
 			var up := dice.randf() < (.55 if story.style == LIFT else .2)
 			made.append({"from": clock, "to": clock + long, "rise": far if up else -far,
 				"side": dice.randf_range(-1.0, 1.0) * far * 1.4})
@@ -111,7 +137,15 @@ static func of(species_id: String, cm: float, at: Vector3, again := 0, turn := 0
 
 ## The same fish come back to the bait at `at`.
 func next(at: Vector3) -> RefCounted:
-	return of(_of[0], _of[1], at, int(_of[2]) + 1, _of[3])
+	return of(_of[0], _of[1], at, int(_of[2]) + 1, _of[3], _place)
+
+
+## Same story in hand or on a stand; only use as the bottom-rig selector.
+func bottom_drops() -> bool:
+	if ends != TAKE: return false
+	if not RigShape.told_apart(_place): return style == LIFT
+	if style == PECK: return false
+	return _bottom_roll < float(BOTTOM_DROP_CHANCES.get(str(_of[0]), 0.0)) if not _of.is_empty() else false
 
 
 ## From when to when after the take a strike sets the hook.
@@ -139,7 +173,8 @@ func moved(at: float) -> Vector3:
 	match style:
 		LIFT:
 			var gone := smoothstep(2.4, 3.3, at)
-			return Vector3(_aside * .9 * gone, .13 * smoothstep(0.0, 1.5, at) - .62 * gone, 0.0)
+			var peak := .06 + .01 * sin(_phase) if RigShape.told_apart(_place) else .13
+			return Vector3(_aside * .9 * gone, peak * smoothstep(0.0, 1.5, at) - .62 * gone, 0.0)
 		DRAG:
 			return Vector3(_aside * 1.3 * smoothstep(.3, 4.0, at), -.46 * smoothstep(0.0, 1.25, at) - .03 * sin(at * 5.0 + _phase) * smoothstep(.2, 1.0, at), _aside * .5 * smoothstep(0.0, .9, at))
 		SNATCH:

@@ -68,6 +68,23 @@ func run() -> void:
 	check(cast.tug() < 0.0, "reverse pulls have signed slack")
 	check(not tell(camp, cast, 1.5, .02), "slack does not ring as going away")
 	check(cast.give().drops and cast.give().story == story, "pickup preserves drop and story")
+	# Exercise a real seeded LIFT take with the new eligible drop table.
+	var reverse_story = null
+	for seed in 256:
+		var candidate = FloatBite.of("crucian_carp", 25.0, Vector3(0, 0, 8), 0, seed, "sanbit_reservoir")
+		if candidate.style == FloatBite.LIFT and candidate.bottom_drops():
+			reverse_story = candidate
+			break
+	check(reverse_story != null, "find an eligible seeded reverse LIFT take")
+	if reverse_story != null:
+		var reverse = make_cast(reverse_story, "sanbit_reservoir", "bottom")
+		reverse.timer = -.01
+		check(reverse.tick(.02) and reverse.drops, "actual laid clock selects reverse from the story")
+		reverse.timer = .18
+		check(reverse.tug() > TipBite.NIBBLE_MAX, "brief load before the drop-back")
+		reverse.timer = .6
+		check(reverse.tug() < 0.0 and not TipBite.can_strike(reverse_story, .6, reverse.drops, false), "actual reverse is slack and cannot strike")
+		check(TipBite.can_strike(reverse_story, .6, reverse.drops, true), "reeling taut restores existing strike eligibility")
 	# STRIP is processed by the actual LaidCast state machine, not faked take.
 	story.ends = FloatBite.STRIP
 	cast.phase = "wait"
