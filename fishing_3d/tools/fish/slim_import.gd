@@ -41,10 +41,22 @@ const DOME := .46
 const SUNK := .10
 ## How much of the arch of the mouth's inside is left at the snout's tip.
 const GAPE := .1
+## Toward the crown the eye goes under the skin, from this height (1 is the back
+## line) to that, or its top lies across the forehead like a band.
+const LIFT_FROM := .80
+const LIFT_TO := .94
+const UNDER := .0006
+## The rim stands no further past the skin than this, against the eye's radius.
+const RIM := .08
+## An eye that stands this far over the head, against its radius, is meant to
+## (mudskippers): it is left as it is.
+const STALKED := .8
 var x0 := 0.0; var x1 := 1.0; var hi := PackedFloat32Array(); var lo := PackedFloat32Array(); var wide := PackedFloat32Array()
 var plan: Array = []
 var eye := Vector2(); var radius := .02; var seat := 0.0; var crown := 1.0
 var fuller := 1.0; var much := 1.0
+## Corners of the made skin's triangles around the eyes, three by three.
+var around := PackedVector3Array()
 
 
 func _post_import(scene: Node) -> Object:
@@ -57,6 +69,7 @@ func _post_import(scene: Node) -> Object:
 	measure(part.Body.mesh.surface_get_arrays(0)[Mesh.ARRAY_VERTEX], part.Eyes.mesh.surface_get_arrays(0)[Mesh.ARRAY_VERTEX])
 	var fin_bones := bones_of(part.Fins)
 	part.Body.mesh = _each(part.Body.mesh, body)
+	gather(part.Body.mesh)
 	part.Eyes.mesh = _each(part.Eyes.mesh, eyes)
 	part.Fins.mesh = _each(part.Fins.mesh, fins.bind(fin_bones))
 	return scene
@@ -152,6 +165,33 @@ func eye_z(x: float, y: float) -> float:
 	return plane(x, y) + radius * (DOME * sqrt(1.0 - r * r) - SUNK * r)
 
 
+## Keeps the triangles of the made skin that pass over the eyes, for flank().
+func gather(m: ArrayMesh) -> void:
+	around = PackedVector3Array()
+	var from := eye - Vector2(radius, radius); var to := eye + Vector2(radius, radius)
+	for s in m.get_surface_count():
+		var a := m.surface_get_arrays(s)
+		var v: PackedVector3Array = a[Mesh.ARRAY_VERTEX]
+		var index: PackedInt32Array = a[Mesh.ARRAY_INDEX]
+		for t in range(0, index.size(), 3):
+			var p := v[index[t]]; var q := v[index[t + 1]]; var r := v[index[t + 2]]
+			if maxf(p.x, maxf(q.x, r.x)) < from.x or minf(p.x, minf(q.x, r.x)) > to.x: continue
+			if maxf(p.y, maxf(q.y, r.y)) < from.y or minf(p.y, minf(q.y, r.y)) > to.y: continue
+			around.push_back(p); around.push_back(q); around.push_back(r)
+## How far the made skin reaches to one side at (x, y). Nothing where it is not.
+func flank(x: float, y: float, side: float) -> float:
+	var most := 0.0
+	for t in range(0, around.size(), 3):
+		var p := around[t]; var q := around[t + 1]; var r := around[t + 2]
+		var den := (q.y - r.y) * (p.x - r.x) + (r.x - q.x) * (p.y - r.y)
+		if absf(den) < 1e-12: continue
+		var a := ((q.y - r.y) * (x - r.x) + (r.x - q.x) * (y - r.y)) / den
+		var b := ((r.y - p.y) * (x - r.x) + (p.x - r.x) * (y - r.y)) / den
+		if a < -1e-5 or b < -1e-5 or a + b > 1.00001: continue
+		most = maxf(most, side * (a * p.z + b * q.z + (1.0 - a - b) * r.z))
+	return most
+
+
 ## The scales' relief is lit along the tangent: it turns with the skin. (fx, fy,
 ## fz) is how the new z changes along x, y and the old z.
 func _tangent(n: PackedVector3Array, along: PackedFloat32Array, i: int, fx: float, fy: float, fz: float) -> void:
@@ -202,6 +242,9 @@ func eyes(a: Array) -> void:
 	var v: PackedVector3Array = a[Mesh.ARRAY_VERTEX]
 	var n: PackedVector3Array = a[Mesh.ARRAY_NORMAL]
 	var along: PackedFloat32Array = a[Mesh.ARRAY_TANGENT] if a[Mesh.ARRAY_TANGENT] != null else PackedFloat32Array()
+	var stalked := false
+	for p in v:
+		if p.z > 0 and (p.y - at(p.x).x) / radius > STALKED: stalked = true
 	for i in v.size():
 		var p := v[i]
 		var side := signf(p.z)
@@ -212,7 +255,13 @@ func eyes(a: Array) -> void:
 		var fy := (eye_z(from.x, from.y + e) - eye_z(from.x, from.y - e)) / (2 * e)
 		n[i] = Vector3(-fx, -fy, side).normalized()
 		_tangent(n, along, i, side * fx, side * fy, 0.0)
-		v[i].z = side * eye_z(p.x, p.y)
+		var z := eye_z(p.x, p.y)
+		var sunk := 0.0 if stalked else smoothstep(LIFT_FROM, LIFT_TO, height(p.x, p.y))
+		if sunk > 0: z = lerpf(z, minf(z, maxf(0.0, flank(p.x, p.y, side) - UNDER)), sunk)
+		if not stalked and Vector2(p.x, p.y).distance_to(eye) > radius * .9:
+			var under := flank(p.x, p.y, side)
+			if under > 0: z = minf(z, under + RIM * radius)
+		v[i].z = side * z
 	a[Mesh.ARRAY_VERTEX] = v
 	a[Mesh.ARRAY_NORMAL] = n
 	if not along.is_empty(): a[Mesh.ARRAY_TANGENT] = along
