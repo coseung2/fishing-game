@@ -84,7 +84,7 @@ func run():
 	f.in_reach=true
 	f.bank_away=Vector3.RIGHT
 	var feet:Vector3=lake.p.global_position
-	f.bank_at=feet+Vector3.RIGHT*1.40
+	f.bank_at=feet+Vector3.RIGHT*1.60
 	f.bank_at.y=0.0
 	f.gap=0.30
 	f.raised=0.0
@@ -97,7 +97,7 @@ func run():
 	check(lake.chrome.guide.now_lines().has(CUT_GUIDE),"unsecured held bank fish may still cut")
 
 	f.use_net()
-	check(f.net_in<0.0,'a 1.70 m fish cannot be netted from this bank')
+	check(f.net_in<0.0,'a 1.90 m fish cannot be netted from this bank')
 	f.gap=0.10
 	check(f._within_hand(true) and Land._step(f,true)==&'net','stop winding and net only at actual close range')
 	check(lake.lesson_cue()==[["Space"],"잠잠할 때 뜰채"],"reachable fish finally shows actual net")
@@ -128,7 +128,8 @@ func run():
 	check(f._within_hand(false) and lake.lesson_cue()==[["icon:mouse_right"],"누르고 있어 들어 올리기"],"reachable light fish finally shows lift")
 
 	check(f._reachable_at(Vector3(0,2,0),Vector3(1.4,0,0),true),'pole reaches down from high quay')
-	check(not f._reachable_at(Vector3(0,2,0),Vector3(1.60,0,0),true),'longer pole adds no lateral reach')
-	check(not f._reachable_at(Vector3(0,3,0),Vector3(0.9,0,0),true),'pole cannot reach from arbitrary height')
+	check(f._reachable_at(Vector3(0,2,0),Vector3(f.HIGH_REACH-.05,0,0),true) and not f._reachable_at(Vector3(0,2,0),Vector3(f.HIGH_REACH+.05,0,0),true),'from there it is drawn out so far and no farther')
+	check(not f._reachable_at(Vector3(0,.6,0),Vector3(f.NET_REACH+.05,0,0),true),'a low bank keeps the short net')
+	check(not f._reachable_at(Vector3(0,f.LONG_POLE_M,0),Vector3(0.9,0,0),true),'pole cannot reach from arbitrary height')
 	if fails==0: print('REEL_CONTROLS_OK')
 	quit(0 if fails==0 else 1)

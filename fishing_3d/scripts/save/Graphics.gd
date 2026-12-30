@@ -202,6 +202,29 @@ func store() -> bool:
 	return file.save(path) == OK
 
 
+## Every choice, by its name here.
+const ITEMS := ['preset', 'window_mode', 'window_size', 'monitor', 'vsync', 'fps', 'scale', 'upscale', 'sharp',
+	'aa', 'shadows', 'ao', 'gi', 'fog', 'reflections', 'textures', 'mips', 'brightness']
+
+
+## The same choices on paper: it is neither written down nor the one in use.
+func draft() -> RefCounted:
+	var used = active
+	var paper = get_script().new()
+	active = used
+	paper.want = want
+	paper.take(self)
+	return paper
+
+
+func take(other) -> void:
+	for id: String in ITEMS: set(id, other.get(id))
+
+
+func same_as(other) -> bool:
+	return ITEMS.all(func(id: String) -> bool: return get(id) == other.get(id))
+
+
 ## Sets one item; changing a preset's own item makes the preset "custom".
 static func is_preset_item(id: String) -> bool:
 	return PRESET_VALUES.high.has(id)

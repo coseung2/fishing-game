@@ -452,7 +452,7 @@ func map_and_walker() -> void:
 	root.add_child(m)
 	await process_frame
 	await physics_frame
-	check(m.wade == MistValley.WADE and m.wade > 0.55 and m.wade < 0.75, "the valley lets the angler wade knee-deep but not into the pool (%.2f m)" % m.wade)
+	check(m.wade == MistValley.WADE and m.wade > 0.55 and m.wade < 0.95, "the valley lets the angler wade waist-deep but not into the pool (%.2f m)" % m.wade)
 	check(m._construction_rng.state == GOLDEN_RNG_STATE, "building the valley still consumes the same random numbers: %d" % m._construction_rng.state)
 	check(-m.height(m.cx(-10.0), -10.0) > 2.0 and m.wade < 1.0, "the deep pool is deeper than the wade limit")
 	# 물살은 물결 셰이더의 벌과 같다.

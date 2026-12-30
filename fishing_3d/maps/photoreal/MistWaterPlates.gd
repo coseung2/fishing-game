@@ -148,6 +148,8 @@ static func _artifact_plate(p:Vector3)->int:
 	if at.distance_to(Vector2(2.860645,36.530201))<.12:return 1
 	if at.distance_to(Vector2(6.413284,49.993134))<.12:return 2
 	return 0
+## Its rim lies at least this deep all round (m), so none looks perched.
+const UNDER_M:=.60
 static func candidate(world,bodies:Array,pose:Transform3D,aabb:AABB,accepted:Array,correct_artifacts:=true)->Dictionary:
 	var src:=aabb.size*pose.basis.get_scale()
 	var p:=pose.origin
@@ -170,7 +172,7 @@ static func candidate(world,bodies:Array,pose:Transform3D,aabb:AABB,accepted:Arr
 			var q:=xf*Vector3(cos(a)*len*.5,0.,sin(a)*wide*.5)
 			# The wider visual footprint cannot create unsupported stepping
 			# rocks on a dry/wadable surface. Existing legal paths stay clear.
-			if not world.kit_clear(q.x,q.z,.6) or world.kit_path(q.x,q.z) or world.drawn_height(q.x,q.z)>=-world.wade:clear=false;break
+			if not world.kit_clear(q.x,q.z,.6) or world.kit_path(q.x,q.z) or world.drawn_height(q.x,q.z)>=-UNDER_M:clear=false;break
 		for old in accepted:
 			if Vector2(old.x-p.x,old.z-p.z).length()<(old.size.x+len)*.35:clear=false;break
 		if not clear:return {"status":"failed_path"}

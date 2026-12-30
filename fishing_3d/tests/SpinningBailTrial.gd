@@ -318,6 +318,7 @@ func _latch_cases() -> bool:
 					mode + ": mixed V/pad toggle does not inherit first contact")
 			if mode=="touch_hold": _pair(CENTER,false)
 			else: _mouse(LEFT,false)
+		f.loose_line = 0.0 # HookedTrial winds up what the throw left slack.
 		var before: Vector3=f.bob
 		if mode=="touch_hold": _pair(CENTER,true)
 		else: _mouse(LEFT,true)

@@ -266,7 +266,7 @@ static func finish_high_quay(game, sidestep := 0.0, replay_kick := false) -> boo
 	if winding:
 		_reel_button(game, false)
 	game.set_physics_process(was_automatic)
-	var legal_net: bool = geometry.x <= f.NET_REACH + .00001 and geometry.y <= f.POLE_M + .00001
+	var legal_net: bool = (geometry.x <= f.NET_REACH + .00001 and geometry.y <= f.POLE_M + .00001) or (geometry.x <= f.HIGH_REACH + .00001 and geometry.y <= f.LONG_POLE_M + .00001)
 	var landed: bool = game.screen in ['lift', 'result'] and f.phase == 'idle'
 	print('COASTAL_WALKER ', game.map_id, ' net=', in_net, ' supported=', supported,
 		' feet=', player.global_position, ' walk=', walk_distance, ' max_step=', max_step,

@@ -319,6 +319,9 @@ func run() -> void:
 	key.pressed = true
 	root.push_input(key, true)
 	await process_frame
+	check(lake.graphics.window_mode == "fullscreen" and page.g.window_mode == "windowed" and not page._confirm_active and not page._apply.disabled, "a choice waits on the page")
+	page.apply_choices()
+	await process_frame
 	check(lake.graphics.window_mode == "windowed" and page._confirm_active, "changing the window mode asks to be kept")
 	check(Graphics.new(lake.graphics.path).window_mode == "fullscreen", "until it is kept a restart opens as before")
 	Graphics.active = lake.graphics
@@ -328,6 +331,7 @@ func run() -> void:
 	check(lake.graphics.window_mode == "fullscreen" and not page._confirm_active, "not kept in ten seconds: the window mode rolls back")
 	check(lake.graphics.window_mode == "fullscreen", "the rolled-back mode is stored too")
 	root.push_input(key, true)
+	page.apply_choices()
 	await process_frame
 	check(lake.graphics.window_mode == "windowed" and page._confirm_active, "the screen change can be tried again")
 	var enter := InputEventKey.new()
@@ -354,7 +358,11 @@ func run() -> void:
 		if page._rows[i].id == "aa": aa_at = i
 	check(preset_at >= 0 and aa_at >= 0, "the graphics tab has the preset and anti-aliasing rows")
 	page._pick(preset_at)
+	var view_before: Dictionary = lake.graphics.last_plan
 	page._step_row(preset_at, 1)
+	await process_frame
+	check(lake.graphics.preset != "low" and lake.graphics.last_plan == view_before, "choosing a preset leaves the picture alone")
+	page.apply_choices()
 	await process_frame
 	check(lake.graphics.preset == "low" and lake.graphics.aa == "off", "the preset row applies a preset")
 	aa_at = -1
@@ -365,12 +373,14 @@ func run() -> void:
 	check(preset_at >= 0 and aa_at >= 0, "the rows are still there after applying a preset")
 	page._pick(aa_at)
 	page._step_row(aa_at, 1)
+	page.apply_choices()
 	await process_frame
 	check(lake.graphics.aa == "fxaa" and lake.graphics.preset == "custom", "changing an item marks the preset custom")
 	check(str(page._rows[preset_at].value.text) == "사용자 지정", "the preset row shows 사용자 지정")
 	# The defaults button: everything back, the screen asked about once more.
 	page._set_graphics("taa", "aa")
 	page._reset_all()
+	page.apply_choices()
 	check(lake.graphics.aa == Graphics.DEFAULTS.aa and lake.graphics.window_mode == "fullscreen" and page._confirm_active, "defaults put every item back and ask about the screen")
 	check(Graphics.new(lake.graphics.path).window_mode == "windowed" and Graphics.new(lake.graphics.path).aa == Graphics.DEFAULTS.aa, "the screen is not written down before it is kept")
 	Graphics.active = lake.graphics

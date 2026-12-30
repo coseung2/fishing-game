@@ -28,8 +28,9 @@ var reflection=SubViewport.new()
 var mirror=Camera3D.new()
 ## The angler may not walk further than this from the origin.
 var walk_radius:=71.0
-## How deep the angler may wade, in metres.
-var wade:=.04
+## How deep the angler may wade, in metres: up to the waist, so that a shallow
+## is walked into and a ford is crossed. Deeper water turns the angler back.
+var wade:=.85
 ## Set by MapCatalog.create; the reservoir is also built directly by Lake.
 var place_id:='sanbit_reservoir'
 ## True on the desktop Forward+ tier (see maps/Fidelity.gd). Maps read it to
@@ -1656,6 +1657,9 @@ func emitter(path:String,pos:Vector3,unit_size:=8.0,volume_db:=0.0,max_distance:
 	if not s.stream.loop: s.stream.loop=true
 	s.unit_size=unit_size
 	s.volume_db=volume_db
+	# Right beside it a sound is as loud as itself and no more: the engine would
+	# add up to 3 dB over that, and one walked past burst out of the rest.
+	s.max_db=minf(3.0,volume_db)
 	s.max_distance=max_distance
 	s.attenuation_filter_cutoff_hz=6000
 	s.attenuation_filter_db=-18

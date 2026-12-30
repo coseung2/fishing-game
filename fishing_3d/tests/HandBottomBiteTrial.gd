@@ -62,10 +62,10 @@ func run() -> void:
 	_run(.4, true)
 	check(g.f.phase == "fight", "the line coming tight hooks it: " + g.f.phase)
 
-	# Left alone it goes in the end.
+	# Left alone it goes in the end, or is on the hook by itself (HookedTrial).
 	_bite(carp, true)
 	_run(g.f.strike_window().y + .3, false)
-	check(g.f.phase != "bite" and g.f.phase != "fight", "left alone it is gone: " + g.f.phase)
+	check(g.f.on_the_hook() or g.f.phase == "wait", "left alone it is gone or on by itself: " + g.f.phase)
 	print("HAND_BOTTOM_BITE: %d checks, %d failures" % [checks, failures])
 	quit(1 if failures else 0)
 
