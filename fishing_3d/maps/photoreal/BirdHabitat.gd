@@ -255,6 +255,15 @@ static func prepare(world, node: Node3D, centre: Vector3, radius: float,
 			air_sites.append(inv*p-centre)
 		elif margin>0.0:
 			air=maxf(air,float(world.drawn_height(p.x,p.z))+margin-middle.y)
+	var survey:Callable
+	# CoastAir handles the harbour. OpenSea sails above a submerged bed.
+	# Nonempty air_sites cover both river channels (swallows) and
+	# surveyed open water (terns and cormorants).
+	if coast==null and world.place_id!="open_sea" and air_sites.is_empty():
+		survey=func(bird:Motion)->void:
+			var pose:Transform3D=world.within(node,world)
+			pose.origin=pose*centre
+			bird.survey_terrain(world,pose)
 	var clear_goal:Callable
 	if margin>0.0 and air_sites.is_empty():
 		# Keep the sampled cruise height, but sample the actual waypoint too:
@@ -342,6 +351,7 @@ static func prepare(world, node: Node3D, centre: Vector3, radius: float,
 		g.motion = Motion.new(seed,species,radius,start,air)
 		g.motion.air_sites=air_sites
 		g.motion.clear_local_goal=clear_goal
+		g.motion.survey_path=survey
 		g.motion.coast=coast
 		g.motion.coast_origin=middle
 		if not g.perches.is_empty() and start.is_equal_approx(g.perches[0]) and not is_nan(g.perch_yaws[0]): g.motion.heading=g.perch_yaws[0]

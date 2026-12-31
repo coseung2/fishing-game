@@ -192,6 +192,162 @@ func target_height()->void:
 	ck(descent_ok,"return overflight remains above newly clamped waypoint")
 	world.free()
 
+# Both endpoints and the straight chord miss this 20 cm crest. Only the
+# incoming tangent bends the actual midpoint into it.
+func ridge_path()->void:
+	var world:=Ridge.new()
+	var flock:=Node3D.new()
+	world.add_child(flock)
+	flock.rotation=Vector3(.17,.47,-.09)
+	var centre:=Vector3(4,14,6)
+	var bird:Motion=Habitat.prepare(world,flock,centre,20,"vulture",1.0,[71],false)[0].motion
+	flock.position=Vector3(-41,0,22)
+	var start:=Vector3(-10,0,0)
+	var end:=Vector3(10,0,0)
+	var velocity:=Vector3(0,0,8)
+	var reference:=Motion.new(71,"vulture",20,start,0)
+	reference._velocity=velocity
+	reference._route(Motion.State.GLIDE,end,10,0)
+	var curve:=PackedVector3Array()
+	for k in 200:
+		reference._advance(reference._duration/200)
+		curve.append(reference.pos)
+	var crest:=flock.transform*(centre+curve[99])
+	world.peak=Vector2(crest.x,crest.z)
+	for high in [true,false]:
+		world.peak_height=crest.y+(3.0 if high else -2.0)
+		bird.pos=start
+		bird._velocity=velocity
+		var rng:=bird._rng.state
+		var calls:=world.height_calls
+		bird._route(Motion.State.GLIDE,end,10,0)
+		var probes:=world.height_calls-calls
+		calls=world.height_calls
+		var lowest:=INF
+		var identical:=bird._duration==reference._duration
+		var largest:=0.0
+		for k in 200:
+			var previous:=bird.pos
+			bird._advance(bird._duration/200)
+			largest=maxf(largest,previous.distance_to(bird.pos))
+			identical=identical and bird.pos==curve[k]
+			var at:=flock.transform*(centre+bird.pos)
+			if Vector2(at.x,at.z).distance_squared_to(world.peak)<.01:
+				lowest=minf(lowest,at.y-world.peak_height)
+		print("BIRD_RIDGE high=",high," clearance=",lowest," probes=",probes," advance_calls=",world.height_calls-calls," max_step=",largest)
+		ck(lowest>0 and is_finite(lowest),"curved path crosses above narrow crest")
+		ck(high or identical,"clear flight matches all original positions and timing")
+		ck(bird._rng.state==rng and bird.pos.is_equal_approx(end) and largest<.3,"continuous flight retains RNG and endpoint")
+		ck(probes<=31 and world.height_calls==calls,"bounded route probes and no interpolation queries")
+	# A low first sample and a deep midpoint need more time to climb.
+	# These level curves isolate the 10 m/s additive lift component.
+	# An ascending base curve can produce a higher combined vertical speed.
+	flock.rotation=Vector3.ZERO
+	for peak in [Vector2(1,-.2),Vector2(10,20)]:
+		bird.pos=start
+		bird._velocity=Vector3.RIGHT*10
+		reference.pos=start
+		reference._velocity=bird._velocity
+		reference._route(Motion.State.GLIDE,end,10,0)
+		reference._advance(peak.x/10)
+		var at_peak:=flock.transform*(centre+reference.pos)
+		world.peak=Vector2(at_peak.x,at_peak.z)
+		world.peak_height=at_peak.y+peak.y
+		bird._route(Motion.State.GLIDE,end,10,0)
+		var speed:=0.0
+		var vertical_legs:=true
+		var clearance:=INF
+		var dt:=.002
+		for k in ceili(bird._duration/dt)+1:
+			var done:=bird._advance(dt)
+			speed=maxf(speed,absf(bird._velocity.y))
+			if peak.y==20 and bird.pos.x>start.x+.001 and bird.pos.x<end.x-.001:
+				vertical_legs=vertical_legs and bird.pos.y>=20.99
+			var at:=flock.transform*(centre+bird.pos)
+			if Vector2(at.x,at.z).distance_squared_to(world.peak)<.01:
+				clearance=minf(clearance,at.y-world.peak_height)
+			if done: break
+		print("BIRD_CLIMB peak=",peak," clearance=",clearance," vertical_mps=",speed," duration=",bird._duration)
+		ck(is_finite(clearance) and clearance>.9 and bird.pos.is_equal_approx(end),"steep route clears crest and reaches goal")
+		if peak.y==20: ck(vertical_legs,"deep cliff requires vertical climb before crossing and descent after")
+		ck(speed<=10.01,"bounded climb and descent at early or high crest")
+	# Ordinary glides carry 70% speed through the endpoint. Probe both
+	# short ramps with nonzero incoming and outgoing horizontal velocity.
+	for phase in [.05,.95]:
+		reference.pos=start
+		reference._velocity=Vector3.RIGHT*10
+		reference._route(Motion.State.GLIDE,end,10)
+		reference._advance(phase*2)
+		var peak:=flock.transform*(centre+reference.pos)
+		world.peak=Vector2(peak.x,peak.z)
+		world.peak_height=peak.y-.2
+		bird.pos=start
+		bird._velocity=Vector3.RIGHT*10
+		bird._route(Motion.State.GLIDE,end,10)
+		var dt:=bird._duration/1000
+		var jump:=0.0
+		var peak_lift_speed:=0.0
+		var gap:=INF
+		for k in 1000:
+			var vx:=bird._velocity.x
+			bird._advance(dt)
+			jump=maxf(jump,absf(vx-bird._velocity.x))
+			peak_lift_speed=maxf(peak_lift_speed,absf(bird._velocity.y))
+			var at:=flock.transform*(centre+bird.pos)
+			if Vector2(at.x,at.z).distance_squared_to(world.peak)<.01:
+				gap=minf(gap,at.y-world.peak_height)
+		print("BIRD_GLIDE phase=",phase," max_delta_vx=",jump," exit=",bird._velocity.x," gap=",gap)
+		ck(bird._duration>2 and peak_lift_speed<=10.01,"extended glide limits added vertical speed")
+		ck(jump<1.0 and absf(bird._velocity.x-7.0)<.8,"extended glide retains smooth horizontal speed")
+		ck(is_finite(gap) and gap>.9,"extended glide clears crest")
+	var before:=world.height_calls
+	bird._route(Motion.State.DEPART,Vector3(1900,110,0),20)
+	ck(world.height_calls-before<=31,"kilometre departure has bounded terrain cost")
+	world.free()
+
+# Force a low crossing of Fuji's actual island on an independent motion.
+func island_path(w)->void:
+	var node:Node3D=w._flocks[0].node
+	var pose:Transform3D=w.within(node,w)
+	var inv:=pose.affine_inverse()
+	var bird:Motion=Habitat.prepare(w,node,Vector3.ZERO,40,"kite",2.2,[71],false)[0].motion
+	var centre:=Vector3(w.ISLAND.x,.7,w.ISLAND.y)
+	bird.pos=inv*(centre-Vector3.RIGHT*10)
+	var end:=inv*(centre+Vector3.RIGHT*10)
+	bird._route(Motion.State.FLAP,end,10)
+	var lowest:=INF
+	for k in 240:
+		bird._advance(bird._duration/240)
+		var at:=pose*bird.pos
+		lowest=minf(lowest,at.y-w.drawn_height(at.x,at.z))
+	print("BIRD_FUJI_ISLAND clearance=",lowest)
+	ck(lowest>0 and bird.pos.is_equal_approx(end),"low crossing clears Fuji island and reaches original goal")
+
+# Outside this central square some maps extrapolate height beyond the
+# mesh. Keep this independent oracle out of timing() and the game loop.
+func trace_flights(id:String,w)->void:
+	var lowest:=INF
+	var samples:=0
+	var hits:=0
+	for k in 900:
+		w._fly(16.0+k*.05,.05)
+		for fl:Dictionary in w._flocks:
+			var pose:Transform3D=w.within(fl.node,w)
+			var visible:int=fl.node.multimesh.visible_instance_count
+			for i in (fl.live.size() if visible<0 else visible):
+				var bird:Motion=fl.live[i].motion
+				if bird.grounded: continue
+				var at:=pose*bird.pos
+				if maxf(absf(at.x),absf(at.z))>95: continue
+				var gap:float=at.y-w.drawn_height(at.x,at.z)
+				lowest=minf(lowest,gap)
+				samples+=1
+				if gap<-.001:
+					if hits==0: print("BIRD_HIT ",id," ",fl.species," ",bird.state," ",at)
+					hits+=1
+	print("BIRD_TRACE ",id," samples=",samples," hits=",hits," min=",lowest)
+	ck(samples>0 and hits==0,id+" live flight above drawn terrain")
+
 ## Timings of the former path: same dummy MultiMesh calls, noise, transform,
 ## original data layout and the original path formula. Never used by game.
 func legacy(w, flocks:Array,t:float)->void:
@@ -317,6 +473,8 @@ func each_map(id:String)->void:
 			var g:Habitat.Live=fl.live[i]
 			perch_count+=g.perches.size();water_count+=g.water.size()
 			seeded.append(g.motion.pos)
+			var surveyed:bool=id not in ["open_sea","estuary_breakwater"] and fl.species not in ["swallow","tern","cormorant"]
+			ck(g.motion.survey_path.is_valid()==surveyed,id+" terrain survey assignment "+fl.species)
 			for p:Vector3 in g.perches: ck(p.is_finite(),id+" finite authored perch")
 			for p:Vector3 in g.water: ck(p.is_finite(),id+" finite water candidate")
 	ck(counts==FLOCKS[id],id+" exact flock census got "+str(counts))
@@ -413,6 +571,8 @@ func each_map(id:String)->void:
 			break
 		ck(sampled,"native actual water pose sample exists")
 		birds.free()
+	if id=="fuji_lake": island_path(w)
+	trace_flights(id,w)
 	print("BIRD_MAP ",id," ",counts," perch=",perch_count," water=",water_count)
 	host.free()
 	await process_frame
@@ -421,6 +581,7 @@ func run()->void:
 	motion()
 	rocking_bow()
 	target_height()
+	ridge_path()
 	for id:String in FLOCKS: await each_map(id)
 	print("BIRD_LIVE_TRIAL: ",checks," checks, ",failures," failures")
 	await let_sounds_go()
