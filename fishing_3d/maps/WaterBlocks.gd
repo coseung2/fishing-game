@@ -28,6 +28,9 @@ const READ := 900
 const WHOLE := 4.0
 const MOST_FACES := 24000
 const BUDGET_US := 900
+## Keep triangle boundaries and native bulk transform arithmetic, but never
+## transform the entire accepted (up to 72,000 vertex) mesh in one step.
+const FACE_SLICE := 192
 const MOST := 1800
 ## The angler gone this far, it is looked round again.
 const MOVED := 8.0
@@ -58,7 +61,9 @@ var _sequence := 0
 var _build_phase := &""
 var _build_index := 0
 var _build_stride := 1
-var _build_read := PackedVector3Array()
+var _build_read: Array[PackedVector3Array] = []
+var _build_read_count := 0
+var _build_samples := PackedVector3Array()
 var _build_hull := PackedVector3Array()
 var _build_faces := PackedVector3Array()
 var _build_wet := PackedVector3Array()
@@ -485,7 +490,9 @@ func _clear_build() -> void:
 	_build_phase = &""
 	_build_index = 0
 	_build_stride = 1
-	_build_read = PackedVector3Array()
+	_build_read.clear()
+	_build_read_count = 0
+	_build_samples = PackedVector3Array()
 	_build_hull = PackedVector3Array()
 	_build_faces = PackedVector3Array()
 	_build_wet = PackedVector3Array()
@@ -553,10 +560,23 @@ func _make_step(one: Array, until: int) -> bool:
 				else: _build_phase = &"surface"
 			&"surface":
 				if _build_index < mesh.get_surface_count():
-					_build_read.append_array(mesh.surface_get_arrays(_build_index)[Mesh.ARRAY_VERTEX])
+					# The server read remains atomic. Retain the CPU vertex array
+					# without copying/concatenating all previous surfaces into it.
+					var vertices: PackedVector3Array = mesh.surface_get_arrays(_build_index)[Mesh.ARRAY_VERTEX]
+					_build_read.append(vertices)
+					_build_read_count += vertices.size()
 					_build_index += 1
 				else:
-					_build_stride = maxi(1, _build_read.size() / READ)
+					_build_stride = maxi(1, _build_read_count / READ)
+					# Sample the old global stride once (fewer than 2*READ points),
+					# not the concatenation and not every surface's own stride.
+					var offset := 0
+					for vertices in _build_read:
+						for i in range(posmod(-offset, _build_stride), vertices.size(), _build_stride):
+							_build_samples.append(vertices[i])
+						offset += vertices.size()
+					_build_read.clear()
+					_build_read_count = 0
 					_build_index = 0
 					_build_phase = &"dot"
 			&"dot":
@@ -564,16 +584,16 @@ func _make_step(one: Array, until: int) -> bool:
 					var way := _ways[_build_index]
 					var best := -INF
 					var at := Vector3.ZERO
-					for i in range(0, _build_read.size(), _build_stride):
-						var d := way.dot(_build_read[i])
+					for point in _build_samples:
+						var d := way.dot(point)
 						if d > best:
 							best = d
-							at = _build_read[i]
+							at = point
 					if not _build_hull.has(at): _build_hull.append(at)
 					_build_index += 1
 				else:
 					_hulls[mesh] = _build_hull
-					_build_read = PackedVector3Array()
+					_build_samples = PackedVector3Array()
 					_build_phase = &"convex"
 			&"convex":
 				var points: PackedVector3Array = how * _hulls[mesh]
@@ -589,17 +609,16 @@ func _make_step(one: Array, until: int) -> bool:
 				if _build_faces.size() > MOST_FACES * 3 or _build_faces.is_empty():
 					_clear_build()
 					return true
-				_build_phase = &"transform_faces"
-			&"transform_faces":
-				_build_faces = how * _build_faces
 				_build_index = 0
 				_build_phase = &"wet"
 			&"wet":
 				while _build_index < _build_faces.size() and Time.get_ticks_usec() < until:
-					var i := _build_index
-					if minf(_build_faces[i].y, minf(_build_faces[i + 1].y, _build_faces[i + 2].y)) < 3.0:
-						_build_wet.append_array([_build_faces[i], _build_faces[i + 1], _build_faces[i + 2]])
-					_build_index += 3
+					var end := mini(_build_index + FACE_SLICE, _build_faces.size())
+					var points: PackedVector3Array = how * _build_faces.slice(_build_index, end)
+					for i in range(0, points.size(), 3):
+						if minf(points[i].y, minf(points[i + 1].y, points[i + 2].y)) < 3.0:
+							_build_wet.append_array([points[i], points[i + 1], points[i + 2]])
+					_build_index = end
 				if _build_index == _build_faces.size():
 					if _build_wet.is_empty():
 						_clear_build()

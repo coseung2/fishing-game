@@ -134,6 +134,102 @@ func check_face_preflight()->void:
 	check(not Blocks._oversized_whole(BoxMesh.new()),"other PrimitiveMesh falls back to actual face predicate")
 
 
+## Direct native oracle for both old collider preparation paths. Two surfaces
+## cross a non-trivial global stride; whole faces cross the 192-vertex slice,
+## wet/dry boundary and winding test under nonuniform/mirrored transforms.
+class ShapeReceipt:
+	extends "res://maps/WaterBlocks.gd"
+	var received: Array[Shape3D] = []
+	var received_faces := PackedVector3Array()
+	func _set_whole_shape(faces: PackedVector3Array) -> Shape3D:
+		received_faces = faces
+		return super._set_whole_shape(faces)
+	func _attach_shape(one: Array, shape: Shape3D) -> void:
+		received.append(shape)
+		super._attach_shape(one, shape)
+
+
+func check_sliced_shapes(world_script: GDScript) -> void:
+	var field: Node3D = world_script.new()
+	root.add_child(field)
+	var scan := ShapeReceipt.new()
+	field.add_child(scan)
+	scan.gather(field)
+	scan.set_process(false)
+	var arrays_all := PackedVector3Array()
+	var multi := ArrayMesh.new()
+	for size: int in [993, 1272]:
+		var vertices := PackedVector3Array()
+		for i in size:
+			vertices.append(Vector3(sin(i*.731)*2.1, cos(i*.217)*1.7, sin(i*.137)*2.3))
+		var arrays := []
+		arrays.resize(Mesh.ARRAY_MAX)
+		arrays[Mesh.ARRAY_VERTEX] = vertices
+		multi.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
+		arrays_all.append_array(vertices)
+	var expected_hull := PackedVector3Array()
+	var stride := maxi(1, arrays_all.size()/Blocks.READ)
+	for way in scan._ways:
+		var best := -INF
+		var at := Vector3.ZERO
+		for i in range(0, arrays_all.size(), stride):
+			var d := way.dot(arrays_all[i])
+			if d > best:
+				best = d
+				at = arrays_all[i]
+		if not expected_hull.has(at): expected_hull.append(at)
+	var how := Transform3D(Basis.from_euler(Vector3(.24,-.38,.12)).scaled(Vector3(-1.2,.7,1.5)), Vector3(11,-.4,8))
+	var row: Array = [multi, how, false]
+	var hull_turns := 0
+	while not scan._make_step(row, Time.get_ticks_usec()+100):
+		hull_turns += 1
+		if hull_turns > 20000: break
+	check(scan.received.size()==1 and scan.received[0] is ConvexPolygonShape3D and scan.received[0].points.to_byte_array()==(how*expected_hull).to_byte_array(), "multi-surface global stride and convex points exactly match old concatenation")
+	var plane := PlaneMesh.new()
+	plane.size = Vector2(11,9)
+	plane.subdivide_width = 118
+	plane.subdivide_depth = 99
+	for t: Transform3D in [how, Transform3D(Basis.from_euler(Vector3(-.48,.3,.51)).scaled(Vector3(1.1,1.3,.9)), Vector3(-5,2,7))]:
+		var full: PackedVector3Array = t * plane.get_faces()
+		var wet := PackedVector3Array()
+		for i in range(0, full.size(), 3):
+			if minf(full[i].y,minf(full[i+1].y,full[i+2].y))<3.0:
+				wet.append_array([full[i],full[i+1],full[i+2]])
+		var box := t * plane.get_aabb()
+		var high := box.end.y - box.size.y*.35
+		var up := 0.0
+		for i in range(0, wet.size(), 3):
+			if (wet[i].y + wet[i+1].y + wet[i+2].y)/3.0>minf(high,2.0):
+				up+=(wet[i+2]-wet[i]).cross(wet[i+1]-wet[i]).y
+		if up<0.0:
+			for i in range(0, wet.size(), 3):
+				var other := wet[i+1]
+				wet[i+1]=wet[i+2]
+				wet[i+2]=other
+		var old_shape := ConcavePolygonShape3D.new()
+		old_shape.set_faces(wet)
+		var previous := scan.received.size()
+		var one: Array = [plane,t,true]
+		var turns := 0
+		while not scan._make_step(one, Time.get_ticks_usec()+100):
+			turns+=1
+			if turns > 20000: break
+		check(turns>1 and turns<=20000 and scan.received.size()==previous+1 and scan.received[-1] is ConcavePolygonShape3D and scan.received_faces.to_byte_array()==wet.to_byte_array() and scan.received[-1].get_faces().to_byte_array()==old_shape.get_faces().to_byte_array(), "chunked native transform, wet faces, winding and attached shape byte-exact, turns=%d" % turns)
+	check(scan.count==3, "only three finished shapes registered")
+	var pending: Array = [plane, how, true]
+	var interrupted := false
+	var face_count := plane.get_faces().size()
+	for i in 1000:
+		if scan._make_step(pending,Time.get_ticks_usec()+100): break
+		if scan._build_phase==&"wet" and scan._build_index>0 and scan._build_index<face_count:
+			interrupted=true
+			break
+	check(interrupted and scan.count==3, "mid-face slice did not publish partial collision")
+	scan.near(Vector3(20,1,12))
+	scan.set_process(false)
+	check(scan._build_phase==&"" and scan._build_index==0 and scan._build_faces.is_empty() and scan._build_wet.is_empty() and scan.count==3, "recenter drops partial face work")
+	field.free()
+
 ## No part of the way from one end to the other lies inside a stone.
 func clear_of_stone(path: PackedVector3Array) -> bool:
 	for i in path.size() - 1:
@@ -152,6 +248,7 @@ func run() -> void:
 	script.reload()
 	check_batch_poses(script)
 	check_face_preflight()
+	check_sliced_shapes(script)
 	world = script.new()
 	root.add_child(world)
 	# One under the water, one that stands far out of it, and weed.
