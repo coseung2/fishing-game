@@ -1170,19 +1170,50 @@ func _run_water(m:ShaderMaterial)->void:
 	m.set_shader_parameter('white_hour',1.0)
 	m.set_shader_parameter('break_map',ImageTexture.create_from_image(Image.create_from_data(ROW*4,ROW*4,false,Image.FORMAT_L8,kept[1])))
 
-## [the stream's run, its white water] as image bytes.
+## [the stream's run, its white water] as image bytes. The run the shader
+## carries ripples with is bent round the stones standing in the water, as
+## flow round a post: quick along their flanks, still against the face and in
+## the lee where the parted water meets again. Only the shader's picture is
+## bent: current_at, the floats and the white water's own map keep the channel
+## flow.
 func _water_maps(HALF:int)->Array:
 	var ROW:=HALF*2+1
-	var map:=Image.create_empty(ROW,ROW,false,Image.FORMAT_RGF)
+	var flow:=Image.create_empty(ROW,ROW,false,Image.FORMAT_RGF)
 	for j in ROW:
 		var z:=float(j-HALF)
 		for i in ROW:
 			var v:=_flow_at(float(i-HALF),z)
-			map.set_pixel(i,j,Color(v.x,v.y,0))
+			flow.set_pixel(i,j,Color(v.x,v.y,0))
 	# Boiling under the fall.
 	for j in range(int(FALL_Z)+HALF+2,int(FALL_Z)+HALF+10):
-		for i in range(roundi(cx(FALL_Z))+HALF-4,roundi(cx(FALL_Z))+HALF+5): map.set_pixel(i,j,Color(0,.9,0))
-	return [map.get_data(),_breaks(map,HALF).get_data()]
+		for i in range(roundi(cx(FALL_Z))+HALF-4,roundi(cx(FALL_Z))+HALF+5): flow.set_pixel(i,j,Color(0,.9,0))
+	var round_stones:=[]
+	for s:Array in set_boulders()+_ledge_breaks():
+		if _flow_at(s[1],s[2]).length()>=.15: round_stones.append([float(s[1]),float(s[2]),float(s[3])*(.62 if s[0]=='ledge' else .88)])
+	var map:=Image.create_empty(ROW,ROW,false,Image.FORMAT_RGF)
+	for j in ROW:
+		var z:=float(j-HALF)
+		for i in ROW:
+			var c:=flow.get_pixel(i,j)
+			var v:=_past_stones(float(i-HALF),z,Vector2(c.r,c.g),round_stones)
+			map.set_pixel(i,j,Color(v.x,v.y,0))
+	return [map.get_data(),_breaks(flow,HALF).get_data()]
+
+## Flow round a circle in an otherwise straight stream: still at the stone's
+## face and behind it, twice as quick along its sides.
+func _past_stones(x:float,z:float,v:Vector2,stones:Array)->Vector2:
+	for s:Array in stones:
+		var p:=Vector2(x-s[0],z-s[1])
+		var d2:=p.length_squared()
+		var a:float=s[2]
+		if d2>(a*4.0)*(a*4.0): continue
+		var d:=sqrt(d2)
+		var q:=p/(d if d>.0001 else 1.0)
+		var foot:=a*a/(maxf(d,a)*maxf(d,a))
+		v-=foot*(2.0*v.dot(q)*q-v)
+		var speed:=v.length()
+		if speed>1.4: v*=1.4/speed
+	return v
 
 ## White water: a cushion before each stone that breaks the stream, a line off
 ## its shoulders and a torn tail; the broken crests of the RIFFLES; and the boil
