@@ -1192,13 +1192,15 @@ func _breaks(run:Image,half:int)->Image:
 	var row:=(half*2+1)*FINE
 	var map:=Image.create_empty(row,row,false,Image.FORMAT_L8)
 	for s:Array in set_boulders()+_ledge_breaks():
-		var r:float=s[3]*.62
+		# A kit boulder's waterline is about as wide as its scale; a ledge's
+		# stone is already given by its half axes over .62.
+		var r:float=s[3]*(.68 if s[0]=='ledge' else .88)
 		var c:=run.get_pixel(clampi(roundi(s[1])+half,0,half*2),clampi(roundi(s[2])+half,0,half*2))
 		var v:=Vector2(c.r,c.g)
 		var speed:=smoothstep(.14,.85,v.length())
 		if speed<.05: continue
 		var way:=v.normalized()
-		var reach:=int(r*5.5*FINE)
+		var reach:=int(r*6.5*FINE)
 		var middle:=Vector2i(roundi((s[1]+half+.5)*FINE),roundi((s[2]+half+.5)*FINE))
 		for j in range(-reach,reach+1):
 			for i in range(-reach,reach+1):
@@ -1207,12 +1209,19 @@ func _breaks(run:Image,half:int)->Image:
 				var off:=Vector2(i,j)/(FINE*r)
 				var a:=off.dot(way)
 				var b:=absf(off.dot(way.orthogonal()))
-				var white:=.85*exp(-pow(a+1.0,2.0)/.10-b*b/.7)
-				if a>-.7:
-					white=maxf(white,.9*exp(-pow(b-1.0-maxf(a,0.0)*.16,2.0)/.045)*exp(-maxf(a,0.0)/1.9))
-					white=maxf(white,.95*smoothstep(.6,1.1,a)*exp(-b*b/.5)*exp(-maxf(a-1.0,0.0)/1.5))
+				# The bow wave piled on the stone's upstream face, wrapped round
+				# its shoulders.
+				var white:=.95*exp(-pow(a+.85,2.0)/.18-b*b/1.3)
+				if a>-.8:
+					# The two white lines that part at the shoulders and bend back
+					# to meet again behind the stone.
+					var close:=clampf(a/2.2,0.0,1.0)
+					var edge:=1.02-pow(close,1.6)*.98
+					white=maxf(white,.92*exp(-pow(b-edge,2.0)/.13)*smoothstep(-.8,-.2,a)*exp(-maxf(a,0.0)/3.5))
+					# The torn tail past where they meet.
+					white=maxf(white,.92*smoothstep(.9,1.9,a)*exp(-b*b/(.45+.16*maxf(a-1.5,0.0)))*exp(-maxf(a-1.8,0.0)/2.0))
 				white*=speed
-				if white>map.get_pixelv(q).r: map.set_pixelv(q,Color(white,0,0))
+				if white>map.get_pixelv(q).r: map.set_pixelv(q,Color(clampf(white,0.0,1.0),0,0))
 	# A riffle stands up rough over its shallow bed: clumps of broken crests
 	# across the quick middle, strung out and thinning downstream.
 	var torn:=FastNoiseLite.new()
